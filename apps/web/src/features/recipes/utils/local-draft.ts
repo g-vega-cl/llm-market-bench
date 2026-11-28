@@ -10,6 +10,8 @@ export const PENDING_BUILDER_KEY = 'recipe_builder_pending:v1';
  */
 export const PENDING_BUILDER_COOKIE = 'bfy_builder_idea';
 export const PENDING_BUILDER_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+const PENDING_BUILDER_COOKIE_CHUNK_SIZE = 3000;
+const PENDING_BUILDER_COOKIE_MAX_CHUNKS = 8;
 
 export interface LocalDraft {
     strategy: PushStrategy;
@@ -82,6 +84,33 @@ export function loadPendingIdea(): string | null {
     return idea ? idea : null;
 }
 
+/**
+ * Reconstruct the parked idea from cookie values.
+ *
+ * The payload is base64url, so the server's cookie parser has nothing to
+ * percent-decode. Joining the chunks and decoding UTF-8 restores the exact
+ * user input, including literal percent signs and percent-encoded text.
+ */
+export function readPendingIdeaFromCookieRecord(
+    cookies: Record<string, string | undefined>,
+): string | null {
+    const first = cookies[PENDING_BUILDER_COOKIE];
+    if (!first) return null;
+
+    let encoded = first;
+    for (let index = 1; index < PENDING_BUILDER_COOKIE_MAX_CHUNKS; index += 1) {
+        const chunk = cookies[pendingIdeaCookieName(index)];
+        if (chunk === undefined) break;
+        encoded += chunk;
+    }
+
+    try {
+        return decodePendingIdea(encoded)?.trim() || null;
+    } catch {
+        return null;
+    }
+}
+
 export function clearPendingIdea(): void {
     clearPendingIdeaCookie();
     if (typeof window === 'undefined') return;
@@ -92,11 +121,42 @@ export function clearPendingIdea(): void {
     }
 }
 
+function pendingIdeaCookieName(index: number): string {
+    return index === 0 ? PENDING_BUILDER_COOKIE : `${PENDING_BUILDER_COOKIE}.${String(index)}`;
+}
+
+function encodePendingIdea(idea: string): string {
+    const bytes = new TextEncoder().encode(idea);
+    let binary = '';
+    const sliceSize = 0x8000;
+    for (let index = 0; index < bytes.length; index += sliceSize) {
+        binary += String.fromCharCode(...bytes.subarray(index, index + sliceSize));
+    }
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodePendingIdea(encoded: string): string | null {
+    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+}
+
 function writePendingIdeaCookie(idea: string): void {
     if (typeof document === 'undefined') return;
     try {
+        clearPendingIdeaCookie();
         const secure = typeof location !== 'undefined' && location.protocol === 'https:';
-        document.cookie = `${PENDING_BUILDER_COOKIE}=${encodeURIComponent(idea)}; path=/; max-age=${PENDING_BUILDER_COOKIE_MAX_AGE}; sameSite=lax${secure ? '; secure' : ''}`;
+        const encoded = encodePendingIdea(idea);
+        const chunks: string[] = [];
+        for (let index = 0; index < encoded.length; index += PENDING_BUILDER_COOKIE_CHUNK_SIZE) {
+            chunks.push(encoded.slice(index, index + PENDING_BUILDER_COOKIE_CHUNK_SIZE));
+        }
+
+        chunks.forEach((chunk, index) => {
+            document.cookie = `${pendingIdeaCookieName(index)}=${chunk}; path=/; max-age=${PENDING_BUILDER_COOKIE_MAX_AGE}; sameSite=lax${secure ? '; secure' : ''}`;
+        });
     } catch {
         // Cookies blocked (private mode, disabled): localStorage stays the fallback.
     }
@@ -105,7 +165,9 @@ function writePendingIdeaCookie(idea: string): void {
 function clearPendingIdeaCookie(): void {
     if (typeof document === 'undefined') return;
     try {
-        document.cookie = `${PENDING_BUILDER_COOKIE}=; path=/; max-age=0; sameSite=lax`;
+        for (let index = 0; index < PENDING_BUILDER_COOKIE_MAX_CHUNKS; index += 1) {
+            document.cookie = `${pendingIdeaCookieName(index)}=; path=/; max-age=0; sameSite=lax`;
+        }
     } catch {
         // Ignore: a failed clear must not block navigation.
     }

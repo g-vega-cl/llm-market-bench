@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
-import { PENDING_BUILDER_COOKIE } from './local-draft';
+import { readPendingIdeaFromCookieRecord } from './local-draft';
 
 /**
  * Server-only read of the parked builder idea cookie.
@@ -13,10 +13,8 @@ export const readPendingIdeaFn = createServerFn({ method: 'GET' }).handler(
     async (): Promise<string | null> => {
         const { getCookies } = await import('@tanstack/react-start/server');
         try {
-            const raw = getCookies()[PENDING_BUILDER_COOKIE];
-            if (!raw) return null;
-            const idea = decodeURIComponent(raw).trim();
-            return idea || null;
+            const idea = readPendingIdeaFromCookieRecord(getCookies());
+            return idea;
         } catch {
             // No request context (unit tests, background callers).
             return null;

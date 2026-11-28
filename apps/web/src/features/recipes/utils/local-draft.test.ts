@@ -6,6 +6,7 @@ import {
     DRAFT_STORAGE_KEY,
     loadLocalDraft,
     loadPendingIdea,
+    readPendingIdeaFromCookieRecord,
     saveLocalDraft,
     savePendingIdea,
 } from './local-draft';
@@ -16,6 +17,31 @@ const strategy = {
     cadence: '3h',
     stages: [{ id: 's1', blocks: [{ id: 'b1', type: 'output_format' }], selected_tools: [] }],
 } as PushStrategy;
+
+function cookieRecord(): Record<string, string> {
+    return Object.fromEntries(
+        document.cookie
+            .split(';')
+            .map((part) => part.trim())
+            .filter(Boolean)
+            .map((part) => {
+                const separator = part.indexOf('=');
+                return [part.slice(0, separator), part.slice(separator + 1)] as const;
+            }),
+    );
+}
+
+function decodedCookieRecord(): Record<string, string> {
+    return Object.fromEntries(
+        Object.entries(cookieRecord()).map(([name, value]) => {
+            try {
+                return [name, decodeURIComponent(value)] as const;
+            } catch {
+                return [name, value] as const;
+            }
+        }),
+    );
+}
 
 describe('local recipe draft', () => {
     beforeEach(() => {
@@ -57,8 +83,7 @@ describe('local recipe draft', () => {
 describe('pending builder idea', () => {
     beforeEach(() => {
         window.localStorage.clear();
-        // jsdom keeps cookies across tests; reset the builder cookie too.
-        document.cookie = 'bfy_builder_idea=; path=/; max-age=0';
+        clearPendingIdea();
     });
 
     it('keeps the anonymous message across the login redirect', () => {
@@ -68,19 +93,68 @@ describe('pending builder idea', () => {
 
     it('mirrors the pending idea to a cookie so the server can render it on first paint', () => {
         savePendingIdea('buy chips on capex');
-        expect(document.cookie).toContain('bfy_builder_idea=buy%20chips%20on%20capex');
+        expect(cookieRecord().bfy_builder_idea).toMatch(/^[A-Za-z0-9_-]+$/);
+        expect(readPendingIdeaFromCookieRecord(decodedCookieRecord())).toBe('buy chips on capex');
+    });
+
+    it('preserves a literal percent sign without double-decoding', () => {
+        const idea = 'Buy 50% of NVDA';
+        savePendingIdea(idea);
+        expect(cookieRecord().bfy_builder_idea).not.toContain('%');
+        expect(readPendingIdeaFromCookieRecord(decodedCookieRecord())).toBe(idea);
+        expect(loadPendingIdea()).toBe(idea);
+    });
+
+    it('preserves percent-encoded-looking text without decoding it twice', () => {
+        const idea = 'Use 20%20 rule';
+        savePendingIdea(idea);
+        expect(cookieRecord().bfy_builder_idea).not.toContain('%');
+        expect(readPendingIdeaFromCookieRecord(decodedCookieRecord())).toBe(idea);
+        expect(loadPendingIdea()).toBe(idea);
+    });
+
+    it('splits a long idea across cookie chunks and clears every chunk', () => {
+        const idea = '😀'.repeat(1000);
+        savePendingIdea(idea);
+
+        const record = cookieRecord();
+        const chunkNames = Object.keys(record)
+            .filter((name) => name === 'bfy_builder_idea' || name.startsWith('bfy_builder_idea.'))
+            .sort();
+        expect(chunkNames.length).toBeGreaterThan(1);
+        expect(chunkNames).toContain('bfy_builder_idea');
+        expect(readPendingIdeaFromCookieRecord(decodedCookieRecord())).toBe(idea);
+
+        clearPendingIdea();
+        expect(
+            Object.keys(cookieRecord()).some(
+                (name) => name === 'bfy_builder_idea' || name.startsWith('bfy_builder_idea.'),
+            ),
+        ).toBe(false);
+    });
+
+    it('keeps a maximum-length Unicode idea within the cookie header budget', () => {
+        const idea = '市'.repeat(2000);
+        savePendingIdea(idea);
+
+        const chunkNames = Object.keys(cookieRecord()).filter(
+            (name) => name === 'bfy_builder_idea' || name.startsWith('bfy_builder_idea.'),
+        );
+        expect(chunkNames.length).toBeGreaterThan(1);
+        expect(document.cookie.length).toBeLessThan(16000);
+        expect(readPendingIdeaFromCookieRecord(decodedCookieRecord())).toBe(idea);
     });
 
     it('ignores a blank idea', () => {
         savePendingIdea('   ');
         expect(loadPendingIdea()).toBeNull();
-        expect(document.cookie).not.toContain('bfy_builder_idea=');
+        expect(cookieRecord()).not.toHaveProperty('bfy_builder_idea');
     });
 
     it('clears the pending idea and its cookie once the recipe is compiled', () => {
         savePendingIdea('buy chips');
         clearPendingIdea();
         expect(loadPendingIdea()).toBeNull();
-        expect(document.cookie).not.toContain('bfy_builder_idea=');
+        expect(cookieRecord()).not.toHaveProperty('bfy_builder_idea');
     });
 });

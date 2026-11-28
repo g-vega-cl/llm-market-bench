@@ -45,6 +45,27 @@ beforeEach(() => {
     vi.mocked(enqueueCompileFn).mockResolvedValue({ jobId: 'job-1' } as never);
 });
 
+describe('useBuilderChat (SSR pending idea)', () => {
+    beforeEach(() => {
+        window.localStorage.clear();
+    });
+
+    it('seeds the parked idea from initialPendingIdea so SSR paints the card on first render', () => {
+        const { result } = renderHook(
+            () =>
+                useBuilderChat({
+                    userId: null,
+                    onNeedSignIn,
+                    initialPendingIdea: 'buy chips on capex',
+                }),
+            { wrapper },
+        );
+
+        expect(result.current.pendingIdea).toBe('buy chips on capex');
+        expect(result.current.phase).toBe('signed-out');
+    });
+});
+
 describe('useBuilderChat (queued compiles)', () => {
     it('cancels a job no worker claims instead of counting up forever', async () => {
         vi.useFakeTimers();

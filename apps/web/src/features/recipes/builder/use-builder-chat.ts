@@ -35,6 +35,8 @@ export type BuilderFailureCode = 'no_reply' | 'job_failed' | 'enqueue_rejected' 
 export interface UseBuilderChatArgs {
     idea?: string;
     userId?: string | null;
+    /** Parked idea read from the cookie during SSR, so the card paints in frame 1. */
+    initialPendingIdea?: string | null;
     onNeedSignIn: (idea: string) => Promise<void>;
 }
 
@@ -143,20 +145,29 @@ function derivePhase(args: {
  * enqueues a job, this hook polls it, and the reply is parsed and validated here
  * when it lands — so the model contract lives in exactly one place.
  */
-export function useBuilderChat({ idea, userId, onNeedSignIn }: UseBuilderChatArgs): BuilderChat {
+export function useBuilderChat({
+    idea,
+    userId,
+    initialPendingIdea,
+    onNeedSignIn,
+}: UseBuilderChatArgs): BuilderChat {
     const posthog = usePostHog();
     const [messages, setMessages] = useState<BuilderMessage[]>(() =>
         idea ? [{ role: 'user', content: idea }] : [],
     );
     const [messageIds, setMessageIds] = useState<string[]>(() => (idea ? ['seed'] : []));
-    const [draft, setDraft] = useState('');
+    const [draft, setDraft] = useState(() =>
+        userId && !idea && initialPendingIdea ? initialPendingIdea : '',
+    );
     const [reply, setReply] = useState<CompilerReply | null>(null);
     const [activeAlignment, setActiveAlignment] = useState<AlignmentPromptReply | null>(null);
     const [compileNonce, setCompileNonce] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [jobId, setJobId] = useState<string | null>(null);
     const [elapsedMs, setElapsedMs] = useState(0);
-    const [parkedIdea, setParkedIdea] = useState<string | null>(null);
+    const [parkedIdea, setParkedIdea] = useState<string | null>(() =>
+        idea ? null : (initialPendingIdea ?? null),
+    );
     const [restoredFromBrowser, setRestoredFromBrowser] = useState(false);
     // A latch, not state: two clicks in one tick must not enqueue two compiles.
     const inFlight = useRef(false);
@@ -165,11 +176,13 @@ export function useBuilderChat({ idea, userId, onNeedSignIn }: UseBuilderChatArg
     elapsedRef.current = elapsedMs;
     const hasAlignedRef = useRef(false);
 
-    // Hydrate after mount so SSR and initial client paint stay identical.
-    // Signed-in users get their saved idea pre-filled into the main textarea
-    // (one input + one CTA); signed-out visitors keep the parked sign-in card.
+    // Reconcile the parked idea from localStorage after mount. The server
+    // already painted the card from the cookie (initialPendingIdea), so this
+    // only fills the gap when the cookie is missing but localStorage still has
+    // the idea (e.g. saved before the cookie existed) — it never overwrites a
+    // value the first paint already showed, so it cannot reintroduce the shift.
     useEffect(() => {
-        const saved = loadPendingIdea();
+        const saved = loadPendingIdea() ?? initialPendingIdea;
         if (!saved) {
             setParkedIdea(null);
             setRestoredFromBrowser(false);
@@ -185,7 +198,7 @@ export function useBuilderChat({ idea, userId, onNeedSignIn }: UseBuilderChatArg
         }
         setParkedIdea(saved);
         setRestoredFromBrowser(false);
-    }, [userId, idea]);
+    }, [userId, idea, initialPendingIdea]);
 
     const pendingIdea = messages.length > 0 || userId ? null : parkedIdea;
 

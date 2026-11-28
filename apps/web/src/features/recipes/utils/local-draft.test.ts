@@ -57,6 +57,8 @@ describe('local recipe draft', () => {
 describe('pending builder idea', () => {
     beforeEach(() => {
         window.localStorage.clear();
+        // jsdom keeps cookies across tests; reset the builder cookie too.
+        document.cookie = 'bfy_builder_idea=; path=/; max-age=0';
     });
 
     it('keeps the anonymous message across the login redirect', () => {
@@ -64,14 +66,21 @@ describe('pending builder idea', () => {
         expect(loadPendingIdea()).toBe('buy chips on capex news');
     });
 
+    it('mirrors the pending idea to a cookie so the server can render it on first paint', () => {
+        savePendingIdea('buy chips on capex');
+        expect(document.cookie).toContain('bfy_builder_idea=buy%20chips%20on%20capex');
+    });
+
     it('ignores a blank idea', () => {
         savePendingIdea('   ');
         expect(loadPendingIdea()).toBeNull();
+        expect(document.cookie).not.toContain('bfy_builder_idea=');
     });
 
-    it('clears the pending idea once the recipe is compiled', () => {
+    it('clears the pending idea and its cookie once the recipe is compiled', () => {
         savePendingIdea('buy chips');
         clearPendingIdea();
         expect(loadPendingIdea()).toBeNull();
+        expect(document.cookie).not.toContain('bfy_builder_idea=');
     });
 });

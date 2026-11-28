@@ -24,6 +24,8 @@ export interface BuilderChatPanelProps {
     redirectTo?: '/build';
     /** Supplied by the route: getRouter() is created without a context object. */
     userId?: string | null;
+    /** Parked idea read from the cookie during SSR so the card paints in frame 1. */
+    initialPendingIdea?: string | null;
     initialAtmosphere?: AtmospherePhase;
     initialQuota?: RecipeUserQuotaStatus | null;
     initialUserRecipes?: RecipeSummaryItem[];
@@ -67,6 +69,7 @@ export function BuilderChatPanel({
     idea,
     redirectTo = '/build',
     userId = null,
+    initialPendingIdea = null,
     initialAtmosphere,
     initialQuota = null,
     initialUserRecipes = [],
@@ -81,6 +84,7 @@ export function BuilderChatPanel({
     const chat = useBuilderChat({
         idea,
         userId,
+        initialPendingIdea,
         onNeedSignIn: async () => {
             await router.navigate({ to: '/login', search: { redirect: redirectTo } });
         },

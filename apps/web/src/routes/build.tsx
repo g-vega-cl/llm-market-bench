@@ -7,6 +7,7 @@ import {
 import { BuilderChatPanel } from '~/features/recipes/builder/BuilderChatPanel';
 import { CompiledBotWorkspace } from '~/features/recipes/builder/CompiledBotWorkspace';
 import { STARTER_RECIPES } from '~/features/recipes/starter-templates';
+import { readPendingIdea } from '~/features/recipes/utils/pending-idea-cookie';
 import { seo } from '~/lib/seo';
 import { buildAuthRedirectSearch } from '~/shared/auth/redirect';
 
@@ -52,11 +53,16 @@ export const Route = createFileRoute('/build')({
     },
     loader: async ({ context }) => {
         const initialAtmosphere = resolveAtmospherePhase(new Date(), 'market-et');
+        // Read the parked idea from the cookie so the SSR HTML paints the
+        // "Saved in this browser" card in the first frame (no post-hydration
+        // shift). On the client this reads the same cookie for SPA navigations.
+        const initialPendingIdea = await readPendingIdea();
         if (!context?.user?.id) {
             return {
                 initialAtmosphere,
                 initialQuota: null,
                 initialUserRecipes: [],
+                initialPendingIdea,
             };
         }
         const [initialQuota, initialUserRecipes] = await Promise.all([
@@ -67,6 +73,7 @@ export const Route = createFileRoute('/build')({
             initialAtmosphere,
             initialQuota,
             initialUserRecipes,
+            initialPendingIdea,
         };
     },
     head: () => ({
@@ -83,7 +90,8 @@ export const Route = createFileRoute('/build')({
 
 export function RouteComponent() {
     const { idea, starter } = Route.useSearch();
-    const { initialAtmosphere, initialQuota, initialUserRecipes } = Route.useLoaderData();
+    const { initialAtmosphere, initialQuota, initialUserRecipes, initialPendingIdea } =
+        Route.useLoaderData();
     const { user } = Route.useRouteContext();
 
     // A starter template selected from the public gallery loads deterministically
@@ -106,6 +114,7 @@ export function RouteComponent() {
             idea={idea}
             redirectTo="/build"
             userId={user?.id ?? null}
+            initialPendingIdea={initialPendingIdea}
             initialAtmosphere={initialAtmosphere}
             initialQuota={initialQuota}
             initialUserRecipes={initialUserRecipes}

@@ -4,22 +4,21 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import os
 import sys
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from core.config import logger
 from core.db import get_supabase_client
 from core.time_utils import EASTERN_TZ
+from recipes import starter_templates
 from recipes.intraday_bars import snapshot_live_intraday_bars
 from recipes.news_corpus import sync_live_news_to_corpus
-from recipes.portfolio_engine import DEFAULT_CONCURRENCY_CONFIG
 from recipes.public_stats import refresh_public_stats
 from recipes.push_schema import is_valid_single_stage_graph
+from recipes.starter_templates import ANONYMOUS_USER_ID, seed_starter_recipes
 from recipes.worker import (
     async_process_next_recipe_job,
     fail_stale_compile_jobs,
@@ -27,7 +26,9 @@ from recipes.worker import (
 )
 from trading.market_calendar import get_market_calendar, is_known_us_market_holiday
 
-ANONYMOUS_USER_ID = "00000000-0000-0000-0000-000000000000"
+# Preserve the original import path for existing callers.
+load_starter_recipes = starter_templates.load_starter_recipes
+
 LIVE_SLOTS_ET: tuple[tuple[int, int], ...] = (
     (9, 30),
     (10, 0),
@@ -118,41 +119,7 @@ def _collect_recipe_watchlist(sb_client: Any) -> list[str]:
     return sorted(tickers)
 
 
-def load_starter_recipes() -> list[dict[str, Any]]:
-    """Load canonical starter recipes from packages/config/starter-recipes.json."""
-    repo_root = Path(__file__).resolve().parents[3]
-    path = repo_root / "packages" / "config" / "starter-recipes.json"
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    return list(data)
-
-
-def seed_starter_recipes(sb_client: Any) -> int:
-    """Idempotently seed starter Push v2 templates into strategy_recipes."""
-    templates = load_starter_recipes()
-    existing_res = sb_client.table("strategy_recipes").select("name").eq("is_template", True).limit(100).execute()
-    existing_names = {str(r.get("name", "")) for r in (existing_res.data or [])}
-
-    inserted = 0
-    for tmpl in templates:
-        name = str(tmpl.get("name", ""))
-        if not name or name in existing_names:
-            continue
-        payload = {
-            "user_id": ANONYMOUS_USER_ID,
-            "name": name,
-            "description": tmpl.get("description", ""),
-            "is_public": True,
-            "is_template": True,
-            "is_live": False,
-            "cadence": tmpl.get("cadence", "3h"),
-            "graph_json": tmpl,
-            "concurrency_config": dict(DEFAULT_CONCURRENCY_CONFIG),
-        }
-        sb_client.table("strategy_recipes").insert(payload).execute()
-        inserted += 1
-        logger.info("Seeded starter recipe template: %s", name)
-    return inserted
+# Imported above and re-exported for existing callers.
 
 
 def _is_valid_single_stage_graph(raw_graph: Any) -> bool:

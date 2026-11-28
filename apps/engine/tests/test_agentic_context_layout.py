@@ -68,3 +68,53 @@ def test_gitignore_excludes_worktrees():
     """Ensure .gitignore ignores .worktrees/ for isolated task checkouts."""
     gitignore_text = (REPO_ROOT / ".gitignore").read_text()
     assert ".worktrees/" in gitignore_text
+
+
+def test_design_spec_stays_compact_and_preserves_section_anchors():
+    """Ensure .agents/rules/design-spec.md stays <= 11KB while preserving all section numbers and tokens."""
+    design_spec = REPO_ROOT / ".agents" / "rules" / "design-spec.md"
+    assert design_spec.is_file()
+    byte_count = design_spec.stat().st_size
+    assert byte_count <= 11_000, f"design-spec.md must stay <= 11KB (got {byte_count} bytes)"
+
+    text = design_spec.read_text()
+    for required in (
+        "trigger: glob",
+        'globs: "**/*.tsx, **/*.ts, **/*.css"',
+        "## 1.",
+        "## 2.",
+        "## 3.",
+        "## 4.",
+        "### 4a.",
+        "### 4b.",
+        "## 5.",
+        "## 6.",
+        "## 7.",
+        "## 8.",
+        "## 9.",
+        "## 10.",
+        "## 11.",
+        "## 12.",
+        "withPadding={false}",
+        "isQuerySettled",
+        "LCP <= 2.5s",
+        "INP <= 200ms",
+        "CLS <= 0.1",
+        "[[concepts/core-web-vitals]]",
+        "[[concepts/living-scene-backdrops]]",
+        "#141c18",
+        "#1d2822",
+        "#26362e",
+        "#101713",
+        "#f2ead3",
+        "#9eb0a3",
+        "#f0a830",
+        "#68d391",
+        "#e56b55",
+        "#7ab89e",
+        "rounded-none",
+        ".voxel-card",
+        ".voxel-trough",
+        ".voxel-btn",
+    ):
+        assert required in text, f"design-spec.md missing required section/token: {required}"

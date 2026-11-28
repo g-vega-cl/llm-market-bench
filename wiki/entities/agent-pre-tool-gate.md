@@ -5,11 +5,11 @@ category: entity
 
 # Agent Pre-Tool Gate
 
-`apps/engine/agent_pre_tool_gate.py` is a deterministic `PreToolUse` safety hook for Antigravity coding agents. It inspects every `run_command` shell command *before* execution and returns an `allow` / `deny` decision, enforcing hard boundaries from `GEMINI.md` programmatically rather than relying on emphatic prose.
+`apps/engine/agent_pre_tool_gate.py` is a deterministic `PreToolUse` safety hook for Antigravity, Pi, and Hermes coding agents. It inspects shell commands before execution and returns an `allow` or `deny` decision, enforcing hard boundaries from `AGENTS.md` programmatically.
 
 ## Wiring
 
-`.agents/hooks.json` registers the gate as the `agent-safety-gate` hook:
+`.agents/hooks.json` registers the gate for Antigravity and Hermes, while `.pi/extensions/bench-gate.ts` invokes the same script for Pi:
 
 ```json
 {
@@ -31,24 +31,26 @@ category: entity
 }
 ```
 
-The hook reads a JSON payload from stdin (`toolCall.args.CommandLine` for Antigravity, `input.command` for Pi via `.pi/extensions/bench-gate.ts`, or `tool_input.command` for Hermes), evaluates the command, and prints `{"decision": "allow"|"deny", "reason": "..."}`. Empty, malformed, or non-dict JSON input **fails closed (`deny`)** so broken hook payloads can never bypass safety enforcement. Also blocks `--no-verify`, `git commit -n`, and `git push --force` / `-f` / `+ref`.
+The hook reads a JSON payload from stdin (`toolCall.args.CommandLine` for Antigravity, `input.command` for Pi, or `tool_input.command` for Hermes), evaluates the command, and prints `{"decision": "allow"|"deny", "reason": "..."}`. Empty, malformed, non-dict, or command-missing JSON input fails closed (`deny`), as do commands with unclosed quotes, unclosed heredocs, or unclosed command substitutions.
 
-## Enforced Rules
+## Enforced rules
 
-`evaluate_command(command_line)` splits the command on `\n`, `&&`, `||`, `;`, `&`, and `|` into segments, unwraps subshells, tokenizes git invocations with `shlex.split` (handling env prefixes and git global flags), and applies four checks:
+`evaluate_command(command_line)` delegates shell segmentation to `apps/engine/shell_scanner.py` (`scan_shell_list`), which uses an explicit `QuoteMode` enum (`unquoted`, `single`, `double`), ANSI-C `$'...'` decoding, `\<newline>` continuation stripping, and a bounded recursion cap (`MAX_SCAN_DEPTH = 32`). Only top-level unquoted `;`, `\n`, `&`, `&&`, `|`, `||`, `(`, and `)` split command segments, so quoted commit messages containing semicolons, pipes, redirects, or multiline bodies stay intact. Comments (`# ...`) and quoted heredoc bodies (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) are skipped literally, whereas unquoted heredocs (`<<EOF`, `<<-EOF`), `$(...)`, `<(...)`, `>(...)`, and `` `...` `` extract nested command substitutions and evaluate them alongside outer segments.
 
-1. **Targeted Git Staging Mandate** — denies blanket staging (`git add -A`/`.`/`-u`/`--all`/`--update` and `git commit -a`/`--all`, even when quoted or inside `(cd ... && git add .)`).
-2. **Git Hook & Branch Safety Gate** — denies hook bypasses (`git commit --no-verify`/`-n`, `git push --no-verify`) and force pushes (`git push --force`/`-f`/`--force-with-lease`/`+ref`).
-3. **File-Based Python Execution Mandate** — denies multiline inline `python3 -c` (a `python3 -c` invocation whose command line contains a newline). Single-line `-c` is still allowed; the rule targets the multiline scratch-script workaround.
-4. **Secret Protection Gate** — denies direct shell reads/dumps of raw `.env` files: `cat`/`less`/`more`/`head`/`tail`/`awk`/`sed`/`source`/`.` targeting `.env` or `.env.<suffix>`, input redirection (`< .env`), and `grep`/`egrep`/`fgrep`/`rg` against a `.env` file. `.env.example`, `.env.sample`, and `.env.template` are explicitly exempt, and grepping for the literal string `.env` in another file (e.g. `grep .env .gitignore`) is allowed.
+Each segment is checked against four rules:
+
+1. **Targeted git staging mandate**: Denies blanket staging (`git add -A`/`.`/`-u`/`--all`/`--update` and `git commit -a`/`--all`), including inside subshells, `$(...)` substitutions, env prefixes, and global git flags.
+2. **Git hook and branch safety gate**: Denies hook bypasses (`git commit --no-verify`/`-n`, `git push --no-verify`) and force pushes (`git push --force`/`-f`/`--force-with-lease`/`+ref`).
+3. **File-based Python execution mandate**: Denies segments that invoke `python`/`python3` with `-c` and an embedded newline. Single-line `python3 -c` remains allowed, and git commit messages mentioning `python3 -c` do not false-positive.
+4. **Secret protection gate**: Denies direct shell reads or dumps of raw `.env` files (`cat`, `less`, `more`, `head`, `tail`, `awk`, `sed`, `source`, `.`, `< .env`, and `grep`/`egrep`/`fgrep`/`rg` targeting `.env` or `.env.<suffix>`). `.env.example`, `.env.sample`, and `.env.template` remain allowed, as does grepping for `.env` inside `.gitignore`.
 
 ## Tests
 
-`apps/engine/tests/test_agent_pre_tool_gate.py` is hermetic and covers: hook and `.pi/extensions/bench-gate.ts` configuration presence, denial of every blanket-staging, `--no-verify`, and `--force` variant (including subshells, env prefixes, global flags, and quoted arguments), allowance of explicit file staging and normal git inspection, denial of multiline `python3 -c`, denial of `.env` dumps/redirects/sourcing, allowance of `.env.example` and `.env`-string greps, and strict **fail-closed (`deny`)** behavior on empty, malformed, non-dict, or command-missing JSON stdin.
+`apps/engine/tests/test_agent_pre_tool_gate.py` verifies hook and `.pi/extensions/bench-gate.ts` wiring, blanket-staging and `--no-verify`/`--force` denials, quote-aware handling of semicolons/newlines/comments/heredocs inside `git commit -m`, nested `$(...)` violation detection, multiline `python3 -c` blocking, `.env` protection, and fail-closed denials on malformed payloads or unclosed quotes.
 
 ## Related
 
-- [[entities/agent-rules]] — the `GEMINI.md` mandates this gate enforces
-- [[concepts/agent-workflow]] — the Search/Plan/TDD sequence and lifecycle gates
-- [[concepts/project-linting]] — pre-commit hook ordering
-- [[entities/secret-scanner]] — the complementary staged-diff secret scanner
+- [[entities/agent-rules]] for the `AGENTS.md` mandates this gate enforces
+- [[concepts/agent-workflow]] for the Search, Plan, Worktree TDD, and Verify sequence
+- [[concepts/project-linting]] for pre-commit hook ordering
+- [[entities/secret-scanner]] for the complementary staged-diff secret scanner

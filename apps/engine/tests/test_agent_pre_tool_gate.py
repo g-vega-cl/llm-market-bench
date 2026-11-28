@@ -2,6 +2,8 @@
 
 import io
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from agent_pre_tool_gate import evaluate_command, main
@@ -178,3 +180,102 @@ def test_fails_closed_on_malformed_empty_dict_or_null_command(monkeypatch, capsy
     ]:
         res = _run_gate_main(monkeypatch, capsys, bad_input)
         assert res["decision"] == "deny", f"Expected fail-closed deny for input: {bad_input!r}"
+
+
+def test_quote_aware_segment_splitting_allows_quoted_metacharacters_and_heredocs():
+    """Quoted semicolons, pipes, ampersands, newlines, comments, heredocs, and escaped parens must be allowed."""
+    allowed_commands = [
+        'git commit -m "fix(gate): handle a; handle b & c | d"',
+        'git commit -m "feat(agents): subject line\n\n- bullet one; details\n- bullet two"',
+        "git commit -m 'chore(spec): trim a && b || c; d\ne'",
+        'git commit -m "docs(env): explain env handling\ncat .env is blocked by gate"',
+        'git commit -m "fix(gate): block < .env redirects"',
+        'git commit -m "fix(quotes): handle escaped \\"quote; semicolon\\" cleanly"',
+        "git commit -m \"$(cat <<'EOF'\nfeat(gate): handle heredoc; semicolons & pipes\n\nDon't split inside heredoc body.\nEOF\n)\"",
+        "cat <<'EOF' > .scratch/sample.py\n# Don't fail on apostrophe; or $(git add .) in quoted heredoc\nx = 1\nEOF",
+        "git status --short # don't fail on comment apostrophe",
+        'find apps/engine \\( -name "*.py" \\)',
+        "rg _scan_shell_list\\(\\) apps/engine/",
+        'rg "< .env" apps/engine/',
+        'echo "<" .env',
+        "echo $(echo case)",
+        "2>/dev/null git status --short",
+        "IFS=$'\\n' git status --short",
+    ]
+    for cmd in allowed_commands:
+        decision, reason = evaluate_command(cmd)
+        assert decision == "allow", f"Expected allow for {cmd!r}, got deny: {reason}"
+
+
+def test_quote_aware_splitting_blocks_chained_violations_subshells_and_unclosed_quotes():
+    """Chained violations, continuations, unquoted heredocs, process/cmd subs, and deep nesting must be denied."""
+    denied_commands = [
+        'git commit -m "valid; message"; git push --force origin main',
+        'git commit -m "valid\nmultiline" && git add .',
+        'echo "safe; text"\ncat .env',
+        'echo "safe; text"; cat .env',
+        'echo "$(git add .)"',
+        "FOO=$(cat .env)",
+        "cat <<EOF\n$(git add .)\nEOF",
+        "cat <<EOF\n$(cat .env)\nEOF",
+        "cat <<-EOF\n\t`git push --force origin main`\nEOF",
+        "git \\\n  add .",
+        "git \\\n  push --force origin main",
+        'python3 \\\n  -c "import os\nprint(1)"',
+        "cat \\\n  .env",
+        "awk '{\nprint\n}' .env",
+        'grep "a\nb" .env',
+        "echo $((git add .); true)",
+        "echo $((cat .env); true)",
+        "echo $(( `git push --force origin main` + 1 ))",
+        "echo $'\\''; git add . # '",
+        'echo `echo \\" ; git add . # "`',
+        "echo $(true)# ; git add .",
+        "echo \\ # ; cat .env",
+        "echo \\(# ; git push --force origin main",
+        "true <(git add .)",
+        "dd if=<(cat .env)",
+        "{ git add .; }",
+        "if true; then git push --force origin main; fi",
+        "2>/dev/null cat .env",
+        "</dev/null cat .env",
+        "2>/dev/null git add .",
+        ">/dev/null git add .",
+        "git >/dev/null add .",
+        "git &>/dev/null add .",
+        "git 2>/dev/null push --force origin main",
+        'python3 2>/dev/null -c "import sys\nprint(1)"',
+        "echo $(case x in a) git add . ;; esac)",
+        'echo "$(case x in a) git add . ;; esac)"',
+        "echo $$'foo\\' ; git add . # '",
+        'cat <<EOF\n`echo \\" ; git add . # "`\nEOF',
+        "exec git push --force origin main",
+        "exec cat .env",
+        "rg -f .env README.md",
+        "grep --file=.env .gitignore",
+        "grep -ieSUPABASE .env",
+        'python3 -W ignore -c "import sys\nprint(1)"',
+        'python3 -c"import sys\nprint(1)"',
+        'git commit -m "unclosed double quote',
+        "git commit -m 'unclosed single quote",
+        'echo "unclosed; git add .',
+        "(cd apps/engine && git status",
+        "$(" * 60 + "true" + ")" * 60,
+    ]
+    for cmd in denied_commands:
+        decision, reason = evaluate_command(cmd)
+        assert decision == "deny", f"Expected deny for {cmd!r}"
+        assert reason
+
+
+def test_cli_hook_entrypoint_resolves_sibling_scanner_from_agents_cwd():
+    """Executing python3 ../apps/engine/agent_pre_tool_gate.py from .agents/ must resolve shell_scanner."""
+    proc = subprocess.run(
+        [sys.executable, "../apps/engine/agent_pre_tool_gate.py"],
+        cwd=REPO_ROOT / ".agents",
+        input=json.dumps(_agy_payload('git commit -m "fix(gate): a; b"')),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert json.loads(proc.stdout) == {"decision": "allow"}

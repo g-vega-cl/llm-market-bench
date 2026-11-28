@@ -1,7 +1,7 @@
 import { type AtmospherePhase, SceneStage } from '@llm-market-bench/ui-design-system';
 import { usePostHog } from '@posthog/react';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
 import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
 import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
@@ -99,7 +99,7 @@ export function BuilderChatPanel({
     };
 
     // Auto-expand textarea height to fit content up to MAX_TEXTAREA_HEIGHT_PX.
-    useEffect(() => {
+    useLayoutEffect(() => {
         const el = textareaRef.current;
         if (!el) return;
         el.style.height = 'auto';

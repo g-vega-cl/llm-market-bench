@@ -1,40 +1,25 @@
+import { createServerFn } from '@tanstack/react-start';
 import { PENDING_BUILDER_COOKIE } from './local-draft';
 
 /**
- * Reads the parked builder idea for the current request.
+ * Server-only read of the parked builder idea cookie.
  *
- * Server (SSR): reads the request cookie so `/build` paints the "Saved in this
- * browser" card in the first frame instead of inserting it after hydration
- * (which shifts the form and stepper ~260px — CLS ~0.23 on mobile).
- *
- * Client (SPA navigation): reads the cookie the browser stored, so a soft
- * navigation into `/build` restores the card without a post-paint jump.
- *
- * The server-only `getCookies` is imported dynamically so this isomorphic module
- * never pulls a server runtime into the client bundle.
+ * Wrapped in a server function so the server-only `getCookies` import is
+ * stripped from the client bundle — a plain module in the client graph fails
+ * TanStack Start's import protection at build time. The handler runs in-process
+ * during SSR and over RPC on SPA navigation, so both paths read the same cookie.
  */
-export async function readPendingIdea(): Promise<string | null> {
-    if (typeof window === 'undefined') {
+export const readPendingIdeaFn = createServerFn({ method: 'GET' }).handler(
+    async (): Promise<string | null> => {
+        const { getCookies } = await import('@tanstack/react-start/server');
         try {
-            const { getCookies } = await import('@tanstack/react-start/server');
             const raw = getCookies()[PENDING_BUILDER_COOKIE];
-            if (raw) {
-                const idea = decodeURIComponent(raw).trim();
-                if (idea) return idea;
-            }
+            if (!raw) return null;
+            const idea = decodeURIComponent(raw).trim();
+            return idea || null;
         } catch {
-            // No request context (unit tests, background callers): fall through.
+            // No request context (unit tests, background callers).
+            return null;
         }
-        return null;
-    }
-
-    try {
-        const prefix = `${PENDING_BUILDER_COOKIE}=`;
-        const entry = document.cookie.split('; ').find((cookie) => cookie.startsWith(prefix));
-        if (!entry) return null;
-        const idea = decodeURIComponent(entry.slice(prefix.length)).trim();
-        return idea || null;
-    } catch {
-        return null;
-    }
-}
+    },
+);

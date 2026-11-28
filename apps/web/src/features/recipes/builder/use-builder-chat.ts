@@ -1,6 +1,6 @@
 import { usePostHog } from '@posthog/react';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { track } from '~/lib/analytics';
 import { assertServerFnResult } from '~/lib/server-fn';
 import { clearPendingIdea, loadPendingIdea, savePendingIdea } from '../utils/local-draft';
@@ -181,7 +181,7 @@ export function useBuilderChat({
     // only fills the gap when the cookie is missing but localStorage still has
     // the idea (e.g. saved before the cookie existed) — it never overwrites a
     // value the first paint already showed, so it cannot reintroduce the shift.
-    useEffect(() => {
+    useLayoutEffect(() => {
         const saved = loadPendingIdea() ?? initialPendingIdea;
         if (!saved) {
             setParkedIdea(null);

@@ -7,7 +7,7 @@ import {
 import { BuilderChatPanel } from '~/features/recipes/builder/BuilderChatPanel';
 import { CompiledBotWorkspace } from '~/features/recipes/builder/CompiledBotWorkspace';
 import { STARTER_RECIPES } from '~/features/recipes/starter-templates';
-import { readPendingIdea } from '~/features/recipes/utils/pending-idea-cookie';
+import { readPendingIdeaFn } from '~/features/recipes/utils/pending-idea-cookie';
 import { seo } from '~/lib/seo';
 import { buildAuthRedirectSearch } from '~/shared/auth/redirect';
 
@@ -55,8 +55,8 @@ export const Route = createFileRoute('/build')({
         const initialAtmosphere = resolveAtmospherePhase(new Date(), 'market-et');
         // Read the parked idea from the cookie so the SSR HTML paints the
         // "Saved in this browser" card in the first frame (no post-hydration
-        // shift). On the client this reads the same cookie for SPA navigations.
-        const initialPendingIdea = await readPendingIdea();
+        // shift). Server fn: runs in-process during SSR and over RPC on SPA nav.
+        const initialPendingIdea = await readPendingIdeaFn().catch(() => null);
         if (!context?.user?.id) {
             return {
                 initialAtmosphere,

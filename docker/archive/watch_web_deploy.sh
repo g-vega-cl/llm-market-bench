@@ -15,6 +15,23 @@ LOCK_FILE="/tmp/benchify-web-deploy.lock"
 
 mkdir -p "${STATE_DIR}"
 
+# The commit the running container reports, or empty when it carries no stamp.
+running_commit() {
+    docker inspect market-bench-web-app \
+        --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null |
+        sed -n 's/^APP_COMMIT=//p' | head -n 1
+}
+
+# Lets the gate be exercised without waiting for a real build to fail.
+if [[ "${1:-}" == "--verify-only" ]]; then
+    expected="${2:?usage: $0 --verify-only <sha>}"
+    actual="$(running_commit)"
+    echo "expected ${expected}"
+    echo "running  ${actual:-<unstamped>}"
+    [[ "${actual}" == "${expected}" ]] || exit 1
+    exit 0
+fi
+
 exec 9>"${LOCK_FILE}"
 if ! flock -n 9; then
     exit 0
@@ -88,9 +105,7 @@ fi
 
 # A build that exits 0 has still not proven anything about what is serving:
 # comparison of the stamped commit is the only claim worth making.
-RUNNING_COMMIT="$(docker inspect market-bench-web-app \
-    --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null |
-    sed -n 's/^APP_COMMIT=//p' | head -n 1)"
+RUNNING_COMMIT="$(running_commit)"
 if [[ "${RUNNING_COMMIT}" != "${REMOTE_SHA}" ]]; then
     echo "[watch_web_deploy] FAILED ${REMOTE_SHA:0:8}: container reports APP_COMMIT=${RUNNING_COMMIT:-<unstamped>}."
     exit 1

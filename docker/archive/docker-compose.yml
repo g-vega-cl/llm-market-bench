@@ -59,6 +59,7 @@ services:
         VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: ${VITE_PUBLIC_POSTHOG_PROJECT_TOKEN:-}
         VITE_PUBLIC_POSTHOG_HOST: ${VITE_PUBLIC_POSTHOG_HOST:-}
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+        APP_COMMIT: ${APP_COMMIT:-unknown}
     container_name: market-bench-web-app
     restart: unless-stopped
     depends_on:

@@ -66,10 +66,35 @@ echo "[watch_web_deploy] Detected web changes (${LAST_SHA:0:8}..${REMOTE_SHA:0:8
 # Record attempt before running so a failing commit does not loop every 60s.
 echo "${REMOTE_SHA}" > "${STATE_FILE}"
 
-git reset --hard "${REMOTE_SHA}"
-pnpm install --frozen-lockfile
-WEB_ENV_FILE="${STATE_DIR}/web.env" \
-ARCHIVE_ENV_FILE="${STATE_DIR}/archive.env" \
-./docker/archive/deploy_web.sh
+# The attempt is presumed failed until the running container proves otherwise.
+# The state file records what was tried; this file records what is actually
+# serving. Writing it first is the point: a build that dies mid-flight still
+# leaves "failed" behind instead of the last success looking like this one.
+STATUS_FILE="${STATE_DIR}/last-web-deploy"
+status() { printf '%s %s %s\n' "${REMOTE_SHA}" "$1" "$(date -Is)" > "${STATUS_FILE}"; }
+status failed
 
-echo "[watch_web_deploy] Deployed ${REMOTE_SHA:0:8} successfully."
+git reset --hard "${REMOTE_SHA}"
+if ! pnpm install --frozen-lockfile; then
+    echo "[watch_web_deploy] FAILED ${REMOTE_SHA:0:8}: pnpm install failed."
+    exit 1
+fi
+if ! WEB_ENV_FILE="${STATE_DIR}/web.env" \
+    ARCHIVE_ENV_FILE="${STATE_DIR}/archive.env" \
+    ./docker/archive/deploy_web.sh; then
+    echo "[watch_web_deploy] FAILED ${REMOTE_SHA:0:8}: build or deploy failed. Live site still serves the previous commit."
+    exit 1
+fi
+
+# A build that exits 0 has still not proven anything about what is serving:
+# comparison of the stamped commit is the only claim worth making.
+RUNNING_COMMIT="$(docker inspect market-bench-web-app \
+    --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null |
+    sed -n 's/^APP_COMMIT=//p' | head -n 1)"
+if [[ "${RUNNING_COMMIT}" != "${REMOTE_SHA}" ]]; then
+    echo "[watch_web_deploy] FAILED ${REMOTE_SHA:0:8}: container reports APP_COMMIT=${RUNNING_COMMIT:-<unstamped>}."
+    exit 1
+fi
+
+status ok
+echo "[watch_web_deploy] Deployed ${REMOTE_SHA:0:8} successfully (APP_COMMIT verified)."

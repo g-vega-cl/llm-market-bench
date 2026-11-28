@@ -53,6 +53,11 @@ RUN pnpm build:web && \
 FROM node:24-slim AS runtime
 WORKDIR /app
 
+# Stamped so a deploy can prove the running container came from the commit it
+# claims; the watcher compares this against origin/main after every build.
+ARG APP_COMMIT=unknown
+ENV APP_COMMIT=$APP_COMMIT
+
 COPY --from=prod-deps /app/node_modules /app/node_modules
 COPY --from=prod-deps /app/apps/web/node_modules /app/apps/web/node_modules
 COPY --from=prod-deps /app/packages /app/packages

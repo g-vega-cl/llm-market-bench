@@ -8,6 +8,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
+# Stamped into the image so the running container can prove which commit it was
+# built from. Without this, a failed build is indistinguishable from a deploy:
+# the old container keeps serving and nothing says so.
+APP_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo unknown)"
+export APP_COMMIT
+
 TARGET_HOST="${DEPLOY_WEB_HOST:-cv-minipc@192.168.88.7}"
 REMOTE_DIR="~/llm-market-bench"
 SKIP_TESTS=false
@@ -158,7 +164,7 @@ if [[ "${LOCAL_ONLY}" == "false" ]]; then
     fi
 
     echo "=== [4/4] Rebuilding and starting web-app + web-proxy on ${TARGET_HOST} ==="
-    ssh "${TARGET_HOST}" "bash -lc 'set -a && source ${REMOTE_DIR}/apps/web/.env && if [ -f ${REMOTE_DIR}/docker/archive/.env ]; then source ${REMOTE_DIR}/docker/archive/.env; fi && set +a && export WEB_ENV_FILE=${REMOTE_DIR}/apps/web/.env && cd ${REMOTE_DIR}/docker/archive && bash ensure_proxy_config.sh --validate-only docker-compose.secondary.yml web-proxy market-bench-web-proxy-secondary nginx.web.secondary.conf && docker compose -f docker-compose.secondary.yml up -d --build web-app web-proxy && bash ensure_proxy_config.sh docker-compose.secondary.yml web-proxy market-bench-web-proxy-secondary nginx.web.secondary.conf && docker compose -f docker-compose.secondary.yml ps web-app web-proxy'"
+    ssh "${TARGET_HOST}" "APP_COMMIT=${APP_COMMIT} bash -lc 'set -a && source ${REMOTE_DIR}/apps/web/.env && if [ -f ${REMOTE_DIR}/docker/archive/.env ]; then source ${REMOTE_DIR}/docker/archive/.env; fi && set +a && export WEB_ENV_FILE=${REMOTE_DIR}/apps/web/.env && cd ${REMOTE_DIR}/docker/archive && bash ensure_proxy_config.sh --validate-only docker-compose.secondary.yml web-proxy market-bench-web-proxy-secondary nginx.web.secondary.conf && docker compose -f docker-compose.secondary.yml up -d --build web-app web-proxy && bash ensure_proxy_config.sh docker-compose.secondary.yml web-proxy market-bench-web-proxy-secondary nginx.web.secondary.conf && docker compose -f docker-compose.secondary.yml ps web-app web-proxy'"
     smoke_check "${TARGET_HOST}" "${TARGET_HOST}"
 else
     echo "=== [3/4] Skipping MiniPC sync/deploy (--local-only) ==="

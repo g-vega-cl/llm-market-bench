@@ -72,6 +72,7 @@ async def test_sector_live_entry_uses_open_price_field():
 
     with (
         patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.is_us_trading_day", return_value=True),
         patch("execution.market_data.MarketDataManager.get_quotes", new_callable=AsyncMock) as mock_quotes,
         patch("execution.sector_trading.execute_system_sector_entry", new_callable=AsyncMock) as mock_sys_entry,
         patch("execution.sector_trading.execute_mechanical_sector_entry", new_callable=AsyncMock),

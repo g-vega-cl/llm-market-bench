@@ -24,6 +24,21 @@ export function SiteFooter() {
 
                 <div className="flex flex-col gap-3 text-xs">
                     <p className="text-sm font-bold uppercase tracking-wider text-voxel-ink">
+                        Learn
+                    </p>
+                    <Link to="/how-to-start" className="w-fit hover:text-accent hover:underline">
+                        How to start
+                    </Link>
+                    <Link to="/how-it-works" className="w-fit hover:text-accent hover:underline">
+                        How it works
+                    </Link>
+                    <Link to="/recipes" className="w-fit hover:text-accent hover:underline">
+                        Starter recipes
+                    </Link>
+                </div>
+
+                <div className="flex flex-col gap-3 text-xs">
+                    <p className="text-sm font-bold uppercase tracking-wider text-voxel-ink">
                         Legal
                     </p>
                     <Link to="/privacy" className="w-fit hover:text-accent hover:underline">

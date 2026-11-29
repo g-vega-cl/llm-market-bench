@@ -22,6 +22,7 @@ import { Route as DisclaimerRouteImport } from './routes/disclaimer'
 import { Route as EarningsAuditRouteImport } from './routes/earnings-audit'
 import { Route as GeneratedNewslettersRouteImport } from './routes/generated-newsletters'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
+import { Route as HowToStartRouteImport } from './routes/how-to-start'
 import { Route as LabRouteImport } from './routes/lab'
 import { Route as LiveTraderRouteImport } from './routes/live-trader'
 import { Route as LlmLogsRouteImport } from './routes/llm-logs'
@@ -127,6 +128,11 @@ const GeneratedNewslettersRoute = GeneratedNewslettersRouteImport.update({
 const HowItWorksRoute = HowItWorksRouteImport.update({
   id: '/how-it-works',
   path: '/how-it-works',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HowToStartRoute = HowToStartRouteImport.update({
+  id: '/how-to-start',
+  path: '/how-to-start',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LabRoute = LabRouteImport.update({
@@ -353,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/earnings-audit': typeof EarningsAuditRoute
   '/generated-newsletters': typeof GeneratedNewslettersRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/how-to-start': typeof HowToStartRoute
   '/lab': typeof LabRoute
   '/live-trader': typeof LiveTraderRoute
   '/llm-logs': typeof LlmLogsRoute
@@ -408,6 +415,7 @@ export interface FileRoutesByTo {
   '/earnings-audit': typeof EarningsAuditRoute
   '/generated-newsletters': typeof GeneratedNewslettersRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/how-to-start': typeof HowToStartRoute
   '/lab': typeof LabRoute
   '/live-trader': typeof LiveTraderRoute
   '/llm-logs': typeof LlmLogsRoute
@@ -462,6 +470,7 @@ export interface FileRoutesById {
   '/earnings-audit': typeof EarningsAuditRoute
   '/generated-newsletters': typeof GeneratedNewslettersRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/how-to-start': typeof HowToStartRoute
   '/lab': typeof LabRoute
   '/live-trader': typeof LiveTraderRoute
   '/llm-logs': typeof LlmLogsRoute
@@ -519,6 +528,7 @@ export interface FileRouteTypes {
     | '/earnings-audit'
     | '/generated-newsletters'
     | '/how-it-works'
+    | '/how-to-start'
     | '/lab'
     | '/live-trader'
     | '/llm-logs'
@@ -574,6 +584,7 @@ export interface FileRouteTypes {
     | '/earnings-audit'
     | '/generated-newsletters'
     | '/how-it-works'
+    | '/how-to-start'
     | '/lab'
     | '/live-trader'
     | '/llm-logs'
@@ -627,6 +638,7 @@ export interface FileRouteTypes {
     | '/earnings-audit'
     | '/generated-newsletters'
     | '/how-it-works'
+    | '/how-to-start'
     | '/lab'
     | '/live-trader'
     | '/llm-logs'
@@ -684,6 +696,7 @@ export interface RootRouteChildren {
   EarningsAuditRoute: typeof EarningsAuditRoute
   GeneratedNewslettersRoute: typeof GeneratedNewslettersRoute
   HowItWorksRoute: typeof HowItWorksRoute
+  HowToStartRoute: typeof HowToStartRoute
   LabRoute: typeof LabRoute
   LiveTraderRoute: typeof LiveTraderRoute
   LlmLogsRoute: typeof LlmLogsRoute
@@ -807,6 +820,13 @@ declare module '@tanstack/react-router' {
       path: '/how-it-works'
       fullPath: '/how-it-works'
       preLoaderRoute: typeof HowItWorksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/how-to-start': {
+      id: '/how-to-start'
+      path: '/how-to-start'
+      fullPath: '/how-to-start'
+      preLoaderRoute: typeof HowToStartRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lab': {
@@ -1185,6 +1205,7 @@ const rootRouteChildren: RootRouteChildren = {
   EarningsAuditRoute: EarningsAuditRoute,
   GeneratedNewslettersRoute: GeneratedNewslettersRoute,
   HowItWorksRoute: HowItWorksRoute,
+  HowToStartRoute: HowToStartRoute,
   LabRoute: LabRoute,
   LiveTraderRoute: LiveTraderRoute,
   LlmLogsRoute: LlmLogsRoute,

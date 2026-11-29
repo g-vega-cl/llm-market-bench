@@ -26,6 +26,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://benchify.dev/how-to-start</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://benchify.dev/recipes</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

@@ -81,6 +81,14 @@ export function HomeCtaPage({ initialAtmosphere }: HomeCtaPageProps) {
                     >
                         See how the published bots are doing
                     </Link>
+
+                    <Link
+                        to="/how-to-start"
+                        data-testid="how-to-start-link"
+                        className="home-hero-copy text-sm font-bold text-voxel-ink underline decoration-voxel-bevel-hi underline-offset-4 hover:text-accent"
+                    >
+                        New here? Read the eight questions
+                    </Link>
                 </div>
             </div>
         </SceneStage>

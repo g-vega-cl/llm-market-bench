@@ -25,7 +25,7 @@ To avoid 18 KB per-turn prompt bloat and silent rule truncation while keeping He
 ## 3. Fedora Persistence & Fast Hooks
 
 - `.husky/pre-commit` runs strictly fast deterministic checks (`apps/engine/secret_scanner.py`, Ruff, targeted pytest, Biome, `tsc`, Vitest, and structural `apps/engine/wiki_lint.py`), omitting slow LLM `auto-wiki` calls and GPU `qmd embed`.
-- `scripts/install-fedora-agent-units.sh` provisions lingering `systemd --user` timers for stale lockfile cleanup (`scripts/worktree-janitor.sh`), background QMD indexing/embedding (`scripts/qmd-garden.sh`), and a persistent `tmux` PTY bridge (`scripts/pi-telegram-daemon.sh`) for `@llblab/pi-telegram`.
+- `scripts/install-fedora-agent-units.sh` provisions lingering `systemd --user` timers for stale lockfile cleanup (`scripts/worktree-janitor.sh`), background QMD indexing/embedding (`scripts/qmd-garden.sh`), and a persistent `tmux` PTY bridge (`scripts/pi-telegram-daemon.sh`) for `@llblab/pi-telegram`. The bridge unit also sets `PI_GOAL_AUTO_CONFIRM=1`: the bridge does not render `ctx.ui` dialogs, so an unanswered `pi-goal-x` goal or task-list confirmation would block the turn indefinitely.
 
 ## Related
 

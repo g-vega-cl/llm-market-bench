@@ -82,6 +82,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=$REPO_ROOT
 Environment=PATH=$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PI_GOAL_AUTO_CONFIRM=1
 ExecStart=$REPO_ROOT/scripts/pi-telegram-daemon.sh supervise
 ExecStop=$REPO_ROOT/scripts/pi-telegram-daemon.sh stop
 Restart=always

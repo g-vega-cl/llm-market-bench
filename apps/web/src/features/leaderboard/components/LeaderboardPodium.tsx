@@ -124,16 +124,12 @@ export function LeaderboardPodium({ models }: LeaderboardPodiumProps) {
     const top3 = models.slice(0, 3);
     if (top3.length === 0) return null;
 
-    // Order as 2nd, 1st, 3rd for athletic podium look
-    const sortedPodium = [];
-    if (top3[1]) sortedPodium.push({ model: top3[1], place: 2 });
-    if (top3[0]) sortedPodium.push({ model: top3[0], place: 1 });
-    if (top3[2]) sortedPodium.push({ model: top3[2], place: 3 });
-
+    // Rank order in the DOM: the auto-fit grid collapses to one column on mobile,
+    // so #1 must come first for the stacked layout to read correctly.
     return (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 items-stretch w-full">
-            {sortedPodium.map(({ model, place }) => (
-                <PodiumCard key={model.model_name} model={model} place={place} />
+            {top3.map((model, idx) => (
+                <PodiumCard key={model.model_name} model={model} place={idx + 1} />
             ))}
         </div>
     );

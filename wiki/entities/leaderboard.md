@@ -67,7 +67,7 @@ The leaderboard system ranks active LLM models, systematic portfolios (`sys-*`),
 * Renders inside `SceneStage` (`backdropMode="page"`) with `CedarRidgeBackdrop`, `SceneHudControls`.
 * Category filter tabs: **All**, **LLMs**, **System**, **User Bots** (with counts from RPC).
 * Timeframe switcher: 7d, 30d, 60d, 90d, All.
-* Top 3 podium (`LeaderboardPodium`) with athletic 2nd/1st/3rd visual order.
+* Top 3 podium (`LeaderboardPodium`) rendered in rank order (#1, #2, #3) so the single-column mobile grid stacks correctly; no viewport breakpoints.
 * Server-paginated table (`LeaderboardTable`) — max 10 per page, sortable columns (Score, Return, Win Rate, Up Days), category-aware pagination. The Up Days cell renders `up/active · smoothed %` (e.g. `9/10 · 78.6%`) via `formatUpDays` in `apps/web/src/features/leaderboard/lib/model-helper.ts`; the page header carries a one-line definition because the design system bans tooltips.
 * Side-by-side comparison (`ModelComparison`) for up to 2 selected competitors.
 * Living backdrop with atmosphere/motion HUD controls.

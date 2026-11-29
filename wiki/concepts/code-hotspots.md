@@ -5,7 +5,7 @@ category: concept
 
 # Code Hotspots & Architectural Friction
 
-Living metrics generated from git history (Lookback window: **60 days ago**, Total commits analyzed: **392**).
+Living metrics generated from git history (Lookback window: **60 days ago**, Total commits analyzed: **407**).
 
 ## Top Hotspots
 
@@ -13,21 +13,21 @@ Files with high churn and high bug fix density represent code where changes freq
 
 | File | Churn | Bug Fixes | Fix Ratio | LOC | Hotspot Score | Risk Level |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `apps/web/src/routes/__root.tsx` | 25 | 14 | 56.0% | 542 | 350 | **CRITICAL** |
-| `apps/engine/recipes/test_worker.py` | 21 | 9 | 42.9% | 634 | 189 | **CRITICAL** |
+| `apps/web/src/routes/__root.tsx` | 26 | 14 | 53.8% | 558 | 364 | **CRITICAL** |
+| `apps/engine/recipes/test_worker.py` | 22 | 9 | 40.9% | 634 | 198 | **CRITICAL** |
 | `apps/engine/recipes/worker.py` | 19 | 9 | 47.4% | 420 | 171 | **CRITICAL** |
 | `apps/web/src/routes/-__root.test.tsx` | 17 | 10 | 58.8% | 649 | 170 | **CRITICAL** |
-| `apps/web/src/features/portfolios/pages/PortfoliosPage.tsx` | 20 | 8 | 40.0% | 331 | 160 | **CRITICAL** |
+| `apps/web/src/features/portfolios/pages/PortfoliosPage.tsx` | 19 | 8 | 42.1% | 331 | 152 | **CRITICAL** |
+| `apps/web/src/features/recipes/builder/BuilderChatPanel.tsx` | 20 | 7 | 35.0% | 227 | 140 | **CRITICAL** |
 | `apps/free_llm_proxy/server.py` | 21 | 6 | 28.6% | 725 | 126 | **CRITICAL** |
 | `apps/engine/trading/runner.py` | 21 | 6 | 28.6% | 601 | 126 | **CRITICAL** |
+| `apps/web/src/shared/auth/components/Auth.tsx` | 16 | 7 | 43.8% | 243 | 112 | **CRITICAL** |
 | `apps/web/src/features/recipes/pages/RecipeStudioPage.tsx` | 22 | 5 | 22.7% | 401 | 110 | **CRITICAL** |
+| `apps/engine/recipes/runner.py` | 19 | 5 | 26.3% | 669 | 95 | **HIGH** |
 | `apps/web/src/styles/app.css` | 18 | 5 | 27.8% | 625 | 90 | **HIGH** |
-| `apps/web/src/features/recipes/builder/BuilderChatPanel.tsx` | 18 | 5 | 27.8% | 223 | 90 | **HIGH** |
 | `apps/engine/trading/test_live_intraday_agent.py` | 18 | 5 | 27.8% | 563 | 90 | **HIGH** |
 | `apps/web/src/features/home/components/LiveAgentConsole.tsx` | 17 | 5 | 29.4% | 304 | 85 | **HIGH** |
-| `apps/web/src/routes/index.tsx` | 20 | 4 | 20.0% | 23 | 80 | **HIGH** |
-| `apps/web/src/components/ui/DefaultCatchBoundary.tsx` | 10 | 8 | 80.0% | 202 | 80 | **HIGH** |
-| `apps/engine/audit/portfolio_auditor.py` | 13 | 6 | 46.2% | 668 | 78 | **HIGH** |
+| `apps/web/src/features/recipes/types.ts` | 21 | 4 | 19.0% | 414 | 84 | **HIGH** |
 
 ## Temporal Coupling (Co-churn)
 
@@ -35,25 +35,25 @@ Files that consistently change in the same commit indicate implicit architectura
 
 | Primary File | Coupled File | Shared Commits | Coupling Strength |
 | :--- | :--- | :---: | :---: |
-| `apps/free_llm_proxy/server.py` | `apps/free_llm_proxy/tests/test_proxy.py` | 14 | 78% |
 | `apps/engine/trading/live_intraday_agent.py` | `apps/engine/trading/test_live_intraday_agent.py` | 14 | 78% |
+| `apps/free_llm_proxy/server.py` | `apps/free_llm_proxy/tests/test_proxy.py` | 14 | 74% |
 | `apps/web/src/routes/-__root.test.tsx` | `apps/web/src/routes/__root.tsx` | 13 | 76% |
-| `apps/free_llm_proxy/providers.json` | `apps/free_llm_proxy/tests/test_proxy.py` | 11 | 73% |
+| `apps/free_llm_proxy/providers.json` | `apps/free_llm_proxy/tests/test_proxy.py` | 12 | 75% |
 | `apps/engine/trading/runner.py` | `apps/engine/trading/test_runner.py` | 10 | 91% |
-| `apps/free_llm_proxy/providers.json` | `apps/free_llm_proxy/server.py` | 10 | 67% |
+| `apps/free_llm_proxy/providers.json` | `apps/free_llm_proxy/router.py` | 10 | 83% |
+| `apps/free_llm_proxy/router.py` | `apps/free_llm_proxy/tests/test_proxy.py` | 10 | 83% |
+| `apps/free_llm_proxy/README.md` | `apps/free_llm_proxy/providers.json` | 10 | 71% |
+| `apps/free_llm_proxy/providers.json` | `apps/free_llm_proxy/server.py` | 10 | 62% |
 | `apps/web/src/features/home/components/LiveAgentConsole.test.tsx` | `apps/web/src/features/home/components/LiveAgentConsole.tsx` | 9 | 100% |
-| `apps/free_llm_proxy/providers.json` | `apps/free_llm_proxy/router.py` | 9 | 82% |
-| `apps/free_llm_proxy/router.py` | `apps/free_llm_proxy/tests/test_proxy.py` | 9 | 82% |
-| `apps/free_llm_proxy/README.md` | `apps/free_llm_proxy/providers.json` | 9 | 69% |
-| `apps/web/src/features/portfolios/pages/PortfoliosPage.test.tsx` | `apps/web/src/features/portfolios/pages/PortfoliosPage.tsx` | 9 | 64% |
 | `apps/engine/recipes/test_worker.py` | `apps/engine/recipes/worker.py` | 9 | 47% |
+| `apps/free_llm_proxy/README.md` | `apps/free_llm_proxy/SETUP.md` | 8 | 89% |
+| `apps/free_llm_proxy/SETUP.md` | `apps/free_llm_proxy/providers.json` | 8 | 89% |
 | `apps/engine/tasks/newsletter_generator.py` | `apps/engine/tests/test_newsletter_generator.py` | 8 | 89% |
 | `apps/free_llm_proxy/config.py` | `apps/free_llm_proxy/server.py` | 8 | 80% |
-| `apps/free_llm_proxy/.env.example` | `apps/free_llm_proxy/README.md` | 8 | 73% |
 
 ## Team Health
 
-Team forensics over the same scoped window (commits analyzed: **392**, months: **2**).
+Team forensics over the same scoped window (commits analyzed: **407**, months: **2**).
 
 - **Bus factor**: `g-vega-cl` accounts for **100%** of human commits — **FRAGILE** (single-author risk when ≥ 60%).
 - **Commit velocity trend** (12 months ago): **ACCELERATING** (last 3 months vs the 3 before, ±25% band).
@@ -63,7 +63,7 @@ Team forensics over the same scoped window (commits analyzed: **392**, months: *
 
 | Author | Commits | Share of window commits |
 | :--- | ---: | ---: |
-| `g-vega-cl` | 392 | 100.0% |
+| `g-vega-cl` | 407 | 100.0% |
 
 ### Commit Velocity
 
@@ -72,7 +72,7 @@ Team forensics over the same scoped window (commits analyzed: **392**, months: *
 | 2025-12 | 19 | ▇ |
 | 2026-01 | 68 | ▇▇ |
 | 2026-02 | 43 | ▇ |
-| 2026-03 | 85 | ▇▇▇ |
+| 2026-03 | 85 | ▇▇ |
 | 2026-04 | 96 | ▇▇▇ |
 | 2026-05 | 174 | ▇▇▇▇▇ |
 | 2026-06 | 105 | ▇▇▇ |
@@ -80,7 +80,7 @@ Team forensics over the same scoped window (commits analyzed: **392**, months: *
 | 2026-08 | 114 | ▇▇▇ |
 | 2026-09 | 96 | ▇▇▇ |
 | 2026-10 | 113 | ▇▇▇ |
-| 2026-11 | 270 | ▇▇▇▇▇▇▇▇ |
+| 2026-11 | 292 | ▇▇▇▇▇▇▇▇ |
 
 ### Crisis Cadence
 

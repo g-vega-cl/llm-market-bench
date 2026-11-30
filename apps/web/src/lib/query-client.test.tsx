@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isQuerySettled, makeQueryClient } from './query-client';
 
 describe('isQuerySettled helper', () => {
@@ -67,6 +67,33 @@ describe('isQuerySettled helper', () => {
 
     it('returns true for an empty query list when transition is not pending', () => {
         expect(isQuerySettled([])).toBe(true);
+    });
+});
+
+describe('query cache error logging', () => {
+    it('logs one structured string per query key and never stringifies an object as [object Object]', () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const client = makeQueryClient();
+            const onError = client.getQueryCache().config.onError as unknown as (
+                error: unknown,
+                query: { queryKey: unknown[] },
+            ) => void;
+            const query = { queryKey: ['leaderboard', 7] };
+            const error = { message: 'PostgREST exploded', code: 'PGRST116' };
+
+            onError(error, query);
+            onError(error, query);
+
+            expect(spy).toHaveBeenCalledTimes(1);
+            const logged = spy.mock.calls[0][0];
+            expect(typeof logged).toBe('string');
+            expect(logged).toContain('PostgREST exploded');
+            expect(logged).toContain('leaderboard');
+            expect(logged).not.toContain('[object Object]');
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 

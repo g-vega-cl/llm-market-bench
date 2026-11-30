@@ -31,7 +31,7 @@ const getLeaderboardPageFn = createServerFn({ method: 'GET' })
     });
 
 interface LeaderboardPageProps {
-    initialData: LeaderboardPagePayload;
+    initialData?: LeaderboardPagePayload;
     initialAtmosphere?: AtmospherePhase;
 }
 
@@ -53,10 +53,17 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
         sortOrder === 'desc' &&
         currentPage === 1;
 
+    const EMPTY_LEADERBOARD_PAGE: LeaderboardPagePayload = {
+        rows: [],
+        podium: [],
+        totalCount: 0,
+        counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
+    };
+
     const { data, isLoading, isFetching } = useQuery<LeaderboardPagePayload>({
         queryKey: ['leaderboard', timeframe, category, sortField, sortOrder, currentPage],
-        queryFn: () =>
-            getLeaderboardPageFn({
+        queryFn: async () => {
+            const result = await getLeaderboardPageFn({
                 data: {
                     timeWindowDays: timeframe,
                     category,
@@ -65,14 +72,19 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
                     page: currentPage,
                     pageSize: LEADERBOARD_PAGE_SIZE,
                 },
-            }),
+            });
+            // TanStack Query throws "<queryHash> data is undefined" when a queryFn
+            // resolves to undefined. Always hand back a defined payload so the query
+            // can never reach that state for the leaderboard key.
+            return result ?? EMPTY_LEADERBOARD_PAGE;
+        },
         initialData: isDefaultQuery ? initialData : undefined,
         staleTime: 60_000,
         refetchOnWindowFocus: false,
         placeholderData: keepPreviousData,
     });
 
-    const pageData = data ?? initialData;
+    const pageData = data ?? initialData ?? EMPTY_LEADERBOARD_PAGE;
     const rows = pageData.rows;
     const podium = pageData.podium;
     const counts = pageData.counts;

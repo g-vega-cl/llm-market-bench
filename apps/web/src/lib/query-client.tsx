@@ -2,6 +2,23 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import type * as React from 'react';
 
+/**
+ * Dedupe repeated identical query errors within a single client lifetime so a
+ * flapping query does not spawn one PostHog issue per retry. Keyed by the
+ * query key (JSON) plus the error message.
+ */
+const loggedQueryErrors = new Set<string>();
+
+function errorToString(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    if (typeof error === 'string') return error;
+    try {
+        return JSON.stringify(error);
+    } catch {
+        return String(error);
+    }
+}
+
 export function makeQueryClient() {
     return new QueryClient({
         defaultOptions: {
@@ -47,7 +64,13 @@ export function makeQueryClient() {
         queryCache: new QueryCache({
             onError: (error, query) => {
                 // Global error logging
-                console.error('[QueryCache] Error:', error, 'Query:', query.queryKey);
+                const message = errorToString(error);
+                const dedupeKey = `${JSON.stringify(query.queryKey)}|${message}`;
+                if (loggedQueryErrors.has(dedupeKey)) return;
+                loggedQueryErrors.add(dedupeKey);
+                console.error(
+                    `[QueryCache] Error: ${message} | Query: ${JSON.stringify(query.queryKey)}`,
+                );
             },
         }),
         // Global mutation cache for error handling

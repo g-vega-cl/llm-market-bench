@@ -362,4 +362,13 @@ describe('LeaderboardPage', () => {
         expect(root.className).not.toContain('100vh');
         expect(root.className).not.toContain('dvh');
     });
+
+    it('renders an empty state instead of crashing when no initial data and the query yields no payload', () => {
+        render(<LeaderboardPage initialAtmosphere="dusk" />);
+
+        // The page-level fallback guarantees pageData is always defined, so TanStack
+        // Query can never throw "data is undefined" for the leaderboard query key.
+        expect(screen.getByText('No competitors match this filter')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Next/i })).not.toBeInTheDocument();
+    });
 });

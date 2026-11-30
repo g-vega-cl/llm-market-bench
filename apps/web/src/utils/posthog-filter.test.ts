@@ -1,5 +1,5 @@
 import type { CaptureResult } from 'posthog-js';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { isCefSharpScannerException, posthogBeforeSend } from './posthog-filter';
 
 describe('posthog-filter CefSharp scanner detection', () => {
@@ -167,5 +167,86 @@ describe('posthogBeforeSend event filtering', () => {
     it('returns null when input event is null or undefined', () => {
         expect(posthogBeforeSend(null)).toBeNull();
         expect(posthogBeforeSend(undefined as unknown as CaptureResult)).toBeNull();
+    });
+});
+
+describe('posthog-filter recovered chunk exceptions', () => {
+    afterEach(() => {
+        window.sessionStorage.removeItem('benchify:last_chunk_reload_ts');
+        window.sessionStorage.removeItem('benchify:chunk_reload_count');
+    });
+
+    it('drops a chunk error already recovered by the reload circuit breaker', () => {
+        window.sessionStorage.setItem('benchify:last_chunk_reload_ts', String(Date.now()));
+        const event: CaptureResult = {
+            uuid: 'chunk-1',
+            event: '$exception',
+            properties: {
+                $exception_level: 'error',
+                $exception_list: [
+                    {
+                        type: 'TypeError',
+                        value: 'Failed to fetch dynamically imported module: https://benchify.dev/assets/index-abc.js',
+                    },
+                ],
+            },
+        };
+
+        expect(posthogBeforeSend(event)).toBeNull();
+    });
+
+    it('drops a chunk error explicitly tagged by the catch boundary', () => {
+        window.sessionStorage.setItem('benchify:last_chunk_reload_ts', String(Date.now()));
+        const event: CaptureResult = {
+            uuid: 'chunk-2',
+            event: '$exception',
+            properties: {
+                $exception_level: 'error',
+                chunk_error: true,
+                auto_reloaded: true,
+                $exception_list: [
+                    { type: 'TypeError', value: 'Importing a module script failed.' },
+                ],
+            },
+        };
+
+        expect(posthogBeforeSend(event)).toBeNull();
+    });
+
+    it('keeps a chunk error when no reload was claimed', () => {
+        const event: CaptureResult = {
+            uuid: 'chunk-3',
+            event: '$exception',
+            properties: {
+                $exception_level: 'error',
+                $exception_list: [
+                    {
+                        type: 'TypeError',
+                        value: 'Failed to fetch dynamically imported module: https://benchify.dev/assets/index-abc.js',
+                    },
+                ],
+            },
+        };
+
+        expect(posthogBeforeSend(event)).toEqual(event);
+    });
+
+    it('keeps unrelated errors even when a reload was recently claimed', () => {
+        window.sessionStorage.setItem('benchify:last_chunk_reload_ts', String(Date.now()));
+        const event: CaptureResult = {
+            uuid: 'chunk-4',
+            event: '$exception',
+            properties: {
+                $exception_level: 'error',
+                $exception_list: [
+                    {
+                        type: 'TypeError',
+                        value: 'Cannot read properties of undefined (reading "map")',
+                    },
+                ],
+            },
+        };
+
+        expect(posthogBeforeSend(event)).toEqual(event);
     });
 });

@@ -202,7 +202,9 @@ export function CompanyDossierPage({ initialData }: CompanyDossierPageProps) {
     const activeReport = useMemo(() => {
         if (!selectedReportId || !latestReport) return latestReport;
         if (latestReport.id === selectedReportId) return latestReport;
-        return pastReports.find((r) => r.id === selectedReportId) || latestReport;
+        return Array.isArray(pastReports)
+            ? pastReports.find((r) => r.id === selectedReportId) || latestReport
+            : latestReport;
     }, [selectedReportId, latestReport, pastReports]);
 
     if (!activeReport) {

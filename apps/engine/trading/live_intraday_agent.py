@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import re
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -37,6 +38,11 @@ from trading.read_only_retriever import (
 
 DEFAULT_STRATA_URL = os.getenv("STRATA_BASE_URL", "http://localhost:8080/v1")
 DEFAULT_CHEAP_PROXY_URL = os.getenv("FREE_LLM_PROXY_URL", "https://llm.clvg.uk/v1")
+
+# A turn must land roughly every 5 minutes. News vetting is non-critical and the LLM has its
+# own failover chain, so both stages get a hard ceiling instead of consuming the next slots.
+NEWS_STAGE_TIMEOUT_SECONDS = float(os.getenv("INTRADAY_NEWS_STAGE_TIMEOUT_SECONDS", "90"))
+TRADER_LLM_TIMEOUT_SECONDS = float(os.getenv("TRADER_LLM_TIMEOUT_SECONDS", "240"))
 
 _LATEST_NEWS_SYNTHESIS: str | None = None
 
@@ -528,28 +534,52 @@ async def execute_intraday_agent_step(
     cheap_proxy_url: str = DEFAULT_CHEAP_PROXY_URL,
     news_summary: str | None = None,
     is_market_open: bool = True,
+    news_stage_timeout_seconds: float = NEWS_STAGE_TIMEOUT_SECONDS,
+    llm_timeout_seconds: float = TRADER_LLM_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
     """Execute one 5-minute autonomous trading and reasoning turn."""
     sb = sb_client or get_supabase_client()
+    stage_timings_ms: dict[str, int] = {}
+    turn_started = time.monotonic()
+
+    def _mark(name: str, started: float) -> None:
+        stage_timings_ms[name] = int((time.monotonic() - started) * 1000)
 
     # 1. Pull rolling 120m bars and calculate technical snapshot
+    started = time.monotonic()
     bars = await fetch_intraday_bars(alpaca_data_client, ticker=ticker, window_minutes=120)
     technicals = calculate_technical_snapshot(bars)
     session_context = build_session_context(bars=bars, is_market_open=is_market_open)
+    _mark("tape_ms", started)
 
-    # 2. Gather deduplicated news and persist to database
-    news_items = await aggregate_intraday_news(
-        alpaca_client=alpaca_data_client,
-        http_client=http_client,
-        massive_api_key=MASSIVE_API_KEY,
-        fmp_api_key=FMP_API_KEY,
-        symbols=ticker,
-        limit_per_source=5,
-    )
-    if news_items:
-        await persist_intraday_news(news_items, sb_client=sb)
+    # 2. Gather deduplicated news and persist to database. News is not required for the trade
+    # decision, so a slow wire or vetting pass gets a ceiling instead of the next turn slot.
+    started = time.monotonic()
+
+    async def _collect_and_persist_news() -> list[dict[str, Any]]:
+        items = await aggregate_intraday_news(
+            alpaca_client=alpaca_data_client,
+            http_client=http_client,
+            massive_api_key=MASSIVE_API_KEY,
+            fmp_api_key=FMP_API_KEY,
+            symbols=ticker,
+            limit_per_source=5,
+        )
+        if items:
+            await persist_intraday_news(items, sb_client=sb)
+        return items
+
+    try:
+        news_items = await asyncio.wait_for(_collect_and_persist_news(), timeout=news_stage_timeout_seconds)
+    except TimeoutError:
+        logger.warning(
+            "Intraday news stage exceeded %.0fs; continuing without news this turn", news_stage_timeout_seconds
+        )
+        news_items = []
+    _mark("news_ms", started)
 
     # 3. Fetch read-only market data grounding (memories, cause_and_effect, trades, decisions, barometer)
+    started = time.monotonic()
     grounding_data = await retrieve_read_only_market_data(
         sb_client=sb,
         query="",
@@ -557,8 +587,10 @@ async def execute_intraday_agent_step(
         limit_per_domain=3,
     )
     grounding_summary = format_read_only_grounding(grounding_data, max_items_per_section=3)
+    _mark("grounding_ms", started)
 
     # 4. Fetch live portfolio positioning for model prompt context
+    started = time.monotonic()
     try:
         portfolio_rec = get_or_create_live_trader_portfolio(sb)
         portfolio_id = str(portfolio_rec.get("id", ""))
@@ -578,6 +610,7 @@ async def execute_intraday_agent_step(
     except Exception:
         logger.exception("Failed to query live portfolio for prompt grounding")
         portfolio_context = "- Target Strategy: BUY targets 20% equity cap; SELL liquidates 100%; HOLD maintains."
+    _mark("portfolio_ms", started)
 
     # 5. Formulate lean prompt with quantitative tape, news, and read-only context
     news_bullets = "\n".join([f"- [{n['source']}] {n['headline']}" for n in news_items[:5]]) or "- No breaking news"
@@ -608,19 +641,32 @@ async def execute_intraday_agent_step(
         "Decide your action, conviction, and reasoning."
     )
 
-    llm_message = await query_multi_tier_llm_raw(
-        messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
-        strata_url=strata_url,
-        cheap_proxy_url=cheap_proxy_url,
-        http_client=http_client,
-        purpose="live-spy-trader",
-    )
+    started = time.monotonic()
+    try:
+        llm_message = await asyncio.wait_for(
+            query_multi_tier_llm_raw(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                strata_url=strata_url,
+                cheap_proxy_url=cheap_proxy_url,
+                http_client=http_client,
+                purpose="live-spy-trader",
+            ),
+            timeout=llm_timeout_seconds,
+        )
+    except TimeoutError:
+        logger.warning("Trader LLM call exceeded %.0fs; defaulting to HOLD this turn", llm_timeout_seconds)
+        llm_message = {}
+    _mark("llm_ms", started)
     raw_output = llm_message.get("content") or ""
     reasoning_trace = truncate_reasoning_trace(llm_message.get("reasoning"))
     reasoning_tokens = llm_message.get("reasoning_tokens")
     decision = _extract_json_decision(raw_output)
 
     # 6. Execute portfolio turn (20% cap on BUY, 100% liquidation on SELL, no-op on HOLD)
+    started = time.monotonic()
     portfolio_summary = await execute_intraday_portfolio_turn(
         sb_client=sb,
         action=decision.get("action", "HOLD"),
@@ -631,6 +677,7 @@ async def execute_intraday_agent_step(
         alpaca_broker=alpaca_broker,
         ticker=ticker,
     )
+    _mark("execute_ms", started)
     order_id = portfolio_summary.get("order_id")
 
     # 7. Persist step into market_feeling table
@@ -645,6 +692,8 @@ async def execute_intraday_agent_step(
         "BULLISH" if decision.get("action") == "BUY" else "BEARISH" if decision.get("action") == "SELL" else "NEUTRAL"
     )
 
+    stage_timings_ms["total_ms"] = int((time.monotonic() - turn_started) * 1000)
+
     trades_payload = {
         "action": decision.get("action"),
         "allocation_pct": decision.get("allocation_pct"),
@@ -655,6 +704,7 @@ async def execute_intraday_agent_step(
         "reasoning_trace": reasoning_trace,
         "reasoning_tokens": reasoning_tokens,
         "news_count": len(news_items),
+        "stage_timings_ms": stage_timings_ms,
         "bars_count": len(bars),
         "bars": bars,
         "session_state": session_context["state"],
@@ -699,6 +749,8 @@ async def execute_intraday_agent_step(
         "session_state": session_context["state"],
         "session_phase": session_context["phase"],
         "tape_age_minutes": session_context["tape_age_minutes"],
+        "news_count": len(news_items),
+        "stage_timings_ms": stage_timings_ms,
         "queue_item_id": None,
         "portfolio": portfolio_summary,
     }

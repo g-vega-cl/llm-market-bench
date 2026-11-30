@@ -124,3 +124,48 @@ async def test_kill_switch_stores_unvetted_without_calling_jev(monkeypatch):
     row = table.upsert.call_args[0][0][0]
     assert row["jev_choice"] == "UNVETTED"
     assert row["jev_confidence"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_pins_fmp_macro_release_as_market_moving_without_calling_jev():
+    sb, table = _sb()
+    item = _item(
+        "[US] PCE Price Index MoM (Oct): Actual 0.40 vs Est 0.30 (Prev 0.50) | Surprise +0.10",
+        "h7",
+        source="FMP Macro Calendar",
+    )
+    calls = []
+
+    async def ev(event):
+        calls.append(event)
+        return {"choice": "NOISE", "confidence": 69.0, "is_market_moving": False}
+
+    count = await persist_intraday_news([item], sb_client=sb, evaluate=ev)
+
+    assert count == 1
+    assert calls == []
+    row = table.upsert.call_args[0][0][0]
+    assert row["jev_choice"] == "MARKET_MOVING"
+    assert row["jev_confidence"] == 100.0
+
+
+@pytest.mark.asyncio
+async def test_pending_macro_calendar_item_still_uses_jev():
+    sb, table = _sb()
+    item = _item(
+        "[US] Dallas Fed Manufacturing Index (Nov): Pending vs Est 10.20 (Prev 13.40)",
+        "h8",
+        source="FMP Macro Calendar",
+    )
+    calls = []
+
+    async def ev(event):
+        calls.append(event)
+        return {"choice": "NOISE", "confidence": 53.0, "is_market_moving": False}
+
+    count = await persist_intraday_news([item], sb_client=sb, evaluate=ev)
+
+    assert count == 1
+    assert len(calls) == 1
+    row = table.upsert.call_args[0][0][0]
+    assert row["jev_choice"] == "NOISE"

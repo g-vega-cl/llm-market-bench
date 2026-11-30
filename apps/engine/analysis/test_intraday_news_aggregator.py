@@ -73,6 +73,29 @@ async def test_fetch_alpaca_news_hermetic():
 
 
 @pytest.mark.asyncio
+async def test_fetch_alpaca_news_retries_unfiltered_when_symbol_filter_is_empty():
+    client = MagicMock()
+    article = MagicMock()
+    article.headline = "Fed Officials Signal Patience on Rate Cuts"
+    article.created_at = "2026-11-30T20:30:00Z"
+    article.summary = "Officials see no rush."
+    article.url = "https://x/fed"
+    article.symbols = ["AAPL"]
+    client.get_news.side_effect = [
+        MagicMock(data={"news": []}),
+        MagicMock(data={"news": [article]}),
+    ]
+
+    results = await fetch_alpaca_news(client, limit=5, symbols="SPY")
+
+    assert len(results) == 1
+    assert results[0]["headline"] == "Fed Officials Signal Patience on Rate Cuts"
+    first_req, second_req = [c.args[0] for c in client.get_news.call_args_list]
+    assert first_req.symbols == "SPY"
+    assert second_req.symbols is None
+
+
+@pytest.mark.asyncio
 async def test_fetch_polygon_news_hermetic():
     mock_http = AsyncMock()
     mock_resp = MagicMock()

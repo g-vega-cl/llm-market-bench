@@ -126,40 +126,65 @@ async def fetch_alpaca_news(
     try:
         from alpaca.data.requests import NewsRequest
 
-        req = NewsRequest(limit=limit, symbols=symbols)
         loop = asyncio.get_running_loop()
-        news_res = await loop.run_in_executor(None, client.get_news, req)
+        # A single-symbol filter can legitimately match nothing — "SPY" is an ETF that Benzinga
+        # rarely tags, and that silently starved the trader's wire for two weeks. Try the
+        # filtered request first, then fall back once to the unfiltered tape.
+        requests = [NewsRequest(limit=limit, symbols=symbols)]
+        if symbols:
+            requests.append(NewsRequest(limit=limit))
 
-        raw_news = news_res.data.get("news", []) if hasattr(news_res, "data") else getattr(news_res, "news", [])
         articles: list[dict[str, Any]] = []
-        for item in raw_news:
-            headline = getattr(item, "headline", "")
-            if not headline:
-                continue
-            created_at = getattr(item, "created_at", None)
-            created_str = (
-                created_at.isoformat()
-                if hasattr(created_at, "isoformat")
-                else (str(created_at) if created_at else datetime.now(UTC).isoformat())
-            )
-            summary = (getattr(item, "summary", "") or "")[:250]
-            url = getattr(item, "url", None)
-            symbols_list = getattr(item, "symbols", []) or []
-            articles.append(
-                {
-                    "source": "Alpaca Benzinga",
-                    "headline": headline,
-                    "published_at": str(created_str),
-                    "summary": summary,
-                    "url": url,
-                    "tickers": symbols_list,
-                    "source_id_hash": generate_source_id_hash(headline, "Alpaca Benzinga", str(created_str)),
-                }
-            )
+        for req in requests:
+            news_res = await loop.run_in_executor(None, client.get_news, req)
+
+            raw_news = news_res.data.get("news", []) if hasattr(news_res, "data") else getattr(news_res, "news", [])
+            for item in raw_news:
+                headline = getattr(item, "headline", "")
+                if not headline:
+                    continue
+                created_at = getattr(item, "created_at", None)
+                created_str = (
+                    created_at.isoformat()
+                    if hasattr(created_at, "isoformat")
+                    else (str(created_at) if created_at else datetime.now(UTC).isoformat())
+                )
+                summary = (getattr(item, "summary", "") or "")[:250]
+                url = getattr(item, "url", None)
+                symbols_list = getattr(item, "symbols", []) or []
+                articles.append(
+                    {
+                        "source": "Alpaca Benzinga",
+                        "headline": headline,
+                        "published_at": str(created_str),
+                        "summary": summary,
+                        "url": url,
+                        "tickers": symbols_list,
+                        "source_id_hash": generate_source_id_hash(headline, "Alpaca Benzinga", str(created_str)),
+                    }
+                )
+            if articles:
+                break
         return articles
     except Exception:
         logger.exception("Failed to fetch news from Alpaca Benzinga")
         return []
+
+
+MACRO_CALENDAR_SOURCE = "FMP Macro Calendar"
+
+
+def is_scheduled_macro_release(item: dict[str, Any]) -> bool:
+    """True for a scheduled macro print that already carries a released actual.
+
+    A released macro print is market-moving by construction, so the LLM sieve's confidence
+    cutoff must not be the gate — it classified a Dallas Fed miss at 69 and a 3-month bill
+    auction surprise at 57 as NOISE while pinning a Chicago PMI beat at 79.
+    """
+    if (item.get("source") or "").strip() != MACRO_CALENDAR_SOURCE:
+        return False
+    headline = (item.get("headline") or "").lower()
+    return "actual" in headline and "pending" not in headline
 
 
 async def fetch_polygon_news(http_client: httpx.AsyncClient, api_key: str, limit: int = 10) -> list[dict[str, Any]]:

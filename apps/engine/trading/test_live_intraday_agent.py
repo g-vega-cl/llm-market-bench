@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from datetime import datetime
@@ -666,3 +667,79 @@ async def test_open_session_prompt_has_no_staleness_notice():
     assert "SESSION STATE" not in prompts["user"]
     assert "stale" not in prompts["system"].lower()
     assert prompts["user"].startswith("### SPY 120-MINUTE TAPE SNAPSHOT")
+
+
+def _step_mocks() -> tuple[MagicMock, MagicMock]:
+    """Minimal hermetic doubles for one agent turn (tape client + Supabase)."""
+    mock_alpaca_data = MagicMock()
+    mock_bar = MagicMock()
+    mock_bar.timestamp = MagicMock()
+    mock_bar.timestamp.isoformat.return_value = "2026-11-30T20:30:00Z"
+    mock_bar.open = 582.0
+    mock_bar.high = 582.5
+    mock_bar.low = 581.8
+    mock_bar.close = 582.3
+    mock_bar.volume = 5000.0
+    mock_alpaca_data.get_stock_bars.return_value = MagicMock(data={"SPY": [mock_bar] * 25})
+
+    mock_sb = MagicMock()
+    table = MagicMock()
+    table.select.return_value.order.return_value.limit.return_value.execute.return_value = MagicMock(data=[])
+    table.insert.return_value.execute.return_value = MagicMock(data=[{"id": "mf-001"}])
+    mock_sb.table.return_value = table
+    mock_sb.rpc.return_value.execute.return_value = MagicMock(data={})
+    return mock_alpaca_data, mock_sb
+
+
+async def _hang_forever(*args, **kwargs):
+    await asyncio.Event().wait()
+
+
+@pytest.mark.asyncio
+async def test_news_stage_timeout_degrades_without_failing_the_turn():
+    mock_alpaca_data, mock_sb = _step_mocks()
+    llm_message = {"content": json.dumps({"action": "HOLD", "conviction": 40, "thought": "No setup."})}
+
+    with (
+        patch("trading.live_intraday_agent.aggregate_intraday_news", new=_hang_forever),
+        patch(
+            "trading.live_intraday_agent.query_multi_tier_llm_raw",
+            new=AsyncMock(return_value=llm_message),
+        ),
+        patch(
+            "trading.live_intraday_agent.execute_intraday_portfolio_turn",
+            new=AsyncMock(return_value={"status": "HOLD", "order_id": None, "alpaca_status": "SKIPPED_NO_POSITION"}),
+        ),
+    ):
+        result = await execute_intraday_agent_step(
+            alpaca_data_client=mock_alpaca_data,
+            sb_client=mock_sb,
+            news_stage_timeout_seconds=0.01,
+        )
+
+    assert result["action"] == "HOLD"
+    assert result["news_count"] == 0
+    assert "news_ms" in result["stage_timings_ms"]
+    assert "total_ms" in result["stage_timings_ms"]
+
+
+@pytest.mark.asyncio
+async def test_trader_llm_timeout_falls_back_to_hold_and_records_timings():
+    mock_alpaca_data, mock_sb = _step_mocks()
+
+    with (
+        patch("trading.live_intraday_agent.aggregate_intraday_news", new=AsyncMock(return_value=[])),
+        patch("trading.live_intraday_agent.query_multi_tier_llm_raw", new=_hang_forever),
+        patch(
+            "trading.live_intraday_agent.execute_intraday_portfolio_turn",
+            new=AsyncMock(return_value={"status": "HOLD", "order_id": None, "alpaca_status": "SKIPPED_NO_POSITION"}),
+        ),
+    ):
+        result = await execute_intraday_agent_step(
+            alpaca_data_client=mock_alpaca_data,
+            sb_client=mock_sb,
+            llm_timeout_seconds=0.01,
+        )
+
+    assert result["action"] == "HOLD"
+    assert "llm_ms" in result["stage_timings_ms"]

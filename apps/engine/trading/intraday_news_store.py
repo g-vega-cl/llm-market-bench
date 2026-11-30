@@ -12,6 +12,7 @@ from analysis.intraday_news import evaluate_news_with_jev
 from analysis.intraday_news_aggregator import (
     deduplicate_news,
     generate_source_id_hash,
+    is_scheduled_macro_release,
 )
 from core.config import logger
 from core.db import get_supabase_client
@@ -107,15 +108,23 @@ async def persist_intraday_news(
         choice = "MARKET_MOVING" if res.get("is_market_moving") else "NOISE"
         return {**c, "jev_choice": choice, "jev_confidence": res["confidence"]}
 
-    results = await asyncio.gather(*[_vet(c) for c in fresh], return_exceptions=True)
-    to_insert = [r for r in results if isinstance(r, dict)]
+    # Scheduled macro prints with a released actual are market-moving by construction; skip
+    # the LLM sieve so a 69-vs-70 confidence wobble cannot hide a PCE or Fed print.
+    pinned = [
+        {**c, "jev_choice": "MARKET_MOVING", "jev_confidence": 100.0} for c in fresh if is_scheduled_macro_release(c)
+    ]
+    to_evaluate = [c for c in fresh if not is_scheduled_macro_release(c)]
+
+    results = await asyncio.gather(*[_vet(c) for c in to_evaluate], return_exceptions=True)
+    to_insert = pinned + [r for r in results if isinstance(r, dict)]
     kept = sum(1 for r in to_insert if r["jev_choice"] == "MARKET_MOVING")
     # One line per cycle: grep "Jev calls" to total OpenRouter usage over several days.
     logger.info(
-        "Intraday news Jev calls: %d, market-moving kept: %d, noise stored: %d",
-        len(fresh),
+        "Intraday news Jev calls: %d, market-moving kept: %d, noise stored: %d, macro releases pinned: %d",
+        len(to_evaluate),
         kept,
         len(to_insert) - kept,
+        len(pinned),
     )
     return _upsert(sb, to_insert)
 

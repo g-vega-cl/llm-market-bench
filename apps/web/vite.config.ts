@@ -83,6 +83,11 @@ export default defineConfig(({ mode }) => {
                 sourcemaps: {
                     enabled: posthogUploadEnabled,
                     deleteAfterUpload: true,
+                    // symbol-set mode binds uploads to an explicit release instead of
+                    // resolving one from git, so the Docker build (no .git) does not fail.
+                    releaseMode: 'symbol-set',
+                    releaseName: 'benchify-web',
+                    releaseVersion: process.env.APP_COMMIT || 'dev',
                 },
             }),
             tailwindcss(),

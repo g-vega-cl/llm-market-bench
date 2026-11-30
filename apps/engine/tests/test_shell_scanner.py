@@ -2,7 +2,7 @@
 
 import pytest
 
-from shell_scanner import MAX_SCAN_DEPTH, ScanError, scan_shell_list
+from shell_scanner import MAX_SCAN_DEPTH, ScanError, scan_shell_list, split_shell_words
 
 
 def test_splits_top_level_operators_and_preserves_quoted_metacharacters():
@@ -63,3 +63,10 @@ def test_fails_closed_on_unclosed_syntax_and_excessive_recursion():
     ]:
         with pytest.raises(ScanError):
             scan_shell_list(malformed)
+
+
+def test_split_shell_words_unescapes_posix_double_quoted_dollar_and_backtick():
+    assert split_shell_words('sh -c "echo \\`cat .env\\`"') == ["sh", "-c", "echo `cat .env`"]
+    assert split_shell_words('bash -c "echo \\"\\$(git add .)\\""') == ["bash", "-c", 'echo "$(git add .)"']
+    assert split_shell_words('echo "" \'\' "a\\nb"') == ["echo", "", "", "a\\nb"]
+    assert split_shell_words('$"git" add .') == ["git", "add", "."]

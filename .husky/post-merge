@@ -1,10 +1,20 @@
-# Re-index QMD if wiki/ was updated by the merge
-if [ -d "wiki" ] && git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD | grep -qE '^(wiki|raw)/'; then
-  echo "[wiki] Wiki or raw/ changed by merge — re-indexing QMD..."
-  export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm use 24 && qmd update && qmd embed
+#!/usr/bin/env bash
+set -euo pipefail
+
+CURRENT_ROOT="$(git rev-parse --show-toplevel)"
+MAIN_WORKTREE="$(git -C "$CURRENT_ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / {print $2; exit}')"
+if [ -n "$MAIN_WORKTREE" ] && [ -x "$MAIN_WORKTREE/apps/engine/.venv/bin/python3" ]; then
+  REPO_ROOT="$MAIN_WORKTREE"
+else
+  REPO_ROOT="$CURRENT_ROOT"
 fi
 
-# Regenerate git-history markdown files and re-index QMD git-history collection
-echo "[git-history] Regenerating git-history after merge..."
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-"$REPO_ROOT/apps/engine/.venv/bin/python3" "$REPO_ROOT/apps/engine/export_git_history.py" || echo "[git-history] WARNING: Git history sync failed"
+LOG_FILE="/tmp/llm-market-bench-post-merge.log"
+MERGE_LOCK="/tmp/llm-market-bench-post-merge.lock"
+INDEX_LOCK="/tmp/llm-market-bench-git-history.lock"
+
+echo "[post-merge] Dispatching background QMD and git-history sync ($LOG_FILE)..."
+nohup flock -n "$MERGE_LOCK" env REPO_ROOT="$REPO_ROOT" INDEX_LOCK="$INDEX_LOCK" LOG_FILE="$LOG_FILE" bash -c '
+  exec >> "$LOG_FILE" 2>&1
+  flock -w 120 "$INDEX_LOCK" "$REPO_ROOT/apps/engine/.venv/bin/python3" "$REPO_ROOT/apps/engine/export_git_history.py" || true
+' </dev/null >/dev/null 2>&1 &

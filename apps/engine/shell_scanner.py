@@ -1,10 +1,4 @@
-"""Quote-aware POSIX/bash shell segment scanner for PreToolUse safety gates.
-
-Splits shell command strings on top-level unquoted operators (; \\n & && | || ( ))
-while preserving quoted strings, stripping \\<newline> continuations and comments,
-handling quoted vs unquoted heredocs, tracking case/esac blocks, normalizing unquoted
-redirections, and recursively extracting nested command and process substitutions.
-"""
+"""Quote-aware POSIX/bash shell segment and word scanner for PreToolUse safety gates."""
 
 import re
 import shlex
@@ -103,27 +97,15 @@ def _pop_trailing_io_number(buf: list[str]) -> None:
 
 
 def _is_cmd_prefix_word(word: str) -> bool:
-    if word in CMD_PREFIX_WORDS:
-        return True
-    return "=" in word and bool(ENV_NAME_RE.match(word.partition("=")[0]))
+    return word in CMD_PREFIX_WORDS or ("=" in word and bool(ENV_NAME_RE.match(word.partition("=")[0])))
 
 
 class _ShellScanner:
     def __init__(self, text: str, *, stop_at_rparen: bool, allow_heredoc: bool, depth: int) -> None:
-        self.text = text
-        self.stop_at_rparen = stop_at_rparen
-        self.allow_heredoc = allow_heredoc
-        self.depth = depth
-        self.mode = QuoteMode.UNQUOTED
-        self.paren_depth = 0
-        self.case_depth = 0
-        self.at_cmd_pos = True
-        self.expect_redir_target = False
-        self.word_chars: list[str] = []
-        self.word_quoted = False
-        self.buf: list[str] = []
-        self.segments: list[str] = []
-        self.nested: list[str] = []
+        self.text, self.stop_at_rparen, self.allow_heredoc, self.depth = text, stop_at_rparen, allow_heredoc, depth
+        self.mode, self.paren_depth, self.case_depth = QuoteMode.UNQUOTED, 0, 0
+        self.at_cmd_pos, self.expect_redir_target, self.word_quoted = True, False, False
+        self.word_chars, self.buf, self.segments, self.nested = [], [], [], []
         self.heredocs: list[tuple[str, bool, bool]] = []
 
     def finish_word(self) -> None:
@@ -135,12 +117,9 @@ class _ShellScanner:
             word = "".join(self.word_chars)
             if word == "case":
                 self.case_depth += 1
-                self.at_cmd_pos = False
             elif word == "esac" and self.case_depth > 0:
                 self.case_depth -= 1
-                self.at_cmd_pos = False
-            elif not _is_cmd_prefix_word(word):
-                self.at_cmd_pos = False
+            self.at_cmd_pos = _is_cmd_prefix_word(word) and word not in ("case", "esac")
         else:
             self.at_cmd_pos = False
         self.word_chars.clear()
@@ -220,20 +199,23 @@ class _ShellScanner:
             self.mode = QuoteMode.UNQUOTED
         return pos + 1
 
+    def emit_redir(self, tok: str, next_pos: int, *, pop_io: bool = True) -> int:
+        if pop_io:
+            _pop_trailing_io_number(self.buf)
+        self.finish_word()
+        self.expect_redir_target = True
+        self.buf.append(f" {tok} ")
+        return next_pos
+
     def step_heredoc_or_op(self, pos: int) -> int | None:
         ch = self.text[pos]
         if self.text.startswith("<<<", pos):
-            _pop_trailing_io_number(self.buf)
-            self.finish_word()
-            self.expect_redir_target = True
-            self.buf.append(f" {REDIR_OUT} ")
-            return pos + 3
+            return self.emit_redir(REDIR_OUT, pos + 3)
         if self.allow_heredoc and self.text.startswith("<<", pos):
             _pop_trailing_io_number(self.buf)
             self.finish_word()
-            i = pos + 2
-            strip_tabs = i < len(self.text) and self.text[i] == "-"
-            i += int(strip_tabs)
+            i = pos + 2 + int(pos + 2 < len(self.text) and self.text[pos + 2] == "-")
+            strip_tabs = i > pos + 2
             while i < len(self.text) and self.text[i] in (" ", "\t"):
                 i += 1
             delim, expand, nxt = _read_heredoc_delim(self.text, i)
@@ -241,22 +223,15 @@ class _ShellScanner:
             self.buf.append(f" {REDIR_OUT} {shlex.quote(delim)} ")
             return nxt
         if self.text.startswith(("&>>", "&>"), pos):
-            self.finish_word()
-            self.expect_redir_target = True
-            self.buf.append(f" {REDIR_OUT} ")
-            return pos + (3 if self.text.startswith("&>>", pos) else 2)
+            return self.emit_redir(REDIR_OUT, pos + (3 if self.text.startswith("&>>", pos) else 2), pop_io=False)
         if ch in ";\n&|":
             self.flush()
             nxt = pos + (2 if self.text.startswith(("&&", "||"), pos) else 1)
             return self.consume_heredoc_bodies(nxt) if ch == "\n" and self.heredocs else nxt
         if ch in "<>":
-            _pop_trailing_io_number(self.buf)
-            self.finish_word()
-            self.expect_redir_target = True
             is_two = self.text.startswith(("<<", "<>", "<&", ">>", ">&", ">|"), pos)
             tok = REDIR_IN if ch == "<" and not self.text.startswith(("<&", "<<"), pos) else REDIR_OUT
-            self.buf.append(f" {tok} ")
-            return pos + (2 if is_two else 1)
+            return self.emit_redir(tok, pos + (2 if is_two else 1))
         return None
 
     def step_sub_or_paren(self, pos: int) -> tuple[int, bool] | None:
@@ -274,10 +249,7 @@ class _ShellScanner:
             if ch == ")" and self.paren_depth == 0 and self.case_depth == 0 and self.stop_at_rparen:
                 self.flush()
                 return pos + 1, True
-            if ch == "(":
-                self.paren_depth += 1
-            elif self.paren_depth > 0:
-                self.paren_depth -= 1
+            self.paren_depth += 1 if ch == "(" else -int(self.paren_depth > 0)
             self.flush()
             return pos + 1, False
         return None
@@ -295,11 +267,11 @@ class _ShellScanner:
             self.buf.append(tok)
             return nxt
         ch = self.text[pos]
-        if ch in ("'", '"'):
+        if ch in ("'", '"') or self.text.startswith('$"', pos):
             self.word_quoted = True
             self.mode = QuoteMode.SINGLE if ch == "'" else QuoteMode.DOUBLE
-            self.buf.append(ch)
-            return pos + 1
+            self.buf.append("'" if ch == "'" else '"')
+            return pos + (2 if ch == "$" else 1)
         if ch == "\\":
             if pos + 1 >= len(self.text):
                 raise ScanError
@@ -345,13 +317,8 @@ class _ShellScanner:
                 if closed:
                     return [*self.segments, *self.nested], i
         self.finish_word()
-        if (
-            self.mode != QuoteMode.UNQUOTED
-            or self.stop_at_rparen
-            or self.heredocs
-            or self.paren_depth > 0
-            or self.case_depth > 0
-        ):
+        unclosed = self.mode != QuoteMode.UNQUOTED or self.stop_at_rparen or bool(self.heredocs)
+        if unclosed or self.paren_depth or self.case_depth:
             raise ScanError
         self.flush()
         return [*self.segments, *self.nested], i
@@ -364,3 +331,66 @@ def scan_shell_list(
     if depth > MAX_SCAN_DEPTH or (depth == 0 and "__BENCH_REDIR_" in text):
         raise ScanError
     return _ShellScanner(text, stop_at_rparen=stop_at_rparen, allow_heredoc=allow_heredoc, depth=depth).run(pos)
+
+
+def _step_word_double(text: str, pos: int, cur: list[str]) -> tuple[QuoteMode, int]:
+    ch = text[pos]
+    if ch == '"':
+        return QuoteMode.UNQUOTED, pos + 1
+    if ch == "\\":
+        if pos + 1 >= len(text):
+            raise ScanError
+        nxt = text[pos + 1]
+        if nxt != "\n":
+            cur.append(nxt if nxt in ("$", "`", '"', "\\") else text[pos : pos + 2])
+        return QuoteMode.DOUBLE, pos + 2
+    cur.append(ch)
+    return QuoteMode.DOUBLE, pos + 1
+
+
+def _step_word_unquoted(
+    text: str, pos: int, cur: list[str], words: list[str], *, in_word: bool
+) -> tuple[QuoteMode, int, bool]:
+    if text.startswith("\\\n", pos):
+        return QuoteMode.UNQUOTED, pos + 2, in_word
+    if text.startswith("$$", pos):
+        cur.append("$$")
+        return QuoteMode.UNQUOTED, pos + 2, True
+    ch = text[pos]
+    if ch in (" ", "\t", "\n"):
+        if in_word:
+            words.append("".join(cur))
+            cur.clear()
+        return QuoteMode.UNQUOTED, pos + 1, False
+    if ch in ("'", '"') or text.startswith('$"', pos):
+        return (QuoteMode.SINGLE if ch == "'" else QuoteMode.DOUBLE), pos + (2 if ch == "$" else 1), True
+    if ch == "\\":
+        if pos + 1 >= len(text):
+            raise ScanError
+        cur.append(text[pos + 1])
+        return QuoteMode.UNQUOTED, pos + 2, True
+    cur.append(ch)
+    return QuoteMode.UNQUOTED, pos + 1, True
+
+
+def split_shell_words(segment: str) -> list[str]:
+    """Tokenize a shell segment into words using POSIX single and double-quote escaping rules."""
+    mode, in_word, i = QuoteMode.UNQUOTED, False, 0
+    words: list[str] = []
+    cur: list[str] = []
+    while i < len(segment):
+        if mode == QuoteMode.SINGLE:
+            if segment[i] == "'":
+                mode = QuoteMode.UNQUOTED
+            else:
+                cur.append(segment[i])
+            i += 1
+        elif mode == QuoteMode.DOUBLE:
+            mode, i = _step_word_double(segment, i, cur)
+        else:
+            mode, i, in_word = _step_word_unquoted(segment, i, cur, words, in_word=in_word)
+    if mode != QuoteMode.UNQUOTED:
+        raise ScanError
+    if in_word:
+        words.append("".join(cur))
+    return words

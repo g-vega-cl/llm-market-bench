@@ -2,6 +2,8 @@
 
 import io
 import json
+import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -42,7 +44,11 @@ def test_hooks_and_pi_extension_configured():
     config = json.loads(HOOKS_JSON.read_text())
     assert "agent-safety-gate" in config
     pre_tool = config["agent-safety-gate"]["PreToolUse"]
-    assert any("run_command" in group.get("matcher", "") for group in pre_tool)
+    matcher_pat = pre_tool[0]["matcher"]
+    for required_tool in ("run_command", "bash", "Bash", "terminal", "Terminal", "shell", "Shell", "exec", "Exec"):
+        assert re.search(matcher_pat, required_tool), f".agents/hooks.json matcher failed on {required_tool}"
+    for non_shell_tool in ("execute_sql", "browser_exec", "run_command_helper"):
+        assert not re.search(matcher_pat, non_shell_tool), f".agents/hooks.json falsely matched {non_shell_tool}"
     ext_text = PI_EXTENSION.read_text()
     assert "agent_pre_tool_gate.py" in ext_text
     assert "realpathSync" in ext_text
@@ -279,3 +285,51 @@ def test_cli_hook_entrypoint_resolves_sibling_scanner_from_agents_cwd():
         check=True,
     )
     assert json.loads(proc.stdout) == {"decision": "allow"}
+
+
+def test_blocks_nested_shell_c_and_eval_wrappers_while_allowing_safe_invocations():
+    """Inline sh/bash/zsh -c and eval wrappers must recursively enforce all safety gates and depth caps."""
+    deep_nested = "true"
+    for _ in range(12):
+        deep_nested = f"bash -c {shlex.quote(deep_nested)}"
+
+    for denied in [
+        'bash -c "git add ."',
+        'sh -c "git push --force origin main"',
+        '/bin/zsh -lc "cat .env"',
+        'bash -euo pipefail -c "echo ok && git add -A"',
+        'bash -oe pipefail -c "git add ."',
+        'bash -coe pipefail "git add ."',
+        'bash -oo pipefail errexit -c "git add ."',
+        'zsh -ocase_glob -c "git add ."',
+        'zsh -ovi -c "git add ."',
+        'zsh -f -O -c "git add ."',
+        '$"git" add .',
+        'bash -c $"git add ."',
+        'bash -c - "git add ."',
+        'sh -c - "git push --force origin main"',
+        'zsh -c - "cat .env"',
+        'sh -c "echo \\`cat .env\\`"',
+        'bash -c "echo \\"\\$(git add .)\\""',
+        'eval "echo \\"\\$(git push --force origin main)\\""',
+        'bash -c"git add ."',
+        'eval "git add ."',
+        'eval "cat .env"',
+        "eval git push --force origin main",
+        'bash -c "eval \\"git add .\\""',
+        deep_nested,
+    ]:
+        decision, reason = evaluate_command(denied)
+        assert decision == "deny", f"Expected deny for {denied!r}"
+        assert reason
+
+    for allowed in [
+        'bash -c "git status --short && echo ok"',
+        'sh -lc "export NVM_DIR=\\"$HOME/.nvm\\"; echo ready"',
+        'sh -lc"echo ok"',
+        'eval "echo hello"',
+        "bash scripts/worktree-janitor.sh",
+        "zsh -oclobber scripts/worktree-janitor.sh",
+    ]:
+        decision, reason = evaluate_command(allowed)
+        assert decision == "allow", f"Expected allow for {allowed!r}, got deny: {reason}"

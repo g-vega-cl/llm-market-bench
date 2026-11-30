@@ -17,7 +17,7 @@ category: entity
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "run_command",
+        "matcher": "^(run_command|bash|Bash|terminal|Terminal|shell|Shell|exec|Exec)$",
         "hooks": [
           {
             "type": "command",
@@ -37,16 +37,17 @@ The hook reads a JSON payload from stdin (`toolCall.args.CommandLine` for Antigr
 
 `evaluate_command(command_line)` delegates shell segmentation to `apps/engine/shell_scanner.py` (`scan_shell_list`), which uses an explicit `QuoteMode` enum (`unquoted`, `single`, `double`), ANSI-C `$'...'` decoding, `\<newline>` continuation stripping, and a bounded recursion cap (`MAX_SCAN_DEPTH = 32`). Only top-level unquoted `;`, `\n`, `&`, `&&`, `|`, `||`, `(`, and `)` split command segments, so quoted commit messages containing semicolons, pipes, redirects, or multiline bodies stay intact. Comments (`# ...`) and quoted heredoc bodies (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) are skipped literally, whereas unquoted heredocs (`<<EOF`, `<<-EOF`), `$(...)`, `<(...)`, `>(...)`, and `` `...` `` extract nested command substitutions and evaluate them alongside outer segments.
 
-Each segment is checked against four rules:
+Each segment is checked against five rules:
 
 1. **Targeted git staging mandate**: Denies blanket staging (`git add -A`/`.`/`-u`/`--all`/`--update` and `git commit -a`/`--all`), including inside subshells, `$(...)` substitutions, env prefixes, and global git flags.
 2. **Git hook and branch safety gate**: Denies hook bypasses (`git commit --no-verify`/`-n`, `git push --no-verify`) and force pushes (`git push --force`/`-f`/`--force-with-lease`/`+ref`).
 3. **File-based Python execution mandate**: Denies segments that invoke `python`/`python3` with `-c` and an embedded newline. Single-line `python3 -c` remains allowed, and git commit messages mentioning `python3 -c` do not false-positive.
 4. **Secret protection gate**: Denies direct shell reads or dumps of raw `.env` files (`cat`, `less`, `more`, `head`, `tail`, `awk`, `sed`, `source`, `.`, `< .env`, and `grep`/`egrep`/`fgrep`/`rg` targeting `.env` or `.env.<suffix>`). `.env.example`, `.env.sample`, and `.env.template` remain allowed, as does grepping for `.env` inside `.gitignore`.
+5. **Nested shell `-c` and `eval` inspection**: Recursively evaluates positional script strings passed to `sh`, `bash`, `zsh`, `dash`, `ksh`, `mksh`, `ash`, `ksh93`, `fish` (`-c`), and `eval` up to `MAX_EVAL_DEPTH = 8`, failing closed on malformed `-c` flags or excessive nesting.
 
 ## Tests
 
-`apps/engine/tests/test_agent_pre_tool_gate.py` verifies hook and `.pi/extensions/bench-gate.ts` wiring, blanket-staging and `--no-verify`/`--force` denials, quote-aware handling of semicolons/newlines/comments/heredocs inside `git commit -m`, nested `$(...)` violation detection, multiline `python3 -c` blocking, `.env` protection, and fail-closed denials on malformed payloads or unclosed quotes.
+`apps/engine/tests/test_agent_pre_tool_gate.py` and `apps/engine/tests/test_shell_scanner.py` verify anchored hook and `.pi/extensions/bench-gate.ts` wiring, blanket-staging and `--no-verify`/`--force` denials, quote-aware handling of semicolons/newlines/comments/heredocs inside `git commit -m`, POSIX double-quote `\$`/`` \` `` unescaping, nested `$(...)` and `sh`/`bash`/`zsh -c`/`eval` wrapper enforcement, multiline `python3 -c` blocking, `.env` protection, and fail-closed denials on malformed payloads, unclosed quotes, or excessive nesting.
 
 ## Related
 

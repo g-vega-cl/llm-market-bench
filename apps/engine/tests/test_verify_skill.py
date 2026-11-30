@@ -282,3 +282,16 @@ def test_verify_skill_mandates_state_space_minimization_and_debugging_protocol()
     assert "state-space minimization" in entity_content
     assert "10/10" in entity_content
     assert "[[concepts/state-machines]]" in entity_content
+
+
+def test_verify_skill_stays_compact_and_free_of_retired_principle_numbers():
+    """SKILL.md must stay <= 14KB and must not cite retired mega-GEMINI '(Principle N)' numbers."""
+    import re
+
+    assert VERIFY_SKILL_MD.is_file()
+    size = VERIFY_SKILL_MD.stat().st_size
+    assert size <= 14_000, f".agents/skills/verify/SKILL.md must stay <= 14KB (got {size} bytes)"
+
+    text = VERIFY_SKILL_MD.read_text()
+    stale_refs = re.findall(r"\bPrinciple\s+\d+\b", text)
+    assert not stale_refs, f"SKILL.md cites retired Principle numbers: {stale_refs}"

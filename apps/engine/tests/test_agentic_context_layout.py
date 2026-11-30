@@ -18,7 +18,7 @@ def test_root_agents_md_is_canonical_and_compact():
     line_count = len(text.splitlines())
     byte_count = agents_md.stat().st_size
     assert line_count <= 125, f"AGENTS.md must stay <= 125 lines (got {line_count})"
-    assert byte_count < 6_500, f"AGENTS.md must stay < 6.5KB (got {byte_count} bytes)"
+    assert byte_count <= 5_800, f"AGENTS.md must stay <= 5.8KB for headroom under 6.5KB cap (got {byte_count} bytes)"
 
     for required in (
         "Plan-Gated",
@@ -68,6 +68,17 @@ def test_gitignore_excludes_worktrees():
     """Ensure .gitignore ignores .worktrees/ for isolated task checkouts."""
     gitignore_text = (REPO_ROOT / ".gitignore").read_text()
     assert ".worktrees/" in gitignore_text
+
+
+def test_post_merge_hook_dispatches_non_blocking_background_sync():
+    """Ensure .husky/post-merge runs QMD/git-history sync in the background under flock without blocking merges."""
+    post_merge = REPO_ROOT / ".husky" / "post-merge"
+    assert post_merge.is_file()
+    text = post_merge.read_text()
+    assert "nohup" in text, ".husky/post-merge must detach background jobs with nohup"
+    assert "flock -n" in text, ".husky/post-merge must guard QMD/git-history sync with non-blocking flock -n"
+    non_comment_lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    assert non_comment_lines[-1].endswith("&"), ".husky/post-merge must background the sync job with trailing &"
 
 
 def test_design_spec_stays_compact_and_preserves_section_anchors():

@@ -115,7 +115,8 @@ docker compose -f docker/archive/docker-compose.yml up -d --force-recreate
 1. **Persistent PostgreSQL Volumes (`archive_pgdata`)**:
    Standard PostgreSQL Docker images only read `POSTGRES_PASSWORD` to create the superuser during initial cluster creation. On existing volumes, changing `POSTGRES_PASSWORD` in `.env` does not alter existing database users. `rotate_secrets.py` automatically executes `ALTER USER postgres WITH PASSWORD ...` if `market-bench-archive-db` is running. If rotated while the container is down, run the alter command manually once started, otherwise PostgREST will fail authentication against PostgreSQL.
 
-2. **Frontend Security Boundary (Netlify vs Backend)**:
-   - **Netlify**: `VITE_SUPABASE_ANON_KEY` and `SUPABASE_ANON_KEY` **must only receive the `anon` JWT**. Vite bakes all `VITE_*` environment variables directly into client-side JavaScript bundles served to public browsers.
+2. **Frontend Security Boundary (web build vs backend)**:
+   - **Production is local Docker, not Netlify.** `docker/archive/deploy_web.sh` builds `docker/archive/Dockerfile.web` and serves the site from the `market-bench-web-app` container; `apps/web/netlify.toml` exists only for the `@netlify/vite-plugin-tanstack-start` dev plugin and is **not** the production deploy path.
+   - **Client bundle**: `VITE_SUPABASE_ANON_KEY` and `SUPABASE_ANON_KEY` **must only receive the `anon` JWT**. Vite bakes all `VITE_*` environment variables directly into client-side JavaScript bundles served to public browsers.
    - **GitHub Actions Secrets & Engine**: `SUPABASE_SERVICE_ROLE_KEY` receives the `service_role` JWT (which bypasses RLS for background ingestion and analysis jobs). Never expose `service_role` in public frontend configurations.
 

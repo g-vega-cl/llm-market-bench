@@ -37,7 +37,7 @@ export const privacyPolicy: LegalDocument = {
             bullets: [
                 'Supabase — authentication and the Postgres database that stores accounts and product data.',
                 'PostHog — product analytics, session replay, console logs, and error monitoring.',
-                'Netlify — site hosting, builds, and deployment logs.',
+                'Self-hosted infrastructure — the Benchify web app and database run on our own servers, not a third-party hosting platform.',
                 'Google — identity provider for sign-in and account creation.',
                 'Google Fonts — fonts loaded by the browser when you view the site.',
                 'Language-model providers — when you describe a bot, answer alignment questions, compile a strategy, or use the research chat, the text you write is sent to third-party AI providers so they can produce the reply or the compiled bot. These currently include DeepSeek (direct chat), MiniMax (market commentary), and the model gateway that compilation and analysis are routed through, which currently fronts Groq, Google (Gemini), OpenRouter, Nous Research, NVIDIA, Kilo and OpenCode. Those providers may process your text outside your country, and the set of providers behind the gateway changes as models are added or retired.',

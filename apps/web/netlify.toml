@@ -1,3 +1,7 @@
+# NOTE: Netlify is NOT the production deploy path. Production is local Docker
+# (docker/archive/watch_web_deploy.sh -> deploy_web.sh -> Dockerfile.web). This file
+# is retained only for the @netlify/vite-plugin-tanstack-start dev plugin and the
+# netlify-config test; Netlify environment variables are never read by the deployed build.
 [build]
   command = "pnpm build:web"
   publish = "apps/web/dist/client"

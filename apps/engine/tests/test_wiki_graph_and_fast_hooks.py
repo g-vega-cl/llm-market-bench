@@ -240,15 +240,20 @@ def test_wiki_index_and_spine_reflect_eight_tier_verify_and_compact_planning():
     assert "sync_knowledge_db.py --no-qmd" in spine_text
 
 
-def test_pre_commit_auto_sequential_basedpyright_and_auto_wiki_header(tmp_path):
-    """Pre-commit must auto-switch to sequential mode under Hermes or ancestor low-memory cgroup, run basedpyright, verify.sh/CI must match, and auto-wiki header must reflect manual invocation."""
+def test_pre_commit_auto_sequential_no_basedpyright_and_auto_wiki_header(tmp_path):
+    """Pre-commit must auto-switch to sequential mode under Hermes or ancestor low-memory cgroup, zero basedpyright bloat must remain, and auto-wiki header must reflect manual invocation."""
     import subprocess
 
     pre_commit = PRE_COMMIT.read_text()
     assert "HERMES_HOME" in pre_commit and "HERMES_SESSION_ID" in pre_commit
-    assert "basedpyright" in pre_commit
-    assert "pyrightconfig.json" in pre_commit
-    assert (REPO_ROOT / "apps" / "engine" / "pyrightconfig.json").is_file()
+    assert "basedpyright" not in pre_commit
+    assert "pyrightconfig.json" not in pre_commit
+    assert not (REPO_ROOT / "apps" / "engine" / "pyrightconfig.json").exists()
+
+    req_txt = (REPO_ROOT / "apps" / "engine" / "requirements.txt").read_text()
+    req_lock = (REPO_ROOT / "apps" / "engine" / "requirements.lock").read_text()
+    assert "basedpyright" not in req_txt and "basedpyright" not in req_lock
+    assert "nodejs-wheel-binaries" not in req_lock
 
     low_mem_script = REPO_ROOT / ".husky" / "check-low-cgroup.sh"
     assert low_mem_script.is_file()
@@ -283,9 +288,11 @@ def test_pre_commit_auto_sequential_basedpyright_and_auto_wiki_header(tmp_path):
     assert res_uncapped.returncode == 1
 
     ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    assert "basedpyright" in ci_text
+    assert "basedpyright" not in ci_text
     verify_sh = (REPO_ROOT / ".agents" / "skills" / "verify" / "scripts" / "verify.sh").read_text()
-    assert "basedpyright" in verify_sh
+    assert "basedpyright" not in verify_sh
+    verify_skill = (REPO_ROOT / ".agents" / "skills" / "verify" / "SKILL.md").read_text()
+    assert "basedpyright" not in verify_skill
 
     auto_wiki_text = (REPO_ROOT / "scripts" / "auto-wiki.sh").read_text()
     assert "Called from .husky/pre-commit" not in auto_wiki_text

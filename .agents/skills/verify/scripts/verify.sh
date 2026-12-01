@@ -138,9 +138,6 @@ if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
   echo "--> Running Ruff format check..."
   ./apps/engine/.venv/bin/ruff format --check apps/engine/
 
-  echo "--> Running basedpyright static typecheck..."
-  (cd apps/engine && "$REPO_ROOT/apps/engine/.venv/bin/basedpyright")
-
   # Check McCabe cyclomatic complexity on modified Python files (branch + working-tree diff)
   MODIFIED_PY=$(git diff --name-only "$BASE_REF" -- 'apps/engine/**/*.py' 'apps/engine/*.py' 2>/dev/null || true)
   if [ -n "$MODIFIED_PY" ]; then

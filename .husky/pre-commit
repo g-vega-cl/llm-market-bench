@@ -29,7 +29,6 @@ ENGINE_TEST_TARGETS=()
 ROOT_TEST_TARGETS=()
 FREE_PROXY_CHANGED=false
 RUN_FULL_ENGINE=false
-RUN_ENGINE_TYPECHECK=false
 
 WEB_BIOME_FILES=()
 WEB_RELATED_FILES=()
@@ -79,9 +78,6 @@ for file in "${STAGED_FILES[@]}"; do
     apps/engine/pytest.ini)
       RUN_FULL_ENGINE=true
       ;;
-    apps/engine/pyrightconfig.json|apps/engine/requirements*.txt|apps/engine/requirements.lock)
-      RUN_ENGINE_TYPECHECK=true
-      ;;
     tests/test_*.py|tests/*_test.py|tests/verify_*.py)
       ROOT_TEST_TARGETS+=("$file")
       ;;
@@ -117,11 +113,6 @@ done
 if [ "${#ENGINE_PY_REL[@]}" -gt 0 ]; then
   echo "[lint] Running Ruff on ${#ENGINE_PY_REL[@]} staged engine Python file(s)..."
   ( cd "$REPO_ROOT/apps/engine" && "$ENGINE_RUFF" check "${ENGINE_PY_REL[@]}" )
-  RUN_ENGINE_TYPECHECK=true
-fi
-if [ "$RUN_ENGINE_TYPECHECK" = true ] && [ -x "$REPO_ROOT/apps/engine/.venv/bin/basedpyright" ] && [ -f "$REPO_ROOT/apps/engine/pyrightconfig.json" ]; then
-  echo "[typecheck] Running basedpyright on scoped engine modules..."
-  ( cd "$REPO_ROOT/apps/engine" && "$REPO_ROOT/apps/engine/.venv/bin/basedpyright" )
 fi
 
 if [ "$RUN_FULL_ENGINE" = true ]; then

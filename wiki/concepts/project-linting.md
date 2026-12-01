@@ -87,8 +87,8 @@ mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 ### Execution order
 
 1. `secret_scanner.py --cached` — fail-fast credential scan (blocking)
-2. Ruff on the staged engine Python files, plus `basedpyright` across scoped engine modules (`apps/engine/pyrightconfig.json`)
-3. Engine pytest — full suite or targeted subset (including `conftest.py` full-suite escalation)
+2. Ruff on the staged engine Python files
+3. Engine pytest — full suite or targeted subset (including `conftest.py` full-suite escalation and `apps/engine/tests/test_architecture_fitness.py` stdlib AST dead-symbol scan; always run via `.agents/skills/verify/scripts/verify.sh` and CI)
 4. Root-level tests (`tests/test_*.py`, `tests/*_test.py`, `tests/verify_*.py`)
 5. `apps/free_llm_proxy` test suite
 6. Biome on the staged web/package files
@@ -135,7 +135,7 @@ The verify runner mirrors the same cap: `.agents/skills/verify/scripts/verify.sh
 
 | Job | Steps |
 | :--- | :--- |
-| `test-engine` | Checkout, Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `basedpyright`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
+| `test-engine` | Checkout, Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
 | `test-web` (15-minute timeout) | Checkout, `pnpm/action-setup@v4`, Node 24 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm biome check`, `pnpm --filter web typecheck`, `pnpm --filter web test --maxWorkers=2 --coverage`, `pnpm --filter @llm-market-bench/mcp-knowledge-rag test`, and `pnpm build:web`. |
 
 CI is the authoritative full-suite gate; the pre-commit hook is the fast local filter.

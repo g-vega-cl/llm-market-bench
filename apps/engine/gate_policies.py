@@ -57,16 +57,6 @@ def iter_arg_containers(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return containers
 
 
-def extract_file_target(payload: dict[str, Any]) -> str | None:
-    """Extract primary target file path across Antigravity, Pi, and Hermes write/edit hook payloads."""
-    for container in iter_arg_containers(payload):
-        for key in PATH_ARG_KEYS:
-            val = container.get(key)
-            if isinstance(val, str):
-                return val
-    return None
-
-
 def _extract_v4a_targets(patch_text: str) -> list[str]:
     targets: list[str] = []
     for raw_line in patch_text.splitlines():
@@ -205,12 +195,6 @@ def extract_shell_scripts(cmd: str, args: list[str]) -> list[str]:
             raise ScanError
         scripts.append(args[j])
     return scripts
-
-
-def extract_shell_c_arg(cmd: str, args: list[str]) -> str | None:
-    """Compatibility helper returning the final -c/--command script if present."""
-    scripts = extract_shell_scripts(cmd, args)
-    return scripts[-1] if scripts else None
 
 
 def extract_echo_or_printf_payload(

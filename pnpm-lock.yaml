@@ -83,9 +83,6 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.2.3(react@19.2.3)
-      redaxios:
-        specifier: ^0.5.1
-        version: 0.5.1
       srvx:
         specifier: ^1.0.8
         version: 1.0.8
@@ -120,9 +117,6 @@ importers:
       jsdom:
         specifier: ^27.4.0
         version: 27.4.0
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
       tailwindcss:
         specifier: ^4.3.0
         version: 4.3.0
@@ -4187,9 +4181,6 @@ packages:
     resolution: {integrity: sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw==}
     engines: {node: '>= 18'}
 
-  mitata@1.0.34:
-    resolution: {integrity: sha512-Mc3zrtNBKIMeHSCQ0XqRLo1vbdIx1wvFV9c8NJAiyho6AjNfMY8bVhbS12bwciUdd1t4rj8099CH3N3NFahaUA==}
-
   module-definition@6.0.1:
     resolution: {integrity: sha512-FeVc50FTfVVQnolk/WQT8MX+2WVcDnTGiq6Wo+/+lJ2ET1bRVi3HG3YlJUfqagNMc/kUlFSoR96AJkxGpKz13g==}
     engines: {node: '>=18'}
@@ -4573,9 +4564,6 @@ packages:
   readdirp@5.0.0:
     resolution: {integrity: sha512-9u/XQ1pvrQtYyMpZe7DXKv2p5CNvyVwzUB6uhLAnQwHMSgKMBR62lc7AHljaeteeHXn11XTAaLLUVZYVZyuRBQ==}
     engines: {node: '>= 20.19.0'}
-
-  redaxios@0.5.1:
-    resolution: {integrity: sha512-FSD2AmfdbkYwl7KDExYQlVvIrFz6Yd83pGfaGjBzM9F6rpq8g652Q4Yq5QD4c+nf4g2AgeElv1y+8ajUPiOYMg==}
 
   redent@3.0.0:
     resolution: {integrity: sha512-6tDA8g98We0zd0GvVeMT9arEOnTw9qM03L9cJXaCjrip1OO764RDBLBfrB4cwzNGDj5OA5ioymC9GkizgWJDUg==}
@@ -9506,8 +9494,6 @@ snapshots:
     dependencies:
       minipass: 7.1.2
 
-  mitata@1.0.34: {}
-
   module-definition@6.0.1:
     dependencies:
       ast-module-types: 6.0.1
@@ -9877,8 +9863,6 @@ snapshots:
     optional: true
 
   readdirp@5.0.0: {}
-
-  redaxios@0.5.1: {}
 
   redent@3.0.0:
     dependencies:

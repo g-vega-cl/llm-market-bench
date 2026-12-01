@@ -129,6 +129,33 @@ def test_compute_max_pain_rebalance_orders():
     assert plan["buys"][0]["shares"] > 0
 
 
+def test_compute_max_pain_rebalance_orders_no_float_dust_on_money_fields():
+    """Money outputs must not carry float representation dust."""
+    current_holdings = [{"ticker": "EXIT_A", "shares": 1, "current_price": 0.10 + 0.20, "cost_basis": 0.0}]
+    holding_evaluations = {"EXIT_A": {"should_exit": True, "reason": "exit rule"}}
+    qualified_candidates = [
+        {"ticker": "BUY_B", "price": 0.30, "max_pain_strike": None, "discount_pct": 0.5, "jev_confidence": 50.0}
+    ]
+
+    plan = compute_max_pain_rebalance_orders(
+        current_holdings=current_holdings,
+        holding_evaluations=holding_evaluations,
+        qualified_candidates=qualified_candidates,
+        available_cash=0.0,
+        max_holdings=1,
+        slippage_bps=0.0,
+    )
+
+    # Cash totals (ledger amounts) must be clean to 2 dp. Unit prices (execution_price)
+    # are intentionally excluded: they are legitimate 3-4 dp values (e.g. 559.944).
+    money_fields = [plan["freed_cash"], plan["remaining_cash"]]
+    money_fields += [s["proceeds"] for s in plan["sales"]]
+    money_fields += [b["total_cost"] for b in plan["buys"]]
+
+    for value in money_fields:
+        assert value == round(value, 2), f"float dust on cash total {value!r}"
+
+
 def test_compute_max_pain_rebalance_orders_uses_target_strike_on_pin_achieved():
     """When session_high touches the target strike intraday and price pulls back, sale fills at target strike - 1bps."""
     current_holdings = [
@@ -230,3 +257,46 @@ async def test_reconcile_unliquidated_exits_via_ledger_rpc_at_pass_time():
     assert result["new_equity"] == 9800.0
     assert all(call.args[0] != "trades" for call in client.table.call_args_list)
     assert "2026-10-22T20:00:00Z" not in str(result)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_unliquidated_idempotency_key_is_deterministic():
+    """Re-running the reconcile for the same position/day must reuse the same
+    idempotency key so the atomic execute_portfolio_trade RPC dedupes it (no double-sell).
+
+    The idempotency_key column is UUID type with a unique index, so the key must be a
+    valid UUID derived deterministically from (portfolio, ticker, audit_date).
+    """
+    import uuid
+    from unittest.mock import MagicMock, patch
+
+    from execution.max_pain import reconcile_unliquidated_max_pain_positions
+
+    client = MagicMock()
+    exec_result = MagicMock()
+    exec_result.data = {"trade_id": "trade-1", "cash_balance": 1800.0, "total_equity": 9800.0}
+    client.rpc.return_value.execute.return_value = exec_result
+
+    with (
+        patch("tasks.max_pain_task.fetch_quote_snapshot", return_value={"price": 770.0}),
+        patch(
+            "tasks.evaluate_daily_predictions.fetch_intraday_prices",
+            return_value=(763.0, 769.2, 762.0, 764.5),
+        ),
+    ):
+        for _ in range(2):
+            await reconcile_unliquidated_max_pain_positions(
+                portfolio_row={"id": "p-max-pain", "cash_balance": 1000.0},
+                positions=[{"ticker": "SPY", "quantity": 10, "average_cost_basis": 763.0}],
+                audit_date="2026-10-22",
+                client=client,
+            )
+
+    keys = [
+        call.args[1]["p_idempotency_key"]
+        for call in client.rpc.call_args_list
+        if call.args[0] == "execute_portfolio_trade"
+    ]
+    assert len(keys) == 2
+    assert keys[0] == keys[1], "idempotency key must be deterministic across re-runs (no double-sell)"
+    uuid.UUID(keys[0])  # must be a valid UUID for the UUID column

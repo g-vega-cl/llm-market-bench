@@ -7,8 +7,9 @@ Handles:
 """
 
 import asyncio
+import uuid
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
-from uuid import uuid4
 
 from core.config import FMP_API_KEY, logger
 
@@ -17,6 +18,13 @@ DEFAULT_MAX_HOLDINGS = 2  # SPY and QQQ primary daily proxies
 DEFAULT_MAX_PAIN_SLIPPAGE_BPS = 1.0  # 1 bps = 0.01% for deep liquid index ETFs
 DEFAULT_TARGET_PROXIMITY_PCT = 0.05  # Within 0.05% of strike considered pinned
 DEFAULT_ADVERSE_STOP_PCT = 1.0  # 1.0% drop from entry signifies gamma support breakdown
+NAMESPACE_MAX_PAIN = uuid.UUID("6ba7b811-9dad-11d1-80b4-00c04fd430c8")  # namespace OID for max-pain rebalance keys
+CENT = Decimal("0.01")
+
+
+def _cents(value) -> Decimal:
+    """Normalize a money input to cents, killing float representation dust."""
+    return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def evaluate_max_pain_holding_exit(
@@ -66,10 +74,11 @@ def compute_max_pain_rebalance_orders(
     slippage_bps: float = DEFAULT_MAX_PAIN_SLIPPAGE_BPS,
 ) -> dict[str, Any]:
     """Computes exact sales and buy orders for the Daily Max Pain portfolio."""
-    slip_factor = slippage_bps / 10000.0
+    slip_factor = Decimal(str(slippage_bps)) / Decimal(10000)
+    available_cash = _cents(available_cash)
     sales: list[dict[str, Any]] = []
     retained: list[dict[str, Any]] = []
-    freed_cash = 0.0
+    freed_cash = Decimal("0")
 
     # 1. Process sales for holdings marked for exit
     for h in current_holdings:
@@ -77,20 +86,20 @@ def compute_max_pain_rebalance_orders(
         eval_res = holding_evaluations.get(ticker, {})
         if eval_res.get("should_exit", False):
             shares = int(h.get("shares", 0))
-            raw_price = float(h.get("current_price", 0.0) or h.get("cost_basis", 0.0))
+            raw_price = _cents(h.get("current_price", 0.0) or h.get("cost_basis", 0.0))
             reason_str = str(eval_res.get("reason", "Exit rule satisfied"))
-            target_strike = float(h.get("target_strike") or 0.0)
+            target_strike = _cents(h.get("target_strike") or 0.0)
             if "pin achieved" in reason_str.lower() and target_strike > 0:
                 raw_price = max(raw_price, target_strike)
-            exec_price = raw_price * (1.0 - slip_factor)
-            proceeds = shares * exec_price
+            exec_price = raw_price * (Decimal(1) - slip_factor)
+            proceeds = (Decimal(str(shares)) * exec_price).quantize(CENT)
             freed_cash += proceeds
             sales.append(
                 {
                     "ticker": ticker,
                     "shares": shares,
-                    "execution_price": exec_price,
-                    "proceeds": proceeds,
+                    "execution_price": float(exec_price),
+                    "proceeds": float(proceeds),
                     "reason": reason_str,
                 }
             )
@@ -110,30 +119,30 @@ def compute_max_pain_rebalance_orders(
     selected_buys = eligible_candidates[:open_slots]
 
     buys: list[dict[str, Any]] = []
-    total_deployable_cash = available_cash + freed_cash
+    total_deployable_cash = Decimal(str(available_cash)) + freed_cash
     remaining_cash = total_deployable_cash
 
     if selected_buys and total_deployable_cash > 0:
-        alloc_per_buy = total_deployable_cash / len(selected_buys)
+        alloc_per_buy = total_deployable_cash / Decimal(len(selected_buys))
         for cand in selected_buys:
             ticker = cand["ticker"].upper()
-            raw_price = float(cand.get("price", 0.0))
+            raw_price = _cents(cand.get("price", 0.0))
             if raw_price <= 0:
                 continue
 
-            exec_price = raw_price * (1.0 + slip_factor)
+            exec_price = raw_price * (Decimal(1) + slip_factor)
             shares = int(alloc_per_buy // exec_price)
             if shares <= 0:
                 continue
 
-            cost = shares * exec_price
+            cost = (Decimal(str(shares)) * exec_price).quantize(CENT)
             remaining_cash -= cost
             buys.append(
                 {
                     "ticker": ticker,
                     "shares": shares,
-                    "execution_price": exec_price,
-                    "total_cost": cost,
+                    "execution_price": float(exec_price),
+                    "total_cost": float(cost),
                     "target_strike": cand.get("max_pain_strike"),
                     "discount_pct": cand.get("discount_pct"),
                     "jev_confidence": cand.get("jev_confidence"),
@@ -149,8 +158,8 @@ def compute_max_pain_rebalance_orders(
         "sales": sales,
         "retained": retained,
         "buys": buys,
-        "freed_cash": freed_cash,
-        "remaining_cash": remaining_cash,
+        "freed_cash": float(freed_cash),
+        "remaining_cash": float(remaining_cash),
     }
 
 
@@ -212,7 +221,7 @@ async def reconcile_unliquidated_max_pain_positions(
             "p_signal": "SELL",
             "p_quantity": qty,
             "p_price": exec_price,
-            "p_idempotency_key": str(uuid4()),
+            "p_idempotency_key": str(uuid.uuid5(NAMESPACE_MAX_PAIN, f"{portfolio_id}|{ticker}|{audit_date}")),
             "p_mark_prices": {ticker: price},
         }
         try:

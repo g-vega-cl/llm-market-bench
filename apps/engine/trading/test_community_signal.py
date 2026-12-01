@@ -181,5 +181,5 @@ async def test_reader_returns_at_most_one_claim_per_run():
 
     claims = await get_recent_community_claims(limit=3, sb_client=sb)
 
-    assert [c["headline"] for c in claims] == ["claim 0", "older good claim"]
+    assert [c["headline"] for c in claims] == ["claim 0", "older good claim", "claim 1"]
     assert all("metadata" not in c for c in claims)

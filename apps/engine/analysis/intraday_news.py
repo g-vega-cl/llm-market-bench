@@ -286,17 +286,22 @@ async def get_recent_community_claims(
         logger.warning("Could not query community claims from Supabase: %s", e)
         return []
 
-    picked: list[dict[str, Any]] = []
-    seen_runs: set[str] = set()
+    # Round-robin across runs, at most two claims per run: one flood run cannot fill
+    # every slot, and a normal day still shows more than one claim when only one run landed.
+    by_run: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         run_id = ((row.get("metadata") or {}).get("run_id")) or row.get("event_timestamp") or ""
-        if run_id in seen_runs:
-            continue
-        seen_runs.add(run_id)
-        row.pop("metadata", None)
-        picked.append(row)
-        if len(picked) >= limit:
-            break
+        by_run.setdefault(run_id, []).append(row)
+
+    picked: list[dict[str, Any]] = []
+    for depth in range(2):
+        for run_claims in by_run.values():
+            if len(picked) >= limit:
+                break
+            if depth < len(run_claims):
+                row = run_claims[depth]
+                row.pop("metadata", None)
+                picked.append(row)
     return picked
 
 

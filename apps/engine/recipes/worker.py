@@ -107,6 +107,7 @@ def _is_job_cancelled(sb: Any, job_id: str) -> bool:
         data = getattr(res, "data", None)
         return isinstance(data, dict) and data.get("status") == "cancelled"
     except Exception:
+        logger.exception("Failed to check job cancellation status for %s", job_id)
         return False
 
 

@@ -287,7 +287,7 @@ async def execute_call_warren_buffett_tool(
                 if obs:
                     latest_yield = float(obs[-1]["value"])
         except Exception:
-            pass
+            logger.exception("FRED treasury yield fetch failed; using fallback 4.25")
 
         moat_status, has_moat = _eval_moat(metric.get("roe"))
         balance_sheet_status, swimming_naked = _eval_solvency(

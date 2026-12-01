@@ -418,7 +418,7 @@ def filter_option_chain(
                     if max_dte is not None and dte > max_dte:
                         continue
                 except Exception:
-                    pass
+                    logger.exception("Failed to parse option expiration date %r", exp_str)
 
         day = c.get("day", {}) or {}
         quote = c.get("last_quote", {}) or {}

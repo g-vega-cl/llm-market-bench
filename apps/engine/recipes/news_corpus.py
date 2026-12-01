@@ -128,6 +128,7 @@ def parse_and_normalize_article(raw_record: dict[str, Any]) -> dict[str, Any] | 
             dt = dt.replace(tzinfo=UTC)
         iso_published = dt.astimezone(UTC).isoformat()
     except Exception:
+        logger.exception("Failed to parse date_published; dropping record")
         return None
 
     full_text = (raw_record.get("full_text") or "").strip()

@@ -109,7 +109,7 @@ async def _fetch_actual_bond_yield(week_start: date, week_end: date) -> float:
     try:
         import httpx
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             url = "https://financialmodelingprep.com/stable/treasury-rates"
             params = {"from": week_start.isoformat(), "to": week_end.isoformat(), "apikey": FMP_API_KEY}
             resp = await client.get(url, params=params)
@@ -144,7 +144,7 @@ async def _fetch_dollar_index_return(week_start: date, week_end: date) -> float:
     try:
         import httpx
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             url = "https://financialmodelingprep.com/stable/historical-price-eod/full"
             params = {
                 "symbol": "UUP",

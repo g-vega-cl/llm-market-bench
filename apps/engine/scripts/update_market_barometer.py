@@ -286,7 +286,7 @@ async def calculate_barometer():
 
     semaphore = asyncio.Semaphore(SEMAPHORE_LIMIT)
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=30.0) as client:
         tasks = [fetch_constituent_data(client, sym, FMP_API_KEY, semaphore) for sym in constituents]
         results = await asyncio.gather(*tasks)
 

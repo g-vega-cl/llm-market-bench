@@ -194,3 +194,50 @@ def test_no_tables_reference_auth_users():
         "Supabase Cloud Auth and the PostgreSQL archive DB are decoupled. "
         "Store cloud user UUIDs directly and drop the foreign key constraint."
     )
+
+
+def test_exec_sql_revoked_from_public_anon_authenticated():
+    """exec_sql is SECURITY DEFINER arbitrary SQL; it must not be executable by
+    PUBLIC/anon/authenticated.
+
+    A SECURITY DEFINER function that RETURN QUERY EXECUTE runs arbitrary SQL as the
+    owner. With PostgreSQL's default EXECUTE TO PUBLIC still in place, any holder of
+    the public anon key could bypass RLS through PostgREST by calling exec_sql. A
+    migration must REVOKE execute from PUBLIC, anon, authenticated (service_role keeps
+    it for the audit runner), and no migration may GRANT execute back to those roles.
+    """
+    migration_files = _get_migration_sql_files()
+    exec_sql_migrations = [
+        (filename, content) for filename, content in migration_files if "exec_sql" in content.lower()
+    ]
+    assert exec_sql_migrations, "Expected migrations that create/manage the exec_sql function"
+
+    revoked_from_public = False
+    for filename, content in exec_sql_migrations:
+        upper = content.upper()
+
+        # No migration may GRANT EXECUTE on exec_sql to PUBLIC/anon/authenticated.
+        for grant in re.finditer(
+            r"GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+PUBLIC\.EXEC_SQL\s*\([^)]*\)\s+TO\s+([^;]+);",
+            upper,
+        ):
+            grantees = grant.group(1)
+            for role in ("PUBLIC", "ANON", "AUTHENTICATED"):
+                assert role not in grantees, (
+                    f"{filename}: must not GRANT EXECUTE on exec_sql to {role} "
+                    "(SECURITY DEFINER arbitrary SQL = RLS bypass via PostgREST)"
+                )
+
+        # Track a REVOKE that covers all three roles.
+        revoke = re.search(
+            r"REVOKE\s+ALL\s+ON\s+FUNCTION\s+PUBLIC\.EXEC_SQL\s*\([^)]*\)\s+FROM\s+([^;]+);",
+            upper,
+        )
+        if revoke and all(role in revoke.group(1) for role in ("PUBLIC", "ANON", "AUTHENTICATED")):
+            revoked_from_public = True
+
+    assert revoked_from_public, (
+        "No migration REVOKEs EXECUTE on exec_sql from PUBLIC, anon, authenticated. "
+        "exec_sql is SECURITY DEFINER arbitrary SQL; the default EXECUTE TO PUBLIC lets "
+        "any anon-key holder bypass RLS via PostgREST."
+    )

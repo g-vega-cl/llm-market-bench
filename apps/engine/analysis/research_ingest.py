@@ -61,8 +61,17 @@ def claim_hash(text: str) -> str:
 
 
 def raw_item_hash(url: str | None, source: str, title: str) -> str:
-    """Stable identity for a source artifact: its URL, or source+title when there is none."""
-    basis = (url or "").strip() or f"{source.strip().casefold()}|{title.strip().casefold()}"
+    """Stable identity for a source artifact.
+
+    The source is part of the identity when a URL exists: two outlets republishing the
+    same link are two receipts, and keying on the URL alone silently dropped the second
+    attribution (ON CONFLICT DO NOTHING kept the first author forever).
+    """
+    basis = (
+        f"{(url or '').strip()}|{source.strip().casefold()}"
+        if url and url.strip()
+        else f"{source.strip().casefold()}|{title.strip().casefold()}"
+    )
     return hashlib.sha256(f"raw:{basis}".encode()).hexdigest()
 
 
@@ -251,6 +260,7 @@ def _write(
     rows: list[dict[str, Any]],
     on_conflict: str,
     chunk: int = UPSERT_CHUNK,
+    count_representation: bool = False,
     **kwargs: Any,
 ) -> tuple[int, bool]:
     """Chunked upsert; returns (inserted, failed) so a partial write can be recorded."""
@@ -263,7 +273,11 @@ def _write(
         try:
             resp = sb.table(table).upsert(batch, on_conflict=on_conflict, **kwargs).execute()
             data = getattr(resp, "data", None)
-            inserted += len(data) if isinstance(data, list) and data else len(batch)
+            if count_representation:
+                # ignore-duplicates upserts only return the rows they actually inserted.
+                inserted += len(data) if isinstance(data, list) else 0
+            else:
+                inserted += len(data) if isinstance(data, list) and data else len(batch)
         except Exception:
             logger.exception("Failed to write %d rows to %s", len(batch), table)
             failed = True
@@ -279,6 +293,14 @@ def ingest_research_payload(payload: dict[str, Any], sb_client: Any = None) -> d
 
     run_id = _flatten(payload.get("run_id"), 80) or f"adhoc-{now.strftime('%Y%m%dT%H%M%SZ')}"
     errors: list[str] = []
+
+    # A payload is written by an agent, so "claims" can arrive as a dict or a string:
+    # normalise before anything slices it.
+    payload = {
+        **payload,
+        "claims": payload.get("claims") if isinstance(payload.get("claims"), list) else [],
+        "items": payload.get("items") if isinstance(payload.get("items"), list) else [],
+    }
 
     estimated = sum(len(str(i.get("body") or "")) for i in (payload.get("items") or []) if isinstance(i, dict))
     oversized = estimated > MAX_PAYLOAD_CHARS
@@ -321,7 +343,9 @@ def ingest_research_payload(payload: dict[str, Any], sb_client: Any = None) -> d
         raw,
         "source_id_hash,content_hash",
         chunk=RAW_UPSERT_CHUNK,
+        count_representation=True,
         ignore_duplicates=True,
+        returning="representation",
     )
     for name, failed in (("brief", brief_failed), ("claims", claims_failed), ("raw", raw_failed)):
         if failed:

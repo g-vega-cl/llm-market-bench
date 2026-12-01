@@ -47,11 +47,13 @@ class FakeTable:
 
     def upsert(self, rows, on_conflict=None, **kwargs):
         self._mode = "upsert"
+        self._last_batch = list(rows)
         self.upserts.append({"rows": list(rows), "on_conflict": on_conflict, "kwargs": kwargs})
         return self
 
     def execute(self):
-        return _Resp(self.select_data if self._mode == "select" else [])
+        # Upserts echo the batch back, like PostgREST's return=representation.
+        return _Resp(self.select_data if self._mode == "select" else getattr(self, "_last_batch", []))
 
 
 class FakeSB:
@@ -365,3 +367,43 @@ def test_write_failure_marks_run_partial():
 
     assert result["status"] == "partial"
     assert sb.rows("research_runs")[-1]["status"] == "partial"
+
+
+def test_two_sources_sharing_a_url_keep_separate_receipts():
+    item = {"url": "https://news.example/a", "body": "same text", "title": "t"}
+    sb = FakeSB()
+    payload = _payload(
+        claims=[],
+        items=[{**item, "source": "r/options", "author": "u/a"}, {**item, "source": "@macro", "author": "macro"}],
+    )
+
+    ingest_research_payload(payload, sb_client=sb)
+
+    rows = sb.rows("intraday_news_raw")
+    assert len(rows) == 2
+    assert {r["source"] for r in rows} == {"r/options", "@macro"}
+    assert len({r["source_id_hash"] for r in rows}) == 2
+
+
+def test_raw_count_reports_only_rows_actually_inserted():
+    class DuplicateEverything(FakeSB):
+        def table(self, name):
+            table = super().table(name)
+            if name == "intraday_news_raw":
+                table.upsert = lambda *a, **k: type("Q", (), {"execute": lambda self: _Resp([])})()
+            return table
+
+    sb = DuplicateEverything()
+    result = ingest_research_payload(_payload(), sb_client=sb)
+
+    assert result["raw_stored"] == 0
+    assert sb.rows("research_runs")[-1]["raw_count"] == 0
+
+
+def test_malformed_claims_and_items_shapes_do_not_raise():
+    sb = FakeSB()
+
+    result = ingest_research_payload(_payload(claims={"text": "not a list"}, items="nope"), sb_client=sb)
+
+    assert result["status"] == "empty"
+    assert result["claims_stored"] == 0

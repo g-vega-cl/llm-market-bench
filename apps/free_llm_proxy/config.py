@@ -13,7 +13,10 @@ load_dotenv(app_dir / ".env")
 
 PORT = int(os.environ.get("PORT", "8086"))
 HOST = os.environ.get("HOST", "127.0.0.1")
-MASTER_KEY = os.environ.get("FREE_PROXY_MASTER_KEY", "sk-free-proxy-secret-key-12345")
+MASTER_KEY = os.environ.get("FREE_PROXY_MASTER_KEY")
+if not MASTER_KEY:
+    # Fail closed: never fall back to a known/predictable key that guards paid LLM spend.
+    raise RuntimeError("FREE_PROXY_MASTER_KEY must be set (refusing to start with a default key)")
 DEFAULT_COOLDOWN = int(os.environ.get("DEFAULT_COOLDOWN_SECONDS", "60"))
 MAX_RETRIES = int(os.environ.get("MAX_FAILOVER_RETRIES", "4"))
 DB_PATH = os.environ.get("SQLITE_DB_PATH", str(app_dir / "data" / "free_llm_proxy.db"))

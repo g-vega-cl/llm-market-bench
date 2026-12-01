@@ -35,7 +35,7 @@ def main() -> None:
 
     args = parser.parse_args()
     print(f"🚀 Starting Free LLM Proxy on http://{args.host}:{args.port}")
-    print(f"🔑 Master Key: {config.MASTER_KEY[:8]}...")
+    print("🔑 Master Key: configured")
     print(f"📊 Metrics: http://{args.host}:{args.port}/v1/metrics")
     print(f"🩺 Health: http://{args.host}:{args.port}/health")
 

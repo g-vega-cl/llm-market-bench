@@ -78,7 +78,9 @@ The wire above answers "what happened"; the research lane answers "what the crow
 - **Run receipts**: `public.research_runs` stores slot, topic, engine plan, per-lane `source_status` and counts, so a silently dead lane is visible instead of inferred.
 - **Redundancy**: claim text hash, 7-day Jaccard at 0.6, and a URL-subset check — a claim whose supporting URLs are all already cited by a stored claim is the same evidence reworded and is suppressed.
 - **Consumers**: the 30-minute synthesis reads both wire and claims (claims labelled unverified), and the trader prompt carries up to three claims in a `COMMUNITY SIGNAL (unverified retail opinion, not fact)` section, cached for five minutes. Claims expire from the prompt after 24 hours but stay in the table.
-- **Watchdog**: a slot checker alerts after two consecutive missed slots; a 17:05 ET line reports runs, new claims and suppressions.
+- **Untrusted text**: claim text, source labels and wire headlines are attacker-influenced. `core/prompt_safety.py` flattens them to one line, strips control/zero-width characters and `#`/backtick markers, truncates source labels at the first disallowed character, and caps fields at 200 chars before they become prompt bullets — scraped text cannot forge a `###` section. The writer applies the same flattening plus per-run caps (25 claims, 200 receipts, 64 KB per body, 2 MB per payload) and chunks upserts, marking a run `partial` when a batch fails instead of reporting `ok`.
+- **Prompt slot capture**: the reader returns at most one claim per run, so a single flood run cannot fill all three slots.
+- **Watchdog**: a slot checker alerts after two consecutive missed slots (silent for the lane's first day); a 17:05 ET line reports runs, new claims and suppressions.
 
 ## Related
 

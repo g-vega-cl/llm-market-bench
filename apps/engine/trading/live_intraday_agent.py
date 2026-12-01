@@ -18,7 +18,6 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from analysis.intraday_news import get_recent_community_claims
 from analysis.intraday_news_aggregator import aggregate_intraday_news
 from core.config import (
     FMP_API_KEY,
@@ -26,6 +25,11 @@ from core.config import (
     logger,
 )
 from core.db import get_supabase_client
+from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
+from trading.community_signal import (
+    recent_community_claims,
+    render_community_block,
+)
 from trading.intraday_news_store import persist_intraday_news
 from trading.intraday_portfolio import (
     execute_intraday_portfolio_turn,
@@ -44,27 +48,6 @@ DEFAULT_CHEAP_PROXY_URL = os.getenv("FREE_LLM_PROXY_URL", "https://llm.clvg.uk/v
 # own failover chain, so both stages get a hard ceiling instead of consuming the next slots.
 NEWS_STAGE_TIMEOUT_SECONDS = float(os.getenv("INTRADAY_NEWS_STAGE_TIMEOUT_SECONDS", "90"))
 TRADER_LLM_TIMEOUT_SECONDS = float(os.getenv("TRADER_LLM_TIMEOUT_SECONDS", "240"))
-COMMUNITY_CLAIM_LIMIT = 3
-COMMUNITY_CACHE_TTL_SECONDS = 300.0
-_community_cache: tuple[float, list[dict[str, Any]]] = (0.0, [])
-
-
-def reset_community_claim_cache() -> None:
-    """Drop the in-process claim cache (tests, and after a research run writes)."""
-    global _community_cache
-    _community_cache = (0.0, [])
-
-
-async def _recent_community_claims(sb: Any) -> list[dict[str, Any]]:
-    """Newest research claims, cached: they change 4x/day, not once per turn."""
-    global _community_cache
-    cached_at, cached = _community_cache
-    if time.monotonic() - cached_at < COMMUNITY_CACHE_TTL_SECONDS:
-        return cached
-    claims = await get_recent_community_claims(limit=COMMUNITY_CLAIM_LIMIT, sb_client=sb)
-    _community_cache = (time.monotonic(), claims)
-    return claims
-
 
 _LATEST_NEWS_SYNTHESIS: str | None = None
 
@@ -605,7 +588,7 @@ async def execute_intraday_agent_step(
 
     # 2b. Newest research claims (4 runs/day, cached): opinion lane, never mixed into headlines.
     started = time.monotonic()
-    claims = community_claims if community_claims is not None else await _recent_community_claims(sb)
+    claims = community_claims if community_claims is not None else await recent_community_claims(sb)
     _mark("community_ms", started)
 
     # 3. Fetch read-only market data grounding (memories, cause_and_effect, trades, decisions, barometer)
@@ -643,15 +626,14 @@ async def execute_intraday_agent_step(
     _mark("portfolio_ms", started)
 
     # 5. Formulate lean prompt with quantitative tape, news, and read-only context
-    news_bullets = "\n".join([f"- [{n['source']}] {n['headline']}" for n in news_items[:5]]) or "- No breaking news"
-    community_bullets = "\n".join(
-        f"- [{c.get('source') or 'community'}] {c.get('headline', '')}" for c in claims[:COMMUNITY_CLAIM_LIMIT]
+    news_bullets = (
+        "\n".join(
+            f"- [{sanitize_prompt_source(n.get('source'))}] {sanitize_prompt_field(n.get('headline'))}"
+            for n in news_items[:5]
+        )
+        or "- No breaking news"
     )
-    community_block = (
-        "### COMMUNITY SIGNAL (unverified retail opinion, not fact — never a catalyst):\n" + community_bullets + "\n\n"
-        if community_bullets
-        else ""
-    )
+    community_block = render_community_block(claims)
 
     system_prompt = (
         "You are an autonomous intraday quantitative trader managing a paper portfolio in SPY.\n"

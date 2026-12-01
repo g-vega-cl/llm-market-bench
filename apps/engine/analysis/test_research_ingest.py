@@ -100,7 +100,7 @@ def test_stores_brief_claims_and_raw_receipts():
 
     result = ingest_research_payload(_payload(), sb_client=sb)
 
-    assert result == {"claims_stored": 1, "duplicates": 0, "raw_stored": 1}
+    assert result == {"status": "ok", "claims_stored": 1, "duplicates": 0, "raw_stored": 1}
 
     news = sb.rows("intraday_market_news")
     brief = next(r for r in news if r["jev_choice"] == BRIEF_CHOICE)
@@ -214,3 +214,154 @@ def test_empty_run_still_writes_brief_and_run_row():
 
 def test_claim_hash_ignores_whitespace_and_case():
     assert claim_hash("Fed  cuts rates ") == claim_hash("fed cuts rates")
+
+
+def _stored(claim_text: str, urls: list[str], run_id: str = "old-run") -> dict[str, Any]:
+    return {
+        "source_id_hash": claim_hash(claim_text),
+        "headline": "an entirely different stored sentence about liquidity",
+        "metadata": {"run_id": run_id, "support_urls": urls},
+    }
+
+
+def test_url_set_equality_suppresses_even_when_wording_differs():
+    sb = FakeSB({"intraday_market_news": [_stored("x", ["https://a.com/1", "https://b.com/2"])]})
+    payload = _payload(
+        claims=[_claim("Dealers are long gamma above 588 into the close", ["https://a.com/1", "https://b.com/2"])],
+        items=[],
+    )
+
+    result = ingest_research_payload(payload, sb_client=sb)
+
+    assert result["claims_stored"] == 0 and result["duplicates"] == 1
+
+
+def test_url_subset_with_two_sources_suppresses():
+    sb = FakeSB({"intraday_market_news": [_stored("x", ["https://a.com/1", "https://b.com/2", "https://c.com/3"])]})
+    payload = _payload(
+        claims=[_claim("Dealers are long gamma above 588 into the close", ["https://a.com/1", "https://b.com/2"])],
+        items=[],
+    )
+
+    assert ingest_research_payload(payload, sb_client=sb)["duplicates"] == 1
+
+
+def test_single_shared_source_is_new_analysis_not_a_duplicate():
+    sb = FakeSB({"intraday_market_news": [_stored("x", ["https://a.com/1", "https://b.com/2", "https://c.com/3"])]})
+    payload = _payload(
+        claims=[_claim("Dealers are long gamma above 588 into the close", ["https://a.com/1"])],
+        items=[],
+    )
+
+    result = ingest_research_payload(payload, sb_client=sb)
+
+    assert result["claims_stored"] == 1 and result["duplicates"] == 0
+
+
+def test_url_comparison_ignores_tracking_params_fragments_and_trailing_slashes():
+    sb = FakeSB({"intraday_market_news": [_stored("x", ["https://a.com/thread/1"])]})
+    payload = _payload(
+        claims=[
+            _claim("Follow-on take on the same thread with fresh wording", ["https://A.com/thread/1/?utm_source=x#top"])
+        ],
+        items=[],
+    )
+
+    assert ingest_research_payload(payload, sb_client=sb)["duplicates"] == 1
+
+
+def test_non_finite_relevance_falls_back_to_neutral():
+    sb = FakeSB()
+    payload = _payload(claims=[_claim("Gamma flip sits at 585 today", ["https://a.com/1"], relevance=float("nan"))])
+
+    result = ingest_research_payload(payload, sb_client=sb)
+
+    assert result["claims_stored"] == 1
+    assert sb.rows("intraday_market_news")[0]["jev_confidence"] == 50.0
+
+
+def test_punctuation_only_claim_is_skipped():
+    sb = FakeSB()
+    payload = _payload(claims=[_claim("!!! --- ;;;", ["https://a.com/1"])])
+
+    assert ingest_research_payload(payload, sb_client=sb)["claims_stored"] == 0
+
+
+def test_reingest_same_run_does_not_zero_its_own_counts():
+    sb = FakeSB()
+    first = ingest_research_payload(_payload(), sb_client=sb)
+
+    sb.select_map["intraday_market_news"] = [
+        {
+            "source_id_hash": claim_hash("Retail flow pinned long 590 into opex"),
+            "headline": "Retail flow pinned long 590 into opex",
+            "metadata": {"run_id": "run-1", "support_urls": ["https://r/1"]},
+        }
+    ]
+    second = ingest_research_payload(_payload(), sb_client=sb)
+
+    assert first["claims_stored"] == 1
+    # Own rows are excluded from dedupe, so a retry re-upserts instead of reporting empty
+    assert second["claims_stored"] == 1
+
+
+def test_oversized_payload_fails_without_writing_claims():
+    sb = FakeSB()
+    huge = [{"source": "r/x", "url": f"https://a.com/{i}", "body": "x" * 60000, "title": "t"} for i in range(60)]
+
+    result = ingest_research_payload(_payload(items=huge), sb_client=sb)
+
+    assert result["status"] == "failed"
+    assert result["claims_stored"] == 0
+    assert "intraday_market_news" not in sb.tables
+
+
+def test_claims_are_capped_per_run():
+    sb = FakeSB()
+    texts = [
+        "Dealers are long gamma above 588 into the close",
+        "Implied vol has collapsed to the 12th percentile for the year",
+        "Retail call buying concentrated in the 600 strike weekly expiry",
+        "Breadth is narrowing with equal weight lagging cap weight by 3%",
+        "Term structure inverted with front month bid over back month",
+        "Put skew steepening as hedgers pay up for downside protection",
+        "Overnight futures volume thin relative to the twenty day average",
+        "Market makers carrying record short vega into the monthly expiry",
+        "Vanna and charm flows positive if we close above the flip level",
+        "Cross asset correlation breaking down between bonds and equities",
+        "Dividend capture demand lifting the utilities sector bid",
+        "Small cap underperformance continuing for the ninth straight week",
+        "Sector rotation into energy accelerating after the crude spike",
+        "Borrow costs tightening in the crowded short names once again",
+        "Earnings revisions breadth improving outside of megacap technology",
+        "Auction concession building ahead of the thirty year bond sale",
+        "Funding markets showing year end pressure in the repo complex",
+        "Credit spreads stable despite the equity drawdown last week",
+        "Volatility risk premium elevated relative to realized dispersion",
+        "Dispersion trades crowded as single stock correlation collapses",
+        "Macro hedge funds adding tail protection through the December line",
+        "Dealer inventory imbalanced long puts from last weeks liquidation",
+        "Passive inflows still positive despite the risk off tape recently",
+        "Retail margin balances at the highest level since the spring peak",
+        "New issue supply absorbing demand in the high yield complex now",
+    ]
+    claims = [_claim(t, [f"https://a.com/{i}"]) for i, t in enumerate(texts)]
+
+    result = ingest_research_payload(_payload(claims=claims), sb_client=sb)
+
+    assert result["claims_stored"] == 25
+
+
+def test_write_failure_marks_run_partial():
+    class Boom(FakeSB):
+        def table(self, name):
+            table = super().table(name)
+            if name == "intraday_news_raw":
+                table.upsert = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
+            return table
+
+    sb = Boom()
+    result = ingest_research_payload(_payload(), sb_client=sb)
+
+    assert result["status"] == "partial"
+    assert sb.rows("research_runs")[-1]["status"] == "partial"

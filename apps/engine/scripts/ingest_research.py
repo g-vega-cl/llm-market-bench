@@ -49,10 +49,10 @@ def main() -> int:
 
     result = ingest_research_payload(payload)
     print(
-        f"run {payload.get('run_id')}: claims stored {result['claims_stored']}, "
+        f"run {payload.get('run_id')}: status {result['status']}, claims stored {result['claims_stored']}, "
         f"duplicates suppressed {result['duplicates']}, raw receipts {result['raw_stored']}"
     )
-    return 0
+    return 0 if result["status"] in ("ok", "empty") else 1
 
 
 if __name__ == "__main__":

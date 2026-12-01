@@ -267,23 +267,37 @@ async def get_recent_community_claims(
 
     Separate from get_recent_vetted_news on purpose: a claim is retail opinion, not a
     wire fact, so it is never mixed into the MARKET_MOVING window the trader cites.
+    At most one claim per run is returned, so one flood run cannot fill every slot.
     """
     sb = sb_client or get_supabase_client()
     since_iso = (datetime.now(UTC) - timedelta(hours=max_age_hours)).isoformat()
     try:
         resp = (
             sb.table("intraday_market_news")
-            .select("headline,source,url,tickers,event_timestamp,jev_confidence")
+            .select("headline,source,url,tickers,event_timestamp,jev_confidence,metadata")
             .eq("jev_choice", COMMUNITY_CLAIM_CHOICE)
             .gte("event_timestamp", since_iso)
             .order("event_timestamp", desc=True)
-            .limit(limit)
+            .limit(max(limit * 4, 12))
             .execute()
         )
-        return resp.data or []
+        rows = resp.data or []
     except Exception as e:
         logger.warning("Could not query community claims from Supabase: %s", e)
         return []
+
+    picked: list[dict[str, Any]] = []
+    seen_runs: set[str] = set()
+    for row in rows:
+        run_id = ((row.get("metadata") or {}).get("run_id")) or row.get("event_timestamp") or ""
+        if run_id in seen_runs:
+            continue
+        seen_runs.add(run_id)
+        row.pop("metadata", None)
+        picked.append(row)
+        if len(picked) >= limit:
+            break
+    return picked
 
 
 async def sync_intraday_market_news(force: bool = False, sb_client=None) -> list[dict[str, Any]]:

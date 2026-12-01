@@ -24,6 +24,7 @@ from core.config import (
     logger,
 )
 from core.db import get_supabase_client
+from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from execution.alpaca_broker import AlpacaBroker
 from trading.conversational_explainer import process_pending_queue_item
 from trading.live_intraday_agent import (
@@ -310,10 +311,18 @@ async def synthesize_recent_news(
         return None
 
     bullets = "\n".join(
-        [f"- [{r.get('source', 'Wire')}] {r.get('headline', '').strip()}" for r in news_rows if r.get("headline")]
+        [
+            f"- [{sanitize_prompt_source(r.get('source', 'Wire'))}] {sanitize_prompt_field(r.get('headline'))}"
+            for r in news_rows
+            if r.get("headline")
+        ]
     )
     claim_bullets = "\n".join(
-        [f"- [{c.get('source', 'community')}] {c.get('headline', '').strip()}" for c in claim_rows if c.get("headline")]
+        [
+            f"- [{sanitize_prompt_source(c.get('source', 'community'))}] {sanitize_prompt_field(c.get('headline'))}"
+            for c in claim_rows
+            if c.get("headline")
+        ]
     )
     if not bullets and not claim_bullets:
         return None

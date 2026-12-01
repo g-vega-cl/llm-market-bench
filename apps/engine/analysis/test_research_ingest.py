@@ -407,3 +407,49 @@ def test_malformed_claims_and_items_shapes_do_not_raise():
 
     assert result["status"] == "empty"
     assert result["claims_stored"] == 0
+
+
+def test_cross_run_repeat_with_shared_numbers_is_suppressed():
+    stored = {
+        "source_id_hash": "old",
+        "headline": "Rates are priced for a hike, not a cut: Kalshi puts a 25bp hike at the December 9 meeting at 95%",
+        "metadata": {"support_urls": ["https://a.com/1"]},
+    }
+    sb = FakeSB({"intraday_market_news": [stored]})
+    payload = _payload(
+        claims=[
+            _claim(
+                "The December 9 FOMC is priced for a 25 bp hike: 95% on Polymarket and 97% on Kalshi",
+                ["https://b.com/2"],
+            )
+        ],
+        items=[],
+    )
+
+    result = ingest_research_payload(payload, sb_client=sb)
+
+    assert result["claims_stored"] == 0 and result["duplicates"] == 1
+
+
+def test_claim_sharing_one_number_is_kept():
+    stored = {
+        "source_id_hash": "old",
+        "headline": "Dealers are net long gamma at 7,330 and hedging dampens moves into the close",
+        "metadata": {"support_urls": ["https://a.com/1"]},
+    }
+    sb = FakeSB({"intraday_market_news": [stored]})
+    payload = _payload(
+        claims=[_claim("Put wall sits at 7,330 and squeezes anyone long into the settlement", ["https://b.com/2"])],
+        items=[],
+    )
+
+    assert ingest_research_payload(payload, sb_client=sb)["claims_stored"] == 1
+
+
+def test_slot_label_is_canonicalised():
+    from analysis.research_ingest import _canonical_slot
+
+    assert _canonical_slot("11:00 ET") == "11:00"
+    assert _canonical_slot("08:00") == "08:00"
+    assert _canonical_slot("20:07") == "20:07"
+    assert _canonical_slot("lunchtime") == ""

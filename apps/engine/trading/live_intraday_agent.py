@@ -590,6 +590,8 @@ async def execute_intraday_agent_step(
     started = time.monotonic()
     claims = community_claims if community_claims is not None else await recent_community_claims(sb)
     _mark("community_ms", started)
+    if claims:
+        logger.info("Community signal: %d research claim(s) in prompt", len(claims))
 
     # 3. Fetch read-only market data grounding (memories, cause_and_effect, trades, decisions, barometer)
     started = time.monotonic()

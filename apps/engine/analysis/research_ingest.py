@@ -42,6 +42,8 @@ MIN_CLAIM_ALNUM = 8
 
 _WS_RE = re.compile(r"\s+")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u2028\u2029\ufeff]")
+_NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_SLOT_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _TRACKING_PREFIXES = ("utm_", "fbclid", "gclid", "ref", "ref_src", "igshid")
 
 
@@ -137,14 +139,29 @@ def _recent_claims(sb: Any, now: datetime, exclude_run_id: str | None) -> list[d
     return [r for r in rows if ((r.get("metadata") or {}).get("run_id")) != exclude_run_id]
 
 
+def _numbers(text: str) -> set[str]:
+    """Distinctive numeric tokens: the operative facts in a market claim."""
+    return {n.replace(",", "") for n in _NUMBER_RE.findall(text or "") if len(n.strip(".")) >= 2}
+
+
+def _canonical_slot(slot: object) -> str:
+    """'11:00 ET' and '11:00' are the same slot; anything unparseable becomes empty."""
+    value = _flatten(slot, 10).upper().replace("ET", "").strip()
+    return value if _SLOT_RE.match(value) else ""
+
+
 def _is_duplicate(candidate: dict[str, Any], recent: list[dict[str, Any]]) -> bool:
     """Exact text hash, near-duplicate wording, or the same evidence in new words.
 
     The URL rule requires an exact set match, or a strict subset with at least two cited
     sources: a claim citing one article another claim also cites is new analysis of
-    shared evidence, not a duplicate.
+    shared evidence, not a duplicate. Claims are long sentences, so wording similarity
+    alone misses cross-run repeats (the same FOMC pricing stated twice scored 0.40): a
+    lower bar plus shared numeric facts is what catches those.
     """
     urls = _support_urls(candidate)
+    numbers = _numbers(candidate["headline"])
+    recent_texts = [s.get("headline", "") for s in recent if s.get("headline")]
     for stored in recent:
         if stored.get("source_id_hash") == candidate["source_id_hash"]:
             return True
@@ -154,12 +171,25 @@ def _is_duplicate(candidate: dict[str, Any], recent: list[dict[str, Any]]) -> bo
                 return True
             if len(urls) >= 2 and urls <= stored_urls:
                 return True
+        if numbers:
+            shared = numbers & _numbers(stored.get("headline", ""))
+            if len(shared) >= 2 and _similarity(candidate["headline"], stored.get("headline", "")) >= 0.3:
+                return True
+
     # Placeholders for stored claims go first so the winner is always the stored one.
-    marked = [{"headline": s.get("headline", ""), "_stored": True} for s in recent if s.get("headline")]
+    marked = [{"headline": h, "_stored": True} for h in recent_texts]
     candidate_entry = {"headline": candidate["headline"], "_stored": False}
     marked.append(candidate_entry)
     kept = deduplicate_news(marked, similarity_threshold=CLAIM_SIMILARITY_THRESHOLD)
     return not any(item is candidate_entry for item in kept)
+
+
+def _similarity(a: str, b: str) -> float:
+    from analysis.intraday_news_aggregator import normalize_headline
+
+    ta, tb = normalize_headline(a), normalize_headline(b)
+    union = ta | tb
+    return len(ta & tb) / len(union) if union else 0.0
 
 
 def _claim_rows(
@@ -207,7 +237,7 @@ def _brief_row(payload: dict[str, Any], now: datetime) -> dict[str, Any] | None:
     brief = _flatten(payload.get("brief_markdown"), MAX_BRIEF_CHARS)
     if not brief:
         return None
-    slot = _flatten(payload.get("slot") or now.strftime("%H:%M"), 10)
+    slot = _canonical_slot(payload.get("slot")) or now.strftime("%H:%M")
     headline = f"Community scan {slot} ET: {_flatten(payload.get('topic') or 'US equities', 120)}"
     return {
         "headline": headline,
@@ -306,7 +336,7 @@ def ingest_research_payload(payload: dict[str, Any], sb_client: Any = None) -> d
     oversized = estimated > MAX_PAYLOAD_CHARS
     run_row = {
         "run_id": run_id,
-        "slot": _flatten(payload.get("slot") or "", 10),
+        "slot": _canonical_slot(payload.get("slot")),
         "topic": _flatten(payload.get("topic") or "", 1000),
         "status": "failed" if oversized else (payload.get("status") or "ok"),
         "started_at": payload.get("started_at") or now.isoformat(),

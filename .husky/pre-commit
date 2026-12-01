@@ -9,10 +9,14 @@ ENGINE_RUFF="$REPO_ROOT/apps/engine/.venv/bin/ruff"
 echo "[security] Scanning staged changes for credentials..."
 "$ENGINE_PY" "$REPO_ROOT/apps/engine/secret_scanner.py" --cached || exit 1
 
-# Sequential / low-memory toggle
+# Sequential / low-memory toggle (auto-enabled under Hermes or <8 GiB cgroups to prevent OOM kills)
 IS_SEQUENTIAL=false
 WEB_WORKERS=4
-if [ "${SEQUENTIAL:-0}" = "1" ] || [ "$(git config --bool --get benchify.sequential 2>/dev/null || echo false)" = "true" ]; then
+LOW_CGROUP_MEM=false
+if [ -x "$REPO_ROOT/.husky/check-low-cgroup.sh" ] && "$REPO_ROOT/.husky/check-low-cgroup.sh"; then
+  LOW_CGROUP_MEM=true
+fi
+if [ "${SEQUENTIAL:-0}" = "1" ] || [ -n "${HERMES_HOME:-}" ] || [ -n "${HERMES_SESSION_ID:-}" ] || [ "$LOW_CGROUP_MEM" = true ] || [ "$(git config --bool --get benchify.sequential 2>/dev/null || echo false)" = "true" ]; then
   IS_SEQUENTIAL=true
   WEB_WORKERS=1
 fi
@@ -25,6 +29,7 @@ ENGINE_TEST_TARGETS=()
 ROOT_TEST_TARGETS=()
 FREE_PROXY_CHANGED=false
 RUN_FULL_ENGINE=false
+RUN_ENGINE_TYPECHECK=false
 
 WEB_BIOME_FILES=()
 WEB_RELATED_FILES=()
@@ -74,6 +79,9 @@ for file in "${STAGED_FILES[@]}"; do
     apps/engine/pytest.ini)
       RUN_FULL_ENGINE=true
       ;;
+    apps/engine/pyrightconfig.json|apps/engine/requirements*.txt|apps/engine/requirements.lock)
+      RUN_ENGINE_TYPECHECK=true
+      ;;
     tests/test_*.py|tests/*_test.py|tests/verify_*.py)
       ROOT_TEST_TARGETS+=("$file")
       ;;
@@ -109,6 +117,11 @@ done
 if [ "${#ENGINE_PY_REL[@]}" -gt 0 ]; then
   echo "[lint] Running Ruff on ${#ENGINE_PY_REL[@]} staged engine Python file(s)..."
   ( cd "$REPO_ROOT/apps/engine" && "$ENGINE_RUFF" check "${ENGINE_PY_REL[@]}" )
+  RUN_ENGINE_TYPECHECK=true
+fi
+if [ "$RUN_ENGINE_TYPECHECK" = true ] && [ -x "$REPO_ROOT/apps/engine/.venv/bin/basedpyright" ] && [ -f "$REPO_ROOT/apps/engine/pyrightconfig.json" ]; then
+  echo "[typecheck] Running basedpyright on scoped engine modules..."
+  ( cd "$REPO_ROOT/apps/engine" && "$REPO_ROOT/apps/engine/.venv/bin/basedpyright" )
 fi
 
 if [ "$RUN_FULL_ENGINE" = true ]; then

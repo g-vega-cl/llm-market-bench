@@ -5,11 +5,11 @@ category: entity
 
 # Agent Pre-Tool Gate
 
-`apps/engine/agent_pre_tool_gate.py` is a deterministic `PreToolUse` safety hook for Antigravity, Pi, and Hermes coding agents. It inspects shell commands before execution and returns an `allow` or `deny` decision, enforcing hard boundaries from `AGENTS.md` programmatically.
+`apps/engine/agent_pre_tool_gate.py` is a deterministic `PreToolUse` safety hook for Antigravity, Pi, and Hermes coding agents. It inspects shell commands and file writes/edits before execution and returns an `allow`, `deny`, or `ask` decision (or Hermes's `allow`, `block`, or `approve` action), enforcing hard boundaries from `AGENTS.md` programmatically.
 
 ## Wiring
 
-`.agents/hooks.json` registers the gate for Antigravity and Hermes, while `.pi/extensions/bench-gate.ts` invokes the same script for Pi:
+`.agents/hooks.json` registers the gate for Antigravity, `.pi/extensions/bench-gate.ts` invokes the same script for Pi, and `~/.hermes/config.yaml` registers it with `--hermes` under `hooks.pre_tool_call` (`fail_closed: true`) for Hermes:
 
 ```json
 {
@@ -17,7 +17,7 @@ category: entity
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "^(run_command|bash|Bash|terminal|Terminal|shell|Shell|exec|Exec|write_file|edit_file|replace_file_content|multi_replace_file_content|write|edit)$",
+        "matcher": "^(run_command|bash|Bash|terminal|Terminal|shell|Shell|exec|Exec|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|multi_edit|write|edit|patch)$",
         "hooks": [
           {
             "type": "command",
@@ -31,7 +31,7 @@ category: entity
 }
 ```
 
-The hook reads a JSON payload from stdin (`toolCall.args.CommandLine` for Antigravity, `input.command` for Pi, or `tool_input.command` for Hermes), evaluates the command, and prints `{"decision": "allow"|"deny", "reason": "..."}`. Empty, malformed, non-dict, or command-missing JSON input fails closed (`deny`), as do commands with unclosed quotes, unclosed heredocs, or unclosed command substitutions.
+The hook reads a JSON payload from stdin (`toolCall.args.CommandLine` for Antigravity, `input.command` for Pi, or `tool_input.command` for Hermes), evaluates the command or file edit (`write_file`, `edit_file`, `patch` replace mode and V4A multi-file patches), and prints `{"decision": "allow"|"deny"|"ask", "reason": "..."}` for Antigravity/Pi or `{"action": "allow"|"block"|"approve", "message": "..."}` when `hook_event_name == "pre_tool_call"` (Hermes). Empty, malformed, non-dict, or command-missing JSON input fails closed (`deny`), as do commands with unclosed quotes, unclosed heredocs, or unclosed command substitutions.
 
 ## Enforced rules
 
@@ -44,7 +44,7 @@ Each segment or tool call is checked against six rules:
 3. **File-based Python execution mandate**: Denies segments that invoke `python`/`python3` with `-c` and an embedded newline. Single-line `python3 -c` remains allowed, and git commit messages mentioning `python3 -c` do not false-positive.
 4. **Secret protection gate**: Denies direct shell reads or dumps of raw `.env` files (`cat`, `less`, `more`, `head`, `tail`, `awk`, `sed`, `source`, `.`, `< .env`, and `grep`/`egrep`/`fgrep`/`rg` targeting `.env` or `.env.<suffix>`) as well as direct `write_file`/`edit_file` modifications to raw `.env` files. `.env.example`, `.env.sample`, and `.env.template` remain allowed, as does grepping for `.env` inside `.gitignore`.
 5. **Nested shell `-c`, `--command`, stdin, and `eval` inspection**: Recursively evaluates positional script strings passed to `sh`, `bash`, `zsh`, `dash`, `ksh`, `mksh`, `ash`, `ksh93`, `fish` (`-c`, `--command`), `eval`, herestrings (`<<<`), and literal `echo`/`printf` pipes (`| sh`) up to `MAX_EVAL_DEPTH = 8`, failing closed on unverified non-literal pipes, malformed `-c` flags, or excessive nesting.
-6. **File-edit Red-Line path guard**: Returns `"ask"` (prompting in Antigravity CLI and Pi UI, blocking fail-closed in non-UI sessions) on `write_file`/`edit_file`/`write`/`edit` calls targeting `supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, or `.github/workflows/*.yml`.
+6. **File-edit Red-Line path guard**: Returns `"ask"` (or `"approve"` in Hermes mode, prompting interactively in Antigravity CLI, Pi UI, and Hermes, and blocking fail-closed in non-UI sessions) on `write_file`/`edit_file`/`write`/`edit`/`patch` calls targeting `supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, or `.github/workflows/*.yml`, including multi-file V4A `patch` headers.
 
 ## Tests
 

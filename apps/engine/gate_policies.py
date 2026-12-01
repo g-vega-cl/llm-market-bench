@@ -15,12 +15,15 @@ FILE_TOOL_NAMES = {
     "edit_file",
     "write",
     "edit",
+    "patch",
     "multi_edit",
     "replace_file_content",
     "multi_replace_file_content",
     "write_to_file",
 }
 PATH_ARG_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file", "filePath")
+V4A_SINGLE_FILE_RE = re.compile(r"^\*\*\*\s*(?:(?:Update|Add|Delete)\s+File|Move\s+to):\s*(.+?)\s*$")
+V4A_MOVE_FILE_RE = re.compile(r"^\*\*\*\s*Move\s+File:\s*(.+?)\s*->\s*(.+?)\s*$")
 DOTENV_EXEMPT_NAMES = {".env.example", ".env.sample", ".env.template"}
 REDLINE_EXACT_SUFFIXES = (
     "apps/engine/autoresearch/evaluator.py",
@@ -40,26 +43,56 @@ def is_dotenv_token(tok: str) -> bool:
     return name not in DOTENV_EXEMPT_NAMES and (name == ".env" or (name.startswith(".env.") and len(name) > 5))
 
 
-def extract_file_target(payload: dict[str, Any]) -> str | None:
-    """Extract target file path across Antigravity, Pi, and Hermes write/edit hook payloads."""
+def iter_arg_containers(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return ordered argument containers across Antigravity, Pi, and Hermes hook payloads."""
+    containers: list[dict[str, Any]] = []
     tool_call = payload.get("toolCall")
     if isinstance(tool_call, dict) and isinstance(tool_call.get("args"), dict):
-        for key in PATH_ARG_KEYS:
-            val = tool_call["args"].get(key)
-            if isinstance(val, str):
-                return val
+        containers.append(tool_call["args"])
     for container_key in ("input", "tool_input", "args", "arguments"):
         sub = payload.get(container_key)
         if isinstance(sub, dict):
-            for key in PATH_ARG_KEYS:
-                val = sub.get(key)
-                if isinstance(val, str):
-                    return val
-    for key in PATH_ARG_KEYS:
-        val = payload.get(key)
-        if isinstance(val, str):
-            return val
+            containers.append(sub)
+    containers.append(payload)
+    return containers
+
+
+def extract_file_target(payload: dict[str, Any]) -> str | None:
+    """Extract primary target file path across Antigravity, Pi, and Hermes write/edit hook payloads."""
+    for container in iter_arg_containers(payload):
+        for key in PATH_ARG_KEYS:
+            val = container.get(key)
+            if isinstance(val, str):
+                return val
     return None
+
+
+def _extract_v4a_targets(patch_text: str) -> list[str]:
+    targets: list[str] = []
+    for raw_line in patch_text.splitlines():
+        line = raw_line.removesuffix("\r")
+        if m_move := V4A_MOVE_FILE_RE.match(line):
+            targets.extend([m_move.group(1).strip(), m_move.group(2).strip()])
+        elif m_single := V4A_SINGLE_FILE_RE.match(line):
+            targets.append(m_single.group(1).strip())
+    return targets
+
+
+def extract_file_targets(payload: dict[str, Any]) -> list[str]:
+    """Extract all target file paths, including multi-file V4A patch headers; fail closed on malformed patches."""
+    targets: list[str] = []
+    for container in iter_arg_containers(payload):
+        for key in PATH_ARG_KEYS:
+            val = container.get(key)
+            if isinstance(val, str):
+                targets.append(val)
+        patch_text = container.get("patch")
+        if isinstance(patch_text, str):
+            patch_targets = _extract_v4a_targets(patch_text)
+            if not patch_targets:
+                return []
+            targets.extend(patch_targets)
+    return targets
 
 
 def evaluate_file_edit(file_path: str | None) -> tuple[Decision, str]:
@@ -80,6 +113,20 @@ def evaluate_file_edit(file_path: str | None) -> tuple[Decision, str]:
             f"Red-Line Protected Path (AGENTS.md): Explicit user sign-off is required before modifying `{file_path}`.",
         )
     return "allow", ""
+
+
+def evaluate_file_targets(targets: list[str]) -> tuple[Decision, str]:
+    """Evaluate one or more target file paths; deny beats ask beats allow."""
+    if not targets:
+        return "deny", "Safety gate failed closed: missing target path in file-edit hook payload."
+    pending_ask: tuple[Decision, str] | None = None
+    for target in targets:
+        decision, reason = evaluate_file_edit(target)
+        if decision == "deny":
+            return decision, reason
+        if decision == "ask" and pending_ask is None:
+            pending_ask = (decision, reason)
+    return pending_ask if pending_ask is not None else ("allow", "")
 
 
 def _scan_short_shell_cluster(cmd: str, tok: str, *, has_more: bool) -> tuple[bool, str | None, int]:

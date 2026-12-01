@@ -1,0 +1,34 @@
+{
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard",
+  "extraPaths": [
+    "."
+  ],
+  "include": [
+    "agent_pre_tool_gate.py",
+    "gate_policies.py",
+    "shell_scanner.py",
+    "commit_msg_lint.py",
+    "wiki_graph.py",
+    "conftest.py",
+    "core"
+  ],
+  "exclude": [
+    "**/test_*.py",
+    "**/*_test.py",
+    "core/db.py",
+    "core/config.py",
+    "core/fred.py",
+    "core/audit/runner.py",
+    "core/llm/analysis.py",
+    "core/llm/daily_predictor_prompts.py",
+    "core/llm/events.py",
+    "core/llm/policy_lookup.py",
+    "core/llm/prompt_factory.py",
+    "core/llm/verification.py",
+    "core/llm/analysis_pipeline/prompt_assembly.py",
+    "core/llm/handlers/__init__.py",
+    "core/llm/handlers/gemini.py",
+    "core/llm/handlers/openai.py"
+  ]
+}

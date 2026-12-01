@@ -11,10 +11,11 @@ from gate_policies import (
     FILE_TOOL_NAMES,
     Decision,
     check_piped_or_herestring_shell,
-    evaluate_file_edit,
-    extract_file_target,
+    evaluate_file_targets,
+    extract_file_targets,
     extract_shell_scripts,
     is_dotenv_token,
+    iter_arg_containers,
 )
 from shell_scanner import REDIR_HERESTRING, REDIR_IN, REDIR_OUT, ScanError, scan_shell_inputs, split_shell_words
 
@@ -312,47 +313,52 @@ def _extract_tool_and_command(payload: dict[str, Any]) -> tuple[str | None, str 
     tool_call = payload.get("toolCall")
     if isinstance(tool_call, dict):
         tool_name = _first_str(tool_call, ("name",)) or tool_name
-        args = tool_call.get("args")
-        if isinstance(args, dict) and isinstance(args.get("CommandLine"), str):
-            return tool_name, args["CommandLine"]
-    for container_key in ("input", "tool_input", "args", "arguments"):
-        sub = payload.get(container_key)
-        if isinstance(sub, dict):
-            cmd = _first_str(sub, ("command", "CommandLine", "cmd"))
-            if cmd is not None:
-                return tool_name, cmd
+    for container in iter_arg_containers(payload):
+        if container is payload:
+            break
+        cmd = _first_str(container, ("command", "CommandLine", "cmd"))
+        if cmd is not None:
+            return tool_name, cmd
     if isinstance(payload.get("command"), str):
         return tool_name or "shell", payload["command"]
     return tool_name, None
 
 
-def _emit(decision: Decision, reason: str = "") -> None:
+def _emit(decision: Decision, reason: str = "", *, hermes: bool = False) -> None:
+    if hermes:
+        action = {"deny": "block", "ask": "approve", "allow": "allow"}[decision]
+        print(json.dumps({"action": action, **({"message": reason} if reason else {})}))
+        return
     print(json.dumps({"decision": decision, **({"reason": reason} if reason else {})}))
 
 
 def main() -> None:
+    hermes_cli = "--hermes" in sys.argv[1:]
     raw_input = sys.stdin.read()
     if not raw_input.strip():
-        return _emit("deny", "Safety gate failed closed: empty hook payload.")
+        return _emit("deny", "Safety gate failed closed: empty hook payload.", hermes=hermes_cli)
     try:
         payload = json.loads(raw_input)
     except Exception:
-        return _emit("deny", "Safety gate failed closed: malformed JSON payload.")
+        return _emit("deny", "Safety gate failed closed: malformed JSON payload.", hermes=hermes_cli)
     if not isinstance(payload, dict) or not payload:
-        return _emit("deny", "Safety gate failed closed: expected non-empty JSON object.")
+        return _emit("deny", "Safety gate failed closed: expected non-empty JSON object.", hermes=hermes_cli)
+    hermes = hermes_cli or payload.get("hook_event_name") == "pre_tool_call"
     tool_name, command_line = _extract_tool_and_command(payload)
     if tool_name and tool_name.lower() in FILE_TOOL_NAMES:
-        decision, reason = evaluate_file_edit(extract_file_target(payload))
-        return _emit(decision, reason)
+        decision, reason = evaluate_file_targets(extract_file_targets(payload))
+        return _emit(decision, reason, hermes=hermes)
     if command_line is None:
         if tool_name is None or tool_name.lower() in SHELL_TOOL_NAMES:
-            return _emit("deny", "Safety gate failed closed: missing string command in shell hook payload.")
-        return _emit("allow")
+            return _emit(
+                "deny", "Safety gate failed closed: missing string command in shell hook payload.", hermes=hermes
+            )
+        return _emit("allow", hermes=hermes)
     try:
         decision, reason = evaluate_command(command_line)
     except Exception:
         decision, reason = "deny", "Safety gate failed closed: internal evaluation error."
-    _emit(decision, reason)
+    _emit(decision, reason, hermes=hermes)
 
 
 if __name__ == "__main__":

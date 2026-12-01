@@ -63,6 +63,7 @@ def test_hooks_and_pi_extension_configured():
         "multi_edit",
         "write",
         "edit",
+        "patch",
     ):
         assert re.search(matcher_pat, required_tool), f".agents/hooks.json matcher failed on {required_tool}"
     for non_shell_tool in ("execute_sql", "browser_exec", "run_command_helper", "read_file", "view_file"):
@@ -431,3 +432,164 @@ def test_gates_file_writes_for_dotenv_secrets_and_redline_paths(monkeypatch, cap
     ):
         res = _run_gate_main(monkeypatch, capsys, safe_payload)
         assert res == {"decision": "allow"}, f"Expected allow for {safe_payload!r}"
+
+
+def test_hermes_pre_tool_call_dialect_and_patch_v4a_guards(monkeypatch, capsys):
+    """Hermes pre_tool_call hooks must emit action=block/approve/allow and inspect replace + V4A patch targets."""
+    for blocked in (
+        {"hook_event_name": "pre_tool_call", "tool_name": "terminal", "tool_input": {"command": "git add ."}},
+        {"hook_event_name": "pre_tool_call", "tool_name": "terminal", "tool_input": {"command": "cat .env"}},
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "write_file",
+            "tool_input": {"path": ".env", "content": "K=V"},
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {"path": "apps/engine/.env.local", "old_string": "A", "new_string": "B"},
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": (
+                    "*** Begin Patch\n"
+                    "*** Update File: apps/engine/autoresearch/evaluator.py\n"
+                    "@@\n-x\n+y\n"
+                    "*** Update File: apps/engine/.env\n"
+                    "@@\n-A=1\n+A=2\n"
+                    "*** End Patch\n"
+                ),
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {"mode": "patch", "patch": "malformed patch without headers"},
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "path": "apps/engine/conftest.py",
+                "patch": "*** Begin Patch\n*** Update File: apps/engine/.env\n@@\n-A=1\n+A=2\n*** End Patch\n",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "path": "apps/engine/conftest.py",
+                "patch": "malformed headerless patch",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\r\n***Add File: ok.py\r\n***Update   File: apps/engine/.env\r\n*** End Patch\r\n",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\n*** Add File: ok.py\n*** Move File: ok.py -> apps/engine/.env\n*** End Patch\n",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\n*** Move File: apps/engine/.env -> leaked.txt\n*** End Patch\n",
+            },
+        },
+    ):
+        res = _run_gate_main(monkeypatch, capsys, blocked)
+        assert res["action"] == "block", f"Expected Hermes block for {blocked!r}, got {res}"
+        assert res["message"]
+
+    for approve in (
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "write_file",
+            "tool_input": {"path": "supabase/migrations/20261201_test.sql", "content": "SELECT 1;"},
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "path": ".github/workflows/ci.yml",
+                "old_string": "a",
+                "new_string": "b",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\n*** Update File: apps/engine/autoresearch/evaluator.py\n@@\n-1\n+2\n*** End Patch\n",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\n*** Move File: apps/engine/a.py -> supabase/migrations/001.sql\n*** End Patch\n",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\n***  Add   File: apps/engine/autoresearch/evaluator.py\n+x\n*** End Patch\n",
+            },
+        },
+    ):
+        res = _run_gate_main(monkeypatch, capsys, approve)
+        assert res["action"] == "approve", f"Expected Hermes approve for {approve!r}, got {res}"
+        assert res["message"]
+
+    for safe in (
+        {"hook_event_name": "pre_tool_call", "tool_name": "terminal", "tool_input": {"command": "git status --short"}},
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {"path": "apps/engine/conftest.py", "old_string": "a", "new_string": "b"},
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\n*** Add File: apps/engine/execution/new_helper.py\n+x = 1\n*** End Patch\n",
+            },
+        },
+        {
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "patch",
+            "tool_input": {
+                "mode": "patch",
+                "patch": "*** Begin Patch\n*** Move File: apps/engine/a.py -> apps/engine/b.py\n*** End Patch\n",
+            },
+        },
+    ):
+        res = _run_gate_main(monkeypatch, capsys, safe)
+        assert res == {"action": "allow"}, f"Expected Hermes allow for {safe!r}, got {res}"
+
+    # Verify --hermes flag forces Hermes action=block dialect even on empty or malformed JSON stdin.
+    for raw_bad in ("", "{malformed", "[]"):
+        monkeypatch.setattr("sys.argv", ["agent_pre_tool_gate.py", "--hermes"])
+        res_bad = _run_gate_main(monkeypatch, capsys, raw_bad)
+        assert res_bad["action"] == "block", f"Expected Hermes block with --hermes on {raw_bad!r}, got {res_bad}"
+        assert res_bad["message"]

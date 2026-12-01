@@ -13,6 +13,7 @@ Audit changes through all eight tiers below after every coding round or when inv
 # Static hygiene, wiki sync & hotspot forensics
 ./apps/engine/.venv/bin/ruff check apps/engine/
 ./apps/engine/.venv/bin/ruff format --check apps/engine/
+cd apps/engine && ./.venv/bin/basedpyright && cd ../..
 pnpm biome check
 ./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15 --write-wiki
 ./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py --fix

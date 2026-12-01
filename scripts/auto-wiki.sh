@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Auto-document staged code changes in the wiki.
 #
-# Called from .husky/pre-commit — runs after the existing lint checks.
+# Manual CLI helper to auto-document staged code changes in the wiki (not invoked by .husky/pre-commit).
 # Only triggers when there are code changes (not just wiki/raw/doc changes).
 #
-# Blocking pre-commit gate — exit non-zero blocks the commit when wiki generation fails.
+# Exit non-zero if wiki generation fails during manual runs.
 
 set -euo pipefail
 

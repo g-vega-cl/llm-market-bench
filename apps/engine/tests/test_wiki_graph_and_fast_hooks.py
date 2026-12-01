@@ -238,3 +238,55 @@ def test_wiki_index_and_spine_reflect_eight_tier_verify_and_compact_planning():
     spine_text = (REPO_ROOT / "wiki" / "concepts" / "agentic-worktree-spine.md").read_text()
     assert "visual terminal plan" not in spine_text
     assert "sync_knowledge_db.py --no-qmd" in spine_text
+
+
+def test_pre_commit_auto_sequential_basedpyright_and_auto_wiki_header(tmp_path):
+    """Pre-commit must auto-switch to sequential mode under Hermes or ancestor low-memory cgroup, run basedpyright, verify.sh/CI must match, and auto-wiki header must reflect manual invocation."""
+    import subprocess
+
+    pre_commit = PRE_COMMIT.read_text()
+    assert "HERMES_HOME" in pre_commit and "HERMES_SESSION_ID" in pre_commit
+    assert "basedpyright" in pre_commit
+    assert "pyrightconfig.json" in pre_commit
+    assert (REPO_ROOT / "apps" / "engine" / "pyrightconfig.json").is_file()
+
+    low_mem_script = REPO_ROOT / ".husky" / "check-low-cgroup.sh"
+    assert low_mem_script.is_file()
+
+    # Leaf is "max" while ancestor user.slice has MemoryMax=4GiB -> must detect low cgroup memory.
+    cgroup_root = tmp_path / "cgroup"
+    leaf_dir = cgroup_root / "user.slice" / "worker.service"
+    leaf_dir.mkdir(parents=True)
+    (cgroup_root / "user.slice" / "memory.max").write_text("4294967296\n")
+    (leaf_dir / "memory.max").write_text("max\n")
+    proc_cgroup = tmp_path / "proc_cgroup"
+    proc_cgroup.write_text("0::/user.slice/worker.service\n")
+
+    res_ancestor_cap = subprocess.run(
+        ["bash", str(low_mem_script)],
+        env={"PATH": "/usr/bin:/bin", "CGROUP_ROOT": str(cgroup_root), "CGROUP_SELF_FILE": str(proc_cgroup)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_ancestor_cap.returncode == 0
+
+    # Both leaf and ancestor "max" -> must not force sequential mode.
+    (cgroup_root / "user.slice" / "memory.max").write_text("max\n")
+    res_uncapped = subprocess.run(
+        ["bash", str(low_mem_script)],
+        env={"PATH": "/usr/bin:/bin", "CGROUP_ROOT": str(cgroup_root), "CGROUP_SELF_FILE": str(proc_cgroup)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_uncapped.returncode == 1
+
+    ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "basedpyright" in ci_text
+    verify_sh = (REPO_ROOT / ".agents" / "skills" / "verify" / "scripts" / "verify.sh").read_text()
+    assert "basedpyright" in verify_sh
+
+    auto_wiki_text = (REPO_ROOT / "scripts" / "auto-wiki.sh").read_text()
+    assert "Called from .husky/pre-commit" not in auto_wiki_text
+    assert "Blocking pre-commit gate" not in auto_wiki_text

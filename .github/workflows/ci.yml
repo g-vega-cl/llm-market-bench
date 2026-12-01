@@ -53,6 +53,9 @@ jobs:
           ruff check .
           ruff format --check .
 
+      - name: Typecheck scoped engine modules
+        run: basedpyright
+
       - name: Verify wiki structural integrity and config parity
         run: |
           python3 wiki_lint.py

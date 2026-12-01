@@ -87,16 +87,15 @@ mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 ### Execution order
 
 1. `secret_scanner.py --cached` — fail-fast credential scan (blocking)
-2. `scripts/auto-wiki.sh` — wiki generation (blocking)
-3. Ruff on the staged engine Python files
-4. Engine pytest — full suite or targeted subset
-5. Root-level tests (`tests/test_*.py`, `tests/*_test.py`, `tests/verify_*.py`)
-6. `apps/free_llm_proxy` test suite
-7. Biome on the staged web/package files
-8. `pnpm --filter web typecheck`
-9. Web vitest — full suite or `vitest related`
-10. `packages/mcp-knowledge-rag` Biome + test suite
-11. Wiki lint + QMD re-index (conditional on `wiki/` or `raw/` changes)
+2. Ruff on the staged engine Python files, plus `basedpyright` across scoped engine modules (`apps/engine/pyrightconfig.json`)
+3. Engine pytest — full suite or targeted subset (including `conftest.py` full-suite escalation)
+4. Root-level tests (`tests/test_*.py`, `tests/*_test.py`, `tests/verify_*.py`)
+5. `apps/free_llm_proxy` test suite
+6. Biome on the staged web/package files
+7. `pnpm --filter web typecheck`
+8. Web vitest — full suite or `vitest related`
+9. `packages/mcp-knowledge-rag` Biome + test suite
+10. Wiki structural lint (`wiki_lint.py`, conditional on `wiki/` or `raw/` changes; QMD embeddings refresh via background systemd timer)
 
 ### Scoping rules
 
@@ -109,7 +108,7 @@ mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 | `apps/web/*` | Biome on the staged files. `apps/web/src/test/*`, `apps/web/package.json`, `vitest.config.ts`, `vite.config.ts` escalate to the full web suite; other `apps/web/src/*` files run `vitest related --run` on the changed sources. |
 | `packages/database/*`, `packages/ui-design-system/*` | Biome + full web suite. |
 | `packages/mcp-knowledge-rag/*` | Biome + that package's own test suite. |
-| `wiki/*`, `raw/*` | Structural wiki lint + `qmd update` / `qmd embed`. |
+| `wiki/*`, `raw/*` | Structural wiki lint (`wiki_lint.py`). |
 
 ### Design and contrast static audits
 
@@ -119,7 +118,7 @@ When a staged `apps/web` file is a `.ts`/`.tsx` source file, the hook additional
 
 - **Engine**: `pytest -n 4` for the full suite, `pytest -n 4 <targets>` for a targeted run, and plain in-process `pytest` when sequential mode is on or only one target matched.
 - **Web**: `--maxWorkers=4` by default, `--maxWorkers=1` in sequential mode. The flag is passed directly to `pnpm test` / `pnpm exec vitest` — never behind an extra `--`, which pnpm would forward as a literal argument.
-- **Sequential toggle**: `SEQUENTIAL=1 git commit` or `git config benchify.sequential true`.
+- **Sequential toggle**: `SEQUENTIAL=1 git commit`, `git config benchify.sequential true`, or automatically enabled when `HERMES_HOME`/`HERMES_SESSION_ID` is set or Linux cgroup `memory.max < 8 GiB`.
 
 The 4-worker caps are pinned by `apps/engine/tests/test_pre_commit_sequential.py`, which asserts the hook contains `-n 4` (and not unbounded `-n auto`), sets `WEB_WORKERS=1` in sequential mode, and never emits an extra `--` before `--maxWorkers` under pnpm.
 
@@ -136,7 +135,7 @@ The verify runner mirrors the same cap: `.agents/skills/verify/scripts/verify.sh
 
 | Job | Steps |
 | :--- | :--- |
-| `test-engine` | Checkout, Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
+| `test-engine` | Checkout, Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `basedpyright`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
 | `test-web` (15-minute timeout) | Checkout, `pnpm/action-setup@v4`, Node 24 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm biome check`, `pnpm --filter web typecheck`, `pnpm --filter web test --maxWorkers=2 --coverage`, `pnpm --filter @llm-market-bench/mcp-knowledge-rag test`, and `pnpm build:web`. |
 
 CI is the authoritative full-suite gate; the pre-commit hook is the fast local filter.

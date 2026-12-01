@@ -37,7 +37,7 @@
 - [[entities/daily-bond-trading]] — systematic TLT close-exit execution into per-model sys-daily-tlt-close-{model} portfolios
 - [[entities/bond-predictor]] — daily fixed-income open-to-close predictor for TLT (tool-first arena: gpt-6-luna, deepseek-flash, Jev)
 - [[entities/earnings-predictor]] — Auto-indexed page
-- [[entities/verify-skill]] — six-tier post-coding verification protocol, runner script, and report format
+- [[entities/verify-skill]] — eight-tier post-coding verification protocol, runner script, and report format
 - [[entities/whale-holdings]] — Institutional 13F holdings and Schedule 13D/13G blockholder tracker exposed via the `get_whale_holdings` tool
 - [[entities/insider-trades]] — SEC Form 4 corporate insider trading tracker (FMP ingestion, Supabase cache, `get_insider_trades` tool)
 - [[entities/intraday-news-wire]] — Today-page component rendering Jev-vetted intraday market-moving news

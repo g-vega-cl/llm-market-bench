@@ -46,3 +46,99 @@ def test_on_demand_topic_map_preserves_orphan_detection():
 
     issues = wiki_lint.lint(fix=False)
     assert issues == [], f"Expected zero wiki_lint issues, got: {issues}"
+
+
+def test_qmd_garden_syncs_knowledge_db_and_guards_qmd_with_flock():
+    """Background qmd-garden.sh must sync knowledge-db non-fatally and serialize qmd update under flock."""
+    garden_sh = (REPO_ROOT / "scripts" / "qmd-garden.sh").read_text()
+    assert "sync_knowledge_db.py" in garden_sh and "--no-qmd" in garden_sh
+    assert "flock" in garden_sh and "llm-market-bench-git-history.lock" in garden_sh
+    assert garden_sh.index("sync_knowledge_db.py") < garden_sh.index("qmd update")
+
+
+def test_qmd_garden_executes_under_minimal_systemd_path_and_tolerates_sync_or_lock_failures(tmp_path):
+    """Execute qmd-garden.sh with stubbed binaries to verify systemd PATH discovery and non-fatal fallbacks."""
+    import os
+    import shutil
+    import subprocess
+
+    fake_repo = tmp_path / "repo"
+    (fake_repo / "scripts").mkdir(parents=True)
+    (fake_repo / "apps" / "engine" / ".venv" / "bin").mkdir(parents=True)
+    (fake_repo / "knowledge-db").mkdir()
+    shutil.copy2(REPO_ROOT / "scripts" / "qmd-garden.sh", fake_repo / "scripts" / "qmd-garden.sh")
+    (fake_repo / "apps" / "engine" / "sync_knowledge_db.py").write_text("# stub\n")
+    (fake_repo / "apps" / "engine" / "wiki_lint.py").write_text("# stub\n")
+
+    log_file = tmp_path / "calls.log"
+    fake_home = tmp_path / "home"
+    (fake_home / ".npm-global" / "bin").mkdir(parents=True)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for tool in ("awk", "git", "dirname"):
+        src = shutil.which(tool)
+        if src:
+            os.symlink(src, fake_bin / tool)
+
+    py_stub = fake_repo / "apps" / "engine" / ".venv" / "bin" / "python3"
+    py_stub.write_text(
+        f'#!/usr/bin/env bash\necho "py:$*" >> "{log_file}"\n'
+        'if [[ "$*" == *"sync_knowledge_db.py"* ]]; then exit "${SYNC_EXIT:-0}"; fi\n'
+    )
+    py_stub.chmod(0o755)
+
+    qmd_stub = fake_home / ".npm-global" / "bin" / "qmd"
+    qmd_stub.write_text(
+        f'#!/usr/bin/env bash\necho "qmd:$*" >> "{log_file}"\n'
+        'if [ "$1" = "collection" ] && [ "$2" = "list" ]; then echo "wiki"; fi\n'
+    )
+    qmd_stub.chmod(0o755)
+
+    flock_stub = fake_bin / "flock"
+    flock_stub.write_text(f'#!/usr/bin/env bash\necho "flock:$*" >> "{log_file}"\nexit "${{FLOCK_EXIT:-0}}"\n')
+    flock_stub.chmod(0o755)
+
+    base_env = {
+        "HOME": str(fake_home),
+        "PATH": f"{fake_bin}:/usr/bin:/bin",
+        "QMD_LOCK_FILE": str(tmp_path / "qmd.lock"),
+        "SYNC_EXIT": "1",
+    }
+    res_ok = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "qmd-garden.sh")],
+        env=base_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_ok.returncode == 0, res_ok.stderr
+    calls = log_file.read_text()
+    assert "sync_knowledge_db.py --no-qmd" in calls
+    assert "qmd:collection add" in calls
+    assert "qmd:update" in calls
+    assert "qmd:embed" in calls
+    assert "wiki_lint.py --quiet" in calls
+
+    log_file.write_text("")
+    res_lock_busy = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "qmd-garden.sh")],
+        env={**base_env, "FLOCK_EXIT": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_lock_busy.returncode == 0, res_lock_busy.stderr
+    busy_calls = log_file.read_text()
+    assert "qmd:update" not in busy_calls
+    assert "wiki_lint.py --quiet" in busy_calls
+
+
+def test_wiki_index_and_spine_reflect_eight_tier_verify_and_compact_planning():
+    """wiki/index.md and agentic-worktree-spine.md must stay aligned with 8-tier /verify and current AGENTS.md."""
+    index_text = (REPO_ROOT / "wiki" / "index.md").read_text()
+    assert "six-tier post-coding verification" not in index_text
+    assert "[[entities/verify-skill]] — eight-tier" in index_text
+
+    spine_text = (REPO_ROOT / "wiki" / "concepts" / "agentic-worktree-spine.md").read_text()
+    assert "visual terminal plan" not in spine_text
+    assert "sync_knowledge_db.py --no-qmd" in spine_text

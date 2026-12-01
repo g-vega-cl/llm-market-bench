@@ -18,14 +18,14 @@ To avoid 18 KB per-turn prompt bloat and silent rule truncation while keeping He
 
 ## 2. Plan-Gated Execution & Worktree Isolation
 
-1. **Plan Sign-Off**: Every task presents a short visual terminal plan (`[[concepts/visual-planning]]`) with a failing TDD test case (inline in chat for localized bug fixes; `specs/<slug>/SPEC.md` for multi-file features, migrations, or trading/risk logic) and waits for explicit CLI or Telegram sign-off.
+1. **Plan Sign-Off**: Every task presents a compact plan naming exact files, invariants, and the failing TDD test case (inline in chat for localized bug fixes; 1-page `specs/<slug>/SPEC.md` for multi-file features, migrations, or trading/risk logic) and waits for explicit CLI or Telegram sign-off.
 2. **Uninterrupted Worktree Run**: Once approved, `/implement` executes end-to-end inside `.worktrees/<slug>` without pausing on micro-decisions, guarded by `apps/engine/agent_pre_tool_gate.py` and `.pi/extensions/bench-gate.ts`.
 3. **Hold Until `/ship`**: Verified worktree branches stay isolated until explicit `/ship` or PR merge, preventing unreviewed commits from triggering `docker/archive/watch_web_deploy.sh`.
 
 ## 3. Fedora Persistence & Fast Hooks
 
 - `.husky/pre-commit` runs strictly fast deterministic checks (`apps/engine/secret_scanner.py`, Ruff, targeted pytest, Biome, `tsc`, Vitest, and structural `apps/engine/wiki_lint.py`), omitting slow LLM `auto-wiki` calls and GPU `qmd embed`.
-- `scripts/install-fedora-agent-units.sh` provisions lingering `systemd --user` timers for stale lockfile cleanup (`scripts/worktree-janitor.sh`), background QMD indexing/embedding (`scripts/qmd-garden.sh`), and a persistent `tmux` PTY bridge (`scripts/pi-telegram-daemon.sh`) for `@llblab/pi-telegram`. The bridge unit also sets `PI_GOAL_AUTO_CONFIRM=1`: the bridge does not render `ctx.ui` dialogs, so an unanswered `pi-goal-x` goal or task-list confirmation would block the turn indefinitely.
+- `scripts/install-fedora-agent-units.sh` provisions lingering `systemd --user` timers for stale lockfile cleanup (`scripts/worktree-janitor.sh`), background `knowledge-db` mirror sync and locked QMD indexing/embedding (`scripts/qmd-garden.sh` calling `sync_knowledge_db.py --no-qmd` before serialized `qmd update`), and a persistent `tmux` PTY bridge (`scripts/pi-telegram-daemon.sh`) for `@llblab/pi-telegram`. The bridge unit also sets `PI_GOAL_AUTO_CONFIRM=1`: the bridge does not render `ctx.ui` dialogs, so an unanswered `pi-goal-x` goal or task-list confirmation would block the turn indefinitely.
 
 ## Related
 
@@ -35,4 +35,4 @@ To avoid 18 KB per-turn prompt bloat and silent rule truncation while keeping He
 - [[entities/wiki-linter]]
 - [[entities/free-llm-proxy]]
 - [[concepts/qmd-wiki-skill]]
-- [[concepts/visual-planning]]
+- [[entities/knowledge-db-sync]]

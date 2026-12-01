@@ -41,9 +41,10 @@ External Supabase (knowledge_emails)
    - Paginates through Supabase records in 200-row batches via `.range()`.
    - Checks existing document IDs (`YYYY-MM-DD_slug--<short_id>.md`) on disk to skip already exported records.
 
-4. **QMD Collection Automation (`update_qmd_index`)**:
+4. **QMD Collection Automation (`update_qmd_index` & `scripts/qmd-garden.sh`)**:
    - Registers `knowledge-db/` under the `knowledge-db` collection name via `qmd collection add`.
    - Triggers `qmd update` (BM25 + AST chunking) and `qmd embed` (vector embeddings).
+   - Fedora's 2-hour `llm-bench-qmd-garden.timer` runs `scripts/qmd-garden.sh`, which invokes `sync_knowledge_db.py --no-qmd` non-fatally before running `qmd update` and `qmd embed` under `/tmp/llm-market-bench-git-history.lock`.
 
 5. **Long-Form Article Mirror (`sync_knowledge_documents.py`)**:
    - Exports the `knowledge_documents` table (parsed GreatFrontEnd system-design articles) to `knowledge-db/greatfrontend/<slug>.md`, one file per document, with `title`, `url`, `source`, `slug`, `access`, `published_at`, `content_hash` frontmatter and the stored Markdown body verbatim — QMD chunks the file on its own headings.

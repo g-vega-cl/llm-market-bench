@@ -359,7 +359,7 @@ Environment variables (loaded strictly from `apps/free_llm_proxy/.env` to isolat
 | :--- | :--- | :--- |
 | `PORT` | `8086` | Listen port |
 | `HOST` | `127.0.0.1` | Bind host |
-| `FREE_PROXY_MASTER_KEY` | `sk-free-proxy-secret-key-12345` | Bearer token clients must present |
+| `FREE_PROXY_MASTER_KEY` | _(required, no default)_ | Bearer token clients must present; the proxy refuses to start if unset (fail-closed) |
 | `DEFAULT_COOLDOWN_SECONDS` | `60` | Circuit-breaker cooldown when no `Retry-After` is sent |
 | `MAX_FAILOVER_RETRIES` | `4` | Failover retry budget |
 | `SQLITE_DB_PATH` | `data/free_llm_proxy.db` | Audit database location (`:memory:` supported for tests) |

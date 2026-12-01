@@ -218,6 +218,3 @@ async def execute_horizon_sector_exits(
             results[owner_id] = {"status": "error", "error": str(e)}
 
     return results
-
-
-

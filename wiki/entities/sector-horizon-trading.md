@@ -16,7 +16,6 @@ Systematic 30-day and 90-day sector long/short portfolio execution engine. Manag
 
 - `execute_horizon_sector_entries()` — Checks for open positions; if none exist (or if a previous cycle reached maturity and was liquidated), queries the latest `sector_predictions` for the matching `timeframe` and enters via `execute_system_sector_entry`.
 - `execute_horizon_sector_exits()` — Checks open trades, computes the earliest entry date, and compares against the maturity date (entry + holding_days). Only exits when today >= maturity.
-- `backfill_sector_horizon_portfolios()` — Replays historical discrete cycles from inception, grouping predictions by `(prediction_date, target_date)` and rebalancing only non-overlapping cycles.
 
 ## Holding Mechanics
 

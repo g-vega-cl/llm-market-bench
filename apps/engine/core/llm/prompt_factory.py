@@ -234,7 +234,6 @@ class PromptFactory:
             provider, prompts.CAUSE_AND_EFFECT_SYSTEM_PROMPT, prompts.CAUSE_AND_EFFECT_USER_PROMPT_TEMPLATE, **kwargs
         )
 
-
     @classmethod
     def build_ticker_suggestion_messages(cls, provider: str, **kwargs) -> list[dict[str, Any]]:
         """Builds messages for ticker suggestion. No system prompt."""

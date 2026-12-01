@@ -92,6 +92,12 @@ describe('LeaderboardPodium', () => {
         expect(text.indexOf('Second Place')).toBeLessThan(text.indexOf('Third Place'));
     });
 
+    it('labels the podium as Top Score so a pinned podium never reads as the active sort', () => {
+        render(<LeaderboardPodium models={mockModels} />);
+
+        expect(screen.getByRole('heading', { name: /Top Score/i })).toBeInTheDocument();
+    });
+
     it('renders nothing when there are no models', () => {
         const { container } = render(<LeaderboardPodium models={[]} />);
         expect(container.firstChild).toBeNull();

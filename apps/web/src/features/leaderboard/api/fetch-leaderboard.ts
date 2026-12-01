@@ -24,6 +24,7 @@ export interface FetchLeaderboardPageParams {
 
 interface RawLeaderboardPageRow extends LLMLeaderboardRow {
     rank: number;
+    score_rank: number;
     total_count: number;
     all_count: number;
     llm_count: number;
@@ -40,6 +41,7 @@ function toLeaderboardRow(raw: RawLeaderboardPageRow): LLMLeaderboardRow {
         llm_count: _llmCount,
         system_count: _systemCount,
         user_bot_count: _userBotCount,
+        score_rank: _scoreRank,
         is_podium: _isPodium,
         is_page_row: _isPageRow,
         ...row
@@ -109,8 +111,8 @@ export async function fetchLeaderboardPage({
     const rows = rawRows.filter((r) => r.is_page_row).map(toLeaderboardRow);
     const podium = rawRows
         .filter((r) => r.is_podium)
-        .map(toLeaderboardRow)
-        .sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
+        .sort((a, b) => (a.score_rank ?? a.rank ?? 999) - (b.score_rank ?? b.rank ?? 999))
+        .map(toLeaderboardRow);
 
     return {
         rows,

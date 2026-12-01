@@ -127,10 +127,20 @@ export function LeaderboardPodium({ models }: LeaderboardPodiumProps) {
     // Rank order in the DOM: the auto-fit grid collapses to one column on mobile,
     // so #1 must come first for the stacked layout to read correctly.
     return (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 items-stretch w-full">
-            {top3.map((model, idx) => (
-                <PodiumCard key={model.model_name} model={model} place={idx + 1} />
-            ))}
+        <div className="flex flex-col gap-2 w-full min-w-0 items-stretch">
+            <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                <h2 className="text-sm font-bold text-voxel-ink uppercase tracking-wider">
+                    Top Score
+                </h2>
+                <p className="text-xs font-normal text-voxel-muted font-mono">
+                    Top 3 by leaderboard score — fixed across sorts and windows
+                </p>
+            </div>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 items-stretch w-full">
+                {top3.map((model, idx) => (
+                    <PodiumCard key={model.model_name} model={model} place={idx + 1} />
+                ))}
+            </div>
         </div>
     );
 }

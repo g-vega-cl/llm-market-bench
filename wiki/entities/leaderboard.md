@@ -44,6 +44,7 @@ The leaderboard system ranks active LLM models, systematic portfolios (`sys-*`),
 * `supabase/migrations/20261125020000_materialize_leaderboard_rpc.sql` — Adds `decisions` indexes, updates `get_llm_leaderboard_metrics` to read pre-materialized `user_bot_leaderboard_stats`, includes open SHORT lots in open positions, aligns `total_trades` to closed round-trip exits, returns NULL conviction/confidence for non-LLMs, adds `get_leaderboard_page` (STABLE, GET-routable) for server-side category filtering, sorting, 10-row pagination, counts, and Top 3 podium.
 * `supabase/migrations/20261127120000_leaderboard_up_days_columns.sql` — Adds `up_days` / `active_days` to `user_bot_leaderboard_stats` and backfills them from the daily-collapsed paper equity curves (kept out of the RPC file so request-path SQL never unpacks JSONB).
 * `supabase/migrations/20261127120100_leaderboard_up_days_rpc.sql` — Redefines `get_llm_leaderboard_metrics` and `get_leaderboard_page` to return `up_days` / `active_days` for portfolios (`portfolio_performance` positives) and user bots (materialised stats row). Scoring weights and pagination unchanged; the UI formats the pair itself.
+* `supabase/migrations/20261201130000_leaderboard_sort_rank.sql` — Redefines `get_leaderboard_page` so `rank` is the active-sort position, `score_rank` is the composite position, and the podium stays pinned to the composite Top 3. Contract tests: `supabase/tests/011_leaderboard_sort_test.sql` via `scripts/test_leaderboard_rpc.sh` (throwaway Postgres 16).
 
 #### Engine Materializer (`apps/engine/recipes/public_stats.py`)
 * `build_bot_leaderboard_window_rows` — Computes pre-materialized 7d/30d/90d/All-Time rows for one public user bot from `paper_cash`, `paper_positions`, `paper_trades`, `paper_equity_curve`, including the `up_days` / `active_days` counts behind `consistency_score`.
@@ -69,6 +70,8 @@ The leaderboard system ranks active LLM models, systematic portfolios (`sys-*`),
 * Timeframe switcher: 7d, 30d, 60d, 90d, All.
 * Top 3 podium (`LeaderboardPodium`) rendered in rank order (#1, #2, #3) so the single-column mobile grid stacks correctly; no viewport breakpoints.
 * Server-paginated table (`LeaderboardTable`) — max 10 per page, sortable columns (Score, Return, Win Rate, Up Days), category-aware pagination. The Up Days cell renders `up/active · smoothed %` (e.g. `9/10 · 78.6%`) via `formatUpDays` in `apps/web/src/features/leaderboard/lib/model-helper.ts`; the page header carries a one-line definition because the design system bans tooltips.
+* **Rank vs. Score Rank**: the Rank column is the position under the active sort (sequential 1..N), so it stays monotonic when you sort by Return, Win Rate, or Up Days. `score_rank` is the composite-score position. The podium is always the composite Top 3 (`score_rank <= 3`, labelled **Top Score**) and does not move with the sort; only the table re-ranks.
+* **Window switches drop the placeholder**: `keepPreviousData` smooths page/sort changes, but replaying the previous window's rows under a new sort indicator made the ranking look broken, so timeframe and category switches show the skeleton instead (`keepPreviousRef` in `LeaderboardPage.tsx`).
 * Side-by-side comparison (`ModelComparison`) for up to 2 selected competitors.
 * Living backdrop with atmosphere/motion HUD controls.
 

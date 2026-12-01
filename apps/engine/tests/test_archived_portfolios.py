@@ -139,7 +139,13 @@ def test_latest_leaderboard_rpc_sql_matches_models_json_allowlist_and_archived_o
     expected_llms = {
         models[k] for k in ("OPENAI_MODEL", "ANTHROPIC_MODEL", "GEMINI_MODEL", "DEEPSEEK_MODEL", "MINIMAX_MODEL")
     }
-    candidates = sorted(p for p in BOARD_MIGRATION_DIR.glob("*.sql") if "get_llm_leaderboard_metrics" in p.read_text())
+    # Only migrations that *define* the metrics RPC count; later migrations may
+    # reference it (e.g. the page RPC that wraps it) without redefining it.
+    candidates = sorted(
+        p
+        for p in BOARD_MIGRATION_DIR.glob("*.sql")
+        if "create or replace function public.get_llm_leaderboard_metrics" in p.read_text().lower()
+    )
     assert candidates
     sql = candidates[-1].read_text()
 

@@ -363,6 +363,36 @@ describe('LeaderboardPage', () => {
         expect(root.className).not.toContain('dvh');
     });
 
+    it('drops the previous-window placeholder on a timeframe switch and restores it for a sort change', () => {
+        const useQueryMock = useQuery as unknown as {
+            mockClear: () => void;
+            mock: { calls: { placeholderData?: unknown; queryKey: unknown[] }[][] };
+        };
+        useQueryMock.mockClear();
+
+        render(
+            <LeaderboardPage initialData={makeInitialPage(mockRows)} initialAtmosphere="dusk" />,
+        );
+
+        fireEvent.click(screen.getByText('90 Days'));
+
+        let calls = useQueryMock.mock.calls;
+        expect(calls[calls.length - 1][0].placeholderData).toBeUndefined();
+        expect(calls[calls.length - 1][0].queryKey).toEqual([
+            'leaderboard',
+            90,
+            'all',
+            'composite_score',
+            'desc',
+            1,
+        ]);
+
+        fireEvent.click(screen.getByRole('columnheader', { name: /Return/i }));
+
+        calls = useQueryMock.mock.calls;
+        expect(typeof calls[calls.length - 1][0].placeholderData).toBe('function');
+    });
+
     it('renders an empty state instead of crashing when no initial data and the query yields no payload', () => {
         render(<LeaderboardPage initialAtmosphere="dusk" />);
 

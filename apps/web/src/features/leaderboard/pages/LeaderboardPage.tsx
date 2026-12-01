@@ -9,7 +9,7 @@ import {
 } from '@llm-market-bench/ui-design-system';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createServerFn } from '@tanstack/react-start';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
 import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
 import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
@@ -35,6 +35,11 @@ interface LeaderboardPageProps {
     initialAtmosphere?: AtmospherePhase;
 }
 
+// Window/category switches replay no previous rows; page/sort changes do.
+function placeholderFor(keepPrevious: boolean) {
+    return keepPrevious ? keepPreviousData : undefined;
+}
+
 export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardPageProps) {
     const [timeframe, setTimeframe] = useState<number | null>(30);
     const [category, setCategory] = useState<LeaderboardCategory>('all');
@@ -42,6 +47,11 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
     const [sortOrder, setSortOrder] = useState<LeaderboardSortDir>('desc');
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [selectedEntries, setSelectedEntries] = useState<LLMLeaderboardRow[]>([]);
+    // `keepPreviousData` smooths page/sort changes, but replaying the previous
+    // time window under a new sort indicator is what made the ranking look
+    // broken. Window/category switches drop the placeholder and show the
+    // skeleton instead.
+    const keepPreviousRef = useRef(true);
 
     const { atmosphere, motion, cycleAtmosphere, toggleMotion } =
         useDioramaStage(initialAtmosphere);
@@ -81,10 +91,10 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
         initialData: isDefaultQuery ? initialData : undefined,
         staleTime: 60_000,
         refetchOnWindowFocus: false,
-        placeholderData: keepPreviousData,
+        placeholderData: placeholderFor(keepPreviousRef.current),
     });
 
-    const pageData = data ?? initialData ?? EMPTY_LEADERBOARD_PAGE;
+    const pageData = data ?? (isDefaultQuery ? initialData : undefined) ?? EMPTY_LEADERBOARD_PAGE;
     const rows = pageData.rows;
     const podium = pageData.podium;
     const counts = pageData.counts;
@@ -112,6 +122,7 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
     };
 
     const handleSortChange = (field: LeaderboardSortField) => {
+        keepPreviousRef.current = true;
         if (sortField === field) {
             setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
         } else {
@@ -122,9 +133,21 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
     };
 
     const handleTimeframeChange = (nextTimeframe: number | null) => {
+        keepPreviousRef.current = false;
         setTimeframe(nextTimeframe);
         setCurrentPage(1);
         setSelectedEntries([]);
+    };
+
+    const handleCategoryChange = (nextCategory: LeaderboardCategory) => {
+        keepPreviousRef.current = false;
+        setCategory(nextCategory);
+        setCurrentPage(1);
+    };
+
+    const handlePageChange = (nextPage: number) => {
+        keepPreviousRef.current = true;
+        setCurrentPage(nextPage);
     };
 
     const categoryTabs: { id: LeaderboardCategory; label: string; count: number }[] = [
@@ -200,10 +223,7 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
                                     size="sm"
                                     variant={category === tab.id ? 'solid' : 'outline'}
                                     colorScheme={category === tab.id ? 'accent' : 'neutral'}
-                                    onClick={() => {
-                                        setCategory(tab.id);
-                                        setCurrentPage(1);
-                                    }}
+                                    onClick={() => handleCategoryChange(tab.id)}
                                 >
                                     {tab.label} ({tab.count})
                                 </Button>
@@ -258,7 +278,7 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
                             sortOrder={sortOrder}
                             isFetching={isFetching}
                             onSortChange={handleSortChange}
-                            onPageChange={setCurrentPage}
+                            onPageChange={handlePageChange}
                             onToggleSelectModel={handleToggleSelectModel}
                         />
 

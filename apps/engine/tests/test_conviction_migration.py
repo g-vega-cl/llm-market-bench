@@ -31,7 +31,13 @@ def _normalise(sql: str) -> str:
 
 
 def _latest_leaderboard_definition() -> tuple[str, str]:
-    candidates = [(name, content) for name, content in _migration_files() if "get_llm_leaderboard_metrics" in content]
+    # Only migrations that *define* the metrics RPC count. Later migrations may
+    # reference it (e.g. the page RPC that wraps it) without redefining it.
+    candidates = [
+        (name, content)
+        for name, content in _migration_files()
+        if "create or replace function public.get_llm_leaderboard_metrics" in _normalise(content)
+    ]
     assert candidates, "No migration defines get_llm_leaderboard_metrics"
     return candidates[-1]
 

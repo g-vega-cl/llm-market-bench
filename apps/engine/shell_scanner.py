@@ -7,6 +7,7 @@ from enum import StrEnum
 MAX_SCAN_DEPTH = 32
 REDIR_IN = "__BENCH_REDIR_IN__"
 REDIR_OUT = "__BENCH_REDIR_OUT__"
+REDIR_HERESTRING = "__BENCH_REDIR_HS__"
 HEREDOC_STOP_CHARS = frozenset(" \t\n;&|<>()")
 CMD_PREFIX_WORDS = frozenset({"{", "}", "!", "if", "then", "elif", "else", "while", "until", "do", "time"})
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -103,10 +104,13 @@ def _is_cmd_prefix_word(word: str) -> bool:
 class _ShellScanner:
     def __init__(self, text: str, *, stop_at_rparen: bool, allow_heredoc: bool, depth: int) -> None:
         self.text, self.stop_at_rparen, self.allow_heredoc, self.depth = text, stop_at_rparen, allow_heredoc, depth
-        self.mode, self.paren_depth, self.case_depth = QuoteMode.UNQUOTED, 0, 0
+        self.mode, self.paren_depth, self.case_depth, self.brace_depth = QuoteMode.UNQUOTED, 0, 0, 0
         self.at_cmd_pos, self.expect_redir_target, self.word_quoted = True, False, False
+        self.pipe_active, self.pipe_base_depth = False, (0, 0)
         self.word_chars, self.buf, self.segments, self.nested = [], [], [], []
-        self.heredocs: list[tuple[str, bool, bool]] = []
+        self.pipe_targets: set[int] = set()
+        self.heredocs: list[tuple[int, str, bool, bool]] = []
+        self.heredoc_stdin: dict[int, list[str]] = {}
 
     def finish_word(self) -> None:
         if not self.word_chars and not self.word_quoted:
@@ -119,32 +123,40 @@ class _ShellScanner:
                 self.case_depth += 1
             elif word == "esac" and self.case_depth > 0:
                 self.case_depth -= 1
+            elif word == "{":
+                self.brace_depth += 1
+            elif word == "}" and self.brace_depth > 0:
+                self.brace_depth -= 1
             self.at_cmd_pos = _is_cmd_prefix_word(word) and word not in ("case", "esac")
         else:
             self.at_cmd_pos = False
         self.word_chars.clear()
         self.word_quoted = False
 
-    def flush(self) -> None:
+    def flush(self, *, next_pipe: bool | None = None) -> None:
         self.finish_word()
         self.expect_redir_target = False
         seg = "".join(self.buf).strip()
         self.buf.clear()
         if seg:
+            if self.pipe_active:
+                self.pipe_targets.add(len(self.segments))
             self.segments.append(seg)
+        if next_pipe is not None:
+            self.pipe_active = next_pipe
         self.at_cmd_pos = True
 
     def consume_sub(self, pos: int, *, in_double: bool) -> int:
         self.word_quoted = True
         if self.text.startswith("$(", pos):
             is_arith = self.text.startswith("$((", pos)
-            segs, nxt = scan_shell_list(
+            segs, nxt, pipes, heredocs = _scan_impl(
                 self.text, pos + 2, stop_at_rparen=True, allow_heredoc=not is_arith, depth=self.depth + 1
             )
         else:
             inner, nxt = _extract_backtick(self.text, pos + 1, in_double=in_double)
-            segs, _ = scan_shell_list(inner, 0, depth=self.depth + 1)
-        self.nested.extend(segs)
+            segs, _, pipes, heredocs = _scan_impl(inner, 0, depth=self.depth + 1)
+        self.nested.append((segs, pipes, heredocs))
         self.buf.append("__CMD_SUB__")
         return nxt
 
@@ -164,8 +176,8 @@ class _ShellScanner:
 
     def consume_heredoc_bodies(self, pos: int) -> int:
         i = pos
-        for delim, strip_tabs, expand in self.heredocs:
-            body_start, matched = i, False
+        for seg_idx, delim, strip_tabs, expand in self.heredocs:
+            body_start, matched, lines = i, False, []
             while i <= len(self.text):
                 nl = self.text.find("\n", i)
                 end = len(self.text) if nl == -1 else nl
@@ -173,8 +185,10 @@ class _ShellScanner:
                 if candidate == delim:
                     if expand:
                         self.scan_heredoc_expansions(self.text[body_start:i])
+                    self.heredoc_stdin.setdefault(seg_idx, []).append("".join(f"{ln}\n" for ln in lines))
                     i, matched = (len(self.text) if nl == -1 else nl + 1), True
                     break
+                lines.append(candidate)
                 if nl == -1:
                     break
                 i = nl + 1
@@ -210,7 +224,7 @@ class _ShellScanner:
     def step_heredoc_or_op(self, pos: int) -> int | None:
         ch = self.text[pos]
         if self.text.startswith("<<<", pos):
-            return self.emit_redir(REDIR_OUT, pos + 3)
+            return self.emit_redir(REDIR_HERESTRING, pos + 3)
         if self.allow_heredoc and self.text.startswith("<<", pos):
             _pop_trailing_io_number(self.buf)
             self.finish_word()
@@ -219,14 +233,21 @@ class _ShellScanner:
             while i < len(self.text) and self.text[i] in (" ", "\t"):
                 i += 1
             delim, expand, nxt = _read_heredoc_delim(self.text, i)
-            self.heredocs.append((delim, strip_tabs, expand))
+            self.heredocs.append((len(self.segments), delim, strip_tabs, expand))
             self.buf.append(f" {REDIR_OUT} {shlex.quote(delim)} ")
             return nxt
         if self.text.startswith(("&>>", "&>"), pos):
             return self.emit_redir(REDIR_OUT, pos + (3 if self.text.startswith("&>>", pos) else 2), pop_io=False)
         if ch in ";\n&|":
-            self.flush()
-            nxt = pos + (2 if self.text.startswith(("&&", "||"), pos) else 1)
+            self.finish_word()
+            is_pipe = self.text.startswith("|&", pos) or (ch == "|" and not self.text.startswith("||", pos))
+            if is_pipe:
+                self.pipe_base_depth = (self.paren_depth, self.brace_depth)
+                self.flush(next_pipe=True)
+            else:
+                keep = self.pipe_active and (self.paren_depth, self.brace_depth) > self.pipe_base_depth
+                self.flush(next_pipe=keep)
+            nxt = pos + (2 if self.text.startswith(("&&", "||", "|&"), pos) else 1)
             return self.consume_heredoc_bodies(nxt) if ch == "\n" and self.heredocs else nxt
         if ch in "<>":
             is_two = self.text.startswith(("<<", "<>", "<&", ">>", ">&", ">|"), pos)
@@ -240,17 +261,18 @@ class _ShellScanner:
             return self.consume_sub(pos, in_double=False), False
         if self.text.startswith(("<(", ">("), pos):
             self.word_quoted = True
-            segs, nxt = scan_shell_list(self.text, pos + 2, stop_at_rparen=True, depth=self.depth + 1)
-            self.nested.extend(segs)
+            segs, nxt, pipes, heredocs = _scan_impl(self.text, pos + 2, stop_at_rparen=True, depth=self.depth + 1)
+            self.nested.append((segs, pipes, heredocs))
             self.buf.append("__CMD_SUB__")
             return nxt, False
         if ch in ("(", ")"):
             self.finish_word()
             if ch == ")" and self.paren_depth == 0 and self.case_depth == 0 and self.stop_at_rparen:
-                self.flush()
+                self.flush(next_pipe=False)
                 return pos + 1, True
-            self.paren_depth += 1 if ch == "(" else -int(self.paren_depth > 0)
             self.flush()
+            self.paren_depth += 1 if ch == "(" else -int(self.paren_depth > 0)
+            self.pipe_active = self.pipe_active and (self.paren_depth, self.brace_depth) > self.pipe_base_depth
             return pos + 1, False
         return None
 
@@ -302,7 +324,18 @@ class _ShellScanner:
         self.buf.append(ch)
         return pos + 1, False
 
-    def run(self, start: int) -> tuple[list[str], int]:
+    def result(self, pos: int) -> tuple[list[str], int, set[int], dict[int, list[str]]]:
+        all_segs, all_pipes = list(self.segments), set(self.pipe_targets)
+        all_heredocs = {k: list(v) for k, v in self.heredoc_stdin.items()}
+        for sub_segs, sub_pipes, sub_heredocs in self.nested:
+            offset = len(all_segs)
+            all_segs.extend(sub_segs)
+            all_pipes.update(offset + p for p in sub_pipes)
+            for k, v in sub_heredocs.items():
+                all_heredocs.setdefault(offset + k, []).extend(v)
+        return all_segs, pos, all_pipes, all_heredocs
+
+    def run(self, start: int) -> tuple[list[str], int, set[int], dict[int, list[str]]]:
         i = start
         while i < len(self.text):
             if self.mode == QuoteMode.SINGLE:
@@ -315,22 +348,41 @@ class _ShellScanner:
             else:
                 i, closed = self.step_unquoted(i)
                 if closed:
-                    return [*self.segments, *self.nested], i
+                    return self.result(i)
         self.finish_word()
         unclosed = self.mode != QuoteMode.UNQUOTED or self.stop_at_rparen or bool(self.heredocs)
         if unclosed or self.paren_depth or self.case_depth:
             raise ScanError
         self.flush()
-        return [*self.segments, *self.nested], i
+        return self.result(i)
+
+
+def _scan_impl(
+    text: str, pos: int = 0, *, stop_at_rparen: bool = False, allow_heredoc: bool = True, depth: int = 0
+) -> tuple[list[str], int, set[int], dict[int, list[str]]]:
+    if depth > MAX_SCAN_DEPTH or (depth == 0 and "__BENCH_REDIR_" in text):
+        raise ScanError
+    return _ShellScanner(text, stop_at_rparen=stop_at_rparen, allow_heredoc=allow_heredoc, depth=depth).run(pos)
 
 
 def scan_shell_list(
     text: str, pos: int = 0, *, stop_at_rparen: bool = False, allow_heredoc: bool = True, depth: int = 0
 ) -> tuple[list[str], int]:
     """Split shell text into quote-aware command segments plus nested substitution segments."""
-    if depth > MAX_SCAN_DEPTH or (depth == 0 and "__BENCH_REDIR_" in text):
-        raise ScanError
-    return _ShellScanner(text, stop_at_rparen=stop_at_rparen, allow_heredoc=allow_heredoc, depth=depth).run(pos)
+    segs, end, _, _ = _scan_impl(text, pos, stop_at_rparen=stop_at_rparen, allow_heredoc=allow_heredoc, depth=depth)
+    return segs, end
+
+
+def scan_shell_pipeline(text: str) -> tuple[list[str], set[int]]:
+    """Split shell text into segments plus indices of segments receiving piped stdin."""
+    segs, _, pipes, _ = _scan_impl(text, 0)
+    return segs, pipes
+
+
+def scan_shell_inputs(text: str) -> tuple[list[str], set[int], dict[int, list[str]]]:
+    """Split shell text into segments, piped-stdin indices, and per-segment heredoc stdin bodies."""
+    segs, _, pipes, heredocs = _scan_impl(text, 0)
+    return segs, pipes, heredocs
 
 
 def _step_word_double(text: str, pos: int, cur: list[str]) -> tuple[QuoteMode, int]:
@@ -376,15 +428,10 @@ def _step_word_unquoted(
 def split_shell_words(segment: str) -> list[str]:
     """Tokenize a shell segment into words using POSIX single and double-quote escaping rules."""
     mode, in_word, i = QuoteMode.UNQUOTED, False, 0
-    words: list[str] = []
-    cur: list[str] = []
+    words, cur = [], []
     while i < len(segment):
         if mode == QuoteMode.SINGLE:
-            if segment[i] == "'":
-                mode = QuoteMode.UNQUOTED
-            else:
-                cur.append(segment[i])
-            i += 1
+            mode, i = (QuoteMode.UNQUOTED, i + 1) if segment[i] == "'" else (cur.append(segment[i]) or mode, i + 1)
         elif mode == QuoteMode.DOUBLE:
             mode, i = _step_word_double(segment, i, cur)
         else:

@@ -2,7 +2,15 @@
 
 import pytest
 
-from shell_scanner import MAX_SCAN_DEPTH, ScanError, scan_shell_list, split_shell_words
+from shell_scanner import (
+    MAX_SCAN_DEPTH,
+    REDIR_HERESTRING,
+    ScanError,
+    scan_shell_inputs,
+    scan_shell_list,
+    scan_shell_pipeline,
+    split_shell_words,
+)
 
 
 def test_splits_top_level_operators_and_preserves_quoted_metacharacters():
@@ -70,3 +78,22 @@ def test_split_shell_words_unescapes_posix_double_quoted_dollar_and_backtick():
     assert split_shell_words('bash -c "echo \\"\\$(git add .)\\""') == ["bash", "-c", 'echo "$(git add .)"']
     assert split_shell_words('echo "" \'\' "a\\nb"') == ["echo", "", "", "a\\nb"]
     assert split_shell_words('$"git" add .') == ["git", "add", "."]
+
+
+def test_scan_shell_pipeline_tracks_pipes_and_herestrings():
+    segs, pipes = scan_shell_pipeline('echo "git add ." | bash && git status --short')
+    assert segs == ['echo "git add ."', "bash", "git status --short"]
+    assert pipes == {1}
+
+    hs_segs, hs_pipes = scan_shell_pipeline('bash <<< "echo ok"')
+    assert REDIR_HERESTRING in hs_segs[0]
+    assert hs_pipes == set()
+
+    grp_segs, grp_pipes, grp_heredocs = scan_shell_inputs('echo "git add ." | { true; bash; } && git status')
+    assert grp_segs == ['echo "git add ."', "{ true", "bash", "}", "git status"]
+    assert 1 in grp_pipes and 2 in grp_pipes and 4 not in grp_pipes
+    assert grp_heredocs == {}
+
+    hd_segs, hd_pipes, hd_heredocs = scan_shell_inputs("sh <<'EOF'\ncat .env\nEOF")
+    assert hd_pipes == set()
+    assert hd_heredocs == {0: ["cat .env\n"]}

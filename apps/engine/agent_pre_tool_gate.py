@@ -5,12 +5,20 @@ import json
 import re
 import sys
 from pathlib import PurePosixPath
-from typing import Any, Literal
+from typing import Any
 
-from shell_scanner import REDIR_IN, REDIR_OUT, ScanError, scan_shell_list, split_shell_words
+from gate_policies import (
+    FILE_TOOL_NAMES,
+    Decision,
+    check_piped_or_herestring_shell,
+    evaluate_file_edit,
+    extract_file_target,
+    extract_shell_scripts,
+    is_dotenv_token,
+)
+from shell_scanner import REDIR_HERESTRING, REDIR_IN, REDIR_OUT, ScanError, scan_shell_inputs, split_shell_words
 
-Decision = Literal["allow", "deny"]
-REDIR_TOKENS = {REDIR_IN, REDIR_OUT}
+REDIR_TOKENS = {REDIR_IN, REDIR_OUT, REDIR_HERESTRING}
 MAX_EVAL_DEPTH = 8
 
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$", re.DOTALL)
@@ -18,7 +26,6 @@ PYTHON_BIN_RE = re.compile(r"^python3?(?:\.[0-9]+)?$")
 PYTHON_C_SHORT_RE = re.compile(r"^-[bBdEhiIOPqsSuvVx]*c")
 PYTHON_OPTS_WITH_ARG = {"-W", "-X", "--check-hash-based-pycs"}
 SHELL_BIN_RE = re.compile(r"^(?:(?:ba|da|z|k|mk|a)?sh|ksh93|fish)$")
-SHELL_LONG_ARG_OPTS = {"--rcfile", "--init-file"}
 LEADING_SHELL_KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "while", "until", "do"} | {
     "time",
     "nohup",
@@ -42,7 +49,6 @@ GIT_PUSH_FORBIDDEN_TOKEN_RE = re.compile(
     r"^(?:-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(?:=\S+)?|--force-if-includes|--no-verify|\+\S+)$"
 )
 
-DOTENV_EXEMPT_NAMES = {".env.example", ".env.sample", ".env.template"}
 DOTENV_READERS = {"cat", "less", "more", "head", "tail", "awk", "sed", "source", ".", "dd"}
 DOTENV_GREPPERS = {"grep", "egrep", "fgrep", "rg"}
 GREP_LONG_ARG_OPTS = {"--glob", "--iglob", "--type", "--type-not", "--max-count"} | {
@@ -70,8 +76,8 @@ DOTENV_REASON = (
 )
 
 
-def _split_redirections(raw_tokens: list[str]) -> tuple[list[str], list[str]]:
-    argv, input_targets, i = [], [], 0
+def _split_redirections(raw_tokens: list[str]) -> tuple[list[str], list[str], list[str]]:
+    argv, input_targets, herestrings, i = [], [], [], 0
     while i < len(raw_tokens):
         tok = raw_tokens[i]
         if tok in REDIR_TOKENS:
@@ -79,11 +85,13 @@ def _split_redirections(raw_tokens: list[str]) -> tuple[list[str], list[str]]:
                 raise ScanError
             if tok == REDIR_IN:
                 input_targets.append(raw_tokens[i + 1])
+            elif tok == REDIR_HERESTRING:
+                herestrings.append(raw_tokens[i + 1])
             i += 2
         else:
             argv.append(tok)
             i += 1
-    return argv, input_targets
+    return argv, input_targets, herestrings
 
 
 def _leading_command_index(tokens: list[str]) -> int:
@@ -101,85 +109,33 @@ def _leading_command_index(tokens: list[str]) -> int:
     return idx
 
 
-def _tokenize_segment(segment: str) -> tuple[list[str], int, list[str]]:
+def _tokenize_segment(segment: str) -> tuple[list[str], int, list[str], list[str]]:
     cleaned = segment.strip()
     if not cleaned:
-        return [], 0, []
-    argv, input_targets = _split_redirections(split_shell_words(cleaned))
-    return argv, _leading_command_index(argv), input_targets
+        return [], 0, [], []
+    argv, input_targets, herestrings = _split_redirections(split_shell_words(cleaned))
+    return argv, _leading_command_index(argv), input_targets, herestrings
 
 
 def _cmd_basename(token: str) -> str:
     return "." if token == "." else PurePosixPath(token).name
 
 
-def _scan_short_shell_cluster(cmd: str, tok: str, *, has_more: bool) -> tuple[bool, str | None, int]:
-    saw_c = False
-    optargs = 0
-    for k in range(1, len(tok)):
-        ch, rem = tok[k], tok[k + 1 :]
-        if ch == "o" or (ch == "O" and cmd != "zsh"):
-            if cmd == "zsh" and rem:
-                break
-            optargs += 1
-        elif ch == "c" and tok[0] == "-":
-            if rem and (not has_more or not rem.isalpha()):
-                return True, rem, optargs
-            saw_c = True
-    return saw_c, None, optargs
-
-
-def _step_shell_opt(cmd: str, args: list[str], j: int) -> tuple[int, bool, str | None, bool]:
-    tok = args[j]
-    if tok in ("--", "-"):
-        return j + 1, False, None, True
-    if tok in SHELL_LONG_ARG_OPTS:
-        if j + 2 > len(args):
-            raise ScanError
-        return j + 2, False, None, False
-    if tok.startswith("--"):
-        return j + 1, False, None, False
-    if tok.startswith(("+", "-")) and len(tok) > 1:
-        saw_c, inline, optargs = _scan_short_shell_cluster(cmd, tok, has_more=j + 1 < len(args))
-        next_j = j + 1 + optargs
-        if next_j > len(args):
-            raise ScanError
-        return next_j, saw_c, inline, False
-    return j, False, None, True
-
-
-def _extract_shell_c_arg(cmd: str, args: list[str]) -> str | None:
-    saw_c = False
-    j = 0
-    while j < len(args):
-        j, flag_c, inline, done = _step_shell_opt(cmd, args, j)
-        if inline is not None:
-            return inline
-        saw_c = saw_c or flag_c
-        if done:
-            break
-    if not saw_c:
-        return None
-    if j >= len(args):
-        raise ScanError
-    return args[j]
-
-
-def _extract_nested_script(segment: str) -> str | None:
-    tokens, idx, _ = _tokenize_segment(segment)
+def _extract_nested_scripts(segment: str) -> list[str]:
+    tokens, idx, _, _ = _tokenize_segment(segment)
     if idx >= len(tokens):
-        return None
+        return []
     cmd = _cmd_basename(tokens[idx])
     rest = tokens[idx + 1 :]
     if cmd == "eval":
         if rest and rest[0] == "--":
             rest = rest[1:]
-        return " ".join(rest) if rest else None
-    return _extract_shell_c_arg(cmd, rest) if SHELL_BIN_RE.match(cmd) else None
+        return [" ".join(rest)] if rest else []
+    return extract_shell_scripts(cmd, rest) if SHELL_BIN_RE.match(cmd) else []
 
 
 def _tokenize_git_subcommand(segment: str) -> tuple[str | None, list[str]]:
-    tokens, idx, _ = _tokenize_segment(segment)
+    tokens, idx, _, _ = _tokenize_segment(segment)
     if idx >= len(tokens) or _cmd_basename(tokens[idx]) != "git":
         return None, []
     idx += 1
@@ -195,8 +151,7 @@ def _tokenize_git_subcommand(segment: str) -> tuple[str | None, list[str]]:
 
 
 def _strip_opt_values(args: list[str], opts_with_arg: set[str]) -> list[str]:
-    filtered: list[str] = []
-    skip_next = False
+    filtered, skip_next = [], False
     for tok in args:
         if skip_next:
             skip_next = False
@@ -226,7 +181,7 @@ def _check_git_segment(segment: str) -> tuple[Decision, str]:
 def _is_multiline_python_c_segment(segment: str) -> bool:
     if "\n" not in segment:
         return False
-    tokens, idx, _ = _tokenize_segment(segment)
+    tokens, idx, _, _ = _tokenize_segment(segment)
     if idx >= len(tokens) or not PYTHON_BIN_RE.match(_cmd_basename(tokens[idx])):
         return False
     j = idx + 1
@@ -239,12 +194,6 @@ def _is_multiline_python_c_segment(segment: str) -> bool:
             return True
         j += 1
     return False
-
-
-def _is_dotenv_token(tok: str) -> bool:
-    candidate = tok.partition("=")[2] if "=" in tok else tok
-    name = PurePosixPath(candidate).name
-    return name not in DOTENV_EXEMPT_NAMES and (name == ".env" or (name.startswith(".env.") and len(name) > 5))
 
 
 def _classify_grep_short_flag(arg: str) -> tuple[str, str]:
@@ -279,7 +228,7 @@ def _grep_targets_dotenv(args: list[str]) -> bool:
     positional: list[str] = []
     for arg in args:
         if pending == "file":
-            if _is_dotenv_token(arg):
+            if is_dotenv_token(arg):
                 return True
             pending = None
         elif pending is not None:
@@ -290,31 +239,30 @@ def _grep_targets_dotenv(args: list[str]) -> bool:
             after_ddash = True
         else:
             kind, val = _classify_grep_opt(arg)
-            if kind == "file_val" and _is_dotenv_token(val):
+            if kind == "file_val" and is_dotenv_token(val):
                 return True
             has_pat = has_pat or kind in {"file_val", "need_file", "has_pat", "need_pat"}
             pending = "file" if kind == "need_file" else ("arg" if kind in {"need_pat", "skip_arg"} else None)
     targets = positional if has_pat else positional[1:]
-    return any(_is_dotenv_token(t) for t in targets)
+    return any(is_dotenv_token(t) for t in targets)
 
 
 def _is_dotenv_dump_segment(segment: str) -> bool:
-    tokens, idx, input_targets = _tokenize_segment(segment)
-    if any(_is_dotenv_token(t) for t in input_targets):
+    tokens, idx, input_targets, _ = _tokenize_segment(segment)
+    if any(is_dotenv_token(t) for t in input_targets):
         return True
     if idx >= len(tokens):
         return False
     cmd = _cmd_basename(tokens[idx])
     args = tokens[idx + 1 :]
     if cmd in DOTENV_READERS:
-        return any(_is_dotenv_token(a) for a in args if not a.startswith("-"))
+        return any(is_dotenv_token(a) for a in args if not a.startswith("-"))
     return _grep_targets_dotenv(args) if cmd in DOTENV_GREPPERS else False
 
 
 def _evaluate_nested_segments(segments: list[str], depth: int) -> tuple[Decision, str]:
     for seg in segments:
-        nested_script = _extract_nested_script(seg)
-        if nested_script is not None:
+        for nested_script in _extract_nested_scripts(seg):
             decision, reason = evaluate_command(nested_script, _depth=depth + 1)
             if decision == "deny":
                 return decision, reason
@@ -328,7 +276,7 @@ def evaluate_command(command_line: str, *, _depth: int = 0) -> tuple[Decision, s
     if _depth > MAX_EVAL_DEPTH:
         return "deny", "Safety gate failed closed: excessive nested shell evaluation depth."
     try:
-        segments, _ = scan_shell_list(command_line)
+        segments, pipe_targets, heredoc_stdin = scan_shell_inputs(command_line)
         for seg in segments:
             decision, reason = _check_git_segment(seg)
             if decision == "deny":
@@ -337,6 +285,16 @@ def evaluate_command(command_line: str, *, _depth: int = 0) -> tuple[Decision, s
             return "deny", PYTHON_C_REASON
         if any(_is_dotenv_dump_segment(seg) for seg in segments):
             return "deny", DOTENV_REASON
+        decision, reason = check_piped_or_herestring_shell(
+            segments,
+            pipe_targets,
+            heredoc_stdin,
+            _tokenize_segment,
+            lambda s, d: evaluate_command(s, _depth=d),
+            _depth,
+        )
+        if decision == "deny":
+            return decision, reason
         return _evaluate_nested_segments(segments, _depth)
     except ScanError:
         return "deny", "Safety gate failed closed: unbalanced quotes or malformed shell command."
@@ -383,6 +341,9 @@ def main() -> None:
     if not isinstance(payload, dict) or not payload:
         return _emit("deny", "Safety gate failed closed: expected non-empty JSON object.")
     tool_name, command_line = _extract_tool_and_command(payload)
+    if tool_name and tool_name.lower() in FILE_TOOL_NAMES:
+        decision, reason = evaluate_file_edit(extract_file_target(payload))
+        return _emit(decision, reason)
     if command_line is None:
         if tool_name is None or tool_name.lower() in SHELL_TOOL_NAMES:
             return _emit("deny", "Safety gate failed closed: missing string command in shell hook payload.")

@@ -1,5 +1,5 @@
 /**
- * Fail-closed Pi tool_call shim delegating bash checks to apps/engine/agent_pre_tool_gate.py.
+ * Fail-closed Pi tool_call shim delegating bash and file-edit checks to apps/engine/agent_pre_tool_gate.py.
  * Discovered automatically from .pi/extensions/ across the main checkout and .worktrees/<slug>.
  */
 import { execFileSync } from 'node:child_process';
@@ -9,16 +9,20 @@ import { fileURLToPath } from 'node:url';
 
 const EXT_DIR = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const GATE_SCRIPT = resolve(EXT_DIR, '../../apps/engine/agent_pre_tool_gate.py');
+const GATED_TOOLS = new Set(['bash', 'write', 'edit']);
 
 export default function registerBenchGate(pi: {
     on: (
         event: string,
-        handler: (ev: Record<string, unknown>) => Promise<{ block: boolean; reason?: string } | undefined>,
+        handler: (
+            ev: Record<string, unknown>,
+            ctx?: { hasUI?: boolean; ui?: { confirm?: (title: string, msg: string) => Promise<boolean> } },
+        ) => Promise<{ block: boolean; reason?: string } | undefined>,
     ) => void;
 }): void {
-    pi.on('tool_call', async (event) => {
+    pi.on('tool_call', async (event, ctx) => {
         const toolName = String(event.toolName ?? event.name ?? '');
-        if (toolName !== 'bash') {
+        if (!GATED_TOOLS.has(toolName)) {
             return undefined;
         }
         try {
@@ -28,13 +32,19 @@ export default function registerBenchGate(pi: {
                 timeout: 5000,
             });
             const verdict = JSON.parse(stdout) as { decision?: string; reason?: string };
-            if (verdict.decision !== 'allow') {
-                return {
-                    block: true,
-                    reason: verdict.reason ?? 'Blocked by agent_pre_tool_gate.py',
-                };
+            if (verdict.decision === 'allow') {
+                return undefined;
             }
-            return undefined;
+            if (verdict.decision === 'ask' && ctx?.hasUI && process.env.PI_GOAL_AUTO_CONFIRM !== '1' && ctx.ui?.confirm) {
+                const confirmed = await ctx.ui.confirm('Red-Line Protected Path', verdict.reason ?? 'Confirm edit?');
+                if (confirmed) {
+                    return undefined;
+                }
+            }
+            return {
+                block: true,
+                reason: verdict.reason ?? 'Blocked by agent_pre_tool_gate.py',
+            };
         } catch (err) {
             return {
                 block: true,

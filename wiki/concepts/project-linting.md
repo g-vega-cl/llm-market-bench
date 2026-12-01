@@ -102,7 +102,7 @@ mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 
 | Staged path | Effect |
 | :--- | :--- |
-| `apps/engine/**/*.py` | Ruff on those files. `core/*`, `execution/*`, `tests/conftest.py`, `apps/engine/pytest.ini`, or `packages/config/*` escalate to the **full** engine suite; otherwise the hook collects matching test files (`tests/test_*<base>*.py`, same-subdirectory `test_*.py`/`*_test.py` globs) and runs only those. If nothing matches, pytest is skipped with a hint to run `verify.sh`. |
+| `apps/engine/**/*.py` | Ruff on those files. `conftest.py`, `core/*`, `execution/*`, `tests/conftest.py`, `apps/engine/pytest.ini`, or `packages/config/*` escalate to the **full** engine suite; otherwise the hook collects matching test files (`tests/test_*<base>*.py`, same-subdirectory `test_*.py`/`*_test.py` globs) and runs only those. If nothing matches, pytest is skipped with a hint to run `verify.sh`. |
 | `tests/test_*.py`, `tests/*_test.py`, `tests/verify_*.py` | Run directly from the repo root. |
 | `apps/free_llm_proxy/*` | Runs `apps/free_llm_proxy/tests/`. |
 | `packages/config/*` | Escalates to the full engine suite **and** the full web suite. |
@@ -136,8 +136,8 @@ The verify runner mirrors the same cap: `.agents/skills/verify/scripts/verify.sh
 
 | Job | Steps |
 | :--- | :--- |
-| `test` (engine) | Checkout, Python setup, dependency install, `python3 -m pytest -n auto` from `apps/engine`. |
-| `test-web` (15-minute timeout) | Checkout, `pnpm/action-setup@v4`, Node 24 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm biome check`, `pnpm --filter web typecheck`, `pnpm --filter web test --maxWorkers=2`, `pnpm build:web`. |
+| `test-engine` | Checkout, Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
+| `test-web` (15-minute timeout) | Checkout, `pnpm/action-setup@v4`, Node 24 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm biome check`, `pnpm --filter web typecheck`, `pnpm --filter web test --maxWorkers=2 --coverage`, `pnpm --filter @llm-market-bench/mcp-knowledge-rag test`, and `pnpm build:web`. |
 
 CI is the authoritative full-suite gate; the pre-commit hook is the fast local filter.
 

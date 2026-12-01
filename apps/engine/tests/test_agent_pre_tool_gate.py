@@ -45,13 +45,32 @@ def test_hooks_and_pi_extension_configured():
     assert "agent-safety-gate" in config
     pre_tool = config["agent-safety-gate"]["PreToolUse"]
     matcher_pat = pre_tool[0]["matcher"]
-    for required_tool in ("run_command", "bash", "Bash", "terminal", "Terminal", "shell", "Shell", "exec", "Exec"):
+    for required_tool in (
+        "run_command",
+        "bash",
+        "Bash",
+        "terminal",
+        "Terminal",
+        "shell",
+        "Shell",
+        "exec",
+        "Exec",
+        "write_file",
+        "edit_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "write_to_file",
+        "multi_edit",
+        "write",
+        "edit",
+    ):
         assert re.search(matcher_pat, required_tool), f".agents/hooks.json matcher failed on {required_tool}"
-    for non_shell_tool in ("execute_sql", "browser_exec", "run_command_helper"):
+    for non_shell_tool in ("execute_sql", "browser_exec", "run_command_helper", "read_file", "view_file"):
         assert not re.search(matcher_pat, non_shell_tool), f".agents/hooks.json falsely matched {non_shell_tool}"
     ext_text = PI_EXTENSION.read_text()
     assert "agent_pre_tool_gate.py" in ext_text
     assert "realpathSync" in ext_text
+    assert "write" in ext_text and "edit" in ext_text
 
 
 def test_blocks_blanket_git_staging_including_subshells_env_and_quotes(monkeypatch, capsys):
@@ -333,3 +352,82 @@ def test_blocks_nested_shell_c_and_eval_wrappers_while_allowing_safe_invocations
     ]:
         decision, reason = evaluate_command(allowed)
         assert decision == "allow", f"Expected allow for {allowed!r}, got deny: {reason}"
+
+
+def test_blocks_stdin_fed_shell_wrappers_and_fish_command_flag():
+    """Piped/herestring/heredoc shell execution and fish flags must be inspected or denied."""
+    for denied in [
+        'echo "git add ." | bash',
+        "printf '%s\\n' 'cat .env' | /bin/sh",
+        'printf "git add .\\n%s" "echo ok" | bash',
+        'printf "%s%s" "gi" "t add ." | bash',
+        'printf "git add ." "" | bash',
+        'echo -e "gi\\x74 add ." | bash',
+        "bash <<EOF\ngit add .\nEOF",
+        "sh <<'EOF'\ncat .env\nEOF",
+        'echo "git add ." | { true; bash; }',
+        'echo "git add ." | (true && bash)',
+        'bash <<< "git push --force origin main"',
+        'fish --command="git add ."',
+        'fish --command "cat .env"',
+        'fish -C "git add ." echo ok',
+        'fish --init-command="git add ." echo ok',
+        'fish -C "git add ." -c "echo ok"',
+        "git status | bash",
+    ]:
+        decision, reason = evaluate_command(denied)
+        assert decision == "deny", f"Expected deny for {denied!r}"
+        assert reason
+
+    for allowed in [
+        "echo ok | grep ok",
+        'fish --command="git status --short"',
+        'fish -C "git status --short" echo ok',
+        'bash <<< "echo hello && git status --short"',
+        "bash <<EOF\necho hello && git status --short\nEOF",
+        "echo ok | { true; }; sh scripts/worktree-janitor.sh",
+        "printf '%s\\n' 'echo ok' | /bin/sh",
+    ]:
+        decision, reason = evaluate_command(allowed)
+        assert decision == "allow", f"Expected allow for {allowed!r}, got deny: {reason}"
+
+
+def test_gates_file_writes_for_dotenv_secrets_and_redline_paths(monkeypatch, capsys):
+    """write_file/edit_file hooks must hard-deny raw .env / missing paths and ask on normalized Red-Line paths."""
+    for dotenv_path in (".env", "apps/engine/.env", "apps/engine/.env.local", ".env.production", "./.env"):
+        res = _run_gate_main(monkeypatch, capsys, {"toolName": "write_file", "args": {"Path": dotenv_path}})
+        assert res["decision"] == "deny", f"Expected deny for {dotenv_path}"
+
+    res_spoof = _run_gate_main(
+        monkeypatch,
+        capsys,
+        {"toolName": "write_file", "args": {"Path": ".env", "command": "echo ok"}},
+    )
+    assert res_spoof["decision"] == "deny"
+
+    res_missing = _run_gate_main(monkeypatch, capsys, {"toolName": "write_file", "args": {}})
+    assert res_missing["decision"] == "deny"
+
+    for redline_payload in (
+        {"toolName": "write_file", "args": {"Path": "supabase/migrations/20261201_test.sql"}},
+        {"toolName": "write_to_file", "args": {"TargetFile": "supabase/migrations/./001.sql"}},
+        {"toolName": "edit_file", "args": {"TargetFile": "apps/engine/autoresearch/evaluator.py"}},
+        {"toolName": "replace_file_content", "args": {"TargetFile": "apps/engine/autoresearch/./evaluator.py"}},
+        {
+            "toolName": "multi_replace_file_content",
+            "args": {"TargetFile": "apps/engine/autoresearch/../autoresearch/evaluator.py"},
+        },
+        {"toolName": "write", "input": {"path": "apps/engine/local_autoresearch/single_prompt_ratchet.py"}},
+        {"tool_name": "edit", "tool_input": {"file_path": ".github/workflows/ci.yml"}},
+    ):
+        res = _run_gate_main(monkeypatch, capsys, redline_payload)
+        assert res["decision"] == "ask", f"Expected ask for {redline_payload!r}, got {res}"
+        assert res["reason"]
+
+    for safe_payload in (
+        {"toolName": "write_file", "args": {"Path": "apps/engine/.env.example"}},
+        {"toolName": "write_file", "args": {"Path": "apps/engine/execution/portfolio.py"}},
+        {"toolName": "edit_file", "args": {"TargetFile": "apps/web/src/routes/index.tsx"}},
+    ):
+        res = _run_gate_main(monkeypatch, capsys, safe_payload)
+        assert res == {"decision": "allow"}, f"Expected allow for {safe_payload!r}"

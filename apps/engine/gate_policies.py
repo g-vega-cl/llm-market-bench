@@ -1,0 +1,247 @@
+"""File-edit and nested shell/pipeline policy helpers for agent_pre_tool_gate."""
+
+import posixpath
+import re
+from collections.abc import Callable
+from pathlib import PurePosixPath
+from typing import Any, Literal
+
+from shell_scanner import ScanError
+
+Decision = Literal["allow", "deny", "ask"]
+
+FILE_TOOL_NAMES = {
+    "write_file",
+    "edit_file",
+    "write",
+    "edit",
+    "multi_edit",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "write_to_file",
+}
+PATH_ARG_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file", "filePath")
+DOTENV_EXEMPT_NAMES = {".env.example", ".env.sample", ".env.template"}
+REDLINE_EXACT_SUFFIXES = (
+    "apps/engine/autoresearch/evaluator.py",
+    "apps/engine/local_autoresearch/single_prompt_ratchet.py",
+)
+REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)supabase/migrations/[^/]+\.sql$")
+REDLINE_WORKFLOW_RE = re.compile(r"(?:^|/)\.github/workflows/[^/]+\.ya?ml$")
+SHELL_BIN_RE = re.compile(r"^(?:(?:ba|da|z|k|mk|a)?sh|ksh93|fish)$")
+SHELL_LONG_ARG_OPTS = {"--rcfile", "--init-file"}
+DYNAMIC_SHELL_VAR_RE = re.compile(r"\$[A-Za-z_{@*#?0-9]|__CMD_SUB__")
+
+
+def is_dotenv_token(tok: str) -> bool:
+    """Return True if token targets a raw .env secret file (excluding example/sample/template)."""
+    candidate = tok.partition("=")[2] if "=" in tok else tok
+    name = PurePosixPath(candidate.replace("\\", "/")).name
+    return name not in DOTENV_EXEMPT_NAMES and (name == ".env" or (name.startswith(".env.") and len(name) > 5))
+
+
+def extract_file_target(payload: dict[str, Any]) -> str | None:
+    """Extract target file path across Antigravity, Pi, and Hermes write/edit hook payloads."""
+    tool_call = payload.get("toolCall")
+    if isinstance(tool_call, dict) and isinstance(tool_call.get("args"), dict):
+        for key in PATH_ARG_KEYS:
+            val = tool_call["args"].get(key)
+            if isinstance(val, str):
+                return val
+    for container_key in ("input", "tool_input", "args", "arguments"):
+        sub = payload.get(container_key)
+        if isinstance(sub, dict):
+            for key in PATH_ARG_KEYS:
+                val = sub.get(key)
+                if isinstance(val, str):
+                    return val
+    for key in PATH_ARG_KEYS:
+        val = payload.get(key)
+        if isinstance(val, str):
+            return val
+    return None
+
+
+def evaluate_file_edit(file_path: str | None) -> tuple[Decision, str]:
+    """Return (decision, reason) for write_file / edit_file paths."""
+    if not file_path or not file_path.strip():
+        return "deny", "Safety gate failed closed: missing target path in file-edit hook payload."
+    normalized = posixpath.normpath(file_path.replace("\\", "/"))
+    if is_dotenv_token(normalized):
+        return "deny", "Secret Protection Gate: Direct writes to raw `.env` files are prohibited."
+    is_redline = (
+        any(normalized == suffix or normalized.endswith("/" + suffix) for suffix in REDLINE_EXACT_SUFFIXES)
+        or bool(REDLINE_MIGRATION_RE.search(normalized))
+        or bool(REDLINE_WORKFLOW_RE.search(normalized))
+    )
+    if is_redline:
+        return (
+            "ask",
+            f"Red-Line Protected Path (AGENTS.md): Explicit user sign-off is required before modifying `{file_path}`.",
+        )
+    return "allow", ""
+
+
+def _scan_short_shell_cluster(cmd: str, tok: str, *, has_more: bool) -> tuple[bool, str | None, int]:
+    saw_c, optargs = False, 0
+    for k in range(1, len(tok)):
+        ch, rem = tok[k], tok[k + 1 :]
+        if ch == "o" or (ch == "O" and cmd != "zsh"):
+            if cmd == "zsh" and rem:
+                break
+            optargs += 1
+        elif ch == "c" and tok[0] == "-":
+            if rem and (not has_more or not rem.isalpha()):
+                return True, rem, optargs
+            saw_c = True
+    return saw_c, None, optargs
+
+
+def _step_shell_opt(cmd: str, args: list[str], j: int) -> tuple[int, bool, str | None, bool]:
+    tok = args[j]
+    if tok in ("--", "-"):
+        return j + 1, False, None, True
+    if tok in SHELL_LONG_ARG_OPTS or tok == "--command":
+        if j + 2 > len(args):
+            raise ScanError
+        return (j + 2, tok == "--command", args[j + 1] if tok == "--command" else None, tok == "--command")
+    if tok.startswith("--command="):
+        return j + 1, True, tok.partition("=")[2], True
+    if tok.startswith("--"):
+        return j + 1, False, None, False
+    if tok.startswith(("+", "-")) and len(tok) > 1:
+        saw_c, inline, optargs = _scan_short_shell_cluster(cmd, tok, has_more=j + 1 < len(args))
+        if j + 1 + optargs > len(args):
+            raise ScanError
+        return j + 1 + optargs, saw_c, inline, False
+    return j, False, None, True
+
+
+def _consume_fish_init_opt(args: list[str], j: int) -> tuple[int, str | None]:
+    tok = args[j]
+    if tok == "--init-command":
+        if j + 1 >= len(args):
+            raise ScanError
+        return j + 2, args[j + 1]
+    if tok.startswith("--init-command="):
+        return j + 1, tok.partition("=")[2]
+    if tok.startswith("-") and not tok.startswith("--") and "C" in tok[1:]:
+        rem = tok[1:].partition("C")[2]
+        if rem:
+            return j + 1, rem
+        if j + 1 >= len(args):
+            raise ScanError
+        return j + 2, args[j + 1]
+    return j, None
+
+
+def extract_shell_scripts(cmd: str, args: list[str]) -> list[str]:
+    """Return inline scripts passed via -c/--command or fish -C/--init-command, raising ScanError if malformed."""
+    scripts: list[str] = []
+    saw_c, j = False, 0
+    while j < len(args):
+        if cmd == "fish":
+            next_j, init_script = _consume_fish_init_opt(args, j)
+            if init_script is not None:
+                scripts.append(init_script)
+                j = next_j
+                continue
+        j, flag_c, inline, done = _step_shell_opt(cmd, args, j)
+        saw_c = saw_c or flag_c
+        if inline is not None:
+            scripts.append(inline)
+            return scripts
+        if done:
+            break
+    if saw_c:
+        if j >= len(args):
+            raise ScanError
+        scripts.append(args[j])
+    return scripts
+
+
+def extract_shell_c_arg(cmd: str, args: list[str]) -> str | None:
+    """Compatibility helper returning the final -c/--command script if present."""
+    scripts = extract_shell_scripts(cmd, args)
+    return scripts[-1] if scripts else None
+
+
+def extract_echo_or_printf_payload(
+    segment: str, tokenize_fn: Callable[[str], tuple[list[str], int, list[str], list[str]]]
+) -> str | None:
+    """Return literal script emitted by plain `echo` or single-arg `printf '%s[\\n]' <lit>`, else None."""
+    tokens, idx, in_targets, herestrings = tokenize_fn(segment)
+    if in_targets or herestrings or idx >= len(tokens):
+        return None
+    cmd = PurePosixPath(tokens[idx]).name
+    args = tokens[idx + 1 :]
+    if cmd == "echo":
+        while args and args[0].startswith("-") and args[0] != "--" and set(args[0][1:]) <= set("neE"):
+            if "e" in args[0][1:]:
+                return None
+            args = args[1:]
+        payload = " ".join(args)
+    elif cmd == "printf":
+        if len(args) != 2 or args[0] not in {"%s", "%s\\n"} or "\\" in args[1]:
+            return None
+        payload = args[1]
+    else:
+        return None
+    return None if DYNAMIC_SHELL_VAR_RE.search(payload) else payload
+
+
+def _eval_stdin_scripts(
+    stdin_bodies: list[str], eval_fn: Callable[[str, int], tuple[Decision, str]], depth: int, kind: str
+) -> tuple[Decision, str]:
+    for body in stdin_bodies:
+        if DYNAMIC_SHELL_VAR_RE.search(body):
+            return "deny", f"Safety gate failed closed: dynamic variable in shell {kind} is prohibited."
+        decision, reason = eval_fn(body, depth + 1)
+        if decision == "deny":
+            return decision, reason
+    return "allow", ""
+
+
+def _eval_pipe_stdin(
+    pos_idx: int,
+    in_targets: list[str],
+    segments: list[str],
+    tokenize_fn: Callable[[str], tuple[list[str], int, list[str], list[str]]],
+    eval_fn: Callable[[str, int], tuple[Decision, str]],
+    depth: int,
+) -> tuple[Decision, str]:
+    if in_targets:
+        return "deny", "Safety gate failed closed: redirected stdin into shell interpreter is prohibited."
+    if pos_idx == 0:
+        return "deny", "Safety gate failed closed: piped stdin into shell interpreter is prohibited."
+    literal = extract_echo_or_printf_payload(segments[pos_idx - 1], tokenize_fn)
+    if literal is None:
+        return "deny", "Safety gate failed closed: piping non-literal stdout into a shell is prohibited."
+    return eval_fn(literal, depth + 1)
+
+
+def check_piped_or_herestring_shell(
+    segments: list[str],
+    pipe_targets: set[int],
+    heredoc_stdin: dict[int, list[str]],
+    tokenize_fn: Callable[[str], tuple[list[str], int, list[str], list[str]]],
+    eval_fn: Callable[[str, int], tuple[Decision, str]],
+    depth: int,
+) -> tuple[Decision, str]:
+    """Inspect shell interpreters fed via pipe (`| sh`), herestring (`<<<`), or heredoc (`<<EOF`)."""
+    for pos_idx, seg in enumerate(segments):
+        tokens, idx, in_targets, herestrings = tokenize_fn(seg)
+        if idx >= len(tokens):
+            continue
+        cmd = "." if tokens[idx] == "." else PurePosixPath(tokens[idx]).name
+        if not SHELL_BIN_RE.match(cmd):
+            continue
+        for kind, bodies in (("herestring", herestrings), ("heredoc", heredoc_stdin.get(pos_idx, []))):
+            decision, reason = _eval_stdin_scripts(bodies, eval_fn, depth, kind)
+            if decision == "deny":
+                return decision, reason
+        if pos_idx in pipe_targets:
+            decision, reason = _eval_pipe_stdin(pos_idx, in_targets, segments, tokenize_fn, eval_fn, depth)
+            if decision == "deny":
+                return decision, reason
+    return "allow", ""

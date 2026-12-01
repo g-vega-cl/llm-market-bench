@@ -133,6 +133,102 @@ def test_qmd_garden_executes_under_minimal_systemd_path_and_tolerates_sync_or_lo
     assert "wiki_lint.py --quiet" in busy_calls
 
 
+def test_ci_enforces_coverage_floors_mcp_rag_and_redline_guard():
+    """CI workflow must enforce 70% engine / 40% web coverage, mcp-knowledge-rag tests, and Red-Line PR checks."""
+    ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "--cov=. --cov-config=.coveragerc" in ci_text
+    assert "--cov-fail-under=70" in ci_text
+    assert "--coverage" in ci_text
+    assert "mcp-knowledge-rag" in ci_text
+    assert "evaluator.py" in ci_text and "single_prompt_ratchet.py" in ci_text
+    assert 'git diff --name-only "$BASE_SHA...' in ci_text
+    assert "|| true" not in ci_text.split("Guard Red-Line")[1].split("Set up Python")[0]
+
+
+def test_pre_commit_escalates_root_conftest_and_janitor_reports_worktrees(tmp_path):
+    """Root apps/engine/conftest.py edits trigger full engine tests, and janitor warns on >2 or >3d stale worktrees."""
+    import os
+    import shutil
+    import subprocess
+    import time
+
+    pre_commit = (REPO_ROOT / ".husky" / "pre-commit").read_text()
+    assert "conftest.py|" in pre_commit or "conftest.py)" in pre_commit
+
+    janitor = (REPO_ROOT / "scripts" / "worktree-janitor.sh").read_text()
+    assert ".worktrees" in janitor and "warning" in janitor.lower()
+
+    fake_repo = tmp_path / "repo"
+    (fake_repo / "scripts").mkdir(parents=True)
+    for wt in ("wt-1", "wt-2", "wt-3"):
+        dirty = fake_repo / ".worktrees" / wt
+        dirty.mkdir(parents=True)
+        (dirty / "uncommitted.txt").write_text("keep me\n")
+    shutil.copy2(REPO_ROOT / "scripts" / "worktree-janitor.sh", fake_repo / "scripts" / "worktree-janitor.sh")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for tool in ("dirname", "find", "grep", "readlink", "tr", "wc"):
+        src = shutil.which(tool)
+        if src:
+            os.symlink(src, fake_bin / tool)
+    git_stub = fake_bin / "git"
+    git_stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "worktree" ] && [ "$2" = "list" ]; then\n'
+        f'  printf "worktree {fake_repo}/.worktrees/wt-1\\nworktree {fake_repo}/.worktrees/wt-2\\nworktree {fake_repo}/.worktrees/wt-3\\n"\n'
+        "fi\n"
+    )
+    git_stub.chmod(0o755)
+
+    res = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-janitor.sh")],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "WARNING: 3 active .worktrees/ checkouts" in res.stdout
+    for wt in ("wt-1", "wt-2", "wt-3"):
+        assert (fake_repo / ".worktrees" / wt / "uncommitted.txt").read_text() == "keep me\n"
+
+    # With 1 fresh worktree whose nested subdir has old mtime, stale dir count must be 0 (not inflated by subdirs).
+    shutil.rmtree(fake_repo / ".worktrees" / "wt-2")
+    shutil.rmtree(fake_repo / ".worktrees" / "wt-3")
+    old_nested = fake_repo / ".worktrees" / "wt-1" / "apps"
+    old_nested.mkdir()
+    five_days_ago = time.time() - 5 * 86400
+    os.utime(old_nested, (five_days_ago, five_days_ago))
+    git_stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "worktree" ] && [ "$2" = "list" ]; then\n'
+        f'  printf "worktree {fake_repo}/.worktrees/wt-1\\n"\n'
+        "fi\n"
+    )
+    res_fresh = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-janitor.sh")],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_fresh.returncode == 0
+    assert "WARNING:" not in res_fresh.stdout
+
+    # When the top-level worktree dir itself is >3d old, janitor must warn with 1 stale dir.
+    os.utime(fake_repo / ".worktrees" / "wt-1", (five_days_ago, five_days_ago))
+    res_stale = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-janitor.sh")],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_stale.returncode == 0
+    assert "1 dirs >3d old" in res_stale.stdout
+
+
 def test_wiki_index_and_spine_reflect_eight_tier_verify_and_compact_planning():
     """wiki/index.md and agentic-worktree-spine.md must stay aligned with 8-tier /verify and current AGENTS.md."""
     index_text = (REPO_ROOT / "wiki" / "index.md").read_text()

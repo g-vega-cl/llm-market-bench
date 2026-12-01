@@ -47,7 +47,7 @@ for file in "${STAGED_FILES[@]}"; do
       rel="${file#apps/engine/}"
       ENGINE_PY_REL+=("$rel")
       case "$rel" in
-        core/*|execution/*|tests/conftest.py)
+        conftest.py|core/*|execution/*|tests/conftest.py)
           RUN_FULL_ENGINE=true
           ;;
         tests/test_*.py|tests/*_test.py)

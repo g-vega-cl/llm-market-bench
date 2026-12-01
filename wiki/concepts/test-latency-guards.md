@@ -38,7 +38,7 @@ A single test that sleeps for 15 seconds costs 15 worker-seconds regardless of c
 ### 1. Unfiltered Tenacity Retries
 When library or network calls are wrapped with Tenacity's `@retry(wait=wait_random_exponential(...), stop=stop_after_attempt(5))` without explicit `retry_if_exception` filters, Tenacity catches *every* exception.
 
-In hermetic test environments, `apps/engine/tests/conftest.py` installs a global socket guard (`block_external_network_calls`) that immediately raises a `RuntimeError` whenever an external network connection is attempted. When Tenacity catches this `RuntimeError`, it treats it as a transient network glitch and sleeps for exponential backoff intervals (e.g. 4s, 4s, 8s). A single test hitting an unmocked embedding or client factory thus incurs a 16-second penalty before re-raising the error.
+In hermetic test environments, root `apps/engine/conftest.py` installs a global socket guard (`block_external_network_calls`) across every test and domain slice that immediately raises a `RuntimeError` whenever an external network connection is attempted. When Tenacity catches this `RuntimeError`, it treats it as a transient network glitch and sleeps for exponential backoff intervals (e.g. 4s, 4s, 8s). A single test hitting an unmocked embedding or client factory thus incurs a 16-second penalty before re-raising the error.
 
 ### 2. Global Singleton Rate Limiters
 Production code often enforces rate limits using global singleton token buckets (such as `_MASSIVE_LIMITER = AsyncTokenBucketLimiter(5.0, 60.0)` in `apps/engine/execution/market_data.py`).
@@ -93,8 +93,8 @@ with patch.object(_call_embed_with_retry.retry, "sleep", return_value=None):
 
 The same rule applies to plain `asyncio.sleep` calls inside a retried production path. `apps/engine/core/llm/verification.py` exposes its sleep through a module-level `asyncio_sleep` symbol so verification tests can patch `core.llm.verification.asyncio_sleep` instead of waiting out the retry interval; `apps/engine/tests/test_verification.py` installs that patch in every test that reaches `verify_trading_decision`.
 
-### Layer 3: Autouse Global Conftest Fixtures
-Global singleton rate limiters and external embedding lookups must be neutralized in `apps/engine/tests/conftest.py` via autouse fixtures:
+### Layer 3: Autouse Root Conftest Fixtures
+Global singleton rate limiters and external embedding lookups are neutralized in `apps/engine/conftest.py` via autouse fixtures so both `apps/engine/tests/` and standalone vertical-slice tests inherit them:
 
 - `hermetic_memory_store_embeddings`: Mocks `memory.store.get_embedding` to return dummy vector representations (`[0.1] * 768`), `memory.store.get_embeddings_batch` to return `[[0.1] * 768]`, and `analysis.consensus.get_embedding` to the same dummy vector. Tests can override this fixture locally when specifically asserting embedding dimensions. The consensus patch is required because the consensus engine imports the embedding helper directly; without it, consensus clustering tests reach the live Gemini embedding client.
 - `hermetic_massive_rate_limiter`: Replaces `_MASSIVE_LIMITER.acquire` with `AsyncMock(return_value=None)` so mock test suites never wait for token bucket replenishment.
@@ -127,5 +127,5 @@ The engine includes a dedicated regression suite in `apps/engine/tests/test_test
 - [[concepts/test-coverage]] — Pre-commit ratchet thresholds and hermetic testing mandates
 - [[sources/engine-testing-source]] — Engine testing patterns, DI conventions, and boundary mocking
 - [[entities/engine]] — Engine service architecture and execution pipeline
-- [apps/engine/tests/conftest.py](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/tests/conftest.py) — Global network guards and autouse latency fixtures
+- [apps/engine/conftest.py](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/conftest.py) — Root network guards and autouse latency fixtures across all vertical slices
 - [apps/engine/tests/test_test_suite_latency_guards.py](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/tests/test_test_suite_latency_guards.py) — Latency guard verification tests

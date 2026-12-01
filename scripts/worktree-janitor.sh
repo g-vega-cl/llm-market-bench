@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Safe boot + 30-minute worktree and stale git lockfile janitor.
-# Never deletes dirty worktrees; removes index.lock only when >60m old AND zero git/hook processes run in repo.
+# Never deletes dirty or unmerged worktrees; removes index.lock only when >60m old AND zero git/hook processes run in repo.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -55,3 +55,11 @@ if [ -d "$REPO_ROOT/.git/worktrees" ]; then
 fi
 
 git worktree prune
+
+if [ -d "$REPO_ROOT/.worktrees" ]; then
+  wt_count="$(git worktree list --porcelain 2>/dev/null | grep -c '^worktree .*\.worktrees/' || true)"
+  stale_count="$(find "$REPO_ROOT/.worktrees" -mindepth 1 -maxdepth 1 -type d -mtime +3 2>/dev/null | wc -l || true)"
+  if [ "${wt_count:-0}" -gt 2 ] || [ "${stale_count:-0}" -gt 0 ]; then
+    echo "[janitor] WARNING: $wt_count active .worktrees/ checkouts ($stale_count dirs >3d old); inspect with 'git worktree list'."
+  fi
+fi

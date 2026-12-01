@@ -22,6 +22,20 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Guard Red-Line evaluator edits on PRs
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'allow-redline-edit')
+        working-directory: .
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          TOUCHED=$(git diff --name-only "$BASE_SHA...${{ github.event.pull_request.head.sha }}" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py)
+          if [ -n "$TOUCHED" ]; then
+            echo "ERROR: Unapproved Red-Line edit detected (add label 'allow-redline-edit' if intentional):" >&2
+            echo "$TOUCHED" >&2
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -43,9 +57,9 @@ jobs:
         run: |
           python3 wiki_lint.py
 
-      - name: Run engine tests
+      - name: Run engine tests with coverage floor (70%)
         run: |
-          python3 -m pytest -n auto
+          python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70
 
       - name: Run free-llm-proxy tests
         run: |
@@ -79,8 +93,11 @@ jobs:
       - name: Typecheck web
         run: pnpm --filter web typecheck
 
-      - name: Run web tests
-        run: pnpm --filter web test --maxWorkers=2
+      - name: Run web tests with coverage thresholds (40%)
+        run: pnpm --filter web test --maxWorkers=2 --coverage
+
+      - name: Run mcp-knowledge-rag tests
+        run: pnpm --filter @llm-market-bench/mcp-knowledge-rag test
 
       - name: Build web
         run: pnpm build:web

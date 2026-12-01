@@ -17,7 +17,7 @@ category: entity
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "^(run_command|bash|Bash|terminal|Terminal|shell|Shell|exec|Exec)$",
+        "matcher": "^(run_command|bash|Bash|terminal|Terminal|shell|Shell|exec|Exec|write_file|edit_file|replace_file_content|multi_replace_file_content|write|edit)$",
         "hooks": [
           {
             "type": "command",
@@ -35,15 +35,16 @@ The hook reads a JSON payload from stdin (`toolCall.args.CommandLine` for Antigr
 
 ## Enforced rules
 
-`evaluate_command(command_line)` delegates shell segmentation to `apps/engine/shell_scanner.py` (`scan_shell_list`), which uses an explicit `QuoteMode` enum (`unquoted`, `single`, `double`), ANSI-C `$'...'` decoding, `\<newline>` continuation stripping, and a bounded recursion cap (`MAX_SCAN_DEPTH = 32`). Only top-level unquoted `;`, `\n`, `&`, `&&`, `|`, `||`, `(`, and `)` split command segments, so quoted commit messages containing semicolons, pipes, redirects, or multiline bodies stay intact. Comments (`# ...`) and quoted heredoc bodies (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) are skipped literally, whereas unquoted heredocs (`<<EOF`, `<<-EOF`), `$(...)`, `<(...)`, `>(...)`, and `` `...` `` extract nested command substitutions and evaluate them alongside outer segments.
+`evaluate_command(command_line)` delegates shell segmentation to `apps/engine/shell_scanner.py` (`scan_shell_pipeline` / `scan_shell_list`), which uses an explicit `QuoteMode` enum (`unquoted`, `single`, `double`), ANSI-C `$'...'` decoding, `\<newline>` continuation stripping, and a bounded recursion cap (`MAX_SCAN_DEPTH = 32`). Only top-level unquoted `;`, `\n`, `&`, `&&`, `|`, `||`, `(`, and `)` split command segments, so quoted commit messages containing semicolons, pipes, redirects, or multiline bodies stay intact. Comments (`# ...`) and quoted heredoc bodies (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) are skipped literally, whereas unquoted heredocs (`<<EOF`, `<<-EOF`), `$(...)`, `<(...)`, `>(...)`, and `` `...` `` extract nested command substitutions and evaluate them alongside outer segments. File-edit and shell-wrapper helpers live in `apps/engine/gate_policies.py`.
 
-Each segment is checked against five rules:
+Each segment or tool call is checked against six rules:
 
 1. **Targeted git staging mandate**: Denies blanket staging (`git add -A`/`.`/`-u`/`--all`/`--update` and `git commit -a`/`--all`), including inside subshells, `$(...)` substitutions, env prefixes, and global git flags.
 2. **Git hook and branch safety gate**: Denies hook bypasses (`git commit --no-verify`/`-n`, `git push --no-verify`) and force pushes (`git push --force`/`-f`/`--force-with-lease`/`+ref`).
 3. **File-based Python execution mandate**: Denies segments that invoke `python`/`python3` with `-c` and an embedded newline. Single-line `python3 -c` remains allowed, and git commit messages mentioning `python3 -c` do not false-positive.
-4. **Secret protection gate**: Denies direct shell reads or dumps of raw `.env` files (`cat`, `less`, `more`, `head`, `tail`, `awk`, `sed`, `source`, `.`, `< .env`, and `grep`/`egrep`/`fgrep`/`rg` targeting `.env` or `.env.<suffix>`). `.env.example`, `.env.sample`, and `.env.template` remain allowed, as does grepping for `.env` inside `.gitignore`.
-5. **Nested shell `-c` and `eval` inspection**: Recursively evaluates positional script strings passed to `sh`, `bash`, `zsh`, `dash`, `ksh`, `mksh`, `ash`, `ksh93`, `fish` (`-c`), and `eval` up to `MAX_EVAL_DEPTH = 8`, failing closed on malformed `-c` flags or excessive nesting.
+4. **Secret protection gate**: Denies direct shell reads or dumps of raw `.env` files (`cat`, `less`, `more`, `head`, `tail`, `awk`, `sed`, `source`, `.`, `< .env`, and `grep`/`egrep`/`fgrep`/`rg` targeting `.env` or `.env.<suffix>`) as well as direct `write_file`/`edit_file` modifications to raw `.env` files. `.env.example`, `.env.sample`, and `.env.template` remain allowed, as does grepping for `.env` inside `.gitignore`.
+5. **Nested shell `-c`, `--command`, stdin, and `eval` inspection**: Recursively evaluates positional script strings passed to `sh`, `bash`, `zsh`, `dash`, `ksh`, `mksh`, `ash`, `ksh93`, `fish` (`-c`, `--command`), `eval`, herestrings (`<<<`), and literal `echo`/`printf` pipes (`| sh`) up to `MAX_EVAL_DEPTH = 8`, failing closed on unverified non-literal pipes, malformed `-c` flags, or excessive nesting.
+6. **File-edit Red-Line path guard**: Returns `"ask"` (prompting in Antigravity CLI and Pi UI, blocking fail-closed in non-UI sessions) on `write_file`/`edit_file`/`write`/`edit` calls targeting `supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, or `.github/workflows/*.yml`.
 
 ## Tests
 

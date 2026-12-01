@@ -15,7 +15,7 @@ A high-performance, model-agnostic OpenAI-compatible proxy that unifies free LLM
 - **Circuit Breaker**: On HTTP 429 (rate limit), 5xx downtime, or two consecutive truncated streams, automatically cools down the provider and retries next candidate seamlessly.
 - **Streaming & SSE**: Full pass-through token streaming (`stream: true`) with pre-flight failover protection. Bytes are forwarded unchanged, but every response is guaranteed to end with a chunk carrying a non-null `finish_reason` plus `data: [DONE]`, so a provider that dies early cannot leave a strict client staring at a bare EOF. The final `usage` chunk is parsed for telemetry after the stream completes.
 - **Reasoning Token Preservation**: Preserves `reasoning` and thinking blocks for thinking models (`gpt-oss-120b`, `flint`, `beam`).
-- **Local SQLite Audit DB**: Records every call, latency, token count, failover trace, stream usage availability, time-to-first-token, stream duration, and completion status to `data/free_llm_proxy.db`. Additive migrations preserve existing rows; indexes keep metrics queries fast. Audit rows are retained indefinitely.
+- **Local SQLite Audit DB**: Records every call, latency, token count, failover trace, stream usage availability, time-to-first-token, stream duration, and completion status to `$XDG_DATA_HOME/llm-market-bench/free-llm-proxy/free_llm_proxy.db` (host default; the container mounts it at `/app/apps/free_llm_proxy/data`). Additive migrations preserve existing rows; indexes keep metrics queries fast. A daily timer (`db_maintenance.py`) trims rows past 30 days and writes a rotated `VACUUM INTO` snapshot.
 - **Zero New Dependencies**: Built entirely with existing repository packages (`fastapi`, `uvicorn`, `httpx`, `pydantic`, `sqlite3`).
 
 ---
@@ -42,6 +42,9 @@ OPENCODE_GO_API_KEY=oc_sk_...
 
 #### Option A: Docker (Recommended - Auto-starts on boot)
 ```bash
+# The container runs as uid 1000 and the audit database lives outside the checkout.
+# Create the directory first: dockerd would otherwise create it root-owned.
+install -d -m 0755 -o 1000 -g 1000 ~/.local/share/llm-market-bench/free-llm-proxy
 docker compose -f apps/free_llm_proxy/docker-compose.yml up -d
 ```
 To view logs:

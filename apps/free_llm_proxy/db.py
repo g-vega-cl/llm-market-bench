@@ -1,21 +1,24 @@
 """SQLite storage for proxy call audits, latency tracking, and provider metrics."""
 
 import json
+import os
 import sqlite3
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from apps.free_llm_proxy.paths import resolve_db_path
+
 BUSY_TIMEOUT_MS = 5000
 
 
 class AuditDB:
-    def __init__(self, db_path: str = "data/free_llm_proxy.db"):
-        self.db_path = db_path
+    def __init__(self, db_path: str | None = None):
+        self.db_path = db_path or resolve_db_path()
         self._persistent_conn = None
-        if db_path != ":memory:":
-            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        if self.db_path != ":memory:":
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         else:
             self._persistent_conn = sqlite3.connect(":memory:", check_same_thread=False)
             self._persistent_conn.row_factory = sqlite3.Row
@@ -27,10 +30,22 @@ class AuditDB:
         # The engine writes this same file from the trader and recipe-worker containers,
         # so a concurrent write must wait for the lock instead of raising. WAL is stored
         # in the file header, so these readers and the proxy's own writes share it.
-        conn = sqlite3.connect(self.db_path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-        conn.execute("PRAGMA journal_mode = WAL")
+        try:
+            conn = sqlite3.connect(
+                self.db_path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False
+            )
+            conn.row_factory = sqlite3.Row
+            conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+            conn.execute("PRAGMA journal_mode = WAL")
+        except sqlite3.OperationalError as exc:
+            # An unwritable data directory otherwise surfaces as a bare traceback at
+            # import time and a restart loop with no cause in the logs.
+            raise RuntimeError(
+                f"cannot open audit database {self.db_path!r}: {exc}. "
+                f"The directory must be writable by uid {os.getuid()} "
+                f"(whoami: {os.environ.get('USER', '?')}); "
+                "fix ownership of the parent directory before starting."
+            ) from exc
         return conn
 
     def _init_schema(self) -> None:
@@ -187,6 +202,12 @@ class AuditDB:
         return int(cursor.rowcount or 0)
 
     def get_metrics(self) -> dict[str, Any]:
+        """Aggregate counters over the rows currently retained.
+
+        ``total_reqs``, ``success_reqs`` and ``paid_calls_total`` are computed over the whole
+        table, so once ``db_maintenance.py`` trims rows older than the retention window they
+        become rolling-window figures rather than lifetime totals.
+        """
         conn = self._get_connection()
         total_reqs = conn.execute("SELECT COUNT(*) FROM call_logs").fetchone()[0]
         success_reqs = conn.execute(
@@ -251,6 +272,19 @@ class AuditDB:
             or 0
         )
 
+        # Lifetime figures survive retention: db_maintenance.py rolls the rows it deletes
+        # into call_logs_rollup, so "since day one" stays readable after the table is trimmed.
+        try:
+            rollup_calls, rollup_successes, rollup_tokens, rollup_paid = conn.execute(
+                "SELECT COALESCE(SUM(calls), 0), COALESCE(SUM(successes), 0), "
+                "COALESCE(SUM(total_tokens), 0), "
+                "COALESCE(SUM(CASE WHEN billing = 'paid' THEN calls ELSE 0 END), 0) "
+                "FROM call_logs_rollup"
+            ).fetchone()
+        except sqlite3.OperationalError:
+            # Database predates retention; nothing has been archived yet.
+            rollup_calls = rollup_successes = rollup_tokens = rollup_paid = 0
+
         cursor = conn.execute(
             """
             SELECT routed_provider, COUNT(*) as req_count, SUM(total_tokens) as tokens, AVG(latency_ms) as avg_lat
@@ -308,6 +342,11 @@ class AuditDB:
             "paid_calls_total": paid_total,
             "paid_calls_24h": paid_24h,
             "paid_tokens_24h": paid_24h_tokens,
+            "lifetime_requests": total_reqs + int(rollup_calls),
+            "lifetime_successful_requests": success_reqs + int(rollup_successes),
+            "lifetime_tokens": (tokens_row[2] or 0) + int(rollup_tokens),
+            "lifetime_paid_calls": paid_total + int(rollup_paid),
+            "retention_archived_calls": int(rollup_calls),
             "providers": providers_stats,
             "recent_calls": recent_logs,
         }

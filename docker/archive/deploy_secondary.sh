@@ -92,7 +92,7 @@ echo "=== [4/6] Setting execution permissions on remote helper scripts ==="
 ssh "${TARGET_HOST}" "chmod +x ${REMOTE_DIR}/docker/archive/*.sh"
 
 echo "=== [5/6] Rebuilding, launching Docker containers, and reloading PostgREST schema cache on ${TARGET_HOST} ==="
-ssh "${TARGET_HOST}" "cd ${REMOTE_DIR}/docker/archive && bash ensure_proxy_config.sh --validate-only docker-compose.secondary.yml archive-proxy market-bench-archive-proxy-replica nginx.secondary.conf && docker compose -f docker-compose.secondary.yml up -d --build && bash ensure_proxy_config.sh docker-compose.secondary.yml archive-proxy market-bench-archive-proxy-replica nginx.secondary.conf && bash ensure_proxy_config.sh docker-compose.secondary.yml web-proxy market-bench-web-proxy-secondary nginx.web.secondary.conf && docker compose -f docker-compose.secondary.yml restart archive-postgrest && docker compose -f docker-compose.secondary.yml ps"
+ssh "${TARGET_HOST}" "cd ${REMOTE_DIR}/docker/archive && bash ensure_proxy_config.sh --validate-only docker-compose.secondary.yml archive-proxy market-bench-archive-proxy-replica nginx.secondary.conf && docker compose -f docker-compose.secondary.yml build && docker compose -f docker-compose.secondary.yml run --rm -T --no-deps -u 0 --entrypoint chown free-llm-proxy -R 1000:1000 /app/apps/free_llm_proxy/data && docker compose -f docker-compose.secondary.yml up -d && bash ensure_proxy_config.sh docker-compose.secondary.yml archive-proxy market-bench-archive-proxy-replica nginx.secondary.conf && bash ensure_proxy_config.sh docker-compose.secondary.yml web-proxy market-bench-web-proxy-secondary nginx.web.secondary.conf && docker compose -f docker-compose.secondary.yml restart archive-postgrest && docker compose -f docker-compose.secondary.yml ps"
 
 echo "=== [6/6] Verifying local read replica endpoint health on ${TARGET_HOST} ==="
 if ! ssh "${TARGET_HOST}" "curl -s -f -o /dev/null http://localhost:3001/rest/v1/"; then
@@ -101,6 +101,18 @@ if ! ssh "${TARGET_HOST}" "curl -s -f -o /dev/null http://localhost:3001/rest/v1
     exit 1
 fi
 echo "PostgREST read endpoint on ${TARGET_HOST} is healthy and schema cache reloaded."
+
+# The free-llm-proxy sits in front of every LLM call on the MiniPC; a dead container there is
+# silent because callers fall back to the public proxy. Its SQLite data on free_llm_proxy_data
+# used to be root:root 0644 and the image runs as uid 1000 on the workstation, so a permissions
+# regression shows up as a restart loop rather than an error in the deploy output.
+if ! ssh "${TARGET_HOST}" "curl -s -f -o /dev/null http://localhost:8086/health"; then
+    echo "ERROR: free-llm-proxy on ${TARGET_HOST} is not answering /health." >&2
+    echo "       Check 'docker logs free-llm-proxy-secondary' and the ownership of the" >&2
+    echo "       free_llm_proxy_data volume (the SQLite file must be writable by the container uid)." >&2
+    exit 1
+fi
+echo "free-llm-proxy on ${TARGET_HOST} is healthy."
 
 
 echo "=== Deployment to ${TARGET_HOST} complete and services started! ==="

@@ -16,6 +16,21 @@ RUN pip install --no-cache-dir -r /app/apps/engine/requirements.txt
 COPY apps/engine /app/apps/engine
 COPY packages/config /app/packages/config
 
+# Run as the same uid as the proxy container. All three services write the shared
+# free_llm_proxy_data SQLite file, and SQLite gives -wal/-shm the uid of whichever process
+# creates them: a root trader plus a uid-1000 proxy hands the proxy root-owned sidecars and
+# it fails with SQLITE_READONLY. The engine also writes local caches beside its code
+# (.hourly_price_cache.db), so /app is owned by the same user.
+ARG APP_UID=1000
+ARG APP_GID=1000
+RUN groupadd --gid "$APP_GID" app \
+    && useradd --uid "$APP_UID" --gid "$APP_GID" --create-home --shell /usr/sbin/nologin app \
+    && chown -R app:app /app
+ENV HOME=/home/app
+ENV PYTHONDONTWRITEBYTECODE=1
+
+USER app
+
 WORKDIR /app/apps/engine
 
 ENV PYTHONPATH=/app/apps/engine

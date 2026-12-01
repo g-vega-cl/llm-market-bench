@@ -96,9 +96,47 @@ else
   echo "[fedora-setup] Note: Install pi (~/.local/bin/pi) and tmux to enable pi-telegram-bridge.service"
 fi
 
+# 4. Audit database retention + backup (daily): trims call_logs past the retention window,
+# writes a VACUUM INTO snapshot, rotates old snapshots, and truncates the WAL.
+# The database path is passed explicitly: resolving it inside the unit depends on the
+# systemd user manager's environment, which does not inherit a shell's XDG_DATA_HOME.
+XDG_DATA_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}"
+PROXY_DATA_DIR="$XDG_DATA_ROOT/llm-market-bench/free-llm-proxy"
+PYTHON_BIN="$REPO_ROOT/apps/engine/.venv/bin/python3"
+[ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python3)"
+MAINTENANCE_SCRIPT="$REPO_ROOT/apps/free_llm_proxy/db_maintenance.py"
+[ -f "$MAINTENANCE_SCRIPT" ] || echo "[fedora-setup] WARNING: $MAINTENANCE_SCRIPT not found; run this installer from the checkout that has it"
+mkdir -p "$PROXY_DATA_DIR/backups"
+cat > "$UNIT_DIR/llm-bench-proxy-db.service" <<EOF
+[Unit]
+Description=LLM Market Bench proxy audit database retention and backup
+
+[Service]
+Type=oneshot
+WorkingDirectory=$REPO_ROOT
+Environment=XDG_DATA_HOME=$XDG_DATA_ROOT
+# Fail at enable/first-run rather than at 00:00 in the journal if the checkout moved.
+ExecStartPre=/usr/bin/test -f "$MAINTENANCE_SCRIPT"
+ExecStart="$PYTHON_BIN" "$MAINTENANCE_SCRIPT" --db="$PROXY_DATA_DIR/free_llm_proxy.db" --retention-days=30 --keep=7 --backup-dir="$PROXY_DATA_DIR/backups"
+EOF
+
+cat > "$UNIT_DIR/llm-bench-proxy-db.timer" <<EOF
+[Unit]
+Description=Trim and back up the proxy audit database daily
+
+[Timer]
+OnBootSec=10min
+OnCalendar=daily
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 if command -v systemctl >/dev/null 2>&1; then
   systemctl --user daemon-reload || true
-  systemctl --user enable --now llm-bench-janitor.timer llm-bench-qmd-garden.timer || true
+  systemctl --user enable --now llm-bench-janitor.timer llm-bench-qmd-garden.timer llm-bench-proxy-db.timer || true
   if [ -f "$UNIT_DIR/pi-telegram-bridge.service" ]; then
     systemctl --user enable --now pi-telegram-bridge.service || true
   fi

@@ -7,6 +7,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from apps.free_llm_proxy.paths import resolve_db_path
+
 # Load .env file strictly from app directory (never inherit engine keys)
 app_dir = Path(__file__).resolve().parent
 load_dotenv(app_dir / ".env")
@@ -16,10 +18,12 @@ HOST = os.environ.get("HOST", "127.0.0.1")
 MASTER_KEY = os.environ.get("FREE_PROXY_MASTER_KEY")
 if not MASTER_KEY:
     # Fail closed: never fall back to a known/predictable key that guards paid LLM spend.
-    raise RuntimeError("FREE_PROXY_MASTER_KEY must be set (refusing to start with a default key)")
+    raise RuntimeError(
+        "FREE_PROXY_MASTER_KEY must be set (refusing to start with a default key)"
+    )
 DEFAULT_COOLDOWN = int(os.environ.get("DEFAULT_COOLDOWN_SECONDS", "60"))
 MAX_RETRIES = int(os.environ.get("MAX_FAILOVER_RETRIES", "4"))
-DB_PATH = os.environ.get("SQLITE_DB_PATH", str(app_dir / "data" / "free_llm_proxy.db"))
+DB_PATH = resolve_db_path()
 STRATA_BASE_URL = os.environ.get("STRATA_BASE_URL", "http://localhost:8080/v1")
 ENABLE_STRATA = os.environ.get("ENABLE_STRATA", "true").lower() not in {
     "0",

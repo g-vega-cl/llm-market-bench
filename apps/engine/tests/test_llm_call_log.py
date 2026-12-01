@@ -134,9 +134,64 @@ def test_default_db_path_honours_env_override(tmp_path, monkeypatch):
     assert call_log.resolved_db_path() == target
 
 
-def test_default_db_path_falls_back_to_proxy_data_dir(monkeypatch):
+def test_default_db_path_falls_back_to_xdg_data_dir(monkeypatch, tmp_path):
     monkeypatch.delenv("SQLITE_DB_PATH", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
 
     path = call_log.resolved_db_path()
 
-    assert path == REPO_ROOT / "apps" / "free_llm_proxy" / "data" / "free_llm_proxy.db"
+    assert path == tmp_path / "llm-market-bench" / "free-llm-proxy" / "free_llm_proxy.db"
+
+
+def test_default_db_path_uses_local_share_without_xdg(monkeypatch, tmp_path):
+    monkeypatch.delenv("SQLITE_DB_PATH", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    path = call_log.resolved_db_path()
+
+    assert path == (tmp_path / ".local" / "share" / "llm-market-bench" / "free-llm-proxy" / "free_llm_proxy.db")
+
+
+def test_default_db_path_stays_outside_the_checkout(monkeypatch, tmp_path):
+    """Telemetry inside the tree is one `git clean -xdf` from deletion."""
+    monkeypatch.delenv("SQLITE_DB_PATH", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+
+    resolved = call_log.resolved_db_path().resolve()
+
+    assert REPO_ROOT not in resolved.parents
+    assert resolved.is_relative_to(tmp_path.resolve())
+
+
+def test_relative_override_is_ignored_with_a_warning(monkeypatch, tmp_path, caplog):
+    """The engine degrades to the XDG default: telemetry must never fail a trade."""
+    monkeypatch.setenv("SQLITE_DB_PATH", "data/free_llm_proxy.db")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+
+    path = call_log.resolved_db_path()
+
+    assert path == tmp_path / "llm-market-bench" / "free-llm-proxy" / "free_llm_proxy.db"
+    assert "relative SQLITE_DB_PATH" in caplog.text
+
+
+def test_path_resolution_matches_the_proxy(monkeypatch, tmp_path):
+    """The engine and proxy must never resolve the same database differently."""
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT))
+    from apps.free_llm_proxy import paths
+
+    matrix = [
+        (None, str(tmp_path)),
+        ("", str(tmp_path)),
+        (str(tmp_path / "explicit.db"), str(tmp_path)),
+    ]
+    for override, xdg in matrix:
+        if override is None:
+            monkeypatch.delenv("SQLITE_DB_PATH", raising=False)
+        else:
+            monkeypatch.setenv("SQLITE_DB_PATH", override)
+        monkeypatch.setenv("XDG_DATA_HOME", xdg)
+
+        assert Path(paths.resolve_db_path()) == call_log.resolved_db_path()

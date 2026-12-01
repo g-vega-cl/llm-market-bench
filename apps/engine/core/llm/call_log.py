@@ -72,12 +72,31 @@ _initialized: set[str] = set()
 
 
 def resolved_db_path() -> Path:
-    """The proxy's database file: explicit env override first, then the repo default."""
+    """The proxy's database file: explicit env override first, then the XDG default.
+
+    The default matches ``apps/free_llm_proxy/paths.py`` — host state under
+    ``$XDG_DATA_HOME``, never the checkout, so ``git clean -xdf`` cannot delete live
+    telemetry. Containers get an explicit ``SQLITE_DB_PATH`` from their compose file.
+    A relative override is ignored with a warning: telemetry is best-effort, and a bad
+    path must not fail a prediction or a trade.
+    """
     override = os.environ.get("SQLITE_DB_PATH", "").strip()
-    if override:
-        return Path(override)
-    repo_root = Path(__file__).resolve().parents[4]
-    return repo_root / "apps" / "free_llm_proxy" / "data" / "free_llm_proxy.db"
+    if override and override != ":memory:":
+        candidate = Path(override).expanduser()
+        if candidate.is_absolute():
+            return candidate
+        logger.warning(
+            "Ignoring relative SQLITE_DB_PATH %r; using %s instead",
+            override,
+            _xdg_db_path(),
+        )
+    return _xdg_db_path()
+
+
+def _xdg_db_path() -> Path:
+    base = os.environ.get("XDG_DATA_HOME", "").strip()
+    root = Path(base) if base else Path.home() / ".local" / "share"
+    return root / "llm-market-bench" / "free-llm-proxy" / "free_llm_proxy.db"
 
 
 def connect(db_path: str | Path) -> sqlite3.Connection:

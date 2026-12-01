@@ -71,8 +71,38 @@ services:
     environment:
       STRATA_BASE_URL: ${STRATA_BASE_URL:-http://primary-workstation:3001/strata/v1}
       CONNECTOR_ID: secondary
+      SQLITE_DB_PATH: /app/apps/free_llm_proxy/data/free_llm_proxy.db
+    # No user: override — the image runs as uid 1000, and every service on this volume
+    # (proxy, trader, recipe worker) now uses that same uid, so SQLite sidecars keep one
+    # owner. deploy_secondary.sh chowns the pre-existing volume before starting.
     volumes:
       - free_llm_proxy_data:/app/apps/free_llm_proxy/data
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  # The MiniPC keeps the same unbounded call_logs table as the workstation, so it runs the
+  # same retention/backup job. No host cron on the box: one long-lived container that wakes
+  # daily, logs JSON to `docker logs`, and restarts with the stack.
+  proxy-db-maintenance:
+    build:
+      context: ../../apps/free_llm_proxy
+      dockerfile: Dockerfile
+    container_name: market-bench-proxy-db-maintenance
+    restart: unless-stopped
+    volumes:
+      - free_llm_proxy_data:/app/apps/free_llm_proxy/data
+    command:
+      - sh
+      - -c
+      - >-
+        while :; do
+        python /app/apps/free_llm_proxy/db_maintenance.py
+        --db=/app/apps/free_llm_proxy/data/free_llm_proxy.db
+        --retention-days=30 --keep=7
+        --backup-dir=/app/apps/free_llm_proxy/data/backups || true;
+        sleep 86400; done
     deploy:
       resources:
         limits:
@@ -94,6 +124,8 @@ services:
       STRATA_BASE_URL: ${STRATA_BASE_URL:-http://primary-workstation:3001/strata/v1}
       FREE_LLM_PROXY_URL: https://llm.clvg.uk/v1
       FREE_PROXY_MODEL: ${FREE_PROXY_MODEL:-auto-go}
+      # Code default is the host XDG dir, absent in the image; the volume is mounted here.
+      SQLITE_DB_PATH: /app/apps/free_llm_proxy/data/free_llm_proxy.db
     # Shared SQLite call log: the engine writes the same call_logs table the proxy owns,
     # so direct OpenRouter generations land in one local store instead of PostHog.
     volumes:
@@ -118,6 +150,7 @@ services:
       STRATA_BASE_URL: ${STRATA_BASE_URL:-http://primary-workstation:3001/strata/v1}
       FREE_LLM_PROXY_URL: https://llm.clvg.uk/v1
       ARCHIVE_DB_URL: http://archive-proxy:80
+      SQLITE_DB_PATH: /app/apps/free_llm_proxy/data/free_llm_proxy.db
     volumes:
       - free_llm_proxy_data:/app/apps/free_llm_proxy/data
     deploy:

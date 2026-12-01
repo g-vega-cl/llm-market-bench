@@ -36,6 +36,9 @@ knowledge-db/
 
 # Database caches
 *.db
+*.db-shm
+*.db-wal
+*.db-journal
 
 # Wrangler
 .wrangler/

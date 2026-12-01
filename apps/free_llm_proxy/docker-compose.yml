@@ -14,8 +14,11 @@ services:
     environment:
       STRATA_BASE_URL: ${STRATA_BASE_URL:-http://host.docker.internal:8080/v1}
       CONNECTOR_ID: workstation
+      # Explicit: the code default is the host XDG data dir, which does not exist in
+      # the image. Keep this identical to the mount target below.
+      SQLITE_DB_PATH: /app/apps/free_llm_proxy/data/free_llm_proxy.db
     volumes:
-      - ./data:/app/apps/free_llm_proxy/data
+      - ${FREE_PROXY_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/llm-market-bench/free-llm-proxy}:/app/apps/free_llm_proxy/data
     deploy:
       resources:
         limits:

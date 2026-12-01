@@ -175,6 +175,7 @@ This keeps the last real session tape visible across row churn without ever fabr
 ## Related
 
 - [[entities/intraday-news]]
+- [[entities/research-lane]]
 - [[entities/conversational-explainer]]
 - [[entities/investment-chat-gateway]]
 - [[concepts/vertical-slice-islands]]

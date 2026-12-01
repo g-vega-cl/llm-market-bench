@@ -87,6 +87,7 @@ The wire above answers "what happened"; the research lane answers "what the crow
 - [[concepts/jev-news-sieve]]
 - [[entities/intraday-news-wire]]
 - [[entities/live-agent-trader]]
+- [[entities/research-lane]]
 - [[entities/recipe-studio]]
 - [[entities/database]]
 - [[entities/tool-registry]]

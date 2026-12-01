@@ -42,6 +42,7 @@
 - [[entities/insider-trades]] — SEC Form 4 corporate insider trading tracker (FMP ingestion, Supabase cache, `get_insider_trades` tool)
 - [[entities/intraday-news-wire]] — Today-page component rendering Jev-vetted intraday market-moving news
 - [[entities/intraday-news]] — engine module aggregating live catalysts and screening them through the Jev relevance sieve
+- [[entities/research-lane]] — last30days community research: claims, receipts, cadence and the source policy
 - [[entities/pead-drift]] — `sys-pead-drift` systematic Post-Earnings Announcement Drift portfolio (SUE pre-filter + Jev admission gate, 30-day horizon, trailing stop)
 - [[entities/max-pain-pinning]] — `sys-max-pain` systematic Daily Options Max Pain pinning portfolio (0DTE discount pre-filter + Jev admission gate, 3:50 PM MOC liquidation)
 - [[entities/qwen-training]] — standalone Qwen 3.8 27B QLoRA fine-tuning workbench for SPY intraday direction prediction

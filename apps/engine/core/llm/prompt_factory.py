@@ -234,15 +234,6 @@ class PromptFactory:
             provider, prompts.CAUSE_AND_EFFECT_SYSTEM_PROMPT, prompts.CAUSE_AND_EFFECT_USER_PROMPT_TEMPLATE, **kwargs
         )
 
-    @classmethod
-    def build_discovery_messages(cls, provider: str, **kwargs) -> list[dict[str, Any]]:
-        """Builds messages for discovery mapping. No system prompt."""
-        return cls._build_messages(provider, "", prompts.DISCOVERY_PROMPT, **kwargs)
-
-    @classmethod
-    def build_asset_ranking_messages(cls, provider: str, **kwargs) -> list[dict[str, Any]]:
-        """Builds messages for asset ranking. No system prompt."""
-        return cls._build_messages(provider, "", prompts.ASSET_RANKING_PROMPT, **kwargs)
 
     @classmethod
     def build_ticker_suggestion_messages(cls, provider: str, **kwargs) -> list[dict[str, Any]]:

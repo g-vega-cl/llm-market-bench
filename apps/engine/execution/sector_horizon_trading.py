@@ -13,7 +13,6 @@ from core.db import get_supabase_client
 from execution.system_portfolios import (
     SYS_SECTOR_LS_30D_OWNER_ID,
     SYS_SECTOR_LS_90D_OWNER_ID,
-    SYS_SECTOR_START_DATE,
     get_or_create_system_portfolio,
 )
 
@@ -221,88 +220,4 @@ async def execute_horizon_sector_exits(
     return results
 
 
-async def backfill_sector_horizon_portfolios(
-    start_date: str = SYS_SECTOR_START_DATE,
-    dry_run: bool = False,
-) -> dict[str, Any]:
-    """Replay historical discrete cycles for 30d and 90d sector portfolios from inception."""
-    client = get_supabase_client()
-    results = {}
 
-    for cfg in HORIZON_PORTFOLIO_CONFIGS:
-        owner_id = cfg["owner_id"]
-        timeframe = cfg["timeframe"]
-
-        try:
-            # Query evaluated predictions for this timeframe >= start_date
-            preds_res = (
-                client.table("sector_predictions")
-                .select("*")
-                .eq("timeframe", timeframe)
-                .gte("prediction_date", start_date)
-                .order("prediction_date", desc=False)
-                .execute()
-            )
-            preds = preds_res.data or []
-            if not preds:
-                results[owner_id] = {"status": "skipped", "reason": "No predictions found"}
-                continue
-
-            # Group by discrete cycles: (prediction_date, target_date)
-            cycle_windows: dict[tuple[str, str], list[dict]] = {}
-            for p in preds:
-                w_key = (p["prediction_date"], p["target_date"])
-                cycle_windows.setdefault(w_key, []).append(p)
-
-            cycle_results = []
-            last_end_date = None
-
-            # Sort cycles chronologically
-            for (w_start, w_end), cycle_preds in sorted(cycle_windows.items()):
-                # Discrete cycle condition: only take non-overlapping cycles (w_start >= last_end_date)
-                if last_end_date and w_start < last_end_date:
-                    continue
-
-                # Extract price_map from evaluation_audit_data if available
-                price_map: dict[str, dict[str, float]] = {}
-                for p in cycle_preds:
-                    audit = p.get("evaluation_audit_data") or {}
-                    for key in ("sector", "worst_sector"):
-                        item = audit.get(key)
-                        if isinstance(item, dict) and item.get("ticker"):
-                            t = item["ticker"].upper()
-                            if item.get("start_price") and item.get("end_price"):
-                                price_map[t] = {
-                                    "start_price": float(item["start_price"]),
-                                    "end_price": float(item["end_price"]),
-                                }
-
-                all_evaluated = all(p.get("status") == "evaluated" for p in cycle_preds)
-                if all_evaluated and price_map and not dry_run:
-                    from execution.system_portfolios import execute_system_sector_rebalance
-
-                    reb_res = await execute_system_sector_rebalance(
-                        week_start_date=w_start,
-                        week_end_date=w_end,
-                        predictions=cycle_preds,
-                        price_map=price_map,
-                        owner_id=owner_id,
-                    )
-                    cycle_results.append(reb_res)
-                else:
-                    cycle_results.append(
-                        {
-                            "window": (w_start, w_end),
-                            "status": "evaluated" if all_evaluated else "pending",
-                            "has_prices": bool(price_map),
-                        }
-                    )
-                last_end_date = w_end
-
-            results[owner_id] = {"status": "success", "cycles": cycle_results}
-
-        except Exception as e:
-            logger.exception(f"Failed to backfill {owner_id}: {e}")
-            results[owner_id] = {"status": "error", "error": str(e)}
-
-    return results

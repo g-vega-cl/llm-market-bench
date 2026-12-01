@@ -149,25 +149,6 @@ def calculate_velocity(sb_client: Client, embedding: list[float]) -> float:
         return 0.0
 
 
-def _get_90d_mentions(sb_client: Client, embedding: list[float]) -> int:
-    """Helper to get mention count over the last 90 days."""
-    cutoff = (datetime.now(UTC) - timedelta(days=config.MOMENTUM_EXTENDED_WINDOW_DAYS)).isoformat()
-    try:
-        res = sb_client.rpc(
-            "match_memories_with_time",
-            {
-                "query_embedding": embedding,
-                "match_threshold": config.MOMENTUM_SIMILARITY_THRESHOLD,
-                "match_count": 10000,  # Large limit for 90d history
-                "min_time": cutoff,
-            },
-        ).execute()
-        return len(res.data) if res.data else 0
-    except Exception as e:
-        logger.error(f"Error fetching 90d mentions: {e}")
-        return 0
-
-
 def update_concept_metrics(sb_client: Client, concept_name: str, embedding: list[float], velocity: float):
     """Upserts metrics for a concept into the concept_metrics table with semantic merging."""
     try:

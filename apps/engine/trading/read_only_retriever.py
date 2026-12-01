@@ -10,19 +10,9 @@ Provides comprehensive read-only grounding across all persistent data domains:
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from core.config import logger
-
-
-def _extract_keywords(text: str) -> list[str]:
-    """Extract clean alphanumeric keywords for fallback text filtering."""
-    if not text:
-        return []
-    words = re.findall(r"\b[A-Za-z0-9]{3,}\b", text)
-    stopwords = {"what", "when", "where", "which", "this", "that", "with", "from", "have", "will", "does"}
-    return [w for w in words if w.lower() not in stopwords][:5]
 
 
 def _retrieve_memories(sb_client: Any, ticker: str, limit_per_domain: int) -> list[dict[str, Any]]:

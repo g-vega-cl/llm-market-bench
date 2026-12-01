@@ -1,5 +1,4 @@
 google-api-python-client
-google-auth-oauthlib
 beautifulsoup4
 python-dotenv
 supabase~=2.27.0
@@ -13,7 +12,6 @@ anthropic
 pydantic<2.12.0
 google-genai
 jsonref
-pyiceberg>=0.10.0
 numpy
 httpx
 pyyaml

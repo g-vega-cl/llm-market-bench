@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock the GenAI SDK
 vi.mock('@google/genai', () => {
@@ -71,6 +71,16 @@ vi.mock('@supabase/supabase-js', () => {
 import { queryKnowledgeBase } from './index';
 
 describe('MCP Knowledge RAG', () => {
+    beforeEach(() => {
+        vi.stubEnv('MISC_SUPABASE_URL', 'https://example.supabase.co');
+        vi.stubEnv('MISC_SUPABASE_KEY', 'test-anon-key');
+        vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key');
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
     it('should query the knowledge base and return matching emails', async () => {
         const results = await queryKnowledgeBase('test query', 1, 0.5);
         expect(results).toBeDefined();

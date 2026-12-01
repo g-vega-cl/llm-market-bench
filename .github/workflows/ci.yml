@@ -96,8 +96,10 @@ jobs:
       - name: Run web tests with coverage thresholds (40%)
         run: pnpm --filter web test --maxWorkers=2 --coverage
 
-      - name: Run mcp-knowledge-rag tests
-        run: pnpm --filter @llm-market-bench/mcp-knowledge-rag test
+      - name: Typecheck & test mcp-knowledge-rag
+        run: |
+          pnpm --filter @llm-market-bench/mcp-knowledge-rag typecheck
+          pnpm --filter @llm-market-bench/mcp-knowledge-rag test
 
       - name: Build web
         run: pnpm build:web

@@ -5,6 +5,16 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cd "$REPO_ROOT"
 
+VENV_ROOT="$REPO_ROOT/apps/engine/.venv"
+if [ ! -x "$VENV_ROOT/bin/python3" ]; then
+  MAIN_WORKTREE="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / {print $2; exit}' || true)"
+  if [ -n "$MAIN_WORKTREE" ] && [ -x "$MAIN_WORKTREE/apps/engine/.venv/bin/python3" ]; then
+    VENV_ROOT="$MAIN_WORKTREE/apps/engine/.venv"
+  fi
+fi
+ENGINE_PY="$VENV_ROOT/bin/python3"
+ENGINE_RUFF="$VENV_ROOT/bin/ruff"
+
 RUN_ALL=true
 FAST=false
 ENGINE=false
@@ -48,7 +58,7 @@ done
 
 if [ "$HOTSPOTS_ONLY" = true ]; then
   echo "--> Running Hotspot and Churn Forensics & refreshing wiki..."
-  ./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15 --write-wiki
+  "$ENGINE_PY" apps/engine/hotspots.py --since "60 days ago" --top 15 --write-wiki
   exit 0
 fi
 
@@ -61,21 +71,16 @@ echo "=================================================="
 echo "  Code Verification Suite"
 echo "=================================================="
 
-# Synchronize Wiki: refresh hotspots, auto-index, and validate integrity
-echo "--> Synchronizing Wiki (hotspots, indexes, and integrity)..."
-./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15 --write-wiki
-./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py --fix
-
-# Strict Wiki & Config Parity Linting + Reverse Code-to-Wiki Lookup (MANDATORY)
+# Strict Wiki & Config Parity Linting + Reverse Code-to-Wiki Lookup (MANDATORY, read-only)
 echo "--> Verifying strict Wiki integrity and config parity..."
-./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py
+"$ENGINE_PY" apps/engine/wiki_lint.py
 
 BASE_REF="$(git merge-base HEAD main 2>/dev/null || echo HEAD)"
 CHANGED_SRC=$(git diff --name-only "$BASE_REF" 2>/dev/null | grep -vE '^(wiki/|raw/)' || true)
 if [ -n "$CHANGED_SRC" ]; then
   echo "--> Checking reverse code-to-wiki graph for impacted documentation..."
   # shellcheck disable=SC2086
-  ./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py --affected-by $CHANGED_SRC || true
+  "$ENGINE_PY" apps/engine/wiki_lint.py --affected-by $CHANGED_SRC || true
 fi
 
 # Protected Red-Line Scorer & Diff-Size Coaching Gates (covers both committed branch changes vs main and working tree)
@@ -127,7 +132,7 @@ fi
 # Database & Migration Integrity
 if [ -d "supabase/migrations" ]; then
   echo "--> Verifying database migration grants and RLS integrity..."
-  ./apps/engine/.venv/bin/python3 -m pytest apps/engine/tests/test_migration_grants.py -q
+  "$ENGINE_PY" -m pytest apps/engine/tests/test_migration_grants.py -q
 
   # Detect any modified or newly added migrations in working tree, staged, or recent commit
   MIGRATIONS_TOUCHED=$(git diff --name-only HEAD~1 HEAD -- supabase/migrations/ 2>/dev/null || true)
@@ -147,16 +152,16 @@ fi
 # Static checks & Hotspots
 if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
   echo "--> Running Ruff lint check..."
-  ./apps/engine/.venv/bin/ruff check apps/engine/
+  "$ENGINE_RUFF" check apps/engine/
 
   echo "--> Running Ruff format check..."
-  ./apps/engine/.venv/bin/ruff format --check apps/engine/
+  "$ENGINE_RUFF" format --check apps/engine/
 
   # Check McCabe cyclomatic complexity on modified Python files (branch + working-tree diff, excluding deletions)
   MODIFIED_PY=$(git diff --name-only --diff-filter=ACMR "$BASE_REF" -- 'apps/engine/**/*.py' 'apps/engine/*.py' 2>/dev/null || true)
   if [ -n "$MODIFIED_PY" ]; then
     echo "--> Auditing McCabe Cyclomatic Complexity (C901 <= 15) on modified Python files..."
-    ./apps/engine/.venv/bin/ruff check $MODIFIED_PY --select C901 --config "lint.mccabe.max-complexity = 15" || \
+    "$ENGINE_RUFF" check $MODIFIED_PY --select C901 --config "lint.mccabe.max-complexity = 15" || \
       echo "WARNING: High cyclomatic complexity (>15) detected in modified files. Review in Tier 7 (extract pure helpers or guard clauses)."
 
     echo "--> Checking for silent exception swallowing (suppress(Exception) or unlogged pass)..."
@@ -183,7 +188,7 @@ if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
   fi
 
   echo "--> Checking Bug Hotspots and Churn Forensics..."
-  ./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 10
+  "$ENGINE_PY" apps/engine/hotspots.py --since "60 days ago" --top 10
 fi
 
 if [ "$WEB" = true ] || [ "$FAST" = true ]; then
@@ -195,6 +200,7 @@ fi
 if [ "$WEB" = true ] || [ "$FAST" = true ]; then
   echo "--> Running TypeScript typecheck..."
   (cd apps/web && pnpm run typecheck)
+  pnpm --filter @llm-market-bench/mcp-knowledge-rag typecheck
 
   if [ "$FAST" = false ]; then
     echo "--> Running Web build..."
@@ -207,13 +213,13 @@ if [ "$FAST" = false ]; then
   if [ "$ENGINE" = true ]; then
     if [ "$SEQUENTIAL" = true ]; then
       echo "--> Running Hermetic Engine tests sequentially (1 worker, minimal CPU/RAM)..."
-      (cd apps/engine && "$REPO_ROOT/apps/engine/.venv/bin/python3" -m pytest --cov=. --cov-config=.coveragerc)
+      (cd apps/engine && "$ENGINE_PY" -m pytest --cov=. --cov-config=.coveragerc)
     else
       echo "--> Running Hermetic Engine tests with coverage (4 workers, matching CI working-directory: apps/engine)..."
-      (cd apps/engine && "$REPO_ROOT/apps/engine/.venv/bin/python3" -m pytest -n 4 --cov=. --cov-config=.coveragerc)
+      (cd apps/engine && "$ENGINE_PY" -m pytest -n 4 --cov=. --cov-config=.coveragerc)
     fi
     echo "--> Running Hermetic Free LLM Proxy tests..."
-    (cd apps/free_llm_proxy && PYTHONPATH=../.. "$REPO_ROOT/apps/engine/.venv/bin/python3" -m pytest tests/ -q)
+    (cd apps/free_llm_proxy && PYTHONPATH=../.. "$ENGINE_PY" -m pytest tests/ -q)
   fi
 
   if [ "$WEB" = true ]; then

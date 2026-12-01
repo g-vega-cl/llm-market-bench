@@ -2,8 +2,15 @@
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-ENGINE_PY="$REPO_ROOT/apps/engine/.venv/bin/python3"
-ENGINE_RUFF="$REPO_ROOT/apps/engine/.venv/bin/ruff"
+VENV_ROOT="$REPO_ROOT/apps/engine/.venv"
+if [ ! -x "$VENV_ROOT/bin/python3" ]; then
+  MAIN_WORKTREE="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / {print $2; exit}' || true)"
+  if [ -n "$MAIN_WORKTREE" ] && [ -x "$MAIN_WORKTREE/apps/engine/.venv/bin/python3" ]; then
+    VENV_ROOT="$MAIN_WORKTREE/apps/engine/.venv"
+  fi
+fi
+ENGINE_PY="$VENV_ROOT/bin/python3"
+ENGINE_RUFF="$VENV_ROOT/bin/ruff"
 
 # Scan staged changes for leaked API keys / secrets (FAIL FAST)
 echo "[security] Scanning staged changes for credentials..."
@@ -172,6 +179,8 @@ fi
 if [ "${#MCP_RAG_FILES[@]}" -gt 0 ]; then
   echo "[lint] Running Biome on staged mcp-knowledge-rag files..."
   pnpm biome check --no-errors-on-unmatched "${MCP_RAG_FILES[@]}"
+  echo "[typecheck] Running tsc --noEmit for mcp-knowledge-rag..."
+  pnpm --filter @llm-market-bench/mcp-knowledge-rag typecheck
   echo "[test] Running mcp-knowledge-rag tests (maxWorkers=$WEB_WORKERS)..."
   pnpm --filter @llm-market-bench/mcp-knowledge-rag test --maxWorkers="$WEB_WORKERS"
 fi

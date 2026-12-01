@@ -111,12 +111,13 @@ async def test_execute_system_daily_trade_idempotent_replacement():
 
 @pytest.mark.asyncio
 async def test_execute_system_sector_rebalance_idempotent_replacement():
-    """Verify that calling execute_system_sector_rebalance removes previous window trades and does not compound PnL."""
+    """Verify execute_system_sector_rebalance delegates the full rebalance to the
+    atomic execute_sector_rebalance RPC (idempotent delete-first is server-side)."""
     mock_client = MagicMock()
     mock_portfolio_id = uuid4()
     mock_port = MagicMock()
     mock_port.id = mock_portfolio_id
-    mock_port.cash_balance = 10050.0  # Already credited with +$50 from first run
+    mock_port.cash_balance = 10050.0
 
     predictions = [
         {"predicted_sector": "XLK", "predicted_worst_sector": "XLU"},
@@ -126,62 +127,17 @@ async def test_execute_system_sector_rebalance_idempotent_replacement():
         "XLU": {"start_price": 50.0, "end_price": 52.0},
     }
 
-    existing_trades = [
-        {
-            "id": "old-sec-trade-1",
-            "executed_at": "2026-08-17T13:30:00Z",
-            "signal": "BUY",
-            "realized_pnl": None,
-        },
-        {
-            "id": "old-sec-trade-2",
-            "executed_at": "2026-08-24T20:00:00Z",
-            "signal": "SELL",
-            "realized_pnl": 50.0,
-        },
-    ]
-
-    deleted_trade_ids = []
-
-    def mock_table(table_name):
-        chain = MagicMock()
-        chain.select.return_value = chain
-        chain.insert.return_value = chain
-        chain.update.return_value = chain
-        chain.upsert.return_value = chain
-        chain.eq.return_value = chain
-        chain.in_.return_value = chain
-
-        if table_name == "trades":
-            chain.execute.return_value = MagicMock(data=existing_trades)
-
-            def mock_delete():
-                del_chain = MagicMock()
-
-                def mock_del_eq(col, val):
-                    if col == "id":
-                        deleted_trade_ids.append(val)
-                    res = MagicMock()
-                    res.execute.return_value = MagicMock()
-                    return res
-
-                def mock_del_in(col, vals):
-                    if col == "id":
-                        deleted_trade_ids.extend(vals)
-                    res = MagicMock()
-                    res.execute.return_value = MagicMock()
-                    return res
-
-                del_chain.eq.side_effect = mock_del_eq
-                del_chain.in_.side_effect = mock_del_in
-                return del_chain
-
-            chain.delete.side_effect = mock_delete
-        else:
-            chain.execute.return_value = MagicMock(data=[])
-        return chain
-
-    mock_client.table.side_effect = mock_table
+    rpc_result = MagicMock()
+    rpc_result.data = {
+        "status": "success",
+        "total_realized_pnl": 50.0,
+        "new_equity": 10100.0,
+        "trades": [
+            {"ticker": "XLK", "side": "LONG", "pnl": 50.0},
+            {"ticker": "XLU", "side": "SHORT", "pnl": 0.0},
+        ],
+    }
+    mock_client.rpc.return_value.execute.return_value = rpc_result
 
     with (
         patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
@@ -195,75 +151,36 @@ async def test_execute_system_sector_rebalance_idempotent_replacement():
         )
 
     assert res["status"] == "success"
-    assert "old-sec-trade-1" in deleted_trade_ids
-    assert "old-sec-trade-2" in deleted_trade_ids
+    mock_client.rpc.assert_called_once()
+    rpc_name, rpc_params = mock_client.rpc.call_args.args
+    assert rpc_name == "execute_sector_rebalance"
+    assert rpc_params["p_mode"] == "ls"
+    assert rpc_params["p_long_sectors"] == ["XLK"]
+    assert rpc_params["p_short_sectors"] == ["XLU"]
+    assert res["new_equity"] == 10100.0
 
 
 @pytest.mark.asyncio
 async def test_execute_mechanical_sector_rebalance_idempotent_replacement():
-    """Verify mechanical sector rebalance deletes old window trades before inserting new ones."""
+    """Verify mechanical sector rebalance delegates to the atomic
+    execute_sector_rebalance RPC (idempotent delete-first is server-side)."""
     mock_client = MagicMock()
     mock_portfolio_id = uuid4()
     mock_port = MagicMock()
     mock_port.id = mock_portfolio_id
     mock_port.cash_balance = 10100.0
 
-    existing_trades = [
-        {
-            "id": "old-mech-1",
-            "executed_at": "2026-08-17T13:30:00Z",
-            "signal": "BUY",
-            "realized_pnl": None,
-        },
-        {
-            "id": "old-mech-2",
-            "executed_at": "2026-08-24T20:00:00Z",
-            "signal": "SELL",
-            "realized_pnl": 100.0,
-        },
-    ]
-
-    deleted_trade_ids = []
-
-    def mock_table(table_name):
-        chain = MagicMock()
-        chain.select.return_value = chain
-        chain.insert.return_value = chain
-        chain.update.return_value = chain
-        chain.upsert.return_value = chain
-        chain.eq.return_value = chain
-        chain.in_.return_value = chain
-
-        if table_name == "trades":
-            chain.execute.return_value = MagicMock(data=existing_trades)
-
-            def mock_delete():
-                del_chain = MagicMock()
-
-                def mock_del_eq(col, val):
-                    if col == "id":
-                        deleted_trade_ids.append(val)
-                    res = MagicMock()
-                    res.execute.return_value = MagicMock()
-                    return res
-
-                def mock_del_in(col, vals):
-                    if col == "id":
-                        deleted_trade_ids.extend(vals)
-                    res = MagicMock()
-                    res.execute.return_value = MagicMock()
-                    return res
-
-                del_chain.eq.side_effect = mock_del_eq
-                del_chain.in_.side_effect = mock_del_in
-                return del_chain
-
-            chain.delete.side_effect = mock_delete
-        else:
-            chain.execute.return_value = MagicMock(data=[])
-        return chain
-
-    mock_client.table.side_effect = mock_table
+    rpc_result = MagicMock()
+    rpc_result.data = {
+        "status": "success",
+        "total_realized_pnl": 100.0,
+        "new_equity": 10200.0,
+        "trades": [
+            {"ticker": "XLK", "pnl": 60.0},
+            {"ticker": "XLE", "pnl": 40.0},
+        ],
+    }
+    mock_client.rpc.return_value.execute.return_value = rpc_result
 
     with (
         patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
@@ -281,8 +198,12 @@ async def test_execute_mechanical_sector_rebalance_idempotent_replacement():
         )
 
     assert res["status"] == "success"
-    assert "old-mech-1" in deleted_trade_ids
-    assert "old-mech-2" in deleted_trade_ids
+    mock_client.rpc.assert_called_once()
+    rpc_name, rpc_params = mock_client.rpc.call_args.args
+    assert rpc_name == "execute_sector_rebalance"
+    assert rpc_params["p_mode"] == "mechanical"
+    assert rpc_params["p_sectors"] == ["XLK", "XLE"]
+    assert res["new_equity"] == 10200.0
 
 
 def test_evaluate_predictions_only_groups_7d_timeframe():

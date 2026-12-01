@@ -241,3 +241,39 @@ def test_exec_sql_revoked_from_public_anon_authenticated():
         "exec_sql is SECURITY DEFINER arbitrary SQL; the default EXECUTE TO PUBLIC lets "
         "any anon-key holder bypass RLS via PostgREST."
     )
+
+
+def test_execute_sector_rebalance_revoked_from_public_anon_authenticated():
+    """execute_sector_rebalance is SECURITY DEFINER (writes trades/portfolios/performance
+    as the owner). It must not be executable by PUBLIC/anon/authenticated; only
+    service_role (the engine) may call it.
+    """
+    migration_files = _get_migration_sql_files()
+    rpc_migrations = [
+        (filename, content) for filename, content in migration_files if "execute_sector_rebalance" in content.lower()
+    ]
+    assert rpc_migrations, "Expected a migration that creates/manages execute_sector_rebalance"
+
+    revoked_from_public = False
+    for filename, content in rpc_migrations:
+        upper = content.upper()
+
+        for grant in re.finditer(
+            r"GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+PUBLIC\.EXECUTE_SECTOR_REBALANCE\s*\([^)]*\)\s+TO\s+([^;]+);",
+            upper,
+        ):
+            grantees = grant.group(1)
+            for role in ("PUBLIC", "ANON", "AUTHENTICATED"):
+                assert role not in grantees, f"{filename}: must not GRANT EXECUTE on execute_sector_rebalance to {role}"
+
+        revoke = re.search(
+            r"REVOKE\s+ALL\s+ON\s+FUNCTION\s+PUBLIC\.EXECUTE_SECTOR_REBALANCE\s*\([^)]*\)\s+FROM\s+([^;]+);",
+            upper,
+        )
+        if revoke and all(role in revoke.group(1) for role in ("PUBLIC", "ANON", "AUTHENTICATED")):
+            revoked_from_public = True
+
+    assert revoked_from_public, (
+        "No migration REVOKEs EXECUTE on execute_sector_rebalance from PUBLIC, anon, "
+        "authenticated. SECURITY DEFINER writes must be service_role-only."
+    )

@@ -11,9 +11,11 @@ from gate_policies import (
     FILE_TOOL_NAMES,
     Decision,
     check_piped_or_herestring_shell,
+    combine_decisions,
     evaluate_file_targets,
     extract_file_targets,
     extract_shell_scripts,
+    extract_shell_write_targets,
     is_dotenv_token,
     iter_arg_containers,
 )
@@ -77,8 +79,8 @@ DOTENV_REASON = (
 )
 
 
-def _split_redirections(raw_tokens: list[str]) -> tuple[list[str], list[str], list[str]]:
-    argv, input_targets, herestrings, i = [], [], [], 0
+def _split_redirections(raw_tokens: list[str]) -> tuple[list[str], list[str], list[str], list[str]]:
+    argv, input_targets, output_targets, herestrings, i = [], [], [], [], 0
     while i < len(raw_tokens):
         tok = raw_tokens[i]
         if tok in REDIR_TOKENS:
@@ -86,13 +88,15 @@ def _split_redirections(raw_tokens: list[str]) -> tuple[list[str], list[str], li
                 raise ScanError
             if tok == REDIR_IN:
                 input_targets.append(raw_tokens[i + 1])
+            elif tok == REDIR_OUT:
+                output_targets.append(raw_tokens[i + 1])
             elif tok == REDIR_HERESTRING:
                 herestrings.append(raw_tokens[i + 1])
             i += 2
         else:
             argv.append(tok)
             i += 1
-    return argv, input_targets, herestrings
+    return argv, input_targets, output_targets, herestrings
 
 
 def _leading_command_index(tokens: list[str]) -> int:
@@ -114,8 +118,22 @@ def _tokenize_segment(segment: str) -> tuple[list[str], int, list[str], list[str
     cleaned = segment.strip()
     if not cleaned:
         return [], 0, [], []
-    argv, input_targets, herestrings = _split_redirections(split_shell_words(cleaned))
+    argv, input_targets, _, herestrings = _split_redirections(split_shell_words(cleaned))
     return argv, _leading_command_index(argv), input_targets, herestrings
+
+
+def _check_shell_file_mutations(segments: list[str]) -> tuple[Decision, str]:
+    targets: list[str] = []
+    for seg in segments:
+        cleaned = seg.strip()
+        if not cleaned:
+            continue
+        argv, _, output_targets, _ = _split_redirections(split_shell_words(cleaned))
+        idx = _leading_command_index(argv)
+        cmd = _cmd_basename(argv[idx]) if idx < len(argv) else ""
+        args = argv[idx + 1 :] if idx < len(argv) else []
+        targets.extend(extract_shell_write_targets(cmd, args, output_targets))
+    return evaluate_file_targets(targets) if targets else ("allow", "")
 
 
 def _cmd_basename(token: str) -> str:
@@ -262,12 +280,12 @@ def _is_dotenv_dump_segment(segment: str) -> bool:
 
 
 def _evaluate_nested_segments(segments: list[str], depth: int) -> tuple[Decision, str]:
-    for seg in segments:
-        for nested_script in _extract_nested_scripts(seg):
-            decision, reason = evaluate_command(nested_script, _depth=depth + 1)
-            if decision == "deny":
-                return decision, reason
-    return "allow", ""
+    outcomes = [
+        evaluate_command(nested_script, _depth=depth + 1)
+        for seg in segments
+        for nested_script in _extract_nested_scripts(seg)
+    ]
+    return combine_decisions(*outcomes)
 
 
 def evaluate_command(command_line: str, *, _depth: int = 0) -> tuple[Decision, str]:
@@ -286,17 +304,18 @@ def evaluate_command(command_line: str, *, _depth: int = 0) -> tuple[Decision, s
             return "deny", PYTHON_C_REASON
         if any(_is_dotenv_dump_segment(seg) for seg in segments):
             return "deny", DOTENV_REASON
-        decision, reason = check_piped_or_herestring_shell(
-            segments,
-            pipe_targets,
-            heredoc_stdin,
-            _tokenize_segment,
-            lambda s, d: evaluate_command(s, _depth=d),
-            _depth,
+        return combine_decisions(
+            _check_shell_file_mutations(segments),
+            check_piped_or_herestring_shell(
+                segments,
+                pipe_targets,
+                heredoc_stdin,
+                _tokenize_segment,
+                lambda s, d: evaluate_command(s, _depth=d),
+                _depth,
+            ),
+            _evaluate_nested_segments(segments, _depth),
         )
-        if decision == "deny":
-            return decision, reason
-        return _evaluate_nested_segments(segments, _depth)
     except ScanError:
         return "deny", "Safety gate failed closed: unbalanced quotes or malformed shell command."
 

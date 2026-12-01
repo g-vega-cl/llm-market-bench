@@ -7,6 +7,15 @@
         "export NVM_DIR=\"$HOME/.nvm\"; . \"$NVM_DIR/nvm.sh\" >/dev/null 2>&1; nvm use 24 >/dev/null 2>&1; exec qmd mcp"
       ],
       "description": "QMD search over this repo's wiki, git history, and knowledge-db markdown collections"
+    },
+    "knowledge-rag": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "tsx",
+        "./packages/mcp-knowledge-rag/src/index.ts"
+      ],
+      "description": "Semantic search (RAG) over external Supabase knowledge base via Gemini embeddings"
     }
   }
 }

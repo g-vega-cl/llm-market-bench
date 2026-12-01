@@ -593,3 +593,55 @@ def test_hermes_pre_tool_call_dialect_and_patch_v4a_guards(monkeypatch, capsys):
         res_bad = _run_gate_main(monkeypatch, capsys, raw_bad)
         assert res_bad["action"] == "block", f"Expected Hermes block with --hermes on {raw_bad!r}, got {res_bad}"
         assert res_bad["message"]
+
+
+def test_shell_output_redirection_and_file_cmds_gate_dotenv_and_redline():
+    """Shell output redirections and file-mutation commands must enforce the same dotenv/redline rules as write_file."""
+    for denied in (
+        "echo SECRET=1 > .env",
+        "cat foo >> apps/engine/.env.local",
+        "echo x &> .env.production",
+        "echo x | tee .env",
+        "cp tmp.txt .env",
+        "mv tmp.txt apps/engine/.env",
+        "mv .env /tmp/leaked",
+        "install /tmp/a .env -m 0644",
+        "touch .env",
+        "truncate -s 0 apps/engine/.env",
+        "sed -i 's/a/b/' .env",
+        'bash -c "echo x > .env"',
+    ):
+        decision, reason = evaluate_command(denied)
+        assert decision == "deny", f"Expected deny for {denied!r}, got {decision} ({reason})"
+        assert reason
+
+    for asked in (
+        "echo 'SELECT 1;' > supabase/migrations/20261201_test.sql",
+        "cat patch.py >> apps/engine/autoresearch/evaluator.py",
+        "echo x | tee .github/workflows/ci.yml",
+        "cp /tmp/x apps/engine/local_autoresearch/single_prompt_ratchet.py",
+        "cp -t apps/engine/autoresearch /tmp/evaluator.py",
+        "cp --target-directory=supabase/migrations /tmp/001.sql",
+        "mv a.sql supabase/migrations/001.sql",
+        "mv supabase/migrations/001.sql /tmp/gone.sql",
+        "mv apps/engine/autoresearch/evaluator.py /tmp/gone.py",
+        "sed -i 's/a/b/' apps/engine/autoresearch/evaluator.py",
+        'sed -Ei "s/a/b/" apps/engine/autoresearch/evaluator.py',
+        "sed -i -es/a/b/ apps/engine/autoresearch/evaluator.py",
+        "rm supabase/migrations/001.sql",
+        'bash <<< "rm supabase/migrations/001.sql"',
+        'echo "rm supabase/migrations/001.sql" | bash',
+        'bash <<"EOF"\nrm supabase/migrations/001.sql\nEOF',
+    ):
+        decision, reason = evaluate_command(asked)
+        assert decision == "ask", f"Expected ask for {asked!r}, got {decision} ({reason})"
+        assert reason
+
+    for allowed in (
+        "echo ok > /tmp/out.txt",
+        "echo ok | tee -a apps/engine/.env.example",
+        "cp apps/engine/.env.example /tmp/example.env",
+        "sed -n '1,10p' apps/engine/gate_policies.py",
+    ):
+        decision, reason = evaluate_command(allowed)
+        assert decision == "allow", f"Expected allow for {allowed!r}, got {decision} ({reason})"

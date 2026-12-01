@@ -105,18 +105,110 @@ def evaluate_file_edit(file_path: str | None) -> tuple[Decision, str]:
     return "allow", ""
 
 
-def evaluate_file_targets(targets: list[str]) -> tuple[Decision, str]:
-    """Evaluate one or more target file paths; deny beats ask beats allow."""
-    if not targets:
-        return "deny", "Safety gate failed closed: missing target path in file-edit hook payload."
+def combine_decisions(*outcomes: tuple[Decision, str]) -> tuple[Decision, str]:
+    """Combine (decision, reason) pairs with precedence deny > ask > allow."""
     pending_ask: tuple[Decision, str] | None = None
-    for target in targets:
-        decision, reason = evaluate_file_edit(target)
+    for decision, reason in outcomes:
         if decision == "deny":
             return decision, reason
         if decision == "ask" and pending_ask is None:
             pending_ask = (decision, reason)
     return pending_ask if pending_ask is not None else ("allow", "")
+
+
+def evaluate_file_targets(targets: list[str]) -> tuple[Decision, str]:
+    """Evaluate one or more target file paths; deny beats ask beats allow."""
+    if not targets:
+        return "deny", "Safety gate failed closed: missing target path in file-edit hook payload."
+    return combine_decisions(*(evaluate_file_edit(t) for t in targets))
+
+
+_SHELL_ALL_ARGS_WRITE_CMDS = {"tee", "touch", "rm", "mv"}
+_SHELL_COPY_WRITE_CMDS = {"cp", "install"}
+_COPY_OPTS_WITH_ARG = {
+    "-t",
+    "--target-directory",
+    "-S",
+    "--suffix",
+    "-m",
+    "--mode",
+    "-o",
+    "--owner",
+    "-g",
+    "--group",
+    "-Z",
+    "--context",
+}
+
+
+def _positional_and_target_dirs(args: list[str], opts_with_arg: set[str]) -> tuple[list[str], list[str]]:
+    positional: list[str] = []
+    target_dirs: list[str] = []
+    expect_opt: str | None = None
+    after_ddash = False
+    for tok in args:
+        if expect_opt is not None:
+            if expect_opt in {"-t", "--target-directory"}:
+                target_dirs.append(tok)
+            expect_opt = None
+        elif after_ddash or not tok.startswith("-") or tok == "-":
+            positional.append(tok)
+        elif tok == "--":
+            after_ddash = True
+        elif tok.startswith("--target-directory="):
+            target_dirs.append(tok.partition("=")[2])
+        elif tok.startswith("-t") and len(tok) > 2:
+            target_dirs.append(tok[2:])
+        elif tok in opts_with_arg:
+            expect_opt = tok
+    return positional, target_dirs
+
+
+def _sed_in_place_targets(args: list[str]) -> list[str]:
+    in_place = has_script_opt = skip_next = after_ddash = False
+    positional: list[str] = []
+    for tok in args:
+        if skip_next:
+            skip_next = False
+        elif after_ddash or not tok.startswith("-") or tok == "-":
+            positional.append(tok)
+        elif tok == "--":
+            after_ddash = True
+        elif tok in {"-e", "--expression", "-f", "--file"}:
+            has_script_opt = True
+            skip_next = True
+        elif tok.startswith(("--expression=", "--file=")) or (
+            not tok.startswith("--") and any(c in tok[1:] for c in ("e", "f"))
+        ):
+            has_script_opt = True
+            if not tok.startswith("--") and "i" in tok[1:]:
+                in_place = True
+        elif tok.startswith("--in-place") or (not tok.startswith("--") and "i" in tok[1:]):
+            in_place = True
+    if not in_place:
+        return []
+    return positional if has_script_opt else positional[1:]
+
+
+def extract_shell_write_targets(cmd: str, args: list[str], output_targets: list[str]) -> list[str]:
+    """Return file paths written by output redirections or common shell file-mutation commands."""
+    targets = [t for t in output_targets if t != "/dev/null" and not t.startswith("&")]
+    if cmd in _SHELL_ALL_ARGS_WRITE_CMDS:
+        pos, dirs = _positional_and_target_dirs(args, {"-t", "--target-directory", "-S", "--suffix"})
+        targets.extend(pos)
+        targets.extend(f"{d.rstrip('/')}/{PurePosixPath(p).name}" for d in dirs for p in pos)
+    elif cmd == "truncate":
+        pos, _ = _positional_and_target_dirs(args, {"-s", "--size", "-r", "--reference"})
+        targets.extend(pos)
+    elif cmd in _SHELL_COPY_WRITE_CMDS:
+        pos, dirs = _positional_and_target_dirs(args, _COPY_OPTS_WITH_ARG)
+        if dirs:
+            targets.extend(f"{d.rstrip('/')}/{PurePosixPath(p).name}" for d in dirs for p in pos)
+        elif pos:
+            targets.append(pos[-1])
+    elif cmd == "sed":
+        targets.extend(_sed_in_place_targets(args))
+    return targets
 
 
 def _scan_short_shell_cluster(cmd: str, tok: str, *, has_more: bool) -> tuple[bool, str | None, int]:
@@ -224,13 +316,12 @@ def extract_echo_or_printf_payload(
 def _eval_stdin_scripts(
     stdin_bodies: list[str], eval_fn: Callable[[str, int], tuple[Decision, str]], depth: int, kind: str
 ) -> tuple[Decision, str]:
+    outcomes: list[tuple[Decision, str]] = []
     for body in stdin_bodies:
         if DYNAMIC_SHELL_VAR_RE.search(body):
             return "deny", f"Safety gate failed closed: dynamic variable in shell {kind} is prohibited."
-        decision, reason = eval_fn(body, depth + 1)
-        if decision == "deny":
-            return decision, reason
-    return "allow", ""
+        outcomes.append(eval_fn(body, depth + 1))
+    return combine_decisions(*outcomes)
 
 
 def _eval_pipe_stdin(
@@ -260,6 +351,7 @@ def check_piped_or_herestring_shell(
     depth: int,
 ) -> tuple[Decision, str]:
     """Inspect shell interpreters fed via pipe (`| sh`), herestring (`<<<`), or heredoc (`<<EOF`)."""
+    outcomes: list[tuple[Decision, str]] = []
     for pos_idx, seg in enumerate(segments):
         tokens, idx, in_targets, herestrings = tokenize_fn(seg)
         if idx >= len(tokens):
@@ -271,8 +363,10 @@ def check_piped_or_herestring_shell(
             decision, reason = _eval_stdin_scripts(bodies, eval_fn, depth, kind)
             if decision == "deny":
                 return decision, reason
+            outcomes.append((decision, reason))
         if pos_idx in pipe_targets:
             decision, reason = _eval_pipe_stdin(pos_idx, in_targets, segments, tokenize_fn, eval_fn, depth)
             if decision == "deny":
                 return decision, reason
-    return "allow", ""
+            outcomes.append((decision, reason))
+    return combine_decisions(*outcomes)

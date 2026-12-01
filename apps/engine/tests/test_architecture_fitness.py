@@ -332,3 +332,73 @@ def test_unreferenced_symbol_scanner_catches_synthetic_dead_def():
     assert len(errs) == 2
     assert "dead_recursive" in errs[0] and "shadowed_local" in errs[1]
     assert all("REMEDIATION:" in e for e in errs)
+
+
+_SLEEP_TEST_ALLOWLIST = {
+    "apps/engine/recipes/test_runner.py",
+    "apps/engine/tests/test_audit_runner.py",
+    "apps/engine/tests/test_concurrency_invariants.py",
+    "apps/engine/tests/test_ingest_pipeline_optimizations.py",
+    "apps/engine/tests/test_macro_options.py",
+    "apps/engine/tests/test_market_barometer.py",
+    "apps/engine/tests/test_minimax_alpaca_duplicate_mirror.py",
+    "apps/engine/tests/test_newsletter.py",
+    "apps/engine/tests/test_pipeline_optimizations.py",
+    "apps/engine/tests/test_streaming_analysis.py",
+    "apps/engine/trading/test_market_calendar.py",
+    "apps/engine/trading/test_tape_stream.py",
+}
+
+
+def find_unallowlisted_test_sleeps(test_sources: dict[str, str], allowlist: set[str] | None = None) -> list[str]:
+    """Return violations for non-zero time.sleep / asyncio.sleep calls in unallowlisted test files."""
+    allowed = _SLEEP_TEST_ALLOWLIST if allowlist is None else allowlist
+    violations: list[str] = []
+    for rel, src in sorted(test_sources.items()):
+        if rel in allowed:
+            continue
+        tree = ast.parse(src, filename=rel)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            if node.func.attr != "sleep":
+                continue
+            owner = node.func.value
+            if isinstance(owner, ast.Name) and owner.id in {"time", "_time", "asyncio"}:
+                arg0 = node.args[0] if node.args else None
+                if isinstance(arg0, ast.Constant) and not isinstance(arg0.value, bool) and arg0.value == 0:
+                    continue
+                violations.append(
+                    f"{rel}:{node.lineno} calls {owner.id}.sleep(). "
+                    "REMEDIATION: Mock boundaries or use asyncio.Event instead of real sleep in tests."
+                )
+    return violations
+
+
+def test_zero_new_sleep_calls_in_tests():
+    """Engine tests outside the legacy ratchet must not introduce unmocked time.sleep or asyncio.sleep calls."""
+    test_sources: dict[str, str] = {}
+    for py_file in _iter_py_files(REPO_ROOT / "apps" / "engine"):
+        if py_file.name.startswith("test_") or py_file.name.endswith("_test.py"):
+            rel = str(py_file.relative_to(REPO_ROOT))
+            test_sources[rel] = py_file.read_text(encoding="utf-8")
+
+    violations = find_unallowlisted_test_sleeps(test_sources)
+    assert not violations, "New sleep() calls detected in tests:\n" + "\n".join(violations)
+
+
+def test_sleep_scanner_catches_synthetic_sleep():
+    """Verify the AST sleep guard catches time.sleep / asyncio.sleep > 0 and permits asyncio.sleep(0)."""
+    errs = find_unallowlisted_test_sleeps(
+        {
+            "apps/engine/tests/test_sample.py": (
+                "import asyncio, time\n"
+                "def test_ok():\n    asyncio.sleep(0)\n"
+                "def test_bad_sync():\n    time.sleep(0.5)\n"
+                "async def test_bad_async():\n    await asyncio.sleep(0.1)\n"
+            )
+        },
+        allowlist=set(),
+    )
+    assert len(errs) == 2
+    assert "time.sleep()" in errs[0] and "asyncio.sleep()" in errs[1]

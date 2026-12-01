@@ -9,10 +9,9 @@
         "pi": {
             "agentProfile": "reviewer",
             "recommendedModels": [
-                "opencode-go/deepseek-v4.1-flash",
-                "gemini/gemini-flash-latest",
-                "nous/qwen/qwen4-max:free",
-                "auto-go"
+                "auto-go",
+                "free-auto",
+                "auto-strata-go"
             ],
             "readOnlyTools": ["read", "bash"],
             "contextRule": "Fresh subagent session with zero authoring transcript; pass strictly the 1-sentence goal and git diff."
@@ -22,7 +21,8 @@
             "recommendedModels": [
                 "claude-haiku-5-5",
                 "deepseek-flash",
-                "gemini-flash-latest",
+                "gemini-3.5-flash-lite",
+                "MiniMax-M3.1-Flash",
                 "auto-go"
             ],
             "contextRule": "Isolated delegate_task call with cold context containing strictly the 1-sentence goal and git diff."

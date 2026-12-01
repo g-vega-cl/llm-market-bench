@@ -21,13 +21,37 @@ def test_pre_commit_excludes_slow_llm_and_gpu_embedding():
 
 
 def test_root_mcp_registers_qmd_and_knowledge_rag():
-    """Root .mcp.json must expose both qmd (with Node 24 wrapper) and knowledge-rag."""
+    """Root .mcp.json and .pi/mcp.json must both expose qmd and knowledge-rag."""
     data = json.loads(ROOT_MCP.read_text())
     servers = data.get("mcpServers", {})
     assert "qmd" in servers, "Root .mcp.json must register the qmd MCP server"
     assert "knowledge-rag" in servers, "Root .mcp.json must retain knowledge-rag MCP server"
     qmd_args = " ".join(servers["qmd"].get("args", []))
     assert "nvm use 24" in qmd_args and "qmd mcp" in qmd_args
+
+    pi_mcp = json.loads((REPO_ROOT / ".pi" / "mcp.json").read_text())
+    pi_servers = pi_mcp.get("mcpServers", {})
+    assert set(pi_servers) == set(servers), ".pi/mcp.json must match .mcp.json server keys"
+    for name in ("qmd", "knowledge-rag"):
+        assert pi_servers[name]["command"] == servers[name]["command"]
+        assert pi_servers[name]["args"] == servers[name]["args"]
+
+
+def test_pi_reviewer_profile_and_models_stay_in_sync():
+    """Pi reviewer agent profile must exist read-only and reviewer-profiles.json must use active model IDs."""
+    reviewer_md = REPO_ROOT / ".pi" / "agents" / "reviewer.md"
+    assert reviewer_md.exists(), ".pi/agents/reviewer.md must exist for Pi Tier 7 reviews"
+    md_text = reviewer_md.read_text()
+    assert "tools: read, bash" in md_text
+    assert "\nmodel:" not in md_text, "Pi reviewer must inherit session model (e.g. auto-go) unless overridden"
+
+    profiles = json.loads((REPO_ROOT / ".agents" / "reviewer-profiles.json").read_text())
+    pi_models = profiles["harnesses"]["pi"]["recommendedModels"]
+    hermes_models = profiles["harnesses"]["hermes"]["recommendedModels"]
+    assert pi_models[0] == "auto-go", "Pi reviewer recommendedModels must put auto-go first"
+    for stale in ("opencode-go/deepseek-v4.1-flash", "gemini/gemini-flash-latest", "nous/qwen/qwen4-max:free"):
+        assert stale not in pi_models, f"Stale model ID {stale!r} must be removed from reviewer-profiles.json"
+        assert stale not in hermes_models, f"Stale model ID {stale!r} must be removed from hermes recommendedModels"
 
 
 def test_reverse_code_to_wiki_map_identifies_affected_pages():

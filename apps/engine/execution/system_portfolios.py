@@ -5,7 +5,6 @@ Executes mechanical / rule-based portfolios that do not require independent LLM 
 2. Strategy 2 (Daily S&P Intraday Trader): Systematic 100% equity day trading on SPY based on daily open-to-close predictions.
 """
 
-from datetime import UTC, datetime
 from typing import Any
 
 from core.config import logger
@@ -258,160 +257,46 @@ async def execute_system_sector_rebalance(
         return {"status": "skipped", "reason": "No valid sectors"}
 
     portfolio = await get_or_create_system_portfolio(owner_id)
-    current_cash = portfolio.cash_balance
-    slip_factor = slippage_bps / 10000.0
 
     client = get_supabase_client()
 
-    # Idempotency guard: clean up existing trades for this window and revert PnL
-    start_ts = f"{week_start_date}T13:30:00Z"
-    end_ts = f"{week_end_date}T20:00:00Z"
-    existing_trades_res = (
-        client.table("trades")
-        .select("id, realized_pnl")
-        .eq("portfolio_id", str(portfolio.id))
-        .in_("executed_at", [start_ts, end_ts])
-        .execute()
-    )
-    existing_trades = existing_trades_res.data or []
-    if existing_trades:
-        prev_pnl = sum(float(t["realized_pnl"]) for t in existing_trades if t.get("realized_pnl") is not None)
-        current_cash = max(0.0, current_cash - prev_pnl)
-        for t in existing_trades:
-            client.table("trades").delete().eq("id", t["id"]).execute()
-        logger.info(
-            f"Idempotency cleanup: Removed {len(existing_trades)} existing trades for {owner_id} ({week_start_date} to {week_end_date}), reverted PnL: ${prev_pnl:,.2f}"
-        )
-
-    long_budget = (current_cash * 0.5) if (long_sectors and short_sectors) else (current_cash if long_sectors else 0.0)
-    short_budget = (
-        (current_cash * 0.5) if (long_sectors and short_sectors) else (current_cash if short_sectors else 0.0)
-    )
-
-    per_long_alloc = (long_budget / len(long_sectors)) if long_sectors else 0.0
-    per_short_alloc = (short_budget / len(short_sectors)) if short_sectors else 0.0
-
-    executed_trades = []
-    total_realized_pnl = 0.0
-
-    # 1. Execute Long Legs
-    for ticker in long_sectors:
-        p_data = price_map.get(ticker)
-        if not p_data or not p_data.get("start_price") or not p_data.get("end_price"):
-            continue
-        entry_p = p_data["start_price"] * (1.0 + slip_factor)
-        exit_p = p_data["end_price"] * (1.0 - slip_factor)
-        shares = int(per_long_alloc // entry_p) if entry_p > 0 else 0
-        if shares <= 0:
-            continue
-        pnl = (exit_p - entry_p) * shares
-        pnl_pct = ((exit_p / entry_p) - 1.0) * 100.0
-        total_realized_pnl += pnl
-
-        # Log entry trade
-        entry_trade = {
-            "portfolio_id": str(portfolio.id),
-            "ticker": ticker,
-            "signal": "BUY",
-            "quantity": shares,
-            "price": entry_p,
-            "total_cost": shares * entry_p,
-            "realized_pnl": 0.0,
-            "realized_pnl_pct": 0.0,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": f"{week_start_date}T13:30:00Z",
-        }
-        client.table("trades").insert(entry_trade).execute()
-
-        # Log exit trade with realized PnL
-        exit_trade = {
-            "portfolio_id": str(portfolio.id),
-            "ticker": ticker,
-            "signal": "SELL",
-            "quantity": shares,
-            "price": exit_p,
-            "total_cost": shares * exit_p,
-            "realized_pnl": pnl,
-            "realized_pnl_pct": pnl_pct,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": f"{week_end_date}T20:00:00Z",
-        }
-        client.table("trades").insert(exit_trade).execute()
-        executed_trades.append({"ticker": ticker, "side": "LONG", "pnl": pnl, "pnl_pct": pnl_pct})
-
-    # 2. Execute Short Legs
-    for ticker in short_sectors:
-        p_data = price_map.get(ticker)
-        if not p_data or not p_data.get("start_price") or not p_data.get("end_price"):
-            continue
-        entry_p = p_data["start_price"] * (1.0 - slip_factor)
-        exit_p = p_data["end_price"] * (1.0 + slip_factor)
-        shares = int(per_short_alloc // entry_p) if entry_p > 0 else 0
-        if shares <= 0:
-            continue
-        pnl = (entry_p - exit_p) * shares
-        pnl_pct = ((entry_p - exit_p) / entry_p) * 100.0
-        total_realized_pnl += pnl
-
-        # Log entry trade
-        entry_trade = {
-            "portfolio_id": str(portfolio.id),
-            "ticker": ticker,
-            "signal": "SHORT",
-            "quantity": shares,
-            "price": entry_p,
-            "total_cost": shares * entry_p,
-            "realized_pnl": 0.0,
-            "realized_pnl_pct": 0.0,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": f"{week_start_date}T13:30:00Z",
-        }
-        client.table("trades").insert(entry_trade).execute()
-
-        # Log exit trade with realized PnL
-        exit_trade = {
-            "portfolio_id": str(portfolio.id),
-            "ticker": ticker,
-            "signal": "COVER",
-            "quantity": shares,
-            "price": exit_p,
-            "total_cost": shares * exit_p,
-            "realized_pnl": pnl,
-            "realized_pnl_pct": pnl_pct,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": f"{week_end_date}T20:00:00Z",
-        }
-        client.table("trades").insert(exit_trade).execute()
-        executed_trades.append({"ticker": ticker, "side": "SHORT", "pnl": pnl, "pnl_pct": pnl_pct})
-
-    # Update portfolio balance and performance
-    new_cash = max(0.0, current_cash + total_realized_pnl)
-    client.table("portfolios").update(
+    # Execute the whole rebalance atomically in a single RPC transaction
+    # (entry + exit trades, portfolio balance, performance upsert).
+    rpc_res = client.rpc(
+        "execute_sector_rebalance",
         {
-            "cash_balance": new_cash,
-            "total_equity": new_cash,
-            "realized": new_cash,
-            "buying_power": new_cash,
-            "excess_liquidity": new_cash,
-            "last_updated_at": datetime.now(UTC).isoformat(),
-        }
-    ).eq("id", str(portfolio.id)).execute()
-
-    client.table("portfolio_performance").upsert(
-        {
-            "portfolio_id": str(portfolio.id),
-            "date": week_end_date,
-            "total_equity": new_cash,
-            "cash_balance": new_cash,
-            "buying_power": new_cash,
-            "sma": 0.0,
-            "realized": new_cash,
+            "p_portfolio_id": str(portfolio.id),
+            "p_mode": "ls",
+            "p_week_start_date": week_start_date,
+            "p_week_end_date": week_end_date,
+            "p_long_sectors": long_sectors,
+            "p_short_sectors": short_sectors,
+            "p_price_map": price_map,
+            "p_slippage_bps": slippage_bps,
+            "p_decision_id": None,
         },
-        on_conflict="portfolio_id,date",
     ).execute()
+    rpc = rpc_res.data if isinstance(rpc_res.data, dict) else {}
+    if rpc.get("status") != "success":
+        logger.error(f"Sector rebalance RPC failed for {owner_id}: {rpc}")
+        return {"status": "error", "owner_id": owner_id, "message": str(rpc)}
+
+    new_equity = float(rpc.get("new_equity") or portfolio.cash_balance)
+    total_realized_pnl = float(rpc.get("total_realized_pnl") or 0.0)
+    rpc_trades = rpc.get("trades") or []
+    executed_trades = [
+        {
+            "ticker": t.get("ticker"),
+            "side": str(t.get("side", "")).split("_")[0],
+            "pnl": float(t.get("pnl") or 0.0),
+        }
+        for t in rpc_trades
+    ]
 
     logger.info(
-        f"System Sector L/S Rebalance complete for {owner_id} ({week_end_date}): PnL: ${total_realized_pnl:,.2f}, New Equity: ${new_cash:,.2f}"
+        f"System Sector L/S Rebalance complete for {owner_id} ({week_end_date}): "
+        f"PnL: ${total_realized_pnl:,.2f}, New Equity: ${new_equity:,.2f}, "
+        f"trades: {len(executed_trades)} (atomic RPC)"
     )
 
     return {
@@ -419,7 +304,7 @@ async def execute_system_sector_rebalance(
         "long_sectors": long_sectors,
         "short_sectors": short_sectors,
         "total_realized_pnl": total_realized_pnl,
-        "new_equity": new_cash,
+        "new_equity": new_equity,
         "trades": executed_trades,
     }
 
@@ -448,109 +333,44 @@ async def execute_mechanical_sector_rebalance(
         return {"status": "skipped", "reason": "No valid sectors"}
 
     portfolio = await get_or_create_system_portfolio(owner_id)
-    current_cash = portfolio.cash_balance
-    slip_factor = slippage_bps / 10000.0
 
     client = get_supabase_client()
 
-    # Idempotency guard: clean up existing trades for this window and revert PnL
-    start_ts = f"{week_start_date}T13:30:00Z"
-    end_ts = f"{week_end_date}T20:00:00Z"
-    existing_trades_res = (
-        client.table("trades")
-        .select("id, realized_pnl")
-        .eq("portfolio_id", str(portfolio.id))
-        .in_("executed_at", [start_ts, end_ts])
-        .execute()
-    )
-    existing_trades = existing_trades_res.data or []
-    if existing_trades:
-        prev_pnl = sum(float(t["realized_pnl"]) for t in existing_trades if t.get("realized_pnl") is not None)
-        current_cash = max(0.0, current_cash - prev_pnl)
-        for t in existing_trades:
-            client.table("trades").delete().eq("id", t["id"]).execute()
-        logger.info(
-            f"Idempotency cleanup: Removed {len(existing_trades)} existing trades for {owner_id} ({week_start_date} to {week_end_date}), reverted PnL: ${prev_pnl:,.2f}"
-        )
-
-    budget_per_sector = current_cash / len(clean_sectors)
-    executed_trades = []
-    total_realized_pnl = 0.0
-
-    for ticker in clean_sectors:
-        p_data = price_map.get(ticker)
-        if not p_data or not p_data.get("start_price") or not p_data.get("end_price"):
-            continue
-
-        entry_p = p_data["start_price"] * (1.0 + slip_factor)
-        exit_p = p_data["end_price"] * (1.0 - slip_factor)
-        shares = int(budget_per_sector // entry_p) if entry_p > 0 else 0
-        if shares <= 0:
-            continue
-
-        pnl = (exit_p - entry_p) * shares
-        pnl_pct = ((exit_p / entry_p) - 1.0) * 100.0
-        total_realized_pnl += pnl
-
-        # Log entry trade
-        entry_trade = {
-            "portfolio_id": str(portfolio.id),
-            "ticker": ticker,
-            "signal": "BUY",
-            "quantity": shares,
-            "price": entry_p,
-            "total_cost": shares * entry_p,
-            "realized_pnl": 0.0,
-            "realized_pnl_pct": 0.0,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": f"{week_start_date}T13:30:00Z",
-        }
-        client.table("trades").insert(entry_trade).execute()
-
-        # Log exit trade
-        exit_trade = {
-            "portfolio_id": str(portfolio.id),
-            "ticker": ticker,
-            "signal": "SELL",
-            "quantity": shares,
-            "price": exit_p,
-            "total_cost": shares * exit_p,
-            "realized_pnl": pnl,
-            "realized_pnl_pct": pnl_pct,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": f"{week_end_date}T20:00:00Z",
-        }
-        client.table("trades").insert(exit_trade).execute()
-        executed_trades.append({"ticker": ticker, "pnl": pnl, "pnl_pct": pnl_pct})
-
-    new_cash = max(0.0, current_cash + total_realized_pnl)
-    client.table("portfolios").update(
+    # Execute the whole rebalance atomically in a single RPC transaction
+    # (entry + exit trades, portfolio balance, performance upsert).
+    rpc_res = client.rpc(
+        "execute_sector_rebalance",
         {
-            "cash_balance": new_cash,
-            "total_equity": new_cash,
-            "realized": new_cash,
-            "buying_power": new_cash,
-            "excess_liquidity": new_cash,
-            "last_updated_at": datetime.now(UTC).isoformat(),
-        }
-    ).eq("id", str(portfolio.id)).execute()
-
-    client.table("portfolio_performance").upsert(
-        {
-            "portfolio_id": str(portfolio.id),
-            "date": week_end_date,
-            "total_equity": new_cash,
-            "cash_balance": new_cash,
-            "buying_power": new_cash,
-            "sma": 0.0,
-            "realized": new_cash,
+            "p_portfolio_id": str(portfolio.id),
+            "p_mode": "mechanical",
+            "p_week_start_date": week_start_date,
+            "p_week_end_date": week_end_date,
+            "p_sectors": clean_sectors,
+            "p_price_map": price_map,
+            "p_slippage_bps": slippage_bps,
+            "p_decision_id": None,
         },
-        on_conflict="portfolio_id,date",
     ).execute()
+    rpc = rpc_res.data if isinstance(rpc_res.data, dict) else {}
+    if rpc.get("status") != "success":
+        logger.error(f"Mechanical rebalance RPC failed for {owner_id}: {rpc}")
+        return {"status": "error", "owner_id": owner_id, "message": str(rpc)}
+
+    new_equity = float(rpc.get("new_equity") or portfolio.cash_balance)
+    total_realized_pnl = float(rpc.get("total_realized_pnl") or 0.0)
+    executed_trades = [
+        {
+            "ticker": t.get("ticker"),
+            "pnl": float(t.get("pnl") or 0.0),
+            "pnl_pct": float(t.get("pnl_pct") or 0.0),
+        }
+        for t in (rpc.get("trades") or [])
+    ]
 
     logger.info(
         f"Mechanical Rebalance complete for {owner_id} ({week_end_date}): "
-        f"Sectors: {clean_sectors}, PnL: ${total_realized_pnl:,.2f}, New Equity: ${new_cash:,.2f}"
+        f"Sectors: {clean_sectors}, PnL: ${total_realized_pnl:,.2f}, New Equity: ${new_equity:,.2f}, "
+        f"trades: {len(executed_trades)} (atomic RPC)"
     )
 
     return {
@@ -558,7 +378,7 @@ async def execute_mechanical_sector_rebalance(
         "owner_id": owner_id,
         "sectors": clean_sectors,
         "total_realized_pnl": total_realized_pnl,
-        "new_equity": new_cash,
+        "new_equity": new_equity,
         "trades": executed_trades,
     }
 

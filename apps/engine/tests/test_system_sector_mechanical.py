@@ -148,17 +148,22 @@ async def test_execute_mechanical_sector_rebalance_skip_before_start():
 
 @pytest.mark.asyncio
 async def test_execute_mechanical_sector_rebalance_execution():
-    """Verify order logging, slippage, and portfolio equity updates for mechanical rebalance."""
+    """Verify mechanical rebalance delegates to the atomic RPC and surfaces per-sector
+    realized PnL and updated equity."""
     mock_portfolio_id = uuid4()
 
     mock_client = MagicMock()
-    mock_chain = MagicMock()
-    mock_chain.insert.return_value = mock_chain
-    mock_chain.update.return_value = mock_chain
-    mock_chain.upsert.return_value = mock_chain
-    mock_chain.eq.return_value = mock_chain
-    mock_chain.execute.return_value = MagicMock(data=[{"id": str(mock_portfolio_id)}])
-    mock_client.table.return_value = mock_chain
+    rpc_result = MagicMock()
+    rpc_result.data = {
+        "status": "success",
+        "total_realized_pnl": 100.0,
+        "new_equity": 10100.0,
+        "trades": [
+            {"ticker": "XLK", "pnl": 500.0, "pnl_pct": 10.0},
+            {"ticker": "XLE", "pnl": -400.0, "pnl_pct": -10.0},
+        ],
+    }
+    mock_client.rpc.return_value.execute.return_value = rpc_result
 
     price_map = {
         "XLK": {"start_price": 100.0, "end_price": 110.0},
@@ -184,9 +189,11 @@ async def test_execute_mechanical_sector_rebalance_execution():
         )
 
         assert res["status"] == "success"
+        mock_client.rpc.assert_called_once()
+        rpc_name, rpc_params = mock_client.rpc.call_args.args
+        assert rpc_name == "execute_sector_rebalance"
+        assert rpc_params["p_slippage_bps"] == 5.0
         assert len(res["trades"]) == 2
-        # XLK: long gained from 100 to 110
-        # XLE: long dropped from 50 to 45
         assert res["trades"][0]["ticker"] == "XLK"
         assert res["trades"][0]["pnl"] > 0
         assert res["trades"][1]["ticker"] == "XLE"

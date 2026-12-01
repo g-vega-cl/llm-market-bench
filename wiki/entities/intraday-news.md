@@ -69,6 +69,17 @@ Evaluation runs concurrently under an `asyncio.Semaphore(3)` and only the first 
 - **Continuous 5-Minute Edge Ingestion**: The 24/7 `live-spy-trader` daemon calls `aggregate_intraday_news()` every 5 minutes across Alpaca Benzinga wire, Polygon reference news, and FMP stable stock news. Deduplicated items are persisted to `intraday_market_news` with `source_id_hash` conflict guards via `persist_intraday_news()` (see [[entities/live-agent-trader]]).
 - **30-Minute AI News Synthesis**: `run_news_synthesis_worker_loop()` in `apps/engine/trading/runner.py` periodically gathers recent breaking news and prompts the local Strata / free proxy cascade (`query_multi_tier_llm`) to generate a 2-3 sentence institutional market summary, saving it into `market_feeling.news_summary` to feed the Today page briefing.
 
+## Research Lane (last30days)
+
+The wire above answers "what happened"; the research lane answers "what the crowd believes". Four runs per session day (08:00, 11:00, 14:00, 16:30 ET, plus one Saturday) execute the `last30days` skill on this workstation over standing lanes (index positioning, 0DTE/options flow, Fed and rates expectations, sector rotation) with the day's real movers and released macro prints appended as a dynamic tail. `apps/engine/scripts/ingest_research.py` stores the run through `apps/engine/analysis/research_ingest.py`.
+
+- **Three row shapes in one corpus**: `RESEARCH_BRIEF` (prose, one per run, full text in `summary`), `RESEARCH_CLAIM` (3-6 standalone claims, `jev_confidence` = relevance 0-100, `metadata.support_urls` and `metadata.support_hashes` naming the receipts), and the wire's own `MARKET_MOVING`/`NOISE`.
+- **Real receipts**: `public.intraday_news_raw` keeps source text one row per item, unique on `(source_id_hash, content_hash)`, so an edited thread lands a new version instead of overwriting what a claim cited. Service-role only — it carries scraped usernames.
+- **Run receipts**: `public.research_runs` stores slot, topic, engine plan, per-lane `source_status` and counts, so a silently dead lane is visible instead of inferred.
+- **Redundancy**: claim text hash, 7-day Jaccard at 0.6, and a URL-subset check — a claim whose supporting URLs are all already cited by a stored claim is the same evidence reworded and is suppressed.
+- **Consumers**: the 30-minute synthesis reads both wire and claims (claims labelled unverified), and the trader prompt carries up to three claims in a `COMMUNITY SIGNAL (unverified retail opinion, not fact)` section, cached for five minutes. Claims expire from the prompt after 24 hours but stay in the table.
+- **Watchdog**: a slot checker alerts after two consecutive missed slots; a 17:05 ET line reports runs, new claims and suppressions.
+
 ## Related
 
 - [[concepts/jev-news-sieve]]

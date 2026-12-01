@@ -1,0 +1,216 @@
+"""Tests for last30days research ingest: claims, brief, receipts, dedupe."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from analysis.research_ingest import (
+    BRIEF_CHOICE,
+    CLAIM_CHOICE,
+    claim_hash,
+    content_hash,
+    ingest_research_payload,
+    raw_item_hash,
+)
+
+
+class _Resp:
+    def __init__(self, data: list[dict[str, Any]]):
+        self.data = data
+
+
+class FakeTable:
+    def __init__(self, name: str, select_data: list[dict[str, Any]]):
+        self.name = name
+        self.select_data = list(select_data)
+        self.upserts: list[dict[str, Any]] = []
+        self._mode = "select"
+
+    def select(self, *_a, **_k):
+        self._mode = "select"
+        return self
+
+    def eq(self, *_a, **_k):
+        return self
+
+    def gte(self, *_a, **_k):
+        return self
+
+    def in_(self, *_a, **_k):
+        return self
+
+    def order(self, *_a, **_k):
+        return self
+
+    def limit(self, *_a, **_k):
+        return self
+
+    def upsert(self, rows, on_conflict=None, **kwargs):
+        self._mode = "upsert"
+        self.upserts.append({"rows": list(rows), "on_conflict": on_conflict, "kwargs": kwargs})
+        return self
+
+    def execute(self):
+        return _Resp(self.select_data if self._mode == "select" else [])
+
+
+class FakeSB:
+    def __init__(self, select_map: dict[str, list[dict[str, Any]]] | None = None):
+        self.select_map = select_map or {}
+        self.tables: dict[str, FakeTable] = {}
+
+    def table(self, name: str) -> FakeTable:
+        if name not in self.tables:
+            self.tables[name] = FakeTable(name, self.select_map.get(name, []))
+        return self.tables[name]
+
+    def rows(self, name: str) -> list[dict[str, Any]]:
+        return [r for call in self.tables[name].upserts for r in call["rows"]]
+
+
+def _claim(text: str, urls: list[str], **kw: Any) -> dict[str, Any]:
+    return {"text": text, "support_urls": urls, "tickers": ["SPY"], "relevance": 82.0, "source": "r/options", **kw}
+
+
+def _payload(**kw: Any) -> dict[str, Any]:
+    payload = {
+        "run_id": "run-1",
+        "slot": "11:00",
+        "topic": "SPY positioning",
+        "brief_markdown": "Retail is long into opex.",
+        "source_status": {"reddit": "ok"},
+        "claims": [_claim("Retail flow pinned long 590 into opex", ["https://r/1"])],
+        "items": [
+            {
+                "source": "r/options",
+                "url": "https://r/1",
+                "author": "u/x",
+                "title": "0DTE thread",
+                "body": "we are long 590",
+                "published_at": "2026-11-30T15:00:00Z",
+            }
+        ],
+    }
+    payload.update(kw)
+    return payload
+
+
+def test_stores_brief_claims_and_raw_receipts():
+    sb = FakeSB()
+
+    result = ingest_research_payload(_payload(), sb_client=sb)
+
+    assert result == {"claims_stored": 1, "duplicates": 0, "raw_stored": 1}
+
+    news = sb.rows("intraday_market_news")
+    brief = next(r for r in news if r["jev_choice"] == BRIEF_CHOICE)
+    claim = next(r for r in news if r["jev_choice"] == CLAIM_CHOICE)
+    assert brief["headline"].startswith("Community scan 11:00 ET")
+    assert brief["summary"] == "Retail is long into opex."
+    assert claim["headline"] == "Retail flow pinned long 590 into opex"
+    assert claim["source_id_hash"] == claim_hash("Retail flow pinned long 590 into opex")
+    assert claim["metadata"]["support_urls"] == ["https://r/1"]
+    assert claim["metadata"]["support_hashes"] == [raw_item_hash("https://r/1", "r/options", "0DTE thread")]
+
+    raw = sb.rows("intraday_news_raw")
+    assert len(raw) == 1
+    assert raw[0]["body"] == "we are long 590"
+    assert raw[0]["content_hash"] == content_hash("we are long 590")
+    assert raw[0]["run_id"] == "run-1"
+
+    runs = sb.rows("research_runs")
+    assert runs[-1]["claim_count"] == 1 and runs[-1]["status"] == "ok"
+
+
+def test_suppresses_exact_duplicate_claim():
+    existing = {
+        "source_id_hash": claim_hash("Retail flow pinned long 590 into opex"),
+        "headline": "Retail flow pinned long 590 into opex",
+        "metadata": {"support_urls": ["https://r/1"]},
+    }
+    sb = FakeSB({"intraday_market_news": [existing]})
+
+    result = ingest_research_payload(_payload(), sb_client=sb)
+
+    assert result["claims_stored"] == 0
+    assert result["duplicates"] == 1
+
+
+def test_suppresses_claim_reworded_on_the_same_evidence():
+    existing = {
+        "source_id_hash": "other",
+        "headline": "Retail flow is pinned long 590 into opex expiry",
+        "metadata": {"support_urls": ["https://r/1", "https://r/2"]},
+    }
+    sb = FakeSB({"intraday_market_news": [existing]})
+
+    result = ingest_research_payload(_payload(), sb_client=sb)
+
+    assert result["claims_stored"] == 0
+    assert result["duplicates"] == 1
+
+
+def test_suppresses_paraphrase_with_new_supporting_url():
+    existing = {
+        "source_id_hash": "other",
+        "headline": "Retail flow pinned long 590 into opex",
+        "metadata": {"support_urls": ["https://r/1"]},
+    }
+    sb = FakeSB({"intraday_market_news": [existing]})
+
+    payload = _payload(
+        claims=[_claim("Retail flow is pinned long 590 into opex", ["https://r/9"])],
+        items=[{"source": "r/options", "url": "https://r/9", "body": "long", "title": "t"}],
+    )
+    result = ingest_research_payload(payload, sb_client=sb)
+
+    assert result["claims_stored"] == 0
+    assert result["duplicates"] == 1
+
+
+def test_keeps_claim_that_adds_evidence():
+    existing = {
+        "source_id_hash": "other",
+        "headline": "Something unrelated entirely about Fed minutes",
+        "metadata": {"support_urls": ["https://r/1"]},
+    }
+    sb = FakeSB({"intraday_market_news": [existing]})
+
+    payload = _payload(
+        claims=[_claim("Dealer gamma flip sits at 585", ["https://r/9"])],
+        items=[{"source": "r/options", "url": "https://r/9", "body": "gamma", "title": "t"}],
+    )
+    result = ingest_research_payload(payload, sb_client=sb)
+
+    assert result["claims_stored"] == 1
+    assert result["duplicates"] == 0
+
+
+def test_raw_versions_differ_when_body_changes():
+    item = {"source": "r/wallstreetbets", "url": "https://r/7", "title": "thread", "body": "first"}
+    sb = FakeSB()
+    ingest_research_payload(_payload(items=[item], claims=[]), sb_client=sb)
+
+    edited = {**item, "body": "first, plus a reply"}
+    ingest_research_payload(_payload(run_id="run-2", items=[edited], claims=[]), sb_client=sb)
+
+    bodies = [r["body"] for r in sb.rows("intraday_news_raw")]
+    hashes = {r["content_hash"] for r in sb.rows("intraday_news_raw")}
+    assert bodies == ["first", "first, plus a reply"]
+    assert len(hashes) == 2
+    assert sb.tables["intraday_news_raw"].upserts[0]["on_conflict"] == "source_id_hash,content_hash"
+
+
+def test_empty_run_still_writes_brief_and_run_row():
+    sb = FakeSB()
+
+    result = ingest_research_payload(_payload(claims=[], items=[]), sb_client=sb)
+
+    assert result["claims_stored"] == 0
+    run = sb.rows("research_runs")[-1]
+    assert run["status"] == "empty"
+    assert any(r["jev_choice"] == BRIEF_CHOICE for r in sb.rows("intraday_market_news"))
+
+
+def test_claim_hash_ignores_whitespace_and_case():
+    assert claim_hash("Fed  cuts rates ") == claim_hash("fed cuts rates")

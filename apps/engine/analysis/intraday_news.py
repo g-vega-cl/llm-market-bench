@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from analysis.research_ingest import CLAIM_CHOICE as COMMUNITY_CLAIM_CHOICE
 from core.config import (
     ALPACA_API_KEY,
     ALPACA_SECRET_KEY,
@@ -22,6 +23,7 @@ from core.llm.openrouter_calls import post_decisions
 
 JEV_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 DEFAULT_SYNC_COOLDOWN_SECONDS = 900  # 15 minutes cache freshness guard
+COMMUNITY_CLAIM_MAX_AGE_HOURS = 24
 
 JEV_NEWS_QUESTION_KEY = "market_relevance"
 JEV_NEWS_QUESTION_TYPE = "choice"
@@ -253,6 +255,34 @@ async def get_recent_vetted_news(limit: int = 15, sb_client=None) -> list[dict[s
         return resp.data or []
     except Exception as e:
         logger.warning("Could not query intraday_market_news from Supabase: %s", e)
+        return []
+
+
+async def get_recent_community_claims(
+    limit: int = 3,
+    max_age_hours: int = COMMUNITY_CLAIM_MAX_AGE_HOURS,
+    sb_client=None,
+) -> list[dict[str, Any]]:
+    """Retrieve the newest last30days research claims for prompt context.
+
+    Separate from get_recent_vetted_news on purpose: a claim is retail opinion, not a
+    wire fact, so it is never mixed into the MARKET_MOVING window the trader cites.
+    """
+    sb = sb_client or get_supabase_client()
+    since_iso = (datetime.now(UTC) - timedelta(hours=max_age_hours)).isoformat()
+    try:
+        resp = (
+            sb.table("intraday_market_news")
+            .select("headline,source,url,tickers,event_timestamp,jev_confidence")
+            .eq("jev_choice", COMMUNITY_CLAIM_CHOICE)
+            .gte("event_timestamp", since_iso)
+            .order("event_timestamp", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return resp.data or []
+    except Exception as e:
+        logger.warning("Could not query community claims from Supabase: %s", e)
         return []
 
 

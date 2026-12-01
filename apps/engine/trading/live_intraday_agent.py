@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from analysis.intraday_news import get_recent_community_claims
 from analysis.intraday_news_aggregator import aggregate_intraday_news
 from core.config import (
     FMP_API_KEY,
@@ -43,6 +44,27 @@ DEFAULT_CHEAP_PROXY_URL = os.getenv("FREE_LLM_PROXY_URL", "https://llm.clvg.uk/v
 # own failover chain, so both stages get a hard ceiling instead of consuming the next slots.
 NEWS_STAGE_TIMEOUT_SECONDS = float(os.getenv("INTRADAY_NEWS_STAGE_TIMEOUT_SECONDS", "90"))
 TRADER_LLM_TIMEOUT_SECONDS = float(os.getenv("TRADER_LLM_TIMEOUT_SECONDS", "240"))
+COMMUNITY_CLAIM_LIMIT = 3
+COMMUNITY_CACHE_TTL_SECONDS = 300.0
+_community_cache: tuple[float, list[dict[str, Any]]] = (0.0, [])
+
+
+def reset_community_claim_cache() -> None:
+    """Drop the in-process claim cache (tests, and after a research run writes)."""
+    global _community_cache
+    _community_cache = (0.0, [])
+
+
+async def _recent_community_claims(sb: Any) -> list[dict[str, Any]]:
+    """Newest research claims, cached: they change 4x/day, not once per turn."""
+    global _community_cache
+    cached_at, cached = _community_cache
+    if time.monotonic() - cached_at < COMMUNITY_CACHE_TTL_SECONDS:
+        return cached
+    claims = await get_recent_community_claims(limit=COMMUNITY_CLAIM_LIMIT, sb_client=sb)
+    _community_cache = (time.monotonic(), claims)
+    return claims
+
 
 _LATEST_NEWS_SYNTHESIS: str | None = None
 
@@ -184,6 +206,8 @@ STALE_TAPE_SYSTEM_RULE = (
     "Treat every price level as static reference only; never read live momentum, breakout, or reversal intent into it.\n"
     "Real order routing is gated to regular session hours, so a BUY or SELL here is a paper-only annotation.\n"
     "Default to HOLD unless genuinely new news or memory changes the thesis.\n"
+    "COMMUNITY SIGNAL is unverified retail opinion: it may color sentiment but never substitutes "
+    "for a confirmed catalyst.\n"
 )
 
 
@@ -534,6 +558,7 @@ async def execute_intraday_agent_step(
     cheap_proxy_url: str = DEFAULT_CHEAP_PROXY_URL,
     news_summary: str | None = None,
     is_market_open: bool = True,
+    community_claims: list[dict[str, Any]] | None = None,
     news_stage_timeout_seconds: float = NEWS_STAGE_TIMEOUT_SECONDS,
     llm_timeout_seconds: float = TRADER_LLM_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
@@ -578,6 +603,11 @@ async def execute_intraday_agent_step(
         news_items = []
     _mark("news_ms", started)
 
+    # 2b. Newest research claims (4 runs/day, cached): opinion lane, never mixed into headlines.
+    started = time.monotonic()
+    claims = community_claims if community_claims is not None else await _recent_community_claims(sb)
+    _mark("community_ms", started)
+
     # 3. Fetch read-only market data grounding (memories, cause_and_effect, trades, decisions, barometer)
     started = time.monotonic()
     grounding_data = await retrieve_read_only_market_data(
@@ -614,6 +644,14 @@ async def execute_intraday_agent_step(
 
     # 5. Formulate lean prompt with quantitative tape, news, and read-only context
     news_bullets = "\n".join([f"- [{n['source']}] {n['headline']}" for n in news_items[:5]]) or "- No breaking news"
+    community_bullets = "\n".join(
+        f"- [{c.get('source') or 'community'}] {c.get('headline', '')}" for c in claims[:COMMUNITY_CLAIM_LIMIT]
+    )
+    community_block = (
+        "### COMMUNITY SIGNAL (unverified retail opinion, not fact — never a catalyst):\n" + community_bullets + "\n\n"
+        if community_bullets
+        else ""
+    )
 
     system_prompt = (
         "You are an autonomous intraday quantitative trader managing a paper portfolio in SPY.\n"
@@ -637,6 +675,7 @@ async def execute_intraday_agent_step(
         f"- RSI(14): {technicals['rsi_14']} | Trend: {technicals['trend']}\n\n"
         f"{portfolio_context}\n\n"
         f"### BREAKING HEADLINES:\n{news_bullets}\n\n"
+        f"{community_block}"
         f"{grounding_summary}\n\n"
         "Decide your action, conviction, and reasoning."
     )
@@ -704,6 +743,7 @@ async def execute_intraday_agent_step(
         "reasoning_trace": reasoning_trace,
         "reasoning_tokens": reasoning_tokens,
         "news_count": len(news_items),
+        "community_claims": len(claims),
         "stage_timings_ms": stage_timings_ms,
         "bars_count": len(bars),
         "bars": bars,
@@ -750,6 +790,7 @@ async def execute_intraday_agent_step(
         "session_phase": session_context["phase"],
         "tape_age_minutes": session_context["tape_age_minutes"],
         "news_count": len(news_items),
+        "community_claims": len(claims),
         "stage_timings_ms": stage_timings_ms,
         "queue_item_id": None,
         "portfolio": portfolio_summary,

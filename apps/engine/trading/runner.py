@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from analysis.research_ingest import CLAIM_CHOICE as RESEARCH_CLAIM_CHOICE
 from core.config import (
     ALPACA_API_KEY,
     ALPACA_ENABLED,
@@ -291,21 +292,44 @@ async def synthesize_recent_news(
         logger.warning(f"Failed to fetch recent intraday news for synthesis: {e}")
         return None
 
-    if not news_rows:
+    try:
+        claim_resp = (
+            sb.table("intraday_market_news")
+            .select("headline, source, event_timestamp")
+            .eq("jev_choice", RESEARCH_CLAIM_CHOICE)
+            .order("event_timestamp", desc=True)
+            .limit(5)
+            .execute()
+        )
+        claim_rows = claim_resp.data or []
+    except Exception as e:
+        logger.warning(f"Failed to fetch research claims for synthesis: {e}")
+        claim_rows = []
+
+    if not news_rows and not claim_rows:
         return None
 
     bullets = "\n".join(
         [f"- [{r.get('source', 'Wire')}] {r.get('headline', '').strip()}" for r in news_rows if r.get("headline")]
     )
-    if not bullets:
+    claim_bullets = "\n".join(
+        [f"- [{c.get('source', 'community')}] {c.get('headline', '').strip()}" for c in claim_rows if c.get("headline")]
+    )
+    if not bullets and not claim_bullets:
         return None
+
+    claim_section = (
+        f"### COMMUNITY CLAIMS (unverified retail opinion, not news):\n{claim_bullets}\n\n" if claim_bullets else ""
+    )
 
     prompt = (
         "You are an institutional macro research analyst. "
         "Synthesize the following recent breaking market news and macro headlines into a concise 2-3 sentence "
         "intelligence summary highlighting dominant market themes, sector rotation, or immediate risk catalysts. "
+        "Treat COMMUNITY CLAIMS as sentiment evidence only, never as confirmed catalysts. "
         "Avoid fluff or buzzwords; be direct, factual, and quantitative.\n\n"
-        f"### BREAKING HEADLINES (LAST 30 MINUTES):\n{bullets}\n\n"
+        f"### BREAKING HEADLINES (LAST 30 MINUTES):\n{bullets or '- none'}\n\n"
+        f"{claim_section}"
         "Summary:"
     )
 

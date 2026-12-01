@@ -25,12 +25,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Guard Red-Line evaluator edits on PRs
+      - name: Guard Red-Line paths on PRs
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'allow-redline-edit')
         working-directory: .
         run: |
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          TOUCHED=$(git diff --name-only "$BASE_SHA...${{ github.event.pull_request.head.sha }}" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py)
+          TOUCHED=$(git diff --name-only "$BASE_SHA...${{ github.event.pull_request.head.sha }}" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py apps/engine/agent_pre_tool_gate.py apps/engine/gate_policies.py .github/workflows/)
           if [ -n "$TOUCHED" ]; then
             echo "ERROR: Unapproved Red-Line edit detected (add label 'allow-redline-edit' if intentional):" >&2
             echo "$TOUCHED" >&2

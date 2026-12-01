@@ -321,3 +321,29 @@ def test_pre_commit_auto_sequential_no_basedpyright_and_auto_wiki_header(tmp_pat
     auto_wiki_text = (REPO_ROOT / "scripts" / "auto-wiki.sh").read_text()
     assert "Called from .husky/pre-commit" not in auto_wiki_text
     assert "Blocking pre-commit gate" not in auto_wiki_text
+
+
+def test_verify_sh_pre_commit_ci_redline_and_spec_lifecycle_parity():
+    """verify.sh, pre-commit, CI, and skills must enforce deleted-file safety, QMD flock, mcp-knowledge-rag tests, ruff format, Red-Line parity, and spec commits."""
+    verify_sh = (REPO_ROOT / ".agents" / "skills" / "verify" / "scripts" / "verify.sh").read_text()
+    assert "--diff-filter=ACMR" in verify_sh, "verify.sh MODIFIED_PY must skip deleted files via --diff-filter=ACMR"
+    assert "nvm.sh" in verify_sh and ".npm-global/bin" in verify_sh, "verify.sh must resolve qmd via NVM/npm-global"
+    assert "flock" in verify_sh and "llm-market-bench-git-history.lock" in verify_sh, (
+        "verify.sh must serialize qmd under flock"
+    )
+    assert "mcp-knowledge-rag test" in verify_sh, "verify.sh must run @llm-market-bench/mcp-knowledge-rag tests"
+
+    for redline_path in ("apps/engine/agent_pre_tool_gate.py", "apps/engine/gate_policies.py", ".github/workflows"):
+        assert redline_path in verify_sh, f"verify.sh Red-Line guard must include {redline_path}"
+
+    pre_commit = PRE_COMMIT.read_text()
+    assert "format --check" in pre_commit, "pre-commit must run ruff format --check on staged engine files"
+
+    ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    for redline_path in ("apps/engine/agent_pre_tool_gate.py", "apps/engine/gate_policies.py", ".github/workflows"):
+        assert redline_path in ci_text, f"CI Red-Line guard must include {redline_path}"
+
+    implement_skill = (REPO_ROOT / ".agents" / "skills" / "implement" / "SKILL.md").read_text()
+    ship_skill = (REPO_ROOT / ".agents" / "skills" / "ship" / "SKILL.md").read_text()
+    assert "specs/<slug>/SPEC.md" in implement_skill and "commit" in implement_skill.lower()
+    assert "specs/<slug>/SPEC.md" in ship_skill and "commit" in ship_skill.lower()

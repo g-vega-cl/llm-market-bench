@@ -111,8 +111,8 @@ done
 
 # 1. Python checks (engine)
 if [ "${#ENGINE_PY_REL[@]}" -gt 0 ]; then
-  echo "[lint] Running Ruff on ${#ENGINE_PY_REL[@]} staged engine Python file(s)..."
-  ( cd "$REPO_ROOT/apps/engine" && "$ENGINE_RUFF" check "${ENGINE_PY_REL[@]}" )
+  echo "[lint] Running Ruff check & format check on ${#ENGINE_PY_REL[@]} staged engine Python file(s)..."
+  ( cd "$REPO_ROOT/apps/engine" && "$ENGINE_RUFF" check "${ENGINE_PY_REL[@]}" && "$ENGINE_RUFF" format --check "${ENGINE_PY_REL[@]}" )
 fi
 
 if [ "$RUN_FULL_ENGINE" = true ]; then

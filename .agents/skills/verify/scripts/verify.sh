@@ -79,11 +79,11 @@ if [ -n "$CHANGED_SRC" ]; then
 fi
 
 # Protected Red-Line Scorer & Diff-Size Coaching Gates (covers both committed branch changes vs main and working tree)
-REDLINE_TOUCHED=$(git diff --name-only "$BASE_REF" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py 2>/dev/null || true)
+REDLINE_TOUCHED=$(git diff --name-only "$BASE_REF" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py apps/engine/agent_pre_tool_gate.py apps/engine/gate_policies.py .github/workflows/ 2>/dev/null || true)
 if [ -n "$REDLINE_TOUCHED" ] && [ "${ALLOW_REDLINE_EDIT:-0}" != "1" ]; then
-  echo "ERROR [RED-LINE PROTECTED SCORER]: Unapproved modification to protected evaluator file(s):" >&2
+  echo "ERROR [RED-LINE PROTECTED PATH]: Unapproved modification to protected file(s):" >&2
   echo "$REDLINE_TOUCHED" >&2
-  echo "REMEDIATION: Revert scorer edits or obtain explicit user sign-off and re-run with ALLOW_REDLINE_EDIT=1." >&2
+  echo "REMEDIATION: Revert protected edits or obtain explicit user sign-off and re-run with ALLOW_REDLINE_EDIT=1." >&2
   exit 1
 fi
 
@@ -93,21 +93,35 @@ if [ "${NON_TEST_DIFF_LINES:-0}" -gt 300 ]; then
 fi
 
 # Re-index and embed QMD vector search if available (skip inside sandboxed ~/.config read-only sessions)
+if [ -s "${HOME:-/nonexistent}/.nvm/nvm.sh" ]; then
+  export NVM_DIR="$HOME/.nvm"
+  # shellcheck disable=SC1091
+  . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 || true
+  nvm use 24 >/dev/null 2>&1 || true
+fi
+export PATH="${HOME:-/nonexistent}/.npm-global/bin:${HOME:-/nonexistent}/.local/bin:$PATH"
+QMD_LOCK_FILE="${QMD_LOCK_FILE:-/tmp/llm-market-bench-git-history.lock}"
 if command -v qmd >/dev/null 2>&1 && [ -w "${HOME:-/nonexistent}/.config" ]; then
   echo "--> Updating QMD vector index and embeddings..."
-  qmd update
-  EMBED_OUT="$(mktemp /tmp/verify-qmd-embed.XXXXXX)"
-  if ! qmd embed > "$EMBED_OUT" 2>&1; then
-    if grep -iqE "cuda error|out of memory" "$EMBED_OUT"; then
-      echo "--> Warning: qmd embed skipped due to GPU VRAM constraint; BM25 search remains fully updated."
-    else
-      cat "$EMBED_OUT" >&2
+  {
+    if flock -w 60 9; then
+      qmd update
+      EMBED_OUT="$(mktemp /tmp/verify-qmd-embed.XXXXXX)"
+      if ! qmd embed > "$EMBED_OUT" 2>&1; then
+        if grep -iqE "cuda error|out of memory" "$EMBED_OUT"; then
+          echo "--> Warning: qmd embed skipped due to GPU VRAM constraint; BM25 search remains fully updated."
+        else
+          cat "$EMBED_OUT" >&2
+          rm -f "$EMBED_OUT"
+          echo "ERROR: qmd embed failed with non-CUDA error!" >&2
+          exit 1
+        fi
+      fi
       rm -f "$EMBED_OUT"
-      echo "ERROR: qmd embed failed with non-CUDA error!" >&2
-      exit 1
+    else
+      echo "--> Warning: QMD index lock busy after 60s; skipping qmd refresh."
     fi
-  fi
-  rm -f "$EMBED_OUT"
+  } 9>"$QMD_LOCK_FILE"
 fi
 
 # Database & Migration Integrity
@@ -138,8 +152,8 @@ if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
   echo "--> Running Ruff format check..."
   ./apps/engine/.venv/bin/ruff format --check apps/engine/
 
-  # Check McCabe cyclomatic complexity on modified Python files (branch + working-tree diff)
-  MODIFIED_PY=$(git diff --name-only "$BASE_REF" -- 'apps/engine/**/*.py' 'apps/engine/*.py' 2>/dev/null || true)
+  # Check McCabe cyclomatic complexity on modified Python files (branch + working-tree diff, excluding deletions)
+  MODIFIED_PY=$(git diff --name-only --diff-filter=ACMR "$BASE_REF" -- 'apps/engine/**/*.py' 'apps/engine/*.py' 2>/dev/null || true)
   if [ -n "$MODIFIED_PY" ]; then
     echo "--> Auditing McCabe Cyclomatic Complexity (C901 <= 15) on modified Python files..."
     ./apps/engine/.venv/bin/ruff check $MODIFIED_PY --select C901 --config "lint.mccabe.max-complexity = 15" || \
@@ -206,9 +220,13 @@ if [ "$FAST" = false ]; then
     if [ "$SEQUENTIAL" = true ]; then
       echo "--> Running Web tests sequentially (1 worker, minimal CPU/RAM)..."
       (cd apps/web && pnpm test --maxWorkers=1 --coverage)
+      echo "--> Running mcp-knowledge-rag tests sequentially..."
+      pnpm --filter @llm-market-bench/mcp-knowledge-rag test --maxWorkers=1
     else
       echo "--> Running Web tests with coverage (4 workers)..."
       (cd apps/web && pnpm test --maxWorkers=4 --coverage)
+      echo "--> Running mcp-knowledge-rag tests..."
+      pnpm --filter @llm-market-bench/mcp-knowledge-rag test
     fi
   fi
 fi

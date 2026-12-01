@@ -35,7 +35,7 @@ For each vertical behavior in the plan:
    - Prefer config, SQL/PostgREST, or stdlib/existing repo helpers over new code.
    - Keep modules under the 400 LOC soft ceiling (800 LOC hard ceiling).
    Run the targeted test and confirm it turns green.
-3. **Refactor & Commit**: Clean up duplication, verify lint/types on touched files, stage strictly task-specific paths (`git add path/to/file`), and create an atomic Conventional Commit.
+3. **Refactor & Commit**: Clean up duplication, verify lint/types on touched files, stage strictly task-specific paths (`git add path/to/file`, including `specs/<slug>/SPEC.md` when created for the task), and create an atomic Conventional Commit.
 
 ## 4. Red-line boundaries & stall escalation
 

@@ -30,7 +30,7 @@ The agent is implemented in `apps/engine/analysis/lin_agent.py` and `apps/engine
    - Single-Stock Guard: Enforces strict ticker validation (`symbol == "LIN"`) and executes BUY_LONG / EXIT_LONG order allocations.
    - Isolation: Excluded from `/portfolios` benchmark view; exclusively monitored via `/renko`.
 
-4. **LIN Renko Autoresearcher (`apps/engine/autoresearch/lin_renko_autoresearch.py`)**:
+4. **LIN Renko Autoresearcher (`apps/engine/tasks/lin_renko_task.py::run_lin_renko_flow`)**:
    - Evaluates LIN trade win rates and drawdowns weekly, mutating context prompts for optimal execution.
    - DeepSeek AutoResearcher tracks have access to `web_search` in their selectable toolboxes.
 

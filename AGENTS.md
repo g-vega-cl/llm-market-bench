@@ -32,14 +32,14 @@ Climb in order before adding abstractions:
 
 ## Universal Invariants
 
-- **Hermetic TDD & Zero Sleep**: Write a failing test first (`< 100ms`, zero sockets/DNS, zero unmocked sleep; `[[concepts/test-latency-guards]]`). Mock external I/O boundaries only, never the module under test.
-- **Zero Overclaiming**: Never claim a file was read or a check passed unless read/run after the final edit.
+- **Hermetic TDD & Zero Sleep**: Write a failing test first (`< 100ms`, zero sockets/DNS, zero unmocked sleep for deterministic 4-way CI; `[[concepts/test-latency-guards]]`). Mock external I/O only.
+- **Zero Overclaiming**: Never claim a file was read or check passed unless verified after the final edit; state unchecked items explicitly.
 - **Observability**: Log tracebacks with `logger.exception("Context")` in `except` blocks; never swallow exceptions.
 - **Targeted Git Staging & Commits**: Stage only task files (`git add path/a path/b`). Blanket staging (`git add .`, `-A`, `-u`, `git commit -a`), `--no-verify`, and `git push --force` are blocked by `apps/engine/agent_pre_tool_gate.py`. Format: `<type>(<scope>): <subject>` (`<= 72` chars) plus body (`>= 15` chars) for `feat`, `fix`, `perf`, `refactor`.
-- **File-Based Python Execution**: Never run multiline `python3 -c`; run `.scratch/<name>.py` via `./apps/engine/.venv/bin/python3` (`.agents/rules/python-execution.md`).
+- **File-Based Python Execution**: Run `.scratch/<name>.py` via `./apps/engine/.venv/bin/python3` instead of multiline `python3 -c` (shell quoting breaks tool-gate parsing; `.agents/rules/python-execution.md`).
 - **Core Web Vitals**: Enforce p75 `LCP <= 2.5s`, `INP <= 200ms`, and `CLS <= 0.1` (`https://web.dev/articles/vitals`) with 3-tier JS loading and layout-matched `Skeleton` states (`[[concepts/core-web-vitals]]`).
 - **Live Edge & Replica Parity**: Edits to `free-llm-proxy`, `live-spy-trader`, Nginx configs, or `supabase/migrations/*.sql` require `./docker/archive/deploy_secondary.sh cv-minipc@minipc` and a `200 OK` PostgREST probe during `/ship`.
-- **Rule Budget**: Keep root and `.agents/rules/*.md` files under 20,000 bytes (`wiki_lint.py`).
+- **Rule Budget**: Keep root and `.agents/rules/*.md` under 20,000 bytes to keep instruction context tight (`wiki_lint.py`).
 
 ## Progressive Context & Skills Map
 

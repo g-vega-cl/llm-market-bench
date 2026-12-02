@@ -10,11 +10,13 @@ Loaded progressively when working inside `apps/web/` or `packages/ui-design-syst
 ## Voxel Design System & Layout Invariants
 
 - **Primitives & Theme**: Consume `@llm-market-bench/ui-design-system` primitives (`Button`, `Card`, `Badge`, `SectionHeading`, `Table`, `Skeleton`) in the single **Matcha & Cedar / Cheddar Voxel** dark theme (`rounded-none`, 2px directional bevels, recessed `.voxel-trough` slots).
-- **Banned Patterns**:
-  - Zero `dark:` toggles, arbitrary Tailwind square-bracket escapes (`w-[240px]`, `bg-[#123]`), or inline `style` objects (except dynamic percentage bar widths).
-  - Zero explicit viewport breakpoints (`sm:`, `md:`, `lg:`) or JS layout math (`window.innerWidth`, `ResizeObserver`). Use `flex-wrap`, `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`, `basis-72`/`basis-96`, and `min-w-0`.
-  - Zero exterior child margins (`m-*`, `mt-*`, `mb-*`, `space-y-*`); spacing belongs on parent containers (`gap-2`, `gap-4`, `gap-6`, `mt-auto`/`ml-auto` only).
-  - Zero floating tooltips, popovers, HTML `title` attributes, SVG `<title>` hovers, modals, accordions, or `animate-spin` spinners. Render secondary telemetry in-flow inside recessed `.voxel-trough` slots.
+- **Use X Instead of Y (Layout & Chrome Rules)**:
+  | Use this | Instead of | Why |
+  | :--- | :--- | :--- |
+  | Single dark theme tokens & Tailwind utilities | `dark:` toggles, arbitrary brackets (`w-[240px]`, `bg-[#123]`), inline `style` (except dynamic `%` bar widths) | Keeps the Voxel palette and token audit deterministic |
+  | `flex-wrap`, `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`, `basis-72`/`basis-96`, `min-w-0` | Viewport breakpoints (`sm:`, `md:`, `lg:`), `window.innerWidth`, `ResizeObserver` | Prevents CLS and holds up at 360px without JS layout thrash |
+  | Parent `gap-2`, `gap-4`, `gap-6` (`mt-auto`/`ml-auto` only on children) | Child exterior margins (`m-*`, `mt-*`, `mb-*`, `space-y-*`) | Keeps components composable inside any parent container |
+  | In-flow recessed `.voxel-trough` slots and layout-matched `Skeleton` | Floating tooltips, popovers, HTML `title`, SVG `<title>`, modals, accordions, `animate-spin` | Zero hidden chrome and zero layout shift on hover or load |
 - **3-Tier Typography Budget**: Strictly `text-lg font-bold` (Tier 1), `text-sm font-bold` (Tier 2), and `text-xs font-normal` (Tier 3). Action routes (`/build`, `/personality`, `/chat`) use a single `sr-only` `<h1>` and place the primary CTA above history/roadmaps.
 - **Data-Driven Tables & CLS Settlement**: Right-align numeric cells and matching `TableHead` headers (`align="right"` or `numeric`, `tabular-nums font-mono`), render bounded enums as `Badge`, mark halted/archived rows `isInactive`, avoid optimistic `onMutate` writes, and gate volatile secondary controls/badges with `isQuerySettled(queries, isTransitionPending)` from `apps/web/src/lib/query-client.tsx`.
 

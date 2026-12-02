@@ -42,7 +42,20 @@ The venue's *orders* endpoint is the intent record and `/v2/account/activities?a
 
 ## The invariant
 
-Once `alpaca_order_id` / `alpaca_status` / `alpaca_submitted_at` are written on a trade row, application code does not rewrite them. The one exception is `alpaca_status` advancing through the reconciliation lifecycle (`SUBMITTED → FILLED | REJECTED | CANCELED | EXPIRED`), which reflects the broker's own state. The transition trigger (`trg_enforce_trades_alpaca_status_transition`) now enforces that graph and makes `NO_MIRROR` / `BACKFILLED` terminal.
+Once `alpaca_order_id` / `alpaca_status` / `alpaca_submitted_at` are written on a trade row, application code does not rewrite them. The one exception is `alpaca_status` following the broker's own state, enforced by `trg_enforce_trades_alpaca_status_transition`:
+
+```
+PENDING_OPEN → SUBMITTED | REJECTED | EXPIRED | ERROR
+NO_MIRROR    → PENDING_OPEN | SUBMITTED | REJECTED
+SUBMITTED    → FILLED | REJECTED | CANCELED | EXPIRED
+ERROR        → SUBMITTED | FILLED | CANCELED | EXPIRED | REJECTED
+```
+
+`BACKFILLED` stays terminal. `NO_MIRROR` is no longer a dead end: every lane attests, and the worker's in-session sweep converts a leg written as `NO_MIRROR` into a receipt of its own (a short is a sell of one share, a cover a buy of one). `PENDING_OPEN` means the receipt exists but the order has not been sent — the drain submits it once the session opens, because a market order sent before the bell is treated as at-the-open and expires unfilled.
+
+## The trade row copies the receipt book
+
+The receipt book is the truth and `trades.alpaca_status` is a copy of it, stamped every 300 s from the newest receipt that is neither `SUPERSEDED` (the row a retry replaced) nor `DUPLICATE` (a second fill for the same trade — both are real orders, only one may count as the trade's evidence). Stamping writes the venue order id, `alpaca_filled_at`, and the fill price with its activity id into `alpaca_note`; it never rewrites the ledger's own `price`, which is the strategy's number. Before this, a trade could read `EXPIRED` while Alpaca held its fill.
 
 ## What this does not prove
 

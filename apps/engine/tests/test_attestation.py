@@ -300,7 +300,11 @@ async def test_a_pre_open_trade_parks_instead_of_sending_an_order_that_expires(m
     row = sb.store["upserts"][0]
     assert row["status"] == att.PENDING_OPEN
     assert row["submitted_at"] is None
-    assert "trade_updates" not in sb.store  # the ledger keeps no venue evidence yet
+    parked = sb.store["trade_updates"][0]
+    assert parked["alpaca_status"] == "PENDING_OPEN"
+    assert parked["alpaca_order_id"] is None
+    assert "parked" in parked["alpaca_note"]
+    assert "order_id" not in sb.store["upserts"][0] or sb.store["upserts"][0]["order_id"] is None
 
 
 @pytest.mark.asyncio

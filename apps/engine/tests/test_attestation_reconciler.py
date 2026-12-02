@@ -96,6 +96,18 @@ class _SB:
                 store.upserts.append((name, on_conflict, payload))
                 return self
 
+            def select(self, *_a, **_k):
+                return self
+
+            def or_(self, *_a, **_k):
+                return self
+
+            def update(self, payload, **_k):
+                return self
+
+            def eq(self, *_a, **_k):
+                return self
+
             def execute(self):
                 return SimpleNamespace(data=None)
 
@@ -123,7 +135,7 @@ def test_refresh_attestations_accepts_injected_venue_records():
         activities=[],
         now=NOW,
     )
-    assert counts == {"venue_records": 1, "written": 1}
+    assert counts["venue_records"] == 1 and counts["written"] == 1
     assert sb.upserts[0][2]["symbol"] == "SPY"
 
 

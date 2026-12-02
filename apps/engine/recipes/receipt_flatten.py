@@ -50,11 +50,14 @@ async def refresh_receipt_cache(sb_client: Any) -> dict[str, int]:
 
 
 async def drain_receipts(sb_client: Any) -> int:
-    """Submit parked receipts and retry the ones the venue dropped (session-gated)."""
+    """Attest today's unmirrored legs, submit parked receipts, retry dropped ones."""
     from execution.alpaca_broker import AlpacaBroker
-    from execution.attestation import drain_pending_receipts
+    from execution.attestation import drain_pending_receipts, drain_unattested_trades
 
-    return await drain_pending_receipts(sb=sb_client, broker=AlpacaBroker())
+    broker = AlpacaBroker()
+    newly = await drain_unattested_trades(sb=sb_client, broker=broker)
+    retried = await drain_pending_receipts(sb=sb_client, broker=broker)
+    return newly + retried
 
 
 async def drain_receipts_safely(sb_client: Any) -> int:

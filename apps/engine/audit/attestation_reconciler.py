@@ -231,4 +231,125 @@ def refresh_attestations(
     rows = build_rows(orders, activities, now=now)
     written = upsert_rows(sb, rows)
     logger.info("Attestation refresh: %d venue record(s), %d row(s) written", len(rows), written)
-    return {"venue_records": len(rows), "written": written}
+    stamped = stamp_trades(sb, now=now)
+    return {"venue_records": len(rows), "written": written, **stamped}
+
+
+STAMP_WINDOW_DAYS = 3
+_TERMINAL = {"FILLED", "REJECTED", "CANCELED", "EXPIRED", "ABANDONED"}
+# trades.alpaca_status has a CHECK constraint (20261126120000_add_alpaca_status_check.sql).
+# Receipt-only states (PENDING_OPEN, SUPERSEDED, DUPLICATE, ABANDONED) must not reach it:
+# the ledger keeps the last state the venue actually gave it, and the note carries the rest.
+_TRADE_STATUSES = {
+    "SUBMITTED",
+    "FILLED",
+    "CANCELED",
+    "EXPIRED",
+    "REJECTED",
+    "ERROR",
+    "BACKFILLED",
+    "SKIPPED_NO_POSITION",
+    "DISABLED",
+    "NO_MIRROR",
+}
+
+
+def _is_canonical(row: dict[str, Any]) -> bool:
+    return row.get("status") not in ("SUPERSEDED", "DUPLICATE")
+
+
+def mark_duplicate_fills(sb: Any, rows: list[dict[str, Any]]) -> int:
+    """Keep the first fill per trade canonical; mark later ones DUPLICATE.
+
+    A retry that fires twice leaves two filled 1-share orders for one trade. Both are
+    real venue facts, so neither is deleted — but only one may count as the trade's
+    evidence, or the feed claims two events and coverage double-counts.
+    """
+    by_trade: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if row.get("trade_id") and row.get("status") == "FILLED":
+            by_trade.setdefault(str(row["trade_id"]), []).append(row)
+
+    marked = 0
+    for filled in by_trade.values():
+        if len(filled) < 2:
+            continue
+        filled.sort(key=lambda r: str(r.get("submitted_at") or ""))
+        for extra in filled[1:]:
+            try:
+                sb.table("order_attestations").update({"status": "DUPLICATE"}).eq(
+                    "client_order_id", extra["client_order_id"]
+                ).execute()
+                marked += 1
+            except Exception:
+                logger.exception("Could not mark %s duplicate", extra.get("client_order_id"))
+    return marked
+
+
+def canonical_by_trade(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The newest row that still speaks for its trade."""
+    best: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        trade_id = row.get("trade_id")
+        if not trade_id or not _is_canonical(row):
+            continue
+        current = best.get(str(trade_id))
+        key = (str(row.get("submitted_at") or ""), row.get("status") in _TERMINAL)
+        if current is None or key >= (
+            str(current.get("submitted_at") or ""),
+            current.get("status") in _TERMINAL,
+        ):
+            best[str(trade_id)] = row
+    return best
+
+
+def stamp_trades(sb: Any, *, days: int = STAMP_WINDOW_DAYS, now: datetime | None = None) -> dict[str, int]:
+    """Copy the canonical receipt onto its trade row — the UI reads `trades.alpaca_status`.
+
+    Before this, `order_attestations` knew a receipt had filled while the trade still
+    read EXPIRED (2026-12-01) or SUBMITTED (2026-12-02), and the portfolio page showed a
+    trade with no broker evidence even though Alpaca held a fill.
+    """
+    moment = now or datetime.now(UTC)
+    cutoff = (moment - timedelta(days=days)).isoformat()
+    try:
+        res = (
+            sb.table("order_attestations")
+            .select(
+                "client_order_id,trade_id,order_id,status,submitted_at,filled_at,filled_qty,filled_price,activity_id"
+            )
+            .or_(f"submitted_at.gte.{cutoff},status.eq.PENDING_OPEN")
+            .execute()
+        )
+        rows = getattr(res, "data", None) or []
+    except Exception:
+        logger.exception("Could not read receipts for stamping")
+        return {"stamped": 0, "duplicates": 0}
+    if not rows:
+        return {"stamped": 0, "duplicates": 0}
+
+    duplicates = mark_duplicate_fills(sb, rows)
+
+    stamped = 0
+    for trade_id, receipt in canonical_by_trade(rows).items():
+        payload: dict[str, Any] = {}
+        if receipt["status"] in _TRADE_STATUSES:
+            payload["alpaca_status"] = receipt["status"]
+        if receipt.get("order_id"):
+            payload["alpaca_order_id"] = receipt["order_id"]
+        if receipt.get("submitted_at"):
+            payload["alpaca_submitted_at"] = receipt["submitted_at"]
+        if receipt.get("filled_at"):
+            payload["alpaca_filled_at"] = receipt["filled_at"]
+        if receipt.get("filled_price") is not None:
+            payload["alpaca_note"] = (
+                f"1-share receipt filled @ {receipt['filled_price']} (activity {receipt.get('activity_id') or 'n/a'})"
+            )
+        try:
+            sb.table("trades").update(payload).eq("id", trade_id).execute()
+            stamped += 1
+        except Exception:
+            logger.exception("Could not stamp trade %s from its receipt", trade_id)
+    if stamped:
+        logger.info("Stamped %d trade(s) from the receipt book (%d duplicate fill(s) marked)", stamped, duplicates)
+    return {"stamped": stamped, "duplicates": duplicates}

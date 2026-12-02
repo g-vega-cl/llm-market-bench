@@ -17,3 +17,14 @@ def _no_live_alpaca_broker(monkeypatch):
 
     monkeypatch.setattr(alpaca_mirror, "_build_client", lambda: None)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _session_open_by_default(monkeypatch):
+    """Offline tests have no market calendar: describe a trade sent during the session."""
+    try:
+        from execution import attestation as _att
+    except Exception:
+        return
+    monkeypatch.setattr(_att, "session_is_open", lambda *a, **k: True)
+    monkeypatch.setattr(_att, "session_open_utc_iso", lambda *a, **k: "2026-12-02T14:30:00+00:00")

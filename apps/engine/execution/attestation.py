@@ -29,6 +29,9 @@ from execution.alpaca_broker import AlpacaBroker, _format_alpaca_error, _is_term
 ATTEST_QTY = 1
 PENDING_OPEN = "PENDING_OPEN"
 ABANDONED = "ABANDONED"
+SUPERSEDED = "SUPERSEDED"
+DUPLICATE = "DUPLICATE"
+NO_VENUE_EVIDENCE = "NO_MIRROR"
 MAX_RECEIPT_ATTEMPTS = 3
 CLIENT_ORDER_ID_MAX = 128
 FLATTEN_PREFIX = "flatten"
@@ -187,6 +190,7 @@ async def attest_trade(
             sb,
             _row(cid, ticker, side, signal, trade_id, PENDING_OPEN, None, "session closed", None),
         )
+        _write_trade_evidence(sb, trade_id, PENDING_OPEN, None, "receipt parked until the session opens", None)
         logger.info("[Alpaca] Receipt parked for %s %s: session closed", side, ticker)
         return {"status": PENDING_OPEN, "order_id": None, "client_order_id": cid, "side": side}
 
@@ -337,6 +341,22 @@ def session_open_utc_iso(now_utc: datetime) -> str:
     return now_utc.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
 
 
+def trading_day_start_utc_iso(now_utc: datetime) -> str:
+    """Midnight ET today, in UTC — the oldest leg the unattested sweep may touch.
+
+    The bell is the wrong bound here: the daily lane used to stamp entries an hour
+    early (08:30 ET), so a same-day row can legitimately sit before the open.
+    """
+    try:
+        from core.time_utils import EASTERN_TZ
+
+        midnight = now_utc.astimezone(EASTERN_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+        return midnight.astimezone(UTC).isoformat()
+    except Exception:
+        logger.exception("[Alpaca] Could not resolve the trading day start; using 00:00 UTC")
+        return now_utc.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+
 def _base_client_order_id(cid: str) -> str:
     """Strip a retry suffix so attempts share one lineage: `...__id` ← `...__id-r2`."""
     head, sep, tail = cid.rpartition("-r")
@@ -420,6 +440,10 @@ async def drain_pending_receipts(
                 stamp,
             ),
         )
+        if result["status"] == "SUBMITTED" and row.get("status") in ("EXPIRED", "CANCELED"):
+            # Retire the row this attempt replaces: on 2026-12-02 the drain re-read an
+            # EXPIRED row 30 s later and sent a second order for the same trade.
+            _mark_superseded(sb_client, row["client_order_id"])
         _write_trade_evidence(
             sb_client, row.get("trade_id"), result["status"], result["order_id"], result["note"], stamp
         )
@@ -449,9 +473,71 @@ def _suffix_attempts(base: str) -> int:
     return 0 if "-r" not in base else int(base.rpartition("-r")[2] or 0)
 
 
+def _mark_superseded(sb: Any, cid: str) -> None:
+    try:
+        sb.table("order_attestations").update({"status": SUPERSEDED}).eq("client_order_id", cid).execute()
+    except Exception:
+        logger.exception("[Alpaca] Could not retire receipt %s", cid)
+
+
 def _mark_abandoned(sb: Any, cid: str) -> None:
     try:
         sb.table("order_attestations").update({"status": ABANDONED}).eq("client_order_id", cid).execute()
         logger.warning("[Alpaca] Receipt %s abandoned after %d attempts", cid, MAX_RECEIPT_ATTEMPTS)
     except Exception:
         logger.exception("[Alpaca] Could not mark receipt %s abandoned", cid)
+
+
+async def drain_unattested_trades(
+    *,
+    sb: Any = None,
+    broker: Any = None,
+    now_utc: datetime | None = None,
+    limit: int = 25,
+) -> int:
+    """Attest today's legs that were written as NO_MIRROR, one receipt each.
+
+    Every lane now attests — SHORT and COVER included — but five writers still stamp
+    `NO_MIRROR` at insert time (bonds, picks, sector, shorts, cash sweep). Converting
+    those rows here keeps one code path instead of five, and the session bound means a
+    2026-11-19 row is never retro-attested at today's price.
+    """
+    now = now_utc or datetime.now(UTC)
+    if not session_is_open(now):
+        return 0
+
+    sb_client = sb if sb is not None else get_supabase_client()
+    try:
+        res = (
+            sb_client.table("trades")
+            .select("id,portfolio_id,ticker,signal,executed_at")
+            .eq("alpaca_status", NO_VENUE_EVIDENCE)
+            .gte("executed_at", trading_day_start_utc_iso(now))
+            .lte("executed_at", now.isoformat())
+            .limit(limit)
+            .execute()
+        )
+        rows = getattr(res, "data", None) or []
+    except Exception:
+        logger.exception("[Alpaca] Could not read unattested trades")
+        return 0
+
+    attested = 0
+    for trade in rows:
+        ticker = str(trade.get("ticker") or "").upper()
+        if not ticker:
+            continue
+        result = await attest_trade(
+            lane=str(trade.get("portfolio_id") or "sys"),
+            ticker=ticker,
+            signal=str(trade.get("signal") or ""),
+            trade_id=trade["id"],
+            broker=broker,
+            sb=sb_client,
+            submitted_at=now,
+        )
+        if result.get("status") not in (None, NO_VENUE_EVIDENCE):
+            attested += 1
+    if attested:
+        logger.info("[Alpaca] Attested %d previously unmirrored leg(s)", attested)
+    return attested

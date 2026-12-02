@@ -497,3 +497,22 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
     rb_calls = log_file.read_text()
     assert "worktree remove --force" in rb_calls
     assert "branch -D feat/rollback-task" in rb_calls
+
+    # Missing pnpm fails fast before creating any worktree or branch.
+    log_file.write_text("")
+    no_pnpm_bin = tmp_path / "no-pnpm-bin"
+    no_pnpm_bin.mkdir()
+    for tool in ("awk", "bash", "dirname", "git", "ln", "mkdir"):
+        src = fake_bin / tool if (fake_bin / tool).exists() else shutil.which(tool)
+        if src:
+            os.symlink(src, no_pnpm_bin / tool)
+    missing_pnpm = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "no-pnpm-task"],
+        env={"PATH": str(no_pnpm_bin), "HOME": str(tmp_path / "empty-home")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_pnpm.returncode != 0
+    assert "pnpm not found" in missing_pnpm.stderr
+    assert "worktree add" not in log_file.read_text()

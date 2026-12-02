@@ -60,33 +60,6 @@ if [[ "$BRANCH" == -* ]] || [[ "$BASE_REF" == -* ]]; then
   exit 1
 fi
 
-SCRIPT_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MAIN_WORKTREE="$(git -C "$SCRIPT_REPO_ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / {print $2; exit}' || true)"
-REPO_ROOT="${MAIN_WORKTREE:-$SCRIPT_REPO_ROOT}"
-WT_DIR="$REPO_ROOT/.worktrees/$SLUG"
-
-if [ -e "$WT_DIR" ]; then
-  echo "ERROR: Worktree path already exists: $WT_DIR" >&2
-  exit 1
-fi
-
-CREATED_WORKTREE=false
-cleanup_on_err() {
-  if [ "$CREATED_WORKTREE" = true ]; then
-    git -C "$REPO_ROOT" worktree remove --force "$WT_DIR" >/dev/null 2>&1 || rm -rf "$WT_DIR"
-    git -C "$REPO_ROOT" branch -D "$BRANCH" >/dev/null 2>&1 || true
-  fi
-}
-trap cleanup_on_err ERR
-
-mkdir -p "$REPO_ROOT/.worktrees"
-git -C "$REPO_ROOT" worktree add -b "$BRANCH" "$WT_DIR" "$BASE_REF"
-CREATED_WORKTREE=true
-
-if [ -d "$REPO_ROOT/apps/engine/.venv" ] && [ -d "$WT_DIR/apps/engine" ]; then
-  ln -sfn "$REPO_ROOT/apps/engine/.venv" "$WT_DIR/apps/engine/.venv"
-fi
-
 if [ "$SKIP_PNPM" = false ]; then
   if ! command -v pnpm >/dev/null 2>&1 && [ -s "${HOME:-/nonexistent}/.nvm/nvm.sh" ]; then
     export NVM_DIR="$HOME/.nvm"
@@ -98,8 +71,39 @@ if [ "$SKIP_PNPM" = false ]; then
     echo "ERROR: pnpm not found in PATH (pass --skip-pnpm to skip JS workspace install)" >&2
     exit 1
   fi
+fi
+
+SCRIPT_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MAIN_WORKTREE="$(git -C "$SCRIPT_REPO_ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / {print $2; exit}' || true)"
+REPO_ROOT="${MAIN_WORKTREE:-$SCRIPT_REPO_ROOT}"
+WT_DIR="$REPO_ROOT/.worktrees/$SLUG"
+
+if [ -e "$WT_DIR" ]; then
+  echo "ERROR: Worktree path already exists: $WT_DIR" >&2
+  exit 1
+fi
+
+CREATED_WORKTREE=false
+COMPLETED=false
+cleanup_on_exit() {
+  if [ "$CREATED_WORKTREE" = true ] && [ "$COMPLETED" = false ]; then
+    git -C "$REPO_ROOT" worktree remove --force "$WT_DIR" >/dev/null 2>&1 || rm -rf "$WT_DIR"
+    git -C "$REPO_ROOT" branch -D "$BRANCH" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup_on_exit EXIT
+
+mkdir -p "$REPO_ROOT/.worktrees"
+git -C "$REPO_ROOT" worktree add -b "$BRANCH" "$WT_DIR" "$BASE_REF"
+CREATED_WORKTREE=true
+
+if [ -d "$REPO_ROOT/apps/engine/.venv" ] && [ -d "$WT_DIR/apps/engine" ]; then
+  ln -sfn "$REPO_ROOT/apps/engine/.venv" "$WT_DIR/apps/engine/.venv"
+fi
+
+if [ "$SKIP_PNPM" = false ]; then
   pnpm --dir "$WT_DIR" install --frozen-lockfile --prefer-offline
 fi
 
-trap - ERR
+COMPLETED=true
 echo "Worktree ready: $WT_DIR (branch: $BRANCH)"

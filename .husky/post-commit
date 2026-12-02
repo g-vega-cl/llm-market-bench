@@ -3,6 +3,13 @@ set -euo pipefail
 
 echo "[git-history] Regenerating git-history in background..."
 REPO_ROOT="$(git rev-parse --show-toplevel)"
+ENGINE_PY="$REPO_ROOT/apps/engine/.venv/bin/python3"
+if [ ! -x "$ENGINE_PY" ]; then
+  MAIN_WORKTREE="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / {print $2; exit}')"
+  if [ -n "$MAIN_WORKTREE" ] && [ -x "$MAIN_WORKTREE/apps/engine/.venv/bin/python3" ]; then
+    ENGINE_PY="$MAIN_WORKTREE/apps/engine/.venv/bin/python3"
+  fi
+fi
 LOG_FILE="/tmp/llm-market-bench-git-history.log"
 LOCK_FILE="/tmp/llm-market-bench-git-history.lock"
-nohup flock -n "$LOCK_FILE" "$REPO_ROOT/apps/engine/.venv/bin/python3" "$REPO_ROOT/apps/engine/export_git_history.py" </dev/null > "$LOG_FILE" 2>&1 &
+nohup flock -n "$LOCK_FILE" "$ENGINE_PY" "$REPO_ROOT/apps/engine/export_git_history.py" </dev/null > "$LOG_FILE" 2>&1 &

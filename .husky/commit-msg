@@ -2,4 +2,11 @@
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-"$REPO_ROOT/apps/engine/.venv/bin/python3" "$REPO_ROOT/apps/engine/commit_msg_lint.py" "$1"
+ENGINE_PY="$REPO_ROOT/apps/engine/.venv/bin/python3"
+if [ ! -x "$ENGINE_PY" ]; then
+  MAIN_WORKTREE="$(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / {print $2; exit}')"
+  if [ -n "$MAIN_WORKTREE" ] && [ -x "$MAIN_WORKTREE/apps/engine/.venv/bin/python3" ]; then
+    ENGINE_PY="$MAIN_WORKTREE/apps/engine/.venv/bin/python3"
+  fi
+fi
+"$ENGINE_PY" "$REPO_ROOT/apps/engine/commit_msg_lint.py" "$1"

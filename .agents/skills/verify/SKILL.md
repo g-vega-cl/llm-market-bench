@@ -10,12 +10,12 @@ Audit changes through all eight tiers below after every coding round or when inv
 ## 1. Quick execution commands
 
 ```bash
-# Static hygiene, wiki sync & hotspot forensics
+# Static hygiene & read-only wiki/hotspot checks (use --write-wiki / --fix only with --hotspots or explicit wiki maintenance)
 ./apps/engine/.venv/bin/ruff check apps/engine/
 ./apps/engine/.venv/bin/ruff format --check apps/engine/
 pnpm biome check
-./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15 --write-wiki
-./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py --fix
+./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15
+./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py
 qmd update && qmd embed
 
 # Web types & production build
@@ -128,7 +128,7 @@ Audit counterfactually (`[[concepts/staff-engineer-verification]]`): *"Could thi
 
 1. **Sync wiki & state machines**: Update affected `wiki/concepts/` and `wiki/entities/` pages plus `wiki/concepts/state-machines.md` (`[[concepts/state-machines]]`) whenever formulas, tools, models, schemas, UI islands, or lifecycle enums change.
 2. **Hotspots, index, config parity & preservation**:
-   - Run `hotspots.py --since "60 days ago" --top 15 --write-wiki`, `wiki_lint.py --fix`, strict `wiki_lint.py`, and `wiki_lint.py --affected-by <files>` (`auto_wiki` config parity and tool/model definition preservation across `packages/config/models.json` and `packages/config/tools.json`).
+   - Run strict `wiki_lint.py` and `wiki_lint.py --affected-by <files>` (`auto_wiki` config parity and tool/model definition preservation across `packages/config/models.json` and `packages/config/tools.json`). Keep default verification read-only on `wiki/`; run `hotspots.py --since "60 days ago" --top 15 --write-wiki` and `wiki_lint.py --fix` only via `verify.sh --hotspots` or explicit wiki maintenance.
    - Run `qmd update && qmd embed` when writable outside sandbox.
    - Ensure every backtick path (`apps/`, `packages/`, `scripts/`, `supabase/`, `wiki/`, `.github/`) is root-relative and every `[[wikilink]]` resolves.
 

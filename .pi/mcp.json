@@ -9,10 +9,8 @@
       "description": "QMD search over this repo's wiki, git history, and knowledge-db markdown collections"
     },
     "knowledge-rag": {
-      "command": "npx",
+      "command": "./packages/mcp-knowledge-rag/node_modules/.bin/tsx",
       "args": [
-        "-y",
-        "tsx",
         "./packages/mcp-knowledge-rag/src/index.ts"
       ],
       "description": "Semantic search (RAG) over external Supabase knowledge base via Gemini embeddings"

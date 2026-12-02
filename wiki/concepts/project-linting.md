@@ -23,6 +23,7 @@ The project enforces code quality through two linters, both wired into the pre-c
   - `scripts/*.py` — E402 (sys.path manipulation for executable scripts)
   - `tests/*.py` — SIM117 (nested `with` often clearer in test setup)
   - `tests/test_concurrency_invariants.py` — B023 (closures called within same iteration, false positive)
+  - Legacy `DTZ`/`S` baseline — pre-existing entries listed explicitly in `apps/engine/ruff.toml` to remove when each file is next touched
 - **Installed**: In `apps/engine/.venv/`, pinned in `requirements.txt`
 
 Commands:
@@ -135,7 +136,7 @@ The verify runner mirrors the same cap: `.agents/skills/verify/scripts/verify.sh
 
 | Job | Steps |
 | :--- | :--- |
-| `test-engine` | Checkout, Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
+| `test-engine` | Checkout, Red-Line PR guard (`evaluator.py`, `single_prompt_ratchet.py`, safety-gate/hook files, `.github/workflows/`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
 | `test-web` (15-minute timeout) | Checkout, `pnpm/action-setup@v4`, Node 24 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm biome check`, `pnpm --filter web typecheck`, `pnpm --filter web test --maxWorkers=2 --coverage`, `pnpm --filter @llm-market-bench/mcp-knowledge-rag test`, and `pnpm build:web`. |
 
 CI is the authoritative full-suite gate; the pre-commit hook is the fast local filter.

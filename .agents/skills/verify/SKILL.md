@@ -41,7 +41,7 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 ## 2. Eight verification tiers
 
 ### Tier 1. Static hygiene, size ceilings, and hotspots
-1. **Lint & format**: Zero errors/warnings from Ruff (`E`, `F`, `I`, `UP`, `B`, `SIM`, `C901`) and `pnpm biome check`.
+1. **Lint & format**: Zero errors/warnings from Ruff (`E`, `F`, `I`, `UP`, `B`, `SIM`, `C901`, `DTZ`, `S110`, `S112`, `S307`, `S602`, `S605`) and `pnpm biome check`.
 2. **LOC & colocation**: Soft `< 400` LOC, hard `<= 800` LOC (`test_architecture_fitness.py`, `agentic-fitness.test.ts`); keep tests colocated (`foo.py` + `test_foo.py`, `Foo.tsx` + `Foo.test.tsx`).
 3. **Hotspots & coupling**: Run `hotspots.py`. Keep diffs narrow on `CRITICAL`/`HIGH` fix-ratio files (`> 25%`) and keep coupled companions synced (`daily_predictor.py`, `DailyPredictionsPage.tsx`, `market_data.py`, and the 4-way tool parity set).
 4. **Engine import root**: Import relative to `apps/engine` (`from core.`, `from execution.`), never `from apps.engine.`, and include `__init__.py` in every package.

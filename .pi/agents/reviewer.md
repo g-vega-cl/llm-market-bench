@@ -36,6 +36,6 @@ Return:
 
 <examples>
 - `PASS`: `VERDICT: PASS` | `FINDINGS: None` | `UNVERIFIED: None`
-- `WARN`: `VERDICT: WARN` | `FINDINGS: .husky/commit-msg:12 awk '{print $2}' splits paths containing spaces.` | `COUNTERFACTUAL: Use cut -d' ' -f2- or git rev-parse --git-common-dir.`
-- `FAIL`: `VERDICT: FAIL` | `FINDINGS: apps/engine/execution/portfolio.py:142 exit SELL allows negative share count when lot cache is stale.` | `COUNTERFACTUAL: Clamp or reject exit quantity against live lot sum inside the transaction.`
+- `WARN`: `VERDICT: WARN` | `FINDINGS: [AMBIGUITY] .husky/commit-msg:12 awk '{print $2}' splits paths containing spaces; confirm whether space-containing paths are supported.` | `COUNTERFACTUAL: Use cut -d' ' -f2- or git rev-parse --git-common-dir.`
+- `FAIL`: `VERDICT: FAIL` | `FINDINGS: [DEFECT] apps/engine/execution/portfolio.py:142 exit SELL allows negative share count when lot cache is stale.` | `COUNTERFACTUAL: Clamp or reject exit quantity against live lot sum inside the transaction.`
 </examples>

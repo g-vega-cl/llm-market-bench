@@ -403,24 +403,37 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
     git_stub = fake_bin / "git"
     git_stub.write_text(
         f'#!/usr/bin/env bash\necho "git:$*" >> "{log_file}"\n'
-        'if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then\n'
+        'if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "list" ]; then\n'
+        f'  printf "worktree {fake_repo}\\n"\n'
+        'elif [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then\n'
         '  mkdir -p "$7/apps/engine"\n'
         "fi\n"
     )
     git_stub.chmod(0o755)
 
     pnpm_stub = fake_bin / "pnpm"
-    pnpm_stub.write_text(f'#!/usr/bin/env bash\necho "pnpm:$*" >> "{log_file}"\n')
+    pnpm_stub.write_text(f'#!/usr/bin/env bash\necho "pnpm:$*" >> "{log_file}"\nexit "${{PNPM_EXIT:-0}}"\n')
     pnpm_stub.chmod(0o755)
 
-    bad_res = subprocess.run(
-        ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "../escape"],
+    help_res = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "--help"],
         env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
         capture_output=True,
         text=True,
         check=False,
     )
-    assert bad_res.returncode != 0, "worktree-new.sh must reject path-traversal slugs"
+    assert help_res.returncode == 0
+    assert "Usage:" in help_res.stderr
+
+    for bad_slug in ("../escape", ".", "nested/slug", "-flag"):
+        bad_res = subprocess.run(
+            ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), bad_slug],
+            env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert bad_res.returncode != 0, f"worktree-new.sh must reject invalid slug: {bad_slug}"
 
     ok_res = subprocess.run(
         ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "my-task"],
@@ -436,3 +449,51 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
     venv_link = fake_repo / ".worktrees" / "my-task" / "apps" / "engine" / ".venv"
     assert venv_link.is_symlink()
     assert venv_link.resolve() == (fake_repo / "apps" / "engine" / ".venv").resolve()
+
+    # Duplicate slug fails fast.
+    dup_res = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "my-task"],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert dup_res.returncode != 0
+
+    # Custom --branch/--base/--skip-pnpm path.
+    log_file.write_text("")
+    skip_res = subprocess.run(
+        [
+            "bash",
+            str(fake_repo / "scripts" / "worktree-new.sh"),
+            "docs-task",
+            "--branch",
+            "chore/docs-task",
+            "--base",
+            "origin/main",
+            "--skip-pnpm",
+        ],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert skip_res.returncode == 0, skip_res.stderr
+    skip_calls = log_file.read_text()
+    assert "worktree add -b chore/docs-task" in skip_calls
+    assert "origin/main" in skip_calls
+    assert "pnpm:" not in skip_calls
+
+    # Failed pnpm install triggers rollback (worktree remove + branch -D).
+    log_file.write_text("")
+    fail_pnpm = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "rollback-task"],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin", "PNPM_EXIT": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert fail_pnpm.returncode != 0
+    rb_calls = log_file.read_text()
+    assert "worktree remove --force" in rb_calls
+    assert "branch -D feat/rollback-task" in rb_calls

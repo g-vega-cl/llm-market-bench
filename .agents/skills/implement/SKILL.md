@@ -51,7 +51,7 @@ For each vertical behavior in the plan:
 ## 4. Red-line boundaries & stall escalation
 
 Stop early and alert the user on CLI or Telegram **only** if:
-- Completing the task requires an unapproved Red-Line edit (`supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, `.github/workflows/*`, or new package dependencies).
+- Completing the task requires an unapproved Red-Line edit (`supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, `apps/engine/agent_pre_tool_gate.py`, `apps/engine/gate_policies.py`, `apps/engine/shell_scanner.py`, `.agents/hooks.json`, `.pi/extensions/bench-gate.ts`, `.github/workflows/*`, or new package dependencies).
 - The same check stalls for **2 consecutive fix rounds**: revert the failed patch, record a 3-line negative-knowledge note naming what failed, and ask the user or escalate model tier.
 
 ## 5. Finish with `/verify` and hold for `/ship`

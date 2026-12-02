@@ -60,8 +60,15 @@ def _call_bounded(fn: Any, timeout: float) -> Any:
 
 
 def _as_et(now_dt: datetime) -> datetime:
-    """Treat a naive datetime as Eastern; leave aware values untouched."""
-    return now_dt if now_dt.tzinfo is not None else now_dt.replace(tzinfo=ET)
+    """Treat a naive datetime as Eastern; convert any aware value into Eastern.
+
+    Leaving aware values untouched made a UTC clock read as if it were ET: 16:29Z
+    became 16:29 ET, which is after the close, so `is_open(datetime.now(UTC))` was
+    False at 11:29 ET and every session-gated receipt was parked for the day.
+    """
+    if now_dt.tzinfo is None:
+        return now_dt.replace(tzinfo=ET)
+    return now_dt.astimezone(ET)
 
 
 def is_known_us_market_holiday(day: date) -> bool:

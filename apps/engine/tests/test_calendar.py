@@ -214,3 +214,16 @@ async def test_run_calendar_pipeline_low_importance(pipeline):
 
         assert count == 0
         mock_add_memory.assert_not_called()
+
+
+def test_a_utc_clock_is_not_read_as_eastern():
+    """2026-12-02: is_open(datetime.now(UTC)) was False at 11:29 ET, so receipts parked."""
+    from datetime import UTC, datetime
+
+    from trading.market_calendar import MarketCalendar
+
+    cal = MarketCalendar(client=None) if "client" in MarketCalendar.__init__.__code__.co_varnames else MarketCalendar()
+    midday_utc = datetime(2026, 12, 2, 16, 29, tzinfo=UTC)  # 11:29 ET
+    assert cal.is_open(midday_utc) is True
+    after_close_utc = datetime(2026, 12, 2, 22, 0, tzinfo=UTC)  # 17:00 ET
+    assert cal.is_open(after_close_utc) is False

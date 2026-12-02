@@ -14,6 +14,14 @@
       "args": [
         "./packages/mcp-knowledge-rag/src/index.ts"
       ]
+    },
+    "context7": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "export NVM_DIR=\"$HOME/.nvm\"; . \"$NVM_DIR/nvm.sh\" >/dev/null 2>&1; nvm use 24 >/dev/null 2>&1; exec npx -y @upstash/context7-mcp"
+      ]
     }
   }
 }

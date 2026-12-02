@@ -31,9 +31,7 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
 Never code directly on a shared dirty checkout. Create or enter a dedicated worktree under `.worktrees/<slug>`:
 
 ```bash
-git worktree add -b feat/<slug> .worktrees/<slug> HEAD
-ln -sfn "$(pwd)/apps/engine/.venv" ".worktrees/<slug>/apps/engine/.venv"
-pnpm --dir ".worktrees/<slug>" install --frozen-lockfile --prefer-offline
+./scripts/worktree-new.sh <slug>
 ```
 
 If running a long uninterrupted suite on Fedora, wrap heavy commands with `./scripts/inhibit-run.sh <cmd>` so power/sleep actions wait for completion.
@@ -58,4 +56,4 @@ Stop early and alert the user on CLI or Telegram **only** if:
 
 ## 5. Finish with `/verify` and hold for `/ship`
 
-Run `/verify` (`.agents/skills/verify/SKILL.md`), including the cold-context reviewer subagent configured in `.agents/reviewer-profiles.json`. Once clean, report the verified worktree branch and wait for explicit `/ship` or PR merge before touching `main`.
+Run `/verify` (`.agents/skills/verify/SKILL.md`), including the cold-context reviewer subagent configured in `.agents/reviewer-profiles.json`. Auto-fix mechanical `[DEFECT]` findings in the loop, and escalate `[AMBIGUITY]` findings that alter product semantics or UX to the user before rewriting behavior. Once clean, report the verified worktree branch and wait for explicit `/ship` or PR merge before touching `main`.

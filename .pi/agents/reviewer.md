@@ -14,6 +14,7 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 - Cite exact `file:line` locations for every defect or warning.
 - If a file, runtime path, or test output is not available in the workspace, mark that item `UNVERIFIED` instead of speculating.
 - Reserve `FAIL` for real defects (bugs, broken invariants, security/data leaks, missing required tests). Report style nits or non-blocking debt as `WARN`.
+- Tag each finding as `[DEFECT]` (objective bug or broken invariant safe to auto-fix) or `[AMBIGUITY]` (product-behavior or architecture tradeoff requiring human sign-off before changing behavior).
 </grounding_rules>
 
 <audit_checklist>
@@ -28,7 +29,7 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 <output_format>
 Return:
 - `VERDICT`: `PASS`, `WARN`, or `FAIL`
-- `FINDINGS`: bullet list of `file:line` items (or `None`)
+- `FINDINGS`: bullet list of `[DEFECT]` / `[AMBIGUITY]` `file:line` items (or `None`)
 - `UNVERIFIED`: items you could not check directly (or `None`)
 - `COUNTERFACTUAL`: simpler design or deletion candidate if `WARN`/`FAIL`
 </output_format>

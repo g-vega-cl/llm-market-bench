@@ -13,10 +13,10 @@ Configured in `apps/engine/ruff.toml`:
 
 - **target-version**: py312
 - **line-length**: 120
-- **Selected rules**: E (pycodestyle errors), F (pyflakes), I (isort), UP (pyupgrade), B (flake8-bugbear), SIM (flake8-simplify), C901 (McCabe cyclomatic complexity)
+- **Selected rules**: E (pycodestyle errors), F (pyflakes), I (isort), UP (pyupgrade), B (flake8-bugbear), SIM (flake8-simplify), C901 (McCabe cyclomatic complexity), DTZ (timezone-aware datetimes), S110/S112 (silent `try/except/pass|continue`), S307 (`eval()`), S602/S605 (`shell=True` / `os.system`)
 - **Global ignores**: E501 (line length — ruff format handles wrapping; remaining violations are intentional)
 - **McCabe complexity**: `[lint.mccabe] max-complexity = 15` — functions exceeding 15 decision points are lint errors across the entire engine, enforcing the per-function ceiling from [[concepts/staff-engineer-verification]]
-- **Per-file ignores**: `scripts/*.py` = [E402], `tests/*.py` = [SIM117], `tests/test_concurrency_invariants.py` = [B023]
+- **Per-file ignores**: `scripts/*.py` = [E402], `tests/*.py` = [SIM117], `tests/test_concurrency_invariants.py` = [B023], plus an explicit legacy baseline for pre-existing `DTZ`/`S` entries to remove as each file is next touched
 - **isort known-first-party**: `core`, `analysis`, `autoresearch`, `execution`, `scripts`
 - **Format**: double quotes, space indent
 

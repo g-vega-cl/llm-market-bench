@@ -420,6 +420,11 @@ def test_gates_file_writes_for_dotenv_secrets_and_redline_paths(monkeypatch, cap
         },
         {"toolName": "write", "input": {"path": "apps/engine/local_autoresearch/single_prompt_ratchet.py"}},
         {"tool_name": "edit", "tool_input": {"file_path": ".github/workflows/ci.yml"}},
+        {"toolName": "edit_file", "args": {"TargetFile": "apps/engine/gate_policies.py"}},
+        {"toolName": "write_file", "args": {"Path": "apps/engine/agent_pre_tool_gate.py"}},
+        {"toolName": "edit_file", "args": {"TargetFile": "apps/engine/shell_scanner.py"}},
+        {"toolName": "write_file", "args": {"Path": ".agents/hooks.json"}},
+        {"toolName": "edit_file", "args": {"TargetFile": ".pi/extensions/bench-gate.ts"}},
     ):
         res = _run_gate_main(monkeypatch, capsys, redline_payload)
         assert res["decision"] == "ask", f"Expected ask for {redline_payload!r}, got {res}"
@@ -620,6 +625,9 @@ def test_shell_output_redirection_and_file_cmds_gate_dotenv_and_redline():
         "cat patch.py >> apps/engine/autoresearch/evaluator.py",
         "echo x | tee .github/workflows/ci.yml",
         "cp /tmp/x apps/engine/local_autoresearch/single_prompt_ratchet.py",
+        "sed -i 's/a/b/' apps/engine/gate_policies.py",
+        "echo '{}' > .agents/hooks.json",
+        "cp /tmp/gate.ts .pi/extensions/bench-gate.ts",
         "cp -t apps/engine/autoresearch /tmp/evaluator.py",
         "cp --target-directory=supabase/migrations /tmp/001.sql",
         "mv a.sql supabase/migrations/001.sql",

@@ -15,7 +15,7 @@ The project enforces code quality through two linters, both wired into the pre-c
 
 - **Config**: `apps/engine/ruff.toml`
 - **Target**: Python 3.12
-- **Rules**: E (pycodestyle errors), F (pyflakes), I (isort), UP (pyupgrade), B (flake8-bugbear), SIM (flake8-simplify), C901 (McCabe cyclomatic complexity)
+- **Rules**: E (pycodestyle errors), F (pyflakes), I (isort), UP (pyupgrade), B (flake8-bugbear), SIM (flake8-simplify), C901 (McCabe cyclomatic complexity), DTZ (timezone-aware datetimes), S110/S112 (silent exception swallowing), S307 (`eval`), and S602/S605 (shell subprocess execution)
 - **Line length**: 120
 - **Global ignores**: E501 (line length — individual violations suppressed; 120 char limit acts as a soft guide via ruff format)
 - **McCabe complexity ceiling**: `[lint.mccabe] max-complexity = 15` — any function with more than 15 decision points fails `ruff check` across the whole engine, not just changed lines

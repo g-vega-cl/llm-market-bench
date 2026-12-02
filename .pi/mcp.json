@@ -14,6 +14,14 @@
         "./packages/mcp-knowledge-rag/src/index.ts"
       ],
       "description": "Semantic search (RAG) over external Supabase knowledge base via Gemini embeddings"
+    },
+    "context7": {
+      "command": "bash",
+      "args": [
+        "-lc",
+        "export NVM_DIR=\"$HOME/.nvm\"; . \"$NVM_DIR/nvm.sh\" >/dev/null 2>&1; nvm use 24 >/dev/null 2>&1; exec npx -y @upstash/context7-mcp"
+      ],
+      "description": "Live library documentation lookup via Upstash Context7 MCP"
     }
   }
 }

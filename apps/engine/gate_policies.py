@@ -28,6 +28,11 @@ DOTENV_EXEMPT_NAMES = {".env.example", ".env.sample", ".env.template"}
 REDLINE_EXACT_SUFFIXES = (
     "apps/engine/autoresearch/evaluator.py",
     "apps/engine/local_autoresearch/single_prompt_ratchet.py",
+    "apps/engine/agent_pre_tool_gate.py",
+    "apps/engine/gate_policies.py",
+    "apps/engine/shell_scanner.py",
+    ".agents/hooks.json",
+    ".pi/extensions/bench-gate.ts",
 )
 REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)supabase/migrations/[^/]+\.sql$")
 REDLINE_WORKFLOW_RE = re.compile(r"(?:^|/)\.github/workflows/[^/]+\.ya?ml$")

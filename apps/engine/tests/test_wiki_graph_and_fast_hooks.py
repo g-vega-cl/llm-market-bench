@@ -21,29 +21,33 @@ def test_pre_commit_excludes_slow_llm_and_gpu_embedding():
 
 
 def test_root_mcp_registers_qmd_and_knowledge_rag():
-    """Root .mcp.json and .pi/mcp.json must both expose qmd and knowledge-rag."""
+    """Root .mcp.json and .pi/mcp.json must both expose qmd, knowledge-rag, and context7."""
     data = json.loads(ROOT_MCP.read_text())
     servers = data.get("mcpServers", {})
     assert "qmd" in servers, "Root .mcp.json must register the qmd MCP server"
     assert "knowledge-rag" in servers, "Root .mcp.json must retain knowledge-rag MCP server"
+    assert "context7" in servers, "Root .mcp.json must register context7 MCP server"
     qmd_args = " ".join(servers["qmd"].get("args", []))
     assert "nvm use 24" in qmd_args and "qmd mcp" in qmd_args
+    ctx7_args = " ".join(servers["context7"].get("args", []))
+    assert "@upstash/context7-mcp" in ctx7_args
 
     pi_mcp = json.loads((REPO_ROOT / ".pi" / "mcp.json").read_text())
     pi_servers = pi_mcp.get("mcpServers", {})
     assert set(pi_servers) == set(servers), ".pi/mcp.json must match .mcp.json server keys"
-    for name in ("qmd", "knowledge-rag"):
+    for name in ("qmd", "knowledge-rag", "context7"):
         assert pi_servers[name]["command"] == servers[name]["command"]
         assert pi_servers[name]["args"] == servers[name]["args"]
 
 
 def test_pi_reviewer_profile_and_models_stay_in_sync():
-    """Pi reviewer agent profile must exist read-only and reviewer-profiles.json must use active model IDs."""
+    """Pi reviewer agent profile must exist read-only, separate DEFECT vs AMBIGUITY, and reviewer-profiles.json must use active model IDs."""
     reviewer_md = REPO_ROOT / ".pi" / "agents" / "reviewer.md"
     assert reviewer_md.exists(), ".pi/agents/reviewer.md must exist for Pi Tier 7 reviews"
     md_text = reviewer_md.read_text()
     assert "tools: read, bash" in md_text
     assert "\nmodel:" not in md_text, "Pi reviewer must inherit session model (e.g. auto-go) unless overridden"
+    assert "[DEFECT]" in md_text and "[AMBIGUITY]" in md_text, "reviewer.md must separate [DEFECT] from [AMBIGUITY]"
 
     profiles = json.loads((REPO_ROOT / ".agents" / "reviewer-profiles.json").read_text())
     pi_models = profiles["harnesses"]["pi"]["recommendedModels"]
@@ -347,3 +351,88 @@ def test_verify_sh_pre_commit_ci_redline_and_spec_lifecycle_parity():
     ship_skill = (REPO_ROOT / ".agents" / "skills" / "ship" / "SKILL.md").read_text()
     assert "specs/<slug>/SPEC.md" in implement_skill and "commit" in implement_skill.lower()
     assert "specs/<slug>/SPEC.md" in ship_skill and "commit" in ship_skill.lower()
+    assert "worktree-new.sh" in implement_skill
+    assert "[AMBIGUITY]" in implement_skill
+
+
+def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
+    """Verify CI concurrency cancellation, Ruff DTZ/S enforcement, and hermetic worktree-new.sh behavior."""
+    import os
+    import shutil
+    import subprocess
+
+    ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "concurrency:" in ci_text
+    assert "cancel-in-progress:" in ci_text
+    assert "refs/heads/main" in ci_text
+    for redline_path in (
+        "apps/engine/shell_scanner.py",
+        ".agents/hooks.json",
+        ".pi/extensions/bench-gate.ts",
+    ):
+        assert redline_path in ci_text, f"CI Red-Line guard must include {redline_path}"
+
+    verify_sh = (REPO_ROOT / ".agents" / "skills" / "verify" / "scripts" / "verify.sh").read_text()
+    for redline_path in (
+        "apps/engine/shell_scanner.py",
+        ".agents/hooks.json",
+        ".pi/extensions/bench-gate.ts",
+    ):
+        assert redline_path in verify_sh, f"verify.sh Red-Line guard must include {redline_path}"
+
+    ruff_text = (REPO_ROOT / "apps" / "engine" / "ruff.toml").read_text()
+    for rule in ('"DTZ"', '"S110"', '"S112"', '"S307"', '"S602"', '"S605"'):
+        assert rule in ruff_text, f"ruff.toml must enable {rule}"
+
+    script = REPO_ROOT / "scripts" / "worktree-new.sh"
+    assert script.is_file(), "scripts/worktree-new.sh must exist"
+
+    fake_repo = tmp_path / "repo"
+    (fake_repo / "scripts").mkdir(parents=True)
+    (fake_repo / "apps" / "engine" / ".venv" / "bin").mkdir(parents=True)
+    shutil.copy2(script, fake_repo / "scripts" / "worktree-new.sh")
+
+    log_file = tmp_path / "calls.log"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for tool in ("dirname", "ln", "mkdir"):
+        src = shutil.which(tool)
+        if src:
+            os.symlink(src, fake_bin / tool)
+
+    git_stub = fake_bin / "git"
+    git_stub.write_text(
+        f'#!/usr/bin/env bash\necho "git:$*" >> "{log_file}"\n'
+        'if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then\n'
+        '  mkdir -p "$7/apps/engine"\n'
+        "fi\n"
+    )
+    git_stub.chmod(0o755)
+
+    pnpm_stub = fake_bin / "pnpm"
+    pnpm_stub.write_text(f'#!/usr/bin/env bash\necho "pnpm:$*" >> "{log_file}"\n')
+    pnpm_stub.chmod(0o755)
+
+    bad_res = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "../escape"],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_res.returncode != 0, "worktree-new.sh must reject path-traversal slugs"
+
+    ok_res = subprocess.run(
+        ["bash", str(fake_repo / "scripts" / "worktree-new.sh"), "my-task"],
+        env={"PATH": f"{fake_bin}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ok_res.returncode == 0, ok_res.stderr
+    calls = log_file.read_text()
+    assert "worktree add -b feat/my-task" in calls
+    assert "pnpm:--dir" in calls and "--frozen-lockfile --prefer-offline" in calls
+    venv_link = fake_repo / ".worktrees" / "my-task" / "apps" / "engine" / ".venv"
+    assert venv_link.is_symlink()
+    assert venv_link.resolve() == (fake_repo / "apps" / "engine" / ".venv").resolve()

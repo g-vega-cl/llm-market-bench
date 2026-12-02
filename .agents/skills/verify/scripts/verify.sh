@@ -84,7 +84,7 @@ if [ -n "$CHANGED_SRC" ]; then
 fi
 
 # Protected Red-Line Scorer & Diff-Size Coaching Gates (covers both committed branch changes vs main and working tree)
-REDLINE_TOUCHED=$(git diff --name-only "$BASE_REF" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py apps/engine/agent_pre_tool_gate.py apps/engine/gate_policies.py .github/workflows/ 2>/dev/null || true)
+REDLINE_TOUCHED=$(git diff --name-only "$BASE_REF" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py apps/engine/agent_pre_tool_gate.py apps/engine/gate_policies.py apps/engine/shell_scanner.py .agents/hooks.json .pi/extensions/bench-gate.ts .github/workflows/ 2>/dev/null || true)
 if [ -n "$REDLINE_TOUCHED" ] && [ "${ALLOW_REDLINE_EDIT:-0}" != "1" ]; then
   echo "ERROR [RED-LINE PROTECTED PATH]: Unapproved modification to protected file(s):" >&2
   echo "$REDLINE_TOUCHED" >&2

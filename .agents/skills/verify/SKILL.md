@@ -85,7 +85,7 @@ Audit counterfactually (`[[concepts/staff-engineer-verification]]`): *"Could thi
    5. Performance & leaks: N+1 loops, unindexed queries, unstripped embeddings, unbounded scans?
    6. Subtraction & topology: deletable code, and primary PostgreSQL <-> MiniPC PostgREST parity?
    </audit_checklist>
-   <output_format>Return VERDICT (PASS | WARN | FAIL), FINDINGS (file:line list), UNVERIFIED, and COUNTERFACTUAL (simpler design if WARN/FAIL).</output_format>
+   <output_format>Return VERDICT (PASS | WARN | FAIL), FINDINGS (tag each file:line item as [DEFECT] for mechanical bugs or [AMBIGUITY] for product/architecture tradeoffs), UNVERIFIED, and COUNTERFACTUAL (simpler design if WARN/FAIL).</output_format>
    ```
 2. **SOLID, System Design & State-Space Minimization**: Keep domain logic pure (`C901 <= 10`, `15` hard ceiling in `apps/engine/ruff.toml`), enforce CP fail-closed writes vs AP cached reads, and bound external calls with timeouts + `asyncio.Semaphore`. Check the System Design rubric: append-only financial mutability, index alignment + `.limit()`/date bounds, write -> PostgREST -> TanStack Query invalidation, single points of failure (SPOFs) + graceful degradation on `429`/`500`, and 10x scale limits. Follow "Make Illegal States Unrepresentable" (`StrEnum`/discriminated unions over multi-boolean flags; `[[concepts/state-machines]]`).
 3. **10/10 Agentic Debugging Protocol (never shotgun-debug)**: 1. *Locate & Reproduce* (pinpoint file/line + hermetic failing test) -> 2. *Formulate Hypotheses* (rank 2-3 root causes) -> 3. *Gather Evidence* (trace via `.scratch/`) -> 4. *Isolate State/Invariant* (`why`, not just `what`) -> 5. *Minimal Fix & Proof*. Auto-fix tactical defects and re-verify; route tradeoffs to Section 3.

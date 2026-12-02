@@ -9,6 +9,10 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test-engine:
     name: Test Engine
@@ -30,7 +34,7 @@ jobs:
         working-directory: .
         run: |
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          TOUCHED=$(git diff --name-only "$BASE_SHA...${{ github.event.pull_request.head.sha }}" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py apps/engine/agent_pre_tool_gate.py apps/engine/gate_policies.py .github/workflows/)
+          TOUCHED=$(git diff --name-only "$BASE_SHA...${{ github.event.pull_request.head.sha }}" -- apps/engine/autoresearch/evaluator.py apps/engine/local_autoresearch/single_prompt_ratchet.py apps/engine/agent_pre_tool_gate.py apps/engine/gate_policies.py apps/engine/shell_scanner.py .agents/hooks.json .pi/extensions/bench-gate.ts .github/workflows/)
           if [ -n "$TOUCHED" ]; then
             echo "ERROR: Unapproved Red-Line edit detected (add label 'allow-redline-edit' if intentional):" >&2
             echo "$TOUCHED" >&2

@@ -14,11 +14,15 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from core.config import logger
+from core.time_utils import EASTERN_TZ
 
 DEFAULT_SPY_TICKER = "SPY"
 MAX_REASON_CHARS = 220
 MAX_FEED_ROWS = 24
 MAX_FEED_SIGNALS_PER_RUN = 3
+FEED_LOOKBACK_DAYS = 4  # covers a weekend between sessions
+FEED_SCAN_PAGES = 6
+FEED_SCAN_PAGE_SIZE = 500
 LEADERBOARD_WINDOWS = (7, 30, 90, 0)
 ANONYMOUS_USER_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -205,10 +209,16 @@ def build_desk_summary(stats_rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def build_feed_rows(recipe_names: dict[str, str], last_results: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    """Same-day executed-signal tape, derived from results the runner already holds."""
+def build_feed_rows(recipe_names: dict[str, str], results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The session tape: every executed signal of the newest session that has any.
+
+    One entry per run, not per lane. Taking only the latest completed run per lane (the
+    old behaviour) meant a lane that ran again without trading erased the signal it had
+    executed an hour earlier — on 2026-12-02 the 17:30Z signal vanished at 18:00Z.
+    """
     rows: list[dict[str, Any]] = []
-    for recipe_id, result in last_results.items():
+    for result in results:
+        recipe_id = str(result.get("recipe_id") or "")
         name = recipe_names.get(recipe_id)
         at = result.get("_created_at")
         signals = result.get("executed_signals")
@@ -234,8 +244,47 @@ def build_feed_rows(recipe_names: dict[str, str], last_results: dict[str, dict[s
     return rows[:MAX_FEED_ROWS]
 
 
+def tape_session_date(rows: list[dict[str, Any]]) -> date | None:
+    """Newest ET calendar date present in the feed rows."""
+    days = []
+    for row in rows:
+        try:
+            days.append(datetime.fromisoformat(str(row["at"])).astimezone(EASTERN_TZ).date())
+        except Exception:
+            continue
+    return max(days) if days else None
+
+
+def select_tape_session(results: list[dict[str, Any]], *, days_back: int = FEED_LOOKBACK_DAYS) -> list[dict[str, Any]]:
+    """Keep only the newest session that executed something.
+
+    A tape that empties at 19:00 ET — or at midnight — reads as broken, so when the
+    current session has no signals yet, the most recent session that did is shown
+    instead of nothing.
+    """
+    if not results:
+        return []
+    dated: list[tuple[date, dict[str, Any]]] = []
+    for result in results:
+        try:
+            when = datetime.fromisoformat(str(result.get("_created_at"))).astimezone(EASTERN_TZ)
+        except Exception:
+            continue
+        dated.append((when.date(), result))
+    if not dated:
+        return []
+    newest = max(d for d, _ in dated)
+    floor = newest - timedelta(days=days_back)
+    window = [(d, r) for d, r in dated if floor <= d <= newest]
+    for day in sorted({d for d, _ in window}, reverse=True):
+        candidates = [r for d, r in window if d == day]
+        if any(isinstance(r.get("executed_signals"), list) and r["executed_signals"] for r in candidates):
+            return candidates
+    return []
+
+
 def _write_desk_materialisations(
-    sb_client: Any, stats_rows: list[dict[str, Any]], last_results: dict[str, dict[str, Any]]
+    sb_client: Any, stats_rows: list[dict[str, Any]], feed_results: list[dict[str, Any]]
 ) -> None:
     """Persist the header and tape; the web layer only ever reads these tables."""
     try:
@@ -245,7 +294,7 @@ def _write_desk_materialisations(
 
     try:
         names = {str(row["recipe_id"]): str(row["name"]) for row in stats_rows}
-        feed = build_feed_rows(names, last_results)
+        feed = build_feed_rows(names, select_tape_session(feed_results))
         # Insert first, prune second: the old order wiped the table before writing, so a
         # failed insert (2026-12-02: missing USAGE on the id sequence) left it empty and
         # every refresh re-wiped it.
@@ -337,6 +386,46 @@ def _fetch_last_results(sb_client: Any, recipe_ids: list[str]) -> dict[str, dict
     return latest
 
 
+def _fetch_feed_results(sb_client: Any, recipe_ids: list[str], *, now: datetime | None = None) -> list[dict[str, Any]]:
+    """Completed live_turn runs of the last few days, newest first, bounded.
+
+    `result_json` averages ~14 KB, so a 4-day window is a few hundred rows — cheap
+    enough to scan every cycle and far cheaper than the alternative, which was losing
+    signals because only the latest run per lane was read.
+    """
+    if not recipe_ids:
+        return []
+    since = ((now or datetime.now(UTC)) - timedelta(days=FEED_LOOKBACK_DAYS)).isoformat()
+    collected: list[dict[str, Any]] = []
+    for page in range(FEED_SCAN_PAGES):
+        start = page * FEED_SCAN_PAGE_SIZE
+        try:
+            res = (
+                sb_client.table("recipe_execution_queue")
+                .select("recipe_id, result_json, created_at")
+                .eq("mode", "live_turn")
+                .eq("status", "completed")
+                .in_("recipe_id", recipe_ids)
+                .gte("created_at", since)
+                .order("created_at", desc=True)
+                .range(start, start + FEED_SCAN_PAGE_SIZE - 1)
+                .execute()
+            )
+        except Exception:
+            logger.exception("Failed fetching runs for the desk tape")
+            return collected
+        rows = getattr(res, "data", None) or []
+        for row in rows:
+            result = row.get("result_json")
+            entry = dict(result) if isinstance(result, dict) else {}
+            entry["recipe_id"] = str(row.get("recipe_id"))
+            entry["_created_at"] = row.get("created_at")
+            collected.append(entry)
+        if len(rows) < FEED_SCAN_PAGE_SIZE:
+            break
+    return collected
+
+
 def _count_runs_today(sb_client: Any, recipe_ids: list[str]) -> dict[str, int]:
     """Count completed live_turn runs today UTC without 2,000-row silent truncation."""
     if not recipe_ids:
@@ -383,6 +472,7 @@ def refresh_public_stats(
 
     recipe_ids = [str(r.get("id")) for r in recipes if r.get("id")]
     results = _fetch_last_results(sb_client, recipe_ids)
+    feed_results = _fetch_feed_results(sb_client, recipe_ids)
     runs_today = _count_runs_today(sb_client, recipe_ids)
 
     windows: dict[tuple[str, str], list[dict]] = {}
@@ -415,7 +505,7 @@ def refresh_public_stats(
         return {"live_recipes": len(recipes), "rows_written": 0}
 
     pruned = _prune_stale_rows(sb_client, set(recipe_ids))
-    _write_desk_materialisations(sb_client, rows, results)
+    _write_desk_materialisations(sb_client, rows, feed_results)
 
     logger.info("Refreshed %d recipe public stats rows (pruned %d)", len(rows), pruned)
     bot_lb_stats = refresh_user_bot_leaderboard_stats(sb_client, page_size=page_size)

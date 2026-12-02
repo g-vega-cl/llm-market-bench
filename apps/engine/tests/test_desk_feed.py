@@ -6,7 +6,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from audit.attestation_reconciler import upsert_rows
-from recipes.public_stats import _write_desk_materialisations
+from recipes.public_stats import (
+    MAX_FEED_ROWS,
+    _write_desk_materialisations,
+    build_feed_rows,
+    select_tape_session,
+)
 
 
 class Recorder:
@@ -67,7 +72,13 @@ class Recorder:
 
 
 STATS = [{"recipe_id": "r1", "name": "Lane"}]
-RESULTS = {"r1": {"_created_at": "2026-12-02T17:30:00Z", "executed_signals": [{"ticker": "SPY", "action": "BUY"}]}}
+RESULTS = [
+    {
+        "recipe_id": "r1",
+        "_created_at": "2026-12-02T17:30:00Z",
+        "executed_signals": [{"ticker": "SPY", "action": "BUY"}],
+    }
+]
 
 
 def test_the_desk_feed_is_written_before_it_is_pruned():
@@ -85,6 +96,49 @@ def test_a_failed_insert_never_empties_the_tape():
     _write_desk_materialisations(rec, STATS, RESULTS)
 
     assert not [c for c in rec.calls if c[0] in ("delete_all", "prune")]
+
+
+def _run(recipe_id, at, tickers):
+    return {
+        "recipe_id": recipe_id,
+        "_created_at": at,
+        "executed_signals": [{"ticker": t, "action": "BUY"} for t in tickers],
+    }
+
+
+def test_a_later_silent_run_does_not_erase_the_days_signal():
+    """2026-12-02: the 17:30Z signal vanished when the same lane ran again at 18:00Z."""
+    runs = [
+        _run("r1", "2026-12-02T18:00:00Z", []),
+        _run("r1", "2026-12-02T17:30:00Z", ["SPY"]),
+    ]
+    tape = build_feed_rows({"r1": "Lane"}, select_tape_session(runs))
+    assert [r["ticker"] for r in tape] == ["SPY"]
+
+
+def test_only_the_newest_session_with_signals_is_shown():
+    runs = [
+        _run("r1", "2026-12-02T15:00:00Z", ["AAPL"]),
+        _run("r1", "2026-12-01T15:00:00Z", ["SPY"]),
+    ]
+    tape = build_feed_rows({"r1": "Lane"}, select_tape_session(runs))
+    assert [r["ticker"] for r in tape] == ["AAPL"]
+
+
+def test_yesterdays_tape_stays_up_when_today_has_no_signals():
+    runs = [
+        _run("r1", "2026-12-02T15:00:00Z", []),
+        _run("r1", "2026-12-01T15:00:00Z", ["SPY"]),
+    ]
+    tape = build_feed_rows({"r1": "Lane"}, select_tape_session(runs))
+    assert [r["ticker"] for r in tape] == ["SPY"]
+
+
+def test_the_tape_is_capped_and_newest_first():
+    runs = [_run("r1", f"2026-12-02T15:{minute:02d}:00Z", [f"T{minute}"]) for minute in range(30)]
+    tape = build_feed_rows({"r1": "Lane"}, select_tape_session(runs))
+    assert len(tape) == MAX_FEED_ROWS
+    assert tape[0]["at"] > tape[-1]["at"]
 
 
 def test_a_known_orphan_is_written_without_the_foreign_key_attempt():

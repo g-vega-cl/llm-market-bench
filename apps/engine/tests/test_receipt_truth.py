@@ -113,6 +113,14 @@ def test_the_newest_live_receipt_speaks_for_the_trade():
     assert chosen["status"] == "FILLED"
 
 
+def test_a_second_fill_is_excluded_by_its_duplicate_marker():
+    rows = [
+        _receipt(client_order_id="canon"),
+        _receipt(client_order_id="second", duplicate_of="canon", submitted_at="2026-12-02T15:41:00+00:00"),
+    ]
+    assert canonical_by_trade(rows)["t1"]["client_order_id"] == "canon"
+
+
 def test_a_superseded_receipt_never_speaks_for_the_trade():
     rows = [
         _receipt(client_order_id="old", status="SUPERSEDED"),
@@ -131,7 +139,7 @@ def test_a_second_fill_for_one_trade_is_marked_duplicate():
     ]
     sb = FakeSB()
     assert mark_duplicate_fills(sb, rows) == 1
-    assert sb.store["updates"][0]["payload"] == {"status": "DUPLICATE"}
+    assert sb.store["updates"][0]["payload"] == {"duplicate_of": "base-r2"}
     assert ("client_order_id", "eq", "base-r3") in sb.store["updates"][0]["filter"]
 
 

@@ -255,7 +255,8 @@ _TRADE_STATUSES = {
 
 
 def _is_canonical(row: dict[str, Any]) -> bool:
-    return row.get("status") not in ("SUPERSEDED", "DUPLICATE")
+    """A row speaks for its trade unless a retry replaced it or it is a second fill."""
+    return row.get("status") != "SUPERSEDED" and not row.get("duplicate_of")
 
 
 def mark_duplicate_fills(sb: Any, rows: list[dict[str, Any]]) -> int:
@@ -275,9 +276,14 @@ def mark_duplicate_fills(sb: Any, rows: list[dict[str, Any]]) -> int:
         if len(filled) < 2:
             continue
         filled.sort(key=lambda r: str(r.get("submitted_at") or ""))
+        canonical = filled[0]["client_order_id"]
         for extra in filled[1:]:
+            if extra.get("duplicate_of") == canonical:
+                continue
             try:
-                sb.table("order_attestations").update({"status": "DUPLICATE"}).eq(
+                # `duplicate_of`, not `status`: the venue upsert rewrites status on every
+                # pass, which erased the mark within one 300 s cycle.
+                sb.table("order_attestations").update({"duplicate_of": canonical}).eq(
                     "client_order_id", extra["client_order_id"]
                 ).execute()
                 marked += 1

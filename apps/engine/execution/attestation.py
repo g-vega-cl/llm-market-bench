@@ -27,6 +27,9 @@ from core.db import get_supabase_client
 from execution.alpaca_broker import AlpacaBroker, _format_alpaca_error, _is_terminal_rejection
 
 ATTEST_QTY = 1
+PENDING_OPEN = "PENDING_OPEN"
+ABANDONED = "ABANDONED"
+MAX_RECEIPT_ATTEMPTS = 3
 CLIENT_ORDER_ID_MAX = 128
 FLATTEN_PREFIX = "flatten"
 FLATTEN_MAX_ATTEMPTS = 3
@@ -71,6 +74,23 @@ def in_flatten_window(now_et: datetime, close_et: datetime) -> bool:
     """True inside ``[close - 10min, close)`` — the only window a flatten may use."""
     window_start = close_et - timedelta(minutes=FLATTEN_LEAD_MINUTES)
     return window_start <= now_et < close_et
+
+
+def session_is_open(now_utc: datetime | None = None) -> bool:
+    """Whether the regular session is running. Any doubt reads as closed.
+
+    A market order that reaches Alpaca before the bell is treated as at-the-open and
+    expires seconds after 09:30 without filling (seen 2026-12-02: two SPY receipts
+    created 09:24 ET, expired 09:30:36 and 09:31:06). Parking the receipt and sending
+    it once the session is open is the only way it actually fills.
+    """
+    try:
+        from trading.market_calendar import get_market_calendar
+
+        return bool(get_market_calendar().is_open(now_utc))
+    except Exception:
+        logger.exception("[Alpaca] Session lookup failed; parking the receipt until the next drain")
+        return False
 
 
 def _market_request(ticker: str, side: str, qty: int, cid: str) -> Any:
@@ -145,6 +165,7 @@ async def attest_trade(
     client: Any = None,
     sb: Any = None,
     submitted_at: datetime | None = None,
+    force: bool = False,
 ) -> dict[str, Any]:
     """Send the 1-share receipt for one live ledger trade.
 
@@ -158,7 +179,16 @@ async def attest_trade(
     if discriminator is None:
         raise ValueError("attest_trade requires trade_id or suffix to identify the event")
     cid = client_order_id(lane, ticker, signal, discriminator)
-    stamp = (submitted_at or datetime.now(UTC)).isoformat()
+    now = submitted_at or datetime.now(UTC)
+    stamp = now.isoformat()
+
+    if not force and not session_is_open(now):
+        _write_attestation_row(
+            sb,
+            _row(cid, ticker, side, signal, trade_id, PENDING_OPEN, None, "session closed", None),
+        )
+        logger.info("[Alpaca] Receipt parked for %s %s: session closed", side, ticker)
+        return {"status": PENDING_OPEN, "order_id": None, "client_order_id": cid, "side": side}
 
     broker = broker or (None if client is not None else AlpacaBroker())
     if client is None:
@@ -190,7 +220,7 @@ def _row(
     status: str,
     order_id: str | None,
     note: str | None,
-    stamp: str,
+    stamp: str | None,
     *,
     kind: str = "trade",
     qty: int = ATTEST_QTY,
@@ -291,3 +321,112 @@ def _flatten_attempts(sb: Any, day: datetime) -> dict[str, int]:
         if symbol:
             counts[symbol] = counts.get(symbol, 0) + 1
     return counts
+
+
+def _base_client_order_id(cid: str) -> str:
+    """Strip a retry suffix so attempts share one lineage: `...__id` ← `...__id-r2`."""
+    head, sep, tail = cid.rpartition("-r")
+    return head if sep and tail.isdigit() else cid
+
+
+async def drain_pending_receipts(
+    *,
+    sb: Any = None,
+    broker: Any = None,
+    now_utc: datetime | None = None,
+    limit: int = 25,
+    max_attempts: int = MAX_RECEIPT_ATTEMPTS,
+) -> int:
+    """Submit receipts that were parked pre-open, and retry ones the venue dropped.
+
+    Runs only while the session is open. Every attempt keeps its own row (a new
+    `-r{n}` client_order_id), so the audit trail shows the retries instead of one row
+    silently changing shape. After `max_attempts` the row is marked ABANDONED and the
+    trade keeps the venue's reason.
+    """
+    now = now_utc or datetime.now(UTC)
+    if not session_is_open(now):
+        return 0
+
+    sb_client = sb if sb is not None else get_supabase_client()
+    try:
+        res = (
+            sb_client.table("order_attestations")
+            .select("client_order_id,trade_id,symbol,side,ledger_signal,status")
+            .in_("status", [PENDING_OPEN, "EXPIRED", "CANCELED"])
+            .eq("kind", "trade")
+            .order("submitted_at", desc=False)
+            .limit(limit)
+            .execute()
+        )
+        rows = getattr(res, "data", None) or []
+    except Exception:
+        logger.exception("[Alpaca] Could not read parked receipts")
+        return 0
+    if not rows:
+        return 0
+
+    broker = broker or AlpacaBroker()
+    client = getattr(broker, "client", None) or getattr(broker, "_client", None)
+    if client is None:
+        return 0
+
+    submitted = 0
+    for row in rows:
+        base = _base_client_order_id(str(row["client_order_id"]))
+        attempts = _attempt_count(sb_client, row) if row.get("trade_id") else _suffix_attempts(base)
+        if attempts >= max_attempts:
+            _mark_abandoned(sb_client, row["client_order_id"])
+            continue
+        cid = base if attempts == 0 else f"{base}-r{attempts + 1}"
+        result = await _submit(client, row["symbol"], row["side"], ATTEST_QTY, cid)
+        stamp = now.isoformat()
+        _write_attestation_row(
+            sb_client,
+            _row(
+                cid,
+                row["symbol"],
+                row["side"],
+                row.get("ledger_signal") or row["side"].upper(),
+                row.get("trade_id"),
+                result["status"],
+                result["order_id"],
+                result["note"],
+                stamp,
+            ),
+        )
+        _write_trade_evidence(
+            sb_client, row.get("trade_id"), result["status"], result["order_id"], result["note"], stamp
+        )
+        submitted += 1
+    if submitted:
+        logger.info("[Alpaca] Draining receipts: %d submitted at the open/retry", submitted)
+    return submitted
+
+
+def _attempt_count(sb: Any, row: dict[str, Any]) -> int:
+    """How many receipt rows already exist for this trade."""
+    try:
+        res = (
+            sb.table("order_attestations")
+            .select("client_order_id")
+            .eq("trade_id", row["trade_id"])
+            .eq("kind", "trade")
+            .execute()
+        )
+        return len(getattr(res, "data", None) or [])
+    except Exception:
+        logger.exception("[Alpaca] Could not count receipt attempts for %s", row.get("trade_id"))
+        return MAX_RECEIPT_ATTEMPTS
+
+
+def _suffix_attempts(base: str) -> int:
+    return 0 if "-r" not in base else int(base.rpartition("-r")[2] or 0)
+
+
+def _mark_abandoned(sb: Any, cid: str) -> None:
+    try:
+        sb.table("order_attestations").update({"status": ABANDONED}).eq("client_order_id", cid).execute()
+        logger.warning("[Alpaca] Receipt %s abandoned after %d attempts", cid, MAX_RECEIPT_ATTEMPTS)
+    except Exception:
+        logger.exception("[Alpaca] Could not mark receipt %s abandoned", cid)

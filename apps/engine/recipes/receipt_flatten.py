@@ -47,3 +47,32 @@ async def refresh_receipt_cache(sb_client: Any) -> dict[str, int]:
     if client is None:
         return {"venue_records": 0, "written": 0}
     return await asyncio.to_thread(refresh_attestations, sb_client, client)
+
+
+async def drain_receipts(sb_client: Any) -> int:
+    """Submit parked receipts and retry the ones the venue dropped (session-gated)."""
+    from execution.alpaca_broker import AlpacaBroker
+    from execution.attestation import drain_pending_receipts
+
+    return await drain_pending_receipts(sb=sb_client, broker=AlpacaBroker())
+
+
+async def drain_receipts_safely(sb_client: Any) -> int:
+    """`drain_receipts`, but a failure is logged instead of aborting the lane tick."""
+    try:
+        return await drain_receipts(sb_client)
+    except Exception:
+        logger.exception("Receipt drain failed; retrying next tick")
+        return 0
+
+
+DRAIN_INTERVAL_SECONDS = 30
+
+
+async def maybe_drain_receipts(state: Any, sb_client: Any, now_utc: datetime) -> None:
+    """Throttled receipt drain for the 5 s lane: one cheap SELECT, then submit if needed."""
+    last = getattr(state, "last_drain_utc", None)
+    if last is not None and (now_utc - last).total_seconds() < DRAIN_INTERVAL_SECONDS:
+        return
+    state.last_drain_utc = now_utc
+    await drain_receipts_safely(sb_client)

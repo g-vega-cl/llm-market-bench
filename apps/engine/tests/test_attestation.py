@@ -10,8 +10,15 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+import pytest as _pytest
 
 from execution import attestation as att
+
+
+@_pytest.fixture(autouse=True)
+def _session_open(monkeypatch):
+    """Most tests describe an order sent during the session; parking has its own tests."""
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
 
 
 class FakeClient:
@@ -45,6 +52,15 @@ class FakeQuery:
         return self
 
     def like(self, *_a, **_k):
+        return self
+
+    def in_(self, *_a, **_k):
+        return self
+
+    def order(self, *_a, **_k):
+        return self
+
+    def limit(self, *_a, **_k):
         return self
 
     def upsert(self, row, on_conflict=None):
@@ -241,3 +257,113 @@ async def test_flatten_stops_after_max_attempts_per_ticker():
 @pytest.mark.asyncio
 async def test_flatten_is_a_noop_without_a_client():
     assert await att.flatten_receipts(broker=SimpleNamespace(client=None), sb=FakeSB()) == []
+
+
+@pytest.mark.asyncio
+async def test_a_pre_open_trade_parks_instead_of_sending_an_order_that_expires(monkeypatch):
+    """2026-12-02: two SPY receipts sent 09:24 ET expired at 09:30:36 without filling."""
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: False)
+    client = FakeClient()
+    sb = FakeSB()
+
+    result = await att.attest_trade(
+        lane="sys-daily-spy",
+        ticker="SPY",
+        signal="BUY",
+        trade_id="trade-park",
+        broker=SimpleNamespace(client=client),
+        sb=sb,
+    )
+
+    assert result["status"] == att.PENDING_OPEN
+    assert client.requests == []
+    row = sb.store["upserts"][0]
+    assert row["status"] == att.PENDING_OPEN
+    assert row["submitted_at"] is None
+    assert "trade_updates" not in sb.store  # the ledger keeps no venue evidence yet
+
+
+@pytest.mark.asyncio
+async def test_force_sends_even_when_the_session_reports_closed(monkeypatch):
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: False)
+    client = FakeClient()
+    result = await att.attest_trade(
+        lane="lane",
+        ticker="SPY",
+        signal="BUY",
+        trade_id="t-force",
+        broker=SimpleNamespace(client=client),
+        sb=FakeSB(),
+        force=True,
+    )
+    assert result["status"] == "SUBMITTED"
+    assert len(client.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_drain_is_inert_while_the_session_is_closed(monkeypatch):
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: False)
+    sb = FakeSB(select_rows=[{"client_order_id": "c1", "trade_id": "t1", "symbol": "SPY", "side": "buy"}])
+    assert await att.drain_pending_receipts(sb=sb, broker=SimpleNamespace(client=FakeClient())) == 0
+
+
+@pytest.mark.asyncio
+async def test_drain_submits_a_parked_receipt_at_the_open(monkeypatch):
+    monkeypatch.setattr(att, "_attempt_count", lambda *a, **k: 0)
+    client = FakeClient()
+    parked = {
+        "client_order_id": "sys-daily-spy__SPY__BUY__t1",
+        "trade_id": "t1",
+        "symbol": "SPY",
+        "side": "buy",
+        "ledger_signal": "BUY",
+        "status": att.PENDING_OPEN,
+    }
+    sb = FakeSB(select_rows=[parked])
+
+    sent = await att.drain_pending_receipts(sb=sb, broker=SimpleNamespace(client=client))
+
+    assert sent == 1
+    assert client.requests[0].qty == 1
+    assert client.requests[0].client_order_id == "sys-daily-spy__SPY__BUY__t1"
+    assert sb.store["trade_updates"][0]["alpaca_status"] == "SUBMITTED"
+
+
+@pytest.mark.asyncio
+async def test_drain_retries_a_dropped_receipt_with_a_new_suffix(monkeypatch):
+    monkeypatch.setattr(att, "_attempt_count", lambda *a, **k: 2)
+    client = FakeClient()
+    expired = {
+        "client_order_id": "sys-daily-spy__SPY__BUY__t1",
+        "trade_id": "t1",
+        "symbol": "SPY",
+        "side": "buy",
+        "ledger_signal": "BUY",
+        "status": "EXPIRED",
+    }
+    sb = FakeSB(select_rows=[expired])  # two earlier attempts exist for this trade
+
+    sent = await att.drain_pending_receipts(sb=sb, broker=SimpleNamespace(client=client))
+
+    assert sent == 1
+    assert client.requests[0].client_order_id == "sys-daily-spy__SPY__BUY__t1-r3"
+
+
+@pytest.mark.asyncio
+async def test_drain_abandons_after_three_attempts(monkeypatch):
+    monkeypatch.setattr(att, "_attempt_count", lambda *a, **k: 3)
+    client = FakeClient()
+    row = {
+        "client_order_id": "lane__SPY__BUY__t1-r3",
+        "trade_id": "t1",
+        "symbol": "SPY",
+        "side": "buy",
+        "ledger_signal": "BUY",
+        "status": "EXPIRED",
+    }
+    sb = FakeSB(select_rows=[row])
+
+    sent = await att.drain_pending_receipts(sb=sb, broker=SimpleNamespace(client=client))
+
+    assert sent == 0
+    assert client.requests == []

@@ -63,6 +63,32 @@ async def get_or_create_system_portfolio(owner_id: str) -> Portfolio:
     return await _load_or_create_system_portfolio(owner_id, get_supabase_client)
 
 
+def _session_utc(target_date_str: str, edge: str) -> str:
+    """UTC ISO timestamp for the session open/close on `target_date_str`.
+
+    The old code hardcoded `T13:30:00Z` as "9:30 AM ET" and `T20:00:00Z` as
+    "4:00 PM ET". Both are only true under EDT; in EST the open is 14:30Z and the
+    close 21:00Z, so every winter entry was stamped an hour before the bell. Derive
+    the edges from the market calendar instead of assuming a DST offset.
+    """
+    from datetime import date as _date
+
+    from trading.market_calendar import get_market_calendar
+
+    fallback = "13:30" if edge == "open" else "20:00"
+    try:
+        session = get_market_calendar().session_for(_date.fromisoformat(target_date_str))
+    except Exception:
+        logger.exception("Market calendar unavailable; falling back to the legacy UTC edge")
+        session = None
+    if session is None:
+        return f"{target_date_str}T{fallback}:00Z"
+
+    open_et, close_et = session
+    edge_dt = open_et if edge == "open" else close_et
+    return edge_dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def compute_daily_trade_execution(
     prediction: dict,
     intraday: dict,
@@ -263,7 +289,7 @@ async def execute_daily_spy_trade(
     entry_signal = "BUY" if direction == "UP" else "SHORT"
     exit_signal = "SELL" if direction == "UP" else "COVER"
 
-    # Log entry trade at 9:30 AM ET (13:30 UTC)
+    # Log the entry at the session's real open (13:30Z under EDT, 14:30Z under EST).
     entry_trade_payload: dict[str, Any] = {
         "portfolio_id": str(portfolio.id),
         "ticker": ticker,
@@ -271,7 +297,7 @@ async def execute_daily_spy_trade(
         "quantity": shares,
         "price": execution["entry_price"],
         "total_cost": shares * execution["entry_price"],
-        "executed_at": f"{target_date_str}T13:30:00Z",
+        "executed_at": _session_utc(target_date_str, "open"),
     }
     if direction == "DOWN":
         entry_trade_payload["realized_pnl"] = execution["realized_pnl"]
@@ -280,7 +306,7 @@ async def execute_daily_spy_trade(
         entry_trade_payload["alpaca_status"] = alpaca_status
     client.table("trades").insert(entry_trade_payload).execute()
 
-    # Log exit trade at 4:00 PM ET (20:00 UTC) with realized PnL
+    # Log the exit at the session's real close with realized PnL
     exit_trade_payload: dict[str, Any] = {
         "portfolio_id": str(portfolio.id),
         "ticker": ticker,
@@ -290,7 +316,7 @@ async def execute_daily_spy_trade(
         "total_cost": shares * execution["exit_price"],
         "realized_pnl": execution["realized_pnl"],
         "realized_pnl_pct": execution["realized_pnl_pct"],
-        "executed_at": f"{target_date_str}T20:00:00Z",
+        "executed_at": _session_utc(target_date_str, "close"),
     }
     if alpaca_status:
         exit_trade_payload["alpaca_status"] = alpaca_status

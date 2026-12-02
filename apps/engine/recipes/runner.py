@@ -18,7 +18,7 @@ from recipes.intraday_bars import snapshot_live_intraday_bars
 from recipes.news_corpus import sync_live_news_to_corpus
 from recipes.public_stats import refresh_public_stats
 from recipes.push_schema import is_valid_single_stage_graph
-from recipes.receipt_flatten import flatten_receipt_book_if_due, refresh_receipt_cache
+from recipes.receipt_flatten import flatten_receipt_book_if_due, maybe_drain_receipts, refresh_receipt_cache
 from recipes.starter_templates import ANONYMOUS_USER_ID, seed_starter_recipes
 from recipes.worker import (
     async_process_next_recipe_job,
@@ -588,6 +588,7 @@ class LiveLaneState:
     last_news_sync_utc: datetime | None = None
     last_turbo_poll_utc: datetime | None = None
     last_stats_refresh_utc: datetime | None = None
+    last_drain_utc: datetime | None = None
 
 
 async def _is_trading_day_et(now_utc: datetime) -> bool:
@@ -671,6 +672,8 @@ async def run_live_lane_tick(
             ):
                 await sync_live_news_to_corpus(sb_client, as_of_utc=now_utc)
                 state.last_news_sync_utc = now_utc
+
+        await maybe_drain_receipts(state, sb_client, now_utc)
 
         live_done = await drain_lane(sb_client, mode="live_turn", concurrency=LIVE_TURN_CONCURRENCY)
         if live_done > 0 and _elapsed_at_least(

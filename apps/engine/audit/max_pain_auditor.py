@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from core.config import logger
-from execution.max_pain import SYS_MAX_PAIN_OWNER_ID, reconcile_unliquidated_max_pain_positions
+from execution.max_pain import SYS_MAX_PAIN_OWNER_ID
 
 
 async def _attempt_live_max_pain_exit(client: Any, portfolio_id: str) -> bool:
@@ -33,9 +33,8 @@ async def audit_max_pain_portfolio(
     target_date: str | None,
     dates_to_check: list[str],
     now_ny: datetime,
-    auto_heal: bool,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Flag unliquidated sys-max-pain positions; heal with a live pass before falling back."""
+    """Flag unliquidated sys-max-pain positions; never exit them from the auditor."""
     anomalies: list[dict[str, Any]] = []
     healed: list[dict[str, Any]] = []
     flagged: list[dict[str, Any]] = []
@@ -74,37 +73,6 @@ async def audit_max_pain_portfolio(
             "details": f"Max Pain portfolio holds {len(mp_positions)} unliquidated 0DTE position(s) after session close: {[x['ticker'] for x in mp_positions]}",
         }
         anomalies.append(anomaly)
-        if auto_heal:
-            if await _attempt_live_max_pain_exit(client, mp_pid):
-                healed.append(
-                    {
-                        "date": mp_audit_date,
-                        "portfolio_id": mp_pid,
-                        "owner_id": SYS_MAX_PAIN_OWNER_ID,
-                        "type": "UNLIQUIDATED_MAX_PAIN_POSITION",
-                        "action": "AUTO_HEALED_MAX_PAIN_EXIT",
-                        "exit_mode": "LIVE_PASS",
-                    }
-                )
-            else:
-                rec = await reconcile_unliquidated_max_pain_positions(
-                    portfolio_row=mp_port,
-                    positions=mp_positions,
-                    audit_date=mp_audit_date,
-                    client=client,
-                )
-                healed.append(
-                    {
-                        "date": mp_audit_date,
-                        "portfolio_id": mp_pid,
-                        "owner_id": SYS_MAX_PAIN_OWNER_ID,
-                        "type": "UNLIQUIDATED_MAX_PAIN_POSITION",
-                        "action": "AUTO_HEALED_MAX_PAIN_EXIT",
-                        "new_equity": rec.get("new_equity"),
-                        "exit_mode": rec.get("exit_mode", "MODELED_CLOSE"),
-                    }
-                )
-        else:
-            flagged.append(anomaly)
+        flagged.append(anomaly)
 
     return anomalies, healed, flagged

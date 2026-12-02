@@ -97,9 +97,13 @@ def enrich_open_positions(
         entry_px = float(pos.get("entry_price") or 0.0)
         cost_basis = float(pos.get("cost_basis") or (shares * entry_px))
         cur_px = _resolve_mark_price(state, pos, px_map)
-        market_val = shares * cur_px
-        net_liquidation = market_val * (1.0 - slip)
-        unr_pnl = net_liquidation - cost_basis
+        if shares < 0:
+            qty = abs(shares)
+            market_val = -qty * cur_px
+            unr_pnl = cost_basis - qty * cur_px * (1.0 + slip)
+        else:
+            market_val = shares * cur_px
+            unr_pnl = market_val * (1.0 - slip) - cost_basis
         unr_pct = (unr_pnl / cost_basis) * 100.0 if cost_basis > 0 else 0.0
         pos["current_price"] = round(cur_px, 4)
         pos["market_value"] = round(market_val, 2)
@@ -119,7 +123,11 @@ def compute_unrealized_midpoint_pnl(state: PortfolioState, prices: dict[str, flo
         if entry_px <= 0 or cost_basis <= 0:
             continue
         mark_px = _resolve_mark_price(state, pos, px_map)
-        total += (cost_basis / entry_px) * (mark_px - entry_px)
+        qty = cost_basis / entry_px
+        if float(pos.get("shares") or 0.0) < 0:
+            total += qty * (entry_px - mark_px)
+        else:
+            total += qty * (mark_px - entry_px)
     return total
 
 
@@ -135,18 +143,29 @@ def _close_position(
     shares = float(pos["shares"])
     entry_px = float(pos["entry_price"])
     cost_basis = float(pos["cost_basis"])
-    proceeds_net = shares * exit_px * (1.0 - slip)
-    pnl_net = proceeds_net - cost_basis
-    shares_mid = (cost_basis / entry_px) if entry_px > 0 else shares
-    pnl_mid = shares_mid * (exit_px - entry_px)
-    ret_net = (pnl_net / cost_basis) * 100.0 if cost_basis > 0 else 0.0
-    ret_mid = ((exit_px - entry_px) / entry_px) * 100.0 if entry_px > 0 else 0.0
+    is_short = shares < 0
+    if is_short:
+        # A short was opened by receiving proceeds; covering buys the shares back,
+        # and slippage is adverse in both directions.
+        qty = abs(shares)
+        cover_cost = qty * exit_px * (1.0 + slip)
+        pnl_net = cost_basis - cover_cost
+        pnl_mid = qty * (entry_px - exit_px)
+        state.cash -= cover_cost
+        ret_net = (pnl_net / cost_basis) * 100.0 if cost_basis > 0 else 0.0
+        ret_mid = ((entry_px - exit_px) / entry_px) * 100.0 if entry_px > 0 else 0.0
+    else:
+        proceeds_net = shares * exit_px * (1.0 - slip)
+        pnl_net = proceeds_net - cost_basis
+        pnl_mid = ((cost_basis / entry_px) if entry_px > 0 else shares) * (exit_px - entry_px)
+        state.cash += proceeds_net
+        ret_net = (pnl_net / cost_basis) * 100.0 if cost_basis > 0 else 0.0
+        ret_mid = ((exit_px - entry_px) / entry_px) * 100.0 if entry_px > 0 else 0.0
 
-    state.cash += proceeds_net
     state.trades.append(
         {
             "ticker": pos["ticker"],
-            "action": "BUY",
+            "action": "COVER" if is_short else "BUY",
             "entry_time": pos["entry_time"],
             "entry_price": round(entry_px, 2),
             "exit_time": exit_time,
@@ -172,30 +191,33 @@ def _partition_signals(
     state: PortfolioState,
     slot_label: str,
     signals: list[dict[str, str]],
-) -> tuple[list[str], list[str], int]:
-    """Split raw signals into exit tickers and buy tickers under Long-Only rules."""
+) -> tuple[list[str], list[str], list[str], int]:
+    """Split signals into exits, long entries and short entries.
+
+    A SELL (or SHORT) on a ticker we do not hold opens a short; a SELL/COVER on a
+    ticker we hold closes it. That is the whole Long/Short rule — no mode flag, so
+    live and point-in-time runs agree.
+    """
     held = {str(p["ticker"]).upper() for p in state.positions}
     exits: list[str] = []
     buys: list[str] = []
+    shorts: list[str] = []
     skipped = 0
     for sig in signals:
         action = str(sig.get("action", "")).upper().strip()
         ticker = str(sig.get("ticker", "")).upper().strip()
         if not ticker:
             continue
-        if action == "EXIT" or (action == "SELL" and ticker in held):
+        if action in ("EXIT", "COVER", "SELL") and ticker in held:
             exits.append(ticker)
-        elif action == "SELL":
-            skipped += 1
-            _record_skip(
-                state,
-                slot_label,
-                "SHORT_NOT_ALLOWED",
-                f"SELL {ticker} skipped (Long-Only portfolio has no open {ticker} position)",
-            )
+        elif action == "SELL" or action == "SHORT":
+            shorts.append(ticker)
         elif action == "BUY":
             buys.append(ticker)
-    return exits, buys, skipped
+        else:
+            skipped += 1
+            _record_skip(state, slot_label, "UNKNOWN_ACTION", f"{action} {ticker} skipped (unrecognised action)")
+    return exits, buys, shorts, skipped
 
 
 def _process_exits(
@@ -307,6 +329,78 @@ def _process_entries(
     return opened, skipped, filled
 
 
+def _process_short_entries(
+    state: PortfolioState,
+    slot_label: str,
+    short_tickers: list[str],
+    prices: dict[str, float],
+    *,
+    pre_step_equity: float,
+    max_open: int,
+    pct_per_trade: float,
+    slip: float,
+) -> tuple[int, int, list[dict[str, Any]]]:
+    """Open short positions; the proceeds land in cash, the position carries a negative share count."""
+    opened = 0
+    skipped = 0
+    filled: list[dict[str, Any]] = []
+    for tkr in short_tickers:
+        if any(str(p.get("ticker", "")).upper() == tkr for p in state.positions):
+            skipped += 1
+            _record_skip(state, slot_label, "ALREADY_HOLDING", f"SHORT {tkr} skipped (already holding {tkr})")
+            continue
+        if len(state.positions) >= max_open:
+            skipped += 1
+            _record_skip(
+                state,
+                slot_label,
+                "MAX_OPEN_TRADES",
+                f"SHORT {tkr} skipped (open slots full: {len(state.positions)}/{max_open})",
+            )
+            continue
+        entry_px = float(prices.get(tkr) or 0.0)
+        if entry_px <= 0:
+            skipped += 1
+            _record_skip(state, slot_label, "NO_PRICE_DATA", f"Missing bar price to short {tkr} at {slot_label}")
+            continue
+        alloc = round(pre_step_equity * (pct_per_trade / 100.0), 4)
+        if alloc < _MIN_TRADE_NOTIONAL:
+            skipped += 1
+            _record_skip(
+                state,
+                slot_label,
+                "INSUFFICIENT_ALLOCATION",
+                f"SHORT {tkr} skipped (${alloc:.2f} allocation is below ${_MIN_TRADE_NOTIONAL:.0f})",
+            )
+            continue
+        fill_px = entry_px * (1.0 - slip)
+        shares = int(alloc // fill_px) if fill_px > 0 else 0
+        if shares < 1:
+            skipped += 1
+            _record_skip(
+                state,
+                slot_label,
+                "ALLOCATION_BELOW_ONE_SHARE",
+                f"SHORT {tkr} skipped (${alloc:.2f} alloc sells no whole share at ${entry_px:.2f})",
+            )
+            continue
+        proceeds = round(shares * fill_px, 4)
+        state.cash += proceeds
+        state.positions.append(
+            {
+                "ticker": tkr,
+                "side": "SHORT",
+                "shares": -shares,
+                "entry_price": round(entry_px, 4),
+                "entry_time": slot_label,
+                "cost_basis": proceeds,
+            }
+        )
+        filled.append({"action": "SHORT", "ticker": tkr, "price": round(entry_px, 4)})
+        opened += 1
+    return opened, skipped, filled
+
+
 def _close_remaining_positions(
     state: PortfolioState,
     slot_label: str,
@@ -344,7 +438,7 @@ def apply_portfolio_step(
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
     is_final_step: bool = False,
 ) -> dict[str, Any]:
-    """Apply one turn of Long-Only BUY / EXIT signals to PortfolioState.
+    """Apply one turn of Long/Short BUY / SHORT / EXIT / COVER signals to PortfolioState.
 
     Exits execute before entries so freed cash and position slots can be reused in the
     same turn. Remaining positions are marked to market on every turn and closed with
@@ -356,9 +450,20 @@ def apply_portfolio_step(
     slip = slippage_bps / 10000.0
     pre_step_equity = compute_total_equity(state, norm_prices)
 
-    exit_tickers, buy_tickers, part_skips = _partition_signals(state, slot_label, signals)
+    exit_tickers, buy_tickers, short_tickers, part_skips = _partition_signals(state, slot_label, signals)
     exit_pnl, exits_closed, exit_skips, filled_exits = _process_exits(
         state, slot_label, exit_tickers, norm_prices, slip
+    )
+    # Shorts take the slot budget before longs so partitioning cannot starve them.
+    shorts_opened, short_skips, filled_shorts = _process_short_entries(
+        state,
+        slot_label,
+        short_tickers,
+        norm_prices,
+        pre_step_equity=pre_step_equity,
+        max_open=max_open,
+        pct_per_trade=pct_per_trade,
+        slip=slip,
     )
     trades_opened, entry_skips, filled_buys = _process_entries(
         state,
@@ -375,11 +480,12 @@ def apply_portfolio_step(
     )
     step_realized_pnl_net = exit_pnl + eow_pnl
     trades_closed = exits_closed + eow_closed
-    trades_skipped = part_skips + exit_skips + entry_skips
+    trades_skipped = part_skips + exit_skips + entry_skips + short_skips
 
     post_equity = compute_total_equity(state, norm_prices)
     state.peak_equity = max(state.peak_equity, post_equity)
     dd = ((state.peak_equity - post_equity) / state.peak_equity) * 100.0 if state.peak_equity > 0 else 0.0
+    dd = min(100.0, max(0.0, dd))
     state.max_drawdown_pct = max(state.max_drawdown_pct, dd)
     state.equity_curve.append({"time": slot_label, "equity": round(post_equity, 2)})
 
@@ -388,10 +494,10 @@ def apply_portfolio_step(
         "total_equity": round(post_equity, 2),
         "cash": round(state.cash, 4),
         "open_positions_count": len(state.positions),
-        "trades_opened": trades_opened,
+        "trades_opened": trades_opened + shorts_opened,
         "trades_closed": trades_closed,
         "trades_skipped": trades_skipped,
-        "executed_signals": [*filled_exits, *filled_buys],
+        "executed_signals": [*filled_exits, *filled_buys, *filled_shorts],
         "realized_pnl_net": round(step_realized_pnl_net, 2),
     }
 
@@ -415,7 +521,7 @@ def format_portfolio_prompt_block(
     px_map = current_prices or {}
     total_equity = compute_total_equity(state, px_map)
     header = (
-        "[Current Portfolio State (Long-Only)]:\n"
+        "[Current Portfolio State (Long/Short)]:\n"
         f"- Cash Available: ${state.cash:,.2f} | Total Equity: ${total_equity:,.2f} "
         f"| Open Slots: {len(state.positions)} / {max_open} ({pct_per_trade:.1f}% max/trade)"
     )

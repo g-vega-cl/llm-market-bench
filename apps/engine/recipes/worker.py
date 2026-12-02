@@ -231,10 +231,67 @@ def _failure_text(exc: Exception) -> str:
     return f"{type(exc).__name__}: the job stopped without a message."
 
 
+LIVE_TURN_MAX_ATTEMPTS = 3
+
+
+def _live_turn_retry_state(sb: Any, job_id: str) -> tuple[int, str | None, bool]:
+    """(attempt, slot_key, session_open) for a failed live turn.
+
+    The dequeue RPC returns a fixed column list, so the retry columns are read back
+    by id rather than widening that signature. Any doubt about the session reads as
+    closed: a retry outside market hours would place an order the ledger never priced.
+    """
+    attempt = 1
+    slot_key: str | None = None
+    try:
+        res = sb.table("recipe_execution_queue").select("attempt,slot_key").eq("id", job_id).limit(1).execute()
+        row = (getattr(res, "data", None) or [{}])[0]
+        attempt = int(row.get("attempt") or 1)
+        slot_key = row.get("slot_key")
+    except Exception:
+        logger.warning("Could not read retry state for job %s", job_id, exc_info=True)
+        return LIVE_TURN_MAX_ATTEMPTS, None, False
+
+    try:
+        from trading.market_calendar import get_market_calendar
+
+        session_open = bool(get_market_calendar().is_open())
+    except Exception:
+        logger.exception("Session lookup failed; not retrying live turn %s", job_id)
+        session_open = False
+    return attempt, slot_key, session_open
+
+
 def _record_job_failure(sb: Any, job: dict[str, Any], exc: Exception) -> None:
-    """Persist FAILED status on the popped queue row without masking the original error."""
+    """Persist FAILED status, or requeue a live turn that still has attempts left."""
     if not job.get("job_id"):
         return
+    mode = job.get("job_mode") or job.get("mode")
+    if mode == "live_turn":
+        attempt, slot_key, session_open = _live_turn_retry_state(sb, job["job_id"])
+        if slot_key and session_open and attempt < LIVE_TURN_MAX_ATTEMPTS:
+            try:
+                sb.table("recipe_execution_queue").update(
+                    {
+                        "status": "pending",
+                        "attempt": attempt + 1,
+                        "error_message": _failure_text(exc),
+                        "started_at": None,
+                        "completed_at": None,
+                        "progress_pct": 0,
+                    }
+                ).eq("id", job["job_id"]).execute()
+                logger.warning(
+                    "Live turn %s failed at slot %s; retrying (attempt %d/%d): %s",
+                    job["job_id"],
+                    slot_key,
+                    attempt + 1,
+                    LIVE_TURN_MAX_ATTEMPTS,
+                    _failure_text(exc),
+                )
+                return
+            except Exception:
+                logger.exception("Could not requeue live turn %s; marking failed", job["job_id"])
     try:
         sb.table("recipe_execution_queue").update(
             {
@@ -249,7 +306,6 @@ def _record_job_failure(sb: Any, job: dict[str, Any], exc: Exception) -> None:
 
     # A failed run must not cost the user a token. Compiles, previews and live
     # turns never spend, so they are skipped rather than issuing a no-op refund.
-    mode = job.get("job_mode") or job.get("mode")
     if mode in ("compile", "preview", "live_turn"):
         return
     try:

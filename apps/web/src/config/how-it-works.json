@@ -85,7 +85,7 @@
             "10% Minimum Position Rule: Auto-upsizes buy orders and closes out small holdings.",
             "Atomic Settlement: Commits changes to the ledger atomically to prevent ledger bugs.",
             "Two-Phase Attribution Locking: Links decisions to executed trade IDs.",
-            "Alpaca Broker Mirroring: Submits limit orders to Alpaca paper-trading accounts."
+            "Alpaca Order Attestation: Sends one share of every ledger trade to a paper account, so each trade carries a venue order id."
         ],
         "tags": ["Reg T Margin", "Atomic Settlement", "Two-Phase Attribution"],
         "icon": "⚖️"

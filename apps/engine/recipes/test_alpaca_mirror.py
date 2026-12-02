@@ -82,7 +82,7 @@ async def test_mirror_submits_whole_share_day_market_buy_with_recipe_client_orde
     assert len(client.orders) == 1
     order = client.orders[0]
     assert order.symbol == "DIS"
-    assert order.qty == 20
+    assert order.qty == 1
     assert "BUY" in str(order.side)
     assert order.client_order_id == "recipe-0773afba__DIS__BUY__20261119T143000Z"
     assert results[0]["status"] == "SUBMITTED"
@@ -90,7 +90,8 @@ async def test_mirror_submits_whole_share_day_market_buy_with_recipe_client_orde
 
 
 @pytest.mark.asyncio
-async def test_mirror_caps_sell_to_alpaca_position_and_skips_when_flat():
+async def test_every_exit_gets_its_own_one_share_receipt_even_when_broker_is_flat():
+    """The old SELL cap is gone: a receipt is direction only, never a position match."""
     state = PortfolioState(cash=10000.0)
     apply_portfolio_step(
         state,
@@ -108,20 +109,22 @@ async def test_mirror_caps_sell_to_alpaca_position_and_skips_when_flat():
         concurrency_config={"max_open_trades": 4, "max_equity_pct_per_trade": 25.0},
     )
 
-    capped_client = FakeTradingClient(positions={"DIS": 7})
-    capped = await mirror_recipe_fills(
+    flat_client = FakeTradingClient(positions={})
+    results = await mirror_recipe_fills(
         recipe_id="rec-1",
         slot_label="2026-11-19 12:30 ET",
         slot_key="20261119T173000Z",
         before=before,
         state=state,
-        client=capped_client,
+        client=flat_client,
     )
-    by_ticker = {r["ticker"]: r for r in capped}
+
+    by_ticker = {r["ticker"]: r for r in results}
     assert by_ticker["DIS"]["status"] == "SUBMITTED"
-    assert capped_client.orders[0].qty == 7
-    assert by_ticker["NVDA"]["status"] == "SKIPPED_NO_POSITION"
-    assert len(capped_client.orders) == 1
+    assert by_ticker["NVDA"]["status"] == "SUBMITTED"
+    assert [o.qty for o in flat_client.orders] == [1, 1]
+    assert all("SELL" in str(o.side) for o in flat_client.orders)
+    assert by_ticker["DIS"]["shares"] == 20  # ledger size is still reported for the trace
 
 
 @pytest.mark.asyncio

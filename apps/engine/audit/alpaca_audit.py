@@ -207,54 +207,6 @@ class AlpacaAuditReconciler:
                 return float(sb_pos.get("average_cost_basis", 0.0))
         return 0.0
 
-    async def _reconcile_positions(
-        self, supabase_positions: list[dict], alpaca_positions_map: dict, anomalies: list[dict]
-    ) -> tuple[list[dict], float]:
-        """Reconcile Supabase positions with reconstructed Alpaca positions and mark-to-market."""
-        all_tickers = set(alpaca_positions_map.keys()) | {p["ticker"] for p in supabase_positions}
-        positions_reconciliation = []
-        alpaca_holdings_val = 0.0
-
-        for ticker in sorted(all_tickers):
-            sb_pos = next((p for p in supabase_positions if p["ticker"] == ticker), None)
-            sb_qty = int(sb_pos["quantity"]) if sb_pos else 0
-            alpaca_qty = alpaca_positions_map[ticker]["quantity"]
-
-            if sb_qty == 0 and alpaca_qty == 0:
-                continue
-
-            price = await self._resolve_position_price(ticker, sb_pos)
-            sb_val = sb_qty * price
-            alp_val = alpaca_qty * price
-            alpaca_holdings_val += alp_val
-
-            delta_qty = alpaca_qty - sb_qty
-            if delta_qty != 0:
-                anomalies.append(
-                    {
-                        "type": "POSITION_MISMATCH",
-                        "ticker": ticker,
-                        "supabase_qty": sb_qty,
-                        "alpaca_qty": alpaca_qty,
-                        "delta": delta_qty,
-                        "message": f"Position mismatch for {ticker}: Supabase={sb_qty}, Alpaca={alpaca_qty} (Delta: {delta_qty})",
-                    }
-                )
-
-            positions_reconciliation.append(
-                {
-                    "ticker": ticker,
-                    "supabase_qty": sb_qty,
-                    "alpaca_qty": alpaca_qty,
-                    "delta_qty": delta_qty,
-                    "current_price": round(price, 2),
-                    "supabase_val": round(sb_val, 2),
-                    "alpaca_val": round(alp_val, 2),
-                }
-            )
-
-        return positions_reconciliation, alpaca_holdings_val
-
     async def audit_model_portfolio(self, model_name: str, days: int = 7) -> dict:
         """Run a full reconciliation audit for a specific model."""
         # 1. Fetch Portfolio
@@ -266,10 +218,6 @@ class AlpacaAuditReconciler:
         portfolio_id = portfolio["id"]
         supabase_equity = float(portfolio.get("total_equity", 10000.0))
         supabase_cash = float(portfolio.get("cash_balance", 10000.0))
-
-        # 2. Fetch Supabase Positions
-        res_pos = self.supabase.table("portfolio_positions").select("*").eq("portfolio_id", portfolio_id).execute()
-        supabase_positions = res_pos.data or []
 
         # 3. Fetch Portfolio Performance History (last N days)
         cutoff_date = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%d")
@@ -308,14 +256,13 @@ class AlpacaAuditReconciler:
             alpaca_positions_map,
         ) = self._reconcile_trades(supabase_trades, alpaca_orders_by_id, alpaca_orders_by_trade_id)
 
-        # 7. Reconcile Positions & Mark-to-Market
-        positions_reconciliation, alpaca_holdings_val = await self._reconcile_positions(
-            supabase_positions, alpaca_positions_map, anomalies
+        # 7. Positions are deliberately NOT reconciled. The venue is a receipt book:
+        # every ledger trade sent one share, so its position is a signed count of
+        # receipts, not the book's size. Comparing them would invent a divergence.
+        positions_note = (
+            "Receipt book: venue positions are one-share receipts, not the ledger's book. "
+            "Size is attested by the ledger row, execution by the venue order id."
         )
-
-        alpaca_reconstructed_equity = alpaca_reconstructed_cash + alpaca_holdings_val
-        equity_delta = alpaca_reconstructed_equity - supabase_equity
-        equity_delta_pct = (equity_delta / supabase_equity) * 100 if supabase_equity > 0 else 0.0
         avg_slippage = (total_slippage_usd / filled_count) if filled_count > 0 else 0.0
 
         return {
@@ -323,10 +270,12 @@ class AlpacaAuditReconciler:
             "portfolio_id": portfolio_id,
             "supabase_equity": round(supabase_equity, 2),
             "supabase_cash": round(supabase_cash, 2),
-            "alpaca_reconstructed_equity": round(alpaca_reconstructed_equity, 2),
-            "alpaca_reconstructed_cash": round(alpaca_reconstructed_cash, 2),
-            "equity_delta": round(equity_delta, 2),
-            "equity_delta_pct": round(equity_delta_pct, 4),
+            # Retired: a receipt book cannot be reconciled to the ledger's size.
+            "alpaca_reconstructed_equity": None,
+            "alpaca_reconstructed_cash": None,
+            "equity_delta": None,
+            "equity_delta_pct": None,
+            "positions_note": positions_note,
             "total_trades": len(supabase_trades),
             "filled_trades": filled_count,
             "skipped_or_failed_trades": skipped_or_failed_count,
@@ -338,7 +287,7 @@ class AlpacaAuditReconciler:
                 "pct_change": round(chart_pct_change, 2),
                 "days": days,
             },
-            "positions": positions_reconciliation,
+            "positions": [],
             "trades": matched_trades,
             "anomalies": anomalies,
         }
@@ -367,15 +316,14 @@ class AlpacaAuditReconciler:
         lines.append("║  Metric                  Supabase (Sim)      Alpaca (Reconstructed)  Divergence ║")
         lines.append("║  ─────────────────────────────────────────────────────────────────────────── ║")
 
-        eq_delta_sign = "+" if audit_data["equity_delta"] >= 0 else ""
         lines.append(
-            f"║  Total Equity            ${audit_data['supabase_equity']:<18,.2f} ${audit_data['alpaca_reconstructed_equity']:<22,.2f} {eq_delta_sign}${audit_data['equity_delta']:,.2f} ({audit_data['equity_delta_pct']:.2f}%)".ljust(
+            f"║  Total Equity (ledger)   ${audit_data['supabase_equity']:<18,.2f} venue comparison retired (receipt book)".ljust(
                 87
             )
             + "║"
         )
         lines.append(
-            f"║  Cash Balance            ${audit_data['supabase_cash']:<18,.2f} ${audit_data['alpaca_reconstructed_cash']:<22,.2f} ${audit_data['alpaca_reconstructed_cash'] - audit_data['supabase_cash']:,.2f}".ljust(
+            f"║  Cash Balance (ledger)   ${audit_data['supabase_cash']:<18,.2f} venue comparison retired (receipt book)".ljust(
                 87
             )
             + "║"
@@ -388,16 +336,10 @@ class AlpacaAuditReconciler:
         )
         lines.append(f"╠{border}╣")
 
-        # 2. Positions Reconciliation
-        lines.append("║ [2] POSITIONS RECONCILIATION                                                ║")
-        lines.append("║  Ticker  Supabase Qty  Alpaca Qty  Delta   Current Mkt Price  Supabase Val   Alpaca Val ║")
-        lines.append("║  ─────────────────────────────────────────────────────────────────────────── ║")
-        if not audit_data["positions"]:
-            lines.append("║  (No active positions)                                                       ║")
-        for pos in audit_data["positions"]:
-            lines.append(
-                f"║  {pos['ticker']:<7} {pos['supabase_qty']:<13} {pos['alpaca_qty']:<11} {pos['delta_qty']:<7} ${pos['current_price']:<17,.2f} ${pos['supabase_val']:<13,.2f} ${pos['alpaca_val']:<11,.2f}║"
-            )
+        # 2. Receipt coverage
+        lines.append("║ [2] RECEIPT COVERAGE                                                        ║")
+        note = audit_data.get("positions_note", "Receipt book: sizes are not attested.")
+        lines.append(f"║  {note[:74]:<76}║")
         lines.append(f"╠{border}╣")
 
         # 3. Trade Matching & Slippage (Recent 10)

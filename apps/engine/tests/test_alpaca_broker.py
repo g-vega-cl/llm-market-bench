@@ -130,7 +130,7 @@ class TestSubmitLimitOrder:
         request = call_args[0][0]  # positional arg
 
         assert request.symbol == "AAPL"
-        assert request.qty == 10
+        assert request.qty == 1
         assert request.side == OrderSide.BUY
         assert request.limit_price == 150.00
         assert request.time_in_force == TimeInForce.DAY
@@ -215,203 +215,6 @@ class TestSubmitLimitOrder:
 # ---------------------------------------------------------------------------
 # SELL Guardrails — prevent shorting in Alpaca
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-class TestSellGuardrails:
-    async def test_sell_skipped_when_no_alpaca_position(self, mock_trading_client):
-        """SELL order is skipped when Alpaca holds 0 shares."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with (
-            patch.object(broker, "get_alpaca_position", return_value=0.0) as mock_pos,
-            patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update,
-        ):
-            trade_id = uuid4()
-            await broker.submit_limit_order(
-                trade_id=trade_id,
-                ticker="TSLA",
-                quantity=10,
-                signal="SELL",
-                limit_price=250.00,
-                agent_id="test",
-            )
-
-            mock_pos.assert_called_once_with("TSLA")
-            mock_trading_client.submit_order.assert_not_called()
-            mock_update.assert_awaited_once_with(trade_id, None, "SKIPPED_NO_POSITION")
-
-    async def test_sell_skipped_even_if_supabase_has_position(self, mock_trading_client):
-        """SELL order is skipped when Alpaca holds 0 shares, even if Supabase ledger has shares, to prevent accidental shorting."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with (
-            patch.object(broker, "get_alpaca_position", return_value=0.0) as mock_pos,
-            patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update,
-        ):
-            trade_id = uuid4()
-            await broker.submit_limit_order(
-                trade_id=trade_id,
-                ticker="JPM",
-                quantity=5,
-                signal="SELL",
-                limit_price=200.00,
-                agent_id="gpt-4o",
-            )
-
-            mock_pos.assert_called_once_with("JPM")
-            mock_trading_client.submit_order.assert_not_called()
-            mock_update.assert_awaited_once_with(trade_id, None, "SKIPPED_NO_POSITION")
-
-    async def test_short_signal_submits_sell_even_when_alpaca_has_zero_position(self, mock_trading_client):
-        """SHORT order is an intentional short, so it proceeds even when Alpaca holds 0 shares."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with patch.object(broker, "get_alpaca_position", return_value=0.0) as mock_pos:
-            trade_id = uuid4()
-            await broker.submit_limit_order(
-                trade_id=trade_id,
-                ticker="XLE",
-                quantity=10,
-                signal="SHORT",
-                limit_price=60.00,
-                agent_id="sys-sector-ls-consensus",
-            )
-
-            mock_pos.assert_not_called()
-            request = mock_trading_client.submit_order.call_args[0][0]
-            assert request.qty == 10
-            assert request.side == OrderSide.SELL
-
-    async def test_cover_signal_skipped_when_alpaca_not_short(self, mock_trading_client):
-        """COVER order is skipped when Alpaca holds 0 or positive shares (not short)."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with (
-            patch.object(broker, "get_alpaca_position", return_value=0.0) as mock_pos,
-            patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update,
-        ):
-            trade_id = uuid4()
-            await broker.submit_limit_order(
-                trade_id=trade_id,
-                ticker="XLE",
-                quantity=10,
-                signal="COVER",
-                limit_price=60.00,
-                agent_id="sys-sector-ls-consensus",
-            )
-
-            mock_pos.assert_called_once_with("XLE")
-            mock_trading_client.submit_order.assert_not_called()
-            mock_update.assert_awaited_once_with(trade_id, None, "SKIPPED_NO_POSITION")
-
-    async def test_cover_signal_proceeds_when_alpaca_is_short(self, mock_trading_client):
-        """COVER order proceeds when Alpaca holds a negative (short) position."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with patch.object(broker, "get_alpaca_position", return_value=-15.0) as mock_pos:
-            trade_id = uuid4()
-            await broker.submit_limit_order(
-                trade_id=trade_id,
-                ticker="XLE",
-                quantity=10,
-                signal="COVER",
-                limit_price=60.00,
-                agent_id="sys-sector-ls-consensus",
-            )
-
-            mock_pos.assert_called_once_with("XLE")
-            request = mock_trading_client.submit_order.call_args[0][0]
-            assert request.qty == 10
-            assert request.side == OrderSide.BUY
-
-    async def test_sell_quantity_capped_when_under_held(self, mock_trading_client):
-        """SELL quantity is reduced to actual Alpaca holdings when fewer shares held."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with patch.object(broker, "get_alpaca_position", return_value=7.0) as mock_pos:
-            trade_id = uuid4()
-            await broker.submit_limit_order(
-                trade_id=trade_id,
-                ticker="TSLA",
-                quantity=10,
-                signal="SELL",
-                limit_price=250.00,
-                agent_id="test",
-            )
-
-            mock_pos.assert_called_once_with("TSLA")
-            request = mock_trading_client.submit_order.call_args[0][0]
-            assert request.qty == 7
-            assert request.side == OrderSide.SELL
-
-    async def test_sell_proceeds_normally_when_fully_held(self, mock_trading_client):
-        """SELL order is submitted unchanged when Alpaca holds >= requested quantity."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with patch.object(broker, "get_alpaca_position", return_value=15.0) as mock_pos:
-            trade_id = uuid4()
-            await broker.submit_limit_order(
-                trade_id=trade_id,
-                ticker="TSLA",
-                quantity=10,
-                signal="SELL",
-                limit_price=250.00,
-                agent_id="test",
-            )
-
-            mock_pos.assert_called_once_with("TSLA")
-            request = mock_trading_client.submit_order.call_args[0][0]
-            assert request.qty == 10
-            assert request.side == OrderSide.SELL
-
-    async def test_buy_orders_not_checked_for_position(self, mock_trading_client):
-        """BUY orders bypass the position guardrail entirely."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with patch.object(broker, "get_alpaca_position", return_value=0.0) as mock_pos:
-            await broker.submit_limit_order(
-                trade_id=uuid4(),
-                ticker="AAPL",
-                quantity=5,
-                signal="BUY",
-                limit_price=150.00,
-                agent_id="test",
-            )
-
-            mock_pos.assert_not_called()
-            request = mock_trading_client.submit_order.call_args[0][0]
-            assert request.side == OrderSide.BUY
-
-    async def test_market_order_sell_skipped_when_no_alpaca_position(self, mock_trading_client):
-        """Market SELL order is skipped when Alpaca holds 0 shares."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with (
-            patch.object(broker, "get_alpaca_position", return_value=0.0) as mock_pos,
-            patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update,
-        ):
-            trade_id = uuid4()
-            await broker.submit_market_order(
-                trade_id=trade_id,
-                ticker="SPY",
-                quantity=10,
-                signal="SELL",
-                agent_id="sys-daily-spy",
-            )
-
-            mock_pos.assert_called_once_with("SPY")
-            mock_trading_client.submit_order.assert_not_called()
-            mock_update.assert_awaited_once_with(trade_id, None, "SKIPPED_NO_POSITION")
 
 
 # ---------------------------------------------------------------------------
@@ -735,51 +538,6 @@ class TestMarketOrderReporting:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-class TestUnguardedSell:
-    async def test_sell_attempted_without_position_when_guard_disabled(self, mock_trading_client):
-        """With guard_sells=False the SELL is submitted even when Alpaca holds nothing."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with patch.object(broker, "get_alpaca_position", return_value=0.0) as mock_pos:
-            result = await broker.submit_market_order(
-                trade_id=uuid4(),
-                ticker="SPY",
-                quantity=2,
-                signal="SELL",
-                agent_id="live-spy-trader",
-                guard_sells=False,
-            )
-
-        mock_pos.assert_not_called()
-        request = mock_trading_client.submit_order.call_args[0][0]
-        assert request.side == OrderSide.SELL
-        assert request.qty == 2
-        assert result["status"] == "SUBMITTED"
-
-    async def test_guard_still_default_for_other_lanes(self, mock_trading_client):
-        """Omitting guard_sells keeps the short-prevention behaviour for every other caller."""
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
-
-        with (
-            patch.object(broker, "get_alpaca_position", return_value=0.0),
-            patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update,
-        ):
-            result = await broker.submit_market_order(
-                trade_id=uuid4(),
-                ticker="SPY",
-                quantity=2,
-                signal="SELL",
-                agent_id="sys-daily-spy",
-            )
-
-        mock_trading_client.submit_order.assert_not_called()
-        assert result == {"status": "SKIPPED_NO_POSITION", "order_id": None}
-        mock_update.assert_awaited_once()
-
-
 class TestTryGetAlpacaPosition:
     """try_get_alpaca_position separates 'flat' from 'could not ask' (evidence-grade)."""
 
@@ -893,22 +651,39 @@ class TestApiErrorClassification:
         assert mock_update.call_args[0][2] == "ERROR"
         assert "HTTP 429" in mock_update.call_args.kwargs["note"]
 
-    async def test_fractional_sub_share_sell_skips_instead_of_submitting_zero(self, mock_trading_client):
-        broker = AlpacaBroker()
-        broker._client = mock_trading_client
 
-        with (
-            patch.object(broker, "get_alpaca_position", return_value=0.5),
-            patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update,
-        ):
+class TestReceiptBook:
+    """Every order is one share: nothing is capped, guarded or skipped by position."""
+
+    @pytest.mark.asyncio
+    async def test_a_large_sell_still_sends_exactly_one_share(self, mock_trading_client):
+        broker = AlpacaBroker(client=mock_trading_client, sb_client=MagicMock())
+        with patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)):
             result = await broker.submit_market_order(
                 trade_id=uuid4(),
-                ticker="AAPL",
-                quantity=1,
+                ticker="SPY",
+                quantity=50,
                 signal="SELL",
-                agent_id="gpt-6-luna",
+                agent_id="sector-lane",
+                guard_sells=True,
             )
 
-        mock_trading_client.submit_order.assert_not_called()
-        assert result == {"status": "SKIPPED_NO_POSITION", "order_id": None}
-        mock_update.assert_awaited_once()
+        request = mock_trading_client.submit_order.call_args[0][0]
+        assert result["status"] == "SUBMITTED"
+        assert request.qty == 1
+        assert request.side == OrderSide.SELL
+
+    @pytest.mark.asyncio
+    async def test_a_short_signal_is_a_one_share_sell_with_no_position_guard(self, mock_trading_client):
+        broker = AlpacaBroker(client=mock_trading_client, sb_client=MagicMock())
+        with patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)):
+            result = await broker.submit_market_order(
+                trade_id=uuid4(),
+                ticker="XLU",
+                quantity=300,
+                signal="SHORT",
+                agent_id="sector-lane",
+            )
+
+        assert result["status"] == "SUBMITTED"
+        assert mock_trading_client.submit_order.call_args[0][0].qty == 1

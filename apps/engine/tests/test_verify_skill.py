@@ -16,8 +16,11 @@ def test_verify_script_updates_wiki():
     assert VERIFY_SCRIPT.exists(), "verify.sh must exist"
     content = VERIFY_SCRIPT.read_text()
 
-    # Must auto-index new wiki pages
-    assert "wiki_lint.py --fix" in content, "verify.sh must run wiki_lint.py with --fix"
+    # verify.sh is read-only since the guardrail commit: it lints the wiki and reports
+    # on affected pages, but must NOT rewrite pages as a side effect of a check.
+    assert "wiki_lint.py" in content, "verify.sh must lint the wiki"
+    assert "--affected-by" in content, "verify.sh must report affected wiki pages"
+    assert "wiki_lint.py --fix" not in content, "verify.sh must stay read-only (no --fix)"
 
     # Must refresh hotspots wiki page
     assert "--write-wiki" in content, "verify.sh must run hotspots.py with --write-wiki"

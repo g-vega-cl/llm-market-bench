@@ -184,7 +184,7 @@ jobs:
           cd apps/engine
           PYTHONPATH=. ./venv/bin/python3 main.py evaluate-stock-picks
 
-      - name: Reconcile & Auto-Heal System Portfolio Health
+      - name: Reconcile & Report System Portfolio Health (read-only)
         if: steps.cmd.outputs.command == 'evaluate-daily-predictions' && always()
         env:
           SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
@@ -195,7 +195,7 @@ jobs:
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
         run: |
           cd apps/engine
-          PYTHONPATH=. ./venv/bin/python3 main.py audit-portfolios --lookback-days 5 --fix
+          PYTHONPATH=. ./venv/bin/python3 main.py audit-portfolios --lookback-days 5
 
       - name: Run Weekly Stock Picker Autoresearch
         if: (steps.cmd.outputs.command == 'daily-autoresearch' || steps.cmd.outputs.command == 'stock-picker-autoresearch') && always()

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
 from alpaca.trading.enums import OrderStatus
 
 # Ensure engine parent is in path
@@ -20,6 +21,18 @@ def test_max_age_hours_is_96():
     from scripts import sync_alpaca_orders
 
     assert sync_alpaca_orders.MAX_AGE_HOURS == 96
+
+
+@pytest.fixture(autouse=True)
+def _no_attestation_refresh(monkeypatch):
+    """The venue cache refresh is out of scope here and must not hit Alpaca."""
+    from scripts import sync_alpaca_orders
+
+    monkeypatch.setattr(
+        sync_alpaca_orders,
+        "refresh_attestations",
+        lambda *args, **kwargs: {"venue_records": 0, "written": 0},
+    )
 
 
 def test_sync_orders_queries_with_correct_cutoff():
@@ -53,6 +66,7 @@ def test_sync_orders_queries_with_correct_cutoff():
         "errors": 0,
         "skipped": 0,
         "repaired": 0,
+        "attested": 0,
     }
 
     # Verify query structure
@@ -133,6 +147,7 @@ def test_sync_orders_updates_terminal_and_skips_non_terminal():
         "errors": 0,
         "skipped": 1,
         "repaired": 0,
+        "attested": 0,
     }
 
     # Verify update calls (including CAS predicate on SUBMITTED)

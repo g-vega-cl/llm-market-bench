@@ -299,6 +299,10 @@ async def execute_system_sector_rebalance(
         f"trades: {len(executed_trades)} (atomic RPC)"
     )
 
+    attested = await _attest_rebalance_legs(
+        client, lane=owner_id, portfolio_id=portfolio.id, week_start_date=week_start_date
+    )
+
     return {
         "status": "success",
         "long_sectors": long_sectors,
@@ -306,7 +310,52 @@ async def execute_system_sector_rebalance(
         "total_realized_pnl": total_realized_pnl,
         "new_equity": new_equity,
         "trades": executed_trades,
+        "attested_legs": attested,
     }
+
+
+async def _attest_rebalance_legs(
+    client: Any,
+    *,
+    lane: str,
+    portfolio_id: Any,
+    week_start_date: str,
+) -> int:
+    """Send one-share receipts for the legs an atomic rebalance just inserted.
+
+    `execute_sector_rebalance` writes its entry/exit rows with `alpaca_status =
+    'NO_MIRROR'` inside SQL and returns them without ids, so the caller reads the
+    rows back by portfolio + session and attests each by its own trade id. Filtering
+    on `NO_MIRROR` makes a re-run idempotent: an attested row is no longer NO_MIRROR.
+    """
+    try:
+        res = (
+            client.table("trades")
+            .select("id,ticker,signal")
+            .eq("portfolio_id", str(portfolio_id))
+            .eq("alpaca_status", "NO_MIRROR")
+            .gte("executed_at", f"{week_start_date}T00:00:00Z")
+            .execute()
+        )
+        rows = getattr(res, "data", None) or []
+    except Exception:
+        logger.exception("Could not read back rebalance legs for %s", lane)
+        return 0
+
+    from execution.attestation import attest_trade
+
+    attested = 0
+    for row in rows:
+        result = await attest_trade(
+            lane=lane,
+            ticker=row["ticker"],
+            signal=row["signal"],
+            trade_id=row["id"],
+            sb=client,
+        )
+        if result.get("status") not in ("DISABLED",):
+            attested += 1
+    return attested
 
 
 async def execute_mechanical_sector_rebalance(
@@ -367,10 +416,14 @@ async def execute_mechanical_sector_rebalance(
         for t in (rpc.get("trades") or [])
     ]
 
+    attested = await _attest_rebalance_legs(
+        client, lane=owner_id, portfolio_id=portfolio.id, week_start_date=week_start_date
+    )
+
     logger.info(
         f"Mechanical Rebalance complete for {owner_id} ({week_end_date}): "
         f"Sectors: {clean_sectors}, PnL: ${total_realized_pnl:,.2f}, New Equity: ${new_equity:,.2f}, "
-        f"trades: {len(executed_trades)} (atomic RPC)"
+        f"trades: {len(executed_trades)} (atomic RPC), attested: {attested}"
     )
 
     return {
@@ -379,6 +432,7 @@ async def execute_mechanical_sector_rebalance(
         "sectors": clean_sectors,
         "total_realized_pnl": total_realized_pnl,
         "new_equity": new_equity,
+        "attested_legs": attested,
         "trades": executed_trades,
     }
 

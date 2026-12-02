@@ -5,7 +5,7 @@ category: concept
 
 # Short Position Display
 
-System portfolios (notably the long/short sector strategies) hold both long and short legs. Because the `portfolio_positions` table enforces a `quantity_not_negative` check constraint, short legs cannot be stored as negative quantities there. Instead, open shorts live in the `trades` table as rows with `signal = 'SHORT'` and `realized_pnl IS NULL`. Both the LLM reporting tools and the web frontend synthesize these two sources on read to present a unified Current Positions view.
+System portfolios (notably the long/short sector strategies) hold both long and short legs, and strategy recipes hold shorts as **negative shares** in `paper_positions` (the recipe engine is Long/Short: a `SELL` on a flat ticker opens the short, `COVER` closes it). Because the `portfolio_positions` table enforces a `quantity_not_negative` check constraint, short legs cannot be stored as negative quantities there. Instead, open shorts live in the `trades` table as rows with `signal = 'SHORT'` and `realized_pnl IS NULL`. Both the LLM reporting tools and the web frontend synthesize these two sources on read to present a unified Current Positions view.
 
 ## Storage Model
 
@@ -18,7 +18,7 @@ System portfolios (notably the long/short sector strategies) hold both long and 
 To prevent closed historical short trades from resurrecting as open "ghost" positions:
 1. **Write Invariant (Symmetrical Closure)**: Whenever a short position is liquidated (via a `COVER` trade in `daily_live_trading.py`, `daily_trading.py`, or `sector_trading.py`), the original entry `SHORT` trade row MUST be updated with `realized_pnl` and `realized_pnl_pct` matching the exit trade.
 2. **Read Invariant (FIFO Lot Matching)**: Read paths do not rely solely on `realized_pnl IS NULL`. They query both `SHORT` and `COVER` trades and chronologically match exits against entry lots (FIFO). Any `SHORT` trade that has a matching `COVER` trade in the same session/cycle is immediately excluded from open positions.
-3. **Auditor Health & Reconciliation**: `portfolio_auditor.py` continuously audits `trades` for `UNCLOSED_SHORT_DAILY_SPY` anomalies (where a `SHORT` trade has `realized_pnl IS NULL` despite a matching `COVER` trade) and auto-heals them during post-market GitHub Actions runs (`main.py audit-portfolios --fix`).
+3. **Auditor Health & Reconciliation**: `portfolio_auditor.py` continuously audits `trades` for `UNCLOSED_SHORT_DAILY_SPY` anomalies (where a `SHORT` trade has `realized_pnl IS NULL` despite a matching `COVER` trade) and **reports** them during post-market GitHub Actions runs (`main.py audit-portfolios`). It never mutates the rows it flags: the auditor is read-only by construction.
 
 ## Engine Read Path
 

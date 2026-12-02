@@ -57,32 +57,32 @@ The check runs both when the owner has no open legs (before the `continue`) and 
 
 This keeps the report honest: a heal that wrote nothing is never reported as healed, and the stale legs remain visible for the next run — which resumes cleanly because already-written exit rows at that session's `exit_ts` are skipped by ticker.
 
-When no prior `portfolio_performance` history exists (the portfolio's first session), the auditor anchors the starting equity to `INITIAL_PORTFOLIO_CASH` ($10,000) rather than the portfolio's current `cash_balance`, so a dirty or already-drifted cash figure cannot compound into the healed equity.
+When no prior `portfolio_performance` history exists (the portfolio's first session), the expected equity is anchored to `INITIAL_PORTFOLIO_CASH` ($10,000) rather than the portfolio's current `cash_balance`, so a dirty or already-drifted cash figure cannot compound into the reported expectation.
 
-For `DESYNCED_EQUITY_DAILY_SPY` anomalies, auto-heal rewrites the date's `portfolio_performance` row (`total_equity`, `cash_balance`, `buying_power`, `realized`) to the expected cumulative equity (prior closing equity + summed `realized_pnl` of the session's `SELL`/`COVER` trades). When the corrected date is the most recent session in the lookback window, the live `portfolios` row is updated to the same values so the portfolio's current state matches the healed history.
+For `DESYNCED_EQUITY_DAILY_SPY` anomalies the report states the expected cumulative equity (prior closing equity + summed `realized_pnl` of the session's `SELL`/`COVER` trades) and leaves the row untouched. The auditor has no write path: it deleted, inserted and updated nothing since the `--fix`/`BACKFILLED` reconstruction was retired.
 
-Weekly sector anomalies are flagged for review but not auto-healed — they require manual reconciliation.
+Weekly sector anomalies, unliquidated max-pain positions, stale picks legs and missing daily legs are all flagged for review. None is repaired: the scheduler (`recipes.runner`) retries a missed leg live, at market, and the venue receipt book records what was actually sent.
 
 ## CLI
 
-sh
+```sh
 cd apps/engine
-PYTHONPATH=. ./venv/bin/python3 main.py audit-portfolios --lookback-days 5 --fix
+PYTHONPATH=. ./venv/bin/python3 main.py audit-portfolios --lookback-days 5
+```
 
 
 - `--lookback-days` — number of trading sessions to scan (default 5).
-- `--fix` — enable auto-heal / backfill of missing Daily SPY trades.
 - `--target-date` — audit a single ISO date instead of a lookback window.
 
 The command prints a Markdown summary table and, when running under GitHub Actions, appends it to `GITHUB_STEP_SUMMARY`.
 
 ## CI Integration
 
-The auditor runs automatically in `.github/workflows/daily-predictor.yml` as the **"Reconcile & Auto-Heal System Portfolio Health"** step, gated on `evaluate-daily-predictions` and executed with `always()` so it runs even if earlier steps fail. It invokes `main.py audit-portfolios --lookback-days 5 --fix` with the Supabase, FMP, Massive, and Alpaca secrets injected.
+The auditor runs automatically in `.github/workflows/daily-predictor.yml` as the **"Reconcile & Report System Portfolio Health (read-only)"** step, gated on `evaluate-daily-predictions` and executed with `always()` so it runs even if earlier steps fail. It invokes `main.py audit-portfolios --lookback-days 5` with the Supabase, FMP, Massive, and Alpaca secrets injected.
 
 ## Report Shape
 
-The audit returns a structured report with `status` (`clean`, `healed`, or `anomalies_detected`), the list of `dates_checked`, `anomalies`, `healed` records, `flagged_for_review`, and a `summary_table_markdown` rendering for terminal and CI consumption.
+The audit returns a structured report with `status` (`clean` or `anomalies_detected`; `healed` is retained in the enum for old callers and is never produced now), the list of `dates_checked`, `anomalies`, `healed` records, `flagged_for_review`, and a `summary_table_markdown` rendering for terminal and CI consumption.
 
 ## Related
 

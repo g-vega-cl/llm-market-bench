@@ -32,25 +32,21 @@ async def test_execute_trade_honors_skip_alpaca_mirror():
         }
     )
 
-    # We mock AlpacaBroker and submit_limit_order
+    # execute_trade now spawns a one-share receipt instead of a full-size mirror
     with (
         patch("execution.portfolio.get_supabase_client", return_value=mock_db),
-        patch("execution.alpaca_broker.AlpacaBroker") as MockBroker,
+        patch("execution.attestation.attest_trade", new_callable=AsyncMock) as mock_attest,
     ):
-        mock_broker_instance = MagicMock()
-        mock_broker_instance.submit_limit_order = AsyncMock()
-        MockBroker.return_value = mock_broker_instance
-
         # 1. First test: skip_alpaca_mirror=True
         trade_id = await p.execute_trade(ticker="AAPL", quantity=10, price=150.0, signal="BUY", skip_alpaca_mirror=True)
 
         assert trade_id == "trade-uuid-123"
 
-        # Wait a brief moment to ensure any spawned tasks get time to resolve (though skip shouldn't spawn one)
+        # Let any spawned task resolve (skip must not spawn one)
         await asyncio.sleep(0.05)
 
-        # Verify AlpacaBroker submit_limit_order was NOT called
-        mock_broker_instance.submit_limit_order.assert_not_called()
+        # Verify no receipt was sent
+        mock_attest.assert_not_called()
 
         # 2. Second test: skip_alpaca_mirror=False (default)
         trade_id_2 = await p.execute_trade(
@@ -65,5 +61,10 @@ async def test_execute_trade_honors_skip_alpaca_mirror():
         # Wait for the task to schedule/run
         await asyncio.sleep(0.05)
 
-        # Verify AlpacaBroker submit_limit_order WAS called
-        assert mock_broker_instance.submit_limit_order.called is True
+        # Verify exactly one one-share receipt was sent
+        assert mock_attest.await_count == 1
+        kwargs = mock_attest.await_args.kwargs
+        assert kwargs["ticker"] == "AAPL"
+        assert kwargs["signal"] == "BUY"
+        assert kwargs["trade_id"] == "trade-uuid-123"
+        assert kwargs["lane"] == "test_agent"

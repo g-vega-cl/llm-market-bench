@@ -1,12 +1,15 @@
-"""Fire-and-forget Alpaca paper mirror for live strategy-recipe fills.
+"""Receipt book for live strategy-recipe fills.
 
 `public.strategy_recipes` (paper_cash / paper_positions / paper_trades) stays the
-source of truth; the Alpaca paper account is an external audit trail. Every broker
-call is guarded so a failure logs and returns instead of blocking the ledger write.
+source of truth for size and cash. The Alpaca paper account is an external receipt:
+one 1-share market order per fill, tagged with a `client_order_id` that names the
+recipe, the ticker, the action and the slot. It is never a position mirror, so a
+recipe that trades 2,000 shares still sends one share to the venue.
 
-One paper account is shared with the `sys-*` portfolios and the live SPY trader, so
-an Alpaca position for a ticker is the aggregate of every strategy: closes are capped
-to the shares the broker actually holds and never open an unintended short.
+One paper account is shared with every `sys-*` portfolio and the live SPY trader.
+Because receipts are one share and direction-only, two lanes trading the same ticker
+can no longer cap, cancel or short each other: each trade gets its own order, and the
+account's net position is flattened inside the closing window.
 """
 
 from __future__ import annotations
@@ -21,10 +24,11 @@ from core.config import (
     ALPACA_SECRET_KEY,
     logger,
 )
+from execution.attestation import attest_trade
 
 
 def _build_client() -> Any | None:
-    """Return a paper TradingClient, or None when mirroring is not configured."""
+    """Return a paper TradingClient, or None when the receipt book is not configured."""
     if not ALPACA_ENABLED or not ALPACA_API_KEY or not ALPACA_SECRET_KEY:
         return None
     from alpaca.trading.client import TradingClient
@@ -54,7 +58,11 @@ def position_snapshot(state: Any) -> dict[str, int]:
 
 
 def compute_fills(before: dict[str, int], state: Any) -> list[dict[str, Any]]:
-    """Derive broker fills from a position snapshot diff (entries and full exits)."""
+    """Derive this turn's fills from a position snapshot diff (entries and full exits).
+
+    ``shares`` is the ledger's real size and is kept for the trace only; the venue
+    receipt is always one share.
+    """
     after = position_snapshot(state)
     fills: list[dict[str, Any]] = []
     for ticker, shares in before.items():
@@ -62,38 +70,12 @@ def compute_fills(before: dict[str, int], state: Any) -> list[dict[str, Any]]:
             fills.append({"action": "SELL", "ticker": ticker, "shares": int(shares)})
     for ticker, shares in after.items():
         delta = shares - int(before.get(ticker, 0))
-        if delta > 0:
+        if delta > 0 and shares > 0:
             fills.append({"action": "BUY", "ticker": ticker, "shares": delta})
+    for ticker, shares in after.items():
+        if ticker not in before and shares < 0:
+            fills.append({"action": "SHORT", "ticker": ticker, "shares": abs(int(shares))})
     return sorted(fills, key=lambda f: (f["action"] != "SELL", f["ticker"]))
-
-
-def _client_order_id(recipe_id: str, ticker: str, action: str, slot_key: str) -> str:
-    return f"recipe-{recipe_id[:8]}__{ticker}__{action}__{slot_key}"
-
-
-def _alpaca_held(client: Any, ticker: str) -> int:
-    """Whole shares currently held on Alpaca for ticker (0 when flat or on error)."""
-    try:
-        position = client.get_open_position(ticker)
-        return int(float(position.qty or 0))
-    except Exception:
-        logger.debug("[Alpaca] No broker position for %s", ticker, exc_info=True)
-        return 0
-
-
-def _submit(client: Any, ticker: str, shares: int, action: str, client_order_id: str) -> str | None:
-    from alpaca.trading.enums import OrderSide, TimeInForce
-    from alpaca.trading.requests import MarketOrderRequest
-
-    request = MarketOrderRequest(
-        symbol=ticker,
-        qty=int(shares),
-        side=OrderSide.BUY if action == "BUY" else OrderSide.SELL,
-        time_in_force=TimeInForce.DAY,
-        client_order_id=client_order_id,
-    )
-    order = client.submit_order(request)
-    return str(getattr(order, "id", "") or "") or None
 
 
 async def mirror_recipe_fills(
@@ -105,10 +87,11 @@ async def mirror_recipe_fills(
     state: Any,
     client: Any | None = None,
 ) -> list[dict[str, Any]]:
-    """Mirror this turn's recipe fills to the Alpaca paper account.
+    """Send one 1-share receipt per fill.
 
-    Returns one result dict per fill: {action, ticker, shares, status, order_id}.
-    Never raises: broker errors are logged and reported as status="ERROR".
+    Returns one result dict per fill: ``{action, ticker, shares, status, order_id,
+    client_order_id}``. Never raises: broker errors are logged and reported as
+    ``status='ERROR'``, because the ledger is already committed.
     """
     fills = compute_fills(before, state)
     if not fills:
@@ -116,48 +99,59 @@ async def mirror_recipe_fills(
 
     broker = client if client is not None else _build_client()
     if broker is None:
-        logger.debug("[Alpaca] Recipe mirror disabled; skipping %d fill(s)", len(fills))
+        logger.debug("[Alpaca] Receipt book disabled; skipping %d fill(s)", len(fills))
         return []
 
+    lane = f"recipe-{recipe_id[:8]}"
     results: list[dict[str, Any]] = []
     for fill in fills:
-        ticker = fill["ticker"]
-        action = fill["action"]
-        shares = int(fill["shares"])
-        if action == "SELL":
-            shares = min(shares, _alpaca_held(broker, ticker))
-            if shares <= 0:
-                logger.warning("[Alpaca] SKIPPED SELL %s: broker holds no shares (slot %s)", ticker, slot_label)
-                results.append({**fill, "status": "SKIPPED_NO_POSITION", "order_id": None})
-                continue
-        try:
-            order_id = _submit(broker, ticker, shares, action, _client_order_id(recipe_id, ticker, action, slot_key))
-            logger.info("[Alpaca] Recipe %s mirrored %s %s x%d (order %s)", recipe_id, action, ticker, shares, order_id)
-            results.append({**fill, "shares": shares, "status": "SUBMITTED", "order_id": order_id})
-        except Exception:
-            logger.exception("[Alpaca] Recipe %s failed to mirror %s %s x%d", recipe_id, action, ticker, shares)
-            results.append({**fill, "shares": shares, "status": "ERROR", "order_id": None})
+        result = await attest_trade(
+            lane=lane,
+            ticker=fill["ticker"],
+            signal=fill["action"],
+            suffix=slot_key,
+            client=broker,
+        )
+        logger.info(
+            "[Alpaca] Recipe %s receipt %s %s (order %s, status %s)",
+            lane,
+            fill["action"],
+            fill["ticker"],
+            result.get("order_id"),
+            result.get("status"),
+        )
+        results.append(
+            {
+                **fill,
+                "qty": 1,
+                "status": result.get("status"),
+                "order_id": result.get("order_id"),
+                "client_order_id": result.get("client_order_id"),
+            }
+        )
     return results
 
 
 def record_mirror_status(state: Any, results: list[dict[str, Any]], *, slot_label: str) -> None:
-    """Stamp broker metadata onto the open position (BUY) or closed trade (SELL)."""
+    """Stamp broker metadata onto the open position (BUY/SHORT) or closed trade (SELL/COVER)."""
     if not results:
         return
     stamp = datetime.now(UTC).isoformat()
-    buys = {r["ticker"]: r for r in results if r["action"] == "BUY"}
-    sells = {r["ticker"]: r for r in results if r["action"] == "SELL"}
+    openings = {r["ticker"]: r for r in results if r["action"] in ("BUY", "SHORT")}
+    closings = {r["ticker"]: r for r in results if r["action"] in ("SELL", "COVER")}
     for position in state.positions:
-        result = buys.get(_ticker_of(position))
+        result = openings.get(_ticker_of(position))
         if result:
             position["alpaca_status"] = result["status"]
             position["alpaca_order_id"] = result["order_id"]
+            position["alpaca_client_order_id"] = result.get("client_order_id")
             position["alpaca_submitted_at"] = stamp
     for trade in reversed(state.trades):
         if trade.get("exit_time") != slot_label:
             continue
-        result = sells.get(str(trade.get("ticker", "")).upper().strip())
+        result = closings.get(str(trade.get("ticker", "")).upper().strip())
         if result:
             trade["alpaca_status"] = result["status"]
             trade["alpaca_order_id"] = result["order_id"]
+            trade["alpaca_client_order_id"] = result.get("client_order_id")
             trade["alpaca_submitted_at"] = stamp

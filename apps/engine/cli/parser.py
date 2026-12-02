@@ -82,7 +82,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Action to perform",
     )
 
-    parser.add_argument("--fix", action="store_true", help="Auto-heal and backfill missing systematic trades")
     parser.add_argument("--lookback-days", type=int, default=5, help="Number of trading days to look back for audit")
     parser.add_argument("--force", action="store_true", help="Force ingestion even outside market hours")
     parser.add_argument("--dry-run", action="store_true", help="Run auto-research without writing to database")

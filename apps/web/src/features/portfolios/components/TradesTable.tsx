@@ -20,6 +20,11 @@ import {
 
 export type Trade = TradeWithReasoning;
 
+/** A trade is verified when the venue holds an order for it, in any terminal-or-live state. */
+const VERIFIED_STATUSES = new Set(['SUBMITTED', 'FILLED', 'REJECTED', 'CANCELED', 'EXPIRED']);
+/** NO_MIRROR is structural: this lane was never meant to send an order. */
+const NOT_SENT_STATUSES = new Set(['NO_MIRROR']);
+
 interface TradesTableProps {
     trades: Trade[];
 }
@@ -98,51 +103,50 @@ export function TradesTable({ trades }: TradesTableProps) {
                             </TableCell>
                             <TableCell>
                                 <div className="flex flex-col items-start gap-2">
-                                    {trade.alpaca_status ? (
-                                        trade.alpaca_status === 'BACKFILLED' ? (
-                                            <span
-                                                className="inline-block"
-                                                onClick={(e) => e.stopPropagation()}
-                                            >
-                                                <Badge
-                                                    variant="soft"
-                                                    colorScheme="accent"
-                                                    size="sm"
-                                                >
-                                                    BACKFILLED
-                                                </Badge>
-                                            </span>
-                                        ) : (
-                                            <a
-                                                href="https://paper.alpaca.markets/orders"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-block transition-opacity hover:opacity-80"
-                                                aria-label={
-                                                    trade.alpaca_order_id
-                                                        ? `Alpaca order ${trade.alpaca_order_id}`
-                                                        : 'Alpaca orders'
+                                    {VERIFIED_STATUSES.has(
+                                        (trade.alpaca_status ?? '').toUpperCase(),
+                                    ) ? (
+                                        <a
+                                            href="https://paper.alpaca.markets/orders"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-block transition-opacity hover:opacity-80"
+                                            aria-label={
+                                                trade.alpaca_order_id
+                                                    ? `Verified venue order ${trade.alpaca_order_id}`
+                                                    : 'Alpaca orders'
+                                            }
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <Badge
+                                                variant="soft"
+                                                colorScheme={
+                                                    trade.alpaca_status === 'FILLED'
+                                                        ? 'success'
+                                                        : trade.alpaca_status === 'SUBMITTED' ||
+                                                            trade.alpaca_status === 'PENDING'
+                                                          ? 'warning'
+                                                          : 'danger'
                                                 }
-                                                onClick={(e) => e.stopPropagation()}
+                                                size="sm"
                                             >
-                                                <Badge
-                                                    variant="soft"
-                                                    colorScheme={
-                                                        trade.alpaca_status === 'FILLED'
-                                                            ? 'success'
-                                                            : trade.alpaca_status === 'PENDING' ||
-                                                                trade.alpaca_status === 'SUBMITTED'
-                                                              ? 'warning'
-                                                              : 'danger'
-                                                    }
-                                                    size="sm"
-                                                >
-                                                    {trade.alpaca_status}
-                                                </Badge>
-                                            </a>
-                                        )
+                                                {trade.alpaca_status}
+                                            </Badge>
+                                        </a>
+                                    ) : NOT_SENT_STATUSES.has(
+                                          (trade.alpaca_status ?? '').toUpperCase(),
+                                      ) ? (
+                                        <span className="inline-block">
+                                            <Badge variant="soft" colorScheme="neutral" size="sm">
+                                                NOT SENT
+                                            </Badge>
+                                        </span>
                                     ) : (
-                                        <span className="text-voxel-muted">—</span>
+                                        <span className="inline-block">
+                                            <Badge variant="soft" colorScheme="neutral" size="sm">
+                                                UNATTESTED
+                                            </Badge>
+                                        </span>
                                     )}
                                     {trade.audit_flag ? (
                                         <Badge variant="soft" colorScheme="warning" size="xs">

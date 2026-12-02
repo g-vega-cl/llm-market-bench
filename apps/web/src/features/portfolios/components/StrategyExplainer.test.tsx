@@ -114,7 +114,7 @@ describe('StrategyExplainer', () => {
         expect(screen.getByText('2 to 24 Months Horizon')).toBeInTheDocument();
         expect(screen.getByText(/7 Canonical Archetypes/i)).toBeInTheDocument();
         expect(screen.getByText(/Adversarial Luna Sentinel/i)).toBeInTheDocument();
-        expect(screen.getByText(/Live Market Hours & Alpaca Audit/i)).toBeInTheDocument();
+        expect(screen.getByText(/Live Market Hours & Alpaca Attestation/i)).toBeInTheDocument();
     });
 
     it('renders PEAD drift explainer for sys-pead-drift', () => {

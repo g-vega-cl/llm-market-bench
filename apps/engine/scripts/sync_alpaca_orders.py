@@ -20,6 +20,7 @@ from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderStatus, QueryOrderStatus
 from alpaca.trading.requests import GetOrdersRequest
 
+from audit.attestation_reconciler import refresh_attestations
 from core.config import (
     ALPACA_API_KEY,
     ALPACA_PAPER_ENDPOINT,
@@ -286,6 +287,14 @@ def sync_orders() -> dict:
     except Exception as exc:
         # A repair failure must never take down the reconciliation that follows.
         logger.error(f"Order-id repair pass failed; continuing with sync: {exc}")
+
+    # Copy the venue's own order + fill record into order_attestations. This is
+    # independent of which rows are SUBMITTED, and a failure here must never stop
+    # the status reconciliation below.
+    try:
+        counts["attested"] = refresh_attestations(supabase, client)["written"]
+    except Exception as exc:
+        logger.error(f"Attestation refresh failed; continuing with sync: {exc}")
 
     if not trades:
         logger.info("No SUBMITTED orders to sync.")

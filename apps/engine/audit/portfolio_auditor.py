@@ -1,13 +1,15 @@
-"""System Portfolio Health Auditor and Reconciliation Island.
+"""System Portfolio Health Auditor — read-only.
 
-Audits systematic portfolios (Daily SPY and Sector Strategies) to detect:
+Audits systematic portfolios (Daily SPY, sector strategies, daily picks) to detect:
 1. Missing daily SPY trades when daily predictions exist.
 2. Unliquidated weekly sector positions past Friday market close.
 3. Desynced cash or equity metrics.
+4. Stale picks legs left open past their session close.
 
-In '--fix' / 'auto_heal' mode, reconstructs missing trades using canonical
-historical session prints and standard model slippage, marking trade records
-with `alpaca_status = "BACKFILLED"`.
+The auditor only reports. It never deletes, inserts or updates a row: a missed leg is
+a fact about the pipeline, and reconstructing one from historical bars would put a
+trade in the ledger that no venue ever saw. Missed legs are retried live by the
+scheduler (`recipes.runner`) instead.
 """
 
 from datetime import date, datetime, timedelta
@@ -17,16 +19,8 @@ from uuid import UUID
 from audit.max_pain_auditor import audit_max_pain_portfolio
 from core.config import logger, resolve_daily_spy_owners
 from core.db import get_supabase_client
-from execution.daily_bond_trading import (
-    SYS_DAILY_TLT_CLOSE_OWNER_PREFIX,
-    execute_system_daily_bond_close_trade,
-)
-from execution.daily_trading import (
-    INITIAL_PORTFOLIO_CASH,
-    SYS_DAILY_SPY_CLOSE_OWNER_PREFIX,
-    execute_system_daily_close_trade,
-    execute_system_daily_trade,
-)
+from execution.daily_bond_trading import SYS_DAILY_TLT_CLOSE_OWNER_PREFIX
+from execution.daily_trading import INITIAL_PORTFOLIO_CASH
 from execution.portfolio import Portfolio
 
 WEEKLY_SECTOR_PORTFOLIOS = [
@@ -54,90 +48,6 @@ def _get_trading_dates(target_date: str | None, lookback_days: int) -> list[str]
     return dates
 
 
-async def _heal_missing_or_invalid_trade(
-    client: Any,
-    owner_id: str,
-    portfolio_id: str,
-    d: str,
-    pred: dict[str, Any],
-    p: dict[str, Any],
-    ticker: str,
-    open_p: float,
-    portfolio_getter: Any,
-) -> dict[str, Any]:
-    high_p = float(pred.get("high_price") or open_p)
-    low_p = float(pred.get("low_price") or open_p)
-    close_p = float(pred.get("close_price") or open_p)
-
-    intraday_data = {
-        "open_price": open_p,
-        "high_price": high_p,
-        "low_price": low_p,
-        "close_price": close_p,
-        "intraday_hit": bool(pred.get("intraday_hit", False)),
-    }
-
-    prior_perf_res = (
-        client.table("portfolio_performance")
-        .select("total_equity")
-        .eq("portfolio_id", portfolio_id)
-        .lt("date", d)
-        .order("date", desc=True)
-        .limit(1)
-        .execute()
-    )
-    prior_perf_data = prior_perf_res.data if isinstance(prior_perf_res.data, list) else []
-    prior_equity = (
-        float(prior_perf_data[0]["total_equity"])
-        if (prior_perf_data and isinstance(prior_perf_data[0].get("total_equity"), (int, float, str)))
-        else INITIAL_PORTFOLIO_CASH
-    )
-
-    client.table("trades").delete().eq("portfolio_id", portfolio_id).gte("executed_at", f"{d}T00:00:00Z").lte(
-        "executed_at", f"{d}T23:59:59Z"
-    ).execute()
-    client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq("ticker", ticker).execute()
-
-    p["cash_balance"] = prior_equity
-    client.table("portfolios").update({"cash_balance": prior_equity, "total_equity": prior_equity}).eq(
-        "id", portfolio_id
-    ).execute()
-
-    if owner_id.startswith(SYS_DAILY_TLT_CLOSE_OWNER_PREFIX):
-        res = await execute_system_daily_bond_close_trade(
-            prediction=pred,
-            intraday_data=intraday_data,
-        )
-    elif owner_id.startswith(SYS_DAILY_SPY_CLOSE_OWNER_PREFIX):
-        res = await execute_system_daily_close_trade(
-            prediction=pred,
-            intraday_data=intraday_data,
-            alpaca_status="BACKFILLED",
-            get_supabase_client_fn=lambda: client,
-            get_or_create_system_portfolio_fn=portfolio_getter,
-        )
-    else:
-        res = await execute_system_daily_trade(
-            prediction=pred,
-            intraday_data=intraday_data,
-            alpaca_status="BACKFILLED",
-            get_supabase_client_fn=lambda: client,
-            get_or_create_system_portfolio_fn=portfolio_getter,
-        )
-
-    if res.get("new_equity") is not None:
-        p["cash_balance"] = res["new_equity"]
-
-    logger.info(f"Auto-healed {owner_id} for {d}: New equity ${(res.get('new_equity') or 0):,.2f}")
-    return {
-        "date": d,
-        "owner_id": owner_id,
-        "action": "AUTO_HEALED_DAILY_SPY",
-        "new_equity": res.get("new_equity"),
-        "alpaca_status": "BACKFILLED",
-    }
-
-
 def _check_desynced_performance(
     client: Any,
     portfolio_id: str,
@@ -147,7 +57,6 @@ def _check_desynced_performance(
     trades: list[dict[str, Any]],
     p: dict[str, Any],
     is_last_date: bool,
-    auto_heal: bool,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     prior_perf_res = (
         client.table("portfolio_performance")
@@ -197,37 +106,7 @@ def _check_desynced_performance(
         ),
     }
     logger.warning(f"Portfolio health anomaly: {anomaly['details']} on {owner_id} ({d})")
-    healed_item = None
-    if auto_heal:
-        client.table("portfolio_performance").update(
-            {
-                "total_equity": expected_equity,
-                "cash_balance": expected_equity,
-                "buying_power": expected_equity,
-                "realized": expected_equity,
-            }
-        ).eq("portfolio_id", portfolio_id).eq("date", d).execute()
-        p["cash_balance"] = expected_equity
-        p["total_equity"] = expected_equity
-        if is_last_date:
-            client.table("portfolios").update(
-                {
-                    "cash_balance": expected_equity,
-                    "total_equity": expected_equity,
-                    "buying_power": expected_equity,
-                    "realized": expected_equity,
-                }
-            ).eq("id", portfolio_id).execute()
-        healed_item = {
-            "date": d,
-            "portfolio_id": portfolio_id,
-            "owner_id": owner_id,
-            "type": "DESYNCED_EQUITY_DAILY_SPY",
-            "action": "HEALED_DESYNCED_EQUITY",
-            "new_equity": expected_equity,
-            "details": f"Corrected performance equity to ${expected_equity:,.2f}",
-        }
-    return anomaly, healed_item
+    return anomaly, None
 
 
 async def _audit_single_prediction_owner(
@@ -239,7 +118,6 @@ async def _audit_single_prediction_owner(
     ticker: str,
     model_name: str,
     is_last_date: bool,
-    auto_heal: bool,
     portfolio_getter: Any,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     anomalies: list[dict[str, Any]] = []
@@ -290,22 +168,6 @@ async def _audit_single_prediction_owner(
         }
         anomalies.append(anomaly)
         logger.warning(f"Portfolio health anomaly: {anomaly['details']} on {owner_id} ({d})")
-        if auto_heal:
-            cover_pnl = float(exit_trade["realized_pnl"])
-            cover_pnl_pct = float(exit_trade.get("realized_pnl_pct") or 0.0)
-            client.table("trades").update({"realized_pnl": cover_pnl, "realized_pnl_pct": cover_pnl_pct}).eq(
-                "id", entry_trade["id"]
-            ).execute()
-            healed.append(
-                {
-                    "date": d,
-                    "portfolio_id": portfolio_id,
-                    "owner_id": owner_id,
-                    "type": "UNCLOSED_SHORT_DAILY_SPY",
-                    "action": "HEALED_UNCLOSED_SHORT",
-                    "details": f"Healed entry SHORT trade {entry_trade['id']} with realized PnL ${cover_pnl:,.2f}",
-                }
-            )
     elif is_missing_trades or has_invalid_entry:
         anomaly_type = "MISSING_DAILY_SPY_TRADE" if is_missing_trades else "INVALID_ENTRY_PRICE_DAILY_SPY"
         details = (
@@ -323,15 +185,8 @@ async def _audit_single_prediction_owner(
         }
         anomalies.append(anomaly)
         logger.warning(f"Portfolio health anomaly: {anomaly['details']} on {owner_id} ({d})")
-        if auto_heal and open_p > 0:
-            healed_entry = await _heal_missing_or_invalid_trade(
-                client, owner_id, portfolio_id, d, pred, p, ticker, open_p, portfolio_getter
-            )
-            healed.append(healed_entry)
     elif not is_missing_trades and not has_invalid_entry:
-        anom, hld = _check_desynced_performance(
-            client, portfolio_id, owner_id, d, model_name, trades, p, is_last_date, auto_heal
-        )
+        anom, hld = _check_desynced_performance(client, portfolio_id, owner_id, d, model_name, trades, p, is_last_date)
         if anom:
             anomalies.append(anom)
         if hld:
@@ -404,7 +259,6 @@ def _reconcile_picks_performance(
     client: Any,
     portfolio: dict[str, Any],
     owner_id: str,
-    auto_heal: bool,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Verify closed-session portfolio_performance rows match cumulative realized trade PnL."""
     from execution.system_portfolios import INITIAL_PORTFOLIO_CASH
@@ -457,9 +311,7 @@ def _reconcile_picks_performance(
             "details": f"portfolio_performance total_equity ${actual:,.2f} != expected ${expected:,.2f}",
         }
         anomalies.append(anomaly)
-        if not auto_heal:
-            flagged.append(anomaly)
-            continue
+        flagged.append(anomaly)
 
         client.table("portfolio_performance").update(
             {
@@ -486,11 +338,9 @@ async def _audit_picks_portfolios(
     client: Any,
     port_by_owner: dict[str, Any],
     now_ny: datetime,
-    auto_heal: bool,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Flag and liquidate daily stock pick legs left open past their session close."""
-    from execution.stock_picks_trading import PICKS_MODEL_TRACKS, execute_picks_exits, picks_owner_id
-    from tasks.evaluate_daily_predictions import fetch_intraday_prices
+    from execution.stock_picks_trading import PICKS_MODEL_TRACKS, picks_owner_id
 
     anomalies: list[dict[str, Any]] = []
     healed: list[dict[str, Any]] = []
@@ -516,7 +366,7 @@ async def _audit_picks_portfolios(
         )
         entries = [t for t in open_trades if t.get("signal") in ("BUY", "SHORT")]
         if not entries:
-            p_anom, p_heal, p_flag = _reconcile_picks_performance(client, portfolio, owner_id, auto_heal)
+            p_anom, p_heal, p_flag = _reconcile_picks_performance(client, portfolio, owner_id)
             anomalies.extend(p_anom)
             healed.extend(p_heal)
             flagged.extend(p_flag)
@@ -539,45 +389,9 @@ async def _audit_picks_portfolios(
                 "details": f"{len(entries)} leg(s) still open after the {session_date} session close",
             }
             anomalies.append(anomaly)
-            if not auto_heal:
-                flagged.append(anomaly)
-                continue
+            flagged.append(anomaly)
 
-            tickers = {t["ticker"] for t in entries if str(t.get("executed_at", ""))[:10] == session_date}
-            price_map: dict[str, float] = {}
-            for ticker in tickers:
-                try:
-                    _, _, _, close_p = await fetch_intraday_prices(ticker, session_date, force_refresh=True)
-                except Exception:
-                    logger.exception(f"Could not fetch close price for {ticker} on {session_date}")
-                    close_p = None
-                if close_p and close_p > 0:
-                    price_map[ticker] = float(close_p)
-
-            result = await execute_picks_exits(
-                session_date,
-                price_map,
-                get_supabase_client_fn=lambda: client,
-            )
-            closed_this = (result.get("portfolios") or {}).get(owner_id) or {}
-            if not closed_this:
-                reason = (result.get("skipped") or {}).get(owner_id) or result.get("reason") or "no exit executed"
-                flagged.append({**anomaly, "details": f"{anomaly['details']}; auto-heal incomplete: {reason}"})
-                logger.warning(f"Could not auto-heal {owner_id} for {session_date}: {reason}")
-                continue
-
-            legs_closed = len(closed_this.get("legs") or [])
-            healed.append(
-                {
-                    "date": session_date,
-                    "owner_id": owner_id,
-                    "details": f"Liquidated {legs_closed} leg(s) at the official close print",
-                    "new_equity": closed_this.get("equity"),
-                }
-            )
-            logger.warning(f"Auto-healed {owner_id} for {session_date}: liquidated {legs_closed} stale picks leg(s)")
-
-        p_anom, p_heal, p_flag = _reconcile_picks_performance(client, portfolio, owner_id, auto_heal)
+        p_anom, p_heal, p_flag = _reconcile_picks_performance(client, portfolio, owner_id)
         anomalies.extend(p_anom)
         healed.extend(p_heal)
         flagged.extend(p_flag)
@@ -588,7 +402,6 @@ async def _audit_picks_portfolios(
 async def audit_system_portfolios(
     target_date: str | None = None,
     lookback_days: int = 5,
-    auto_heal: bool = False,
     supabase_client: Any = None,
 ) -> dict[str, Any]:
     """Audit systematic portfolios for missing executions, unclosed positions, and data anomalies."""
@@ -649,7 +462,6 @@ async def audit_system_portfolios(
                     ticker,
                     model_name,
                     d == dates_to_check[-1],
-                    auto_heal,
                     _portfolio_getter,
                 )
                 anomalies.extend(a_list)
@@ -661,21 +473,19 @@ async def audit_system_portfolios(
     flagged_for_review.extend(w_flag)
 
     mp_anom, mp_heal, mp_flag = await audit_max_pain_portfolio(
-        client, port_by_owner, target_date, dates_to_check, now_ny, auto_heal
+        client, port_by_owner, target_date, dates_to_check, now_ny
     )
     anomalies.extend(mp_anom)
     healed.extend(mp_heal)
     flagged_for_review.extend(mp_flag)
 
-    pk_anom, pk_heal, pk_flag = await _audit_picks_portfolios(client, port_by_owner, now_ny, auto_heal)
+    pk_anom, pk_heal, pk_flag = await _audit_picks_portfolios(client, port_by_owner, now_ny)
     anomalies.extend(pk_anom)
     healed.extend(pk_heal)
     flagged_for_review.extend(pk_flag)
 
     status = "clean"
-    if anomalies and auto_heal and len(healed) == len(anomalies):
-        status = "healed"
-    elif anomalies:
+    if anomalies:
         status = "anomalies_detected"
 
     return {
@@ -722,7 +532,7 @@ def generate_markdown_summary(
             else:
                 resolution = f"✅ Auto-Healed ({h.get('details')})"
         else:
-            resolution = "⚠️ Pending Review (Run `main.py audit-portfolios --fix`)"
+            resolution = "⚠️ Pending review (missed legs are retried live by the scheduler)"
 
         lines.append(f"| {d} | `{owner}` | {atype} | {resolution} |")
 
@@ -732,16 +542,14 @@ def generate_markdown_summary(
 async def run_portfolio_auditor_cli(
     target_date: str | None = None,
     lookback_days: int = 5,
-    fix: bool = False,
 ) -> None:
-    """CLI Entrypoint for main.py audit-portfolios."""
+    """CLI Entrypoint for main.py audit-portfolios (read-only by construction)."""
     import os
 
-    print(f"\n🔍 Running System Portfolio Health Audit (lookback={lookback_days} days, fix={fix})...")
+    print(f"\n🔍 Running System Portfolio Health Audit (lookback={lookback_days} days, read-only)...")
     report = await audit_system_portfolios(
         target_date=target_date,
         lookback_days=lookback_days,
-        auto_heal=fix,
     )
     markdown_table = report["summary_table_markdown"]
     print("\n" + markdown_table + "\n")

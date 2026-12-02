@@ -115,7 +115,7 @@ const BOLD_BULLET_HEADINGS = [
     'Two-Phase Attribution Locking',
     'Real-time P&L',
     'Immediate Consistency',
-    'Alpaca Broker Mirroring',
+    'Alpaca Order Attestation',
     'Manager Agent',
     'Government Tracking',
     'Cause & Effect Analysis',

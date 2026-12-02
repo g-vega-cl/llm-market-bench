@@ -8,6 +8,8 @@ from recipes.portfolio_engine import (  # noqa: F401 - tested below
     DEFAULT_CONCURRENCY_CONFIG,
     PortfolioState,
     apply_portfolio_step,
+    compute_total_equity,
+    enrich_open_positions,
     format_portfolio_prompt_block,
 )
 
@@ -69,29 +71,82 @@ def test_long_only_multi_day_hold_exit_and_cash_conservation():
     assert round(10000.0 + trade["pnl_net"], 2) == round(state.cash, 2)
 
 
-def test_long_only_rejects_flat_short_and_enforces_max_4_open_trades():
+def test_sell_on_a_flat_ticker_opens_a_short_and_max_open_still_caps_the_book():
+    state = PortfolioState(cash=10000.0)
+    cfg = {"max_open_trades": 4, "max_equity_pct_per_trade": 25.0}
+
+    result = apply_portfolio_step(
+        state,
+        slot_label="2026-04-06 09:30 ET",
+        signals=[
+            {"action": "SELL", "ticker": "TSLA"},  # flat short -> opens a SHORT
+            {"action": "BUY", "ticker": "NVDA"},
+            {"action": "BUY", "ticker": "AMZN"},
+            {"action": "BUY", "ticker": "MSFT"},
+            {"action": "BUY", "ticker": "META"},  # 5th entry -> rejected by max_open_trades=4
+        ],
+        prices={"TSLA": 200.0, "NVDA": 100.0, "AMZN": 200.0, "MSFT": 400.0, "META": 500.0},
+        concurrency_config=cfg,
+    )
+
+    shorts = [p for p in state.positions if p["side"] == "SHORT"]
+    assert [p["ticker"] for p in shorts] == ["TSLA"]
+    # 25% of equity on a $200 short, sold at a 5 bp discount, whole shares only.
+    assert shorts[0]["shares"] == -12
+    assert shorts[0]["cost_basis"] == pytest.approx(12 * 200.0 * (1 - 0.0005), abs=0.01)
+    assert result["trades_opened"] == 4  # short + NVDA + AMZN + MSFT; META is the cap
+    assert "MAX_OPEN_TRADES" in [s["skip_type"] for s in state.skipped_trades]
+
+
+def test_covering_a_short_profits_when_the_price_falls_and_restores_cash():
     state = PortfolioState(cash=10000.0)
     cfg = {"max_open_trades": 4, "max_equity_pct_per_trade": 25.0}
 
     apply_portfolio_step(
         state,
         slot_label="2026-04-06 09:30 ET",
-        signals=[
-            {"action": "SELL", "ticker": "TSLA"},  # flat short -> rejected!
-            {"action": "BUY", "ticker": "NVDA"},
-            {"action": "BUY", "ticker": "AMZN"},
-            {"action": "BUY", "ticker": "MSFT"},
-            {"action": "BUY", "ticker": "AAPL"},
-            {"action": "BUY", "ticker": "META"},  # 5th long -> rejected by max_open_trades=4!
-        ],
-        prices={"TSLA": 200.0, "NVDA": 100.0, "AMZN": 200.0, "MSFT": 400.0, "AAPL": 200.0, "META": 500.0},
+        signals=[{"action": "SHORT", "ticker": "TSLA"}],
+        prices={"TSLA": 200.0},
+        concurrency_config=cfg,
+    )
+    cash_after_entry = state.cash
+    assert cash_after_entry > 10000.0  # proceeds landed
+
+    apply_portfolio_step(
+        state,
+        slot_label="2026-04-06 15:30 ET",
+        signals=[{"action": "COVER", "ticker": "TSLA"}],
+        prices={"TSLA": 180.0},
         concurrency_config=cfg,
     )
 
-    assert [p["ticker"] for p in state.positions] == ["NVDA", "AMZN", "MSFT", "AAPL"]
-    skip_types = [s["skip_type"] for s in state.skipped_trades]
-    assert "SHORT_NOT_ALLOWED" in skip_types
-    assert "MAX_OPEN_TRADES" in skip_types
+    trade = state.trades[-1]
+    assert trade["action"] == "COVER"
+    assert trade["pnl_net"] > 0
+    # 12 shares bought back at 180 with adverse slippage, against 2,398.80 of proceeds.
+    assert trade["pnl_net"] == pytest.approx(12 * 200.0 * (1 - 0.0005) - 12 * 180.0 * (1 + 0.0005), abs=0.01)
+    assert state.cash == pytest.approx(cash_after_entry - 12 * 180.0 * (1 + 0.0005), abs=0.01)
+    assert state.positions == []
+
+
+def test_equity_and_unrealized_pnl_invert_for_a_short():
+    state = PortfolioState(cash=10000.0)
+    cfg = {"max_open_trades": 4, "max_equity_pct_per_trade": 25.0}
+    apply_portfolio_step(
+        state,
+        slot_label="2026-04-06 09:30 ET",
+        signals=[{"action": "SHORT", "ticker": "TSLA"}],
+        prices={"TSLA": 200.0},
+        concurrency_config=cfg,
+    )
+
+    equity_before = compute_total_equity(state, {"TSLA": 200.0})
+    equity_after = compute_total_equity(state, {"TSLA": 180.0})
+
+    assert equity_after > equity_before  # a falling price helps the short
+    enriched = enrich_open_positions(state, {"TSLA": 180.0})
+    assert enriched[0]["market_value"] < 0
+    assert enriched[0]["unrealized_pnl_net"] > 0
 
 
 def test_sell_on_held_long_closes_position_and_final_step_closes_end_of_window():

@@ -48,9 +48,9 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
                     'Daily headline monitoring powered by OpenAI Luna (gpt-6-luna) with thinking. If explicit thesis invalidation criteria are satisfied, positions are flagged for immediate liquidation.',
             },
             {
-                title: '⚡ Live Market Hours & Alpaca Audit',
+                title: '⚡ Live Market Hours & Alpaca Attestation',
                 description:
-                    'Zero out-of-market fills and zero retroactive backfilling. Liquidations occur strictly during regular market hours (9:30–16:00 ET) and mirror to Alpaca paper broker for third-party verification.',
+                    'No out-of-market fills and no reconstructed trades. Every ledger trade carries an Alpaca paper order id — one share per trade, so the size stays in our ledger and the venue attests that the order was really sent; a short is a sell order at the venue. A missed leg is retried live at market, never backfilled.',
             },
         ],
     },

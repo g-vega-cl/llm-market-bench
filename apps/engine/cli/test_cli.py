@@ -365,9 +365,9 @@ def test_handle_audit_alpaca_dispatches():
 def test_handle_audit_portfolios_dispatches():
     """Verify handle_audit_portfolios invokes run_portfolio_auditor_cli."""
     with patch("audit.portfolio_auditor.run_portfolio_auditor_cli", new_callable=AsyncMock) as mock_run:
-        args = argparse.Namespace(target_date="2026-09-01", lookback_days=10, fix=True)
+        args = argparse.Namespace(target_date="2026-09-01", lookback_days=10)
         handle_audit_portfolios(args)
-        mock_run.assert_awaited_once_with(target_date="2026-09-01", lookback_days=10, fix=True)
+        mock_run.assert_awaited_once_with(target_date="2026-09-01", lookback_days=10)
 
 
 def test_handle_cleanup_dispatches():

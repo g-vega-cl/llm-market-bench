@@ -17,7 +17,7 @@ The `apps/engine/cli/` package is the command-line interface layer for the engin
 | `cli/predictions.py` | Daily predictor, prediction evaluation, daily/gainers postmortems, newsletter generation, on-demand company research, historical analog research, and the daily stock picker / stock-pick evaluation handlers. |
 | `cli/trading.py` | Sector rotation, daily SPY MOO/target/close trades, Frontier Tech, and Future Forces thematic portfolios. |
 | `cli/autoresearch.py` | Continuous autoresearch loops, bootstrap, daily autoresearch, multi-week backtests, and weekly stock-picker autoresearch. |
-| `cli/audit.py` | Pipeline integrity audit, Alpaca reconciliation, system health auditor and audit-portfolios --fix auto-healer, and database cleanup. |
+| `cli/audit.py` | Pipeline integrity audit, Alpaca reconciliation, read-only system health auditor, and database cleanup. |
 
 ## Dispatch Flow
 

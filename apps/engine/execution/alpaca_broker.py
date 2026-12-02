@@ -124,38 +124,6 @@ class AlpacaBroker:
         qty = self.try_get_alpaca_position(ticker)
         return qty if qty is not None else 0.0
 
-    async def _apply_position_guardrail(
-        self,
-        trade_id: UUID | str,
-        ticker: str,
-        quantity: int,
-        sig: str,
-    ) -> int | None:
-        """Prevent unintended shorts on SELL/COVER; returns adjusted qty or None if skipped."""
-        alpaca_qty = await asyncio.to_thread(self.get_alpaca_position, ticker)
-        if sig == "SELL":
-            available = int(alpaca_qty) if alpaca_qty > 0 else 0
-        else:
-            available = int(abs(alpaca_qty)) if alpaca_qty < 0 else 0
-
-        if available <= 0:
-            logger.warning(
-                f"[Alpaca] SKIPPED {sig} {quantity} {ticker}: "
-                f"Alpaca holds {alpaca_qty} shares ({available} whole shares)."
-            )
-            await self._update_trade(trade_id, None, "SKIPPED_NO_POSITION")
-            return None
-
-        if quantity > available:
-            logger.warning(
-                f"[Alpaca] CAPPING {sig} for {ticker}: "
-                f"requested {quantity}, Alpaca holds {available}. "
-                f"Submitting {available} instead."
-            )
-            return available
-
-        return quantity
-
     async def _submit_order(
         self,
         *,
@@ -174,24 +142,22 @@ class AlpacaBroker:
                 await self._update_trade(trade_id, None, "DISABLED")
             return {"status": "DISABLED", "order_id": None}
 
-        sig = signal.upper()
         side = _resolve_order_side(signal)
         client_order_id = f"{agent_id}__{ticker}__{signal}__{str(trade_id)}"
 
-        if guard_sells and sig in ("SELL", "COVER"):
-            adjusted_qty = await self._apply_position_guardrail(trade_id, ticker, quantity, sig)
-            if adjusted_qty is None:
-                return {"status": "SKIPPED_NO_POSITION", "order_id": None}
-            quantity = adjusted_qty
+        # Receipt book: the venue gets ONE share, whatever the ledger size. That is
+        # why no lane can drain the paper account, cap another lane's exit, or open an
+        # unintended short — and why `guard_sells` no longer has anything to guard.
+        attest_qty = 1
 
-        order_request = build_request(quantity, side, client_order_id)
+        order_request = build_request(attest_qty, side, client_order_id)
 
         try:
             order = await asyncio.to_thread(self._client.submit_order, order_request)
             order_id_str = str(order.id) if order.id else None
             persisted = bool(await self._update_trade(trade_id, order_id_str, "SUBMITTED"))
             logger.info(
-                f"[Alpaca] Submitted {log_description} {signal} {quantity} {ticker} "
+                f"[Alpaca] Submitted receipt {log_description} {signal} 1 {ticker} "
                 f"(OrderID: {order_id_str}, ClientOrderID: {client_order_id})"
             )
             return {"status": "SUBMITTED", "order_id": order_id_str, "persisted": persisted}
@@ -222,10 +188,9 @@ class AlpacaBroker:
         Tags the order with agent metadata (client_order_id) for audit filtering.
         Updates the trades row asynchronously after submission attempt.
 
-        SELL orders are guarded against shorting: if Alpaca does not hold the
-        requested shares, the order is skipped or quantity-capped to the actual
-        Alpaca position size. Pass ``guard_sells=False`` to mirror the ledger
-        attempt verbatim instead (the rejection then becomes the audit record).
+        Every order is a one-share receipt. ``guard_sells`` is retained for callers
+        that still pass it, but nothing is guarded or capped any more: at one share
+        the position guard has nothing to protect, and a rejection is the evidence.
         """
         rounded_price = round(limit_price, 2)
         return await self._submit_order(

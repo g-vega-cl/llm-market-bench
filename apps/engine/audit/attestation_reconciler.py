@@ -1,0 +1,206 @@
+"""Mirror the venue's own record into `public.order_attestations`.
+
+The ledger is ours; the venue's order and fill record is not. This pass copies what
+Alpaca says about every order we claim to have sent, so the public attestation
+endpoint can serve venue facts without calling Alpaca on a request path.
+
+Two venue surfaces matter:
+
+* orders — the intent record, carrying `client_order_id`, status and fill summary.
+* account activities — the execution record; each FILL has its own immutable
+  activity id, and carries no `client_order_id`, so the join is order id first.
+
+A row is never deleted: a receipt that vanished from the venue feed is a fact about
+the venue, and `refreshed_at` says when we last asked.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from core.config import logger
+
+_STATUS_MAP = {
+    "new": "SUBMITTED",
+    "accepted": "SUBMITTED",
+    "pending_new": "SUBMITTED",
+    "accepted_for_bidding": "SUBMITTED",
+    "partially_filled": "SUBMITTED",
+    "pending_cancel": "SUBMITTED",
+    "pending_replace": "SUBMITTED",
+    "calculated": "SUBMITTED",
+    "held": "SUBMITTED",
+    "filled": "FILLED",
+    "canceled": "CANCELED",
+    "cancelled": "CANCELED",
+    "expired": "EXPIRED",
+    "rejected": "REJECTED",
+    "replaced": "SUBMITTED",
+    "stopped": "SUBMITTED",
+    "suspended": "SUBMITTED",
+}
+
+
+def _enum_value(value: Any) -> str:
+    """alpaca-py enums stringify as `OrderStatus.FILLED`; take the bare value."""
+    if value is None:
+        return ""
+    return str(getattr(value, "value", value)).strip().lower()
+
+
+def venue_status(order: Any) -> str:
+    """Map an Alpaca order status onto the ledger's status vocabulary."""
+    raw = _enum_value(getattr(order, "status", None))
+    return _STATUS_MAP.get(raw, "SUBMITTED")
+
+
+def _side_value(order: Any) -> str:
+    raw = _enum_value(getattr(order, "side", None))
+    return "sell" if raw == "sell" else "buy"
+
+
+def _trade_id_from_client_order_id(cid: str) -> str | None:
+    """The final `__` segment is a trades row id when it parses as a UUID."""
+    tail = cid.rsplit("__", 1)[-1] if "__" in cid else ""
+    try:
+        return str(UUID(tail))
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+def _float_or_none(value: Any) -> float | None:
+    try:
+        return float(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def order_row(order: Any, *, now: datetime) -> dict[str, Any] | None:
+    """Project one Alpaca order into an attestation row (None when it has no id)."""
+    cid = str(getattr(order, "client_order_id", "") or "").strip()
+    if not cid:
+        return None
+    submitted = getattr(order, "submitted_at", None) or getattr(order, "created_at", None)
+    filled_at = getattr(order, "filled_at", None)
+    status = venue_status(order)
+    return {
+        "client_order_id": cid,
+        "order_id": str(getattr(order, "id", "") or "") or None,
+        "symbol": str(getattr(order, "symbol", "") or "").upper(),
+        "side": _side_value(order),
+        "status": status,
+        "kind": "flatten" if cid.startswith("flatten__") else "trade",
+        "filled_qty": _float_or_none(getattr(order, "filled_qty", None)),
+        "filled_price": _float_or_none(getattr(order, "filled_avg_price", None)),
+        "submitted_at": submitted.isoformat() if hasattr(submitted, "isoformat") else submitted,
+        "filled_at": filled_at.isoformat() if hasattr(filled_at, "isoformat") else filled_at,
+        "refreshed_at": now.isoformat(),
+        "trade_id": _trade_id_from_client_order_id(cid),
+    }
+
+
+def apply_fill(row: dict[str, Any], activity: dict[str, Any]) -> dict[str, Any]:
+    """Fold one FILL activity into the order's row (never invents a missing field)."""
+    merged = dict(row)
+    merged["activity_id"] = str(activity.get("id") or "") or None
+    merged["filled_qty"] = _float_or_none(activity.get("qty")) or merged.get("filled_qty")
+    merged["filled_price"] = _float_or_none(activity.get("price")) or merged.get("filled_price")
+    filled_at = activity.get("transaction_time")
+    if filled_at:
+        merged["filled_at"] = filled_at
+    merged["status"] = "FILLED"
+    return merged
+
+
+def build_rows(
+    orders: list[Any], activities: list[dict[str, Any]], *, now: datetime | None = None
+) -> list[dict[str, Any]]:
+    """Join orders to their fill activities, keyed by order id."""
+    stamp = now or datetime.now(UTC)
+    fills: dict[str, dict[str, Any]] = {}
+    for activity in activities:
+        if str(activity.get("activity_type", "")).upper() != "FILL":
+            continue
+        order_id = str(activity.get("order_id") or "")
+        if order_id:
+            fills[order_id] = activity
+
+    rows: list[dict[str, Any]] = []
+    for order in orders:
+        row = order_row(order, now=stamp)
+        if row is None:
+            continue
+        fill = fills.pop(row["order_id"] or "", None)
+        rows.append(apply_fill(row, fill) if fill else row)
+    return rows
+
+
+def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
+    """Write the venue facts; the `client_order_id` conflict key makes this idempotent."""
+    written = 0
+    for row in rows:
+        payload = {k: v for k, v in row.items() if v is not None}
+        try:
+            sb.table("order_attestations").upsert(payload, on_conflict="client_order_id").execute()
+            written += 1
+        except Exception:
+            logger.exception("Failed to upsert attestation row %s", row.get("client_order_id"))
+    return written
+
+
+def fetch_venue_records(client: Any, *, days: int = 30, limit: int = 500) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Pull recent orders and FILL activities. Never raises: an outage yields empties."""
+    from alpaca.trading.enums import QueryOrderStatus
+    from alpaca.trading.requests import GetOrdersRequest
+
+    after = datetime.now(UTC) - timedelta(days=days)
+    try:
+        orders = client.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, after=after, limit=limit)) or []
+    except Exception:
+        logger.exception("Attestation refresh could not read venue orders")
+        orders = []
+
+    activities: list[dict[str, Any]] = []
+    try:
+        import requests
+
+        from core.config import ALPACA_API_KEY, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY
+
+        response = requests.get(
+            f"{ALPACA_PAPER_ENDPOINT.rstrip('/')}/v2/account/activities",
+            headers={"APCA-API-KEY-ID": ALPACA_API_KEY, "APCA-API-SECRET-KEY": ALPACA_SECRET_KEY},
+            params={
+                "activity_types": "FILL",
+                "after": after.date().isoformat(),
+                "page_size": 100,
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        activities = response.json() or []
+    except Exception:
+        logger.exception("Attestation refresh could not read venue activities")
+    return list(orders), list(activities)
+
+
+def refresh_attestations(
+    sb: Any,
+    client: Any,
+    *,
+    days: int = 30,
+    orders: list[Any] | None = None,
+    activities: list[dict[str, Any]] | None = None,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    """Refresh every attestation row from the venue. Returns counters for the sync log."""
+    if orders is None or activities is None:
+        fetched_orders, fetched_activities = fetch_venue_records(client, days=days)
+        orders = fetched_orders if orders is None else orders
+        activities = fetched_activities if activities is None else activities
+
+    rows = build_rows(orders, activities, now=now)
+    written = upsert_rows(sb, rows)
+    logger.info("Attestation refresh: %d venue record(s), %d row(s) written", len(rows), written)
+    return {"venue_records": len(rows), "written": written}

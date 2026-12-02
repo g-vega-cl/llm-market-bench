@@ -139,7 +139,7 @@ describe('TradesTable', () => {
         }
     });
 
-    it('renders BACKFILLED provenance in the expanded row instead of a tooltip', () => {
+    it('renders a historical BACKFILLED row as UNATTESTED, with no venue link', () => {
         const backfilledTrade: Trade = {
             ...mockTrades[0],
             id: 't-backfill',
@@ -152,7 +152,7 @@ describe('TradesTable', () => {
         };
 
         render(<TradesTable trades={[backfilledTrade]} />);
-        const badge = screen.getByText('BACKFILLED');
+        const badge = screen.getByText('UNATTESTED');
         expect(badge).toBeInTheDocument();
         expect(badge).not.toHaveAttribute('title');
         expect(badge.closest('a')).toBeNull();

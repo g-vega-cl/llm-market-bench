@@ -1,0 +1,243 @@
+"""Tests for the one-share venue receipt book.
+
+Hermetic: a fake TradingClient records order requests and a fake Supabase records
+row writes. No network, no sleeps, no real credentials.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
+
+from execution import attestation as att
+
+
+class FakeClient:
+    def __init__(self, positions: list[tuple[str, float]] | None = None, raises: Exception | None = None):
+        self.requests: list = []
+        self._positions = positions or []
+        self._raises = raises
+
+    def submit_order(self, request):
+        if self._raises is not None:
+            raise self._raises
+        self.requests.append(request)
+        return SimpleNamespace(id=f"order-{len(self.requests)}")
+
+    def get_all_positions(self):
+        return [SimpleNamespace(symbol=s, qty=str(q)) for s, q in self._positions]
+
+
+class FakeQuery:
+    def __init__(self, store: dict, table: str, mode: str, payload=None):
+        self.store = store
+        self.table_name = table
+        self.mode = mode
+        self.payload = payload
+
+    def select(self, *_a, **_k):
+        self.mode = "select"
+        return self
+
+    def eq(self, *_a, **_k):
+        return self
+
+    def like(self, *_a, **_k):
+        return self
+
+    def upsert(self, row, on_conflict=None):
+        self.store.setdefault("upserts", []).append(row)
+        return self
+
+    def update(self, payload):
+        self.payload = payload
+        return self
+
+    def execute(self):
+        if self.mode == "select":
+            return SimpleNamespace(data=self.store.get("select_rows", []))
+        if self.payload and self.table_name == "trades":
+            self.store.setdefault("trade_updates", []).append(self.payload)
+        return SimpleNamespace(data=None)
+
+
+class FakeSB:
+    def __init__(self, select_rows: list[dict] | None = None):
+        self.store: dict = {"select_rows": select_rows or []}
+
+    def table(self, name: str):
+        return FakeQuery(self.store, name, "insert")
+
+    def select_table(self, name: str):  # helper for flatten attempt reads
+        return FakeQuery(self.store, name, "select")
+
+
+def _sb(select_rows=None):
+    sb = FakeSB(select_rows)
+
+    class _SB(FakeSB):
+        def table(self, name):  # every call may be a read or a write
+            q = FakeQuery(sb.store, name, "insert")
+            return q
+
+    return sb
+
+
+def test_venue_side_maps_every_signal():
+    assert att.venue_side("BUY") == "buy"
+    assert att.venue_side("COVER") == "buy"
+    assert att.venue_side("SHORT") == "sell"
+    assert att.venue_side("SELL") == "sell"
+    with pytest.raises(ValueError):
+        att.venue_side("HOLD")
+
+
+def test_client_order_id_is_parseable_and_bounded():
+    cid = att.client_order_id("live-spy-trader", "spy", "buy", "abc-123")
+    assert cid == "live-spy-trader__SPY__BUY__abc-123"
+    with pytest.raises(ValueError):
+        att.client_order_id("x" * 140, "SPY", "BUY", "1")
+
+
+def test_flatten_client_order_id_carries_day_and_sequence():
+    cid = att.flatten_client_order_id("spy", datetime(2026, 12, 2, tzinfo=UTC), 2)
+    assert cid == "flatten__SPY__20261202__2"
+
+
+def test_flatten_window_is_ten_minutes_before_close():
+    close = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
+    assert not att.in_flatten_window(datetime(2026, 12, 2, 15, 49, tzinfo=UTC), close)
+    assert att.in_flatten_window(datetime(2026, 12, 2, 15, 50, tzinfo=UTC), close)
+    assert att.in_flatten_window(datetime(2026, 12, 2, 15, 59, 59, tzinfo=UTC), close)
+    assert not att.in_flatten_window(close, close)
+    assert not att.in_flatten_window(datetime(2026, 12, 2, 16, 5, tzinfo=UTC), close)
+
+
+@pytest.mark.asyncio
+async def test_attest_buy_sends_one_share_and_writes_evidence():
+    client = FakeClient()
+    sb = FakeSB()
+    result = await att.attest_trade(
+        lane="live-spy-trader",
+        ticker="SPY",
+        signal="BUY",
+        trade_id="trade-1",
+        broker=SimpleNamespace(client=client),
+        sb=sb,
+    )
+    assert result["status"] == "SUBMITTED"
+    assert result["order_id"] == "order-1"
+    req = client.requests[0]
+    assert req.qty == 1
+    assert req.symbol == "SPY"
+    assert req.client_order_id == "live-spy-trader__SPY__BUY__trade-1"
+    assert sb.store["trade_updates"][0]["alpaca_status"] == "SUBMITTED"
+    assert sb.store["trade_updates"][0]["alpaca_order_id"] == "order-1"
+    assert sb.store["upserts"][0]["kind"] == "trade"
+    assert sb.store["upserts"][0]["attest_qty"] == 1
+
+
+@pytest.mark.asyncio
+async def test_attest_short_is_a_sell_receipt():
+    client = FakeClient()
+    await att.attest_trade(
+        lane="sector-lane",
+        ticker="XLU",
+        signal="SHORT",
+        trade_id="trade-2",
+        broker=SimpleNamespace(client=client),
+        sb=FakeSB(),
+    )
+    assert client.requests[0].side.value == "sell"
+    assert client.requests[0].qty == 1
+
+
+@pytest.mark.asyncio
+async def test_attest_failure_is_recorded_and_never_raises():
+    client = FakeClient(raises=RuntimeError("venue down"))
+    sb = FakeSB()
+    result = await att.attest_trade(
+        lane="lane",
+        ticker="GLD",
+        signal="BUY",
+        trade_id="trade-3",
+        broker=SimpleNamespace(client=client),
+        sb=sb,
+    )
+    assert result["status"] == "ERROR"
+    assert sb.store["trade_updates"][0]["alpaca_status"] == "ERROR"
+    assert "venue down" in sb.store["trade_updates"][0]["alpaca_note"]
+
+
+@pytest.mark.asyncio
+async def test_attest_without_client_is_disabled_and_submits_nothing():
+    client = FakeClient()
+    result = await att.attest_trade(
+        lane="lane",
+        ticker="SPY",
+        signal="BUY",
+        trade_id="trade-4",
+        broker=SimpleNamespace(client=None),
+        sb=FakeSB(),
+    )
+    assert result["status"] == "DISABLED"
+    assert client.requests == []
+
+
+@pytest.mark.asyncio
+async def test_attest_requires_an_identifier():
+    with pytest.raises(ValueError):
+        await att.attest_trade(
+            lane="lane", ticker="SPY", signal="BUY", broker=SimpleNamespace(client=FakeClient()), sb=FakeSB()
+        )
+
+
+@pytest.mark.asyncio
+async def test_recipe_fill_uses_slot_suffix_instead_of_trade_id():
+    client = FakeClient()
+    await att.attest_trade(
+        lane="recipe-005120ea",
+        ticker="CBRS",
+        signal="SELL",
+        suffix="20261201T193010Z",
+        broker=SimpleNamespace(client=client),
+        sb=FakeSB(),
+    )
+    assert client.requests[0].client_order_id == "recipe-005120ea__CBRS__SELL__20261201T193010Z"
+
+
+@pytest.mark.asyncio
+async def test_flatten_closes_every_non_zero_position():
+    client = FakeClient(positions=[("SPY", 3), ("GLD", -2), ("QQQ", 0)])
+    sb = FakeSB()
+    results = await att.flatten_receipts(
+        broker=SimpleNamespace(client=client),
+        sb=sb,
+        now_utc=datetime(2026, 12, 2, 15, 55, tzinfo=UTC),
+    )
+    assert [(r["ticker"], r["qty"], r["status"]) for r in results] == [("SPY", 3, "SUBMITTED"), ("GLD", 2, "SUBMITTED")]
+    sides = {r.client_order_id: r.side.value for r in client.requests}
+    assert sides["flatten__SPY__20261202__1"] == "sell"
+    assert sides["flatten__GLD__20261202__1"] == "buy"
+    assert all(row["kind"] == "flatten" and row["trade_id"] is None for row in sb.store["upserts"])
+
+
+@pytest.mark.asyncio
+async def test_flatten_stops_after_max_attempts_per_ticker():
+    client = FakeClient(positions=[("SPY", 1)])
+    existing = [{"symbol": "SPY", "client_order_id": f"flatten__SPY__20261202__{i}"} for i in (1, 2, 3)]
+    sb = FakeSB(select_rows=existing)
+    results = await att.flatten_receipts(
+        broker=SimpleNamespace(client=client),
+        sb=sb,
+        now_utc=datetime(2026, 12, 2, 15, 55, tzinfo=UTC),
+    )
+    assert results == []
+    assert client.requests == []
+
+
+@pytest.mark.asyncio
+async def test_flatten_is_a_noop_without_a_client():
+    assert await att.flatten_receipts(broker=SimpleNamespace(client=None), sb=FakeSB()) == []

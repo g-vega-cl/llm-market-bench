@@ -5,40 +5,51 @@ category: concept
 
 # External Order Attestation
 
-Why the live trader mirrors every ledger trade to Alpaca, and how strong that evidence actually is.
+Why every live ledger trade sends a one-share order to Alpaca, and how strong that evidence actually is.
 
 ## The point of Alpaca
 
 The Supabase ledger is ours. We can edit it, backfill it, or rewrite history in it, so on its own it proves nothing about whether an order ever reached a venue. Alpaca is the outside party: an account we do not control the books of, where an order can be **cancelled but not edited**. When the ledger says "BUY 2 SPY at 11:28" and Alpaca holds a matching order tagged with the same `client_order_id`, a third party can verify the order was really sent at that time.
 
-That is the whole job of the mirror. It is not bookkeeping, not risk management, and not a second source of truth.
+That is the whole job of the receipt book. It is not bookkeeping, not risk management, and not a second source of truth.
 
-## Division of responsibility
+## Receipt book, not a mirror
+
+The venue is a **receipt book**. Every live ledger trade submits exactly one market order of **one share**, in the trade's direction, on a shared paper account:
 
 ```text
-[LLM decision] ─▶ ledger commit (cash, positions, P&L)  ← SOURCE OF TRUTH
+[LLM decision] ─▶ ledger commit (real qty, cash, positions, P&L)  ← SOURCE OF TRUTH
                         │
-                        └─▶ Alpaca paper order          ← ATTESTATION ONLY
-                              client_order_id = live-spy-trader__SPY__BUY__<trade_id>
-                              alpaca_order_id + alpaca_status → written back to trades
-                              sync-alpaca.yml → FILLED / REJECTED every 15 min
+                        └─▶ Alpaca paper order, qty = 1            ← ATTESTATION ONLY
+                              client_order_id = <lane>__<TICKER>__<SIGNAL>__<trade_id>
+                              order id → trades.alpaca_order_id (or recipe JSON)
+                              order_attestations row → order id + fill activity id
 ```
 
 - Sizing, cash, positions and leaderboard equity come from the ledger, never from Alpaca.
-- A failed mirror never rolls back a ledger trade and is never retried: replaying a market order minutes later would create a fill at a price the book never recorded.
+- **The venue never carries the book's size.** One share per trade keeps the paper account from being drained by forty lanes and makes the receipt independent of trade volume; the traded size lives only in `public.trades` (and the recipe JSON).
+- A failed receipt never rolls back a ledger trade and is never replayed: replaying a market order minutes later would fabricate a fill the book never recorded. The row keeps `REJECTED`/`ERROR` plus the venue's reason.
+- Because receipts are direction-only, two lanes may trade the same ticker without capping, cancelling or shorting each other. The shared account's net position drifts during the session and is **flattened inside `[close − 10 min, close)`**, tagged `flatten__<TICKER>__<YYYYMMDD>__<seq>`. A flatten submitted after the bell would be accepted and fill at the next open, so it is refused locally.
 - Audit flags behave the same way. `NON_TRADING_DAY` and `PRICE_OUTSIDE_DAY_RANGE` annotate evidence on a trade row; they never reverse its cash, position, or P/L effect.
-- The bridge between ledger and account starts with an exact, non-editable `client_order_id` (`<agent_id>__<ticker>__<signal>__<trade_id>`). Everything else hangs off it: `trades.alpaca_order_id`, `trades.alpaca_status`, and the reconciliation in `apps/engine/scripts/sync_alpaca_orders.py`.
+
+## Evidence chain
+
+```text
+trade row (real qty) → client_order_id → venue order (qty 1) → venue fill activity (FILL id)
+```
+
+The venue's *orders* endpoint is the intent record and `/v2/account/activities?activity_types=FILL` is the execution record. Activities carry no `client_order_id`, so the join is `activity.order_id → order.client_order_id`. Both are mirrored into `public.order_attestations` by the reconciler (300 s in the worker, 15 min as a GitHub backstop) and published as two `security_invoker` PostgREST views: `/rest/v1/attestation_feed` and `/rest/v1/attestation_coverage_daily`, both granted to `anon`. An outsider filters them by `day=gte.<from>&day=lte.<to>` — no key of ours, nothing to host.
 
 ## The invariant
 
-Once `alpaca_order_id` / `alpaca_status` / `alpaca_submitted_at` are written on a trade row, application code does not rewrite them. The one exception is `alpaca_status` advancing through the reconciliation lifecycle (`SUBMITTED → FILLED | REJECTED | CANCELED | EXPIRED`), which reflects the broker's own state.
-
-This is a documented invariant, **not enforced** by the database. Nothing stops an `UPDATE` from rewriting a mirrored order id, and the audit trail's integrity therefore depends on discipline rather than constraint. `NO_MIRROR` was written once, by hand, to mark the seven historical trades that ran while the mirror was silently failing.
+Once `alpaca_order_id` / `alpaca_status` / `alpaca_submitted_at` are written on a trade row, application code does not rewrite them. The one exception is `alpaca_status` advancing through the reconciliation lifecycle (`SUBMITTED → FILLED | REJECTED | CANCELED | EXPIRED`), which reflects the broker's own state. The transition trigger (`trg_enforce_trades_alpaca_status_transition`) now enforces that graph and makes `NO_MIRROR` / `BACKFILLED` terminal.
 
 ## What this does not prove
 
 - The account is **paper**. No clearing, no settlement, no counterparty — it evidences an API call, not a real execution.
 - **We hold the API keys**, so we could cancel an order or open a second account; "un-editable" is a property of the order record, not of our conduct.
+- **Size is not attested.** A one-share fill proves an order was sent for that ticker, side and time; it says nothing about how many shares the ledger moved. Size fidelity would need one account per lane, which is a documented non-goal.
+- A **short** is attested as a *sell order* at the venue, not as a held short position: the account may have been long that ticker when the receipt went out.
 - It says nothing about whether the *decision* was sound, only that it was placed.
 
 So: corroboration strong enough to settle "did the bot actually send this order?", not a compliance or legal record.
@@ -51,10 +62,11 @@ It would earn its place only if two things become true: an outside party asks to
 
 ## Known debt
 
-- **Ledger writes are not atomic.** `execute_intraday_portfolio_turn` inserts the trade, upserts the position, updates the portfolio and upserts the performance snapshot as four separate calls. A crash between them leaves cash and positions inconsistent, and a re-run creates a new trade id — hence a new `client_order_id` and a genuinely duplicated broker order. `execute_portfolio_trade` (RPC, `supabase/migrations/20261119050000_atomic_execute_portfolio_trade_rpc.sql`) exists for exactly this and is the intended fix; adopting it is a separate change.
+- **Ledger writes are not atomic.** `execute_intraday_portfolio_turn` inserts the trade, upserts the position, updates the portfolio and upserts the performance snapshot as four separate calls. A crash between them leaves cash and positions inconsistent, and a re-run creates a new trade id — hence a new `client_order_id` and a genuinely duplicated receipt. `execute_portfolio_trade` (RPC, `supabase/migrations/20261119050000_atomic_execute_portfolio_trade_rpc.sql`) exists for exactly this and is the intended fix; adopting it is a separate change.
+- **Two short-storage models.** Recipes hold shorts as negative shares in `paper_positions`; `sys-*` lanes keep them as `trades` rows with `signal='SHORT'` and FIFO matching, because `portfolio_positions` enforces `quantity >= 0`.
 
 ## Related
 
 - [[entities/alpaca-audit]] — reconciliation pipeline, `client_order_id` matching, discrepancy reporting
-- [[entities/live-agent-trader]] — the ledger-first execution turn that emits the mirror
+- [[entities/live-agent-trader]] — the ledger-first execution turn that emits the receipt
 - [[concepts/alpaca-order-sync]] — the 15-minute status reconciler

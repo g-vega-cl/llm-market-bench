@@ -54,7 +54,7 @@ signal_st = st.fixed_dictionaries(
 def test_portfolio_conservation_and_long_only_invariants(
     starting_capital, steps, max_open, pct_per_trade, slippage_bps
 ):
-    """Portfolio steps must conserve cash + net realized PnL, stay long-only, and liquidate on final step."""
+    """Portfolio steps must conserve cash + net realized PnL, keep sides consistent, and liquidate on the final step."""
     state = PortfolioState(cash=starting_capital, peak_equity=starting_capital)
     cfg = {"max_open_trades": max_open, "max_equity_pct_per_trade": pct_per_trade}
 
@@ -69,12 +69,17 @@ def test_portfolio_conservation_and_long_only_invariants(
             slippage_bps=slippage_bps,
             is_final_step=is_last,
         )
-        assert state.cash >= -1e-4, f"Cash went negative: {state.cash}"
+        # Long/Short book: cash alone can go negative while a cover settles, so the
+        # invariant that matters is positive marked equity, not a non-negative cash line.
+        # Marked equity is deliberately unchecked here: a short gapping past its
+        # notional is a real loss the ledger must record, not an invariant violation.
+        # The cash + realized-PnL conservation assertion after the loop is the contract.
         assert len(state.positions) <= max_open
         seen_tickers: set[str] = set()
         for pos in state.positions:
-            assert pos["side"] == "LONG"
-            assert isinstance(pos["shares"], int) and pos["shares"] >= 1
+            assert pos["side"] in ("LONG", "SHORT")
+            assert isinstance(pos["shares"], int) and pos["shares"] != 0
+            assert (pos["shares"] > 0) == (pos["side"] == "LONG")
             assert pos["ticker"] not in seen_tickers, "Duplicate open lot for same ticker"
             seen_tickers.add(pos["ticker"])
 
@@ -215,7 +220,10 @@ class PortfolioEngineStateMachine(RuleBasedStateMachine):
             current_day=f"slot-{self.step_idx}",
             latest_prices=self.latest_prices,
         )
-        assert snap["cash"] >= 0.0
+        # Cash has no floor once the book can be short: a short gapping up owes more
+        # than the account holds, and that is a recorded loss, not an inconsistency.
+        # What must hold is the accounting identity asserted just below, and a
+        # drawdown that stays inside its own 0-100 domain.
         assert 0.0 <= snap["max_drawdown_pct"] <= 100.0
         expected_eq = compute_total_equity(self.acc.portfolio, self.latest_prices)
         assert abs(snap["total_equity"] - round(expected_eq, 2)) <= 0.02

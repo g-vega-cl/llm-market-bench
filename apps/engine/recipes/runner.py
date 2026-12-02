@@ -18,6 +18,7 @@ from recipes.intraday_bars import snapshot_live_intraday_bars
 from recipes.news_corpus import sync_live_news_to_corpus
 from recipes.public_stats import refresh_public_stats
 from recipes.push_schema import is_valid_single_stage_graph
+from recipes.receipt_flatten import flatten_receipt_book_if_due, refresh_receipt_cache
 from recipes.starter_templates import ANONYMOUS_USER_ID, seed_starter_recipes
 from recipes.worker import (
     async_process_next_recipe_job,
@@ -251,6 +252,7 @@ def enqueue_live_recipes_with_stats(
     *,
     slot_start_utc: datetime | None = None,
     recent_turbo_cutoff_utc: datetime | None = None,
+    slot_key: str | None = None,
 ) -> dict[str, int]:
     """Enqueue live_turn jobs and return the counters the scheduler health check needs.
 
@@ -307,6 +309,7 @@ def enqueue_live_recipes_with_stats(
                 "model": "auto-go",
                 "weeks_requested": [],
                 "progress_pct": 0,
+                "slot_key": slot_key,
             }
         )
 
@@ -338,12 +341,14 @@ def enqueue_live_recipes(
     *,
     slot_start_utc: datetime | None = None,
     recent_turbo_cutoff_utc: datetime | None = None,
+    slot_key: str | None = None,
 ) -> int:
     """Backward-compatible wrapper returning only the enqueued count."""
     return enqueue_live_recipes_with_stats(
         sb_client,
         slot_start_utc=slot_start_utc,
         recent_turbo_cutoff_utc=recent_turbo_cutoff_utc,
+        slot_key=slot_key,
     )["enqueued"]
 
 
@@ -464,7 +469,9 @@ async def _maintenance_loop(sb_client: Any) -> None:
 
     The production worker starts in --loop mode, which runs the three queue
     lanes and never calls run_hourly_cycle — so anything living only in that
-    function (refills, live expiry) would silently never happen.
+    function (refills, live expiry) would silently never happen. The receipt
+    flatten lives here too: it is the one thing that must happen every session
+    whether or not any recipe traded.
     """
     logger.info("Maintenance loop started (refill + expiry every %ss)", MAINTENANCE_INTERVAL_SECONDS)
     while True:
@@ -472,6 +479,14 @@ async def _maintenance_loop(sb_client: Any) -> None:
             await asyncio.to_thread(run_maintenance_sweeps, sb_client)
         except Exception:
             logger.exception("Maintenance sweeps failed; retrying next interval")
+        try:
+            await flatten_receipt_book_if_due(sb_client)
+        except Exception:
+            logger.exception("Receipt flatten failed; retrying next interval")
+        try:
+            await refresh_receipt_cache(sb_client)
+        except Exception:
+            logger.exception("Receipt cache refresh failed; retrying next interval")
         await asyncio.sleep(MAINTENANCE_INTERVAL_SECONDS)
 
 
@@ -596,6 +611,7 @@ async def run_scheduled_slot(sb_client: Any, slot_key: str, now_utc: datetime) -
         sb_client,
         slot_start_utc=slot_dt_utc,
         recent_turbo_cutoff_utc=recent_turbo_cutoff,
+        slot_key=slot_key,
     )
     live_done = await drain_lane(sb_client, mode="live_turn", concurrency=LIVE_TURN_CONCURRENCY)
     snapped = await snapshot_live_intraday_bars(sb_client, _collect_recipe_watchlist(sb_client), slot_dt_utc)

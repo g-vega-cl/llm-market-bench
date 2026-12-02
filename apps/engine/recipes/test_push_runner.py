@@ -650,7 +650,8 @@ async def test_run_push_live_mirrors_fills_and_stamps_open_positions():
 
     assert len(broker.orders) == 1
     assert broker.orders[0].symbol == "DIS"
-    assert broker.orders[0].qty == 20
+    # Receipt book: one share per fill, whatever the ledger size.
+    assert broker.orders[0].qty == 1
     assert broker.orders[0].client_order_id == "recipe-0773afba__DIS__BUY__20261119T143000Z"
     assert res["alpaca_fills"][0]["status"] == "SUBMITTED"
     assert res["updated_portfolio"]["paper_positions"][0]["alpaca_order_id"] == "alpaca-order-1"

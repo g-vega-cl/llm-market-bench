@@ -74,8 +74,8 @@ async def test_audit_max_pain_live_exit_failure_returns_false(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_audit_max_pain_portfolio_flags_and_heals_leftover(mock_supabase):
-    """A leftover position after the close is flagged, then healed via the modeled RPC fallback."""
+async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_supabase):
+    """A leftover position after the close is flagged; the auditor never sells it."""
     from audit.max_pain_auditor import audit_max_pain_portfolio
 
     portfolio_id = "p-max-pain"
@@ -122,12 +122,9 @@ async def test_audit_max_pain_portfolio_flags_and_heals_leftover(mock_supabase):
             target_date="2026-10-22",
             dates_to_check=["2026-10-22"],
             now_ny=now_ny,
-            auto_heal=True,
         )
 
     assert [a["type"] for a in anomalies] == ["UNLIQUIDATED_MAX_PAIN_POSITION"]
-    assert flagged == []
-    assert healed[0]["exit_mode"] == "MODELED_CLOSE"
-    rpc_name, rpc_payload = mock_supabase.rpc.call_args.args
-    assert rpc_name == "execute_portfolio_trade"
-    assert rpc_payload["p_signal"] == "SELL"
+    assert flagged and healed == []
+    # Read-only: no trade RPC, no exit path.
+    assert not mock_supabase.rpc.called

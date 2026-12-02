@@ -173,7 +173,7 @@ async def test_alpaca_audit_reconciler_reconstructs_and_matches(mock_supabase_da
     report = reconciler.render_terminal_report(result)
     assert "ALPACA PORTFOLIO AUDIT REPORT: claude-haiku-4-5" in report
     assert "EXECUTIVE SUMMARY" in report
-    assert "POSITIONS RECONCILIATION" in report
+    assert "RECEIPT COVERAGE" in report
     assert "RECENT TRADES & EXECUTION SLIPPAGE" in report
 
 
@@ -219,10 +219,12 @@ async def test_alpaca_audit_reconciler_empty_trades():
     result = await reconciler.audit_model_portfolio("test-empty")
     assert result["total_trades"] == 0
     assert result["filled_trades"] == 0
-    assert result["equity_delta"] == 0.0
+    # Position/equity comparison is retired: the venue holds one-share receipts.
+    assert result["equity_delta"] is None
+    assert result["alpaca_reconstructed_equity"] is None
 
     report = reconciler.render_terminal_report(result)
-    assert "No active positions" in report
+    assert "RECEIPT COVERAGE" in report
     assert "No recent trades found" in report
 
 

@@ -5,9 +5,9 @@ category: concept
 
 # Backfilled Trades
 
-A **backfilled trade** is a trade record that was reconstructed after the fact rather than executed live against Alpaca. Backfilled trades are marked with `alpaca_status = "BACKFILLED"` so that the audit trail never conflates a post-market reconciliation with a real broker execution.
+A **backfilled trade** is a trade record that was reconstructed after the fact rather than executed live against Alpaca. Backfilled trades carry `alpaca_status = "BACKFILLED"` so the audit trail never conflates a post-market reconciliation with a real broker execution. **No new backfilled row can be written:** the auditor's `--fix` reconstruction path was removed, the status is terminal in the trades trigger, so `BACKFILLED` is a historical marker only.
 
-## Why They Exist
+## Why They Existed
 
 Systematic portfolios (Daily SPY, weekly Sector Strategies) are supposed to trade on a fixed schedule. If a scheduled execution is missed — a failed workflow run, a transient error, or a gap in the pipeline — the portfolio's cash, equity, and position state drift out of sync with the predictions it is meant to be trading. The [[entities/portfolio-auditor]] detects these gaps and, in `--fix` mode, reconstructs the missing trades from canonical historical session prints (the OHLC prices stored on the prediction) using the standard model slippage.
 

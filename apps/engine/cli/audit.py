@@ -24,14 +24,13 @@ def handle_audit_alpaca(args: argparse.Namespace) -> None:
 
 
 def handle_audit_portfolios(args: argparse.Namespace) -> None:
-    """Audit portfolio holdings, equity drift, and heal missing trades."""
+    """Audit portfolio holdings and equity drift (read-only; never reconstructs trades)."""
     from audit.portfolio_auditor import run_portfolio_auditor_cli
 
     asyncio.run(
         run_portfolio_auditor_cli(
             target_date=args.target_date,
             lookback_days=args.lookback_days or 5,
-            fix=args.fix,
         )
     )
 

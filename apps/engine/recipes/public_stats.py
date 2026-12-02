@@ -244,11 +244,16 @@ def _write_desk_materialisations(
         logger.exception("Failed upserting recipe desk summary")
 
     try:
-        sb_client.table("recipe_desk_feed").delete().gte("id", 0).execute()
         names = {str(row["recipe_id"]): str(row["name"]) for row in stats_rows}
         feed = build_feed_rows(names, last_results)
+        # Insert first, prune second: the old order wiped the table before writing, so a
+        # failed insert (2026-12-02: missing USAGE on the id sequence) left it empty and
+        # every refresh re-wiped it.
         if feed:
-            sb_client.table("recipe_desk_feed").insert(feed).execute()
+            inserted = sb_client.table("recipe_desk_feed").insert(feed).execute()
+            ids = [int(r["id"]) for r in (getattr(inserted, "data", None) or []) if r.get("id") is not None]
+            if ids:
+                sb_client.table("recipe_desk_feed").delete().lt("id", min(ids)).execute()
     except Exception:
         logger.exception("Failed rewriting recipe desk feed")
 

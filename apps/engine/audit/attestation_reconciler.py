@@ -143,6 +143,33 @@ def _is_missing_trade(exc: Exception) -> bool:
     return "23503" in text or "foreign key" in text
 
 
+def _orphan_client_order_ids(sb: Any, rows: list[dict[str, Any]]) -> set[str]:
+    """Receipts already stored without a trade link, so the FK is not retried every pass.
+
+    2026-12-02: 430 of 560 receipts name a ledger row that no longer exists. Each 300 s
+    pass re-attempted the insert, took a foreign-key error, retried without `trade_id`,
+    and logged a line — ~2,500 log lines in a few hours for a fact already known.
+    """
+    wanted = [str(r["client_order_id"]) for r in rows if r.get("client_order_id")]
+    if not wanted:
+        return set()
+    found: set[str] = set()
+    try:
+        for start in range(0, len(wanted), 50):
+            chunk = wanted[start : start + 50]
+            res = (
+                sb.table("order_attestations")
+                .select("client_order_id")
+                .in_("client_order_id", chunk)
+                .is_("trade_id", "null")
+                .execute()
+            )
+            found |= {str(r["client_order_id"]) for r in (getattr(res, "data", None) or [])}
+    except Exception:
+        logger.exception("Could not read existing orphaned receipts; falling back to per-row repair")
+    return found
+
+
 def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
     """Write the venue facts; the `client_order_id` conflict key makes this idempotent.
 
@@ -151,9 +178,14 @@ def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
     sent, so it lands with `trade_id` NULL instead of being dropped: losing the row
     would erase the only record that the venue ever saw it.
     """
+    known_orphans = _orphan_client_order_ids(sb, rows)
     written = 0
+    orphans = 0
     for row in rows:
         payload = {k: v for k, v in row.items() if v is not None}
+        if payload.get("trade_id") and str(payload.get("client_order_id")) in known_orphans:
+            payload.pop("trade_id", None)
+            orphans += 1
         try:
             sb.table("order_attestations").upsert(payload, on_conflict="client_order_id").execute()
             written += 1
@@ -175,6 +207,8 @@ def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
                     )
                     continue
             logger.exception("Failed to upsert attestation row %s", row.get("client_order_id"))
+    if orphans:
+        logger.info("%d receipt(s) written without a trade link (ledger row is gone)", orphans)
     return written
 
 

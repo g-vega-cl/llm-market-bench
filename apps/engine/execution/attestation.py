@@ -122,6 +122,36 @@ async def _submit(client: Any, ticker: str, side: str, qty: int, cid: str) -> di
         return {"status": status, "order_id": None, "note": note}
 
 
+def existing_receipt(sb: Any, trade_id: Any) -> dict[str, Any] | None:
+    """The receipt already written for this trade, whatever lane string spelled its cid.
+
+    The client_order_id embeds the lane, and two code paths name the same portfolio
+    differently (the agent name and its portfolio uuid). On 2026-12-02 that produced two
+    one-share SGOV sells 0.87 s apart for one trade — Alpaca has no idempotency on our
+    behalf, so the trade id is the only thing both spellings agree on.
+    """
+    if sb is None or trade_id is None:
+        return None
+    try:
+        res = (
+            sb.table("order_attestations")
+            .select("client_order_id,status,order_id,attest_qty")
+            .eq("trade_id", str(trade_id))
+            .eq("kind", "trade")
+            .limit(1)
+            .execute()
+        )
+    except Exception:
+        logger.exception("[Alpaca] Could not check for an existing receipt on trade %s", trade_id)
+        return None
+    rows = getattr(res, "data", None) or []
+    if not rows:
+        return None
+    # An ERROR row means our side failed before the venue saw it, so a fresh attempt is
+    # the right move; every other status is evidence that an order already exists.
+    return rows[0]
+
+
 def _write_trade_evidence(
     sb: Any,
     trade_id: Any,
@@ -184,6 +214,22 @@ async def attest_trade(
     cid = client_order_id(lane, ticker, signal, discriminator)
     now = submitted_at or datetime.now(UTC)
     stamp = now.isoformat()
+
+    already = existing_receipt(sb, trade_id)
+    if already is not None and already.get("status") != "ERROR":
+        logger.info(
+            "[Alpaca] Trade %s already has receipt %s (%s); not sending another",
+            trade_id,
+            already.get("client_order_id"),
+            already.get("status"),
+        )
+        return {
+            "status": already.get("status"),
+            "order_id": already.get("order_id"),
+            "client_order_id": already.get("client_order_id"),
+            "side": side,
+            "skipped": "already_attested",
+        }
 
     if not force and not session_is_open(now):
         _write_attestation_row(

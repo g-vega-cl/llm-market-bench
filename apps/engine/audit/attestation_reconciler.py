@@ -326,18 +326,31 @@ def mark_duplicate_fills(sb: Any, rows: list[dict[str, Any]]) -> int:
     return marked
 
 
+def _has_fill(row: dict[str, Any]) -> bool:
+    try:
+        return float(row.get("filled_qty") or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
 def canonical_by_trade(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The newest row that still speaks for its trade."""
+    """The row that speaks for its trade: a fill if there is one, else the newest.
+
+    2026-12-02, trade 3f96ae4f: a pre-open receipt expired with 3 shares filled, and its
+    later retry filled too. Newest-wins picked the EXPIRED row, so the stamp pass tried to
+    downgrade a FILLED trade every five minutes and the guard rejected it every time — a
+    traceback per pass, forever, plus a trade row that understated what the venue did.
+    """
     best: dict[str, dict[str, Any]] = {}
     for row in rows:
         trade_id = row.get("trade_id")
         if not trade_id or not _is_canonical(row):
             continue
         current = best.get(str(trade_id))
-        key = (str(row.get("submitted_at") or ""), row.get("status") in _TERMINAL)
+        key = (_has_fill(row), str(row.get("submitted_at") or ""))
         if current is None or key >= (
+            _has_fill(current),
             str(current.get("submitted_at") or ""),
-            current.get("status") in _TERMINAL,
         ):
             best[str(trade_id)] = row
     return best
@@ -388,7 +401,18 @@ def stamp_trades(sb: Any, *, days: int = STAMP_WINDOW_DAYS, now: datetime | None
         try:
             sb.table("trades").update(payload).eq("id", trade_id).execute()
             stamped += 1
-        except Exception:
+        except Exception as exc:
+            if "Invalid alpaca_status transition" in str(exc):
+                # The trade is already terminal (FILLED) and the receipt wants to say
+                # EXPIRED/CANCELED — the guard is right. Keep the status, write the note.
+                note_only = {k: v for k, v in payload.items() if k != "alpaca_status"}
+                if note_only:
+                    try:
+                        sb.table("trades").update(note_only).eq("id", trade_id).execute()
+                    except Exception:
+                        logger.exception("Could not write note for trade %s", trade_id)
+                logger.debug("Status guard kept %s on trade %s", payload.get("alpaca_status"), trade_id)
+                continue
             logger.exception("Could not stamp trade %s from its receipt", trade_id)
     if stamped:
         logger.info("Stamped %d trade(s) from the receipt book (%d duplicate fill(s) marked)", stamped, duplicates)

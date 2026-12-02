@@ -12,10 +12,11 @@ from execution import attestation as att
 
 
 class FakeQuery:
-    def __init__(self, store, mode="select", payload=None):
+    def __init__(self, store, mode="select", payload=None, table=None):
         self.store = store
         self.mode = mode
         self.payload = payload
+        self.table = table
         self.filters = []
 
     def select(self, *_a, **_k):
@@ -26,7 +27,7 @@ class FakeQuery:
         return self
 
     def in_(self, column=None, values=None, **_k):
-        self.filters[column] = ("in", values)
+        self.filters.append((column, "in", values))
         return self
 
     def gte(self, column=None, value=None, **_k):
@@ -57,7 +58,8 @@ class FakeQuery:
 
     def execute(self):
         if self.mode == "select":
-            rows = list(self.store.get("select_rows", []))
+            source = "receipts" if self.table == "order_attestations" else "select_rows"
+            rows = list(self.store.get(source, []))
             for column, kind, value in self.filters:
                 if kind == "eq":
                     rows = [r for r in rows if r.get(column) == value]
@@ -81,7 +83,7 @@ class FakeSB:
 
     def table(self, name):
         self.store.setdefault("tables", []).append(name)
-        return FakeQuery(self.store)
+        return FakeQuery(self.store, table=name)
 
 
 def _receipt(**kw):
@@ -152,7 +154,8 @@ def test_one_fill_per_trade_marks_nothing():
 
 
 def test_stamping_puts_the_fill_on_the_trade_row():
-    sb = FakeSB([_receipt()])
+    sb = FakeSB()
+    sb.store["receipts"] = [_receipt()]
     result = stamp_trades(sb, now=datetime(2026, 12, 2, 16, 0, tzinfo=UTC))
 
     assert result["stamped"] == 1
@@ -164,20 +167,23 @@ def test_stamping_puts_the_fill_on_the_trade_row():
 
 
 def test_stamping_never_touches_the_ledgers_own_price():
-    sb = FakeSB([_receipt()])
+    sb = FakeSB()
+    sb.store["receipts"] = [_receipt()]
     stamp_trades(sb, now=datetime(2026, 12, 2, 16, 0, tzinfo=UTC))
     assert "price" not in sb.store["updates"][-1]["payload"]
 
 
 def test_a_receipt_only_status_never_reaches_the_trade_row():
     """trades.alpaca_status has a CHECK constraint; ABANDONED is not in it."""
-    sb = FakeSB([_receipt(status="ABANDONED", filled_price=None, filled_at=None)])
+    sb = FakeSB()
+    sb.store["receipts"] = [_receipt(status="ABANDONED", filled_price=None, filled_at=None)]
     stamp_trades(sb, now=datetime(2026, 12, 2, 16, 0, tzinfo=UTC))
     assert "alpaca_status" not in sb.store["updates"][-1]["payload"]
 
 
 def test_a_trade_with_no_receipts_is_left_alone():
-    sb = FakeSB([_receipt(trade_id=None)])
+    sb = FakeSB()
+    sb.store["receipts"] = [_receipt(trade_id=None)]
     assert stamp_trades(sb, now=datetime(2026, 12, 2, 16, 0, tzinfo=UTC))["stamped"] == 0
 
 
@@ -241,3 +247,89 @@ class FakeClientForSweep:
     def submit_order(self, request):
         self.requests.append(request)
         return SimpleNamespace(id="order-abc")
+
+
+# --- idempotency and partial fills ----------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_second_lane_spelling_does_not_send_a_second_order(monkeypatch):
+    """2026-12-02: SGOV SELL was sent twice, 0.87 s apart, under two lane spellings."""
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    client = FakeClientForSweep()
+    sb = FakeSB()
+    sb.store["receipts"] = [
+        {
+            "client_order_id": "MiniMax-M3.1-Flash__SGOV__SELL__t1",
+            "trade_id": "t1",
+            "status": "FILLED",
+            "order_id": "ord-1",
+            "attest_qty": 1,
+            "kind": "trade",
+        }
+    ]
+
+    result = await att.attest_trade(
+        lane="1c60b48a-a824-424d-9b35-eee5c0d9d014",
+        ticker="SGOV",
+        signal="SELL",
+        trade_id="t1",
+        broker=SimpleNamespace(client=client),
+        sb=sb,
+    )
+
+    assert result["skipped"] == "already_attested"
+    assert client.requests == []
+
+
+@pytest.mark.asyncio
+async def test_an_errored_receipt_is_retried_rather_than_treated_as_evidence(monkeypatch):
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    client = FakeClientForSweep()
+    sb = FakeSB()
+    sb.store["receipts"] = [
+        {"client_order_id": "lane__SPY__BUY__t1", "trade_id": "t1", "status": "ERROR", "kind": "trade"}
+    ]
+
+    result = await att.attest_trade(
+        lane="lane",
+        ticker="SPY",
+        signal="BUY",
+        trade_id="t1",
+        broker=SimpleNamespace(client=client),
+        sb=sb,
+    )
+
+    assert "skipped" not in result
+    assert len(client.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_first_attestation_still_sends(monkeypatch):
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    client = FakeClientForSweep()
+    result = await att.attest_trade(
+        lane="lane",
+        ticker="SPY",
+        signal="BUY",
+        trade_id="t-new",
+        broker=SimpleNamespace(client=client),
+        sb=FakeSB(),
+    )
+    assert "skipped" not in result
+    assert len(client.requests) == 1
+
+
+def test_a_partial_expiry_never_downgrades_a_filled_trade():
+    """Trade 3f96ae4f: EXPIRED row carried 3 filled shares; newest-wins picked it."""
+    rows = [
+        _receipt(client_order_id="expired", status="EXPIRED", filled_qty=3, submitted_at="2026-12-01T14:25:00+00:00"),
+        _receipt(client_order_id="filled", status="FILLED", submitted_at="2026-12-02T15:36:00+00:00"),
+    ]
+    chosen = canonical_by_trade(rows)["t1"]
+    assert chosen["status"] == "FILLED"
+
+
+def test_an_expired_receipt_with_no_fill_still_speaks_when_nothing_filled():
+    rows = [_receipt(client_order_id="expired", status="EXPIRED", filled_qty=0, filled_price=None)]
+    assert canonical_by_trade(rows)["t1"]["status"] == "EXPIRED"

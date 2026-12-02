@@ -19,6 +19,7 @@ from execution import attestation as att
 def _session_open(monkeypatch):
     """Most tests describe an order sent during the session; parking has its own tests."""
     monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    monkeypatch.setattr(att, "session_open_utc_iso", lambda *a, **k: "2026-12-02T14:30:00+00:00")
 
 
 class FakeClient:
@@ -43,18 +44,28 @@ class FakeQuery:
         self.table_name = table
         self.mode = mode
         self.payload = payload
+        self.status_filter = None
+        self.gte_calls = []
 
     def select(self, *_a, **_k):
         self.mode = "select"
         return self
 
-    def eq(self, *_a, **_k):
+    def eq(self, column=None, value=None, *_a, **_k):
+        if column == "status":
+            self.status_filter = ("eq", value)
         return self
 
     def like(self, *_a, **_k):
         return self
 
-    def in_(self, *_a, **_k):
+    def in_(self, column=None, values=None, *_a, **_k):
+        if column == "status":
+            self.status_filter = ("in", values)
+        return self
+
+    def gte(self, column=None, value=None, *_a, **_k):
+        self.gte_calls.append((column, value))
         return self
 
     def order(self, *_a, **_k):
@@ -73,7 +84,16 @@ class FakeQuery:
 
     def execute(self):
         if self.mode == "select":
-            return SimpleNamespace(data=self.store.get("select_rows", []))
+            rows = self.store.get("select_rows", [])
+            if self.status_filter:
+                kind, wanted = self.status_filter
+                if kind == "eq":
+                    rows = [r for r in rows if r.get("status") == wanted]
+                else:
+                    rows = [r for r in rows if r.get("status") in wanted]
+            for column, value in self.gte_calls:
+                rows = [r for r in rows if (r.get(column) or "") >= value]
+            return SimpleNamespace(data=rows)
         if self.payload and self.table_name == "trades":
             self.store.setdefault("trade_updates", []).append(self.payload)
         return SimpleNamespace(data=None)
@@ -340,6 +360,7 @@ async def test_drain_retries_a_dropped_receipt_with_a_new_suffix(monkeypatch):
         "side": "buy",
         "ledger_signal": "BUY",
         "status": "EXPIRED",
+        "submitted_at": "2026-12-02T14:40:00+00:00",
     }
     sb = FakeSB(select_rows=[expired])  # two earlier attempts exist for this trade
 
@@ -362,6 +383,27 @@ async def test_drain_abandons_after_three_attempts(monkeypatch):
         "status": "EXPIRED",
     }
     sb = FakeSB(select_rows=[row])
+
+    sent = await att.drain_pending_receipts(sb=sb, broker=SimpleNamespace(client=client))
+
+    assert sent == 0
+    assert client.requests == []
+
+
+@pytest.mark.asyncio
+async def test_a_week_old_expiry_is_not_re_attested_at_todays_price():
+    """Retries are bounded to today's session: proof for an old trade would be fiction."""
+    client = FakeClient()
+    old = {
+        "client_order_id": "lane__SPY__BUY__old",
+        "trade_id": "t-old",
+        "symbol": "SPY",
+        "side": "buy",
+        "ledger_signal": "BUY",
+        "status": "EXPIRED",
+        "submitted_at": "2026-11-25T14:31:00+00:00",
+    }
+    sb = FakeSB(select_rows=[old])
 
     sent = await att.drain_pending_receipts(sb=sb, broker=SimpleNamespace(client=client))
 

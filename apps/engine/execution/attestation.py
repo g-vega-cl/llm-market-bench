@@ -323,6 +323,20 @@ def _flatten_attempts(sb: Any, day: datetime) -> dict[str, int]:
     return counts
 
 
+def session_open_utc_iso(now_utc: datetime) -> str:
+    """UTC ISO for today's opening bell — the oldest receipt worth retrying today."""
+    try:
+        from core.time_utils import EASTERN_TZ
+        from trading.market_calendar import get_market_calendar
+
+        session = get_market_calendar().session_for(now_utc.astimezone(EASTERN_TZ).date())
+        if session is not None:
+            return session[0].astimezone(UTC).isoformat()
+    except Exception:
+        logger.exception("[Alpaca] Could not resolve today's open; bounding retries to 00:00 UTC")
+    return now_utc.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+
 def _base_client_order_id(cid: str) -> str:
     """Strip a retry suffix so attempts share one lineage: `...__id` ← `...__id-r2`."""
     head, sep, tail = cid.rpartition("-r")
@@ -349,17 +363,28 @@ async def drain_pending_receipts(
         return 0
 
     sb_client = sb if sb is not None else get_supabase_client()
+    columns = "client_order_id,trade_id,symbol,side,ledger_signal,status"
     try:
-        res = (
+        parked = (
             sb_client.table("order_attestations")
-            .select("client_order_id,trade_id,symbol,side,ledger_signal,status")
-            .in_("status", [PENDING_OPEN, "EXPIRED", "CANCELED"])
+            .select(columns)
+            .eq("status", PENDING_OPEN)
             .eq("kind", "trade")
-            .order("submitted_at", desc=False)
             .limit(limit)
             .execute()
         )
-        rows = getattr(res, "data", None) or []
+        # Only today's drops are retried: re-sending a receipt for a trade from last
+        # week would attest an order at today's price for an event that is long gone.
+        dropped = (
+            sb_client.table("order_attestations")
+            .select(columns)
+            .in_("status", ["EXPIRED", "CANCELED"])
+            .eq("kind", "trade")
+            .gte("submitted_at", session_open_utc_iso(now))
+            .limit(limit)
+            .execute()
+        )
+        rows = (getattr(parked, "data", None) or []) + (getattr(dropped, "data", None) or [])
     except Exception:
         logger.exception("[Alpaca] Could not read parked receipts")
         return 0

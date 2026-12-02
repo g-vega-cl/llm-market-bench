@@ -137,15 +137,43 @@ def build_rows(
     return rows
 
 
+def _is_missing_trade(exc: Exception) -> bool:
+    """True for the FK violation that means the ledger row no longer exists."""
+    text = str(exc).lower()
+    return "23503" in text or "foreign key" in text
+
+
 def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
-    """Write the venue facts; the `client_order_id` conflict key makes this idempotent."""
+    """Write the venue facts; the `client_order_id` conflict key makes this idempotent.
+
+    A venue order can name a trade id the ledger no longer has — historical rows were
+    deleted by the retired `--fix` heal. The receipt is still evidence the order was
+    sent, so it lands with `trade_id` NULL instead of being dropped: losing the row
+    would erase the only record that the venue ever saw it.
+    """
     written = 0
     for row in rows:
         payload = {k: v for k, v in row.items() if v is not None}
         try:
             sb.table("order_attestations").upsert(payload, on_conflict="client_order_id").execute()
             written += 1
-        except Exception:
+        except Exception as exc:
+            if _is_missing_trade(exc) and payload.get("trade_id"):
+                payload.pop("trade_id", None)
+                try:
+                    sb.table("order_attestations").upsert(payload, on_conflict="client_order_id").execute()
+                    written += 1
+                    logger.info(
+                        "Attested %s without a trade link (ledger row is gone)",
+                        payload.get("client_order_id"),
+                    )
+                    continue
+                except Exception:
+                    logger.exception(
+                        "Failed to upsert attestation row %s even without trade_id",
+                        row.get("client_order_id"),
+                    )
+                    continue
             logger.exception("Failed to upsert attestation row %s", row.get("client_order_id"))
     return written
 

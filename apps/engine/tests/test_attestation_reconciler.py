@@ -131,3 +131,37 @@ def test_refresh_attestations_accepts_injected_venue_records():
 def test_terminal_statuses_survive_the_projection(status):
     row = order_row(_order("lane__SPY__BUY__" + str(uuid4()), status=status), now=NOW)
     assert row["status"] == status.upper()
+
+
+class _FkFailingSB:
+    """First upsert raises the FK violation; the retry without trade_id succeeds."""
+
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def table(self, _name):
+        store = self
+
+        class _Q:
+            def upsert(self, payload, on_conflict=None):
+                store.calls.append(dict(payload))
+                return self
+
+            def execute(self):
+                if "trade_id" in store.calls[-1]:
+                    raise RuntimeError(
+                        '{"code":"23503","message":"insert or update on table violates foreign key constraint"}'
+                    )
+                return SimpleNamespace(data=None)
+
+        return _Q()
+
+
+def test_a_receipt_for_a_deleted_ledger_row_lands_without_the_trade_link():
+    """Receipts outlive ledger rows: dropping the row would erase the only venue record."""
+    sb = _FkFailingSB()
+    written = upsert_rows(sb, [{"client_order_id": "c1", "trade_id": "gone", "symbol": "AAA"}])
+
+    assert written == 1
+    assert len(sb.calls) == 2
+    assert sb.calls[1].get("trade_id") is None

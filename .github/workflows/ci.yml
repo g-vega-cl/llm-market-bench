@@ -73,7 +73,7 @@ jobs:
           {
             echo "### Engine test failures"
             echo '```'
-            grep -E "^(FAILED|ERROR)" pytest-output.log | head -n 40 || true
+            grep -E "^(FAILED|ERROR)" pytest-output.log | head -n 40
             tail -n 120 pytest-output.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

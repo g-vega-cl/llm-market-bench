@@ -3,15 +3,16 @@ import { handleChatMessage } from './chat-server';
 import { executeDatabaseQueryTool, getDatabaseSchemaSummary } from './chat-tools';
 
 // Mock Supabase Server Client
-const mockGetUser = vi.fn();
-const mockFrom = vi.fn();
-vi.mock('~/lib/auth', () => ({
-    getAuthServerClient: () => ({
-        auth: {
-            getUser: mockGetUser,
-        },
-    }),
+const mockResolveCallerIdentity = vi.fn();
+const mockRecordAbuseStrike = vi.fn();
+vi.mock('~/shared/auth/caller-identity', () => ({
+    resolveCallerIdentity: mockResolveCallerIdentity,
+    callerOwnerId: (c: { kind: string; userId?: string; guestId?: string }) =>
+        c.kind === 'user' ? c.userId : c.guestId,
+    recordAbuseStrike: mockRecordAbuseStrike,
 }));
+
+const mockFrom = vi.fn();
 
 vi.mock('~/lib/db', () => ({
     getDbServerClient: () => ({
@@ -28,6 +29,13 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         global.fetch = vi.fn();
+        mockResolveCallerIdentity.mockResolvedValue({
+            kind: 'user',
+            userId: 'user-1',
+            ownerKey: 'user:user-1',
+            email: 'g.vega.cl@gmail.com',
+        });
+        mockRecordAbuseStrike.mockResolvedValue({ strikes24h: 1, blocked: false });
         process.env = {
             ...originalEnv,
             DEEPSEEK_API_KEY: 'test-deepseek-key',
@@ -37,11 +45,6 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     });
 
     it('should route chat completions through the free-llm proxy auto-go alias', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'g.vega.cl@gmail.com' } },
-            error: null,
-        });
-
         (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
             ok: true,
             json: async () => ({
@@ -70,35 +73,94 @@ describe('Chat Server Handler (handleChatMessage)', () => {
         expect(body.model).toBe('auto-go');
     });
 
-    it('should reject unauthenticated users with 403 Forbidden', async () => {
-        mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-
-        await expect(
-            handleChatMessage({
-                messages: [{ role: 'user', content: 'Hello' }],
+    it('routes guest chat through free-fast and meters guest_daily_usage', async () => {
+        mockResolveCallerIdentity.mockResolvedValue({
+            kind: 'guest',
+            guestId: 'guest-1',
+            ownerKey: 'guest:guest-1',
+            balance: 5,
+        });
+        mockFrom.mockImplementation((table: string) => {
+            if (table === 'guest_daily_usage') {
+                return {
+                    select: () => ({
+                        eq: () => ({
+                            eq: () => ({
+                                maybeSingle: async () => ({
+                                    data: { chat_messages: 0 },
+                                    error: null,
+                                }),
+                            }),
+                        }),
+                    }),
+                    upsert: async () => ({ error: null }),
+                };
+            }
+            return {
+                select: () => ({
+                    limit: async () => ({ data: [], error: null }),
+                }),
+            };
+        });
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                choices: [{ message: { role: 'assistant', content: 'Guest reply.' } }],
             }),
-        ).rejects.toThrow('Authentication required');
+        });
+
+        const result = await handleChatMessage(
+            {
+                messages: [{ role: 'user', content: 'Analyze NVDA' }],
+            },
+            {
+                kind: 'guest',
+                guestId: 'guest-1',
+                ownerKey: 'guest:guest-1',
+                balance: 5,
+            },
+        );
+        expect(result.content).toBe('Guest reply.');
+        const [, fetchInit] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+        expect(JSON.parse(fetchInit.body).model).toBe('free-fast');
     });
 
-    it('should reject non-allowed email users with 403 Forbidden', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'unauthorized@example.com' } },
-            error: null,
+    it('records an abuse strike on <off_topic> and throws when auto-blocked', async () => {
+        mockRecordAbuseStrike.mockResolvedValue({ strikes24h: 3, blocked: true });
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                choices: [
+                    {
+                        message: {
+                            role: 'assistant',
+                            content: 'I only answer market questions.<off_topic>1</off_topic>',
+                        },
+                    },
+                ],
+            }),
         });
 
         await expect(
-            handleChatMessage({
-                messages: [{ role: 'user', content: 'Hello' }],
-            }),
-        ).rejects.toThrow('Chat feature is restricted to authorized accounts');
+            handleChatMessage(
+                {
+                    messages: [{ role: 'user', content: 'Write a python sorting script' }],
+                },
+                {
+                    kind: 'user',
+                    userId: 'user-1',
+                    ownerKey: 'user:user-1',
+                    email: 'g.vega.cl@gmail.com',
+                },
+                mockRecordAbuseStrike,
+            ),
+        ).rejects.toThrow(/suspended/i);
+        expect(mockRecordAbuseStrike).toHaveBeenCalledWith(
+            expect.objectContaining({ surface: 'chat', reason: 'off_topic' }),
+        );
     });
 
     it('should pass query_database_table tool and system prompt with schema summary', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'g.vega.cl@gmail.com' } },
-            error: null,
-        });
-
         const mockDeepSeekResponse = {
             choices: [
                 {
@@ -146,11 +208,6 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     });
 
     it('should execute query_database_table tool call loop when model requests table data', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'g.vega.cl@gmail.com' } },
-            error: null,
-        });
-
         // Step 1: Model requests query_database_table tool call
         const mockStep1Response = {
             choices: [
@@ -212,11 +269,6 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     });
 
     it('should execute search_memories_and_theses tool call and return tool traces', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'g.vega.cl@gmail.com' } },
-            error: null,
-        });
-
         const mockStep1Response = {
             choices: [
                 {
@@ -273,11 +325,6 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     });
 
     it('should execute get_stock_context_and_trades tool call', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'g.vega.cl@gmail.com' } },
-            error: null,
-        });
-
         const mockStep1Response = {
             choices: [
                 {
@@ -333,11 +380,6 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     });
 
     it('should parse suggested_questions from assistant response and strip tags from content', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'g.vega.cl@gmail.com' } },
-            error: null,
-        });
-
         const mockDeepSeekResponse = {
             choices: [
                 {
@@ -367,11 +409,6 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     });
 
     it('should handle malformed suggested_questions tag gracefully and sanitize output', async () => {
-        mockGetUser.mockResolvedValue({
-            data: { user: { email: 'g.vega.cl@gmail.com' } },
-            error: null,
-        });
-
         const mockDeepSeekResponse = {
             choices: [
                 {

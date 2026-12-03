@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { MarkdownContent } from '~/components/ui/MarkdownContent';
 import { distillChatMemoryFn, saveChatMemoryFn, sendChatMessageFn } from './chat-server';
 import {
-    ALLOWED_CHAT_EMAILS,
     type ChatMemory,
     type ChatMessage,
     type DistillMemoryResult,
@@ -264,7 +263,7 @@ export function ChatInterface({
         }
     }, [initialPrompt]);
 
-    const isAuthorized = Boolean(user?.email && ALLOWED_CHAT_EMAILS.includes(user.email));
+    const isAuthorized = true;
 
     const handleClearHistory = () => {
         const resetMessages = [INITIAL_GREETING];

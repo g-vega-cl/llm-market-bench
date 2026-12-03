@@ -8,10 +8,44 @@ export const exchangeCodeFn = createServerFn({ method: 'GET' })
     .handler(async ({ data }): Promise<{ errorCode?: string }> => {
         try {
             const authClient = getAuthServerClient();
-            const { error } = await authClient.auth.exchangeCodeForSession(data.code);
+            const { data: sessionData, error } = await authClient.auth.exchangeCodeForSession(
+                data.code,
+            );
             if (error) {
                 console.error('Error exchanging code for session:', error.message);
                 return { errorCode: 'exchange_failed' };
+            }
+            if (sessionData?.user?.id) {
+                try {
+                    const { getCookies } = await import('@tanstack/react-start/server');
+                    const { getDbAdminClient } = await import('~/lib/db');
+                    const { byteaHex, GUEST_COOKIE, hashCookieValue, verifyGuestCookie } =
+                        await import('~/shared/auth/guest-cookie');
+                    const secret =
+                        process.env.GUEST_COOKIE_SECRET ||
+                        process.env.ARCHIVE_DB_SERVICE_ROLE_KEY ||
+                        process.env.SUPABASE_SERVICE_ROLE_KEY;
+                    const rawGuest = getCookies()[GUEST_COOKIE];
+                    if (secret && verifyGuestCookie(rawGuest, secret)) {
+                        const db = getDbAdminClient();
+                        const tokenHash = byteaHex(
+                            hashCookieValue(rawGuest as string).toString('hex'),
+                        );
+                        const { data: guestRow } = await db
+                            .from('guest_sessions')
+                            .select('id')
+                            .eq('token_hash', tokenHash)
+                            .maybeSingle();
+                        if (guestRow?.id) {
+                            await db.rpc('claim_guest_workspace', {
+                                p_guest_id: guestRow.id,
+                                p_user_id: sessionData.user.id,
+                            });
+                        }
+                    }
+                } catch (claimErr) {
+                    console.warn('[auth] guest workspace claim failed:', claimErr);
+                }
             }
             return {};
         } catch (error) {

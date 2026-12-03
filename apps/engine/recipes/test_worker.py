@@ -534,19 +534,15 @@ def test_compile_job_completes_with_raw_reply_and_meters_first():
     assert completed[0]["progress_pct"] == 100
 
 
-def test_compile_job_stops_at_the_daily_limit_without_calling_the_model():
+def test_compile_job_allows_signed_in_user_past_legacy_daily_limit():
     events = []
-    client, queue_table = _compile_job_client()
+    client, _queue_table = _compile_job_client()
     client.rpc.side_effect = _rpc_router(events, usage=26)
 
     with patch("recipes.worker.httpx.AsyncClient", new=_compile_client(events)):
         res = process_next_recipe_job(client, target_mode="compile")
 
-    assert res == "FAILED"
-    assert [e for e in events if e[0] == "post"] == []
-    failed = [c[0][0] for c in queue_table.update.call_args_list if c[0][0].get("status") == "failed"]
-    assert len(failed) == 1
-    assert "Daily builder limit reached" in failed[0]["error_message"]
+    assert res == "COMPLETED"
 
 
 def test_compile_job_records_a_provider_failure():

@@ -100,7 +100,7 @@ describe('/build starter prefill', () => {
         );
     });
 
-    it('redirects anonymous starter visits to /login carrying the starter in the redirect', async () => {
+    it('allows anonymous starter visits without redirecting to /login', async () => {
         let thrown: unknown;
         try {
             await (
@@ -116,12 +116,7 @@ describe('/build starter prefill', () => {
             thrown = err;
         }
 
-        expect(isRedirect(thrown)).toBe(true);
-        expect((thrown as { options: Record<string, unknown> }).options).toMatchObject({
-            to: '/login',
-            search: { redirect: '/build?starter=Trump%20%26%20Chips%20News%20Momentum' },
-            replace: true,
-        });
+        expect(isRedirect(thrown)).toBe(false);
     });
 
     it('lets signed-in starter visits through the guard', async () => {

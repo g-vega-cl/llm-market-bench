@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start';
-import { getAuthServerClient } from '~/lib/auth';
 import { getDbAdminClient } from '~/lib/db';
 import { invalidatePublicRecipeCache } from './recipes-studio-api';
 
@@ -91,12 +90,9 @@ export function readVisibilityPayload(input: unknown): { recipeId: string; isPub
 export const setRecipeVisibilityFn = createServerFn({ method: 'POST' })
     .validator(readVisibilityPayload)
     .handler(async ({ data: { recipeId, isPublic } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: please sign in to manage recipes');
-        }
-        return setRecipeVisibility(recipeId, user.id, isPublic);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return setRecipeVisibility(recipeId, callerOwnerId(caller), isPublic);
     });

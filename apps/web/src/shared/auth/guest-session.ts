@@ -21,6 +21,11 @@ export interface GuestSession {
     isNew: boolean;
 }
 
+export interface EnsureGuestOptions {
+    turnstileToken?: string | null;
+    fingerprint?: string | null;
+}
+
 /**
  * The signing key doubles as the database credential boundary: both are
  * server-only. GUEST_COOKIE_SECRET wins when set, otherwise the archive service
@@ -36,30 +41,62 @@ function cookieSecret(): string {
     return secret;
 }
 
-function clientIpHash(): string | null {
+function clientRawIp(): string | null {
     try {
-        return hashIp(clientIpFrom(getRequest().headers))?.toString('hex') ?? null;
+        return clientIpFrom(getRequest().headers);
     } catch {
-        // Outside a request context (unit tests, background callers).
         return null;
     }
 }
 
+function clientIpHash(): string | null {
+    return hashIp(clientRawIp())?.toString('hex') ?? null;
+}
+
+function clientFpHash(fingerprint?: string | null): string | null {
+    return hashIp(fingerprint)?.toString('hex') ?? null;
+}
+
 /**
  * Reads the guest cookie, minting one when absent or invalid, and resolves the
- * guest's token balance. Never throws for a missing cookie; throws only when the
- * database cannot be reached, because a silent zero balance would look like an
- * exhausted user.
+ * guest's token balance. New mints require Turnstile verification when
+ * `TURNSTILE_SECRET_KEY` is configured and enforce per-IP/per-fingerprint caps
+ * plus `blocked_identities` checks in `mint_guest_tokens`.
  */
-export async function ensureGuestSession(): Promise<GuestSession> {
+export async function ensureGuestSession(options: EnsureGuestOptions = {}): Promise<GuestSession> {
     const secret = cookieSecret();
     const cookies = getCookies();
     const raw = cookies[GUEST_COOKIE];
     const verified = verifyGuestCookie(raw, secret);
 
+    if (!verified) {
+        const { verifyTurnstileToken } = await import('./turnstile');
+        const check = await verifyTurnstileToken(options.turnstileToken, clientRawIp());
+        if (!check.ok) {
+            throw new Error(check.reason || 'Human verification required');
+        }
+    }
+
     const cookieValue = verified ? (raw as string) : signGuestId(randomUUID(), secret);
     const guestId = verified ?? verifyGuestCookie(cookieValue, secret);
     if (!guestId) throw new Error('Guest cookie could not be signed');
+
+    const db = getDbAdminClient();
+    const { data, error } = await db.rpc('mint_guest_tokens', {
+        p_token_hash: hashCookieValue(cookieValue).toString('hex'),
+        p_ip_hash: clientIpHash(),
+        p_fp_hash: clientFpHash(options.fingerprint),
+    });
+
+    if (error) throw new Error(`Could not resolve guest session: ${error.message}`);
+
+    const row = Array.isArray(data) ? data[0] : data;
+    if (row?.blocked) {
+        throw new Error(
+            (row.block_reason as string | undefined) || 'Access suspended due to unusual activity.',
+        );
+    }
+    if (!row?.guest_id) throw new Error('Guest mint returned no identity');
 
     if (!verified) {
         setCookie(GUEST_COOKIE, cookieValue, {
@@ -70,17 +107,6 @@ export async function ensureGuestSession(): Promise<GuestSession> {
             maxAge: GUEST_COOKIE_MAX_AGE,
         });
     }
-
-    const db = getDbAdminClient();
-    const { data, error } = await db.rpc('mint_guest_tokens', {
-        p_token_hash: hashCookieValue(cookieValue).toString('hex'),
-        p_ip_hash: clientIpHash(),
-    });
-
-    if (error) throw new Error(`Could not resolve guest session: ${error.message}`);
-
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row?.guest_id) throw new Error('Guest mint returned no identity');
 
     return {
         guestId: row.guest_id as string,

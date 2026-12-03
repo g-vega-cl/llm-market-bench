@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start';
-import { getAuthServerClient } from '~/lib/auth';
 import { getDbAdminClient } from '~/lib/db';
 import recipeCompileJson from '../../../../../../packages/config/recipe-compile.json';
 import {
@@ -20,6 +19,7 @@ import {
  * never knows what a recipe is, so there is nothing to drift.
  */
 export const BUILDER_DAILY_LIMIT = 25;
+export const GUEST_BUILDER_DAILY_LIMIT = 10;
 export const BUILDER_BURST_LIMIT = 5;
 export const BUILDER_BURST_WINDOW_MINUTES = 5;
 /** Single-flight per-user concurrency lock: 1 active compile at a time. */
@@ -83,9 +83,9 @@ function validateJobId(value: unknown): string {
 }
 
 /** Build the server-locked LLM request body; the daemon enforces & posts it. */
-export function buildCompilePayload(messages: BuilderMessage[]) {
+export function buildCompilePayload(messages: BuilderMessage[], model = 'auto-go') {
     return {
-        model: 'auto-go',
+        model,
         temperature: 0.2,
         max_tokens: COMPILE_MAX_TOKENS,
         response_format: { type: 'json_object' as const },
@@ -93,20 +93,38 @@ export function buildCompilePayload(messages: BuilderMessage[]) {
     };
 }
 
-export async function enqueueCompile(userId: string, messages: BuilderMessage[]): Promise<string> {
+export async function enqueueCompile(
+    userId: string,
+    messages: BuilderMessage[],
+    isGuest = false,
+): Promise<string> {
     const validatedMessages = validateBuilderMessages(messages);
 
     const db = getDbAdminClient();
 
-    const { data: usage } = await db
-        .from('recipe_builder_usage')
-        .select('compiles')
-        .eq('user_id', userId)
-        .eq('usage_day', todayUtc())
-        .maybeSingle();
-    const compiles = Number((usage as { compiles?: number } | null)?.compiles ?? 0);
-    if (compiles >= BUILDER_DAILY_LIMIT) {
-        throw new Error(builderLimitMessage());
+    if (isGuest) {
+        const usageDay = todayUtc();
+        const { data: usage } = await db
+            .from('guest_daily_usage')
+            .select('compiles')
+            .eq('guest_id', userId)
+            .eq('usage_day', usageDay)
+            .maybeSingle();
+        const compiles = Number((usage as { compiles?: number } | null)?.compiles ?? 0);
+        if (compiles >= GUEST_BUILDER_DAILY_LIMIT) {
+            throw new Error(
+                `Guest daily builder limit reached (${GUEST_BUILDER_DAILY_LIMIT} compiles). Sign in with Google for unlimited builds.`,
+            );
+        }
+        await db.from('guest_daily_usage').upsert(
+            {
+                guest_id: userId,
+                usage_day: usageDay,
+                compiles: compiles + 1,
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'guest_id,usage_day' },
+        );
     }
 
     const { data: pending, error: pendingError } = await db
@@ -134,6 +152,7 @@ export async function enqueueCompile(userId: string, messages: BuilderMessage[])
         throw new Error(builderBurstLimitMessage());
     }
 
+    const model = isGuest ? 'free-auto' : 'auto-go';
     const { data, error } = await db
         .from('recipe_execution_queue')
         .insert({
@@ -141,9 +160,9 @@ export async function enqueueCompile(userId: string, messages: BuilderMessage[])
             user_id: userId,
             mode: 'compile',
             priority: 10,
-            provider: 'auto-go',
-            model: 'auto-go',
-            payload_json: buildCompilePayload(validatedMessages),
+            provider: isGuest ? 'free-llm-proxy' : 'auto-go',
+            model,
+            payload_json: buildCompilePayload(validatedMessages, model),
         })
         .select('id')
         .single();
@@ -183,23 +202,37 @@ export async function readCompileJob(jobId: string, userId: string): Promise<Com
 }
 
 export const enqueueCompileFn = createServerFn({ method: 'POST' })
-    .validator((d: unknown): { messages: BuilderMessage[] } => {
-        if (!d || typeof d !== 'object') {
-            throw new Error('Invalid builder request');
-        }
+    .validator(
+        (
+            d: unknown,
+        ): {
+            messages: BuilderMessage[];
+            turnstileToken?: string | null;
+            fingerprint?: string | null;
+        } => {
+            if (!d || typeof d !== 'object') {
+                throw new Error('Invalid builder request');
+            }
+            const obj = d as {
+                messages?: unknown;
+                turnstileToken?: string | null;
+                fingerprint?: string | null;
+            };
+            return {
+                messages: validateBuilderMessages(obj.messages),
+                turnstileToken: obj.turnstileToken ?? null,
+                fingerprint: obj.fingerprint ?? null,
+            };
+        },
+    )
+    .handler(async ({ data: { messages, turnstileToken, fingerprint } }) => {
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity({ turnstileToken, fingerprint });
         return {
-            messages: validateBuilderMessages((d as { messages?: unknown }).messages),
+            jobId: await enqueueCompile(callerOwnerId(caller), messages, caller.kind === 'guest'),
         };
-    })
-    .handler(async ({ data: { messages } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: sign in to build a recipe');
-        }
-        return { jobId: await enqueueCompile(user.id, messages) };
     });
 
 export const fetchCompileJobFn = createServerFn({ method: 'GET' })
@@ -212,14 +245,11 @@ export const fetchCompileJobFn = createServerFn({ method: 'GET' })
         };
     })
     .handler(async ({ data: { jobId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: sign in to build a recipe');
-        }
-        return readCompileJob(jobId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return readCompileJob(jobId, callerOwnerId(caller));
     });
 
 /**
@@ -251,13 +281,10 @@ export const cancelCompileFn = createServerFn({ method: 'POST' })
         };
     })
     .handler(async ({ data: { jobId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: sign in to build a recipe');
-        }
-        await cancelCompile(jobId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        await cancelCompile(jobId, callerOwnerId(caller));
         return { cancelled: true };
     });

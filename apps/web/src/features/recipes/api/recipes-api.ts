@@ -154,25 +154,32 @@ export async function saveRecipe(
     return data as StrategyRecipeRecord;
 }
 
+export const GUEST_MAX_SAVED_BOTS = 2;
+
 export const saveRecipeFn = createServerFn({ method: 'POST' })
-    // Publication is an editorial act performed by the showcase publisher CLI;
-    // this path cannot flip `is_public`, so a studio persist never changes
-    // visibility as a side effect. The owner's public/private opt-out has its
-    // own server function, `setRecipeVisibilityFn`.
-    // `restore` is the studio's explicit "bring this removed strategy back".
     .validator((d: { recipe: PushStrategy; restore?: boolean }) => d)
     .handler(async ({ data: { recipe, restore = false } }) => {
-        // The user is resolved inside the handler on purpose: the TanStack
-        // import-protection plugin only allows the server-only auth import when
-        // every use of it sits inside a server-function callback.
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: please sign in to save recipes');
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        const ownerId = callerOwnerId(caller);
+
+        if (caller.kind === 'guest' && !recipe.id) {
+            const db = getDbAdminClient();
+            const { count } = await db
+                .from('strategy_recipes')
+                .select('id', { count: 'exact', head: true })
+                .eq('user_id', ownerId)
+                .is('archived_at', null);
+            if ((count ?? 0) >= GUEST_MAX_SAVED_BOTS) {
+                throw new Error(
+                    `Guest limit reached (${GUEST_MAX_SAVED_BOTS} saved bots). Sign in with Google to save unlimited bots.`,
+                );
+            }
         }
-        return saveRecipe(recipe, user.id, 'preserve', { restore });
+
+        return saveRecipe(recipe, ownerId, 'preserve', { restore });
     });
 
 export async function fetchRecipeById(
@@ -328,17 +335,20 @@ export async function enqueueRecipeJob(
 export const enqueueRecipeJobFn = createServerFn({ method: 'POST' })
     .validator((d: { recipeId: string; mode: 'backtest'; weeksRequested?: string[] }) => d)
     .handler(async ({ data: { recipeId, mode, weeksRequested = ['2026-W10'] } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: please sign in to run Strategy Recipes');
-        }
-        return enqueueRecipeJob(recipeId, mode, user.id, weeksRequested, {
-            ownerKey: `user:${user.id}`,
-            jobId: crypto.randomUUID(),
-        });
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        const ownerId = callerOwnerId(caller);
+        return enqueueRecipeJob(
+            recipeId,
+            mode,
+            ownerId,
+            weeksRequested,
+            caller.kind === 'guest'
+                ? { ownerKey: caller.ownerKey, jobId: crypto.randomUUID() }
+                : undefined,
+        );
     });
 
 /**

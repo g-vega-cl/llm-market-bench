@@ -13,7 +13,7 @@ import { fetchRecipeOverviewFn } from '~/features/recipes/api/recipes-studio-api
 import { RecipeEditPage } from '~/features/recipes/pages/RecipeEditPage';
 import { seo } from '~/lib/seo';
 
-export const Route = createFileRoute('/_authed/recipes/$recipeId/edit')({
+export const Route = createFileRoute('/recipes/$recipeId/edit')({
     loader: async ({ params }) => {
         const initialAtmosphere = resolveAtmospherePhase(new Date(), 'market-et');
         const [overview, initialQuota, initialUserRecipes] = await Promise.all([

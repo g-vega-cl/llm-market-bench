@@ -354,8 +354,14 @@ def _sanitize_compile_payload(payload: dict[str, Any]) -> dict[str, Any]:
         if isinstance(raw_temp, (int, float)) and not isinstance(raw_temp, bool)
         else 0.2
     )
+    raw_model = payload.get("model")
+    model = (
+        raw_model
+        if isinstance(raw_model, str) and raw_model in {"auto-go", "free-auto", "free-fast"}
+        else "auto-go"
+    )
     return {
-        "model": "auto-go",
+        "model": model,
         "temperature": temperature,
         "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
@@ -411,12 +417,7 @@ async def _execute_compile_job(sb: Any, job: dict[str, Any], job_id: str) -> dic
         raise RuntimeError(STALE_COMPILE_MESSAGE)
 
     user_id = row.get("user_id") or job.get("job_user_id")
-    used = sb.rpc("consume_builder_compile", {"p_user": user_id}).execute().data
-    if isinstance(used, int) and used > BUILDER_DAILY_LIMIT:
-        raise RuntimeError(
-            f"Daily builder limit reached ({BUILDER_DAILY_LIMIT} compiles). "
-            "Edit an existing recipe or come back tomorrow."
-        )
+    sb.rpc("consume_builder_compile", {"p_user": user_id}).execute()
 
     headers = {"Content-Type": "application/json"}
     key = (FREE_PROXY_MASTER_KEY or "").strip()

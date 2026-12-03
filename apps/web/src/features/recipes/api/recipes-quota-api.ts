@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start';
-import { getAuthServerClient } from '~/lib/auth';
 import { getDbAdminClient } from '~/lib/db';
 import { userOwnerKey } from '~/shared/auth/owner-keys';
 import type {
@@ -140,11 +139,6 @@ export async function assertQuotaAllowsJob(
         if (quota.activeBacktests >= quota.maxConcurrentBacktests) {
             throw new Error(
                 `Concurrent backtest limit reached (${quota.activeBacktests}/${quota.maxConcurrentBacktests} active). Cancel or wait for it to finish.`,
-            );
-        }
-        if (quota.backtestsLast24h >= quota.dailyBacktestLimit) {
-            throw new Error(
-                `Daily backtest limit reached (${quota.backtestsLast24h}/${quota.dailyBacktestLimit} in 24h). Come back tomorrow or request higher capacity via Waitlist.`,
             );
         }
         if (quota.globalPendingBacktests >= quota.globalQueueCap) {
@@ -544,65 +538,55 @@ export async function fetchPublicShowcaseBacktest(): Promise<RecipeRunDetail | n
 }
 
 export const fetchRecipeQuotaStatusFn = createServerFn({ method: 'GET' }).handler(async () => {
-    const auth = getAuthServerClient();
-    const {
-        data: { user },
-    } = await auth.auth.getUser();
-    if (!user?.id) throw new Error('Unauthorized: please sign in to access Strategy Recipes');
-    return fetchRecipeQuotaStatus(user.id);
+    const { callerOwnerId, resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
+    const caller = await resolveCallerIdentity();
+    return fetchRecipeQuotaStatus(callerOwnerId(caller));
 });
 
 export const cancelRecipeJobFn = createServerFn({ method: 'POST' })
     .validator((d: { jobId: string }) => d)
     .handler(async ({ data: { jobId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) throw new Error('Unauthorized: please sign in to cancel jobs');
-        return cancelRecipeJob(jobId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return cancelRecipeJob(jobId, callerOwnerId(caller));
     });
 
 export const toggleLiveScheduleFn = createServerFn({ method: 'POST' })
     .validator((d: { recipeId: string; isLive: boolean }) => d)
     .handler(async ({ data: { recipeId, isLive } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) throw new Error('Unauthorized: please sign in to manage live schedules');
-        return toggleLiveSchedule(recipeId, isLive, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return toggleLiveSchedule(recipeId, isLive, callerOwnerId(caller));
     });
 
 export const switchLiveScheduleFn = createServerFn({ method: 'POST' })
     .validator((d: { pauseRecipeId: string; enableRecipeId: string }) => d)
     .handler(async ({ data: { pauseRecipeId, enableRecipeId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) throw new Error('Unauthorized: please sign in to manage live schedules');
-        return switchLiveSchedule(pauseRecipeId, enableRecipeId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return switchLiveSchedule(pauseRecipeId, enableRecipeId, callerOwnerId(caller));
     });
 
 export const activateRecipeTurboFn = createServerFn({ method: 'POST' })
     .validator((d: { recipeId: string }) => d)
     .handler(async ({ data: { recipeId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) throw new Error('Unauthorized: please sign in to activate Turbo');
-        return activateRecipeTurbo(recipeId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return activateRecipeTurbo(recipeId, callerOwnerId(caller));
     });
 
 export const fetchUserRecipesFn = createServerFn({ method: 'GET' }).handler(async () => {
-    const auth = getAuthServerClient();
-    const {
-        data: { user },
-    } = await auth.auth.getUser();
-    if (!user?.id) throw new Error('Unauthorized: please sign in to view saved recipes');
-    return fetchUserRecipes(user.id);
+    const { callerOwnerId, resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
+    const caller = await resolveCallerIdentity();
+    return fetchUserRecipes(callerOwnerId(caller));
 });
 
 export const fetchPublicShowcaseBacktestFn = createServerFn({ method: 'GET' }).handler(() =>

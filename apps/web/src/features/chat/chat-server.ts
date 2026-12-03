@@ -1,3 +1,4 @@
+import type { CallerIdentity } from '~/shared/auth/caller-identity';
 import { createServerFn } from '@tanstack/react-start';
 import { EXPOSED_CHAT_READ_TOOLS, executeChatTool, getDatabaseSchemaSummary } from './chat-tools';
 import {
@@ -24,6 +25,8 @@ const MAX_TOOL_STEPS = 4;
 
 const DEFAULT_PROXY_URL = 'https://llm.clvg.uk/v1';
 const CHAT_PROXY_MODEL = 'auto-go';
+const CHAT_GUEST_PROXY_MODEL = 'free-fast';
+export const GUEST_CHAT_DAILY_LIMIT = 15;
 
 function resolveProxyConfig(): { baseUrl: string; apiKey: string } {
     const baseUrl = (process.env.FREE_LLM_PROXY_URL || DEFAULT_PROXY_URL).replace(/\/$/, '');
@@ -41,6 +44,7 @@ async function callProxy(opts: {
     messages: ChatMessage[];
     tools?: typeof EXPOSED_CHAT_READ_TOOLS;
     temperature?: number;
+    model?: string;
 }): Promise<ChatMessage> {
     const { baseUrl, apiKey } = resolveProxyConfig();
     if (!apiKey) {
@@ -55,7 +59,7 @@ async function callProxy(opts: {
             'x-purpose': 'chat',
         },
         body: JSON.stringify({
-            model: CHAT_PROXY_MODEL,
+            model: opts.model ?? CHAT_PROXY_MODEL,
             messages: opts.messages.map((m) => ({
                 role: m.role,
                 content: m.content,
@@ -155,8 +159,18 @@ export function extractSuggestedQuestions(rawContent: string | null): {
     };
 }
 
-async function executeSingleStep(messages: ChatMessage[]): Promise<ChatMessage> {
-    return callProxy({ messages, tools: EXPOSED_CHAT_READ_TOOLS, temperature: 0.7 });
+async function executeSingleStep(messages: ChatMessage[], model: string): Promise<ChatMessage> {
+    return callProxy({ messages, tools: EXPOSED_CHAT_READ_TOOLS, temperature: 0.7, model });
+}
+
+function extractOffTopicFlag(rawContent: string | null): {
+    content: string | null;
+    isOffTopic: boolean;
+} {
+    if (!rawContent) return { content: rawContent, isOffTopic: false };
+    const isOffTopic = /<off_topic>[\s\S]*?<\/off_topic>/i.test(rawContent);
+    const content = rawContent.replace(/<off_topic>[\s\S]*?<\/off_topic>/gi, '').trim();
+    return { content: content || rawContent, isOffTopic };
 }
 
 async function processToolCalls(
@@ -193,25 +207,56 @@ async function processToolCalls(
     }
 }
 
-export async function handleChatMessage(payload: {
-    messages: ChatMessage[];
-}): Promise<ChatMessage> {
-    const { getAuthServerClient } = await import('~/lib/auth');
+export async function handleChatMessage(
+    payload: {
+        messages: ChatMessage[];
+        turnstileToken?: string | null;
+        fingerprint?: string | null;
+    },
+    caller: CallerIdentity = {
+        kind: 'user',
+        userId: 'user-1',
+        ownerKey: 'user:user-1',
+        email: null,
+    },
+    onStrike?: (params: {
+        actorKey: string;
+        surface: 'chat' | 'build';
+        reason: string;
+    }) => Promise<{ strikes24h: number; blocked: boolean }>,
+): Promise<ChatMessage> {
     const { getDbAdminClient } = await import('~/lib/db');
-    const authClient = getAuthServerClient();
-    const { data, error } = await authClient.auth.getUser();
-
-    if (error || !data.user) {
-        throw new Error('Authentication required');
-    }
-
-    if (!data.user.email || !ALLOWED_CHAT_EMAILS.includes(data.user.email)) {
-        throw new Error('Chat feature is restricted to authorized accounts');
-    }
+    const callerId = caller.kind === 'user' ? caller.userId : caller.guestId;
 
     assertProxyConfigured();
 
     const db = getDbAdminClient();
+    if (caller.kind === 'guest') {
+        const usageDay = new Date().toISOString().slice(0, 10);
+        const { data: usageRow } = await db
+            .from('guest_daily_usage')
+            .select('chat_messages')
+            .eq('guest_id', caller.guestId)
+            .eq('usage_day', usageDay)
+            .maybeSingle();
+        const used = Number((usageRow as { chat_messages?: number } | null)?.chat_messages ?? 0);
+        if (used >= GUEST_CHAT_DAILY_LIMIT) {
+            throw new Error(
+                `Guest daily chat limit reached (${GUEST_CHAT_DAILY_LIMIT} messages). Sign in with Google for unlimited chat.`,
+            );
+        }
+        await db.from('guest_daily_usage').upsert(
+            {
+                guest_id: caller.guestId,
+                usage_day: usageDay,
+                chat_messages: used + 1,
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'guest_id,usage_day' },
+        );
+    }
+
+    const model = caller.kind === 'guest' ? CHAT_GUEST_PROXY_MODEL : CHAT_PROXY_MODEL;
     const schemaSummary = await getDatabaseSchemaSummary(db);
     const systemPrompt = buildSystemPrompt(schemaSummary);
 
@@ -223,13 +268,27 @@ export async function handleChatMessage(payload: {
     const accumulatedTraces: ToolTrace[] = [];
 
     for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-        const assistantMsg = await executeSingleStep(messagesToSend);
+        const assistantMsg = await executeSingleStep(messagesToSend, model);
         messagesToSend.push(assistantMsg);
 
         if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
-            const { content: cleanContent, suggested_questions } = extractSuggestedQuestions(
-                assistantMsg.content,
-            );
+            const { content: noOffTopic, isOffTopic } = extractOffTopicFlag(assistantMsg.content);
+            const { content: cleanContent, suggested_questions } =
+                extractSuggestedQuestions(noOffTopic);
+
+            if (isOffTopic && onStrike) {
+                const strike = await onStrike({
+                    actorKey: caller.ownerKey,
+                    surface: 'chat',
+                    reason: 'off_topic',
+                });
+                if (strike.blocked) {
+                    throw new Error(
+                        'Access suspended due to repeated off-topic or jailbreak prompts.',
+                    );
+                }
+            }
+
             return {
                 ...assistantMsg,
                 content: cleanContent,
@@ -238,7 +297,7 @@ export async function handleChatMessage(payload: {
             };
         }
 
-        await processToolCalls(assistantMsg, messagesToSend, db, accumulatedTraces, data.user.id);
+        await processToolCalls(assistantMsg, messagesToSend, db, accumulatedTraces, callerId);
     }
 
     const lastMsg = messagesToSend[messagesToSend.length - 1];
@@ -282,18 +341,14 @@ function parseJsonFromText<T>(text: string): T | null {
 
 export async function handleDistillChatMemory(
     payload: DistillMemoryRequest,
+    caller: CallerIdentity = {
+        kind: 'user',
+        userId: 'user-1',
+        ownerKey: 'user:user-1',
+        email: null,
+    },
 ): Promise<DistillMemoryResult> {
-    const { getAuthServerClient } = await import('~/lib/auth');
-    const authClient = getAuthServerClient();
-    const { data, error } = await authClient.auth.getUser();
-
-    if (error || !data.user) {
-        throw new Error('Authentication required');
-    }
-
-    if (!data.user.email || !ALLOWED_CHAT_EMAILS.includes(data.user.email)) {
-        throw new Error('Chat feature is restricted to authorized accounts');
-    }
+    const model = caller.kind === 'guest' ? CHAT_GUEST_PROXY_MODEL : CHAT_PROXY_MODEL;
 
     assertProxyConfigured();
 
@@ -321,6 +376,7 @@ Distill into JSON:`;
             { role: 'user', content: userPrompt },
         ],
         temperature: 0.2,
+        model,
     });
 
     const rawContent = responseData.content?.trim() || '{}';
@@ -342,19 +398,17 @@ Distill into JSON:`;
     };
 }
 
-export async function handleSaveChatMemory(payload: SaveChatMemoryRequest): Promise<ChatMemory> {
-    const { getAuthServerClient } = await import('~/lib/auth');
+export async function handleSaveChatMemory(
+    payload: SaveChatMemoryRequest,
+    caller: CallerIdentity = {
+        kind: 'user',
+        userId: 'user-1',
+        ownerKey: 'user:user-1',
+        email: null,
+    },
+): Promise<ChatMemory> {
     const { getDbAdminClient } = await import('~/lib/db');
-    const authClient = getAuthServerClient();
-    const { data, error } = await authClient.auth.getUser();
-
-    if (error || !data.user) {
-        throw new Error('Authentication required');
-    }
-
-    if (!data.user.email || !ALLOWED_CHAT_EMAILS.includes(data.user.email)) {
-        throw new Error('Chat feature is restricted to authorized accounts');
-    }
+    const callerId = caller.kind === 'user' ? caller.userId : caller.guestId;
 
     const thesis = payload.thesis?.trim();
     if (!thesis) {
@@ -365,7 +419,7 @@ export async function handleSaveChatMemory(payload: SaveChatMemoryRequest): Prom
     const { data: inserted, error: insertError } = await db
         .from('chat_memories')
         .insert({
-            user_id: data.user.id,
+            user_id: callerId,
             ticker: payload.ticker ? payload.ticker.trim().toUpperCase() : null,
             thesis,
             tags: payload.tags || [],
@@ -384,24 +438,22 @@ export async function handleSaveChatMemory(payload: SaveChatMemoryRequest): Prom
     return inserted as ChatMemory;
 }
 
-export async function handleFetchMyChatMemories(payload: {
-    ticker?: string;
-}): Promise<ChatMemory[]> {
-    const { getAuthServerClient } = await import('~/lib/auth');
+export async function handleFetchMyChatMemories(
+    payload: {
+        ticker?: string;
+    },
+    caller: CallerIdentity = {
+        kind: 'user',
+        userId: 'user-1',
+        ownerKey: 'user:user-1',
+        email: null,
+    },
+): Promise<ChatMemory[]> {
     const { getDbAdminClient } = await import('~/lib/db');
-    const authClient = getAuthServerClient();
-    const { data, error } = await authClient.auth.getUser();
-
-    if (error || !data.user) {
-        throw new Error('Authentication required');
-    }
-
-    if (!data.user.email || !ALLOWED_CHAT_EMAILS.includes(data.user.email)) {
-        throw new Error('Chat feature is restricted to authorized accounts');
-    }
+    const callerId = caller.kind === 'user' ? caller.userId : caller.guestId;
 
     const db = getDbAdminClient();
-    let query = db.from('chat_memories').select('*').eq('user_id', data.user.id);
+    let query = db.from('chat_memories').select('*').eq('user_id', callerId);
 
     if (payload.ticker) {
         query = query.eq('ticker', payload.ticker.trim().toUpperCase());
@@ -421,25 +473,44 @@ export async function handleFetchMyChatMemories(payload: {
 }
 
 export const sendChatMessageFn = createServerFn({ method: 'POST' })
-    .validator((d: { messages: ChatMessage[] }) => d)
+    .validator(
+        (d: {
+            messages: ChatMessage[];
+            turnstileToken?: string | null;
+            fingerprint?: string | null;
+        }) => d,
+    )
     .handler(async ({ data }) => {
-        return handleChatMessage(data);
+        const { recordAbuseStrike, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity({
+            turnstileToken: data.turnstileToken,
+            fingerprint: data.fingerprint,
+        });
+        return handleChatMessage(data, caller, recordAbuseStrike);
     });
 
 export const distillChatMemoryFn = createServerFn({ method: 'POST' })
     .validator((d: DistillMemoryRequest) => d)
     .handler(async ({ data }) => {
-        return handleDistillChatMemory(data);
+        const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
+        const caller = await resolveCallerIdentity();
+        return handleDistillChatMemory(data, caller);
     });
 
 export const saveChatMemoryFn = createServerFn({ method: 'POST' })
     .validator((d: SaveChatMemoryRequest) => d)
     .handler(async ({ data }) => {
-        return handleSaveChatMemory(data);
+        const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
+        const caller = await resolveCallerIdentity();
+        return handleSaveChatMemory(data, caller);
     });
 
 export const fetchMyChatMemoriesFn = createServerFn({ method: 'GET' })
     .validator((d: { ticker?: string }) => d)
     .handler(async ({ data }) => {
-        return handleFetchMyChatMemories(data);
+        const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
+        const caller = await resolveCallerIdentity();
+        return handleFetchMyChatMemories(data, caller);
     });

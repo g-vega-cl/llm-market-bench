@@ -51,20 +51,17 @@ import { Route as MemoriesIndexRouteImport } from './routes/memories/index'
 import { Route as PersonalityIndexRouteImport } from './routes/personality/index'
 import { Route as PortfoliosIndexRouteImport } from './routes/portfolios/index'
 import { Route as PortfoliosPortfolioIdRouteImport } from './routes/portfolios/$portfolioId'
-import { Route as PromptsIndexRouteImport } from './routes/prompts/index'
-import { Route as PromptsRecipeIdRouteImport } from './routes/prompts/$recipeId'
 import { Route as ReasoningIndexRouteImport } from './routes/reasoning/index'
 import { Route as RecipesIndexRouteImport } from './routes/recipes/index'
 import { Route as RecipesRecipeIdRouteRouteImport } from './routes/recipes/$recipeId/route'
 import { Route as MemoriesChainMemoryIdRouteImport } from './routes/memories/chain/$memoryId'
 import { Route as PersonalityTCodeRouteImport } from './routes/personality/t/$code'
-import { Route as PromptsSystemSlugRouteImport } from './routes/prompts/system/$slug'
 import { Route as RecipesRecipeIdIndexRouteImport } from './routes/recipes/$recipeId/index'
 import { Route as RecipesRecipeIdBehaviorRouteImport } from './routes/recipes/$recipeId/behavior'
+import { Route as RecipesRecipeIdEditRouteImport } from './routes/recipes/$recipeId/edit'
 import { Route as RecipesRecipeIdPerformanceRouteImport } from './routes/recipes/$recipeId/performance'
+import { Route as RecipesBacktestJobIdRouteImport } from './routes/recipes/backtest/$jobId'
 import { Route as RecipesLiveRecipeIdRouteRouteImport } from './routes/recipes/live/$recipeId/route'
-import { Route as AuthedRecipesRecipeIdEditRouteImport } from './routes/_authed/recipes/$recipeId/edit'
-import { Route as AuthedRecipesBacktestJobIdRouteImport } from './routes/_authed/recipes/backtest/$jobId'
 import { Route as RecipesLiveRecipeIdIndexRouteImport } from './routes/recipes/live/$recipeId/index'
 import { Route as RecipesLiveRecipeIdRunsRouteImport } from './routes/recipes/live/$recipeId/runs'
 
@@ -278,16 +275,6 @@ const PortfoliosPortfolioIdRoute = PortfoliosPortfolioIdRouteImport.update({
   path: '/portfolios/$portfolioId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PromptsIndexRoute = PromptsIndexRouteImport.update({
-  id: '/prompts/',
-  path: '/prompts/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PromptsRecipeIdRoute = PromptsRecipeIdRouteImport.update({
-  id: '/prompts/$recipeId',
-  path: '/prompts/$recipeId',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ReasoningIndexRoute = ReasoningIndexRouteImport.update({
   id: '/reasoning/',
   path: '/reasoning/',
@@ -313,11 +300,6 @@ const PersonalityTCodeRoute = PersonalityTCodeRouteImport.update({
   path: '/t/$code',
   getParentRoute: () => PersonalityRoute,
 } as any)
-const PromptsSystemSlugRoute = PromptsSystemSlugRouteImport.update({
-  id: '/prompts/system/$slug',
-  path: '/prompts/system/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const RecipesRecipeIdIndexRoute = RecipesRecipeIdIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -328,29 +310,27 @@ const RecipesRecipeIdBehaviorRoute = RecipesRecipeIdBehaviorRouteImport.update({
   path: '/behavior',
   getParentRoute: () => RecipesRecipeIdRouteRoute,
 } as any)
+const RecipesRecipeIdEditRoute = RecipesRecipeIdEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => RecipesRecipeIdRouteRoute,
+} as any)
 const RecipesRecipeIdPerformanceRoute =
   RecipesRecipeIdPerformanceRouteImport.update({
     id: '/performance',
     path: '/performance',
     getParentRoute: () => RecipesRecipeIdRouteRoute,
   } as any)
+const RecipesBacktestJobIdRoute = RecipesBacktestJobIdRouteImport.update({
+  id: '/recipes/backtest/$jobId',
+  path: '/recipes/backtest/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RecipesLiveRecipeIdRouteRoute =
   RecipesLiveRecipeIdRouteRouteImport.update({
     id: '/recipes/live/$recipeId',
     path: '/recipes/live/$recipeId',
     getParentRoute: () => rootRouteImport,
-  } as any)
-const AuthedRecipesRecipeIdEditRoute =
-  AuthedRecipesRecipeIdEditRouteImport.update({
-    id: '/recipes/$recipeId/edit',
-    path: '/recipes/$recipeId/edit',
-    getParentRoute: () => AuthedRoute,
-  } as any)
-const AuthedRecipesBacktestJobIdRoute =
-  AuthedRecipesBacktestJobIdRouteImport.update({
-    id: '/recipes/backtest/$jobId',
-    path: '/recipes/backtest/$jobId',
-    getParentRoute: () => AuthedRoute,
   } as any)
 const RecipesLiveRecipeIdIndexRoute =
   RecipesLiveRecipeIdIndexRouteImport.update({
@@ -396,7 +376,6 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/companies/$ticker': typeof CompaniesTickerRoute
   '/portfolios/$portfolioId': typeof PortfoliosPortfolioIdRoute
-  '/prompts/$recipeId': typeof PromptsRecipeIdRoute
   '/ai-predictions/': typeof AiPredictionsIndexRoute
   '/audits/': typeof AuditsIndexRoute
   '/autoresearch/': typeof AutoresearchIndexRoute
@@ -408,18 +387,16 @@ export interface FileRoutesByFullPath {
   '/memories/': typeof MemoriesIndexRoute
   '/personality/': typeof PersonalityIndexRoute
   '/portfolios/': typeof PortfoliosIndexRoute
-  '/prompts/': typeof PromptsIndexRoute
   '/reasoning/': typeof ReasoningIndexRoute
   '/recipes/': typeof RecipesIndexRoute
   '/recipes/live/$recipeId': typeof RecipesLiveRecipeIdRouteRouteWithChildren
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
   '/personality/t/$code': typeof PersonalityTCodeRoute
-  '/prompts/system/$slug': typeof PromptsSystemSlugRoute
   '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
+  '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
   '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
+  '/recipes/backtest/$jobId': typeof RecipesBacktestJobIdRoute
   '/recipes/$recipeId/': typeof RecipesRecipeIdIndexRoute
-  '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
-  '/recipes/backtest/$jobId': typeof AuthedRecipesBacktestJobIdRoute
   '/recipes/live/$recipeId/runs': typeof RecipesLiveRecipeIdRunsRoute
   '/recipes/live/$recipeId/': typeof RecipesLiveRecipeIdIndexRoute
 }
@@ -453,7 +430,6 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/companies/$ticker': typeof CompaniesTickerRoute
   '/portfolios/$portfolioId': typeof PortfoliosPortfolioIdRoute
-  '/prompts/$recipeId': typeof PromptsRecipeIdRoute
   '/ai-predictions': typeof AiPredictionsIndexRoute
   '/audits': typeof AuditsIndexRoute
   '/autoresearch': typeof AutoresearchIndexRoute
@@ -465,17 +441,15 @@ export interface FileRoutesByTo {
   '/memories': typeof MemoriesIndexRoute
   '/personality': typeof PersonalityIndexRoute
   '/portfolios': typeof PortfoliosIndexRoute
-  '/prompts': typeof PromptsIndexRoute
   '/reasoning': typeof ReasoningIndexRoute
   '/recipes': typeof RecipesIndexRoute
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
   '/personality/t/$code': typeof PersonalityTCodeRoute
-  '/prompts/system/$slug': typeof PromptsSystemSlugRoute
   '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
+  '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
   '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
+  '/recipes/backtest/$jobId': typeof RecipesBacktestJobIdRoute
   '/recipes/$recipeId': typeof RecipesRecipeIdIndexRoute
-  '/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
-  '/recipes/backtest/$jobId': typeof AuthedRecipesBacktestJobIdRoute
   '/recipes/live/$recipeId/runs': typeof RecipesLiveRecipeIdRunsRoute
   '/recipes/live/$recipeId': typeof RecipesLiveRecipeIdIndexRoute
 }
@@ -513,7 +487,6 @@ export interface FileRoutesById {
   '/auth_/callback': typeof AuthCallbackRoute
   '/companies/$ticker': typeof CompaniesTickerRoute
   '/portfolios/$portfolioId': typeof PortfoliosPortfolioIdRoute
-  '/prompts/$recipeId': typeof PromptsRecipeIdRoute
   '/ai-predictions/': typeof AiPredictionsIndexRoute
   '/audits/': typeof AuditsIndexRoute
   '/autoresearch/': typeof AutoresearchIndexRoute
@@ -525,18 +498,16 @@ export interface FileRoutesById {
   '/memories/': typeof MemoriesIndexRoute
   '/personality/': typeof PersonalityIndexRoute
   '/portfolios/': typeof PortfoliosIndexRoute
-  '/prompts/': typeof PromptsIndexRoute
   '/reasoning/': typeof ReasoningIndexRoute
   '/recipes/': typeof RecipesIndexRoute
   '/recipes/live/$recipeId': typeof RecipesLiveRecipeIdRouteRouteWithChildren
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
   '/personality/t/$code': typeof PersonalityTCodeRoute
-  '/prompts/system/$slug': typeof PromptsSystemSlugRoute
   '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
+  '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
   '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
+  '/recipes/backtest/$jobId': typeof RecipesBacktestJobIdRoute
   '/recipes/$recipeId/': typeof RecipesRecipeIdIndexRoute
-  '/_authed/recipes/$recipeId/edit': typeof AuthedRecipesRecipeIdEditRoute
-  '/_authed/recipes/backtest/$jobId': typeof AuthedRecipesBacktestJobIdRoute
   '/recipes/live/$recipeId/runs': typeof RecipesLiveRecipeIdRunsRoute
   '/recipes/live/$recipeId/': typeof RecipesLiveRecipeIdIndexRoute
 }
@@ -574,7 +545,6 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/companies/$ticker'
     | '/portfolios/$portfolioId'
-    | '/prompts/$recipeId'
     | '/ai-predictions/'
     | '/audits/'
     | '/autoresearch/'
@@ -586,18 +556,16 @@ export interface FileRouteTypes {
     | '/memories/'
     | '/personality/'
     | '/portfolios/'
-    | '/prompts/'
     | '/reasoning/'
     | '/recipes/'
     | '/recipes/live/$recipeId'
     | '/memories/chain/$memoryId'
     | '/personality/t/$code'
-    | '/prompts/system/$slug'
     | '/recipes/$recipeId/behavior'
-    | '/recipes/$recipeId/performance'
-    | '/recipes/$recipeId/'
     | '/recipes/$recipeId/edit'
+    | '/recipes/$recipeId/performance'
     | '/recipes/backtest/$jobId'
+    | '/recipes/$recipeId/'
     | '/recipes/live/$recipeId/runs'
     | '/recipes/live/$recipeId/'
   fileRoutesByTo: FileRoutesByTo
@@ -631,7 +599,6 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/companies/$ticker'
     | '/portfolios/$portfolioId'
-    | '/prompts/$recipeId'
     | '/ai-predictions'
     | '/audits'
     | '/autoresearch'
@@ -643,17 +610,15 @@ export interface FileRouteTypes {
     | '/memories'
     | '/personality'
     | '/portfolios'
-    | '/prompts'
     | '/reasoning'
     | '/recipes'
     | '/memories/chain/$memoryId'
     | '/personality/t/$code'
-    | '/prompts/system/$slug'
     | '/recipes/$recipeId/behavior'
-    | '/recipes/$recipeId/performance'
-    | '/recipes/$recipeId'
     | '/recipes/$recipeId/edit'
+    | '/recipes/$recipeId/performance'
     | '/recipes/backtest/$jobId'
+    | '/recipes/$recipeId'
     | '/recipes/live/$recipeId/runs'
     | '/recipes/live/$recipeId'
   id:
@@ -690,7 +655,6 @@ export interface FileRouteTypes {
     | '/auth_/callback'
     | '/companies/$ticker'
     | '/portfolios/$portfolioId'
-    | '/prompts/$recipeId'
     | '/ai-predictions/'
     | '/audits/'
     | '/autoresearch/'
@@ -702,18 +666,16 @@ export interface FileRouteTypes {
     | '/memories/'
     | '/personality/'
     | '/portfolios/'
-    | '/prompts/'
     | '/reasoning/'
     | '/recipes/'
     | '/recipes/live/$recipeId'
     | '/memories/chain/$memoryId'
     | '/personality/t/$code'
-    | '/prompts/system/$slug'
     | '/recipes/$recipeId/behavior'
+    | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/performance'
+    | '/recipes/backtest/$jobId'
     | '/recipes/$recipeId/'
-    | '/_authed/recipes/$recipeId/edit'
-    | '/_authed/recipes/backtest/$jobId'
     | '/recipes/live/$recipeId/runs'
     | '/recipes/live/$recipeId/'
   fileRoutesById: FileRoutesById
@@ -749,7 +711,6 @@ export interface RootRouteChildren {
   RecipesRecipeIdRouteRoute: typeof RecipesRecipeIdRouteRouteWithChildren
   AuthCallbackRoute: typeof AuthCallbackRoute
   PortfoliosPortfolioIdRoute: typeof PortfoliosPortfolioIdRoute
-  PromptsRecipeIdRoute: typeof PromptsRecipeIdRoute
   AiPredictionsIndexRoute: typeof AiPredictionsIndexRoute
   AuditsIndexRoute: typeof AuditsIndexRoute
   AutoresearchIndexRoute: typeof AutoresearchIndexRoute
@@ -760,12 +721,11 @@ export interface RootRouteChildren {
   MarketOverviewIndexRoute: typeof MarketOverviewIndexRoute
   MemoriesIndexRoute: typeof MemoriesIndexRoute
   PortfoliosIndexRoute: typeof PortfoliosIndexRoute
-  PromptsIndexRoute: typeof PromptsIndexRoute
   ReasoningIndexRoute: typeof ReasoningIndexRoute
   RecipesIndexRoute: typeof RecipesIndexRoute
   RecipesLiveRecipeIdRouteRoute: typeof RecipesLiveRecipeIdRouteRouteWithChildren
   MemoriesChainMemoryIdRoute: typeof MemoriesChainMemoryIdRoute
-  PromptsSystemSlugRoute: typeof PromptsSystemSlugRoute
+  RecipesBacktestJobIdRoute: typeof RecipesBacktestJobIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1064,20 +1024,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortfoliosPortfolioIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/prompts/': {
-      id: '/prompts/'
-      path: '/prompts'
-      fullPath: '/prompts/'
-      preLoaderRoute: typeof PromptsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/prompts/$recipeId': {
-      id: '/prompts/$recipeId'
-      path: '/prompts/$recipeId'
-      fullPath: '/prompts/$recipeId'
-      preLoaderRoute: typeof PromptsRecipeIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/reasoning/': {
       id: '/reasoning/'
       path: '/reasoning'
@@ -1113,13 +1059,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalityTCodeRouteImport
       parentRoute: typeof PersonalityRoute
     }
-    '/prompts/system/$slug': {
-      id: '/prompts/system/$slug'
-      path: '/prompts/system/$slug'
-      fullPath: '/prompts/system/$slug'
-      preLoaderRoute: typeof PromptsSystemSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/recipes/$recipeId/': {
       id: '/recipes/$recipeId/'
       path: '/'
@@ -1134,6 +1073,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecipesRecipeIdBehaviorRouteImport
       parentRoute: typeof RecipesRecipeIdRouteRoute
     }
+    '/recipes/$recipeId/edit': {
+      id: '/recipes/$recipeId/edit'
+      path: '/edit'
+      fullPath: '/recipes/$recipeId/edit'
+      preLoaderRoute: typeof RecipesRecipeIdEditRouteImport
+      parentRoute: typeof RecipesRecipeIdRouteRoute
+    }
     '/recipes/$recipeId/performance': {
       id: '/recipes/$recipeId/performance'
       path: '/performance'
@@ -1141,26 +1087,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecipesRecipeIdPerformanceRouteImport
       parentRoute: typeof RecipesRecipeIdRouteRoute
     }
+    '/recipes/backtest/$jobId': {
+      id: '/recipes/backtest/$jobId'
+      path: '/recipes/backtest/$jobId'
+      fullPath: '/recipes/backtest/$jobId'
+      preLoaderRoute: typeof RecipesBacktestJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/recipes/live/$recipeId': {
       id: '/recipes/live/$recipeId'
       path: '/recipes/live/$recipeId'
       fullPath: '/recipes/live/$recipeId'
       preLoaderRoute: typeof RecipesLiveRecipeIdRouteRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_authed/recipes/$recipeId/edit': {
-      id: '/_authed/recipes/$recipeId/edit'
-      path: '/recipes/$recipeId/edit'
-      fullPath: '/recipes/$recipeId/edit'
-      preLoaderRoute: typeof AuthedRecipesRecipeIdEditRouteImport
-      parentRoute: typeof AuthedRoute
-    }
-    '/_authed/recipes/backtest/$jobId': {
-      id: '/_authed/recipes/backtest/$jobId'
-      path: '/recipes/backtest/$jobId'
-      fullPath: '/recipes/backtest/$jobId'
-      preLoaderRoute: typeof AuthedRecipesBacktestJobIdRouteImport
-      parentRoute: typeof AuthedRoute
     }
     '/recipes/live/$recipeId/': {
       id: '/recipes/live/$recipeId/'
@@ -1181,14 +1120,10 @@ declare module '@tanstack/react-router' {
 
 interface AuthedRouteChildren {
   AuthedProfileRoute: typeof AuthedProfileRoute
-  AuthedRecipesRecipeIdEditRoute: typeof AuthedRecipesRecipeIdEditRoute
-  AuthedRecipesBacktestJobIdRoute: typeof AuthedRecipesBacktestJobIdRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedProfileRoute: AuthedProfileRoute,
-  AuthedRecipesRecipeIdEditRoute: AuthedRecipesRecipeIdEditRoute,
-  AuthedRecipesBacktestJobIdRoute: AuthedRecipesBacktestJobIdRoute,
 }
 
 const AuthedRouteWithChildren =
@@ -1222,12 +1157,14 @@ const PersonalityRouteWithChildren = PersonalityRoute._addFileChildren(
 
 interface RecipesRecipeIdRouteRouteChildren {
   RecipesRecipeIdBehaviorRoute: typeof RecipesRecipeIdBehaviorRoute
+  RecipesRecipeIdEditRoute: typeof RecipesRecipeIdEditRoute
   RecipesRecipeIdPerformanceRoute: typeof RecipesRecipeIdPerformanceRoute
   RecipesRecipeIdIndexRoute: typeof RecipesRecipeIdIndexRoute
 }
 
 const RecipesRecipeIdRouteRouteChildren: RecipesRecipeIdRouteRouteChildren = {
   RecipesRecipeIdBehaviorRoute: RecipesRecipeIdBehaviorRoute,
+  RecipesRecipeIdEditRoute: RecipesRecipeIdEditRoute,
   RecipesRecipeIdPerformanceRoute: RecipesRecipeIdPerformanceRoute,
   RecipesRecipeIdIndexRoute: RecipesRecipeIdIndexRoute,
 }
@@ -1282,7 +1219,6 @@ const rootRouteChildren: RootRouteChildren = {
   RecipesRecipeIdRouteRoute: RecipesRecipeIdRouteRouteWithChildren,
   AuthCallbackRoute: AuthCallbackRoute,
   PortfoliosPortfolioIdRoute: PortfoliosPortfolioIdRoute,
-  PromptsRecipeIdRoute: PromptsRecipeIdRoute,
   AiPredictionsIndexRoute: AiPredictionsIndexRoute,
   AuditsIndexRoute: AuditsIndexRoute,
   AutoresearchIndexRoute: AutoresearchIndexRoute,
@@ -1293,12 +1229,11 @@ const rootRouteChildren: RootRouteChildren = {
   MarketOverviewIndexRoute: MarketOverviewIndexRoute,
   MemoriesIndexRoute: MemoriesIndexRoute,
   PortfoliosIndexRoute: PortfoliosIndexRoute,
-  PromptsIndexRoute: PromptsIndexRoute,
   ReasoningIndexRoute: ReasoningIndexRoute,
   RecipesIndexRoute: RecipesIndexRoute,
   RecipesLiveRecipeIdRouteRoute: RecipesLiveRecipeIdRouteRouteWithChildren,
   MemoriesChainMemoryIdRoute: MemoriesChainMemoryIdRoute,
-  PromptsSystemSlugRoute: PromptsSystemSlugRoute,
+  RecipesBacktestJobIdRoute: RecipesBacktestJobIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

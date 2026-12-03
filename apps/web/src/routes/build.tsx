@@ -9,7 +9,6 @@ import { CompiledBotWorkspace } from '~/features/recipes/builder/CompiledBotWork
 import { STARTER_RECIPES } from '~/features/recipes/starter-templates';
 import { readPendingIdeaFn } from '~/features/recipes/utils/pending-idea-cookie';
 import { seo } from '~/lib/seo';
-import { buildAuthRedirectSearch } from '~/shared/auth/redirect';
 
 export const Route = createFileRoute('/build')({
     validateSearch: (
@@ -30,23 +29,11 @@ export const Route = createFileRoute('/build')({
                 ? search.starter.trim()
                 : undefined,
     }),
-    beforeLoad: ({ context, search }) => {
+    beforeLoad: ({ search }) => {
         if (search.recipeId) {
             throw redirect({
                 to: '/recipes/$recipeId',
                 params: { recipeId: search.recipeId },
-                replace: true,
-            });
-        }
-        // A starter prefill carries real recipe data; gate it behind sign-in so
-        // shared links land on the auth card instead of an anonymous studio.
-        if (search.starter && !context?.user?.id) {
-            throw redirect({
-                to: '/login',
-                search: buildAuthRedirectSearch(
-                    '/build',
-                    `?starter=${encodeURIComponent(search.starter)}`,
-                ),
                 replace: true,
             });
         }

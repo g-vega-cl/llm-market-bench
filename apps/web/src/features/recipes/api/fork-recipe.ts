@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start';
-import { getAuthServerClient } from '~/lib/auth';
 import { getDbAdminClient } from '~/lib/db';
 import {
     assertNoPrevOutputPlaceholder,
@@ -93,12 +92,9 @@ export async function forkRecipe(recipeId: string, userId: string) {
 export const forkRecipeFn = createServerFn({ method: 'POST' })
     .validator((d: { recipeId: string }) => d)
     .handler(async ({ data: { recipeId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: sign in to fork a recipe');
-        }
-        return forkRecipe(recipeId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return forkRecipe(recipeId, callerOwnerId(caller));
     });

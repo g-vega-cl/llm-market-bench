@@ -50,19 +50,18 @@ describe('useBuilderChat (SSR pending idea)', () => {
         window.localStorage.clear();
     });
 
-    it('seeds the parked idea from initialPendingIdea so SSR paints the card on first render', () => {
+    it('ignores initialPendingIdea for guests so no parked card or sign-in gate appears', () => {
         const { result } = renderHook(
             () =>
                 useBuilderChat({
                     userId: null,
-                    onNeedSignIn,
                     initialPendingIdea: 'buy chips on capex',
                 }),
             { wrapper },
         );
 
-        expect(result.current.pendingIdea).toBe('buy chips on capex');
-        expect(result.current.phase).toBe('signed-out');
+        expect(result.current.pendingIdea).toBeNull();
+        expect(result.current.phase).toBe('idle');
     });
 });
 
@@ -333,8 +332,8 @@ describe('useBuilderChat (queued compiles)', () => {
         }
     });
 
-    it('parks an anonymous idea and asks for sign-in instead of enqueuing', async () => {
-        const { result } = renderHook(() => useBuilderChat({ userId: null, onNeedSignIn }), {
+    it('enqueues an anonymous guest compile directly without asking for sign-in', async () => {
+        const { result } = renderHook(() => useBuilderChat({ userId: null }), {
             wrapper,
         });
 
@@ -342,9 +341,11 @@ describe('useBuilderChat (queued compiles)', () => {
             await result.current.send('buy chipmakers');
         });
 
-        expect(enqueueCompileFn).not.toHaveBeenCalled();
-        expect(onNeedSignIn).toHaveBeenCalledWith('buy chipmakers');
-        expect(result.current.phase).toBe('signed-out');
+        expect(enqueueCompileFn).toHaveBeenCalledWith({
+            data: { messages: [{ role: 'user', content: 'buy chipmakers' }] },
+        });
+        expect(onNeedSignIn).not.toHaveBeenCalled();
+        expect(result.current.isCompiling).toBe(true);
     });
 
     it('promotes a trading declined reply into a runnable bot with a live-run warning instead of blocking', async () => {

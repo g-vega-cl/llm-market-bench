@@ -50,29 +50,21 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 type HeadTag = { name?: string; content?: string; title?: string };
 
 describe('Recipe gallery (public /recipes)', () => {
-    it('shows read-only example templates with lock cues and without per-card Sign in to fork buttons', () => {
+    it('shows starter templates without Sign in lock badges or Sign in to fork buttons', () => {
         render(<RecipeGalleryPage />);
         expect(screen.getByText('Trump & Chips News Momentum')).toBeInTheDocument();
         expect(screen.queryByText('Sign in to fork')).not.toBeInTheDocument();
-        expect(screen.getAllByText('Sign in').length).toBeGreaterThan(0);
-        expect(screen.getAllByText(/Sign in to customize & run backtest/i).length).toBeGreaterThan(
-            0,
-        );
+        expect(screen.queryByText('Sign in')).not.toBeInTheDocument();
+        expect(screen.getAllByText(/Customize & run backtest/i).length).toBeGreaterThan(0);
     });
 
-    it('makes each recipe card a link to /login carrying the starter redirect', () => {
+    it('makes each recipe card a direct link to /build with the starter query param', () => {
         render(<RecipeGalleryPage />);
         const trumpCard = screen.getByText('Trump & Chips News Momentum').closest('a');
-        expect(trumpCard).toHaveAttribute(
-            'href',
-            '/login?redirect=%2Fbuild%3Fstarter%3DTrump%2520%2526%2520Chips%2520News%2520Momentum',
-        );
+        expect(trumpCard).toHaveAttribute('href', '/build?starter=Trump+%26+Chips+News+Momentum');
 
         const firstCard = screen.getByText('Claude Agent Portfolio Mirror').closest('a');
-        expect(firstCard).toHaveAttribute(
-            'href',
-            '/login?redirect=%2Fbuild%3Fstarter%3DClaude%2520Agent%2520Portfolio%2520Mirror',
-        );
+        expect(firstCard).toHaveAttribute('href', '/build?starter=Claude+Agent+Portfolio+Mirror');
     });
 
     it('shows a single primary CTA to /build and a subtle link to /recipes-demo', () => {

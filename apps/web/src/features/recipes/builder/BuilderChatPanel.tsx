@@ -1,6 +1,6 @@
 import { type AtmospherePhase, SceneStage } from '@llm-market-bench/ui-design-system';
 import { usePostHog } from '@posthog/react';
-import { Link, useRouter } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { useId, useLayoutEffect, useRef } from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
 import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
@@ -67,14 +67,12 @@ function resolveIdleStrip(
  */
 export function BuilderChatPanel({
     idea,
-    redirectTo = '/build',
     userId = null,
     initialPendingIdea = null,
     initialAtmosphere,
     initialQuota = null,
     initialUserRecipes = [],
 }: BuilderChatPanelProps) {
-    const router = useRouter();
     const posthog = usePostHog();
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const hintId = useId();
@@ -85,9 +83,6 @@ export function BuilderChatPanel({
         idea,
         userId,
         initialPendingIdea,
-        onNeedSignIn: async () => {
-            await router.navigate({ to: '/login', search: { redirect: redirectTo } });
-        },
     });
 
     // Fire on first interaction, not on mount.

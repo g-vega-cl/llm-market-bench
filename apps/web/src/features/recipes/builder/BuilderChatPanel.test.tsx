@@ -414,29 +414,27 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
         ).toBeTruthy();
     });
 
-    it('shows STEP 1 · NOW for fresh signed-out visits and promotes parked drafts above the textarea', async () => {
+    it('shows STEP 1 · NOW for signed-out visits even if stale pending idea exists in localStorage (no CLS card or sign-in gate)', async () => {
         const freshView = renderWithQuery(<BuilderChatPanel userId={null} />);
 
         expect(screen.getByTestId('builder-status')).toHaveTextContent('STEP 1 · NOW');
         expect(screen.queryByTestId('builder-pending-idea')).not.toBeInTheDocument();
+        expect(screen.queryByText(/free google sign-in/i)).not.toBeInTheDocument();
         freshView.unmount();
 
         savePendingIdea('Buy high-ROIC compounders on pullbacks');
-        const signedOutParkedView = renderWithQuery(<BuilderChatPanel userId={null} />);
+        const signedOutWithStaleIdea = renderWithQuery(<BuilderChatPanel userId={null} />);
 
-        const pendingCard = await screen.findByTestId('builder-pending-idea');
-        expect(screen.getByTestId('builder-status')).toHaveTextContent('SIGN IN TO BUILD');
-        expect(pendingCard).toHaveTextContent(/free google sign-in is required/i);
-        expect(pendingCard).toHaveTextContent(/return right here with this draft loaded/i);
-        expect(screen.getByRole('button', { name: 'Sign in to continue' })).toBeInTheDocument();
+        expect(screen.getByTestId('builder-status')).toHaveTextContent('STEP 1 · NOW');
+        expect(screen.queryByTestId('builder-pending-idea')).not.toBeInTheDocument();
         expect(
-            pendingCard.compareDocumentPosition(
-                screen.getByLabelText('Describe your trading bot'),
-            ) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-        signedOutParkedView.unmount();
+            screen.queryByRole('button', { name: /sign in to continue/i }),
+        ).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /continue to alignment/i })).toBeInTheDocument();
+        signedOutWithStaleIdea.unmount();
 
         // Signed-in return restores the saved idea directly into the main textarea (no competing card).
+        savePendingIdea('Buy high-ROIC compounders on pullbacks');
         renderWithQuery(<BuilderChatPanel userId="user-1" />);
         const restoredTextarea = screen.getByLabelText('Describe your trading bot');
         await waitFor(() =>

@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start';
-import { getAuthServerClient } from '~/lib/auth';
 import { getDbServerClient } from '~/lib/db';
 import type { RecipeCadence, RecipeJobRecord, RecipeRunDetail } from '../types';
 
@@ -30,14 +29,11 @@ export async function getRecipeJobStatus(jobId: string, userId: string): Promise
 export const getRecipeJobStatusFn = createServerFn({ method: 'GET' })
     .validator((d: { jobId: string }) => d)
     .handler(async ({ data: { jobId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: please sign in to view job status');
-        }
-        return getRecipeJobStatus(jobId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return getRecipeJobStatus(jobId, callerOwnerId(caller));
     });
 
 /**
@@ -69,14 +65,11 @@ export async function fetchLatestRecipeRun(
 export const fetchLatestRecipeRunFn = createServerFn({ method: 'GET' })
     .validator((d: { recipeId: string }) => d)
     .handler(async ({ data: { recipeId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: please sign in to view backtest runs');
-        }
-        return fetchLatestRecipeRun(recipeId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return fetchLatestRecipeRun(recipeId, callerOwnerId(caller));
     });
 
 async function resolveQueuePosition(
@@ -151,14 +144,11 @@ export async function fetchRecipeRunDetail(
 export const fetchRecipeRunDetailFn = createServerFn({ method: 'GET' })
     .validator((d: { jobId: string }) => d)
     .handler(async ({ data: { jobId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: please sign in to view backtest runs');
-        }
-        return fetchRecipeRunDetail(jobId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return fetchRecipeRunDetail(jobId, callerOwnerId(caller));
     });
 
 export async function fetchRecentBacktestJobs(
@@ -202,12 +192,7 @@ export async function fetchRecipeBacktestHistory(
 }
 
 export const fetchRecentBacktestJobsFn = createServerFn({ method: 'GET' }).handler(async () => {
-    const auth = getAuthServerClient();
-    const {
-        data: { user },
-    } = await auth.auth.getUser();
-    if (!user?.id) {
-        throw new Error('Unauthorized: please sign in to view backtest history');
-    }
-    return fetchRecentBacktestJobs(user.id);
+    const { callerOwnerId, resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
+    const caller = await resolveCallerIdentity();
+    return fetchRecentBacktestJobs(callerOwnerId(caller));
 });

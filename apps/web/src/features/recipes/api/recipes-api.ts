@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start';
-import { getAuthServerClient } from '~/lib/auth';
 import { getDbAdminClient, getDbServerClient } from '~/lib/db';
 import type { PushStrategy, StrategyRecipeRecord, StrategyStage } from '../types';
 import { assertQuotaAllowsJob } from './recipes-quota-api';
@@ -221,14 +220,11 @@ export async function fetchRecipeById(
 export const fetchRecipeByIdFn = createServerFn({ method: 'GET' })
     .validator((d: { recipeId: string }) => d)
     .handler(async ({ data: { recipeId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) {
-            throw new Error('Unauthorized: please sign in to open Strategy Recipes');
-        }
-        return fetchRecipeById(recipeId, user.id);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        const caller = await resolveCallerIdentity();
+        return fetchRecipeById(recipeId, callerOwnerId(caller));
     });
 
 /**

@@ -151,11 +151,8 @@ export async function previewStrategyPrompt(
 export const previewStrategyPromptFn = createServerFn({ method: 'POST' })
     .validator((d: { strategy: PushStrategy }) => d)
     .handler(async ({ data: { strategy } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        if (!user?.id) throw new Error('Unauthorized: please sign in to preview live prompts');
+        const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
+        await resolveCallerIdentity();
         return previewStrategyPrompt(strategy);
     });
 
@@ -536,11 +533,15 @@ export async function fetchLivePortfolioAndRuns(
 export const fetchLivePortfolioAndRunsFn = createServerFn({ method: 'GET' })
     .validator((d: { recipeId: string }) => d)
     .handler(async ({ data: { recipeId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        return fetchLivePortfolioAndRuns(recipeId, user?.id ?? null);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        try {
+            const caller = await resolveCallerIdentity();
+            return fetchLivePortfolioAndRuns(recipeId, callerOwnerId(caller));
+        } catch {
+            return fetchLivePortfolioAndRuns(recipeId, null);
+        }
     });
 
 function resolveReadableOverviewRow(
@@ -637,9 +638,13 @@ export async function fetchRecipeOverview(
 export const fetchRecipeOverviewFn = createServerFn({ method: 'GET' })
     .validator((d: { recipeId: string }) => d)
     .handler(async ({ data: { recipeId } }) => {
-        const auth = getAuthServerClient();
-        const {
-            data: { user },
-        } = await auth.auth.getUser();
-        return fetchRecipeOverview(recipeId, user?.id ?? null);
+        const { callerOwnerId, resolveCallerIdentity } = await import(
+            '~/shared/auth/caller-identity'
+        );
+        try {
+            const caller = await resolveCallerIdentity();
+            return fetchRecipeOverview(recipeId, callerOwnerId(caller));
+        } catch {
+            return fetchRecipeOverview(recipeId, null);
+        }
     });

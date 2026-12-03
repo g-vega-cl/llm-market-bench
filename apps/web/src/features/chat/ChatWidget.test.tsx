@@ -21,14 +21,13 @@ describe('ChatWidget Component', () => {
         vi.clearAllMocks();
     });
 
-    it('should return null when user is null or not in allowed list', () => {
-        const { container: container1 } = render(<ChatWidget user={null} />);
-        expect(container1.firstChild).toBeNull();
+    it('should render trigger button for guests and signed-in users', () => {
+        const { unmount } = render(<ChatWidget user={null} />);
+        expect(screen.getByRole('button', { name: /chat/i })).toBeInTheDocument();
+        unmount();
 
-        const { container: container2 } = render(
-            <ChatWidget user={{ email: 'unauthorized@example.com' }} />,
-        );
-        expect(container2.firstChild).toBeNull();
+        render(<ChatWidget user={{ email: 'anyone@example.com' }} />);
+        expect(screen.getByRole('button', { name: /chat/i })).toBeInTheDocument();
     });
 
     it('should render trigger button for g.vega.cl@gmail.com', () => {

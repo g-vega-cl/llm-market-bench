@@ -1,7 +1,6 @@
 import { Button } from '@llm-market-bench/ui-design-system';
 import { useState } from 'react';
 import { ChatInterface } from './ChatInterface';
-import { ALLOWED_CHAT_EMAILS } from './chat-types';
 
 interface ChatWidgetProps {
     user: { email: string } | null;
@@ -9,11 +8,6 @@ interface ChatWidgetProps {
 
 export function ChatWidget({ user }: ChatWidgetProps) {
     const [isOpen, setIsOpen] = useState(false);
-
-    // Only render floating trigger for authorized accounts
-    if (!user?.email || !ALLOWED_CHAT_EMAILS.includes(user.email)) {
-        return null;
-    }
 
     return (
         <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end font-sans">

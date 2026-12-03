@@ -14,12 +14,12 @@ import { RecipeOverviewPage } from '~/features/recipes/pages/RecipeOverviewPage'
 import { seo } from '~/lib/seo';
 
 export const Route = createFileRoute('/recipes/$recipeId/')({
-    loader: async ({ params, context }) => {
+    loader: async ({ params }) => {
         const initialAtmosphere = resolveAtmospherePhase(new Date(), 'market-et');
         const overview = await fetchRecipeOverviewFn({ data: { recipeId: params.recipeId } }).catch(
             () => null,
         );
-        if (!context?.user?.id || !overview?.isOwner) {
+        if (!overview?.isOwner) {
             return {
                 initialAtmosphere,
                 overview,

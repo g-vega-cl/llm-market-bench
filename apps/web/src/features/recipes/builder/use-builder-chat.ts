@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { track } from '~/lib/analytics';
 import { assertServerFnResult } from '~/lib/server-fn';
-import { clearPendingIdea, loadPendingIdea, savePendingIdea } from '../utils/local-draft';
+import { clearPendingIdea, loadPendingIdea } from '../utils/local-draft';
 import type { AlignmentAnswerEntry } from './BuilderAlignmentCard';
 import type { BuilderPhase } from './builder-phases';
 import {
@@ -35,9 +35,9 @@ export type BuilderFailureCode = 'no_reply' | 'job_failed' | 'enqueue_rejected' 
 export interface UseBuilderChatArgs {
     idea?: string;
     userId?: string | null;
-    /** Parked idea read from the cookie during SSR, so the card paints in frame 1. */
+    /** Parked idea read from the cookie during SSR. */
     initialPendingIdea?: string | null;
-    onNeedSignIn: (idea: string) => Promise<void>;
+    onNeedSignIn?: (idea: string) => Promise<void>;
 }
 
 export type AlignmentPromptReply = Extract<CompilerReply, { status: 'align' }>;
@@ -149,7 +149,6 @@ export function useBuilderChat({
     idea,
     userId,
     initialPendingIdea,
-    onNeedSignIn,
 }: UseBuilderChatArgs): BuilderChat {
     const posthog = usePostHog();
     const [messages, setMessages] = useState<BuilderMessage[]>(() =>
@@ -165,9 +164,6 @@ export function useBuilderChat({
     const [error, setError] = useState<string | null>(null);
     const [jobId, setJobId] = useState<string | null>(null);
     const [elapsedMs, setElapsedMs] = useState(0);
-    const [parkedIdea, setParkedIdea] = useState<string | null>(() =>
-        idea ? null : (initialPendingIdea ?? null),
-    );
     const [restoredFromBrowser, setRestoredFromBrowser] = useState(false);
     // A latch, not state: two clicks in one tick must not enqueue two compiles.
     const inFlight = useRef(false);
@@ -176,38 +172,32 @@ export function useBuilderChat({
     elapsedRef.current = elapsedMs;
     const hasAlignedRef = useRef(false);
 
-    // Reconcile the parked idea from localStorage after mount. The server
-    // already painted the card from the cookie (initialPendingIdea), so this
-    // only fills the gap when the cookie is missing but localStorage still has
-    // the idea (e.g. saved before the cookie existed) — it never overwrites a
-    // value the first paint already showed, so it cannot reintroduce the shift.
+    // Clear any stale parked idea for guests so hydration never shifts the form,
+    // and restore a saved draft into the textarea when returning signed-in.
     useLayoutEffect(() => {
         const saved = loadPendingIdea() ?? initialPendingIdea;
         if (!saved) {
-            setParkedIdea(null);
             setRestoredFromBrowser(false);
             return;
         }
         if (userId) {
-            setParkedIdea(null);
             if (!idea) {
                 setDraft((prev) => (prev ? prev : saved));
                 setRestoredFromBrowser(true);
             }
             return;
         }
-        setParkedIdea(saved);
+        clearPendingIdea();
         setRestoredFromBrowser(false);
     }, [userId, idea, initialPendingIdea]);
 
-    const pendingIdea = messages.length > 0 || userId ? null : parkedIdea;
+    const pendingIdea = null;
 
     const updateDraft = useCallback((value: string) => {
         setDraft(value);
         if (!value) {
             setRestoredFromBrowser(false);
             clearPendingIdea();
-            setParkedIdea(null);
         }
     }, []);
 
@@ -257,7 +247,6 @@ export function useBuilderChat({
                     fallback: Boolean(resolved.fallback),
                 });
                 clearPendingIdea();
-                setParkedIdea(null);
             } else if (resolved.status === 'align') {
                 hasAlignedRef.current = true;
                 setActiveAlignment(resolved);
@@ -365,13 +354,6 @@ export function useBuilderChat({
         const trimmed = text.trim();
         if (!trimmed || inFlight.current) return;
 
-        if (!userId) {
-            savePendingIdea(trimmed);
-            setParkedIdea(trimmed);
-            await onNeedSignIn(trimmed);
-            return;
-        }
-
         // After a decline, start fresh; if re-submitting alignment after a failure,
         // replace the failed trailing user turn so strict user/assistant alternation holds.
         const { baseMessages, baseIds } = resolveConversationBase({
@@ -423,7 +405,6 @@ export function useBuilderChat({
         setJobId(null);
         inFlight.current = false;
         clearPendingIdea();
-        setParkedIdea(null);
         setRestoredFromBrowser(false);
     };
 

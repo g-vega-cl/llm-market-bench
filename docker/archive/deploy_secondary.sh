@@ -29,6 +29,18 @@ fi
 echo "SSH connection verified."
 
 echo "=== [2/6] Ensuring remote workspace directories exist ==="
+
+# A --delete sync from a checkout that lacks the gitignored .env deletes it on the edge host, and the
+# "sync .env if present" steps below then skip in silence; the loss only surfaces when compose refuses
+# to start a container whose env_file is gone. Refuse before touching the remote at all.
+for env_rel in apps/engine/.env apps/free_llm_proxy/.env; do
+    if [[ ! -f "${REPO_ROOT}/${env_rel}" ]] && ssh "${TARGET_HOST}" "test -f ${REMOTE_DIR}/${env_rel}"; then
+        echo "ERROR: ${env_rel} exists on ${TARGET_HOST} but not in ${REPO_ROOT}; a --delete sync would remove it." >&2
+        echo "       Deploy from the main checkout (a worktree carries no gitignored .env), or copy it in, then retry." >&2
+        exit 1
+    fi
+done
+
 ssh "${TARGET_HOST}" "mkdir -p ${REMOTE_DIR}/docker/archive ${REMOTE_DIR}/apps/free_llm_proxy ${REMOTE_DIR}/apps/engine ${REMOTE_DIR}/packages/config"
 
 echo "=== [3/6] Syncing configurations, trader engine, and Docker files via rsync ==="
@@ -36,6 +48,7 @@ rsync -avz --delete \
     --exclude '__pycache__' \
     --exclude '*.pyc' \
     --exclude 'data/' \
+    --exclude '.env' \
     "${SCRIPT_DIR}/docker-compose.secondary.yml" \
     "${SCRIPT_DIR}/ensure_proxy_config.sh" \
     "${SCRIPT_DIR}/bootstrap_replica.sh" \
@@ -65,6 +78,7 @@ rsync -avz --delete \
     --exclude '__pycache__' \
     --exclude '*.pyc' \
     --exclude 'data/' \
+    --exclude '.env' \
     "${REPO_ROOT}/apps/free_llm_proxy/" \
     "${TARGET_HOST}:${REMOTE_DIR}/apps/free_llm_proxy/"
 
@@ -75,10 +89,12 @@ rsync -avz --delete \
     --exclude 'market' \
     --exclude '.pytest_cache' \
     --exclude 'tests' \
+    --exclude '.env' \
     "${REPO_ROOT}/apps/engine/" \
     "${TARGET_HOST}:${REMOTE_DIR}/apps/engine/"
 
 rsync -avz --delete \
+    --exclude '.env' \
     "${REPO_ROOT}/packages/config/" \
     "${TARGET_HOST}:${REMOTE_DIR}/packages/config/"
 

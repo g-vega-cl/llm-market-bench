@@ -72,6 +72,15 @@ The `live-spy-trader` container hosts a lightweight asyncio SSE server (`apps/en
 > [!NOTE]
 > **SSH access**: SSH/rsync to `cv-minipc@minipc` terminates at the host's own `sshd`, not Tailscale SSH — Tailscale SSH is disabled (`tailscale debug prefs` reports `RunSSH: false`), so no check-mode browser login can stall `deploy_secondary.sh`. Authentication is key-only: `PasswordAuthentication no`, with two authorised keys (the operator's personal ed25519 and the workstation deploy key `~/.ssh/minipc_deploy_ed25519`). That setting lives in `/etc/ssh/sshd_config.d/00-no-password.conf` and the **`00-` prefix is load-bearing**: sshd uses the first value it obtains for a keyword, cloud-init's `50-cloud-init.conf` forces `PasswordAuthentication yes`, and a `99-` drop-in therefore loses the race. If both keys are ever lost, log in on the console with the sudo password and re-add one.
 
+> [!WARNING]
+> **Deploy from the main checkout, never from a worktree.** `deploy_secondary.sh` syncs `apps/engine/`
+> and `apps/free_llm_proxy/` with `--delete`, and a worktree carries no gitignored `.env` — so the sync
+> deletes the file on the MiniPC while the "sync .env if present" steps skip in silence. The loss only
+> surfaces later, when `docker compose` refuses to start a container whose `env_file` is gone, which
+> reads like a compose fault rather than a missing credential. The script now refuses up front when the
+> remote holds an env file this checkout lacks, and every `--delete` sync carries `--exclude '.env'`
+> (`apps/engine/tests/test_deploy_env_guard.py`).
+
 ### 1. Initial Setup
 On the primary workstation:
 ```bash

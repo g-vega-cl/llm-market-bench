@@ -356,9 +356,7 @@ def _sanitize_compile_payload(payload: dict[str, Any]) -> dict[str, Any]:
     )
     raw_model = payload.get("model")
     model = (
-        raw_model
-        if isinstance(raw_model, str) and raw_model in {"auto-go", "free-auto", "free-fast"}
-        else "auto-go"
+        raw_model if isinstance(raw_model, str) and raw_model in {"auto-go", "free-auto", "free-fast"} else "auto-go"
     )
     return {
         "model": model,

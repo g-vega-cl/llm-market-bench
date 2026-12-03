@@ -222,7 +222,9 @@ describe('personality-data (16-question 4-axis diagnostic, 16-cell type grid)', 
     });
 
     it('keeps every one of the 16 type cells reachable and populated (distribution gate)', () => {
-        const SAMPLES = 200_000;
+        // 50k draws keep the 2% floor and the 500-hit floor meaningful while staying
+        // under CI's 5s budget once coverage instrumentation slows the loop ~8x.
+        const SAMPLES = 50_000;
         const rng = makeRng(0xc0ffee);
         const counts = new Map<string, number>();
 

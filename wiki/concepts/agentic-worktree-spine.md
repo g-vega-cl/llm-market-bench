@@ -18,8 +18,8 @@ To avoid 18 KB per-turn prompt bloat and silent rule truncation while keeping He
 
 ## 2. Plan-Gated Execution & Worktree Isolation
 
-1. **Plan Sign-Off**: Every task presents a compact plan naming exact files, invariants, and the failing TDD test case (inline in chat for localized bug fixes; 1-page `specs/<slug>/SPEC.md` for multi-file features, migrations, or trading/risk logic) and waits for explicit CLI or Telegram sign-off.
-2. **Uninterrupted Worktree Run**: Once approved, `/implement` bootstraps `.worktrees/<slug>` via `scripts/worktree-new.sh` and executes end-to-end without pausing on micro-decisions, guarded by `apps/engine/agent_pre_tool_gate.py` and `.pi/extensions/bench-gate.ts`. Tier 7 reviews in `.pi/agents/reviewer.md` separate mechanical `[DEFECT]` fixes from `[AMBIGUITY]` escalations.
+1. **Plan Sign-Off**: Every task presents a compact plan naming exact files, invariants, and the failing TDD test case (inline in chat for localized bug fixes; 1-page `specs/<slug>/SPEC.md` for multi-file features, migrations, or trading/risk logic, optionally preceded by `specs/<task>/RESEARCH.md` when exploring `>5` files or unfamiliar systems) and waits for explicit CLI or Telegram sign-off.
+2. **Uninterrupted Worktree Run**: Once approved, `/implement` bootstraps `.worktrees/<slug>` via `scripts/worktree-new.sh` and executes end-to-end without pausing on micro-decisions, guarded by `apps/engine/agent_pre_tool_gate.py` and `.pi/extensions/bench-gate.ts`. On a 2-strike check stall or 2 failed correction rounds (trajectory poisoning), agents revert, save findings to `SPEC.md` or `.scratch/`, and start a fresh session. Tier 7 reviews in `.pi/agents/reviewer.md` separate mechanical `[DEFECT]` fixes from `[AMBIGUITY]` escalations, and `.agents/skills/verify/SKILL.md` adds a throwaway `.scratch/` adversarial probe for trading, risk, API, migration, or safety-gate diffs.
 3. **Hold Until `/ship`**: Verified worktree branches stay isolated until explicit `/ship` or PR merge, preventing unreviewed commits from triggering `docker/archive/watch_web_deploy.sh`.
 
 ## 3. Fedora Persistence & Fast Hooks

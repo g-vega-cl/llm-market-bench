@@ -7,8 +7,8 @@
 1. **Search First (QMD)**: Query the compiled wiki via QMD (`qmd` MCP or CLI below) before answering project questions or planning edits. When docs and code disagree, trust the code.
 2. **Plan-Gated Sign-Off**: Never jump straight into editing code. Present a compact plan naming exact files, invariants, and the failing reproduction test, then wait for explicit user approval on CLI or Telegram:
    - **Localized bug fixes**: Short inline chat plan with exact files and failing test.
-   - **Multi-file features, DB migrations, API contracts, or trading/risk logic**: Write a 1-page `specs/<task>/SPEC.md` with mechanical acceptance criteria, permitted paths, and verification commands.
-3. **Uninterrupted Worktree Execution**: After approval, execute end-to-end inside `.worktrees/<slug>` (via `/implement`) without pausing on routine sub-steps: Red test -> Green minimal code -> Refactor -> `/verify` + cold reviewer subagent. If the same check stalls twice, revert the failed attempt, summarize what broke in 2 lines, and rethink or escalate.
+   - **Multi-file features, DB migrations, API contracts, or trading/risk logic**: Write a 1-page `specs/<task>/SPEC.md` (mechanical criteria, permitted paths, verification commands). If exploring `>5` files or unfamiliar systems, optionally write `specs/<task>/RESEARCH.md` first and start a clean planning session from it.
+3. **Uninterrupted Worktree Execution**: After approval, execute end-to-end in `.worktrees/<slug>` (`/implement`): Red test -> Green minimal code -> Refactor -> `/verify` + cold reviewer. On a 2-strike check stall or 2 failed corrections (trajectory poisoning), revert, save findings to `SPEC.md` or `.scratch/`, and start a fresh session.
 4. **Hold Until `/ship`**: Leave verified worktree branches ready and report completion. Never merge/push to `main` or trigger production deploys until explicit `/ship` or PR merge. Pause mid-run only on unapproved Red-Line events (DB migrations, protected evaluator edits, missing credentials, or a 2-round verification stall).
 
 ## Minimal-Code Ladder (Ponytail Discipline)

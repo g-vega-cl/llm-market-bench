@@ -168,7 +168,7 @@ def test_ci_enforces_coverage_floors_mcp_rag_and_redline_guard():
     assert "--cov-fail-under=70" in ci_text
     assert "--coverage" in ci_text
     assert "mcp-knowledge-rag" in ci_text
-    assert "evaluator.py" in ci_text and "single_prompt_ratchet.py" in ci_text
+    assert "gate_policies.py --check-files" in ci_text
     assert 'git diff --name-only "$BASE_SHA...' in ci_text
     assert "|| true" not in ci_text.split("Guard Red-Line")[1].split("Set up Python")[0]
 
@@ -337,15 +337,13 @@ def test_verify_sh_pre_commit_ci_redline_and_spec_lifecycle_parity():
     )
     assert "mcp-knowledge-rag test" in verify_sh, "verify.sh must run @llm-market-bench/mcp-knowledge-rag tests"
 
-    for redline_path in ("apps/engine/agent_pre_tool_gate.py", "apps/engine/gate_policies.py", ".github/workflows"):
-        assert redline_path in verify_sh, f"verify.sh Red-Line guard must include {redline_path}"
+    assert "gate_policies.py --check-files" in verify_sh, "verify.sh Red-Line guard must delegate to gate_policies.py"
 
     pre_commit = PRE_COMMIT.read_text()
     assert "format --check" in pre_commit, "pre-commit must run ruff format --check on staged engine files"
 
     ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    for redline_path in ("apps/engine/agent_pre_tool_gate.py", "apps/engine/gate_policies.py", ".github/workflows"):
-        assert redline_path in ci_text, f"CI Red-Line guard must include {redline_path}"
+    assert "gate_policies.py --check-files" in ci_text, "CI Red-Line guard must delegate to gate_policies.py"
 
     implement_skill = (REPO_ROOT / ".agents" / "skills" / "implement" / "SKILL.md").read_text()
     ship_skill = (REPO_ROOT / ".agents" / "skills" / "ship" / "SKILL.md").read_text()
@@ -365,20 +363,22 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
     assert "concurrency:" in ci_text
     assert "cancel-in-progress:" in ci_text
     assert "refs/heads/main" in ci_text
+    import gate_policies
+
     for redline_path in (
+        "apps/engine/autoresearch/evaluator.py",
+        "apps/engine/local_autoresearch/single_prompt_ratchet.py",
         "apps/engine/shell_scanner.py",
         ".agents/hooks.json",
+        ".agents/skills/verify/scripts/verify.sh",
+        ".husky/pre-commit",
         ".pi/extensions/bench-gate.ts",
     ):
-        assert redline_path in ci_text, f"CI Red-Line guard must include {redline_path}"
+        assert redline_path in gate_policies.REDLINE_EXACT_SUFFIXES, f"Red-Line SSOT must include {redline_path}"
 
     verify_sh = (REPO_ROOT / ".agents" / "skills" / "verify" / "scripts" / "verify.sh").read_text()
-    for redline_path in (
-        "apps/engine/shell_scanner.py",
-        ".agents/hooks.json",
-        ".pi/extensions/bench-gate.ts",
-    ):
-        assert redline_path in verify_sh, f"verify.sh Red-Line guard must include {redline_path}"
+    assert "gate_policies.py --check-files" in ci_text
+    assert "gate_policies.py --check-files" in verify_sh
 
     ruff_text = (REPO_ROOT / "apps" / "engine" / "ruff.toml").read_text()
     for rule in ('"DTZ"', '"S110"', '"S112"', '"S307"', '"S602"', '"S605"'):
@@ -516,3 +516,38 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
     assert missing_pnpm.returncode != 0
     assert "pnpm not found" in missing_pnpm.stderr
     assert "worktree add" not in log_file.read_text()
+
+
+def test_redline_ssot_agents_reset_verify_testo_and_pins():
+    """Verify gate_policies --check-files CLI, AGENTS.md RPI/reset, verify SKILL.md probe, and pinned context7-mcp."""
+    import subprocess
+    import sys
+
+    gate_res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "apps" / "engine" / "gate_policies.py"),
+            "--check-files",
+        ],
+        input="apps/engine/main.py\n.husky/pre-commit\n.agents/skills/verify/scripts/verify.sh\nsupabase/migrations/001.sql\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert gate_res.returncode == 0, gate_res.stderr
+    matched = gate_res.stdout.strip().splitlines()
+    assert matched == [
+        ".husky/pre-commit",
+        ".agents/skills/verify/scripts/verify.sh",
+        "supabase/migrations/001.sql",
+    ]
+
+    agents_md = (REPO_ROOT / "AGENTS.md").read_text()
+    assert "RESEARCH.md" in agents_md
+    assert "fresh session" in agents_md.lower()
+
+    verify_skill = (REPO_ROOT / ".agents" / "skills" / "verify" / "SKILL.md").read_text()
+    assert "adversarial" in verify_skill.lower() and ".scratch/" in verify_skill
+
+    for mcp_path in (REPO_ROOT / ".mcp.json", REPO_ROOT / ".pi" / "mcp.json"):
+        assert "@upstash/context7-mcp@4.9.3" in mcp_path.read_text(), f"Unpinned context7-mcp in {mcp_path}"

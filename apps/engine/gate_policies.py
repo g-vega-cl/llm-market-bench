@@ -32,6 +32,8 @@ REDLINE_EXACT_SUFFIXES = (
     "apps/engine/gate_policies.py",
     "apps/engine/shell_scanner.py",
     ".agents/hooks.json",
+    ".agents/skills/verify/scripts/verify.sh",
+    ".husky/pre-commit",
     ".pi/extensions/bench-gate.ts",
 )
 REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)supabase/migrations/[^/]+\.sql$")
@@ -129,7 +131,7 @@ def evaluate_file_targets(targets: list[str]) -> tuple[Decision, str]:
 
 
 _SHELL_ALL_ARGS_WRITE_CMDS = {"tee", "touch", "rm", "mv"}
-_SHELL_COPY_WRITE_CMDS = {"cp", "install"}
+_SHELL_COPY_WRITE_CMDS = {"cp", "install", "ln"}
 _COPY_OPTS_WITH_ARG = {
     "-t",
     "--target-directory",
@@ -213,6 +215,8 @@ def extract_shell_write_targets(cmd: str, args: list[str], output_targets: list[
             targets.append(pos[-1])
     elif cmd == "sed":
         targets.extend(_sed_in_place_targets(args))
+    elif cmd == "dd":
+        targets.extend(tok[3:] for tok in args if tok.startswith("of=") and len(tok) > 3)
     return targets
 
 
@@ -375,3 +379,13 @@ def check_piped_or_herestring_shell(
                 return decision, reason
             outcomes.append((decision, reason))
     return combine_decisions(*outcomes)
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--check-files" in sys.argv[1:]:
+        for raw_path in sys.stdin.read().splitlines():
+            path = raw_path.strip()
+            if path and evaluate_file_edit(path)[0] != "allow":
+                print(path)

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from agent_pre_tool_gate import evaluate_command, main
+from gate_policies import evaluate_file_edit
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GATE_SCRIPT = REPO_ROOT / "apps" / "engine" / "agent_pre_tool_gate.py"
@@ -650,6 +651,32 @@ def test_shell_output_redirection_and_file_cmds_gate_dotenv_and_redline():
         "echo ok | tee -a apps/engine/.env.example",
         "cp apps/engine/.env.example /tmp/example.env",
         "sed -n '1,10p' apps/engine/gate_policies.py",
+        'python3 -c "print(1)"',
     ):
         decision, reason = evaluate_command(allowed)
         assert decision == "allow", f"Expected allow for {allowed!r}, got {decision} ({reason})"
+
+
+def test_redline_verify_precommit_and_ln_dd_shell_write_targets():
+    """verify.sh and .husky/pre-commit are Red-Line paths, and ln/dd of= are gated as shell writes."""
+    for path in (".agents/skills/verify/scripts/verify.sh", ".husky/pre-commit"):
+        decision, reason = evaluate_file_edit(path)
+        assert decision == "ask", f"Expected ask for {path!r}, got {decision} ({reason})"
+
+    for denied in (
+        "ln -sfn /tmp/evil .env",
+        "ln /tmp/evil apps/engine/.env.local",
+        "dd if=/dev/zero of=.env bs=1 count=1",
+        "dd of=apps/engine/.env if=/tmp/x",
+    ):
+        decision, reason = evaluate_command(denied)
+        assert decision == "deny", f"Expected deny for {denied!r}, got {decision} ({reason})"
+
+    for asked in (
+        "ln -sfn /tmp/evil apps/engine/gate_policies.py",
+        "ln -t .husky /tmp/pre-commit",
+        "dd if=/tmp/x of=.husky/pre-commit",
+        "dd of=.agents/skills/verify/scripts/verify.sh if=/tmp/x",
+    ):
+        decision, reason = evaluate_command(asked)
+        assert decision == "ask", f"Expected ask for {asked!r}, got {decision} ({reason})"

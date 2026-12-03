@@ -11,6 +11,25 @@ SETUP_PRIMARY_SCRIPT = ARCHIVE_DIR / "setup_primary_replication.sh"
 BOOTSTRAP_REPLICA_SCRIPT = ARCHIVE_DIR / "bootstrap_replica.sh"
 PROMOTE_SCRIPT = ARCHIVE_DIR / "promote_to_primary.sh"
 DEPLOY_SCRIPT = ARCHIVE_DIR / "deploy_secondary.sh"
+ENSURE_PROXY_SCRIPT = ARCHIVE_DIR / "ensure_proxy_config.sh"
+DEPLOY_WEB_SCRIPT = ARCHIVE_DIR / "deploy_web.sh"
+
+# Every deployer must hold its own per-host lock; the token is part of the lock path.
+DEPLOYER_LOCKS = (
+    (DEPLOY_WEB_SCRIPT, "benchify-deploy-web"),
+    (DEPLOY_SCRIPT, "benchify-deploy-secondary"),
+    (PROMOTE_SCRIPT, "benchify-promote-primary"),
+)
+
+
+def _code(content: str) -> str:
+    """Script text with comment lines removed.
+
+    Ordering assertions run against this, never the raw file: a script header that documents
+    `--check-only` or `pg_stat_wal_receiver` would otherwise satisfy "the gate comes first" while the
+    gate itself sat after the mutation.
+    """
+    return "\n".join(line for line in content.splitlines() if not line.lstrip().startswith("#"))
 
 
 def test_secondary_compose_exists_and_sanitized():
@@ -94,3 +113,75 @@ def test_deploy_secondary_script():
     assert "rsync" in content or "scp" in content
     assert "restart archive-postgrest" in content
     assert "http://localhost:3001/rest/v1/" in content
+
+
+def test_promote_has_replication_lag_gate():
+    """Promotion must inspect pg_stat_wal_receiver and refuse a stale standby."""
+    content = PROMOTE_SCRIPT.read_text(encoding="utf-8")
+
+    for needle in (
+        "pg_stat_wal_receiver",
+        "pg_last_wal_receive_lsn",
+        "pg_last_wal_replay_lsn",
+        "PROMOTE_MAX_LAG_MB",
+        "--force-lag",
+        "--force-lag given",
+    ):
+        assert needle in content, f"promote_to_primary.sh is missing {needle!r}"
+
+    # Both refusals (not streaming, lag over threshold) must say why.
+    assert content.count("refusing to promote") >= 2
+
+    # A gate that runs after the promotion is not a gate.
+    code = _code(content)
+    assert code.index("pg_stat_wal_receiver") < code.index("pg_ctl promote")
+
+
+def test_deployers_take_a_per_host_lock():
+    """deploy_web, deploy_secondary and promote_to_primary must not overlap on one host."""
+    mutations = ("docker ", "rsync", "git -C", 'bash "')
+
+    for path, token in DEPLOYER_LOCKS:
+        content = path.read_text(encoding="utf-8")
+        # Prose mentions rsync and docker freely; only executed lines can race.
+        code = _code(content)
+
+        assert code.count("flock -n 9") == 1, f"{path.name}: expected exactly one 'flock -n 9'"
+        assert token in content, f"{path.name}: lock path must carry {token!r}"
+        assert "hostname -s" in content, f"{path.name}: lock must be per host"
+
+        first_mutation = min(code.index(m) for m in mutations if m in code)
+        assert code.index("flock -n 9") < first_mutation, (
+            f"{path.name}: the lock must be taken before any deploy work starts"
+        )
+
+
+def test_ensure_proxy_config_asserts_mount_source():
+    """Byte equality is not enough: the container must mount the validated path."""
+    content = ENSURE_PROXY_SCRIPT.read_text(encoding="utf-8")
+
+    for needle in (".Mounts", ".Source", "realpath", "unexpected source"):
+        assert needle in content, f"ensure_proxy_config.sh is missing {needle!r}"
+
+    assert content.index(".Mounts") > content.index("running_md5"), (
+        "the source assertion belongs with the byte comparison, not before it"
+    )
+
+
+def test_promote_refuses_wrong_host():
+    """promote_to_primary.sh only makes sense on the MiniPC edge node."""
+    content = PROMOTE_SCRIPT.read_text(encoding="utf-8")
+
+    assert "run promote_to_primary.sh on the MiniPC" in content
+    assert content.index("run promote_to_primary.sh on the MiniPC") < content.index("pg_is_in_recovery"), (
+        "the host guard must precede any database inspection"
+    )
+
+
+def test_promote_supports_check_only():
+    """--check-only evaluates the gates and exits without promoting."""
+    content = PROMOTE_SCRIPT.read_text(encoding="utf-8")
+
+    assert "--check-only" in content
+    code = _code(content)
+    assert code.index("--check-only") < code.index("pg_ctl promote")

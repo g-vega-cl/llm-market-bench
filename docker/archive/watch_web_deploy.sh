@@ -96,10 +96,20 @@ if ! pnpm install --frozen-lockfile; then
     echo "[watch_web_deploy] FAILED ${REMOTE_SHA:0:8}: pnpm install failed."
     exit 1
 fi
-if ! WEB_ENV_FILE="${STATE_DIR}/web.env" \
-    ARCHIVE_ENV_FILE="${STATE_DIR}/archive.env" \
-    ./docker/archive/deploy_web.sh; then
-    echo "[watch_web_deploy] FAILED ${REMOTE_SHA:0:8}: build or deploy failed. Live site still serves the previous commit."
+deploy_rc=0
+WEB_ENV_FILE="${STATE_DIR}/web.env" ARCHIVE_ENV_FILE="${STATE_DIR}/archive.env" \
+    ./docker/archive/deploy_web.sh || deploy_rc=$?
+if [[ "${deploy_rc}" -eq 75 ]]; then
+    # Another deploy held the lock. Rewind the state file so this SHA is retried instead of being
+    # treated as attempted: recording it as attempted would make the next poll see equal SHAs and
+    # drop the commit until the next push.
+    echo "${LAST_SHA}" > "${STATE_FILE}"
+    status retry
+    echo "[watch_web_deploy] deploy_web.sh is busy (another deploy holds the lock); will retry ${REMOTE_SHA:0:8} on the next poll."
+    exit 0
+fi
+if [[ "${deploy_rc}" -ne 0 ]]; then
+    echo "[watch_web_deploy] FAILED ${REMOTE_SHA:0:8}: build or deploy failed (rc=${deploy_rc}). Live site still serves the previous commit."
     exit 1
 fi
 

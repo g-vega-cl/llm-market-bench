@@ -8,6 +8,17 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
+# One deploy at a time per host: the auto-deploy watcher and a manual run would otherwise interleave
+# builds and restarts, leaving a container from one commit and config from another.
+LOCK_FILE="${TMPDIR:-/tmp}/benchify-deploy-web.$(hostname -s).lock"
+exec 9>"${LOCK_FILE}"
+if ! flock -n 9; then
+    # 75 (EX_TEMPFAIL): contention is temporary. The deploy watcher rewinds its state file on 75 so
+    # an overlapping manual run cannot make it skip this commit permanently.
+    echo "ERROR: another deploy_web.sh run is already in progress on this host (${LOCK_FILE}); retry later." >&2
+    exit 75
+fi
+
 # Stamped into the image so the running container can prove which commit it was
 # built from. Without this, a failed build is indistinguishable from a deploy:
 # the old container keeps serving and nothing says so.
@@ -106,14 +117,16 @@ if [[ "${REMOTE_ONLY}" == "false" ]]; then
     echo "=== [2/4] Building and starting web-app + web-proxy on primary workstation ==="
     # Parse the config before compose runs: if compose itself recreates the proxy (spec/image drift),
     # it must not be the first thing to load an unvalidated file.
+    # 9>&-: the helper takes its own lock on fd 9; never hand it ours. It exits 75 when that lock is
+    # busy, which under `set -e` propagates as this script's status so the watcher can retry.
     bash "${SCRIPT_DIR}/ensure_proxy_config.sh" --validate-only \
-        "${SCRIPT_DIR}/docker-compose.yml" web-proxy market-bench-web-proxy "${SCRIPT_DIR}/nginx.web.conf"
+        "${SCRIPT_DIR}/docker-compose.yml" web-proxy market-bench-web-proxy "${SCRIPT_DIR}/nginx.web.conf" 9>&-
     (cd "${SCRIPT_DIR}" && docker compose -f docker-compose.yml up -d --build web-app web-proxy)
     # nginx.web.conf is a single-file bind mount: the container keeps the inode it was created with,
     # so a synced config stays invisible until the container is recreated. The helper validates the
     # new config first, recreates only when the served bytes differ, then asserts the rebind.
     bash "${SCRIPT_DIR}/ensure_proxy_config.sh" \
-        "${SCRIPT_DIR}/docker-compose.yml" web-proxy market-bench-web-proxy "${SCRIPT_DIR}/nginx.web.conf"
+        "${SCRIPT_DIR}/docker-compose.yml" web-proxy market-bench-web-proxy "${SCRIPT_DIR}/nginx.web.conf" 9>&-
     smoke_check "primary workstation" ""
 else
     echo "=== [2/4] Skipping primary workstation (--remote-only) ==="

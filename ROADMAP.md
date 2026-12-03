@@ -13,10 +13,6 @@ Full detail and commands in [[entities/open-operations-followups]].
 - [ ] - **Rotate the second value from the leaked note** — the sudo password half is done (reset, verified, confirmed distinct); the other value from that note still needs replacing and storing in a password manager.
 - [ ] - **Decide the fate of `/strata/`** — routes to `172.17.0.1:8080`, nothing listens, so it answers 502 and hides real upstream errors.
 - [ ] - **Close the Strata gap in failover** — `nginx.secondary.conf` has no `/strata/` location and three secondary compose services hardcode `STRATA_BASE_URL=http://primary-workstation:3001`.
-- [ ] - **Add a replication-lag gate before promotion** — `promote_to_primary.sh` promotes without checking `pg_stat_wal_receiver`, so a stalled standby would be promoted silently.
-- [ ] - **Lock the deployers** — only the rebind helper takes a `flock`; `deploy_web.sh`, `deploy_secondary.sh` and `promote_to_primary.sh` can still interleave.
-- [ ] - **Assert mount source, not just bytes** — byte-identical repo and deploy-repo configs let a rebuild re-point the mount with no drift detected.
-- [ ] - **Guard `promote_to_primary.sh` against the wrong host** — run on the workstation it rewrites the local standby config and writes a local sentinel.
 
 ### Autoresearch & Prompt Evolution (Local Loop)
 

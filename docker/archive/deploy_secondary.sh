@@ -7,6 +7,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
+# One deploy at a time per host: two overlapping runs would rsync and restart over each other.
+LOCK_FILE="${TMPDIR:-/tmp}/benchify-deploy-secondary.$(hostname -s).lock"
+exec 9>"${LOCK_FILE}"
+if ! flock -n 9; then
+    # 75 (EX_TEMPFAIL): contention is temporary. The deploy watcher rewinds its state file on 75 so
+    # an overlapping manual run cannot make it skip this commit permanently.
+    echo "ERROR: another deploy_secondary.sh run is already in progress on this host (${LOCK_FILE}); retry later." >&2
+    exit 75
+fi
+
 TARGET_HOST="${1:-cv-minipc@minipc}"
 REMOTE_DIR="~/llm-market-bench"
 

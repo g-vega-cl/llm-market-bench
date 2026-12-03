@@ -68,8 +68,10 @@ validate_in_container() {
 # One rebind at a time per host: overlapping runs would otherwise validate each other's bytes.
 exec 9>"${LOCK_FILE}"
 if ! flock -w 300 9; then
-    echo "ERROR: another proxy rebind is already running on this host (${LOCK_FILE})." >&2
-    exit 1
+    # 75 (EX_TEMPFAIL), not 1: a caller that treats this as a failed build would make the deploy
+    # watcher skip the commit permanently. Exiting 75 keeps it retryable end to end.
+    echo "ERROR: another proxy rebind is already running on this host (${LOCK_FILE}); retry later." >&2
+    exit 75
 fi
 
 container_state="$(docker inspect "${CONTAINER}" --format '{{.State.Status}}' 2>/dev/null || echo missing)"
@@ -87,8 +89,30 @@ fi
 host_md5="$(md5sum "${HOST_CONF}" | awk '{print $1}')"
 running_md5="$(docker exec "${CONTAINER}" md5sum "${CONTAINER_CONF}" 2>/dev/null | awk '{print $1}' || true)"
 
+# Byte equality is not the whole story: two byte-identical files can live at different paths, and a
+# rebuild silently re-points the mount at the other one. Assert the source the container actually
+# mounted, not just what it serves.
+assert_mount_source() { # $1 = strict|lenient  (strict refuses a missing bind mount)
+    local mode="$1" source expected
+    source="$(docker inspect --format "{{range .Mounts}}{{if eq .Destination \"${CONTAINER_CONF}\"}}{{.Source}}{{end}}{{end}}" "${CONTAINER}" 2>/dev/null || true)"
+    expected="$(realpath "${HOST_CONF}" 2>/dev/null || printf '%s' "${HOST_CONF}")"
+    if [[ -z "${source}" ]]; then
+        if [[ "${mode}" == "strict" ]]; then
+            echo "ERROR: ${CONTAINER} has no bind mount at ${CONTAINER_CONF}; expected ${expected}." >&2
+            return 1
+        fi
+        echo "WARNING: ${CONTAINER} has no bind mount at ${CONTAINER_CONF}; cannot assert the mount source." >&2
+        return 0
+    fi
+    if [[ "$(realpath "${source}" 2>/dev/null || printf '%s' "${source}")" != "${expected}" ]]; then
+        echo "ERROR: ${CONTAINER} serves the right bytes from an unexpected source: ${source} (expected ${expected})." >&2
+        echo "       Fix the compose bind mount, or pass the path that is actually mounted." >&2
+        return 1
+    fi
+    return 0
+}
+
 if [[ -n "${running_md5}" && "${running_md5}" == "${host_md5}" ]]; then
-    echo "    ${CONTAINER} already serves $(basename "${HOST_CONF}") (${host_md5}); no recreate needed."
     # Same bytes can still mean stale memory when a writer edited the file in place (same inode):
     # the mount shows the new contents while nginx's master still holds the old ones. Reload is
     # graceful and does not drop established connections.
@@ -102,6 +126,10 @@ if [[ -n "${running_md5}" && "${running_md5}" == "${host_md5}" ]]; then
             echo "    WARNING: config is newer than the running master and 'nginx -s reload' failed; recreate by hand." >&2
         fi
     fi
+    # Strict here too: a container that mounts no file at the destination (config baked into the
+    # image, or a directory mount) must not pass just because the bytes happen to match.
+    assert_mount_source strict || exit 1
+    echo "    ${CONTAINER} already serves $(basename "${HOST_CONF}") (${host_md5}) and mounts it from ${HOST_CONF}; no recreate needed."
     exit 0
 fi
 
@@ -141,7 +169,8 @@ for _ in 1 2 3 4 5 6; do
             docker logs --tail 20 "${CONTAINER}" >&2 || true
             exit 1
         fi
-        echo "    ${CONTAINER} now serves ${host_md5} (running, restart count 0)."
+        assert_mount_source strict || exit 1
+        echo "    ${CONTAINER} now serves ${host_md5} from ${HOST_CONF} (running, restart count 0)."
         exit 0
     fi
     sleep 2

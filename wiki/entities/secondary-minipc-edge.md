@@ -98,6 +98,18 @@ ssh cv-minipc@minipc
 cd ~/llm-market-bench/docker/archive && ./promote_to_primary.sh
 ```
 
+Promotion is gated before it mutates anything. `promote_to_primary.sh` refuses to run unless
+`market-bench-archive-db-replica` and `market-bench-archive-proxy-replica` exist on the current host
+(it only makes sense on the MiniPC), and refuses to promote when the standby is not `streaming` or
+when replay lag exceeds `PROMOTE_MAX_LAG_MB` (default 32 MB) — a stale standby would otherwise be
+promoted with an unreplayed WAL window that is never recovered. `--force-lag` is the only bypass and
+warns loudly; `--check-only` evaluates both gates and exits without promoting, rewriting routing, or
+writing the sentinel, which is the safe way to drill. `deploy_web.sh`, `deploy_secondary.sh` and
+`promote_to_primary.sh` each hold a per-host `flock`, so a manual run and the auto-deploy watcher
+cannot interleave. `ensure_proxy_config.sh` asserts `Mounts[].Source` against the validated path, not
+just the bytes, because two byte-identical configs at different paths let a rebuild silently
+re-point the mount.
+
 The script exits 0 only when three gates pass: the standby reports `pg_is_in_recovery = false`, the routing rewrite verifiably landed (`default local_read_backend` present, at most one `primary_write_backend` reference left, i.e. the now-unused upstream block), and the running `archive-proxy` container is verified to serve that rewritten file. An unreadable recovery state aborts rather than being treated as "already primary", and a crash-looping proxy is refused rather than recreated blind. The split-brain probe is advisory only — it resolves `primary-workstation` **inside the proxy container** with `getent hosts` (the name is an `extra_hosts` alias, not a host-level name) and then curls the resolved IP from the host on `:3001`, warning if the workstation still answers. If the name does not resolve at all it prints a `NOTE ... split-brain check skipped`; either way it never changes the exit code. Promotion leaves `docker/archive/.promoted` behind (git-ignored); that sentinel is what makes the state survive the next `deploy_secondary.sh`.
 
 **Demotion is manual and one-way by design.** Once the workstation is healthy again, run these four steps in order — the order matters, because steps 1-2 are the ones that stop you having two writable primaries:

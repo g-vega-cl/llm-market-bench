@@ -39,6 +39,7 @@ from execution.max_pain import (
     compute_max_pain_rebalance_orders,
     evaluate_max_pain_holding_exit,
 )
+from execution.max_pain_history import build_attempt, record_max_pain_history
 from execution.portfolio import Portfolio
 from execution.providers.alpaca_max_pain import get_verified_max_pain
 
@@ -120,6 +121,12 @@ async def fetch_max_pain_snapshot(ticker: str, min_dte: int = 0) -> dict[str, An
         "expiration": verified["expiration"],
         "put_call_oi_ratio": verified.get("put_call_oi_ratio"),
         "total_contracts_analyzed": verified.get("n_contracts"),
+        "oi_date": verified.get("open_interest_date"),
+        "oi_age_days": verified.get("open_interest_age_days"),
+        "n_strikes": verified.get("n_strikes"),
+        "n_contracts": verified.get("n_contracts"),
+        "source": verified.get("source"),
+        "oi_by_strike": verified.get("oi_by_strike"),
         "staleness_note": (
             f"Open interest as of {verified.get('open_interest_date')} "
             f"({verified.get('n_strikes')} strikes, expiration {verified['expiration']})"
@@ -227,6 +234,7 @@ async def evaluate_candidate_with_jev(
 
 async def _evaluate_max_pain_holdings(
     portfolio: Any,
+    attempts: list[dict[str, Any]],
     client: Any,
     action: str,
     is_market_close_window: bool,
@@ -271,12 +279,30 @@ async def _evaluate_max_pain_holdings(
             stop_loss_pct=stop_loss_pct,
         )
         holding_evaluations[ticker] = {"should_exit": should_exit, "reason": reason}
+        attempts.append(
+            build_attempt(
+                sym,
+                "hold",
+                "holding_exit" if should_exit else "holding_keep",
+                held_metrics,
+                spot=current_p,
+                discount_pct=(
+                    round(((verified_strike - current_p) / current_p) * 100.0, 4)
+                    if verified_strike > 0 and current_p > 0
+                    else None
+                ),
+                should_exit=should_exit,
+                exit_reason=reason,
+                entry_price=pos.average_cost_basis,
+            )
+        )
 
     return current_holdings, holding_evaluations, current_prices, snapshots_cache
 
 
 async def _screen_single_candidate(
     sym: str,
+    attempts: list[dict[str, Any]],
     client: Any,
     snapshots_cache: dict[str, Any],
     today_et: str,
@@ -290,22 +316,34 @@ async def _screen_single_candidate(
     metrics = snapshots_cache[sym] if sym in snapshots_cache else await fetch_max_pain_snapshot(sym, min_dte=0)
     if not metrics:
         logger.info(f"Max Pain skip {sym}: no verified options chain available.")
+        attempts.append(build_attempt(sym, "screen", "skip_no_chain", skip_reason="no verified options chain"))
         return None
 
     max_pain_strike = metrics.get("max_pain")
     if not max_pain_strike or float(max_pain_strike) <= 0:
         logger.info(f"Max Pain skip {sym}: no max pain strike in snapshot.")
+        attempts.append(build_attempt(sym, "screen", "skip_no_strike", metrics, skip_reason="no max pain strike"))
         return None
 
     expiration = metrics.get("expiration")
     if expiration and expiration != today_et:
         logger.info(f"Max Pain skip {sym}: nearest expiration {expiration} is not 0DTE ({today_et}).")
+        attempts.append(
+            build_attempt(
+                sym,
+                "screen",
+                "skip_not_0dte",
+                metrics,
+                skip_reason=f"nearest expiration {expiration} is not 0DTE ({today_et})",
+            )
+        )
         return None
 
     if spot_px <= 0:
         spot_px = float(metrics.get("underlying_price") or 0.0)
     if spot_px <= 0:
         logger.info(f"Max Pain skip {sym}: spot price unavailable.")
+        attempts.append(build_attempt(sym, "screen", "skip_no_spot", metrics, skip_reason="spot price unavailable"))
         return None
 
     current_prices[sym] = spot_px
@@ -315,6 +353,17 @@ async def _screen_single_candidate(
         logger.info(
             f"Max Pain skip {sym}: spot {spot_px:.2f} vs max pain {float(max_pain_strike):.2f} "
             f"(discount {discount_pct:.2f}% outside {min_discount_pct}%-{max_discount_pct}%)."
+        )
+        attempts.append(
+            build_attempt(
+                sym,
+                "screen",
+                "skip_discount",
+                metrics,
+                skip_reason=(f"discount {discount_pct:.2f}% outside {min_discount_pct}%-{max_discount_pct}%"),
+                spot=spot_px,
+                discount_pct=round(discount_pct, 4),
+            )
         )
         return None
 
@@ -329,12 +378,83 @@ async def _screen_single_candidate(
         "staleness_note": metrics.get("staleness_note"),
     }
     jev_res = await evaluate_candidate_with_jev(cand_data, min_confidence=min_confidence)
+    jev_fields = {
+        "jev_choice": jev_res.get("choice"),
+        "jev_confidence": jev_res.get("confidence", 0.0),
+    }
     if jev_res.get("is_qualified"):
         cand_data["jev_confidence"] = jev_res.get("confidence", 0.0)
+        attempts.append(
+            build_attempt(
+                sym,
+                "screen",
+                "entered",
+                metrics,
+                spot=spot_px,
+                discount_pct=round(discount_pct, 4),
+                **jev_fields,
+            )
+        )
         return cand_data
 
     logger.info(f"Max Pain skip {sym}: Jev rejected ({jev_res.get('choice')}, conf {jev_res.get('confidence')}%).")
+    attempts.append(
+        build_attempt(
+            sym,
+            "screen",
+            "skip_jev",
+            metrics,
+            skip_reason=f"Jev {jev_res.get('choice')} at {jev_res.get('confidence', 0.0)}%",
+            spot=spot_px,
+            discount_pct=round(discount_pct, 4),
+            **jev_fields,
+        )
+    )
     return None
+
+
+def _stamp_trade_id(attempts: list[dict[str, Any]], ticker: str, trade_id: Any) -> None:
+    """Attach the executed ledger trade to this tick's snapshot row.
+
+    A qualified entry with no trade id means the ledger write failed, so the row is
+    downgraded rather than left claiming an entry that never happened.
+    """
+    for attempt in attempts:
+        if (
+            attempt.get("ticker") == ticker.upper().strip()
+            and attempt.get("outcome") in ("entered", "holding_exit")
+            and attempt.get("trade_id") is None
+        ):
+            if trade_id:
+                attempt["trade_id"] = str(trade_id)
+            elif attempt.get("outcome") == "entered":
+                attempt["outcome"] = "entry_failed"
+                attempt["skip_reason"] = "execute_trade returned no trade id"
+            return
+
+
+def _mark_unallocated_entries(attempts: list[dict[str, Any]], planned_tickers: set[str]) -> None:
+    """A Jev-qualified candidate the planner did not allocate is not an entry."""
+    for attempt in attempts:
+        if attempt.get("outcome") == "entered" and attempt.get("ticker") not in planned_tickers:
+            attempt["outcome"] = "skip_no_order"
+            attempt["skip_reason"] = "qualified but the planner allocated no order (slot, cash or size)"
+
+
+def _record_history(portfolio_id: Any, session_date: str, captured_at: Any, attempts: list[dict[str, Any]]) -> None:
+    """Best-effort audit-trail write: never raises, never blocks a trade."""
+    try:
+        recorded = record_max_pain_history(
+            get_supabase_client(),
+            portfolio_id=portfolio_id,
+            session_date=session_date,
+            captured_at=captured_at,
+            attempts=attempts,
+        )
+        if recorded:
+            logger.info(f"Max Pain history: {recorded} snapshot row(s) recorded for {session_date}.")
+    except Exception:
+        logger.exception("Max Pain history write failed")
 
 
 async def run_max_pain_task(
@@ -362,12 +482,14 @@ async def run_max_pain_task(
         logger.exception(f"Failed to initialize portfolio for {SYS_MAX_PAIN_OWNER_ID}: {e}")
         return {"status": "error", "error": f"Portfolio initialization failed: {e}"}
 
-    today_et = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    now_et = datetime.now(ZoneInfo("America/New_York"))
+    today_et = now_et.date().isoformat()
+    attempts: list[dict[str, Any]] = []
 
     with httpx.Client(timeout=15.0) as client:
         # 1. Evaluate current positions for exit triggers
         current_holdings, holding_evaluations, current_prices, snapshots_cache = await _evaluate_max_pain_holdings(
-            portfolio, client, action, is_market_close_window, target_proximity_pct, stop_loss_pct
+            portfolio, attempts, client, action, is_market_close_window, target_proximity_pct, stop_loss_pct
         )
 
         # 2. Screen incoming daily 0DTE candidates (only if evaluating or entry action)
@@ -380,10 +502,19 @@ async def run_max_pain_task(
 
                 if has_entered_today(portfolio.id, sym, today_et):
                     logger.info(f"Max Pain skip {sym}: already entered on {today_et}.")
+                    attempts.append(
+                        build_attempt(
+                            sym,
+                            "screen",
+                            "skip_already_entered",
+                            skip_reason=f"already entered on {today_et}",
+                        )
+                    )
                     continue
 
                 cand = await _screen_single_candidate(
                     sym,
+                    attempts,
                     client,
                     snapshots_cache,
                     today_et,
@@ -405,13 +536,16 @@ async def run_max_pain_task(
         slippage_bps=DEFAULT_MAX_PAIN_SLIPPAGE_BPS,
     )
 
+    # 3b. A candidate Jev qualified is only an entry if the planner actually allocated it.
+    _mark_unallocated_entries(attempts, {buy["ticker"] for buy in plan["buys"]})
+
     # 4. Execute orders if live (not dry-run)
     if not dry_run and portfolio.id:
         for sale in plan["sales"]:
             ticker = sale["ticker"]
             shares = sale["shares"]
             exec_p = sale["execution_price"]
-            await portfolio.execute_trade(
+            trade_id = await portfolio.execute_trade(
                 ticker=ticker,
                 quantity=shares,
                 price=exec_p,
@@ -419,6 +553,7 @@ async def run_max_pain_task(
                 current_prices=current_prices,
                 skip_alpaca_mirror=False,
             )
+            _stamp_trade_id(attempts, ticker, trade_id)
             logger.info(f"Max Pain Executed SELL {shares} {ticker} @ {exec_p:.2f} ({sale['reason']})")
 
         for buy in plan["buys"]:
@@ -426,7 +561,7 @@ async def run_max_pain_task(
             shares = buy["shares"]
             exec_p = buy["execution_price"]
             current_prices[ticker] = exec_p
-            await portfolio.execute_trade(
+            trade_id = await portfolio.execute_trade(
                 ticker=ticker,
                 quantity=shares,
                 price=exec_p,
@@ -434,6 +569,7 @@ async def run_max_pain_task(
                 current_prices=current_prices,
                 skip_alpaca_mirror=False,
             )
+            _stamp_trade_id(attempts, ticker, trade_id)
             logger.info(
                 f"Max Pain Executed BUY {shares} {ticker} @ {exec_p:.2f} (Target Strike: ${buy['target_strike']:.2f})"
             )
@@ -445,6 +581,9 @@ async def run_max_pain_task(
                     f"UNLIQUIDATED_MAX_PAIN_AFTER_EXIT_PASS: {leftovers} still open after the exit pass; "
                     f"will retry on next hook tick."
                 )
+
+        # Audit trail: what this tick saw, decided and why. Best-effort by design.
+        _record_history(portfolio.id, today_et, now_et, attempts)
 
         # Upsert portfolio performance and persist metrics
         try:

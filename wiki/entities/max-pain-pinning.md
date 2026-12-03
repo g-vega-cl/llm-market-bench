@@ -10,6 +10,7 @@ A systematic, daily intraday portfolio that captures options dealer gamma pinnin
 ## Components
 
 - `apps/engine/tasks/max_pain_task.py`: the scheduled daily task orchestrator (`fetch_quote_snapshot`, `has_entered_today`, `fetch_max_pain_snapshot`, `run_max_pain_task`)
+- `apps/engine/execution/max_pain_history.py`: audit-trail writer (`build_attempt`, `record_max_pain_history`) into `max_pain_snapshots` (per-tick decision log) and `max_pain_chains` (per-expiry OI-by-strike input, see [[concepts/max-pain-data-sources]])
 - `apps/engine/execution/providers/alpaca_max_pain.py`: full-chain open-interest Max Pain (see [[concepts/max-pain-data-sources]])
 - `apps/engine/execution/max_pain.py`: holding-exit rules, rebalance order computation (`compute_max_pain_rebalance_orders`), and `reconcile_unliquidated_max_pain_positions` post-close auto-heal
 - `apps/engine/audit/max_pain_auditor.py`: leftover detection and live-first auto-heal island used by [[entities/portfolio-auditor]] (colocated `apps/engine/audit/test_max_pain_auditor.py`)
@@ -27,6 +28,7 @@ A systematic, daily intraday portfolio that captures options dealer gamma pinnin
 6. **Same-day idempotency**: Before entry, `has_entered_today(portfolio_id, ticker, today_et)` checks `trades` for an existing `BUY` on the same ET date (skipped for missing or `mock-` portfolio ids). A ticker that already entered today — including one that was exited on a pin touch — is not re-entered later in the session.
 7. **Rebalance**: `compute_max_pain_rebalance_orders` frees cash from exiting holdings and allocates deployable cash equally across qualified index buys with 0.01% (1 bps) friction. Sales fill at the target strike (less 1 bps) when the exit reason reports a pin achieved — `raw_price = max(current_price, target_strike)`, so a pullback from the touch does not lower the fill — and at the current/close price otherwise.
 8. **Execution**: Live runs call `portfolio.execute_trade` with Alpaca mirroring and upsert daily performance to `portfolio_performance`.
+9. **Audit trail**: every live tick appends one `max_pain_snapshots` row per ticker — phase `screen` (entry screening) or `hold` (open position) — naming the guard that fired (`skip_discount`, `skip_not_0dte`, `skip_no_chain`, `skip_no_strike`, `skip_no_spot`, `skip_jev`, `skip_already_entered`, `skip_no_order`, `entered`, `entry_failed`, `holding_keep`, `holding_exit`), the spot/discount that produced it, the Jev verdict and the resulting `trade_id`. The OI-by-strike map behind each strike is captured once per `(ticker, expiration)` in `max_pain_chains`. Both writes are best-effort and never roll back or block a trade.
 
 ## Exit Rules
 

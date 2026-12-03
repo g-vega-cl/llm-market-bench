@@ -385,3 +385,361 @@ def test_fetch_quote_snapshot_and_has_entered_today():
     )
     with patch("tasks.max_pain_task.get_supabase_client", return_value=mock_sb):
         assert has_entered_today("real-uuid-123", "SPY", "2026-10-23") is True
+
+
+# --- Max Pain audit trail -------------------------------------------------------
+
+MAX_PAIN_HISTORY_METRICS = {
+    "max_pain": 644.0,
+    "expiration": None,
+    "put_call_oi_ratio": 1.4,
+    "oi_date": "2026-11-25",
+    "oi_age_days": 2,
+    "n_strikes": 138,
+    "n_contracts": 229,
+    "source": "alpaca_open_interest",
+    "oi_by_strike": {"644.0": {"c": 1800, "p": 4200}},
+}
+
+
+def _capture_attempts(captured):
+    """Delegate to the real builder while recording every attempt a dry run produces."""
+    from execution.max_pain_history import build_attempt as real_build_attempt
+
+    def _spy(*args, **kwargs):
+        row = real_build_attempt(*args, **kwargs)
+        captured.append(row)
+        return row
+
+    return patch("tasks.max_pain_task.build_attempt", side_effect=_spy)
+
+
+def _portfolio_mock():
+    mock_portfolio = MagicMock()
+    mock_portfolio.positions = {}
+    mock_portfolio.cash_balance = 10000.00
+    mock_portfolio.id = "mock-portfolio-id"
+    mock_portfolio.initialize = AsyncMock()
+    mock_portfolio.execute_trade = AsyncMock()
+    mock_portfolio.save_metrics = AsyncMock()
+    return mock_portfolio
+
+
+@pytest.mark.asyncio
+async def test_non_0dte_tick_is_recorded_as_skip_not_0dte():
+    captured: list[dict] = []
+    metrics = {"max_pain": 560.0, "expiration": "1999-01-01"}
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=metrics),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=555.0),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["skip_not_0dte"]
+    assert captured[0]["phase"] == "screen"
+    assert "not 0DTE" in captured[0]["skip_reason"]
+
+
+@pytest.mark.asyncio
+async def test_discount_rejection_records_spot_and_discount():
+    captured: list[dict] = []
+    metrics = {"max_pain": 555.1}
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=metrics),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=555.0),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["skip_discount"]
+    assert captured[0]["spot"] == 555.0
+    assert round(captured[0]["discount_pct"], 4) == 0.018
+    assert captured[0]["n_strikes"] is None
+
+
+@pytest.mark.asyncio
+async def test_qualified_candidate_records_entered_with_jev_verdict():
+    captured: list[dict] = []
+    jev = {"is_qualified": True, "confidence": 85.0, "choice": "QUALIFIED"}
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch(
+            "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
+        ),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=641.0),
+        patch("tasks.max_pain_task.evaluate_candidate_with_jev", new_callable=AsyncMock, return_value=jev),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["entered"]
+    assert captured[0]["jev_choice"] == "QUALIFIED"
+    assert captured[0]["jev_confidence"] == 85.0
+    assert captured[0]["strike"] == 644.0
+    assert captured[0]["trade_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_already_entered_ticker_is_recorded():
+    captured: list[dict] = []
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.has_entered_today", return_value=True),
+    ):
+        await run_max_pain_task(dry_run=True, action="entry", tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["skip_already_entered"]
+
+
+@pytest.mark.asyncio
+async def test_pin_touch_is_recorded_as_holding_exit():
+    captured: list[dict] = []
+    mock_pos = MagicMock()
+    mock_pos.quantity = 10
+    mock_pos.average_cost_basis = 763.00
+    mock_portfolio = _portfolio_mock()
+    mock_portfolio.positions = {"SPY": mock_pos}
+    metrics = {"max_pain": 769.00, "expiration": None}
+    quote = {"price": 765.00, "day_high": 769.10, "day_low": 762.50}
+
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=mock_portfolio),
+        patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=metrics),
+        patch("tasks.max_pain_task.fetch_quote_snapshot", return_value=quote),
+        patch("tasks.max_pain_task.has_entered_today", return_value=True),
+    ):
+        await run_max_pain_task(dry_run=True, action="entry", tickers=["SPY"])
+
+    holds = [a for a in captured if a["phase"] == "hold"]
+    screens = [a for a in captured if a["phase"] == "screen"]
+    assert [a["outcome"] for a in holds] == ["holding_exit"]
+    assert [a["outcome"] for a in screens] == ["skip_already_entered"]
+    assert holds[0]["should_exit"] is True
+    assert "Target strike" in holds[0]["exit_reason"]
+    assert holds[0]["entry_price"] == 763.00
+    assert holds[0]["strike"] == 769.00
+
+
+@pytest.mark.asyncio
+async def test_dry_run_never_writes_history():
+    with (
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.record_max_pain_history") as record,
+        patch(
+            "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
+        ),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=641.0),
+        patch(
+            "tasks.max_pain_task.evaluate_candidate_with_jev",
+            new_callable=AsyncMock,
+            return_value={"is_qualified": True, "confidence": 85.0, "choice": "QUALIFIED"},
+        ),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+    record.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_live_run_writes_history_once_before_the_performance_upsert():
+    mock_supabase = MagicMock()
+    mock_supabase.table.return_value.upsert.return_value.execute.return_value = MagicMock()
+    mock_portfolio = _portfolio_mock()
+    mock_portfolio.execute_trade = AsyncMock(return_value="11111111-1111-1111-1111-111111111111")
+
+    with (
+        patch("tasks.max_pain_task.Portfolio", return_value=mock_portfolio),
+        patch("tasks.max_pain_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.max_pain_task.record_max_pain_history", return_value=1) as record,
+        patch(
+            "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
+        ),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=641.0),
+        patch(
+            "tasks.max_pain_task.evaluate_candidate_with_jev",
+            new_callable=AsyncMock,
+            return_value={"is_qualified": True, "confidence": 85.0, "choice": "QUALIFIED"},
+        ),
+    ):
+        res = await run_max_pain_task(dry_run=False, tickers=["SPY"])
+
+    assert res["status"] == "success"
+    record.assert_called_once()
+    kwargs = record.call_args.kwargs
+    assert kwargs["portfolio_id"] == "mock-portfolio-id"
+    assert [a["outcome"] for a in kwargs["attempts"]] == ["entered"]
+    assert kwargs["attempts"][0]["trade_id"] == "11111111-1111-1111-1111-111111111111"
+    # The performance upsert must remain the last table write of the tick.
+    assert mock_supabase.table.call_args.args[0] == "portfolio_performance"
+
+
+@pytest.mark.asyncio
+async def test_history_failure_does_not_break_the_run():
+    with (
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.get_supabase_client", return_value=MagicMock()),
+        patch("tasks.max_pain_task.record_max_pain_history", side_effect=RuntimeError("audit table missing")),
+        patch(
+            "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
+        ),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=641.0),
+        patch(
+            "tasks.max_pain_task.evaluate_candidate_with_jev",
+            new_callable=AsyncMock,
+            return_value={"is_qualified": True, "confidence": 85.0, "choice": "QUALIFIED"},
+        ),
+    ):
+        res = await run_max_pain_task(dry_run=False, tickers=["SPY"])
+
+    assert res["status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_no_verified_chain_is_recorded():
+    captured: list[dict] = []
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=None),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=555.0),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["skip_no_chain"]
+    assert captured[0]["strike"] is None
+
+
+@pytest.mark.asyncio
+async def test_missing_strike_is_recorded():
+    captured: list[dict] = []
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value={"max_pain": 0}),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=555.0),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["skip_no_strike"]
+
+
+@pytest.mark.asyncio
+async def test_missing_spot_is_recorded():
+    captured: list[dict] = []
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value={"max_pain": 560.0}),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=0.0),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["skip_no_spot"]
+
+
+@pytest.mark.asyncio
+async def test_jev_rejection_is_recorded_with_the_verdict():
+    captured: list[dict] = []
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch(
+            "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
+        ),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=641.0),
+        patch(
+            "tasks.max_pain_task.evaluate_candidate_with_jev",
+            new_callable=AsyncMock,
+            return_value={"is_qualified": False, "confidence": 55.0, "choice": "DISQUALIFIED"},
+        ),
+    ):
+        await run_max_pain_task(dry_run=True, tickers=["SPY"])
+
+    assert [a["outcome"] for a in captured] == ["skip_jev"]
+    assert captured[0]["jev_choice"] == "DISQUALIFIED"
+    assert captured[0]["jev_confidence"] == 55.0
+    assert "DISQUALIFIED" in captured[0]["skip_reason"]
+
+
+@pytest.mark.asyncio
+async def test_holding_without_a_trigger_is_recorded_as_holding_keep():
+    captured: list[dict] = []
+    mock_pos = MagicMock()
+    mock_pos.quantity = 10
+    mock_pos.average_cost_basis = 763.00
+    mock_portfolio = _portfolio_mock()
+    mock_portfolio.positions = {"SPY": mock_pos}
+
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=mock_portfolio),
+        patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value={"max_pain": 790.0}),
+        patch(
+            "tasks.max_pain_task.fetch_quote_snapshot",
+            return_value={"price": 765.0, "day_high": 765.5, "day_low": 764.0},
+        ),
+        patch("tasks.max_pain_task.has_entered_today", return_value=True),
+    ):
+        await run_max_pain_task(dry_run=True, action="entry", tickers=["SPY"])
+
+    holds = [a for a in captured if a["phase"] == "hold"]
+    assert [a["outcome"] for a in holds] == ["holding_keep"]
+    assert holds[0]["should_exit"] is False
+
+
+@pytest.mark.asyncio
+async def test_qualified_but_unallocated_candidate_is_not_labelled_entered():
+    captured: list[dict] = []
+    with (
+        _capture_attempts(captured),
+        patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
+        patch(
+            "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
+        ),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=641.0),
+        patch(
+            "tasks.max_pain_task.evaluate_candidate_with_jev",
+            new_callable=AsyncMock,
+            return_value={"is_qualified": True, "confidence": 85.0, "choice": "QUALIFIED"},
+        ),
+    ):
+        res = await run_max_pain_task(dry_run=True, max_holdings=1, tickers=["SPY", "QQQ"])
+
+    assert len(res["buys"]) == 1
+    outcomes = {a["ticker"]: a["outcome"] for a in captured}
+    assert outcomes == {"SPY": "entered", "QQQ": "skip_no_order"}
+
+
+@pytest.mark.asyncio
+async def test_entry_without_a_ledger_trade_is_recorded_as_entry_failed():
+    captured: list[dict] = []
+    mock_portfolio = _portfolio_mock()
+    mock_portfolio.execute_trade = AsyncMock(return_value=None)
+
+    def _record(_client, **kwargs):
+        captured.extend(kwargs["attempts"])
+        return len(kwargs["attempts"])
+
+    with (
+        patch("tasks.max_pain_task.Portfolio", return_value=mock_portfolio),
+        patch("tasks.max_pain_task.get_supabase_client", return_value=MagicMock()),
+        patch("tasks.max_pain_task.record_max_pain_history", side_effect=_record),
+        patch(
+            "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
+        ),
+        patch("tasks.max_pain_task.fetch_current_price", return_value=641.0),
+        patch(
+            "tasks.max_pain_task.evaluate_candidate_with_jev",
+            new_callable=AsyncMock,
+            return_value={"is_qualified": True, "confidence": 85.0, "choice": "QUALIFIED"},
+        ),
+    ):
+        await run_max_pain_task(dry_run=False, tickers=["SPY"])
+
+    assert len(captured) == 1
+    assert captured[0]["outcome"] == "entry_failed"
+    assert captured[0]["trade_id"] is None

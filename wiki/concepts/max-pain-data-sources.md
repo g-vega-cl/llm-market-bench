@@ -18,6 +18,17 @@ The Massive (Polygon) free tier has no options snapshot. `MassiveOptionsClient._
 - **Paid Massive snapshots** keep their own full-chain calculation.
 - **Sanity guards**: fewer than 10 strikes with OI, or open interest older than 5 days (OCC lag is typically 2-3 days), returns no value. Cross-checked live on 2026-10-22: SPY 769 and QQQ 720 matched optioncharts.io.
 
+## Audit trail
+
+Until 2026-12-03 the computed strike was only logged: `run_max_pain_task` writes nothing, and `options_data_cache` holds one row per ticker for the *free-tier sampled* expiry (4 contracts, typically the Friday), not the 0DTE value. That is why a session's strike could not be checked after the fact — the Nov 27 QQQ fill of 643.9356 was `644.00 × (1 − 1bp)`, but only the container log could have shown it.
+
+Migration `20261203120000_max_pain_history.sql` (writer `apps/engine/execution/max_pain_history.py`) closes the gap:
+
+- `max_pain_chains` — one immutable row per `(ticker, expiration)` with `oi_by_strike` (`{"<strike>": {"c": call_oi, "p": put_oi}}`) and the strike it produced. Feeding the map back through `calculate_max_pain` reproduces the strike exactly.
+- `max_pain_snapshots` — append-only decision log, one row per ticker per 300 s tick: spot, discount, the guard that fired (`skip_discount`, `skip_not_0dte`, `skip_no_chain`, `skip_jev`, `skip_already_entered`, …), the Jev choice/confidence, and the ledger `trade_id` when one executed. `tick_key` is the ET second, so an immediate retry of the same tick cannot duplicate.
+
+Both writes are best-effort: a Supabase failure is logged and swallowed, never rolled back with a trade.
+
 ## Upstream Contamination in Historical Ground-Truth Datasets
 
 Between August and late October 2026, live production sessions recorded in Supabase and cached in `.live_production_sessions.db` suffered from this 4-contract artifact:

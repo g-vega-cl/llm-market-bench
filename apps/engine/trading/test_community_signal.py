@@ -11,6 +11,14 @@ from trading.community_signal import recent_community_claims, reset_community_cl
 from trading.live_intraday_agent import execute_intraday_agent_step
 
 
+class _FreshBootClock:
+    """A host that booted seconds ago, without touching the stdlib `time` module."""
+
+    @staticmethod
+    def monotonic() -> float:
+        return 12.0
+
+
 def _step_mocks() -> tuple[MagicMock, MagicMock]:
     mock_alpaca_data = MagicMock()
     bar = MagicMock()
@@ -128,7 +136,7 @@ async def test_first_call_fetches_even_when_the_host_just_booted():
     fetch = AsyncMock(return_value=[{"headline": "gamma flip at 585"}])
     with (
         patch("trading.community_signal.get_recent_community_claims", new=fetch),
-        patch("trading.community_signal.time.monotonic", return_value=12.0),
+        patch("trading.community_signal.time", new=_FreshBootClock),
     ):
         claims = await recent_community_claims(MagicMock())
 

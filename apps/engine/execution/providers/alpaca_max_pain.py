@@ -65,6 +65,17 @@ async def _resolve_expiration(
     return exps[0] if exps else None
 
 
+def _oi_by_strike(contracts: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """Compact OI-by-strike map, so the stored chain can re-derive the strike."""
+    out: dict[str, dict[str, int]] = {}
+    for c in contracts:
+        strike = c["details"]["strike_price"]
+        side = "c" if c["details"]["contract_type"] == "call" else "p"
+        bucket = out.setdefault(str(strike), {"c": 0, "p": 0})
+        bucket[side] += int(c["open_interest"])
+    return out
+
+
 def _to_massive_shape(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Convert Alpaca contract rows into the shape `calculate_max_pain` expects (skip rows without OI)."""
     out = []
@@ -160,5 +171,6 @@ async def get_verified_max_pain(
         "put_call_oi_ratio": round(put_oi / call_oi, 4) if call_oi else None,
         "open_interest_date": oi_date,
         "open_interest_age_days": oi_age_days,
+        "oi_by_strike": _oi_by_strike(contracts),
         "source": SOURCE_NAME,
     }

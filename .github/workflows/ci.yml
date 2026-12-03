@@ -29,6 +29,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: apps/engine/requirements.txt
+
       - name: Guard Red-Line paths on PRs
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'allow-redline-edit')
         working-directory: .
@@ -41,13 +48,6 @@ jobs:
             echo "$TOUCHED" >&2
             exit 1
           fi
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          cache: "pip"
-          cache-dependency-path: apps/engine/requirements.txt
 
       - name: Install dependencies
         run: |
@@ -100,11 +100,6 @@ jobs:
 
       - name: Run web tests with coverage thresholds (40%)
         run: pnpm --filter web test --maxWorkers=2 --coverage
-
-      - name: Typecheck & test mcp-knowledge-rag
-        run: |
-          pnpm --filter @llm-market-bench/mcp-knowledge-rag typecheck
-          pnpm --filter @llm-market-bench/mcp-knowledge-rag test
 
       - name: Build web
         run: pnpm build:web

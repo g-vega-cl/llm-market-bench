@@ -200,7 +200,6 @@ fi
 if [ "$WEB" = true ] || [ "$FAST" = true ]; then
   echo "--> Running TypeScript typecheck..."
   (cd apps/web && pnpm run typecheck)
-  pnpm --filter @llm-market-bench/mcp-knowledge-rag typecheck
 
   if [ "$FAST" = false ]; then
     echo "--> Running Web build..."
@@ -226,13 +225,9 @@ if [ "$FAST" = false ]; then
     if [ "$SEQUENTIAL" = true ]; then
       echo "--> Running Web tests sequentially (1 worker, minimal CPU/RAM)..."
       (cd apps/web && pnpm test --maxWorkers=1 --coverage)
-      echo "--> Running mcp-knowledge-rag tests sequentially..."
-      pnpm --filter @llm-market-bench/mcp-knowledge-rag test --maxWorkers=1
     else
       echo "--> Running Web tests with coverage (4 workers)..."
       (cd apps/web && pnpm test --maxWorkers=4 --coverage)
-      echo "--> Running mcp-knowledge-rag tests..."
-      pnpm --filter @llm-market-bench/mcp-knowledge-rag test
     fi
   fi
 fi

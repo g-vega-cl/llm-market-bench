@@ -24,7 +24,7 @@ The skill is a structured interview, not a checklist:
 
 ## Design-Spec Guardrail
 
-Before proposing any UI or interaction model, the skill requires checking `.agents/rules/design-spec.md` (GEMINI.md Principle 11). Banned patterns — floating tooltips, popovers, SVG title hovers, modals, accordions — must never be proposed during the interview, which keeps the design tree from growing branches that violate the project's design system (see [[entities/design-system]]).
+Before proposing any UI or interaction model, the skill requires checking `.agents/rules/design-spec.md`. Banned patterns — floating tooltips, popovers, SVG title hovers, modals, accordions — must never be proposed during the interview, which keeps the design tree from growing branches that violate the project's design system (see [[entities/design-system]]).
 
 ## Closing
 

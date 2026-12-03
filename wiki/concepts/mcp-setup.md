@@ -12,20 +12,22 @@ This document describes how Model Context Protocol (MCP) servers are configured,
 MCP servers can be configured locally for a specific repository so that they are discovered automatically by workspace-based editors:
 
 *   **Claude Code**: Looks for `.mcp.json` at the workspace root.
-*   **Opencode / Codex**: Looks for `.ai/mcp/mcp.json`.
+*   **Pi**: Looks for `.pi/mcp.json`.
+*   **Antigravity CLI**: Loads `.agents/plugins/context7/mcp_config.json` (plus global `~/.gemini/config/mcp_config.json` for `qmd`).
 
-### Format (.mcp.json / .ai/mcp/mcp.json)
+### Format (.mcp.json / .pi/mcp.json)
 ```json
 {
   "mcpServers": {
-    "knowledge-rag": {
+    "qmd": {
       "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "tsx",
-        "./packages/mcp-knowledge-rag/src/index.ts"
-      ]
+      "command": "bash",
+      "args": ["-lc", "export NVM_DIR=\"$HOME/.nvm\"; . \"$NVM_DIR/nvm.sh\" >/dev/null 2>&1; nvm use 24 >/dev/null 2>&1; exec qmd mcp"]
+    },
+    "context7": {
+      "type": "stdio",
+      "command": "bash",
+      "args": ["-lc", "export NVM_DIR=\"$HOME/.nvm\"; . \"$NVM_DIR/nvm.sh\" >/dev/null 2>&1; nvm use 24 >/dev/null 2>&1; exec npx -y @upstash/context7-mcp@4.9.3"]
     }
   }
 }

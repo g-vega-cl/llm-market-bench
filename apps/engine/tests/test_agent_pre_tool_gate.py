@@ -682,3 +682,13 @@ def test_redline_verify_precommit_and_ln_dd_shell_write_targets():
     ):
         decision, reason = evaluate_command(asked)
         assert decision == "ask", f"Expected ask for {asked!r}, got {decision} ({reason})"
+
+    for path in (
+        ".husky/commit-msg",
+        ".husky/post-commit",
+        ".husky/post-merge",
+        "apps/engine/secret_scanner.py",
+        "apps/engine/commit_msg_lint.py",
+    ):
+        decision, reason = evaluate_file_edit(path)
+        assert decision == "ask", f"Expected ask for {path!r}, got {decision} ({reason})"

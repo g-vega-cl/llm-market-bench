@@ -9,9 +9,9 @@ Use this skill before answering questions about `llm-market-bench` architecture,
 
 ## Procedure
 
-1. **Query via QMD MCP first** (configured in both root `.mcp.json` and `.pi/mcp.json`):
-   - Call `mcp__qmd__query` with `searches: [{ "type": "lex", "query": "..." }]`, `collections: ["wiki", "git-history", "knowledge-db"]`, and a clear `intent`.
-   - Use `lex` (BM25) first so queries never contend with local Strata/Qwen GPU memory; add `vec` or `hyde` only if lexical search misses and VRAM is free.
+1. **Query via QMD MCP first** (configured in `.mcp.json` and `.pi/mcp.json`, and globally in `~/.gemini/config/mcp_config.json` for Antigravity; `context7` is in `.agents/plugins/context7/`):
+   - Call `mcp__qmd__query` with `searches: [{ "type": "lex", "query": "..." }]`, `collections: ["wiki", "git-history", "knowledge-db", "specs"]`, and a clear `intent`.
+   - Use `lex` (BM25) first; add `vec` or `hyde` only if lexical search misses.
 2. **Read full pages, not snippets**:
    - Fetch full documents via `mcp__qmd__get` or `mcp__qmd__multi_get` (or `read_file` on `wiki/<path>.md`).
 3. **Shell fallback under Node 24**:

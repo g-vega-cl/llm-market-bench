@@ -31,9 +31,14 @@ REDLINE_EXACT_SUFFIXES = (
     "apps/engine/agent_pre_tool_gate.py",
     "apps/engine/gate_policies.py",
     "apps/engine/shell_scanner.py",
+    "apps/engine/secret_scanner.py",
+    "apps/engine/commit_msg_lint.py",
     ".agents/hooks.json",
     ".agents/skills/verify/scripts/verify.sh",
     ".husky/pre-commit",
+    ".husky/commit-msg",
+    ".husky/post-commit",
+    ".husky/post-merge",
     ".pi/extensions/bench-gate.ts",
 )
 REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)supabase/migrations/[^/]+\.sql$")

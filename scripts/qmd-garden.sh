@@ -34,8 +34,11 @@ if command -v qmd >/dev/null 2>&1; then
       if [ -d "$REPO_ROOT/knowledge-db" ] && ! qmd collection list 2>/dev/null | grep -qE '(^|[[:space:]])knowledge-db([[:space:]]|$)'; then
         qmd collection add "$REPO_ROOT/knowledge-db" --name knowledge-db || true
       fi
+      if [ -d "$REPO_ROOT/specs" ] && ! qmd collection list 2>/dev/null | grep -qE '(^|[[:space:]])specs([[:space:]]|$)'; then
+        qmd collection add "$REPO_ROOT/specs" --name specs || true
+      fi
       qmd update
-      qmd embed || echo "[qmd-garden] qmd embed skipped (GPU busy with Strata/Qwen); BM25 index is current."
+      qmd embed || echo "[qmd-garden] qmd embed skipped (GPU busy); BM25 index is current."
     else
       echo "[qmd-garden] Index lock busy after 60s; skipping qmd refresh this cycle."
     fi

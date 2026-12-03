@@ -11,8 +11,8 @@ A living document of features and improvements in progress or planned for the pl
 Full detail and commands in [[entities/open-operations-followups]].
 
 - [ ] - **Rotate the second value from the leaked note** — the sudo password half is done (reset, verified, confirmed distinct); the other value from that note still needs replacing and storing in a password manager.
-- [ ] - **Decide the fate of `/strata/`** — routes to `172.17.0.1:8080`, nothing listens, so it answers 502 and hides real upstream errors.
-- [ ] - **Close the Strata gap in failover** — `nginx.secondary.conf` has no `/strata/` location and three secondary compose services hardcode `STRATA_BASE_URL=http://primary-workstation:3001`.
+- [ ] - **Decide the fate of `/strata/` (DEPRECATED)** — Strata is deprecated; remove the dead `172.17.0.1:8080` route in a dedicated `docker/archive/` pass.
+- [ ] - **Close the Strata gap in failover (DEPRECATED)** — Strata is deprecated; drop `STRATA_BASE_URL` from secondary compose services in a dedicated `docker/archive/` pass.
 
 ### Autoresearch & Prompt Evolution (Local Loop)
 

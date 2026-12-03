@@ -72,21 +72,7 @@ Log tracebacks with `logger.exception("Context")` in `except` blocks; never swal
 ### Tier 7. Principal / Distinguished Engineer / Technical Fellow critical review
 Audit counterfactually (`[[concepts/staff-engineer-verification]]`): *"Could this be deleted or configured instead?"*, *"What is the simpler second design?"*, and *"How will this fail at 10x?"*
 
-1. **Mandatory isolated reviewer**: Spawn a read-only subagent (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`, per `.agents/reviewer-profiles.json`). Pass strictly the 1-sentence goal and `git diff` (zero author rationalizations):
-   ```markdown
-   <role>Adversarial Principal / Distinguished Engineer / Technical Fellow conducting a cold-context audit of 100% of modified production files. Cite exact file:line locations. Mark unchecked items UNVERIFIED rather than guessing.</role>
-   <task_goal><1-sentence objective></task_goal>
-   <code_diff><git diff></code_diff>
-   <audit_checklist>
-   1. State space: boolean flag sprawl (2^N states) or illegal states (`wiki/concepts/state-machines.md`)?
-   2. Root cause vs symptom patch: loose conditionals or bypassed guards?
-   3. Invariants & idempotency: re-runs idempotent and financial mutations CP-safe?
-   4. Complexity & smells: C901 > 10 (15 hard cap), >400/800 LOC, or >10-file shotgun surgery?
-   5. Performance & leaks: N+1 loops, unindexed queries, unstripped embeddings, unbounded scans?
-   6. Subtraction & topology: deletable code, and primary PostgreSQL <-> MiniPC PostgREST parity?
-   </audit_checklist>
-   <output_format>Return VERDICT (PASS | WARN | FAIL), FINDINGS (tag each file:line item as [DEFECT] for mechanical bugs or [AMBIGUITY] for product/architecture tradeoffs), UNVERIFIED, and COUNTERFACTUAL (simpler design if WARN/FAIL).</output_format>
-   ```
+1. **Mandatory isolated reviewer**: Spawn a read-only subagent (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`, per `.agents/reviewer-profiles.json`). Use the canonical prompt in `.pi/agents/reviewer.md` and pass strictly the 1-sentence goal and `git diff` (zero author rationalizations), returning `VERDICT (PASS | WARN | FAIL)`, `FINDINGS` (`[DEFECT]` vs `[AMBIGUITY]` with `file:line`), `UNVERIFIED`, and `COUNTERFACTUAL`.
 2. **SOLID, System Design & State-Space Minimization**: Keep domain logic pure (`C901 <= 10`, `15` hard ceiling in `apps/engine/ruff.toml`), enforce CP fail-closed writes vs AP cached reads, and bound external calls with timeouts + `asyncio.Semaphore`. Check the System Design rubric: append-only financial mutability, index alignment + `.limit()`/date bounds, write -> PostgREST -> TanStack Query invalidation, single points of failure (SPOFs) + graceful degradation on `429`/`500`, and 10x scale limits. Follow "Make Illegal States Unrepresentable" (`StrEnum`/discriminated unions over multi-boolean flags; `[[concepts/state-machines]]`).
 3. **10/10 Agentic Debugging Protocol (never shotgun-debug)**: 1. *Locate & Reproduce* (pinpoint file/line + hermetic failing test) -> 2. *Formulate Hypotheses* (rank 2-3 root causes) -> 3. *Gather Evidence* (trace via `.scratch/`) -> 4. *Isolate State/Invariant* (`why`, not just `what`) -> 5. *Minimal Fix & Proof*. Auto-fix tactical defects and re-verify; route tradeoffs to Section 3.
 4. **Throwaway Adversarial Probe (`Testo` pattern)**: When changes touch trading, risk, API, migration, or safety-gate files, write and run a temporary edge-case/fault-injection probe in `.scratch/` using only `SPEC.md` and `git diff`, report any findings, and delete the `.scratch/` probe before commit so brittle tests do not accumulate.

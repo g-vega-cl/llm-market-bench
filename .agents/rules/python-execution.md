@@ -32,7 +32,7 @@ When drafting temporary, inspection, or diagnostic scripts:
 - **Workspace Scratch Directory (Fallback)**: Use `.scratch/<name>.py` or `apps/engine/scratch/<name>.py` (gitignored) only if local relative path resolution is strictly required. Note that executing shell `rm` commands on workspace files may trigger permission confirmation prompts.
 
 ### 4. Workflow
-1. Write the Python code to a script file using `write_to_file`.
+1. Write the Python code to a script file using `write_file`.
 2. Execute the file via:
    ```bash
    ./apps/engine/.venv/bin/python3 <path/to/script.py>

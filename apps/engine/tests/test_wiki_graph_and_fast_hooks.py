@@ -20,24 +20,33 @@ def test_pre_commit_excludes_slow_llm_and_gpu_embedding():
     assert "wiki_lint.py" in text
 
 
-def test_root_mcp_registers_qmd_and_knowledge_rag():
-    """Root .mcp.json and .pi/mcp.json must both expose qmd, knowledge-rag, and context7."""
+def test_root_mcp_registers_qmd_and_context7_and_retires_knowledge_rag():
+    """Root .mcp.json and .pi/mcp.json must expose qmd + context7, retire knowledge-rag, and wire .agents/plugins/context7."""
     data = json.loads(ROOT_MCP.read_text())
     servers = data.get("mcpServers", {})
     assert "qmd" in servers, "Root .mcp.json must register the qmd MCP server"
-    assert "knowledge-rag" in servers, "Root .mcp.json must retain knowledge-rag MCP server"
     assert "context7" in servers, "Root .mcp.json must register context7 MCP server"
+    assert "knowledge-rag" not in servers, "knowledge-rag must be retired from .mcp.json"
     qmd_args = " ".join(servers["qmd"].get("args", []))
     assert "nvm use 24" in qmd_args and "qmd mcp" in qmd_args
     ctx7_args = " ".join(servers["context7"].get("args", []))
-    assert "@upstash/context7-mcp" in ctx7_args
+    assert "@upstash/context7-mcp@4.9.3" in ctx7_args
 
     pi_mcp = json.loads((REPO_ROOT / ".pi" / "mcp.json").read_text())
     pi_servers = pi_mcp.get("mcpServers", {})
     assert set(pi_servers) == set(servers), ".pi/mcp.json must match .mcp.json server keys"
-    for name in ("qmd", "knowledge-rag", "context7"):
+    for name in ("qmd", "context7"):
         assert pi_servers[name]["command"] == servers[name]["command"]
         assert pi_servers[name]["args"] == servers[name]["args"]
+
+    assert not (REPO_ROOT / "packages" / "mcp-knowledge-rag").exists(), "packages/mcp-knowledge-rag must be retired"
+    assert not (REPO_ROOT / ".ai" / "mcp" / "mcp.json").exists(), ".ai/mcp/mcp.json must be removed"
+
+    plugin_dir = REPO_ROOT / ".agents" / "plugins" / "context7"
+    assert (plugin_dir / "plugin.json").is_file()
+    assert (plugin_dir / "mcp_config.json").is_file()
+    assert not (plugin_dir / "hooks.json").exists(), "context7 plugin must not define hooks.json"
+    assert "@upstash/context7-mcp@4.9.3" in (plugin_dir / "mcp_config.json").read_text()
 
 
 def test_pi_reviewer_profile_and_models_stay_in_sync():
@@ -53,7 +62,12 @@ def test_pi_reviewer_profile_and_models_stay_in_sync():
     pi_models = profiles["harnesses"]["pi"]["recommendedModels"]
     hermes_models = profiles["harnesses"]["hermes"]["recommendedModels"]
     assert pi_models[0] == "auto-go", "Pi reviewer recommendedModels must put auto-go first"
-    for stale in ("opencode-go/deepseek-v4.1-flash", "gemini/gemini-flash-latest", "nous/qwen/qwen4-max:free"):
+    for stale in (
+        "opencode-go/deepseek-v4.1-flash",
+        "gemini/gemini-flash-latest",
+        "nous/qwen/qwen4-max:free",
+        "auto-strata-go",
+    ):
         assert stale not in pi_models, f"Stale model ID {stale!r} must be removed from reviewer-profiles.json"
         assert stale not in hermes_models, f"Stale model ID {stale!r} must be removed from hermes recommendedModels"
 
@@ -167,7 +181,7 @@ def test_ci_enforces_coverage_floors_mcp_rag_and_redline_guard():
     assert "--cov=. --cov-config=.coveragerc" in ci_text
     assert "--cov-fail-under=70" in ci_text
     assert "--coverage" in ci_text
-    assert "mcp-knowledge-rag" in ci_text
+    assert "mcp-knowledge-rag" not in ci_text
     assert "gate_policies.py --check-files" in ci_text
     assert 'git diff --name-only "$BASE_SHA...' in ci_text
     assert "|| true" not in ci_text.split("Guard Red-Line")[1].split("Set up Python")[0]
@@ -335,15 +349,21 @@ def test_verify_sh_pre_commit_ci_redline_and_spec_lifecycle_parity():
     assert "flock" in verify_sh and "llm-market-bench-git-history.lock" in verify_sh, (
         "verify.sh must serialize qmd under flock"
     )
-    assert "mcp-knowledge-rag test" in verify_sh, "verify.sh must run @llm-market-bench/mcp-knowledge-rag tests"
+    assert "mcp-knowledge-rag" not in verify_sh, "verify.sh must not reference retired mcp-knowledge-rag"
 
     assert "gate_policies.py --check-files" in verify_sh, "verify.sh Red-Line guard must delegate to gate_policies.py"
 
     pre_commit = PRE_COMMIT.read_text()
     assert "format --check" in pre_commit, "pre-commit must run ruff format --check on staged engine files"
+    assert "gate_policies.py" in pre_commit and "--check-files" in pre_commit, "pre-commit must enforce Red-Line guard"
+    assert "test_migration_grants.py" in pre_commit, "pre-commit must run migration grants test on staged migrations"
+    assert "test_agentic_context_layout.py" in pre_commit, "pre-commit must run fast agentic contract tests"
 
     ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "gate_policies.py --check-files" in ci_text, "CI Red-Line guard must delegate to gate_policies.py"
+    assert ci_text.index("actions/setup-python@v6") < ci_text.index("gate_policies.py --check-files"), (
+        "CI Red-Line guard must run after actions/setup-python@v6"
+    )
 
     implement_skill = (REPO_ROOT / ".agents" / "skills" / "implement" / "SKILL.md").read_text()
     ship_skill = (REPO_ROOT / ".agents" / "skills" / "ship" / "SKILL.md").read_text()
@@ -551,3 +571,39 @@ def test_redline_ssot_agents_reset_verify_testo_and_pins():
 
     for mcp_path in (REPO_ROOT / ".mcp.json", REPO_ROOT / ".pi" / "mcp.json"):
         assert "@upstash/context7-mcp@4.9.3" in mcp_path.read_text(), f"Unpinned context7-mcp in {mcp_path}"
+
+
+def test_specs_qmd_collection_compound_ship_and_researcher_profile():
+    """specs/ must be registered in qmd-garden.sh, empty specs/retirement-sim removed, ship/SKILL.md has Compound, and researcher.md exists."""
+    garden_sh = (REPO_ROOT / "scripts" / "qmd-garden.sh").read_text()
+    assert '"$REPO_ROOT/specs" --name specs' in garden_sh or "specs --name specs" in garden_sh
+    assert not (REPO_ROOT / "specs" / "retirement-sim").exists(), "Empty specs/retirement-sim must be removed"
+
+    ship_skill = (REPO_ROOT / ".agents" / "skills" / "ship" / "SKILL.md").read_text()
+    assert "compound" in ship_skill.lower() and "wiki/" in ship_skill
+
+    researcher_md = REPO_ROOT / ".pi" / "agents" / "researcher.md"
+    assert researcher_md.is_file() and "tools: read, bash" in researcher_md.read_text()
+
+    implement_skill = (REPO_ROOT / ".agents" / "skills" / "implement" / "SKILL.md").read_text()
+    assert "RESEARCH.md" in implement_skill and "subagent" in implement_skill.lower()
+
+
+def test_wiki_lint_validate_agent_context_catches_broken_refs_and_symlinks(tmp_path):
+    """validate_agent_context must catch broken paths, wikilinks, Principle-N, and .pi/skills parity."""
+    (tmp_path / "wiki" / "concepts").mkdir(parents=True)
+    (tmp_path / "wiki" / "concepts" / "ok.md").write_text("# OK\n")
+    (tmp_path / ".agents" / "skills" / "demo").mkdir(parents=True)
+    (tmp_path / ".agents" / "skills" / "demo" / "SKILL.md").write_text(
+        "[[concepts/ok]] [[concepts/missing]] `apps/missing.py` Principle 11\n"
+    )
+    (tmp_path / ".pi" / "skills").mkdir(parents=True)
+    (tmp_path / ".pi" / "skills" / "stale").mkdir()
+
+    errs = wiki_lint.validate_agent_context(tmp_path)
+    joined = "\n".join(errs)
+    assert "broken [[concepts/missing]] wikilink" in joined
+    assert "Broken code reference: `apps/missing.py`" in joined
+    assert "cites retired 'Principle N'" in joined
+    assert ".pi/skills/demo: missing or broken symlink" in joined
+    assert ".pi/skills/stale: stale or unexpected entry" in joined

@@ -11,10 +11,10 @@ category: concept
 
 To avoid 18 KB per-turn prompt bloat and silent rule truncation while keeping Hermes and Pi subdirectory discovery active:
 
-1. **Layer 1: Root Map (`AGENTS.md`, symlinked from `GEMINI.md`, `< 6 KB`)** — Defines the Plan-Gated Worktree Workflow, Ponytail Minimal-Code Ladder (delete > configure > stdlib/repo > small vertical slice), exact build/test commands, universal invariants, and `### QMD Search`. Legacy `.hermes.md`, `.pi/APPEND_SYSTEM.md`, `.claude/`, and `opencode.json` are removed so all three CLIs load progressive subdirectory rules cleanly.
+1. **Layer 1: Root Map (`AGENTS.md`, symlinked from `GEMINI.md`, `< 6 KB`)** — Defines the Plan-Gated Worktree Workflow, Ponytail Minimal-Code Ladder (delete > configure > stdlib/repo > small vertical slice), exact build/test commands, universal invariants, and `### QMD Search`. Legacy `.hermes.md`, `.pi/APPEND_SYSTEM.md` (removed), `.claude/`, and `opencode.json` are removed so all three CLIs load progressive subdirectory rules cleanly.
 2. **Layer 2: Scoped Domain & Product Rules** — `apps/engine/AGENTS.md` (import root hygiene, tool-first trading agents, local hermetic autoresearch, PostgREST `PGRST205` replica reload), `apps/web/AGENTS.md` (zero frontend compute, Voxel UI rules), `PRODUCT.md` ("show the receipts" anti-scammer proof positioning), and glob-triggered `.agents/rules/design-spec.md`.
 3. **Layer 3: Unified `.agents/skills/` Catalog (symlinked to `.pi/skills/`)** — `/grill-me`, `wayfinder`, `/implement` (worktree TDD), `/qa` (live browser + Impeccable Voxel UI critique at 360px and desktop), `/verify` (8-tier verification + `.agents/reviewer-profiles.json` cold-context subagent review), `/ship` (`disable-model-invocation: true`), `qmd-wiki`, `last30days`, `unslop`, `code-hotspots`, `creative-ideation`, and `gemini-api-dev`.
-4. **Layer 4: Compiled Memory & Reverse Code Graph** — `wiki/` queried on demand via `apps/engine/wiki_graph.py` and `apps/engine/wiki_lint.py` (`--affected-by`, `--topic-map`), exposed across all CLIs via `qmd`, `knowledge-rag`, and `context7` MCP servers in `.mcp.json` and `.pi/mcp.json`.
+4. **Layer 4: Compiled Memory & Reverse Code Graph** — `wiki/` queried on demand via `apps/engine/wiki_graph.py` and `apps/engine/wiki_lint.py` (`--affected-by`, `--topic-map`, plus skill/rule/symlink checks), exposed across all CLIs via `qmd` (`wiki`, `git-history`, `knowledge-db`, `specs`) and `context7` MCP servers in `.mcp.json`, `.pi/mcp.json`, and `.agents/plugins/context7/`.
 
 ## 2. Plan-Gated Execution & Worktree Isolation
 

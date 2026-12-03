@@ -23,7 +23,7 @@ These thresholds are intentionally set near baseline levels to act as a "ratchet
 Enforcement happens at two levels, neither of which is the pre-commit hook:
 
 1.  **Verify skill (local, full)**: `.agents/skills/verify/scripts/verify.sh` runs the hermetic pytest suite with `--cov=. --cov-config=.coveragerc` and the web suite with coverage, failing the run when a threshold regresses. Both suites default to a 4-worker cap (`pytest -n 4`, `pnpm test --maxWorkers=4`), matching `.husky/pre-commit`; `verify.sh --sequential` drops the whole run to 1 worker for low-memory hosts.
-2.  **CI/CD**: `.github/workflows/ci.yml` runs the engine suite (`pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`), Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), and the `test-web` job (`biome check`, `typecheck`, `vitest --maxWorkers=2 --coverage`, `mcp-knowledge-rag` tests, `pnpm build:web`) on every push and pull request.
+2.  **CI/CD**: `.github/workflows/ci.yml` runs the engine suite (`pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`), Red-Line scorer PR guard (`evaluator.py`, `single_prompt_ratchet.py`), and the `test-web` job (`biome check`, `typecheck`, `vitest --maxWorkers=2 --coverage`, `pnpm build:web`) on every push and pull request.
 
 The pre-commit hook deliberately runs **scoped, worker-capped tests without coverage** (`pytest -n 4` on affected or core engine tests, `vitest related --maxWorkers=4`) so commits stay fast; the coverage ratchet is a verify/CI concern. See [[concepts/project-linting]] for the full hook scoping rules.
 

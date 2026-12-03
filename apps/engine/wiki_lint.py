@@ -36,7 +36,7 @@ WIKI_DIR = REPO_ROOT / "wiki"
 
 # Matches strings starting with key project directories inside backticks or links
 PATH_RE = re.compile(
-    r"(?:`|\[.*?\]\()(apps|packages|scripts|supabase|wiki|\.github|\.agents)\/([a-zA-Z0-9_\-\.\/]+)(?:`|\))"
+    r"(?:`|\[.*?\]\()(apps|packages|scripts|supabase|wiki|\.github|\.agents|\.pi|\.husky)\/([a-zA-Z0-9_\-\.\/]+)(?:`|\))"
 )
 
 # Files to exclude from codebase path checks (their content is schemas / guidelines containing templates/examples)
@@ -59,6 +59,7 @@ def validate_codebase_references(content: str, repo_root: Path, file_rel: str) -
             "YYYY-MM" in cleaned_path
             or "nonexistent" in cleaned_path
             or "temp-broken" in cleaned_path
+            or "APPEND_SYSTEM.md" in cleaned_path
             or ".env" in cleaned_path
             or ".venv" in cleaned_path
             or cleaned_path.endswith("/dist")
@@ -122,7 +123,7 @@ MAX_AGENT_RULE_BYTES = 20_000
 
 
 def validate_agent_rules_budget(repo_root: Path) -> list[str]:
-    """Validates that root, scoped AGENTS.md, PRODUCT.md, and .agents/rules/*.md stay below 20KB."""
+    """Validate rule byte budgets, repo/wikilink/Principle-N hygiene, and .pi/skills/* symlink parity."""
     errors = []
     rule_files = [
         repo_root / "GEMINI.md",
@@ -145,6 +146,58 @@ def validate_agent_rules_budget(repo_root: Path) -> list[str]:
                 f"Agent rule file `{rel}` is {size} bytes (exceeds {MAX_AGENT_RULE_BYTES} byte budget; "
                 "Antigravity truncates rule files at 24,000 bytes)"
             )
+
+    errors.extend(validate_agent_context(repo_root))
+    return errors
+
+
+def validate_agent_context(repo_root: Path) -> list[str]:
+    """Validate repo paths, wikilinks, Principle-N hygiene, and .pi/skills/* symlink parity."""
+    errors: list[str] = []
+    wiki_dir = repo_root / "wiki"
+    rules_dir = repo_root / ".agents" / "rules"
+    skills_dir = repo_root / ".agents" / "skills"
+    agent_docs = [
+        p
+        for p in (
+            repo_root / "AGENTS.md",
+            repo_root / "PRODUCT.md",
+            repo_root / "apps" / "engine" / "AGENTS.md",
+            repo_root / "apps" / "web" / "AGENTS.md",
+        )
+        if p.is_file()
+    ]
+    if rules_dir.is_dir():
+        agent_docs.extend(sorted(rules_dir.glob("*.md")))
+    if skills_dir.is_dir():
+        agent_docs.extend(sorted(skills_dir.glob("*/SKILL.md")))
+
+    principle_re = re.compile(r"\bPrinciple\s+\d+\b")
+    for doc in agent_docs:
+        rel = str(doc.relative_to(repo_root))
+        content = doc.read_text()
+        errors.extend(f"{rel}: {err}" for err in validate_codebase_references(content, repo_root, rel))
+        for link in extract_links(content):
+            if not resolve_link(link, wiki_dir=wiki_dir):
+                errors.append(f"{rel}: broken [[{link}]] wikilink")
+        if principle_re.search(content):
+            errors.append(f"{rel}: cites retired 'Principle N' numbering")
+
+    pi_skills_dir = repo_root / ".pi" / "skills"
+    if skills_dir.is_dir():
+        if not pi_skills_dir.is_dir():
+            errors.append(".pi/skills: missing directory")
+        else:
+            expected = {d.name for d in skills_dir.iterdir() if d.is_dir()}
+            actual = {
+                p.name
+                for p in pi_skills_dir.iterdir()
+                if p.is_symlink() and p.resolve() == (skills_dir / p.name).resolve()
+            }
+            for missing in sorted(expected - actual):
+                errors.append(f".pi/skills/{missing}: missing or broken symlink to .agents/skills/{missing}")
+            for extra in sorted({p.name for p in pi_skills_dir.iterdir()} - expected):
+                errors.append(f".pi/skills/{extra}: stale or unexpected entry not in .agents/skills/")
     return errors
 
 
@@ -178,12 +231,12 @@ def extract_links(content: str) -> list[str]:
     return [m.strip() for m in LINK_RE.findall(strip_code(content))]
 
 
-def resolve_link(target: str) -> str | None:
+def resolve_link(target: str, wiki_dir: Path = WIKI_DIR) -> str | None:
     """Convert a [[link]] to a relative path from wiki/ root. Returns None if unresolvable."""
     target_clean = target.split("|")[0].strip()
     if not target_clean.endswith(".md"):
         target_clean += ".md"
-    candidate = WIKI_DIR / target_clean
+    candidate = wiki_dir / target_clean
     if candidate.is_file():
         return target_clean
     return None

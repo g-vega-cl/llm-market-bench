@@ -8,13 +8,6 @@
         "export NVM_DIR=\"$HOME/.nvm\"; . \"$NVM_DIR/nvm.sh\" >/dev/null 2>&1; nvm use 24 >/dev/null 2>&1; exec qmd mcp"
       ]
     },
-    "knowledge-rag": {
-      "type": "stdio",
-      "command": "./packages/mcp-knowledge-rag/node_modules/.bin/tsx",
-      "args": [
-        "./packages/mcp-knowledge-rag/src/index.ts"
-      ]
-    },
     "context7": {
       "type": "stdio",
       "command": "bash",

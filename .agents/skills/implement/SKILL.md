@@ -11,7 +11,7 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
 
 1. **Ground in QMD first** (`AGENTS.md` Search First): before drafting or approving the plan, query the compiled wiki with `lex` (BM25) over `wiki`, `git-history`, `knowledge-db` via `mcp__qmd__query`, then read the full pages with `mcp__qmd__get`. If the MCP tools are not surfaced, use the Node 24 CLI fallback (`qmd search "..." -c wiki -n 10`). Cite the pages that constrain the work in the plan or `SPEC.md`; a plan citing no prior art is a Red flag, not a shortcut.
 2. Confirm explicit plan sign-off exists in the session or ticket. If missing, present a compact plan (exact files, invariants, QMD pages found, and failing TDD test case) and wait for approval first.
-3. For multi-file features, database migrations, API changes, or trading/risk logic, verify `specs/<slug>/SPEC.md` exists (keep it to 1 page). Localized bug fixes need only the approved chat plan and failing test case. Use this minimal skeleton for `specs/<slug>/SPEC.md`:
+3. For multi-file features, database migrations, API changes, or trading/risk logic, verify `specs/<slug>/SPEC.md` exists (keep it to 1 page). If exploring `>5` files or unfamiliar systems, delegate discovery to a read-only subagent (`.pi/agents/researcher.md` on Pi, `research` on Antigravity) to return a compressed summary so the parent writes `specs/<slug>/RESEARCH.md` before planning. Localized bug fixes need only the approved chat plan and failing test case. Use this minimal skeleton for `specs/<slug>/SPEC.md`:
    ```markdown
    # <Task Title>
    ## Objective
@@ -51,7 +51,7 @@ For each vertical behavior in the plan:
 ## 4. Red-line boundaries & stall escalation
 
 Stop early and alert the user on CLI or Telegram **only** if:
-- Completing the task requires an unapproved Red-Line edit (`supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, `apps/engine/agent_pre_tool_gate.py`, `apps/engine/gate_policies.py`, `apps/engine/shell_scanner.py`, `.agents/hooks.json`, `.pi/extensions/bench-gate.ts`, `.github/workflows/*`, or new package dependencies).
+- Completing the task requires an unapproved Red-Line edit (defined in `apps/engine/gate_policies.py`: `supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, safety-gate/hook scripts, `.github/workflows/*`, or new package dependencies).
 - The same check stalls for **2 consecutive fix rounds**: revert the failed patch, record a 3-line negative-knowledge note naming what failed, and ask the user or escalate model tier.
 
 ## 5. Finish with `/verify` and hold for `/ship`

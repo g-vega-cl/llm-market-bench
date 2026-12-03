@@ -95,8 +95,7 @@ mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 6. Biome on the staged web/package files
 7. `pnpm --filter web typecheck`
 8. Web vitest — full suite or `vitest related`
-9. `packages/mcp-knowledge-rag` Biome + test suite
-10. Wiki structural lint (`wiki_lint.py`, conditional on `wiki/` or `raw/` changes; QMD embeddings refresh via background systemd timer)
+9. Wiki structural lint (`wiki_lint.py`, conditional on `wiki/`, `raw/`, or agentic rule/skill changes; QMD embeddings refresh via background systemd timer)
 
 ### Scoping rules
 
@@ -108,7 +107,6 @@ mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 | `packages/config/*` | Escalates to the full engine suite **and** the full web suite. |
 | `apps/web/*` | Biome on the staged files. `apps/web/src/test/*`, `apps/web/package.json`, `vitest.config.ts`, `vite.config.ts` escalate to the full web suite; other `apps/web/src/*` files run `vitest related --run` on the changed sources. |
 | `packages/database/*`, `packages/ui-design-system/*` | Biome + full web suite. |
-| `packages/mcp-knowledge-rag/*` | Biome + that package's own test suite. |
 | `wiki/*`, `raw/*` | Structural wiki lint (`wiki_lint.py`). |
 
 ### Design and contrast static audits
@@ -136,8 +134,8 @@ The verify runner mirrors the same cap: `.agents/skills/verify/scripts/verify.sh
 
 | Job | Steps |
 | :--- | :--- |
-| `test-engine` | Checkout, Red-Line PR guard (`evaluator.py`, `single_prompt_ratchet.py`, safety-gate/hook files, `.github/workflows/`), Python setup, dependency install, `ruff check .`, `ruff format --check .`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
-| `test-web` (15-minute timeout) | Checkout, `pnpm/action-setup@v4`, Node 24 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm biome check`, `pnpm --filter web typecheck`, `pnpm --filter web test --maxWorkers=2 --coverage`, `pnpm --filter @llm-market-bench/mcp-knowledge-rag test`, and `pnpm build:web`. |
+| `test-engine` | Checkout, Python setup, Red-Line PR guard (`evaluator.py`, `single_prompt_ratchet.py`, safety-gate/hook files, `.github/workflows/`), dependency install, `ruff check .`, `ruff format --check .`, `wiki_lint.py`, `python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70`, and `apps/free_llm_proxy` tests. |
+| `test-web` (15-minute timeout) | Checkout, `pnpm/action-setup@v4`, Node 24 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm biome check`, `pnpm --filter web typecheck`, `pnpm --filter web test --maxWorkers=2 --coverage`, and `pnpm build:web`. |
 
 CI is the authoritative full-suite gate; the pre-commit hook is the fast local filter.
 

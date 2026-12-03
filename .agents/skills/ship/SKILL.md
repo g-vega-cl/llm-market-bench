@@ -11,8 +11,9 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 ## 1. Pre-ship verification gate
 
 1. Confirm `./.agents/skills/verify/scripts/verify.sh` (or targeted engine/web suites plus strict `wiki_lint.py`) and the Tier 7 cold-context reviewer subagent passed with zero unresolved blocking defects.
-2. Run `git status --short` inside the worktree and confirm zero uncommitted edits or stray scratch artifacts (any `specs/<slug>/SPEC.md` for the feature must be committed with the branch).
-3. Inspect `git log main..HEAD --oneline` and `git diff --stat main...HEAD` to confirm commit messages pass `apps/engine/commit_msg_lint.py` and touch only intended files.
+2. **Compound**: Fold any durable architectural lessons, invariants, or negative-knowledge findings from this branch into `wiki/` (and run `wiki_lint.py`) before landing.
+3. Run `git status --short` inside the worktree and confirm zero uncommitted edits or stray scratch artifacts (any `specs/<slug>/SPEC.md` for the feature must be committed with the branch).
+4. Inspect `git log main..HEAD --oneline` and `git diff --stat main...HEAD` to confirm commit messages pass `apps/engine/commit_msg_lint.py` and touch only intended files.
 
 ## 2. Land onto `main` or open a PR
 

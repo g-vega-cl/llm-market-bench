@@ -1,5 +1,5 @@
 {
-    "description": "Cross-model cold-context reviewer subagent profiles for Antigravity CLI, Pi, and Hermes (/verify Tier 7). Pick a reviewer family distinct from the coding session model whenever available.",
+    "description": "Cross-model cold-context reviewer subagent profiles for Antigravity CLI, Pi, and Hermes (/verify Tier 7). Canonical reviewer prompt lives in .pi/agents/reviewer.md.",
     "harnesses": {
         "antigravity": {
             "tool": "invoke_subagent",
@@ -10,8 +10,7 @@
             "agentProfile": "reviewer",
             "recommendedModels": [
                 "auto-go",
-                "free-auto",
-                "auto-strata-go"
+                "free-auto"
             ],
             "readOnlyTools": ["read", "bash"],
             "contextRule": "Fresh subagent session with zero authoring transcript; pass strictly the 1-sentence goal and git diff."

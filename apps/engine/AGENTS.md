@@ -17,7 +17,7 @@ Loaded progressively when working inside `apps/engine/` or backend workflows.
   3. `apps/engine/autoresearch/program.md`
   4. `apps/engine/tests/test_tools_consistency.py`
 - **Autoresearch Owns Prompt Evolution**: Prompt mutations belong strictly to the Autoresearcher loop (`PromptResearchResult`) and `apps/engine/autoresearch/prompt_blocks.py`. Deterministic editorial utilities (`cleaner.py`, `newsletter_generator.py`) may use direct prompts via `auto-go` (`[[concepts/auto-go-utility-llm]]`).
-- **Hermetic Local Autoresearch**: Offline backtests and double-ratchet tournaments run 100% locally on Strata/Laya Qwen with zero cloud API fallbacks. `apps/engine/autoresearch/evaluator.py` and `apps/engine/local_autoresearch/single_prompt_ratchet.py` are protected Red-Line files: never modify them during routine coding tasks without explicit user approval.
+- **Hermetic Local Autoresearch (Strata DEPRECATED)**: Strata is deprecated; active inference runs on `auto-go` / free proxy. `apps/engine/autoresearch/evaluator.py` and `apps/engine/local_autoresearch/single_prompt_ratchet.py` remain protected Red-Line files: never modify them during routine coding tasks without explicit user approval.
 
 ## Financial, Timezone & API Invariants
 

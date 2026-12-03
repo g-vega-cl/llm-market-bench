@@ -16,6 +16,15 @@ ENGINE_RUFF="$VENV_ROOT/bin/ruff"
 echo "[security] Scanning staged changes for credentials..."
 "$ENGINE_PY" "$REPO_ROOT/apps/engine/secret_scanner.py" --cached || exit 1
 
+if [ "${ALLOW_REDLINE_EDIT:-0}" != "1" ]; then
+  REDLINE_TOUCHED=$(git diff --cached --name-only | "$ENGINE_PY" "$REPO_ROOT/apps/engine/gate_policies.py" --check-files)
+  if [ -n "$REDLINE_TOUCHED" ]; then
+    echo "ERROR: Staged Red-Line edit detected (re-run with ALLOW_REDLINE_EDIT=1 if approved):" >&2
+    echo "$REDLINE_TOUCHED" >&2
+    exit 1
+  fi
+fi
+
 # Sequential / low-memory toggle (auto-enabled under Hermes or <8 GiB cgroups to prevent OOM kills)
 IS_SEQUENTIAL=false
 WEB_WORKERS=4
@@ -28,7 +37,8 @@ if [ "${SEQUENTIAL:-0}" = "1" ] || [ -n "${HERMES_HOME:-}" ] || [ -n "${HERMES_S
   WEB_WORKERS=1
 fi
 
-# Gather staged existing/modified files safely (skip deletions)
+# Gather staged files including deletions for trigger detection, plus existing/modified files for linters
+mapfile -t ALL_STAGED_FILES < <(git diff --cached --name-only)
 mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 
 ENGINE_PY_REL=()
@@ -41,17 +51,27 @@ WEB_BIOME_FILES=()
 WEB_RELATED_FILES=()
 WEB_SOURCE_CHANGED=false
 RUN_FULL_WEB=false
-MCP_RAG_FILES=()
 WIKI_OR_RAW_CHANGED=false
+AGENTIC_CHANGED=false
+MIGRATION_CHANGED=false
 
-for file in "${STAGED_FILES[@]}"; do
+for file in "${ALL_STAGED_FILES[@]}"; do
   [ -z "$file" ] && continue
-
   case "$file" in
     wiki/*|raw/*)
       WIKI_OR_RAW_CHANGED=true
       ;;
+    AGENTS.md|GEMINI.md|PRODUCT.md|apps/engine/AGENTS.md|apps/web/AGENTS.md|.agents/*|.pi/*|.mcp.json|scripts/*)
+      AGENTIC_CHANGED=true
+      ;;
+    supabase/migrations/*.sql)
+      MIGRATION_CHANGED=true
+      ;;
   esac
+done
+
+for file in "${STAGED_FILES[@]}"; do
+  [ -z "$file" ] && continue
 
   case "$file" in
     apps/engine/*.py)
@@ -109,9 +129,6 @@ for file in "${STAGED_FILES[@]}"; do
     packages/database/*|packages/ui-design-system/*)
       WEB_BIOME_FILES+=("$file")
       RUN_FULL_WEB=true
-      ;;
-    packages/mcp-knowledge-rag/*)
-      MCP_RAG_FILES+=("$file")
       ;;
   esac
 done
@@ -176,17 +193,18 @@ if [ "${#WEB_BIOME_FILES[@]}" -gt 0 ] || [ "$RUN_FULL_WEB" = true ]; then
   fi
 fi
 
-if [ "${#MCP_RAG_FILES[@]}" -gt 0 ]; then
-  echo "[lint] Running Biome on staged mcp-knowledge-rag files..."
-  pnpm biome check --no-errors-on-unmatched "${MCP_RAG_FILES[@]}"
-  echo "[typecheck] Running tsc --noEmit for mcp-knowledge-rag..."
-  pnpm --filter @llm-market-bench/mcp-knowledge-rag typecheck
-  echo "[test] Running mcp-knowledge-rag tests (maxWorkers=$WEB_WORKERS)..."
-  pnpm --filter @llm-market-bench/mcp-knowledge-rag test --maxWorkers="$WEB_WORKERS"
-fi
-
 # 3. Fast structural wiki lint when wiki/ or raw/ files change (QMD embeddings refresh via background timer)
-if [ "$WIKI_OR_RAW_CHANGED" = true ]; then
+if [ "$WIKI_OR_RAW_CHANGED" = true ] || [ "$AGENTIC_CHANGED" = true ]; then
   echo "[wiki] Running structural lint..."
   "$ENGINE_PY" "$REPO_ROOT/apps/engine/wiki_lint.py" || exit 1
+fi
+
+if [ "$AGENTIC_CHANGED" = true ]; then
+  echo "[agentic] Running fast agentic contract tests..."
+  ( cd "$REPO_ROOT/apps/engine" && "$ENGINE_PY" -m pytest tests/test_agentic_context_layout.py tests/test_verify_skill.py tests/test_wiki_graph_and_fast_hooks.py tests/test_skill_spine_parity.py tests/test_skills_integrity.py -q )
+fi
+
+if [ "$MIGRATION_CHANGED" = true ]; then
+  echo "[db] Running migration grants & RLS integrity tests..."
+  ( cd "$REPO_ROOT/apps/engine" && "$ENGINE_PY" -m pytest tests/test_migration_grants.py -q )
 fi

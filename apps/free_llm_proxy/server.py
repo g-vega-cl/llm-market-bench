@@ -571,10 +571,39 @@ def _record_candidate_failure(
     return body_or_gen
 
 
+def _has_image_part(messages: list[Any] | None) -> bool:
+    for message in messages or []:
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list) and any(
+            isinstance(part, dict) and part.get("type") == "image_url"
+            for part in content
+        ):
+            return True
+    return False
+
+
 @app.post("/v1/chat/completions")
 async def chat_completions(
     request: Request,
     authorization: str | None = Header(None),
+) -> Response:
+    return await _chat_completions_impl(request, authorization)
+
+
+@app.post("/v1/vision/chat/completions")
+async def vision_chat_completions(
+    request: Request,
+    authorization: str | None = Header(None),
+) -> Response:
+    """Image requests only, routed only to providers flagged vision: true."""
+    return await _chat_completions_impl(request, authorization, vision_only=True)
+
+
+async def _chat_completions_impl(
+    request: Request,
+    authorization: str | None,
+    *,
+    vision_only: bool = False,
 ) -> Response:
     verify_master_key(authorization, request=request)
     raw_body = await request.json()
@@ -590,6 +619,17 @@ async def chat_completions(
                 }
             },
         ) from e
+
+    if vision_only and not _has_image_part(raw_body.get("messages")):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": {
+                    "message": "The vision endpoint requires an image_url content part.",
+                    "type": "invalid_request_error",
+                }
+            },
+        )
 
     client_ip, user_agent = extract_client_info(request)
     purpose = extract_purpose(request)
@@ -609,6 +649,21 @@ async def chat_completions(
         prompt_tokens=prompt_tokens,
         session_id=routing_session_id,
     )
+    if vision_only:
+        candidate_chain = [c for c in candidate_chain if c[1].get("vision")]
+        if not candidate_chain:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": {
+                        "message": (
+                            "No active vision-capable provider. Flag a provider with "
+                            '"vision": true in providers.json and set its credentials.'
+                        ),
+                        "type": "no_vision_providers",
+                    }
+                },
+            )
     if not candidate_chain:
         raise HTTPException(
             status_code=503,

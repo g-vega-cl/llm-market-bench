@@ -22,6 +22,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "env_key": "GEMINI_API_KEY_FREE",
       "tier": 1,
+      "vision": true,
       "requires_auth": true,
       "models_endpoint": "/models",
       "max_output_tokens": 65536,

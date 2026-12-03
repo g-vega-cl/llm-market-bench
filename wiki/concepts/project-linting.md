@@ -164,5 +164,6 @@ CI is the authoritative full-suite gate; the pre-commit hook is the fast local f
 - [[concepts/code-hotspots]] — Churn forensics and bug hotspot analyzer
 - [[concepts/test-coverage]] — where the coverage gates now live
 - [[concepts/test-latency-guards]] — why the engine suite stays fast under parallel workers
+- [[concepts/ci-parity-determinism]] — host-state divergence and reading red runner jobs
 - [[entities/engine]]
 - `AGENTS.md` — canonical command reference

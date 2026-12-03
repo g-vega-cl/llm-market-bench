@@ -79,6 +79,7 @@ See [[concepts/test-latency-guards]] for the detailed architectural breakdown.
 ## Related
 
 - [[concepts/test-latency-guards]]
+- [[concepts/ci-parity-determinism]] — why a green local run can still be red on a runner
 - [[concepts/project-linting]] — pre-commit hook scoping and CI workflow
 - [[entities/verify-skill]] — the local full-suite runner and its 4-worker cap
 - [[sources/engine-testing-source]]

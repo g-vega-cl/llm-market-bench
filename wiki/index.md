@@ -277,6 +277,7 @@
 - [[concepts/code-reference-validation]] — Deterministic codebase path validation and linter scope analysis
 - [[concepts/test-coverage]] — Enforced coverage thresholds (70% engine / 40% web)
 - [[concepts/test-latency-guards]] — Zero artificial sleep policy, tenacity retry exception filtering, and rate limiter test guarding
+- [[concepts/ci-parity-determinism]] — Locally-green/CI-red divergence: boot-relative clock sentinels, unpinned linter drift, and reading runner failures without admin
 - [[concepts/ingestion]] — Newsletter scraping, economic calendar, government tracking
 - [[concepts/reasoning]] — Parallel LLM analysis with the Reasoning Toolbox (5 Whys, MECE, IS/IS NOT, Ishikawa)
 - [[concepts/consensus]] — Semantic grouping, weighted voting, event promotion

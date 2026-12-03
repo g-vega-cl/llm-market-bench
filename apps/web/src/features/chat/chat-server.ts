@@ -22,6 +22,68 @@ export {
 
 const MAX_TOOL_STEPS = 4;
 
+const DEFAULT_PROXY_URL = 'https://llm.clvg.uk/v1';
+const CHAT_PROXY_MODEL = 'auto-go';
+
+function resolveProxyConfig(): { baseUrl: string; apiKey: string } {
+    const baseUrl = (process.env.FREE_LLM_PROXY_URL || DEFAULT_PROXY_URL).replace(/\/$/, '');
+    const apiKey = process.env.FREE_PROXY_MASTER_KEY || process.env.STRATA_API_KEY || '';
+    return { baseUrl, apiKey };
+}
+
+function assertProxyConfigured(): void {
+    if (!resolveProxyConfig().apiKey) {
+        throw new Error('Free LLM proxy authentication is not configured');
+    }
+}
+
+async function callProxy(opts: {
+    messages: ChatMessage[];
+    tools?: typeof EXPOSED_CHAT_READ_TOOLS;
+    temperature?: number;
+}): Promise<ChatMessage> {
+    const { baseUrl, apiKey } = resolveProxyConfig();
+    if (!apiKey) {
+        throw new Error('Free LLM proxy authentication is not configured');
+    }
+
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+            'x-purpose': 'chat',
+        },
+        body: JSON.stringify({
+            model: CHAT_PROXY_MODEL,
+            messages: opts.messages.map((m) => ({
+                role: m.role,
+                content: m.content,
+                name: m.name,
+                tool_call_id: m.tool_call_id,
+                tool_calls: m.tool_calls,
+            })),
+            ...(opts.tools ? { tools: opts.tools } : {}),
+            temperature: opts.temperature ?? 0.7,
+        }),
+    });
+
+    if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Free LLM proxy request failed (${response.status}): ${errorText}`);
+    }
+
+    const responseData = (await response.json()) as {
+        choices: { message: ChatMessage }[];
+    };
+
+    if (!responseData.choices || responseData.choices.length === 0) {
+        throw new Error('Invalid response from Free LLM proxy');
+    }
+
+    return responseData.choices[0].message;
+}
+
 function buildSystemPrompt(schemaSummary: string): string {
     return `You are Benchify AI, an intelligent financial & market analysis assistant embedded in the LLM Market Bench platform.
 You assist authorized users by answering questions, evaluating "Should I invest in this stock?" inquiries (e.g. NVO, NVDA, AAPL), reviewing market sentiment, comparing model trading performance, and retrieving live database records and past memories.
@@ -93,41 +155,8 @@ export function extractSuggestedQuestions(rawContent: string | null): {
     };
 }
 
-async function executeSingleStep(apiKey: string, messages: ChatMessage[]): Promise<ChatMessage> {
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-            model: 'deepseek-chat',
-            messages: messages.map((m) => ({
-                role: m.role,
-                content: m.content,
-                name: m.name,
-                tool_call_id: m.tool_call_id,
-                tool_calls: m.tool_calls,
-            })),
-            tools: EXPOSED_CHAT_READ_TOOLS,
-            temperature: 0.7,
-        }),
-    });
-
-    if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`DeepSeek API request failed (${response.status}): ${errorText}`);
-    }
-
-    const responseData = (await response.json()) as {
-        choices: { message: ChatMessage }[];
-    };
-
-    if (!responseData.choices || responseData.choices.length === 0) {
-        throw new Error('Invalid response from DeepSeek API');
-    }
-
-    return responseData.choices[0].message;
+async function executeSingleStep(messages: ChatMessage[]): Promise<ChatMessage> {
+    return callProxy({ messages, tools: EXPOSED_CHAT_READ_TOOLS, temperature: 0.7 });
 }
 
 async function processToolCalls(
@@ -180,10 +209,7 @@ export async function handleChatMessage(payload: {
         throw new Error('Chat feature is restricted to authorized accounts');
     }
 
-    const apiKey = process.env.DEEPSEEK_API_KEY;
-    if (!apiKey) {
-        throw new Error('DeepSeek API key is not configured');
-    }
+    assertProxyConfigured();
 
     const db = getDbAdminClient();
     const schemaSummary = await getDatabaseSchemaSummary(db);
@@ -197,7 +223,7 @@ export async function handleChatMessage(payload: {
     const accumulatedTraces: ToolTrace[] = [];
 
     for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-        const assistantMsg = await executeSingleStep(apiKey, messagesToSend);
+        const assistantMsg = await executeSingleStep(messagesToSend);
         messagesToSend.push(assistantMsg);
 
         if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
@@ -269,10 +295,7 @@ export async function handleDistillChatMemory(
         throw new Error('Chat feature is restricted to authorized accounts');
     }
 
-    const apiKey = process.env.DEEPSEEK_API_KEY;
-    if (!apiKey) {
-        throw new Error('DeepSeek API key is not configured');
-    }
+    assertProxyConfigured();
 
     const systemPrompt = `You are a quantitative research editor for LLM Market Bench.
 Your job is to distill a financial research exchange into a high-density, actionable market thesis for private memory storage.
@@ -292,32 +315,15 @@ ${payload.assistantResponse}
 
 Distill into JSON:`;
 
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-            model: 'deepseek-chat',
-            messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: userPrompt },
-            ],
-            temperature: 0.2,
-        }),
+    const responseData = await callProxy({
+        messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+        ],
+        temperature: 0.2,
     });
 
-    if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`Memory distillation failed (${response.status}): ${errText}`);
-    }
-
-    const responseData = (await response.json()) as {
-        choices: { message: { content: string } }[];
-    };
-
-    const rawContent = responseData.choices?.[0]?.message?.content?.trim() || '{}';
+    const rawContent = responseData.content?.trim() || '{}';
     const parsed = parseJsonFromText<{
         ticker?: string;
         thesis?: string;

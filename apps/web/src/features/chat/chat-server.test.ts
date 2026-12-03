@@ -28,7 +28,46 @@ describe('Chat Server Handler (handleChatMessage)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         global.fetch = vi.fn();
-        process.env = { ...originalEnv, DEEPSEEK_API_KEY: 'test-deepseek-key' };
+        process.env = {
+            ...originalEnv,
+            DEEPSEEK_API_KEY: 'test-deepseek-key',
+            FREE_LLM_PROXY_URL: 'https://llm.clvg.uk/v1',
+            FREE_PROXY_MASTER_KEY: 'test-master-key',
+        };
+    });
+
+    it('should route chat completions through the free-llm proxy auto-go alias', async () => {
+        mockGetUser.mockResolvedValue({
+            data: { user: { email: 'g.vega.cl@gmail.com' } },
+            error: null,
+        });
+
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                choices: [
+                    {
+                        message: {
+                            role: 'assistant',
+                            content: 'Routed via auto-go.',
+                        },
+                    },
+                ],
+            }),
+        });
+
+        await handleChatMessage({
+            messages: [{ role: 'user', content: 'Hello' }],
+        });
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        const [fetchUrl, fetchInit] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+        expect(String(fetchUrl)).toBe('https://llm.clvg.uk/v1/chat/completions');
+        expect(fetchInit.headers.Authorization).toBe('Bearer test-master-key');
+        expect(fetchInit.headers['x-purpose']).toBe('chat');
+
+        const body = JSON.parse(fetchInit.body);
+        expect(body.model).toBe('auto-go');
     });
 
     it('should reject unauthenticated users with 403 Forbidden', async () => {

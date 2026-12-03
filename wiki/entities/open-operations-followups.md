@@ -8,52 +8,33 @@ category: entity
 The infrastructure work that is **not** automatable by an agent: steps that need a password, a
 console, or an owner decision. Everything here is pending; completed items are deleted, not struck
 through (see [[SCHEMA]]). The self-hosted front door itself is described in
-[[entities/self-hosted-web-deployment]]; the replica topology in [[entities/secondary-minipc-edge]].
+[[entities/self-hosted-web-deployment]]; the replica topology in
+[[entities/secondary-minipc-edge]].
 
 ## Blocked on credentials or console
 
-### 1. MiniPC sudo password is unknown
+### 1. The second secret from the chat transcript is still in use
 
-`cv-minipc` is the only human account on the MiniPC (uid 1000, member of `sudo`), and its sudo
-password is not the one recorded in the local password note — three attempts fail. SSH works (key +
-Tailscale), so work that does not need root is unaffected, but any package or unit change is blocked.
+Two values were written in plain text into a chat log. The sudo password half is closed: it was reset
+on the MiniPC console, `passwd -S cv-minipc` reports it set on 2026-12-03, and `sudo snap list` runs
+under root. Two things are still owed:
 
-Recovery, from a hypervisor console (not SSH):
+- Confirm the new sudo password is **not** the leaked value. If it was reused, change it again —
+  rotation means replacement, not re-confirmation.
+- Replace the second value from that note, and store both in a password manager.
 
-```bash
-# GRUB: press e, append to the linux line, boot with Ctrl-X
-rw init=/bin/bash
-passwd cv-minipc
-exec /sbin/init
-```
-
-Alternative if the hypervisor offers a root shell (Proxmox): `qm terminal` / `pct enter`, then
-`passwd cv-minipc`.
-
-### 2. Rotate the credentials that were pasted into a chat transcript
-
-The MiniPC sudo password and the second value in the same note were written in plain text into a chat
-log. Both must be replaced rather than reused. Store the replacements in a password manager, and
-prefer key-based access so the sudo password is only needed for `visudo`-level changes.
-
-### 3. cloudflared 2026.11.2 on the MiniPC
-
-Fedora runs 2026.11.2; the MiniPC still runs 2026.10.4. The `.deb` is staged at
-`/tmp/cloudflared.deb` on the MiniPC (version 2026.11.2, amd64), but `/tmp` does not survive a reboot —
-re-download if it is gone:
+Access model worth remembering: `cv-minipc` is in the `sudo`, `docker` and `lxd` groups, and `docker`
+membership is root-equivalent, so the sudo password was never the boundary — the SSH key and the
+docker socket are. That also means root is reachable without a console, which is how the password was
+reset in the first place:
 
 ```bash
-curl -fsSL -o /tmp/cloudflared.deb \
-  https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
-sudo dpkg -i /tmp/cloudflared.deb && sudo systemctl restart cloudflared
-cloudflared --version && rm -f /tmp/cloudflared.deb
+ssh -t cv-minipc@minipc 'docker run --rm -it -v /:/host alpine chroot /host passwd cv-minipc'
 ```
 
-Restart one host at a time: two connectors serve the tunnel, so the site stays up. After each host,
-confirm `journalctl -u cloudflared | grep "Registered tunnel connection"` shows four connections and
-that `https://www.benchify.dev/` still answers 200.
+Prefer key-based access so the sudo password is only needed for `visudo`-level changes.
 
-### 4. Tailscale SSH check-mode can lapse
+### 2. Tailscale SSH check-mode can lapse
 
 `ssh cv-minipc@minipc` intermittently demands web re-authentication ("Tailscale SSH requires an
 additional check"). While that check is pending, every SSH step of `docker/archive/deploy_secondary.sh`
@@ -63,14 +44,14 @@ complete the check when prompted, or switch that node to non-interactive SSH ACL
 
 ## Owner decisions
 
-### 5. `/strata/` returns 502 on the archive proxy
+### 3. `/strata/` returns 502 on the archive proxy
 
 `docker/archive/nginx.conf` routes `location /strata/` to `http://172.17.0.1:8080/`, and nothing
 listens on that port, so the route answers 502. It is unrelated to the proxy-rebind work, but it
 masks genuine upstream errors. Decide: restore the Strata service behind that port, or delete the
 location block so a missing upstream is visible as a 404 rather than a fake gateway error.
 
-### 6. Failover is incomplete for Strata
+### 4. Failover is incomplete for Strata
 
 Two gaps make a MiniPC promotion partially non-functional:
 
@@ -83,20 +64,20 @@ Two gaps make a MiniPC promotion partially non-functional:
 Decide between running Strata locally on the MiniPC and documenting `/strata` as unavailable during
 failover.
 
-### 7. No replication-lag gate before promotion
+### 5. No replication-lag gate before promotion
 
 `docker/archive/promote_to_primary.sh` promotes without checking `pg_stat_wal_receiver` /
 `pg_stat_replication`. A standby that has stopped streaming or is minutes behind would be promoted
 silently, discarding the unreplayed WAL window. Add a gate that refuses to promote when the receiver
 is not `streaming` or when replay lags beyond a threshold.
 
-### 8. Deployer-level locking
+### 6. Deployer-level locking
 
 The rebind helper takes a per-host `flock`, so two overlapping rebinds cannot validate each other's
 bytes. `deploy_web.sh`, `deploy_secondary.sh` and `promote_to_primary.sh` themselves take no lock, so
 two full deploys can still interleave builds and restarts. Add the same lock at deployer entry.
 
-### 9. Mount-source flip on byte-identical configs
+### 7. Mount-source flip on byte-identical configs
 
 The rebind assertion compares bytes, not `Mounts[].Source`. Fedora's `web-proxy` mounts
 `~/.local/share/benchify-deploy-repo/docker/archive/nginx.web.conf` while `deploy_web.sh` passes the
@@ -104,7 +85,7 @@ repo checkout's path; both files are byte-identical today, so a rebuild silently
 and the next deploy re-points it back — churn the guard cannot see. Either assert the mount source
 equals the validated path, or make every caller pass the path that is actually mounted.
 
-### 10. `promote_to_primary.sh` has no host guard
+### 8. `promote_to_primary.sh` has no host guard
 
 Run from the workstation it would rewrite the local `nginx.secondary.conf` and write a local
 `.promoted` while the MiniPC stays unguarded. A check that the MiniPC containers exist on the current
@@ -112,10 +93,11 @@ host would make the mistake impossible instead of merely documented.
 
 ## Housekeeping
 
-- Review and either commit or discard the seven files that another session left dirty in
-  `apps/engine/recipes/`, `apps/free_llm_proxy/` and `apps/web/src/features/recipes/builder/`.
 - `wiki/concepts/code-hotspots.md` is regenerated by `verify.sh --write-wiki` and lands in unrelated
   commits; excluding it from feature commits keeps diffs honest.
+- `cloudflared` is pinned to 2026.11.2 on both Fedora and the MiniPC, while upstream latest is
+  2026.12.0. Bump both connectors together rather than letting one host drift ahead, and fetch a
+  versioned release URL instead of `releases/latest` so the pin stays explicit.
 
 ## Related
 

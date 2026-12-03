@@ -19,6 +19,38 @@ export function fillTerrainVolume(
     }
 }
 
+/** Paints one elliptical stone course of the undercrust with a ragged random rim. */
+function paintUndercrustLayer(
+    c: VoxelCanvasBuilder,
+    darkStone: number,
+    midStone: number,
+    z: number,
+): void {
+    const taper = 0.92 - (6 - z) * 0.11;
+    const ruZ = RU * taper;
+    const rvZ = RV * taper;
+    for (let y = 0; y < SY; y++) {
+        for (let x = 0; x < SX; x++) {
+            const [u, v] = gridToUv(x, y);
+            const d = Math.hypot(u / ruZ, v / rvZ);
+            if (d <= 1 - c.rnd() * 0.14) {
+                c.put(x, y, z, c.rnd() < 0.52 ? darkStone : midStone);
+            }
+        }
+    }
+}
+
+/** Hangs one tapered root from the undercrust rim at z=5 down toward the island tip. */
+function paintHangingRoot(c: VoxelCanvasBuilder, rootDark: number, mossRoot: number): void {
+    const a = c.rnd() * Math.PI * 2;
+    const radial = 0.45 + c.rnd() * 0.46;
+    const [rx, ry] = uvToGrid(Math.cos(a) * RU * radial, Math.sin(a) * RV * radial);
+    const len = c.ri(2, 5);
+    for (let k = 0; k < len; k++) {
+        c.put(rx, ry, 5 - k, k < 2 ? rootDark : mossRoot);
+    }
+}
+
 /** Sculpts the wide elliptical stone undercrust and hanging roots beneath the panoramic ridge. */
 export function buildPanoramicUndercrust(
     c: VoxelCanvasBuilder,
@@ -27,29 +59,8 @@ export function buildPanoramicUndercrust(
     rootDark: number,
     mossRoot: number,
 ) {
-    for (let z = 0; z < 7; z++) {
-        const taper = 0.92 - (6 - z) * 0.11;
-        const ruZ = RU * taper;
-        const rvZ = RV * taper;
-        for (let y = 0; y < SY; y++) {
-            for (let x = 0; x < SX; x++) {
-                const [u, v] = gridToUv(x, y);
-                const d = Math.hypot(u / ruZ, v / rvZ);
-                if (d <= 1 - c.rnd() * 0.14) {
-                    c.put(x, y, z, c.rnd() < 0.52 ? darkStone : midStone);
-                }
-            }
-        }
-    }
-    for (let i = 0; i < 36; i++) {
-        const a = c.rnd() * Math.PI * 2;
-        const radial = 0.45 + c.rnd() * 0.46;
-        const [rx, ry] = uvToGrid(Math.cos(a) * RU * radial, Math.sin(a) * RV * radial);
-        const len = c.ri(2, 5);
-        for (let k = 0; k < len; k++) {
-            c.put(rx, ry, 5 - k, k < 2 ? rootDark : mossRoot);
-        }
-    }
+    for (let z = 0; z < 7; z++) paintUndercrustLayer(c, darkStone, midStone, z);
+    for (let i = 0; i < 36; i++) paintHangingRoot(c, rootDark, mossRoot);
 }
 
 /** Scatters six field-carved cloud puffs across the open-sky flanks, clear of the CTA corridor. */

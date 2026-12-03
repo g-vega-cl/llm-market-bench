@@ -93,87 +93,100 @@ export function buildCompilePayload(messages: BuilderMessage[], model = 'auto-go
     };
 }
 
+type AdminDb = ReturnType<typeof getDbAdminClient>;
+
+/** Charges one guest compile against today's allowance, refusing at the ceiling. */
+async function chargeGuestCompile(db: AdminDb, guestId: string): Promise<void> {
+    const usageDay = todayUtc();
+    const { data: usage } = await db
+        .from('guest_daily_usage')
+        .select('compiles')
+        .eq('guest_id', guestId)
+        .eq('usage_day', usageDay)
+        .maybeSingle();
+    const compiles = Number((usage as { compiles?: number } | null)?.compiles ?? 0);
+    if (compiles >= GUEST_BUILDER_DAILY_LIMIT) {
+        throw new Error(
+            `Guest daily builder limit reached (${GUEST_BUILDER_DAILY_LIMIT} compiles). Sign in with Google for unlimited builds.`,
+        );
+    }
+    await db.from('guest_daily_usage').upsert(
+        {
+            guest_id: guestId,
+            usage_day: usageDay,
+            compiles: compiles + 1,
+            updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'guest_id,usage_day' },
+    );
+}
+
+/** One compile in flight per user keeps the builder single-flight. */
+async function assertSingleFlight(db: AdminDb, userId: string): Promise<void> {
+    const { data: pending, error } = await db
+        .from('recipe_execution_queue')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('mode', 'compile')
+        .in('status', ['pending', 'processing']);
+    if (error) throw new Error(error.message);
+    if (Array.isArray(pending) && pending.length >= MAX_PENDING_COMPILES) {
+        throw new Error(pendingCompilesMessage());
+    }
+}
+
+/** Refuses a burst of compiles inside the rolling window. */
+async function assertBurstWindowClear(db: AdminDb, userId: string): Promise<void> {
+    const sinceIso = new Date(Date.now() - BUILDER_BURST_WINDOW_MINUTES * 60 * 1000).toISOString();
+    const { data: recent, error } = await db
+        .from('recipe_execution_queue')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('mode', 'compile')
+        .gte('created_at', sinceIso);
+    if (error) throw new Error(error.message);
+    if (Array.isArray(recent) && recent.length >= BUILDER_BURST_LIMIT) {
+        throw new Error(builderBurstLimitMessage());
+    }
+}
+
+/** Inserts the locked compile job, mapping the unique-violation race to single-flight. */
+async function insertCompileJob(
+    db: AdminDb,
+    params: { userId: string; messages: BuilderMessage[]; isGuest: boolean },
+): Promise<string> {
+    const model = params.isGuest ? 'free-auto' : 'auto-go';
+    const { data, error } = await db
+        .from('recipe_execution_queue')
+        .insert({
+            recipe_id: null,
+            user_id: params.userId,
+            mode: 'compile',
+            priority: 10,
+            provider: params.isGuest ? 'free-llm-proxy' : 'auto-go',
+            model,
+            payload_json: buildCompilePayload(params.messages, model),
+        })
+        .select('id')
+        .single();
+
+    if (error?.code === '23505') throw new Error(pendingCompilesMessage());
+    if (error) throw new Error(`${error.code ?? 'error'}: ${error.message}`);
+    return String((data as { id: string }).id);
+}
+
 export async function enqueueCompile(
     userId: string,
     messages: BuilderMessage[],
     isGuest = false,
 ): Promise<string> {
     const validatedMessages = validateBuilderMessages(messages);
-
     const db = getDbAdminClient();
 
-    if (isGuest) {
-        const usageDay = todayUtc();
-        const { data: usage } = await db
-            .from('guest_daily_usage')
-            .select('compiles')
-            .eq('guest_id', userId)
-            .eq('usage_day', usageDay)
-            .maybeSingle();
-        const compiles = Number((usage as { compiles?: number } | null)?.compiles ?? 0);
-        if (compiles >= GUEST_BUILDER_DAILY_LIMIT) {
-            throw new Error(
-                `Guest daily builder limit reached (${GUEST_BUILDER_DAILY_LIMIT} compiles). Sign in with Google for unlimited builds.`,
-            );
-        }
-        await db.from('guest_daily_usage').upsert(
-            {
-                guest_id: userId,
-                usage_day: usageDay,
-                compiles: compiles + 1,
-                updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'guest_id,usage_day' },
-        );
-    }
-
-    const { data: pending, error: pendingError } = await db
-        .from('recipe_execution_queue')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('mode', 'compile')
-        .in('status', ['pending', 'processing']);
-    if (pendingError) throw new Error(pendingError.message);
-    if (Array.isArray(pending) && pending.length >= MAX_PENDING_COMPILES) {
-        throw new Error(pendingCompilesMessage());
-    }
-
-    const burstSinceIso = new Date(
-        Date.now() - BUILDER_BURST_WINDOW_MINUTES * 60 * 1000,
-    ).toISOString();
-    const { data: recentCompiles, error: recentError } = await db
-        .from('recipe_execution_queue')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('mode', 'compile')
-        .gte('created_at', burstSinceIso);
-    if (recentError) throw new Error(recentError.message);
-    if (Array.isArray(recentCompiles) && recentCompiles.length >= BUILDER_BURST_LIMIT) {
-        throw new Error(builderBurstLimitMessage());
-    }
-
-    const model = isGuest ? 'free-auto' : 'auto-go';
-    const { data, error } = await db
-        .from('recipe_execution_queue')
-        .insert({
-            recipe_id: null,
-            user_id: userId,
-            mode: 'compile',
-            priority: 10,
-            provider: isGuest ? 'free-llm-proxy' : 'auto-go',
-            model,
-            payload_json: buildCompilePayload(validatedMessages, model),
-        })
-        .select('id')
-        .single();
-
-    if (error) {
-        if (error.code === '23505') {
-            throw new Error(pendingCompilesMessage());
-        }
-        throw new Error(`${error.code ?? 'error'}: ${error.message}`);
-    }
-    return String((data as { id: string }).id);
+    if (isGuest) await chargeGuestCompile(db, userId);
+    await assertSingleFlight(db, userId);
+    await assertBurstWindowClear(db, userId);
+    return insertCompileJob(db, { userId, messages: validatedMessages, isGuest });
 }
 
 export async function readCompileJob(jobId: string, userId: string): Promise<CompileJob | null> {

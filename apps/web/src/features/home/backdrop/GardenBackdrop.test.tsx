@@ -1,5 +1,5 @@
 import { ATMOSPHERE_PHASES } from '@llm-market-bench/ui-design-system';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GardenBackdrop } from './GardenBackdrop';
 import { ATMOSPHERE_PALETTES } from './garden-renderer';

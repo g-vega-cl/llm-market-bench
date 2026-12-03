@@ -175,8 +175,6 @@ function drawCloudSprites(
     parX: number,
     parY: number,
     alphaScale: number,
-    W: number,
-    H: number,
 ) {
     if (alphaScale <= 0) return;
     for (const sprite of sprites) {
@@ -213,14 +211,14 @@ export function drawCedarSceneFrame(
     drawZenithParticles(ctx, scene, time, parX);
 
     const ambientAlpha = computeAmbientEntranceAlpha(entrance);
-    drawCloudSprites(ctx, scene.cloudsFar, time, parX, parY, ambientAlpha, W, H);
+    drawCloudSprites(ctx, scene.cloudsFar, time, parX, parY, ambientAlpha);
 
     const islandParX = parX * 3;
     const islandParY = Math.sin(time * 0.45) * 1.8 + parY * 2;
     drawSteppedIslandReveal(ctx, scene, entrance, islandParX, islandParY);
     drawAtmosphericParticles(ctx, scene, time, parX, islandParX, islandParY, ambientAlpha);
 
-    drawCloudSprites(ctx, scene.cloudsNear, time, parX, parY, ambientAlpha, W, H);
+    drawCloudSprites(ctx, scene.cloudsNear, time, parX, parY, ambientAlpha);
 
     if (scene.foot) ctx.drawImage(scene.foot, 0, H * 0.84, W, H * 0.16);
 }

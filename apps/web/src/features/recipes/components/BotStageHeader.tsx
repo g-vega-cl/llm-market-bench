@@ -129,7 +129,6 @@ function HeaderActionButtons({
     isOwner,
     isLive,
     isBusy,
-    activeTab,
     quotaStatus,
     isRunningBacktest,
     isTogglingLive,
@@ -146,7 +145,6 @@ function HeaderActionButtons({
     isOwner: boolean;
     isLive: boolean;
     isBusy: boolean;
-    activeTab: BotStageTab;
     quotaStatus: RecipeUserQuotaStatus | null;
     isRunningBacktest: boolean;
     isTogglingLive: boolean;
@@ -358,7 +356,6 @@ export function BotStageHeader({
                         isOwner={isOwner}
                         isLive={isLive}
                         isBusy={isBusy}
-                        activeTab={activeTab}
                         quotaStatus={quotaStatus}
                         isRunningBacktest={isRunningBacktest}
                         isTogglingLive={isTogglingLive}

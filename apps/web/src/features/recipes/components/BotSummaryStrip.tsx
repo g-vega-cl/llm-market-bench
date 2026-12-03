@@ -1,4 +1,4 @@
-import { Badge, MetricTile } from '@llm-market-bench/ui-design-system';
+import { MetricTile } from '@llm-market-bench/ui-design-system';
 import type * as React from 'react';
 
 export interface BotSummaryItem {

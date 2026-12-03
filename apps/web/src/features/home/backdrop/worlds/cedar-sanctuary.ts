@@ -15,36 +15,75 @@ import {
     type HeightFn,
 } from './shared-terrain';
 
+/** Shared state for carving the spring brook one cross-section at a time. */
+interface BrookCarveContext {
+    c: VoxelCanvasBuilder;
+    heightAt: HeightFn;
+    mats: Record<string, number>;
+    glints: Array<[number, number, number]>;
+    seen: Set<string>;
+}
+
+/** Carves one 5-course brook trough plus its stone bed, water cap, and sparkle chance. */
+function carveBrookColumn(ctx: BrookCarveContext, px: number, py: number, dv: number): void {
+    const h = ctx.heightAt(px, py);
+    if (h === null) return;
+    for (let z = h - 2; z <= h + 2; z++) ctx.c.put(px, py, z, 0);
+    ctx.c.put(px, py, h - 2, ctx.mats.graniteDark);
+    const isFoam = Math.abs(dv) >= 2 && ctx.c.rnd() < 0.35;
+    ctx.c.put(
+        px,
+        py,
+        h - 1,
+        isFoam ? ctx.mats.foam : ctx.c.rnd() < 0.55 ? ctx.mats.waterHi : ctx.mats.water,
+    );
+    if (ctx.c.rnd() < 0.18) ctx.glints.push([px, py, h - 1]);
+}
+
+/** Sweeps the 7-wide brook cross-section at one `u`, carving each fresh grid column once. */
+function carveBrookCrossSection(ctx: BrookCarveContext, u: number, vCenter: number): void {
+    for (let dv = -3; dv <= 3; dv++) {
+        for (let du = -1; du <= 1; du++) {
+            const [px, py] = uvToGrid(u + du, vCenter + dv);
+            const key = `${px},${py}`;
+            if (ctx.seen.has(key)) continue;
+            ctx.seen.add(key);
+            carveBrookColumn(ctx, px, py, dv);
+        }
+    }
+}
+
 function carveValleyBrook(
     c: VoxelCanvasBuilder,
     heightAt: HeightFn,
     mats: Record<string, number>,
     glints: Array<[number, number, number]>,
 ) {
-    const seen = new Set<string>();
+    const ctx: BrookCarveContext = { c, heightAt, mats, glints, seen: new Set<string>() };
     for (let u = -24; u <= 34; u++) {
         const vCenter = Math.round(4 + Math.sin((u + 10) * 0.11) * 7 + u * 0.36);
-        for (let dv = -3; dv <= 3; dv++) {
-            for (let du = -1; du <= 1; du++) {
-                const [px, py] = uvToGrid(u + du, vCenter + dv);
-                const key = `${px},${py}`;
-                if (seen.has(key)) continue;
-                seen.add(key);
-                const h = heightAt(px, py);
-                if (h === null) continue;
-                for (let z = h - 2; z <= h + 2; z++) c.put(px, py, z, 0);
-                c.put(px, py, h - 2, mats.graniteDark);
-                const isFoam = Math.abs(dv) >= 2 && c.rnd() < 0.35;
-                c.put(
-                    px,
-                    py,
-                    h - 1,
-                    isFoam ? mats.foam : c.rnd() < 0.55 ? mats.waterHi : mats.water,
-                );
-                if (c.rnd() < 0.18) glints.push([px, py, h - 1]);
-            }
-        }
+        carveBrookCrossSection(ctx, u, vCenter);
     }
+}
+
+/** Cascade tone for one course: foam stays opaque near the lip, water shades below. */
+function waterfallMaterial(c: VoxelCanvasBuilder, mats: Record<string, number>, z: number): number {
+    if (z <= 5) return mats.foam;
+    return c.rnd() < 0.45 ? mats.waterHi : mats.water;
+}
+
+/** Drops one cascade course, stepping the sheet one voxel inward below the lip. */
+function carveWaterfallCourse(
+    c: VoxelCanvasBuilder,
+    mats: Record<string, number>,
+    glints: Array<[number, number, number]>,
+    u: number,
+    vEdge: number,
+    z: number,
+): void {
+    const [wx, wy] = uvToGrid(u, vEdge + (14 - z > 6 ? 1 : 0));
+    c.put(wx, wy, z, waterfallMaterial(c, mats, z));
+    if (z >= 5 && c.rnd() < 0.25) glints.push([wx, wy, z]);
 }
 
 function carveCliffWaterfall(
@@ -54,11 +93,7 @@ function carveCliffWaterfall(
 ) {
     for (let u = 28; u <= 36; u++) {
         const vEdge = Math.round(Math.sqrt(Math.max(0, 1 - (u / RU) ** 2)) * RV) - 2;
-        for (let z = 3; z <= 14; z++) {
-            const [wx, wy] = uvToGrid(u, vEdge + (14 - z > 6 ? 1 : 0));
-            c.put(wx, wy, z, z <= 5 ? mats.foam : c.rnd() < 0.45 ? mats.waterHi : mats.water);
-            if (z >= 5 && c.rnd() < 0.25) glints.push([wx, wy, z]);
-        }
+        for (let z = 3; z <= 14; z++) carveWaterfallCourse(c, mats, glints, u, vEdge, z);
     }
 }
 

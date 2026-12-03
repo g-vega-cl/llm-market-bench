@@ -259,6 +259,40 @@ function paintCloudTier(args: {
     }
 }
 
+/** Everything one cloud puff needs to drop its columns onto the shared grid. */
+interface CloudColumnPlan {
+    put: (x: number, y: number, z: number, m: number) => void;
+    filled: (x: number, y: number, z: number) => boolean;
+    baseZ: number;
+    underMat: number;
+    midMat: number;
+}
+
+/** Ramp material for one cloud column course: the cap, the base plate, or the mid body. */
+function columnRampMaterial(
+    z: number,
+    topZ: number,
+    plan: CloudColumnPlan,
+    topMat: number,
+): number {
+    if (z === topZ) return topMat;
+    return z === plan.baseZ ? plan.underMat : plan.midMat;
+}
+
+/** Drops one cloud column from the base plate up to `z`, skipping any course terrain owns. */
+function putCloudColumn(
+    plan: CloudColumnPlan,
+    x: number,
+    y: number,
+    z: number,
+    topMat: number,
+): void {
+    for (let zz = plan.baseZ; zz <= z; zz++) {
+        if (plan.filled(x, y, zz)) continue;
+        plan.put(x, y, zz, columnRampMaterial(zz, z, plan, topMat));
+    }
+}
+
 export function createVoxelCanvas(seedValue: number): VoxelCanvasBuilder {
     let seed = seedValue >>> 0;
     const rnd = () => {
@@ -375,12 +409,9 @@ export function createVoxelCanvas(seedValue: number): VoxelCanvasBuilder {
         if (!(halfU > 0) || !(halfV > 0) || !Number.isFinite(z0)) return;
         // Every column drops to the base plate on the under→mid ramp (never the cell's own
         // material, or a capped column would flood itself bright), and never displaces terrain.
-        const putColumn = (x: number, y: number, z: number, m: number) => {
-            for (let zz = z0; zz <= z; zz++) {
-                if (filled(x, y, zz)) continue;
-                put(x, y, zz, zz === z ? m : zz === z0 ? underMat : midMat);
-            }
-        };
+        const plan: CloudColumnPlan = { put, filled, baseZ: z0, underMat, midMat };
+        const putColumn = (x: number, y: number, z: number, m: number) =>
+            putCloudColumn(plan, x, y, z, m);
 
         const puffCount = ri(3, 4);
         for (let i = 0; i < puffCount; i++) {
@@ -448,6 +479,15 @@ function solidAtGrid(solid: Uint8Array, x: number, y: number, z: number): boolea
     return solid[(z * SY + y) * SX + x] === 1;
 }
 
+/** Counts how many of the supplied neighbouring cells are solid. */
+function countSolidNeighbors(solid: Uint8Array, cells: Array<[number, number, number]>): number {
+    let n = 0;
+    for (const [cx, cy, cz] of cells) {
+        if (solidAtGrid(solid, cx, cy, cz)) n++;
+    }
+    return n;
+}
+
 function computeFaceOcclusion(
     solid: Uint8Array,
     x: number,
@@ -455,23 +495,28 @@ function computeFaceOcclusion(
     z: number,
     face: number,
 ): number {
-    let n = 0;
     if (face === 0) {
-        if (solidAtGrid(solid, x + 1, y, z + 1)) n++;
-        if (solidAtGrid(solid, x - 1, y, z + 1)) n++;
-        if (solidAtGrid(solid, x, y + 1, z + 1)) n++;
-        if (solidAtGrid(solid, x, y - 1, z + 1)) n++;
+        const n = countSolidNeighbors(solid, [
+            [x + 1, y, z + 1],
+            [x - 1, y, z + 1],
+            [x, y + 1, z + 1],
+            [x, y - 1, z + 1],
+        ]);
         return 1 - n * 0.055;
     }
     if (face === 1) {
-        if (solidAtGrid(solid, x, y + 1, z + 1)) n++;
-        if (solidAtGrid(solid, x, y + 1, z - 1)) n++;
-        if (solidAtGrid(solid, x - 1, y + 1, z)) n++;
+        const n = countSolidNeighbors(solid, [
+            [x, y + 1, z + 1],
+            [x, y + 1, z - 1],
+            [x - 1, y + 1, z],
+        ]);
         return 1 - n * 0.075;
     }
-    if (solidAtGrid(solid, x + 1, y, z + 1)) n++;
-    if (solidAtGrid(solid, x + 1, y, z - 1)) n++;
-    if (solidAtGrid(solid, x + 1, y + 1, z)) n++;
+    const n = countSolidNeighbors(solid, [
+        [x + 1, y, z + 1],
+        [x + 1, y, z - 1],
+        [x + 1, y + 1, z],
+    ]);
     return 1 - n * 0.075;
 }
 
@@ -495,32 +540,46 @@ function collectVoxelFaces(
     }
 }
 
-export function extractWorldFaces(world: VoxelWorld): WorldFaces {
-    const cloudSet = new Set(world.cloudMaterials);
-    const farCloudSet = new Set(world.farCloudMaterials);
-    const island: WorldFaces['island'] = [];
-    const cloudsFar: WorldFaces['cloudsFar'] = [];
-    const cloudsNear: WorldFaces['cloudsNear'] = [];
+/** Picks the face bucket for a material id: island, far cloud plane, or near cloud plane. */
+function faceBucketFor(
+    matId: number,
+    cloudSet: Set<number>,
+    farCloudSet: Set<number>,
+    buckets: WorldFaces,
+): WorldFaces['island'] {
+    if (!cloudSet.has(matId)) return buckets.island;
+    return farCloudSet.has(matId) ? buckets.cloudsFar : buckets.cloudsNear;
+}
 
+/** Emits every exposed face of every solid voxel into its material's bucket. */
+function collectWorldFaceBuckets(
+    world: VoxelWorld,
+    cloudSet: Set<number>,
+    farCloudSet: Set<number>,
+    buckets: WorldFaces,
+): void {
     for (let z = 0; z < SZ; z++) {
         for (let y = 0; y < SY; y++) {
             for (let x = 0; x < SX; x++) {
                 const i = (z * SY + y) * SX + x;
                 if (!world.solid[i]) continue;
-                const matId = world.material[i];
-                const bucket = !cloudSet.has(matId)
-                    ? island
-                    : farCloudSet.has(matId)
-                      ? cloudsFar
-                      : cloudsNear;
+                const bucket = faceBucketFor(world.material[i], cloudSet, farCloudSet, buckets);
                 collectVoxelFaces(world.solid, x, y, z, i, bucket);
             }
         }
     }
+}
 
-    island.sort((a, b) => a[0] - b[0]);
-    cloudsFar.sort((a, b) => a[0] - b[0]);
-    cloudsNear.sort((a, b) => a[0] - b[0]);
+export function extractWorldFaces(world: VoxelWorld): WorldFaces {
+    const cloudSet = new Set(world.cloudMaterials);
+    const farCloudSet = new Set(world.farCloudMaterials);
+    const buckets: WorldFaces = { island: [], cloudsFar: [], cloudsNear: [] };
 
-    return { island, cloudsFar, cloudsNear };
+    collectWorldFaceBuckets(world, cloudSet, farCloudSet, buckets);
+
+    buckets.island.sort((a, b) => a[0] - b[0]);
+    buckets.cloudsFar.sort((a, b) => a[0] - b[0]);
+    buckets.cloudsNear.sort((a, b) => a[0] - b[0]);
+
+    return buckets;
 }

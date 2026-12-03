@@ -15,34 +15,88 @@ interface GeneratedNewslettersPageProps {
     initialNewsletters: FormattedGeneratedNewsletter[];
 }
 
+type SessionFilter = 'all' | 'open' | 'close';
+
+function filterBySession(
+    newsletters: FormattedGeneratedNewsletter[],
+    session: SessionFilter,
+): FormattedGeneratedNewsletter[] {
+    if (session === 'all') return newsletters;
+    return newsletters.filter((newsletter) => newsletter.session === session);
+}
+
+function pickActiveNewsletter(
+    newsletters: FormattedGeneratedNewsletter[],
+    selectedId: string | null,
+): FormattedGeneratedNewsletter | null {
+    if (!newsletters.length) return null;
+    if (!selectedId) return newsletters[0];
+    return newsletters.find((newsletter) => newsletter.id === selectedId) ?? newsletters[0];
+}
+
+function bulletsOf(newsletter: FormattedGeneratedNewsletter | null): string[] {
+    if (!Array.isArray(newsletter?.bullet_points)) return [];
+    return newsletter.bullet_points as string[];
+}
+
+function SessionTab({
+    label,
+    session,
+    selectedSession,
+    onSelect,
+    className,
+}: {
+    label: string;
+    session: SessionFilter;
+    selectedSession: SessionFilter;
+    onSelect: (session: SessionFilter) => void;
+    className?: string;
+}) {
+    const active = selectedSession === session;
+    return (
+        <Button
+            type="button"
+            variant={active ? 'solid' : 'outline'}
+            colorScheme={active ? 'accent' : 'neutral'}
+            size="sm"
+            onClick={() => onSelect(session)}
+            className={className}
+        >
+            {label}
+        </Button>
+    );
+}
+
 export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewslettersPageProps) {
-    const [selectedSession, setSelectedSession] = useState<'all' | 'open' | 'close'>('all');
+    const [selectedSession, setSelectedSession] = useState<SessionFilter>('all');
     const [selectedId, setSelectedId] = useState<string | null>(
         initialNewsletters.length > 0 ? initialNewsletters[0].id : null,
     );
 
-    const filteredNewsletters = useMemo(() => {
-        if (selectedSession === 'all') return initialNewsletters;
-        return initialNewsletters.filter((n) => n.session === selectedSession);
-    }, [initialNewsletters, selectedSession]);
+    const filteredNewsletters = useMemo(
+        () => filterBySession(initialNewsletters, selectedSession),
+        [initialNewsletters, selectedSession],
+    );
 
-    const activeNewsletter = useMemo(() => {
-        if (!filteredNewsletters.length) return null;
-        if (!selectedId) return filteredNewsletters[0];
-        return filteredNewsletters.find((n) => n.id === selectedId) || filteredNewsletters[0];
-    }, [filteredNewsletters, selectedId]);
+    const activeNewsletter = useMemo(
+        () => pickActiveNewsletter(filteredNewsletters, selectedId),
+        [filteredNewsletters, selectedId],
+    );
 
-    const parsedBullets = useMemo(() => {
-        if (!activeNewsletter?.bullet_points) return [];
-        if (Array.isArray(activeNewsletter.bullet_points)) {
-            return activeNewsletter.bullet_points as string[];
-        }
-        return [];
-    }, [activeNewsletter]);
+    const parsedBullets = useMemo(() => bulletsOf(activeNewsletter), [activeNewsletter]);
 
     const spotlightCompanies = useMemo(() => {
         return activeNewsletter?.spotlight_companies || [];
     }, [activeNewsletter]);
+
+    const selectSession = (session: SessionFilter) => {
+        setSelectedSession(session);
+        const first =
+            session === 'all'
+                ? initialNewsletters[0]
+                : initialNewsletters.find((newsletter) => newsletter.session === session);
+        if (first) setSelectedId(first.id);
+    };
 
     return (
         <PageLayout className="space-y-8" maxWidth="xl">
@@ -73,48 +127,26 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
 
                 {/* Session filter tabs */}
                 <div className="flex items-center gap-1.5 p-1.5 bg-voxel-trough border border-voxel-bevel-hi rounded-none self-start md:self-auto">
-                    <Button
-                        type="button"
-                        variant={selectedSession === 'all' ? 'solid' : 'outline'}
-                        colorScheme={selectedSession === 'all' ? 'accent' : 'neutral'}
-                        size="sm"
-                        onClick={() => {
-                            setSelectedSession('all');
-                            if (initialNewsletters.length) setSelectedId(initialNewsletters[0].id);
-                        }}
-                    >
-                        All Briefings
-                    </Button>
-                    <Button
-                        type="button"
-                        variant={selectedSession === 'open' ? 'solid' : 'outline'}
-                        colorScheme={selectedSession === 'open' ? 'accent' : 'neutral'}
-                        size="sm"
-                        onClick={() => {
-                            setSelectedSession('open');
-                            const firstOpen = initialNewsletters.find((n) => n.session === 'open');
-                            if (firstOpen) setSelectedId(firstOpen.id);
-                        }}
+                    <SessionTab
+                        label="All Briefings"
+                        session="all"
+                        selectedSession={selectedSession}
+                        onSelect={selectSession}
+                    />
+                    <SessionTab
+                        label="🌅 Open (09:12 ET)"
+                        session="open"
+                        selectedSession={selectedSession}
+                        onSelect={selectSession}
                         className="flex items-center gap-1"
-                    >
-                        🌅 Open (09:12 ET)
-                    </Button>
-                    <Button
-                        type="button"
-                        variant={selectedSession === 'close' ? 'solid' : 'outline'}
-                        colorScheme={selectedSession === 'close' ? 'accent' : 'neutral'}
-                        size="sm"
-                        onClick={() => {
-                            setSelectedSession('close');
-                            const firstClose = initialNewsletters.find(
-                                (n) => n.session === 'close',
-                            );
-                            if (firstClose) setSelectedId(firstClose.id);
-                        }}
+                    />
+                    <SessionTab
+                        label="🌆 Close (17:00 ET)"
+                        session="close"
+                        selectedSession={selectedSession}
+                        onSelect={selectSession}
                         className="flex items-center gap-1"
-                    >
-                        🌆 Close (17:00 ET)
-                    </Button>
+                    />
                 </div>
             </div>
 

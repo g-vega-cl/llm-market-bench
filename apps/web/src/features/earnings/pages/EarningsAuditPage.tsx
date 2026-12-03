@@ -12,7 +12,7 @@ import {
     TableHeader,
     TableRow,
 } from '@llm-market-bench/ui-design-system';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { signToneOrMuted } from '~/lib/sign-tone';
 import type { EarningsAlphaSnapshot, SectorBellwetherSignal } from '../api/fetch-earnings-audit';
 import type { EarningsPrediction } from '../api/fetch-earnings-predictions';
@@ -161,6 +161,62 @@ function RevisionTableRow({ item }: { item: EarningsAlphaSnapshot }) {
     );
 }
 
+function SegmentedButton({
+    active,
+    activeColor,
+    onClick,
+    className,
+    children,
+}: {
+    active: boolean;
+    activeColor: 'accent' | 'success' | 'info';
+    onClick: () => void;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <Button
+            type="button"
+            size="sm"
+            variant={active ? 'solid' : 'outline'}
+            colorScheme={active ? activeColor : 'neutral'}
+            onClick={onClick}
+            className={className}
+        >
+            {children}
+        </Button>
+    );
+}
+
+/** Sector list for the filter row: ALL first, then the sectors present, alphabetised. */
+function listSectors(snapshots: EarningsAuditPageProps['snapshots']): string[] {
+    const set = new Set<string>();
+    for (const snapshot of snapshots) {
+        if (snapshot.sector) set.add(snapshot.sector);
+    }
+    return ['ALL', ...Array.from(set).sort()];
+}
+
+function matchesSnapshot(
+    snapshot: EarningsAuditPageProps['snapshots'][number],
+    query: string,
+    sector: string,
+): boolean {
+    const needle = query.toLowerCase();
+    const matchesQuery =
+        !query ||
+        snapshot.ticker.toLowerCase().includes(needle) ||
+        snapshot.sector.toLowerCase().includes(needle);
+    const matchesSector = sector === 'ALL' || snapshot.sector === sector;
+    return matchesQuery && matchesSector;
+}
+
+/** Percentage of the universe, defaulting to 0% when there is nothing to divide by. */
+function shareOfUniverse(count: number, total: number): string {
+    if (total === 0) return '0%';
+    return `${Math.round((count / total) * 100)}%`;
+}
+
 export function EarningsAuditPage({
     snapshots,
     bellwethers,
@@ -173,24 +229,13 @@ export function EarningsAuditPage({
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedSector, setSelectedSector] = useState<string>('ALL');
 
-    const sectors = useMemo(() => {
-        const set = new Set<string>();
-        for (const s of snapshots) {
-            if (s.sector) set.add(s.sector);
-        }
-        return ['ALL', ...Array.from(set).sort()];
-    }, [snapshots]);
+    const sectors = useMemo(() => listSectors(snapshots), [snapshots]);
 
-    const filteredSnapshots = useMemo(() => {
-        return snapshots.filter((s) => {
-            const matchesQuery =
-                !searchQuery ||
-                s.ticker.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                s.sector.toLowerCase().includes(searchQuery.toLowerCase());
-            const matchesSector = selectedSector === 'ALL' || s.sector === selectedSector;
-            return matchesQuery && matchesSector;
-        });
-    }, [snapshots, searchQuery, selectedSector]);
+    const filteredSnapshots = useMemo(
+        () =>
+            snapshots.filter((snapshot) => matchesSnapshot(snapshot, searchQuery, selectedSector)),
+        [snapshots, searchQuery, selectedSector],
+    );
 
     const topDecileCount = useMemo(
         () => snapshots.filter((s) => s.is_top_decile_sue).length,
@@ -256,9 +301,7 @@ export function EarningsAuditPage({
                             Cash-Quality Clean
                         </div>
                         <div className="text-sm font-bold text-info font-mono tabular-nums">
-                            {snapshots.length > 0
-                                ? `${Math.round((cleanAccrualCount / snapshots.length) * 100)}%`
-                                : '0%'}
+                            {shareOfUniverse(cleanAccrualCount, snapshots.length)}
                         </div>
                         <div className="text-xs font-normal text-voxel-muted">
                             Sloan Accrual Filter
@@ -282,42 +325,34 @@ export function EarningsAuditPage({
 
                 {/* Navigation Tabs */}
                 <div className="flex flex-wrap items-center gap-2 border-b border-voxel-bevel-hi pb-2">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={activeTab === 'pead' ? 'solid' : 'outline'}
-                        colorScheme={activeTab === 'pead' ? 'success' : 'neutral'}
+                    <SegmentedButton
+                        active={activeTab === 'pead'}
+                        activeColor="success"
                         onClick={() => setActiveTab('pead')}
                     >
                         PEAD & SUE Leaderboard
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={activeTab === 'bellwethers' ? 'solid' : 'outline'}
-                        colorScheme={activeTab === 'bellwethers' ? 'info' : 'neutral'}
+                    </SegmentedButton>
+                    <SegmentedButton
+                        active={activeTab === 'bellwethers'}
+                        activeColor="info"
                         onClick={() => setActiveTab('bellwethers')}
                     >
                         Sector Bellwether Radar
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={activeTab === 'revisions' ? 'solid' : 'outline'}
-                        colorScheme={activeTab === 'revisions' ? 'info' : 'neutral'}
+                    </SegmentedButton>
+                    <SegmentedButton
+                        active={activeTab === 'revisions'}
+                        activeColor="info"
                         onClick={() => setActiveTab('revisions')}
                     >
                         Analyst Revision Momentum
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={activeTab === 'arena' ? 'solid' : 'outline'}
-                        colorScheme={activeTab === 'arena' ? 'accent' : 'neutral'}
+                    </SegmentedButton>
+                    <SegmentedButton
+                        active={activeTab === 'arena'}
+                        activeColor="accent"
                         onClick={() => setActiveTab('arena')}
                     >
                         Day-1 Movement Arena
-                    </Button>
+                    </SegmentedButton>
                 </div>
 
                 {/* Filters (for PEAD, Bellwethers, Revisions) */}
@@ -333,17 +368,15 @@ export function EarningsAuditPage({
                         </div>
                         <div className="flex items-center gap-2 overflow-x-auto pb-1">
                             {sectors.map((sec) => (
-                                <Button
+                                <SegmentedButton
                                     key={sec}
-                                    type="button"
-                                    size="sm"
-                                    variant={selectedSector === sec ? 'solid' : 'outline'}
-                                    colorScheme={selectedSector === sec ? 'accent' : 'neutral'}
+                                    active={selectedSector === sec}
+                                    activeColor="accent"
                                     onClick={() => setSelectedSector(sec)}
                                     className="whitespace-nowrap"
                                 >
                                     {sec}
-                                </Button>
+                                </SegmentedButton>
                             ))}
                         </div>
                     </div>

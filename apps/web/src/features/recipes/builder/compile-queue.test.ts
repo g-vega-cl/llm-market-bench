@@ -2,13 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STARTER_RECIPES } from '../starter-templates';
 import {
     BUILDER_BURST_LIMIT,
-    BUILDER_DAILY_LIMIT,
     buildCompilePayload,
     builderBurstLimitMessage,
-    builderLimitMessage,
     COMPILE_MAX_TOKENS,
     cancelCompile,
     enqueueCompile,
+    GUEST_BUILDER_DAILY_LIMIT,
     isQueueAbandoned,
     MAX_PENDING_COMPILES,
     pendingCompilesMessage,
@@ -44,6 +43,9 @@ function chain(result: { data: unknown; error?: unknown }, onInsert?: (row: unkn
 
 beforeEach(() => {
     vi.clearAllMocks();
+    // `mockReturnValueOnce` queues survive `clearAllMocks`, so a once-value left
+    // unconsumed by one test answers the next test's first query.
+    mockDb.from.mockReset();
 });
 
 describe('a job no worker claims', () => {
@@ -124,20 +126,20 @@ describe('buildCompilePayload', () => {
 });
 
 describe('enqueueCompile', () => {
-    it('refuses at the daily ceiling with the metering copy', async () => {
-        mockDb.from.mockReturnValue(chain({ data: { compiles: BUILDER_DAILY_LIMIT } }));
+    it('refuses a guest at the guest daily ceiling with the metering copy', async () => {
+        mockDb.from.mockReturnValue(chain({ data: { compiles: GUEST_BUILDER_DAILY_LIMIT } }));
 
         await expect(
-            enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]),
-        ).rejects.toThrow(builderLimitMessage());
+            enqueueCompile('guest-1', [{ role: 'user', content: 'buy chips' }], true),
+        ).rejects.toThrow(
+            `Guest daily builder limit reached (${GUEST_BUILDER_DAILY_LIMIT} compiles)`,
+        );
     });
 
     it('refuses when the user already has a compile in flight', async () => {
-        mockDb.from
-            .mockReturnValueOnce(chain({ data: { compiles: 3 } }))
-            .mockReturnValueOnce(
-                chain({ data: Array.from({ length: MAX_PENDING_COMPILES }, () => ({ id: 'x' })) }),
-            );
+        mockDb.from.mockReturnValueOnce(
+            chain({ data: Array.from({ length: MAX_PENDING_COMPILES }, () => ({ id: 'x' })) }),
+        );
 
         await expect(
             enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]),
@@ -146,7 +148,6 @@ describe('enqueueCompile', () => {
 
     it('refuses when the user exceeds the short-term burst window', async () => {
         mockDb.from
-            .mockReturnValueOnce(chain({ data: { compiles: 3 } }))
             .mockReturnValueOnce(chain({ data: [] }))
             .mockReturnValueOnce(
                 chain({ data: Array.from({ length: BUILDER_BURST_LIMIT }, () => ({ id: 'b' })) }),
@@ -159,7 +160,6 @@ describe('enqueueCompile', () => {
 
     it('maps a database unique-violation race (23505) to the single-flight error', async () => {
         mockDb.from
-            .mockReturnValueOnce(chain({ data: null }))
             .mockReturnValueOnce(chain({ data: [] }))
             .mockReturnValueOnce(chain({ data: [] }))
             .mockReturnValueOnce(
@@ -184,7 +184,6 @@ describe('enqueueCompile', () => {
     it('inserts a recipe-less compile job carrying the prepared locked request', async () => {
         const inserted: unknown[] = [];
         mockDb.from
-            .mockReturnValueOnce(chain({ data: null }))
             .mockReturnValueOnce(chain({ data: [] }))
             .mockReturnValueOnce(chain({ data: [] }))
             .mockReturnValueOnce(chain({ data: { id: 'job-42' } }, (row) => inserted.push(row)));

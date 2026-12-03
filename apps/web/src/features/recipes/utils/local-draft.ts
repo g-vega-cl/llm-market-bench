@@ -155,18 +155,29 @@ function writePendingIdeaCookie(idea: string): void {
         }
 
         chunks.forEach((chunk, index) => {
-            document.cookie = `${pendingIdeaCookieName(index)}=${chunk}; path=/; max-age=${PENDING_BUILDER_COOKIE_MAX_AGE}; sameSite=lax${secure ? '; secure' : ''}`;
+            writeCookie(
+                `${pendingIdeaCookieName(index)}=${chunk}; path=/; max-age=${PENDING_BUILDER_COOKIE_MAX_AGE}; sameSite=lax${secure ? '; secure' : ''}`,
+            );
         });
     } catch {
         // Cookies blocked (private mode, disabled): localStorage stays the fallback.
     }
 }
 
+/**
+ * The Cookie Store API is Chromium-only, so the chunked pending-idea hint still
+ * rides on document.cookie; localStorage remains the primary store.
+ */
+function writeCookie(serialized: string): void {
+    // biome-ignore lint/suspicious/noDocumentCookie: no cross-browser cookie writer exists
+    document.cookie = serialized;
+}
+
 function clearPendingIdeaCookie(): void {
     if (typeof document === 'undefined') return;
     try {
         for (let index = 0; index < PENDING_BUILDER_COOKIE_MAX_CHUNKS; index += 1) {
-            document.cookie = `${pendingIdeaCookieName(index)}=; path=/; max-age=0; sameSite=lax`;
+            writeCookie(`${pendingIdeaCookieName(index)}=; path=/; max-age=0; sameSite=lax`);
         }
     } catch {
         // Ignore: a failed clear must not block navigation.

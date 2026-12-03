@@ -7,13 +7,12 @@ import {
 import { executeGetMySavedThesesTool, executeSearchMemoriesTool } from './chat-tools';
 
 // Mock Supabase Server Client
-const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
 
 vi.mock('~/lib/auth', () => ({
     getAuthServerClient: () => ({
         auth: {
-            getUser: mockGetUser,
+            getUser: vi.fn(),
         },
     }),
 }));
@@ -42,37 +41,39 @@ describe('Chat Memories Server Handlers', () => {
     });
 
     describe('handleDistillChatMemory', () => {
-        it('should reject unauthenticated requests', async () => {
-            mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-
-            await expect(
-                handleDistillChatMemory({
-                    userQuery: 'Should I invest in NVO?',
-                    assistantResponse: 'NVO has strong GLP-1 revenue growth...',
+        it('distills through the guest alias when the caller is a guest', async () => {
+            (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+                ok: true,
+                json: async () => ({
+                    choices: [
+                        {
+                            message: {
+                                role: 'assistant',
+                                content: JSON.stringify({
+                                    ticker: 'NVO',
+                                    thesis: 'NVO margin expansion is stalling on manufacturing capex.',
+                                    tags: ['GLP-1'],
+                                    importance_score: 7,
+                                }),
+                            },
+                        },
+                    ],
                 }),
-            ).rejects.toThrow('Authentication required');
-        });
-
-        it('should reject unauthorized user emails', async () => {
-            mockGetUser.mockResolvedValue({
-                data: { user: { id: 'u1', email: 'intruder@example.com' } },
-                error: null,
             });
 
-            await expect(
-                handleDistillChatMemory({
+            await handleDistillChatMemory(
+                {
                     userQuery: 'Should I invest in NVO?',
                     assistantResponse: 'NVO has strong GLP-1 revenue growth...',
-                }),
-            ).rejects.toThrow('Chat feature is restricted to authorized accounts');
+                },
+                { kind: 'guest', guestId: 'guest-7', ownerKey: 'guest:guest-7', balance: 4 },
+            );
+
+            const [, fetchInit] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+            expect(JSON.parse(fetchInit.body).model).toBe('free-fast');
         });
 
         it('should call the free-llm proxy auto-go alias with distillation prompt and return structured thesis', async () => {
-            mockGetUser.mockResolvedValue({
-                data: { user: { id: 'u1', email: 'g.vega.cl@gmail.com' } },
-                error: null,
-            });
-
             const mockDistilledPayload = {
                 ticker: 'NVO',
                 thesis: 'NVO revenue growth in obesity remains solid, but margin expansion is stalling due to manufacturing capex and intense LLY competition.',
@@ -110,11 +111,6 @@ describe('Chat Memories Server Handlers', () => {
         });
 
         it('should include custom instructions when provided', async () => {
-            mockGetUser.mockResolvedValue({
-                data: { user: { id: 'u1', email: 'g.vega.cl@gmail.com' } },
-                error: null,
-            });
-
             (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
                 ok: true,
                 json: async () => ({
@@ -149,23 +145,25 @@ describe('Chat Memories Server Handlers', () => {
     });
 
     describe('handleSaveChatMemory', () => {
-        it('should reject unauthenticated requests', async () => {
-            mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-
-            await expect(
-                handleSaveChatMemory({
-                    ticker: 'NVO',
-                    thesis: 'A distilled thesis',
+        it('scopes a guest save to the guest id', async () => {
+            const mockInsert = vi.fn().mockReturnValue({
+                select: vi.fn().mockReturnValue({
+                    single: vi.fn().mockResolvedValue({ data: { id: 'mem-guest' }, error: null }),
                 }),
-            ).rejects.toThrow('Authentication required');
+            });
+            mockFrom.mockReturnValue({ insert: mockInsert });
+
+            await handleSaveChatMemory(
+                { ticker: 'NVO', thesis: 'A distilled thesis' },
+                { kind: 'guest', guestId: 'guest-42', ownerKey: 'guest:guest-42', balance: 2 },
+            );
+
+            expect(mockInsert).toHaveBeenCalledWith(
+                expect.objectContaining({ user_id: 'guest-42' }),
+            );
         });
 
         it('should insert record into chat_memories with user_id', async () => {
-            mockGetUser.mockResolvedValue({
-                data: { user: { id: 'user-123-abc', email: 'g.vega.cl@gmail.com' } },
-                error: null,
-            });
-
             const insertedRow = {
                 id: 'mem-999',
                 user_id: 'user-123-abc',
@@ -187,13 +185,21 @@ describe('Chat Memories Server Handlers', () => {
                 insert: mockInsert,
             });
 
-            const result = await handleSaveChatMemory({
-                ticker: 'NVO',
-                thesis: 'NVO margin pressure thesis',
-                tags: ['GLP-1'],
-                importance_score: 8,
-                sourceQuery: 'Should I invest in NVO?',
-            });
+            const result = await handleSaveChatMemory(
+                {
+                    ticker: 'NVO',
+                    thesis: 'NVO margin pressure thesis',
+                    tags: ['GLP-1'],
+                    importance_score: 8,
+                    sourceQuery: 'Should I invest in NVO?',
+                },
+                {
+                    kind: 'user',
+                    userId: 'user-123-abc',
+                    ownerKey: 'user:user-123-abc',
+                    email: 'g.vega.cl@gmail.com',
+                },
+            );
 
             expect(mockFrom).toHaveBeenCalledWith('chat_memories');
             expect(mockInsert).toHaveBeenCalledWith({
@@ -208,27 +214,25 @@ describe('Chat Memories Server Handlers', () => {
         });
 
         it('should validate that thesis is provided and non-empty', async () => {
-            mockGetUser.mockResolvedValue({
-                data: { user: { id: 'user-123-abc', email: 'g.vega.cl@gmail.com' } },
-                error: null,
-            });
-
             await expect(
-                handleSaveChatMemory({
-                    ticker: 'NVO',
-                    thesis: '   ',
-                }),
+                handleSaveChatMemory(
+                    {
+                        ticker: 'NVO',
+                        thesis: '   ',
+                    },
+                    {
+                        kind: 'user',
+                        userId: 'user-123-abc',
+                        ownerKey: 'user:user-123-abc',
+                        email: 'g.vega.cl@gmail.com',
+                    },
+                ),
             ).rejects.toThrow('Thesis content is required');
         });
     });
 
     describe('handleFetchMyChatMemories', () => {
         it('should fetch chat memories for the authenticated user only', async () => {
-            mockGetUser.mockResolvedValue({
-                data: { user: { id: 'user-123-abc', email: 'g.vega.cl@gmail.com' } },
-                error: null,
-            });
-
             const sampleRows = [
                 {
                     id: 'mem-1',
@@ -249,7 +253,15 @@ describe('Chat Memories Server Handlers', () => {
                 select: mockSelect,
             });
 
-            const result = await handleFetchMyChatMemories({});
+            const result = await handleFetchMyChatMemories(
+                {},
+                {
+                    kind: 'user',
+                    userId: 'user-123-abc',
+                    ownerKey: 'user:user-123-abc',
+                    email: 'g.vega.cl@gmail.com',
+                },
+            );
 
             expect(mockFrom).toHaveBeenCalledWith('chat_memories');
             expect(mockEqUser).toHaveBeenCalledWith('user_id', 'user-123-abc');

@@ -71,6 +71,76 @@ const TEMPLATE_GRID_CELLS = TYPE_GRID.map((cell) => ({
     label: cell.archetypeId ? ARCHETYPES[cell.archetypeId].title : cell.code,
 }));
 
+/**
+ * Adopts a recipe compiled in /build (or typed while logged out) exactly once.
+ * It runs in an effect rather than a state initializer: reading localStorage
+ * during render would make the first client paint differ from SSR.
+ */
+function useAdoptLocalDraft(
+    initialStrategy: RecipeStudioPageProps['initialStrategy'],
+    draft: ReturnType<typeof useRecipeDraft>,
+): void {
+    const importedRef = useRef(false);
+    useEffect(() => {
+        if (initialStrategy || importedRef.current) return;
+        importedRef.current = true;
+        const local = loadLocalDraft();
+        if (!local) return;
+        draft.resetTo(local.strategy);
+        clearLocalDraft();
+    }, [initialStrategy, draft]);
+}
+
+async function refreshQuotaInto(setQuotaStatus: (quota: RecipeUserQuotaStatus) => void) {
+    try {
+        const nextQuota = await fetchRecipeQuotaStatusFn();
+        if (nextQuota) setQuotaStatus(nextQuota);
+    } catch {
+        // Non-blocking UI refresh
+    }
+}
+
+/** Resolves a 4x4 type code to its starter template index, or null when unknown. */
+function templateIndexForCode(code: string): number | null {
+    const archetypeId = TYPE_GRID.find((cell) => cell.code === code)?.archetypeId;
+    if (!archetypeId) return null;
+    return STARTER_RECIPES.findIndex(
+        (recipe) => recipe.name === ARCHETYPES[archetypeId].recipeName,
+    );
+}
+
+/** Keeps the queued job id across retries so the fallback run link stays visible. */
+function mergeQueuedBacktestJob(next: BacktestError, prev: BacktestError | null): BacktestError {
+    if (!next.backtestJobId && prev?.backtestJobId) {
+        return { ...next, backtestJobId: prev.backtestJobId };
+    }
+    return next;
+}
+
+function reportTurboFailure(err: unknown, onMessage: (message: string) => void): void {
+    const message = err instanceof Error ? err.message : 'Failed activating Turbo';
+    if (isQuotaLimitMessage(message)) {
+        console.warn('[RecipeStudio] Turbo blocked by quota:', message);
+    } else {
+        console.error('[RecipeStudio] Failed activating Turbo:', err);
+    }
+    onMessage(message);
+}
+
+/** One source of truth for the 4x4 template grid header/description of the active cell. */
+function templateGridFor(activeIndex: number) {
+    const template = activeIndex >= 0 ? STARTER_RECIPES[activeIndex] : undefined;
+    return {
+        cells: TEMPLATE_GRID_CELLS,
+        rowHeaders: TEMPLATE_GRID_ROWS,
+        columnHeaders: TEMPLATE_GRID_COLUMNS,
+        activeCode: template ? CODE_BY_RECIPE_NAME.get(template.name ?? '') : undefined,
+        description: template
+            ? `${String(template.name ?? '')} - ${String(template.description ?? '')}`
+            : undefined,
+    };
+}
+
 export function RecipeStudioPage({
     initialStrategy = null,
     recentBacktests = [],
@@ -82,18 +152,7 @@ export function RecipeStudioPage({
         initialStrategy ?? STARTER_RECIPES[0],
         initialStrategy?.name ?? null,
     );
-    // A recipe compiled in /build (or typed while logged out) is parked in this
-    // browser. It is adopted in an effect, not a state initializer: reading
-    // localStorage during render makes the first client paint differ from SSR.
-    const importedRef = useRef(false);
-    useEffect(() => {
-        if (initialStrategy || importedRef.current) return;
-        importedRef.current = true;
-        const local = loadLocalDraft();
-        if (!local) return;
-        draft.resetTo(local.strategy);
-        clearLocalDraft();
-    }, [initialStrategy, draft]);
+    useAdoptLocalDraft(initialStrategy, draft);
     const strategy = draft.strategy;
     const posthog = usePostHog();
     const [activeTemplateIdx, setActiveTemplateIdx] = useState<number>(() =>
@@ -111,12 +170,7 @@ export function RecipeStudioPage({
     const [showPledgeModal, setShowPledgeModal] = useState<boolean>(false);
 
     const refreshQuota = async () => {
-        try {
-            const nextQuota = await fetchRecipeQuotaStatusFn();
-            if (nextQuota) setQuotaStatus(nextQuota);
-        } catch {
-            // Non-blocking UI refresh
-        }
+        await refreshQuotaInto(setQuotaStatus);
     };
 
     const liveControl = useLiveScheduleControl({
@@ -152,12 +206,8 @@ export function RecipeStudioPage({
     };
 
     const handleSelectTemplateByCode = (code: string) => {
-        const archetypeId = TYPE_GRID.find((cell) => cell.code === code)?.archetypeId;
-        if (!archetypeId) return;
-        const index = STARTER_RECIPES.findIndex(
-            (recipe) => recipe.name === ARCHETYPES[archetypeId].recipeName,
-        );
-        if (index >= 0) handleSelectTemplate(index);
+        const index = templateIndexForCode(code);
+        if (index !== null && index >= 0) handleSelectTemplate(index);
     };
 
     const handleStageChange = (updated: StrategyStage) => {
@@ -226,15 +276,9 @@ export function RecipeStudioPage({
             didNavigate = true;
             return;
         } catch (err) {
-            setBacktestError((prev) => {
-                const next = buildBacktestError({ err, queuedBacktestJobId });
-                // Preserve the queued job id across retries so the fallback
-                // "Open Backtest Run" link stays visible on quota failures.
-                if (!next.backtestJobId && prev?.backtestJobId) {
-                    return { ...next, backtestJobId: prev.backtestJobId };
-                }
-                return next;
-            });
+            setBacktestError((prev) =>
+                mergeQueuedBacktestJob(buildBacktestError({ err, queuedBacktestJobId }), prev),
+            );
         } finally {
             setIsRunningBacktest(false);
             if (!didNavigate) await refreshQuota();
@@ -277,13 +321,7 @@ export function RecipeStudioPage({
             );
             setQuotaStatus((prev) => (prev ? { ...prev, turboUsedToday: true } : prev));
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Failed activating Turbo';
-            if (isQuotaLimitMessage(message)) {
-                console.warn('[RecipeStudio] Turbo blocked by quota:', message);
-            } else {
-                console.error('[RecipeStudio] Failed activating Turbo:', err);
-            }
-            liveControl.setScheduleError(message);
+            reportTurboFailure(err, liveControl.setScheduleError);
         } finally {
             setIsActivatingTurbo(false);
             await refreshQuota();
@@ -387,22 +425,8 @@ export function RecipeStudioPage({
                     disabled={draft.isSaving || isRunningBacktest}
                     onSelect={handleSelectTemplate}
                     grid={{
-                        cells: TEMPLATE_GRID_CELLS,
-                        rowHeaders: TEMPLATE_GRID_ROWS,
-                        columnHeaders: TEMPLATE_GRID_COLUMNS,
-                        activeCode:
-                            activeTemplateIdx >= 0
-                                ? CODE_BY_RECIPE_NAME.get(
-                                      STARTER_RECIPES[activeTemplateIdx]?.name ?? '',
-                                  )
-                                : undefined,
+                        ...templateGridFor(activeTemplateIdx),
                         onSelectCode: handleSelectTemplateByCode,
-                        description:
-                            activeTemplateIdx >= 0
-                                ? `${String(STARTER_RECIPES[activeTemplateIdx]?.name ?? '')} - ${String(
-                                      STARTER_RECIPES[activeTemplateIdx]?.description ?? '',
-                                  )}`
-                                : undefined,
                     }}
                 />
 

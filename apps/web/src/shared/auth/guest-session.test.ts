@@ -16,24 +16,24 @@ type Row = { data: unknown; error: unknown };
 let sessionLookup: Row = { data: null, error: null };
 let balanceLookup: Row = { data: null, error: null };
 
+/**
+ * Answers one admin lookup: guest sessions are keyed on the cookie hash, never on
+ * the uuid the cookie carries, and balances are keyed on the owner key.
+ */
+function lookupRow(table: string, value: string): Row {
+    if (table === 'guest_sessions') {
+        const expected = byteaHex(hashCookieValue(cookies.bfy_guest).toString('hex'));
+        return value === expected ? sessionLookup : { data: null, error: null };
+    }
+    return value === `guest:${SESSION_UUID}` ? balanceLookup : { data: null, error: null };
+}
+
 vi.mock('~/lib/db', () => ({
     getDbAdminClient: () => ({
         from: (table: string) => ({
             select: () => ({
                 eq: (_column: string, value: string) => ({
-                    maybeSingle: async () => {
-                        if (table === 'guest_sessions') {
-                            // The lookup must be keyed on the cookie hash, not on
-                            // the uuid the cookie carries.
-                            const expected = byteaHex(
-                                hashCookieValue(cookies.bfy_guest).toString('hex'),
-                            );
-                            return value === expected ? sessionLookup : { data: null, error: null };
-                        }
-                        return value === `guest:${SESSION_UUID}`
-                            ? balanceLookup
-                            : { data: null, error: null };
-                    },
+                    maybeSingle: async () => lookupRow(table, value),
                 }),
             }),
         }),

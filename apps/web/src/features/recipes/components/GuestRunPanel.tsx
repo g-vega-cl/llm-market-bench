@@ -13,6 +13,35 @@ type Phase =
 
 const POLL_MS = 5000;
 
+function isBusy(phase: Phase): boolean {
+    return phase.kind === 'starting' || phase.kind === 'queued' || phase.kind === 'running';
+}
+
+function actionLabel(phase: Phase, exhausted: boolean): string {
+    if (exhausted) return 'Out of tokens';
+    return phase.kind === 'starting' ? 'Starting…' : 'Run this one (1 token)';
+}
+
+/** One line of plain-language status per phase, so the panel never explains itself twice. */
+function statusCopy(phase: Phase, exhausted: boolean, grant: number): string {
+    switch (phase.kind) {
+        case 'idle':
+            return exhausted
+                ? `All ${grant} free runs are used. Sign in for 15 a week.`
+                : 'One token buys one backtest. No account needed.';
+        case 'starting':
+            return 'Spending one token and queueing the run…';
+        case 'queued':
+            return 'Queued. Waiting for a worker…';
+        case 'running':
+            return `Running: ${phase.pct}%`;
+        case 'done':
+            return 'Finished. Sign in to keep this bot and see every trace.';
+        case 'failed':
+            return phase.message;
+    }
+}
+
 async function pollOnce(jobId: string): Promise<Phase> {
     const job = await fetchGuestJobFn({ data: { jobId } });
     if (!job) return { kind: 'running', jobId, pct: 0 };
@@ -118,16 +147,7 @@ export function GuestRunPanel({
                     Run this one yourself
                 </span>
                 <span className="text-xs font-normal text-voxel-muted" role="status">
-                    {phase.kind === 'idle' &&
-                        (exhausted
-                            ? `All ${grant} free runs are used. Sign in for 15 a week.`
-                            : 'One token buys one backtest. No account needed.')}
-                    {phase.kind === 'starting' && 'Spending one token and queueing the run…'}
-                    {phase.kind === 'queued' && 'Queued. Waiting for a worker…'}
-                    {phase.kind === 'running' && `Running: ${phase.pct}%`}
-                    {phase.kind === 'done' &&
-                        'Finished. Sign in to keep this bot and see every trace.'}
-                    {phase.kind === 'failed' && phase.message}
+                    {statusCopy(phase, exhausted, grant)}
                 </span>
             </div>
 
@@ -145,18 +165,9 @@ export function GuestRunPanel({
                         size="sm"
                         variant="solid"
                         onClick={start}
-                        disabled={
-                            exhausted ||
-                            phase.kind === 'starting' ||
-                            phase.kind === 'queued' ||
-                            phase.kind === 'running'
-                        }
+                        disabled={exhausted || isBusy(phase)}
                     >
-                        {exhausted
-                            ? 'Out of tokens'
-                            : phase.kind === 'starting'
-                              ? 'Starting…'
-                              : 'Run this one (1 token)'}
+                        {actionLabel(phase, exhausted)}
                     </Button>
                 )}
                 <Link

@@ -1,6 +1,6 @@
 import type { PromptExperiment } from '@llm-market-bench/database';
 import { Badge, Button, Card } from '@llm-market-bench/ui-design-system';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import type { SectorPrediction } from '../api/fetch-predictions';
 import { AIPredictionChart } from '../components/AIPredictionChart';
 import { AIPredictionsTable } from '../components/AIPredictionsTable';
@@ -102,6 +102,72 @@ interface ArenaTabContentProps {
     setFeedViewMode: (mode: 'table' | 'cards') => void;
 }
 
+function ModelScoreCard({
+    title,
+    badgeScheme,
+    metrics,
+}: {
+    title: string;
+    badgeScheme: 'accent' | 'neutral';
+    metrics: { evaluatedCount: number; avgScore: string; topQuartileRate: string };
+}) {
+    return (
+        <Card isHoverable padding="md" className="h-full flex flex-col justify-between gap-4">
+            <div className="flex justify-between items-start gap-2">
+                <h2 className="text-sm font-bold text-voxel-ink">{title}</h2>
+                <Badge colorScheme={badgeScheme} variant="soft" size="xs">
+                    {metrics.evaluatedCount} Evaluated
+                </Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-4 mt-auto pt-2 border-t border-voxel-bevel-hi">
+                <div>
+                    <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
+                        {metrics.avgScore}
+                    </div>
+                    <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                        Avg Percentile
+                    </div>
+                </div>
+                <div>
+                    <div className="text-sm font-bold font-mono text-success tabular-nums">
+                        {metrics.topQuartileRate}
+                    </div>
+                    <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                        Top-Quartile
+                    </div>
+                </div>
+            </div>
+        </Card>
+    );
+}
+
+function FilterButton({
+    active,
+    activeColor = 'accent',
+    onClick,
+    children,
+    className,
+}: {
+    active: boolean;
+    activeColor?: 'accent' | 'success';
+    onClick: () => void;
+    children: ReactNode;
+    className?: string;
+}) {
+    return (
+        <Button
+            type="button"
+            size="sm"
+            variant={active ? 'solid' : 'outline'}
+            colorScheme={active ? activeColor : 'neutral'}
+            onClick={onClick}
+            className={className}
+        >
+            {children}
+        </Button>
+    );
+}
+
 function ArenaTabContent({
     deepSeekMetrics,
     miniMaxMetrics,
@@ -123,133 +189,22 @@ function ArenaTabContent({
         <div className="space-y-8 animate-in fade-in duration-300">
             {/* SECTION 1: Head-to-Head Scoreboard (4 Models) */}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-6 items-stretch">
-                {/* DeepSeek */}
-                <Card
-                    isHoverable
-                    padding="md"
-                    className="h-full flex flex-col justify-between gap-4"
-                >
-                    <div className="flex justify-between items-start gap-2">
-                        <h2 className="text-sm font-bold text-voxel-ink">DeepSeek Models</h2>
-                        <Badge colorScheme="accent" variant="soft" size="xs">
-                            {deepSeekMetrics.evaluatedCount} Evaluated
-                        </Badge>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 mt-auto pt-2 border-t border-voxel-bevel-hi">
-                        <div>
-                            <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
-                                {deepSeekMetrics.avgScore}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Avg Percentile
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-sm font-bold font-mono text-success tabular-nums">
-                                {deepSeekMetrics.topQuartileRate}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Top-Quartile
-                            </div>
-                        </div>
-                    </div>
-                </Card>
-
-                {/* MiniMax */}
-                <Card
-                    isHoverable
-                    padding="md"
-                    className="h-full flex flex-col justify-between gap-4"
-                >
-                    <div className="flex justify-between items-start gap-2">
-                        <h2 className="text-sm font-bold text-voxel-ink">MiniMax-M3.1-Flash</h2>
-                        <Badge colorScheme="neutral" variant="soft" size="xs">
-                            {miniMaxMetrics.evaluatedCount} Evaluated
-                        </Badge>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 mt-auto pt-2 border-t border-voxel-bevel-hi">
-                        <div>
-                            <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
-                                {miniMaxMetrics.avgScore}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Avg Percentile
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-sm font-bold font-mono text-success tabular-nums">
-                                {miniMaxMetrics.topQuartileRate}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Top-Quartile
-                            </div>
-                        </div>
-                    </div>
-                </Card>
-
-                {/* Gemini */}
-                <Card
-                    isHoverable
-                    padding="md"
-                    className="h-full flex flex-col justify-between gap-4"
-                >
-                    <div className="flex justify-between items-start gap-2">
-                        <h2 className="text-sm font-bold text-voxel-ink">Gemini 3.5</h2>
-                        <Badge colorScheme="accent" variant="soft" size="xs">
-                            {geminiMetrics.evaluatedCount} Evaluated
-                        </Badge>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 mt-auto pt-2 border-t border-voxel-bevel-hi">
-                        <div>
-                            <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
-                                {geminiMetrics.avgScore}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Avg Percentile
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-sm font-bold font-mono text-success tabular-nums">
-                                {geminiMetrics.topQuartileRate}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Top-Quartile
-                            </div>
-                        </div>
-                    </div>
-                </Card>
-
-                {/* OpenAI / GPT */}
-                <Card
-                    isHoverable
-                    padding="md"
-                    className="h-full flex flex-col justify-between gap-4"
-                >
-                    <div className="flex justify-between items-start gap-2">
-                        <h2 className="text-sm font-bold text-voxel-ink">OpenAI GPT-6</h2>
-                        <Badge colorScheme="neutral" variant="soft" size="xs">
-                            {openAiMetrics.evaluatedCount} Evaluated
-                        </Badge>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 mt-auto pt-2 border-t border-voxel-bevel-hi">
-                        <div>
-                            <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
-                                {openAiMetrics.avgScore}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Avg Percentile
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-sm font-bold font-mono text-success tabular-nums">
-                                {openAiMetrics.topQuartileRate}
-                            </div>
-                            <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                                Top-Quartile
-                            </div>
-                        </div>
-                    </div>
-                </Card>
+                <ModelScoreCard
+                    title="DeepSeek Models"
+                    badgeScheme="accent"
+                    metrics={deepSeekMetrics}
+                />
+                <ModelScoreCard
+                    title="MiniMax-M3.1-Flash"
+                    badgeScheme="neutral"
+                    metrics={miniMaxMetrics}
+                />
+                <ModelScoreCard title="Gemini 3.5" badgeScheme="accent" metrics={geminiMetrics} />
+                <ModelScoreCard
+                    title="OpenAI GPT-6"
+                    badgeScheme="neutral"
+                    metrics={openAiMetrics}
+                />
             </div>
 
             {/* SECTION 2: Historical Accuracy Trend Chart */}
@@ -266,16 +221,13 @@ function ArenaTabContent({
                     </div>
                     <div className="flex bg-voxel-trough p-1 rounded-none border border-voxel-bevel-hi gap-1 shadow-sm">
                         {(['7d', '30d', '60d', '90d', 'all'] as const).map((tf) => (
-                            <Button
+                            <FilterButton
                                 key={tf}
-                                type="button"
-                                size="sm"
-                                variant={timeframeFilter === tf ? 'solid' : 'outline'}
-                                colorScheme={timeframeFilter === tf ? 'accent' : 'neutral'}
+                                active={timeframeFilter === tf}
                                 onClick={() => setTimeframeFilter(tf)}
                             >
                                 {tf.toUpperCase()}
-                            </Button>
+                            </FilterButton>
                         ))}
                     </div>
                 </div>
@@ -302,26 +254,20 @@ function ArenaTabContent({
                     {/* View Switcher: Table vs Detailed Cards */}
                     <div className="flex items-center gap-3">
                         <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1">
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={feedViewMode === 'table' ? 'solid' : 'outline'}
-                                colorScheme={feedViewMode === 'table' ? 'accent' : 'neutral'}
+                            <FilterButton
+                                active={feedViewMode === 'table'}
                                 onClick={() => setFeedViewMode('table')}
                                 className="flex items-center gap-1.5"
                             >
                                 <span>📊 Data Table</span>
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={feedViewMode === 'cards' ? 'solid' : 'outline'}
-                                colorScheme={feedViewMode === 'cards' ? 'accent' : 'neutral'}
+                            </FilterButton>
+                            <FilterButton
+                                active={feedViewMode === 'cards'}
                                 onClick={() => setFeedViewMode('cards')}
                                 className="flex items-center gap-1.5"
                             >
                                 <span>🎴 Feed Cards</span>
-                            </Button>
+                            </FilterButton>
                         </div>
                     </div>
                 </div>
@@ -333,48 +279,37 @@ function ArenaTabContent({
                         <div className="flex flex-wrap items-center gap-3 bg-voxel-trough p-3 rounded-none border border-voxel-bevel-hi">
                             {/* Status Segmented Filter */}
                             <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1">
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={statusFilter === 'all' ? 'solid' : 'outline'}
-                                    colorScheme={statusFilter === 'all' ? 'accent' : 'neutral'}
+                                <FilterButton
+                                    active={statusFilter === 'all'}
                                     onClick={() => setStatusFilter('all')}
                                 >
                                     All Forecasts ({data.length})
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={statusFilter === 'active' ? 'solid' : 'outline'}
-                                    colorScheme={statusFilter === 'active' ? 'accent' : 'neutral'}
+                                </FilterButton>
+                                <FilterButton
+                                    active={statusFilter === 'active'}
                                     onClick={() => setStatusFilter('active')}
                                 >
                                     🔮 Active ({pendingPredictions.length})
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={statusFilter === 'past' ? 'solid' : 'outline'}
-                                    colorScheme={statusFilter === 'past' ? 'success' : 'neutral'}
+                                </FilterButton>
+                                <FilterButton
+                                    active={statusFilter === 'past'}
+                                    activeColor="success"
                                     onClick={() => setStatusFilter('past')}
                                 >
                                     🎯 Past Outcomes ({evaluatedPredictions.length})
-                                </Button>
+                                </FilterButton>
                             </div>
 
                             {/* Timeframe Segmented Filter */}
                             <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1">
                                 {(['all', '7d', '30d', '60d', '90d'] as const).map((tf) => (
-                                    <Button
+                                    <FilterButton
                                         key={tf}
-                                        type="button"
-                                        size="sm"
-                                        variant={timeframeFilter === tf ? 'solid' : 'outline'}
-                                        colorScheme={timeframeFilter === tf ? 'accent' : 'neutral'}
+                                        active={timeframeFilter === tf}
                                         onClick={() => setTimeframeFilter(tf)}
                                     >
                                         {tf.toUpperCase()}
-                                    </Button>
+                                    </FilterButton>
                                 ))}
                             </div>
                         </div>

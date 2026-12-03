@@ -1,5 +1,4 @@
 import { type AtmospherePhase, Card } from '@llm-market-bench/ui-design-system';
-import { Link } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import {
     type BenchmarkDataPoint,

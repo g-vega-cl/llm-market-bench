@@ -222,7 +222,7 @@ describe('recipes-quota-api', () => {
         });
     });
 
-    it('blocks queueing when daily backtest or live turn cap is reached or global queue is full', async () => {
+    it('blocks queueing at the concurrent backtest cap or when the global queue is full', async () => {
         const nowIso = new Date().toISOString();
         mockAdminDb = createQuotaMockDb({
             queueRows: [
@@ -230,21 +230,14 @@ describe('recipes-quota-api', () => {
                     id: 'q1',
                     user_id: 'user-1',
                     mode: 'backtest',
-                    status: 'completed',
-                    created_at: nowIso,
-                },
-                {
-                    id: 'q2',
-                    user_id: 'user-1',
-                    mode: 'backtest',
-                    status: 'completed',
+                    status: 'processing',
                     created_at: nowIso,
                 },
             ],
         }).db;
 
         await expect(assertQuotaAllowsJob('user-1', 'backtest')).rejects.toThrow(
-            'Daily backtest limit reached (2/2 in 24h)',
+            'Concurrent backtest limit reached (1/1 active)',
         );
 
         const fullGlobalRows: QueueRow[] = Array.from({ length: 20 }, (_, idx) => ({

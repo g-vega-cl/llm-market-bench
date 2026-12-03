@@ -1,5 +1,5 @@
-import type { CallerIdentity } from '~/shared/auth/caller-identity';
 import { createServerFn } from '@tanstack/react-start';
+import type { CallerIdentity } from '~/shared/auth/caller-identity';
 import { EXPOSED_CHAT_READ_TOOLS, executeChatTool, getDatabaseSchemaSummary } from './chat-tools';
 import {
     ALLOWED_CHAT_EMAILS,
@@ -207,6 +207,85 @@ async function processToolCalls(
     }
 }
 
+type StrikeHandler = (params: {
+    actorKey: string;
+    surface: 'chat' | 'build';
+    reason: string;
+}) => Promise<{ strikes24h: number; blocked: boolean }>;
+
+type AdminDb = Awaited<ReturnType<typeof import('~/lib/db').getDbAdminClient>>;
+
+/** Charges one guest message against today's allowance, refusing at the ceiling. */
+async function chargeGuestChatBudget(db: AdminDb, guestId: string): Promise<void> {
+    const usageDay = new Date().toISOString().slice(0, 10);
+    const { data: usageRow } = await db
+        .from('guest_daily_usage')
+        .select('chat_messages')
+        .eq('guest_id', guestId)
+        .eq('usage_day', usageDay)
+        .maybeSingle();
+    const used = Number((usageRow as { chat_messages?: number } | null)?.chat_messages ?? 0);
+    if (used >= GUEST_CHAT_DAILY_LIMIT) {
+        throw new Error(
+            `Guest daily chat limit reached (${GUEST_CHAT_DAILY_LIMIT} messages). Sign in with Google for unlimited chat.`,
+        );
+    }
+    await db.from('guest_daily_usage').upsert(
+        {
+            guest_id: guestId,
+            usage_day: usageDay,
+            chat_messages: used + 1,
+            updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'guest_id,usage_day' },
+    );
+}
+
+/** Records an off-topic answer as a strike and refuses once the caller is suspended. */
+async function settleAnswer(
+    assistantMsg: ChatMessage,
+    traces: ToolTrace[],
+    caller: CallerIdentity,
+    onStrike?: StrikeHandler,
+): Promise<ChatMessage> {
+    const { content: noOffTopic, isOffTopic } = extractOffTopicFlag(assistantMsg.content);
+    const { content, suggested_questions } = extractSuggestedQuestions(noOffTopic);
+
+    if (isOffTopic && onStrike) {
+        const strike = await onStrike({
+            actorKey: caller.ownerKey,
+            surface: 'chat',
+            reason: 'off_topic',
+        });
+        if (strike.blocked) {
+            throw new Error('Access suspended due to repeated off-topic or jailbreak prompts.');
+        }
+    }
+
+    return {
+        ...assistantMsg,
+        content,
+        suggested_questions,
+        tool_traces: traces.length > 0 ? traces : undefined,
+    };
+}
+
+/** The tool budget ran out: answer from whatever the transcript last said. */
+function exhaustedReply(messagesToSend: ChatMessage[], traces: ToolTrace[]): ChatMessage {
+    const lastMsg = messagesToSend[messagesToSend.length - 1];
+    const rawContent =
+        lastMsg.role === 'assistant' && lastMsg.content
+            ? lastMsg.content
+            : 'Completed database analysis and memory lookup.';
+    const { content, suggested_questions } = extractSuggestedQuestions(rawContent);
+    return {
+        role: 'assistant',
+        content,
+        suggested_questions,
+        tool_traces: traces.length > 0 ? traces : undefined,
+    };
+}
+
 export async function handleChatMessage(
     payload: {
         messages: ChatMessage[];
@@ -219,11 +298,7 @@ export async function handleChatMessage(
         ownerKey: 'user:user-1',
         email: null,
     },
-    onStrike?: (params: {
-        actorKey: string;
-        surface: 'chat' | 'build';
-        reason: string;
-    }) => Promise<{ strikes24h: number; blocked: boolean }>,
+    onStrike?: StrikeHandler,
 ): Promise<ChatMessage> {
     const { getDbAdminClient } = await import('~/lib/db');
     const callerId = caller.kind === 'user' ? caller.userId : caller.guestId;
@@ -231,30 +306,7 @@ export async function handleChatMessage(
     assertProxyConfigured();
 
     const db = getDbAdminClient();
-    if (caller.kind === 'guest') {
-        const usageDay = new Date().toISOString().slice(0, 10);
-        const { data: usageRow } = await db
-            .from('guest_daily_usage')
-            .select('chat_messages')
-            .eq('guest_id', caller.guestId)
-            .eq('usage_day', usageDay)
-            .maybeSingle();
-        const used = Number((usageRow as { chat_messages?: number } | null)?.chat_messages ?? 0);
-        if (used >= GUEST_CHAT_DAILY_LIMIT) {
-            throw new Error(
-                `Guest daily chat limit reached (${GUEST_CHAT_DAILY_LIMIT} messages). Sign in with Google for unlimited chat.`,
-            );
-        }
-        await db.from('guest_daily_usage').upsert(
-            {
-                guest_id: caller.guestId,
-                usage_day: usageDay,
-                chat_messages: used + 1,
-                updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'guest_id,usage_day' },
-        );
-    }
+    if (caller.kind === 'guest') await chargeGuestChatBudget(db, caller.guestId);
 
     const model = caller.kind === 'guest' ? CHAT_GUEST_PROXY_MODEL : CHAT_PROXY_MODEL;
     const schemaSummary = await getDatabaseSchemaSummary(db);
@@ -271,48 +323,15 @@ export async function handleChatMessage(
         const assistantMsg = await executeSingleStep(messagesToSend, model);
         messagesToSend.push(assistantMsg);
 
-        if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
-            const { content: noOffTopic, isOffTopic } = extractOffTopicFlag(assistantMsg.content);
-            const { content: cleanContent, suggested_questions } =
-                extractSuggestedQuestions(noOffTopic);
-
-            if (isOffTopic && onStrike) {
-                const strike = await onStrike({
-                    actorKey: caller.ownerKey,
-                    surface: 'chat',
-                    reason: 'off_topic',
-                });
-                if (strike.blocked) {
-                    throw new Error(
-                        'Access suspended due to repeated off-topic or jailbreak prompts.',
-                    );
-                }
-            }
-
-            return {
-                ...assistantMsg,
-                content: cleanContent,
-                suggested_questions,
-                tool_traces: accumulatedTraces.length > 0 ? accumulatedTraces : undefined,
-            };
+        if (assistantMsg.tool_calls?.length) {
+            await processToolCalls(assistantMsg, messagesToSend, db, accumulatedTraces, callerId);
+            continue;
         }
 
-        await processToolCalls(assistantMsg, messagesToSend, db, accumulatedTraces, callerId);
+        return settleAnswer(assistantMsg, accumulatedTraces, caller, onStrike);
     }
 
-    const lastMsg = messagesToSend[messagesToSend.length - 1];
-    const rawContent =
-        lastMsg.role === 'assistant' && lastMsg.content
-            ? lastMsg.content
-            : 'Completed database analysis and memory lookup.';
-    const { content: cleanContent, suggested_questions } = extractSuggestedQuestions(rawContent);
-
-    return {
-        role: 'assistant',
-        content: cleanContent,
-        suggested_questions,
-        tool_traces: accumulatedTraces.length > 0 ? accumulatedTraces : undefined,
-    };
+    return exhaustedReply(messagesToSend, accumulatedTraces);
 }
 
 function parseJsonFromText<T>(text: string): T | null {

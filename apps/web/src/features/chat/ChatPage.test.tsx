@@ -34,21 +34,21 @@ describe('ChatPage Component', () => {
         localStorage.clear();
     });
 
-    it('renders gated private beta banner when user is not authorized', () => {
+    it('renders the terminal for unauthenticated visitors instead of a private beta gate', () => {
         render(<ChatPage user={null} />);
         const pageHeading = screen.getByRole('heading', {
             level: 1,
             name: /investment chat gateway/i,
         });
         expect(pageHeading).toHaveClass('sr-only');
-        expect(screen.getByText(/Private Beta/i)).toBeInTheDocument();
-        expect(screen.getByText(/Sign In to Access/i)).toBeInTheDocument();
+        expect(screen.getByText(/Benchify AI Gateway/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Private Beta/i)).toBeNull();
     });
 
-    it('renders gated private beta banner when user is signed in with unauthorized email', () => {
+    it('renders the terminal for a signed-in email outside the legacy allowlist', () => {
         render(<ChatPage user={{ email: 'outsider@example.com' }} />);
-        expect(screen.getByText(/Signed in as outsider@example.com/i)).toBeInTheDocument();
-        expect(screen.getByText(/Sign In to Access/i)).toBeInTheDocument();
+        expect(screen.getByText(/Benchify AI Gateway/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Sign In to Access/i)).toBeNull();
     });
 
     it('renders interactive terminal for authorized users with suggestions', () => {

@@ -67,6 +67,12 @@ export function RecipeGalleryPage({ templates = STARTER_RECIPES }: RecipeGallery
                         >
                             or see a sample backtest
                         </Link>
+                        <Link
+                            to="/prompts"
+                            className="text-xs font-normal text-voxel-muted underline underline-offset-4 hover:text-accent"
+                        >
+                            or read every prompt in full
+                        </Link>
                     </div>
                 </header>
 

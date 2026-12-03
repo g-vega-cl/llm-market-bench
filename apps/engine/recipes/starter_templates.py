@@ -22,28 +22,64 @@ def load_starter_recipes() -> list[dict[str, Any]]:
 
 
 def seed_starter_recipes(sb_client: Any) -> int:
-    """Idempotently seed starter Push v2 templates into strategy_recipes."""
-    templates = load_starter_recipes()
-    existing_res = sb_client.table("strategy_recipes").select("name").eq("is_template", True).limit(100).execute()
-    existing_names = {str(r.get("name", "")) for r in (existing_res.data or [])}
+    """Idempotently sync starter Push v2 templates into strategy_recipes.
 
-    inserted = 0
+    Inserts templates that are missing and repairs rows whose catalogue entry
+    changed. An insert-only seeder let a row keep whatever `graph_json` it had at
+    first seed, so `/recipes` (which reads the JSON) and every fork or backtest
+    (which read the row) could disagree about the same template. Only differing
+    rows are written, so a steady-state boot produces zero updates and never
+    touches `updated_at`.
+    """
+    templates = load_starter_recipes()
+    existing_res = (
+        sb_client.table("strategy_recipes")
+        .select("id, name, description, cadence, graph_json")
+        .eq("is_template", True)
+        .order("name", ascending=True)
+        .limit(100)
+        .execute()
+    )
+    existing_by_name = {str(row.get("name", "")): row for row in (existing_res.data or [])}
+
+    written = 0
     for tmpl in templates:
         name = str(tmpl.get("name", ""))
-        if not name or name in existing_names:
+        if not name:
             continue
-        payload = {
-            "user_id": ANONYMOUS_USER_ID,
-            "name": name,
-            "description": tmpl.get("description", ""),
-            "is_public": True,
-            "is_template": True,
-            "is_live": False,
-            "cadence": tmpl.get("cadence", "3h"),
-            "graph_json": tmpl,
-            "concurrency_config": dict(DEFAULT_CONCURRENCY_CONFIG),
-        }
-        sb_client.table("strategy_recipes").insert(payload).execute()
-        inserted += 1
-        logger.info("Seeded starter recipe template: %s", name)
-    return inserted
+        existing = existing_by_name.get(name)
+        if existing is None:
+            payload = {
+                "user_id": ANONYMOUS_USER_ID,
+                "name": name,
+                "description": tmpl.get("description", ""),
+                "is_public": True,
+                "is_template": True,
+                "is_live": False,
+                "cadence": tmpl.get("cadence", "3h"),
+                "graph_json": tmpl,
+                "concurrency_config": dict(DEFAULT_CONCURRENCY_CONFIG),
+            }
+            sb_client.table("strategy_recipes").insert(payload).execute()
+            written += 1
+            logger.info("Seeded starter recipe template: %s", name)
+            continue
+
+        changes: dict[str, Any] = {}
+        if existing.get("graph_json") != tmpl:
+            changes["graph_json"] = tmpl
+        if str(existing.get("description") or "") != str(tmpl.get("description", "")):
+            changes["description"] = tmpl.get("description", "")
+        if str(existing.get("cadence") or "") != str(tmpl.get("cadence", "3h")):
+            changes["cadence"] = tmpl.get("cadence", "3h")
+        if not changes:
+            continue
+
+        sb_client.table("strategy_recipes").update(changes).eq("id", existing.get("id")).execute()
+        written += 1
+        logger.info(
+            "Updated starter recipe template %s (%s)",
+            name,
+            ", ".join(sorted(changes)),
+        )
+    return written

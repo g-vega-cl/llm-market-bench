@@ -35,6 +35,9 @@ export function SiteFooter() {
                     <Link to="/recipes" className="w-fit hover:text-accent hover:underline">
                         Starter recipes
                     </Link>
+                    <Link to="/prompts" className="w-fit hover:text-accent hover:underline">
+                        Prompt library
+                    </Link>
                 </div>
 
                 <div className="flex flex-col gap-3 text-xs">

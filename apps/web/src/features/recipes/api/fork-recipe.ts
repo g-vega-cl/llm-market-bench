@@ -14,7 +14,10 @@ const FORK_PREFIX = 'Copy of ';
  *
  * Forking is the cheapest path from "that looks interesting" to "this is mine":
  * the visitor lands in the studio with a working five-block graph and changes
- * one thing. The copy never inherits live scheduling or publication state.
+ * one thing. The copy never inherits live scheduling or live expiration, but it
+ * does inherit the source's `is_public` flag: forking a public bot yields a
+ * public copy, which is also what keeps a private source from being republished
+ * under a new name.
  */
 export async function forkRecipe(recipeId: string, userId: string) {
     const db = getDbAdminClient();

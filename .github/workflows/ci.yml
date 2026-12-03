@@ -64,7 +64,19 @@ jobs:
 
       - name: Run engine tests with coverage floor (70%)
         run: |
-          python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70
+          set -o pipefail
+          python3 -m pytest -n auto --cov=. --cov-config=.coveragerc --cov-fail-under=70 2>&1 | tee pytest-output.log
+
+      - name: Summarise engine failures
+        if: failure()
+        run: |
+          {
+            echo "### Engine test failures"
+            echo '```'
+            grep -E "^(FAILED|ERROR)" pytest-output.log | head -n 40 || true
+            tail -n 120 pytest-output.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run free-llm-proxy tests
         run: |

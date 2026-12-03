@@ -77,6 +77,13 @@ jobs:
             tail -n 120 pytest-output.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Annotations are the only failure channel readable without repo admin.
+          grep -E "^(FAILED|ERROR)" pytest-output.log | head -n 20 | while IFS= read -r line; do
+            echo "::error title=pytest::${line}"
+          done
+          grep -E "^E  +[A-Za-z]*(Error|Exception)" pytest-output.log | head -n 10 | while IFS= read -r line; do
+            echo "::error title=pytest-detail::${line}"
+          done
 
       - name: Run free-llm-proxy tests
         run: |

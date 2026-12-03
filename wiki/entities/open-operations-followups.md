@@ -15,11 +15,15 @@ through (see [[SCHEMA]]). The self-hosted front door itself is described in
 
 ### 1. The second value from the leaked note still needs replacing
 
-Two values were written in plain text into a chat log. The sudo password half is closed: it was reset
-on the MiniPC console, `passwd -S cv-minipc` reports it set on 2026-12-03, and the operator confirmed
-the new value is not the leaked one. What remains is the second entry from the same note — it is
-recorded nowhere else, so identifying it means opening the note itself. Replace it and store the
-replacement in a password manager.
+Two values from one note were written in plain text into a chat log: its `sudo` line, and a
+human-chosen login password written above it. The sudo half is closed — reset on the console on
+2026-12-03, `passwd -S cv-minipc` confirms it, and the operator confirmed the new value is not the
+leaked one. `passwd cv-minipc` also retired the other line on the MiniPC itself.
+
+What is left is the nature of that second value: it is a person-chosen password, not a service
+credential, so there is no key to revoke and no host to rotate it on. The exposure is reuse — every
+other account where that same password is still the login has to be changed individually, and the
+replacement belongs in a password manager rather than another plaintext note.
 
 Access model worth remembering: `cv-minipc` is in the `sudo`, `docker` and `lxd` groups, and `docker`
 membership is root-equivalent, so the sudo password was never the boundary — the SSH key and the

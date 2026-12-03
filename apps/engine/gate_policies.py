@@ -166,6 +166,12 @@ def _positional_and_target_dirs(args: list[str], opts_with_arg: set[str]) -> tup
             target_dirs.append(tok.partition("=")[2])
         elif tok.startswith("-t") and len(tok) > 2:
             target_dirs.append(tok[2:])
+        elif not tok.startswith("--") and "-t" in opts_with_arg and "t" in tok[1:]:
+            _, _, rem = tok[1:].partition("t")
+            if rem:
+                target_dirs.append(rem)
+            else:
+                expect_opt = "-t"
         elif tok in opts_with_arg:
             expect_opt = tok
     return positional, target_dirs

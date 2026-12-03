@@ -675,6 +675,8 @@ def test_redline_verify_precommit_and_ln_dd_shell_write_targets():
     for asked in (
         "ln -sfn /tmp/evil apps/engine/gate_policies.py",
         "ln -t .husky /tmp/pre-commit",
+        "ln -st .husky /tmp/pre-commit",
+        "ln -ft.husky /tmp/pre-commit",
         "dd if=/tmp/x of=.husky/pre-commit",
         "dd of=.agents/skills/verify/scripts/verify.sh if=/tmp/x",
     ):

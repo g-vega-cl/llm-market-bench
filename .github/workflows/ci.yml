@@ -33,6 +33,7 @@ jobs:
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'allow-redline-edit')
         working-directory: .
         run: |
+          set -o pipefail
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
           TOUCHED=$(git diff --name-only "$BASE_SHA...${{ github.event.pull_request.head.sha }}" | python3 apps/engine/gate_policies.py --check-files)
           if [ -n "$TOUCHED" ]; then

@@ -33,7 +33,12 @@ describe('Chat Memories Server Handlers', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         global.fetch = vi.fn();
-        process.env = { ...originalEnv, DEEPSEEK_API_KEY: 'test-deepseek-key' };
+        process.env = {
+            ...originalEnv,
+            DEEPSEEK_API_KEY: 'test-deepseek-key',
+            FREE_LLM_PROXY_URL: 'https://llm.clvg.uk/v1',
+            FREE_PROXY_MASTER_KEY: 'test-master-key',
+        };
     });
 
     describe('handleDistillChatMemory', () => {
@@ -62,7 +67,7 @@ describe('Chat Memories Server Handlers', () => {
             ).rejects.toThrow('Chat feature is restricted to authorized accounts');
         });
 
-        it('should call DeepSeek API with distillation prompt and return structured thesis', async () => {
+        it('should call the free-llm proxy auto-go alias with distillation prompt and return structured thesis', async () => {
             mockGetUser.mockResolvedValue({
                 data: { user: { id: 'u1', email: 'g.vega.cl@gmail.com' } },
                 error: null,
@@ -96,6 +101,11 @@ describe('Chat Memories Server Handlers', () => {
             });
 
             expect(global.fetch).toHaveBeenCalledTimes(1);
+            const [fetchUrl, fetchInit] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+            expect(String(fetchUrl)).toBe('https://llm.clvg.uk/v1/chat/completions');
+            expect(fetchInit.headers.Authorization).toBe('Bearer test-master-key');
+            const body = JSON.parse(fetchInit.body);
+            expect(body.model).toBe('auto-go');
             expect(result).toEqual(mockDistilledPayload);
         });
 

@@ -70,7 +70,7 @@ The `live-spy-trader` container hosts a lightweight asyncio SSE server (`apps/en
 ## Operational Workflows
 
 > [!NOTE]
-> **Tailscale SSH Authentication**: SSH/rsync to `cv-minipc@minipc` runs over Tailscale SSH (outside the terminal sandbox) and fails if a Tailscale check-mode browser login is pending. Check with `ssh -o BatchMode=yes cv-minipc@minipc true`; if authentication is required, have the operator run `ssh cv-minipc@minipc` manually to complete the Tailscale auth URL before invoking `deploy_secondary.sh`.
+> **SSH access**: SSH/rsync to `cv-minipc@minipc` terminates at the host's own `sshd`, not Tailscale SSH — Tailscale SSH is disabled (`tailscale debug prefs` reports `RunSSH: false`), so no check-mode browser login can stall `deploy_secondary.sh`. Authentication is key-only: `PasswordAuthentication no`, with two authorised keys (the operator's personal ed25519 and the workstation deploy key `~/.ssh/minipc_deploy_ed25519`). That setting lives in `/etc/ssh/sshd_config.d/00-no-password.conf` and the **`00-` prefix is load-bearing**: sshd uses the first value it obtains for a keyword, cloud-init's `50-cloud-init.conf` forces `PasswordAuthentication yes`, and a `99-` drop-in therefore loses the race. If both keys are ever lost, log in on the console with the sudo password and re-add one.
 
 ### 1. Initial Setup
 On the primary workstation:

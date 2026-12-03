@@ -10,8 +10,7 @@ A living document of features and improvements in progress or planned for the pl
 
 Full detail and commands in [[entities/open-operations-followups]].
 
-- [ ] - **Rotate the credentials pasted into a chat log** — confirm the reset MiniPC sudo password is not the leaked value (change it again if it was reused), and replace the second value from that note. Move both into a password manager.
-- [ ] - **Fix Tailscale SSH check-mode** — an expiring browser check blocks `deploy_secondary.sh` and silently stalls the auto-deploy watcher's MiniPC step.
+- [ ] - **Rotate the second value from the leaked note** — the sudo password half is done (reset, verified, confirmed distinct); the other value from that note still needs replacing and storing in a password manager.
 - [ ] - **Decide the fate of `/strata/`** — routes to `172.17.0.1:8080`, nothing listens, so it answers 502 and hides real upstream errors.
 - [ ] - **Close the Strata gap in failover** — `nginx.secondary.conf` has no `/strata/` location and three secondary compose services hardcode `STRATA_BASE_URL=http://primary-workstation:3001`.
 - [ ] - **Add a replication-lag gate before promotion** — `promote_to_primary.sh` promotes without checking `pg_stat_wal_receiver`, so a stalled standby would be promoted silently.

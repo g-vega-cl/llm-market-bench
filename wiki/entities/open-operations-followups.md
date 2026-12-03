@@ -13,15 +13,13 @@ through (see [[SCHEMA]]). The self-hosted front door itself is described in
 
 ## Blocked on credentials or console
 
-### 1. The second secret from the chat transcript is still in use
+### 1. The second value from the leaked note still needs replacing
 
 Two values were written in plain text into a chat log. The sudo password half is closed: it was reset
-on the MiniPC console, `passwd -S cv-minipc` reports it set on 2026-12-03, and `sudo snap list` runs
-under root. Two things are still owed:
-
-- Confirm the new sudo password is **not** the leaked value. If it was reused, change it again —
-  rotation means replacement, not re-confirmation.
-- Replace the second value from that note, and store both in a password manager.
+on the MiniPC console, `passwd -S cv-minipc` reports it set on 2026-12-03, and the operator confirmed
+the new value is not the leaked one. What remains is the second entry from the same note — it is
+recorded nowhere else, so identifying it means opening the note itself. Replace it and store the
+replacement in a password manager.
 
 Access model worth remembering: `cv-minipc` is in the `sudo`, `docker` and `lxd` groups, and `docker`
 membership is root-equivalent, so the sudo password was never the boundary — the SSH key and the
@@ -34,24 +32,16 @@ ssh -t cv-minipc@minipc 'docker run --rm -it -v /:/host alpine chroot /host pass
 
 Prefer key-based access so the sudo password is only needed for `visudo`-level changes.
 
-### 2. Tailscale SSH check-mode can lapse
-
-`ssh cv-minipc@minipc` intermittently demands web re-authentication ("Tailscale SSH requires an
-additional check"). While that check is pending, every SSH step of `docker/archive/deploy_secondary.sh`
-blocks — the auto-deploy watcher stalls on its MiniPC step and looks like a deploy failure. Either
-complete the check when prompted, or switch that node to non-interactive SSH ACLs (`tailscale up
---ssh`) so maintenance is not gated on a browser.
-
 ## Owner decisions
 
-### 3. `/strata/` returns 502 on the archive proxy
+### 2. `/strata/` returns 502 on the archive proxy
 
 `docker/archive/nginx.conf` routes `location /strata/` to `http://172.17.0.1:8080/`, and nothing
 listens on that port, so the route answers 502. It is unrelated to the proxy-rebind work, but it
 masks genuine upstream errors. Decide: restore the Strata service behind that port, or delete the
 location block so a missing upstream is visible as a 404 rather than a fake gateway error.
 
-### 4. Failover is incomplete for Strata
+### 3. Failover is incomplete for Strata
 
 Two gaps make a MiniPC promotion partially non-functional:
 
@@ -64,20 +54,20 @@ Two gaps make a MiniPC promotion partially non-functional:
 Decide between running Strata locally on the MiniPC and documenting `/strata` as unavailable during
 failover.
 
-### 5. No replication-lag gate before promotion
+### 4. No replication-lag gate before promotion
 
 `docker/archive/promote_to_primary.sh` promotes without checking `pg_stat_wal_receiver` /
 `pg_stat_replication`. A standby that has stopped streaming or is minutes behind would be promoted
 silently, discarding the unreplayed WAL window. Add a gate that refuses to promote when the receiver
 is not `streaming` or when replay lags beyond a threshold.
 
-### 6. Deployer-level locking
+### 5. Deployer-level locking
 
 The rebind helper takes a per-host `flock`, so two overlapping rebinds cannot validate each other's
 bytes. `deploy_web.sh`, `deploy_secondary.sh` and `promote_to_primary.sh` themselves take no lock, so
 two full deploys can still interleave builds and restarts. Add the same lock at deployer entry.
 
-### 7. Mount-source flip on byte-identical configs
+### 6. Mount-source flip on byte-identical configs
 
 The rebind assertion compares bytes, not `Mounts[].Source`. Fedora's `web-proxy` mounts
 `~/.local/share/benchify-deploy-repo/docker/archive/nginx.web.conf` while `deploy_web.sh` passes the
@@ -85,7 +75,7 @@ repo checkout's path; both files are byte-identical today, so a rebuild silently
 and the next deploy re-points it back — churn the guard cannot see. Either assert the mount source
 equals the validated path, or make every caller pass the path that is actually mounted.
 
-### 8. `promote_to_primary.sh` has no host guard
+### 7. `promote_to_primary.sh` has no host guard
 
 Run from the workstation it would rewrite the local `nginx.secondary.conf` and write a local
 `.promoted` while the MiniPC stays unguarded. A check that the MiniPC containers exist on the current

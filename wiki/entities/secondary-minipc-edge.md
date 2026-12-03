@@ -79,7 +79,14 @@ The `live-spy-trader` container hosts a lightweight asyncio SSE server (`apps/en
 > surfaces later, when `docker compose` refuses to start a container whose `env_file` is gone, which
 > reads like a compose fault rather than a missing credential. The script now refuses up front when the
 > remote holds an env file this checkout lacks, and every `--delete` sync carries `--exclude '.env'`
-> (`apps/engine/tests/test_deploy_env_guard.py`).
+> (`apps/engine/tests/test_deploy_env_guard.py).
+>
+> **The edge host holds only the scripts it can run.** `docker/archive/` on the MiniPC keeps
+> `bootstrap_replica.sh`, `ensure_proxy_config.sh` and `promote_to_primary.sh`; the deployers are
+> driven from the workstation and are deliberately not synced there. Two stale copies of
+> `deploy_secondary.sh` and `deploy_web.sh` from 2026-11-24 were removed on 2026-12-03 — an old
+> deployer carrying `--delete` without the env-file guard is a trap on a host that has real `.env`
+> files, and nothing on the MiniPC schedules or calls either script.
 
 ### 1. Initial Setup
 On the primary workstation:

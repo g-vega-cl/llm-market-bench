@@ -224,4 +224,4 @@ echo "  1. stop this host's write surface:  docker compose -f docker-compose.sec
 echo "  2. demote this database: pg_rewind against the recovered workstation primary, or re-run bootstrap_replica.sh"
 echo "     NOTE: both discard every write this host accepted during the failover. Export what you need first."
 echo "  3. rm -f ${SENTINEL}"
-echo "  4. ./docker/archive/deploy_secondary.sh cv-minipc@minipc   # restores standby routing + rebinds the proxy"
+echo "  4. (on the workstation) ./docker/archive/deploy_secondary.sh cv-minipc@minipc   # restores standby routing + rebinds the proxy"

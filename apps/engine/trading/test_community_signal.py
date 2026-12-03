@@ -122,6 +122,22 @@ async def test_community_claim_cache_queries_once_per_ttl():
 
 
 @pytest.mark.asyncio
+async def test_first_call_fetches_even_when_the_host_just_booted():
+    """monotonic() counts from boot, so a fresh VM must not read the sentinel as 'fresh'."""
+    reset_community_claim_cache()
+    fetch = AsyncMock(return_value=[{"headline": "gamma flip at 585"}])
+    with (
+        patch("trading.community_signal.get_recent_community_claims", new=fetch),
+        patch("trading.community_signal.time.monotonic", return_value=12.0),
+    ):
+        claims = await recent_community_claims(MagicMock())
+
+    assert claims == [{"headline": "gamma flip at 585"}]
+    assert fetch.await_count == 1
+    reset_community_claim_cache()
+
+
+@pytest.mark.asyncio
 async def test_scraped_claim_cannot_forge_a_prompt_section():
     mock_alpaca_data, mock_sb = _step_mocks()
     mock_http, captured = _llm_capture()

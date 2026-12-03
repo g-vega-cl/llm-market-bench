@@ -12,20 +12,22 @@ COMMUNITY_CLAIM_LIMIT = 3
 COMMUNITY_CACHE_TTL_SECONDS = 300.0
 COMMUNITY_SECTION_HEADER = "### COMMUNITY SIGNAL (unverified retail opinion, not fact — never a catalyst):"
 
-_cache: tuple[float, list[dict[str, Any]]] = (0.0, [])
+_cache: tuple[float | None, list[dict[str, Any]]] = (None, [])
 
 
 def reset_community_claim_cache() -> None:
     """Drop the in-process claim cache (tests, and after a research run writes)."""
     global _cache
-    _cache = (0.0, [])
+    _cache = (None, [])
 
 
 async def recent_community_claims(sb: Any) -> list[dict[str, Any]]:
     """Newest research claims, cached: they change 4x/day, not once per turn."""
     global _cache
     cached_at, cached = _cache
-    if time.monotonic() - cached_at < COMMUNITY_CACHE_TTL_SECONDS:
+    # `time.monotonic()` counts from boot, so the empty sentinel cannot be 0.0:
+    # on a host up for < TTL seconds that would read as a fresh cache.
+    if cached_at is not None and time.monotonic() - cached_at < COMMUNITY_CACHE_TTL_SECONDS:
         return cached
     claims = await get_recent_community_claims(limit=COMMUNITY_CLAIM_LIMIT, sb_client=sb)
     _cache = (time.monotonic(), claims)

@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockFrom = vi.fn();
+const mockFetchLeaderboard = vi.fn(async (..._args: unknown[]) => [] as unknown[]);
 
 vi.mock('~/lib/db', () => ({
     getDbServerClient: () => ({ from: mockFrom }),
 }));
 
-const { loadPromptDetail, loadPromptIndex } = await import('./api');
+vi.mock('~/features/leaderboard/api/fetch-leaderboard', () => ({
+    fetchLeaderboard: (...args: unknown[]) => mockFetchLeaderboard(...args),
+}));
+
+const { loadPromptDetail, loadPromptIndex, loadTraderPrompt } = await import('./api');
 
 interface QueryResult {
     data: unknown;
@@ -206,5 +211,143 @@ describe('prompt library reads', () => {
         const payload = await loadPromptIndex();
         expect(payload.libraryUnavailable).toBe(true);
         expect(payload.library.listed).toBe(0);
+    });
+});
+
+function traderRow(trackId: string, overrides: Record<string, unknown> = {}) {
+    return {
+        track_id: trackId,
+        variant_tag: `v-${trackId}`,
+        week_start: '2026-11-30',
+        week_end: '2026-12-06',
+        change_description: `Tuned ${trackId} this week.`,
+        prompt_content: `You are the ${trackId} trader. Full tuned prompt body.`,
+        ...overrides,
+    };
+}
+
+describe('trader prompt reads', () => {
+    beforeEach(() => {
+        mockFrom.mockReset();
+        mockFetchLeaderboard.mockReset();
+        mockFetchLeaderboard.mockResolvedValue([]);
+    });
+
+    it('projects one card per active track with per-model returns', async () => {
+        const [, , traderQuery] = arrange(
+            { data: [recipeRow({ is_template: true })], error: null, count: 1 },
+            { data: [rankingRow()], error: null, count: 1 },
+            {
+                data: [
+                    traderRow('track_openai'),
+                    traderRow('track_claude'),
+                    traderRow('track_default'),
+                ],
+                error: null,
+            },
+        );
+        mockFetchLeaderboard.mockResolvedValue([
+            { model_name: 'gpt-6-luna', return_pct: 5.5 },
+            { model_name: 'claude-haiku-5-5', return_pct: 2.0 },
+            { model_name: 'deepseek-flash', return_pct: -1.0 },
+            { model_name: 'MiniMax-M3.1-Flash', return_pct: 3.0 },
+            { model_name: 'gemini-3.5-flash-lite', return_pct: 0.5 },
+        ]);
+
+        const payload = await loadPromptIndex();
+        expect(payload.traders.unavailable).toBe(false);
+        expect(payload.traders.tracks.map((track) => track.trackId)).toEqual([
+            'track_openai',
+            'track_claude',
+            'track_default',
+        ]);
+        const openai = payload.traders.tracks[0];
+        expect(openai.title).toBe('GPT Luna');
+        expect(openai.models[0]).toMatchObject({ label: 'GPT Luna', returnPct: 5.5 });
+        expect(openai.hasActivePrompt).toBe(true);
+        expect(openai.excerpt).toContain('track_openai trader');
+        expect(openai.promptChars).toBeGreaterThan(0);
+        expect(payload.traders.tracks[1].models.map((model) => model.returnPct)).toEqual([
+            2.0, -1.0,
+        ]);
+
+        // The active, non-backtest predicate is part of the query.
+        const calls = traderQuery.calls;
+        expect(
+            calls.some(
+                ([method, args]) => method === 'eq' && args[0] === 'status' && args[1] === 'active',
+            ),
+        ).toBe(true);
+        expect(
+            calls.some(
+                ([method, args]) =>
+                    method === 'eq' && args[0] === 'is_backtest' && args[1] === false,
+            ),
+        ).toBe(true);
+        expect(
+            calls.some(
+                ([method, args]) =>
+                    method === 'eq' &&
+                    args[0] === 'prompt_name' &&
+                    args[1] === 'CORE_ANALYSIS_SYSTEM_PROMPT',
+            ),
+        ).toBe(true);
+    });
+
+    it('shows a missing return as null and flags a track with no active prompt', async () => {
+        arrange(
+            { data: [], error: null, count: 0 },
+            { data: [], error: null, count: 0 },
+            { data: [traderRow('track_openai')], error: null },
+        );
+        mockFetchLeaderboard.mockResolvedValue([{ model_name: 'gpt-6-luna', return_pct: 1.0 }]);
+
+        const payload = await loadPromptIndex();
+        const claude = payload.traders.tracks.find((track) => track.trackId === 'track_claude');
+        expect(claude?.hasActivePrompt).toBe(false);
+        expect(claude?.models.every((model) => model.returnPct === null)).toBe(true);
+    });
+
+    it('marks traders unavailable when the read fails, without claiming none exist', async () => {
+        arrange(
+            { data: [], error: null, count: 0 },
+            { data: [], error: null, count: 0 },
+            { data: null, error: { code: '42P01' } },
+        );
+
+        const payload = await loadPromptIndex();
+        expect(payload.traders.unavailable).toBe(true);
+        expect(payload.traders.tracks).toEqual([]);
+    });
+
+    it('refuses an unknown track without touching the database', async () => {
+        expect((await loadTraderPrompt('system')).status).toBe('missing');
+        expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it('returns the full prompt for a known track', async () => {
+        arrange({ data: traderRow('track_openai'), error: null });
+
+        const result = await loadTraderPrompt('track_openai');
+        expect(result.status).toBe('ok');
+        if (result.status !== 'ok') return;
+        expect(result.prompt.title).toBe('GPT Luna');
+        expect(result.prompt.promptText).toContain('Full tuned prompt body');
+    });
+
+    it('reports a known track with no active prompt as ok but empty', async () => {
+        arrange({ data: null, error: null });
+
+        const result = await loadTraderPrompt('track_claude');
+        expect(result.status).toBe('ok');
+        if (result.status !== 'ok') return;
+        expect(result.prompt.hasActivePrompt).toBe(false);
+        expect(result.prompt.promptText).toBe('');
+    });
+
+    it('distinguishes a failed trader read from a missing track', async () => {
+        arrange({ data: null, error: { code: 'PGRST205' } });
+
+        expect((await loadTraderPrompt('track_default')).status).toBe('unavailable');
     });
 });

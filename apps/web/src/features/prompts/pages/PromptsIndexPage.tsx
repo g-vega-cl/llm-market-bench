@@ -9,7 +9,8 @@ import { Link } from '@tanstack/react-router';
 import { entryModelLabels, PROMPT_CATALOG } from '../catalog';
 import { PromptCard } from '../components/PromptCard';
 import { TopPromptCard } from '../components/TopPromptCard';
-import type { PromptIndexPayload, PromptSummary, TopPromptRow } from '../types';
+import { TraderTrackCard } from '../components/TraderTrackCard';
+import type { PromptIndexPayload, PromptSummary, TopPromptRow, TraderTrackPrompt } from '../types';
 
 /**
  * Public prompt library index.
@@ -41,6 +42,17 @@ function normalizePrompts(value: unknown): PromptSummary[] {
     );
 }
 
+function normalizeTraders(value: unknown): TraderTrackPrompt[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter(
+        (track): track is TraderTrackPrompt =>
+            Boolean(track) &&
+            typeof (track as TraderTrackPrompt).trackId === 'string' &&
+            typeof (track as TraderTrackPrompt).title === 'string' &&
+            Array.isArray((track as TraderTrackPrompt).models),
+    );
+}
+
 function rankingLine(
     rows: TopPromptRow[],
     eligibleCount: number,
@@ -68,6 +80,10 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
         unavailable: true,
     };
     const rows = normalizeRows(top.rows);
+    const traders = normalizeTraders((data?.traders as { tracks?: unknown } | undefined)?.tracks);
+    const tradersUnavailable = Boolean(
+        (data?.traders as { unavailable?: boolean } | undefined)?.unavailable,
+    );
     const libraryUnavailable = Boolean(data?.libraryUnavailable);
     const libraryTruncated = Boolean(data?.libraryTruncated);
     const listed = templates.length + bots.length;
@@ -99,6 +115,31 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
                     </div>
                 </header>
 
+                <section className="flex flex-col gap-4" aria-label="AI traders">
+                    <div className="flex flex-col gap-2">
+                        <SectionHeading className="text-sm">AI traders</SectionHeading>
+                        <p className="text-xs font-normal text-voxel-muted max-w-prose">
+                            The benchmark&apos;s own model traders, each shown with the tuned prompt
+                            it trades on right now and its 30-day return. Where two models share a
+                            track, they share the prompt.
+                        </p>
+                    </div>
+                    {tradersUnavailable ? (
+                        <Card padding="md">
+                            <p className="text-xs font-normal text-voxel-muted">
+                                The AI traders could not be read right now. The rest of the library
+                                is still live; reload to try again.
+                            </p>
+                        </Card>
+                    ) : (
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4 items-stretch">
+                            {traders.map((track) => (
+                                <TraderTrackCard key={track.trackId} track={track} />
+                            ))}
+                        </div>
+                    )}
+                </section>
+
                 <section className="flex flex-col gap-4" aria-label="Most profitable prompts">
                     <div className="flex flex-col gap-2">
                         <SectionHeading className="text-sm">
@@ -128,9 +169,9 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
                     )}
                 </section>
 
-                <section className="flex flex-col gap-4" aria-label="Our own prompts">
+                <section className="flex flex-col gap-4" aria-label="System prompts">
                     <div className="flex flex-col gap-2">
-                        <SectionHeading className="text-sm">Our own prompts</SectionHeading>
+                        <SectionHeading className="text-sm">System prompts</SectionHeading>
                         <p className="text-xs font-normal text-voxel-muted max-w-prose">
                             The prediction prompts behind the benchmark itself, each shown with the
                             models that actually run it. Where the autoresearcher is allowed to

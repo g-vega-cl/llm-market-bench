@@ -674,6 +674,7 @@ async def test_orphan_whose_debit_never_ran_credits_only_the_pnl():
     from execution.daily_session_orders import execute_daily_session_exit, leg_trade_id
 
     store = FakeSupabase()
+    # The debit never ran, so the portfolio holds the marker's figure plus the notional.
     _, getter = stored_portfolio_getter(store, cash=10000.0)
     portfolio = await getter(OWNER)
     store.rows.setdefault("trades", []).append(
@@ -688,7 +689,7 @@ async def test_orphan_whose_debit_never_ran_credits_only_the_pnl():
             "realized_pnl": None,
             # The debit was supposed to leave 9,100; the portfolio still holds 10,000, so it
             # never ran and the cost was never paid.
-            "reasoning": "session-entry:cash:9100.00",
+            "reasoning": "session-entry:cash:900.00",
         }
     )
 
@@ -711,5 +712,5 @@ async def test_orphan_whose_debit_never_ran_credits_only_the_pnl():
         await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
 
     row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
-    # 10,000 + realized (10 x 13), not 10,000 + the 9,230 proceeds the portfolio never spent.
+    # 10,000 + realized (130), not + the 9,230 proceeds the portfolio never spent.
     assert row["cash_balance"] == pytest.approx(10000.0 + 10.0 * 13)

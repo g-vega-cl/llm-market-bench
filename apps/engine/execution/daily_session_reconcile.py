@@ -73,7 +73,12 @@ def reconcile_pending(client: Any, portfolio: dict[str, Any], lane: Any, day: da
             completed += 1
         # Close the ledger side too: an exit that is paid but whose entry is still stamped
         # NULL keeps the leg visible to the next close, which would pay it a second time.
-        if row.get("signal") == "COVER":
+        # The marker names the leg when it can; stamping "the oldest open one" marks the
+        # wrong trade when two are open and leaves the real one visible to a second close.
+        named = (parse_credit_marker(row.get("reasoning")) or (None, None, None))[2]
+        if named:
+            stamp_leg(client, str(named), row.get("realized_pnl"))
+        elif row.get("signal") == "COVER":
             stamp_open_short(client, portfolio_id, lane, row.get("realized_pnl"))
         else:
             stamp_entry_pnl(

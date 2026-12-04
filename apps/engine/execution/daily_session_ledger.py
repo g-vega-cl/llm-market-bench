@@ -179,20 +179,25 @@ def set_portfolio_cash(
     )
     if expected is not None:
         query = query.eq("cash_balance", expected)
-    query.execute()
+    written = getattr(query.execute(), "data", None)
 
-    # PostgREST only returns rows when representation is requested, so the CAS is confirmed
-    # by reading the balance back rather than by trusting an empty payload.
-    fresh = (
-        client.table("portfolios").select("cash_balance").eq("id", str(portfolio_id)).limit(1).execute()
-    ).data or []
-    landed = bool(fresh) and abs(float(fresh[0].get("cash_balance") or 0.0) - value) <= _TOLERANCE
-    if not landed:
-        logger.warning(
-            f"[daily-session] cash write for {portfolio_id} did not land (expected {expected!r}, "
-            f"wanted {value:.2f}, found {(fresh[0].get('cash_balance') if fresh else None)!r})"
-        )
-        return False
+    # The client sends `Prefer: return=representation`, so the PATCH reports the rows it
+    # actually matched. A filtered update that matched nothing returns an empty list — the
+    # CAS outcome, without a second read that a third writer could falsify.
+    if expected is not None:
+        if written is not None:
+            landed = bool(written)
+        else:  # pragma: no cover - only if the client stops echoing rows
+            fresh = (
+                client.table("portfolios").select("cash_balance").eq("id", str(portfolio_id)).limit(1).execute()
+            ).data or []
+            landed = bool(fresh) and abs(float(fresh[0].get("cash_balance") or 0.0) - value) <= _TOLERANCE
+        if not landed:
+            logger.warning(
+                f"[daily-session] cash write for {portfolio_id} did not land: the balance is no "
+                f"longer {expected!r}, so another writer moved it"
+            )
+            return False
     try:
         write_performance(client, portfolio_id, day, value)
     except Exception:
@@ -217,7 +222,7 @@ def close_long(
     entry_trade: dict[str, Any] | None,
     stamp: str,
     trade_id: str | None = None,
-) -> tuple[float, str]:
+) -> tuple[float, str, bool]:
     """Sell the long: SELL row (carrying both balances), cash, entry stamp, position.
 
     The SELL row goes first because it is the record the recovery reads. If the cash write
@@ -256,7 +261,7 @@ def close_long(
     if not set_portfolio_cash(client, portfolio, cash_before + qty * price, day, expected=cash_before):
         # The balance moved under us. Leave the marker pending; the next tick re-reads it.
         logger.warning(f"[daily-session] close of {portfolio_id} deferred: cash moved during the write")
-        return realized, trade_id
+        return realized, trade_id, False
 
     if entry_trade and entry_trade.get("realized_pnl") is None:
         client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
@@ -265,7 +270,7 @@ def close_long(
 
     mark_credited(client, trade_id)
     client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq("ticker", lane.ticker).execute()
-    return realized, trade_id
+    return realized, trade_id, True
 
 
 def close_short(
@@ -277,7 +282,7 @@ def close_short(
     day: date,
     stamp: str,
     trade_id: str | None = None,
-) -> tuple[float, str]:
+) -> tuple[float, str, bool]:
     """Cover the short: COVER row, cash, then stamp the entry.
 
     The entry stamp comes last on purpose: `open_short` finds legs by `realized_pnl IS
@@ -310,12 +315,12 @@ def close_short(
 
     if not set_portfolio_cash(client, portfolio, cash_before + realized, day, expected=cash_before):
         logger.warning(f"[daily-session] cover of {portfolio_id} deferred: cash moved during the write")
-        return realized, trade_id
+        return realized, trade_id, False
     client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
         "id", short_trade["id"]
     ).execute()
     mark_credited(client, trade_id)
-    return realized, trade_id
+    return realized, trade_id, True
 
 
 def settle_orphan_buy(
@@ -327,7 +332,7 @@ def settle_orphan_buy(
     stamp: str,
     trade_id: str,
     day: date,
-) -> tuple[float, str, float]:
+) -> tuple[float, str, bool]:
     """Close a BUY that has no position row and no exit — a leg nothing else can see.
 
     Two shapes reach here: the retired pre-market path (a trade row, no cash debit, no
@@ -358,11 +363,16 @@ def settle_orphan_buy(
         elif abs(cash_now - (recorded + notional)) <= _TOLERANCE:
             paid = False
         else:
-            logger.warning(
+            # Neither figure matches, so whether the cost was paid is unknown. Crediting
+            # the PnL only would drop a paid leg's notional; crediting the proceeds would
+            # invent one that was never paid. Neither is a guess worth making: leave the
+            # BUY open, say so, and let a human look.
+            logger.error(
                 f"[daily-session] orphan {lane.ticker} BUY for {portfolio['owner_id']}: cash "
                 f"{cash_now:.2f} matches neither {recorded:.2f} nor {recorded + notional:.2f}; "
-                f"crediting PnL only and leaving the drift visible"
+                f"not settling it"
             )
+            return 0.0, trade_id, False
 
     credit = qty * price if paid else realized
     client.table("trades").insert(
@@ -381,10 +391,10 @@ def settle_orphan_buy(
             "reasoning": credit_marker(cash_now + credit, credit, buy["id"]),
         }
     ).execute()
-    client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq("id", buy["id"]).execute()
     if not set_portfolio_cash(client, portfolio, cash_now + credit, day, expected=cash_now):
         logger.warning(f"[daily-session] orphan settlement for {portfolio_id} deferred: cash moved")
-        return realized, trade_id, 0.0
+        return realized, trade_id, False
+    client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq("id", buy["id"]).execute()
     mark_credited(client, trade_id)
 
     logger.warning(
@@ -392,4 +402,4 @@ def settle_orphan_buy(
         f"({qty} @ {entry_price:.2f} on {str(buy['executed_at'])[:10]}, "
         f"{'paid' if paid else 'unpaid'} row) at {price:.2f}: pnl {realized:+.2f}, credited {credit:+.2f}"
     )
-    return realized, trade_id, credit
+    return realized, trade_id, True

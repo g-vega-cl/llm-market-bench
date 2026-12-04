@@ -287,23 +287,28 @@ async def _exit_one(
             }
         await _cancel_open_orders(lane, owner_id)
         entry_trade = next((t for t in day_trades if t.get("signal") == "BUY"), None)
-        realized, trade_id = close_long(
+        realized, trade_id, ok = close_long(
             lane, client, portfolio, position, price, day, entry_trade, _stamp(now), trade_id=sell_id
         )
+        if not ok:
+            # The money did not move, so nothing to report and nothing to send to the broker.
+            return {"owner_id": owner_id, "signal": "SELL", "deferred": True}
         await _submit(client, lane, trade_id, owner_id, "SELL", int(position["quantity"]))
         return {"owner_id": owner_id, "signal": "SELL", "shares": int(position["quantity"]), "pnl": realized}
 
     short_trade = reads.open_short(client, portfolio_id, lane)
     if short_trade is not None:
-        realized, _trade_id = close_short(
+        realized, _trade_id, ok = close_short(
             lane, client, portfolio, short_trade, price, day, _stamp(now), trade_id=cover_id
         )
+        if not ok:
+            return {"owner_id": owner_id, "signal": "COVER", "deferred": True}
         return {"owner_id": owner_id, "signal": "COVER", "shares": int(short_trade["quantity"]), "pnl": realized}
 
     orphan = reads.orphan_buy(client, portfolio_id, lane, day, include_today=True)
     if orphan is None:
         return None
-    realized, trade_id, _credited = settle_orphan_buy(
+    realized, trade_id, ok = settle_orphan_buy(
         lane,
         client,
         portfolio,
@@ -313,6 +318,8 @@ async def _exit_one(
         leg_trade_id(portfolio_id, str(orphan["executed_at"])[:10], "SELL"),
         day,
     )
+    if not ok:
+        return {"owner_id": owner_id, "signal": "SELL", "deferred": True}
     await _submit(client, lane, trade_id, owner_id, "SELL", int(orphan["quantity"]))
     return {"owner_id": owner_id, "signal": "SELL", "shares": int(orphan["quantity"]), "pnl": realized}
 
@@ -364,7 +371,10 @@ async def execute_daily_session_exit(
             logger.exception(f"[daily-session] exit failed for {owner_id} on {day}; continuing with the rest")
             failures += 1
             continue
-        if exit_row is not None:
+        if exit_row is not None and exit_row.get("deferred"):
+            logger.warning(f"[daily-session] {owner_id}: close deferred, the cash moved mid-write")
+            failures += 1
+        elif exit_row is not None:
             exits.append(exit_row)
 
     if failures:
@@ -424,7 +434,7 @@ async def _settle_stale_leg(
             return True
         logger.warning(f"[daily-session] settling a stale long for {portfolio['owner_id']} at {price:.2f}")
         qty = int(position["quantity"])
-        realized, trade_id = close_long(
+        realized, trade_id, ok = close_long(
             lane,
             client,
             portfolio,
@@ -435,6 +445,8 @@ async def _settle_stale_leg(
             stamp,
             trade_id=leg_trade_id(portfolio_id, today, "SETTLE-SELL"),
         )
+        if not ok:
+            return False
         await _submit(client, lane, trade_id, str(portfolio["owner_id"]), "SELL", qty)
         logger.warning(f"[daily-session] stale long settled: {qty} @ {price:.2f} (pnl {realized:.2f})")
         return True
@@ -445,13 +457,15 @@ async def _settle_stale_leg(
             return False
         settle_id = leg_trade_id(portfolio_id, today, "SETTLE-COVER")
         logger.warning(f"[daily-session] settling a stale short for {portfolio['owner_id']} at {price:.2f}")
-        close_short(lane, client, portfolio, short_trade, price, today, stamp, trade_id=settle_id)
-        return True
+        _realized, _trade_id, ok = close_short(
+            lane, client, portfolio, short_trade, price, today, stamp, trade_id=settle_id
+        )
+        return ok
 
     orphan = reads.orphan_buy(client, portfolio_id, lane, today)
     if orphan is None:
         return False
-    realized, trade_id, _credited = settle_orphan_buy(
+    _realized, trade_id, ok = settle_orphan_buy(
         lane,
         client,
         portfolio,
@@ -461,6 +475,8 @@ async def _settle_stale_leg(
         leg_trade_id(portfolio_id, str(orphan["executed_at"])[:10], "SELL"),
         today,
     )
+    if not ok:
+        return False
     await _submit(client, lane, trade_id, str(portfolio["owner_id"]), "SELL", int(orphan["quantity"]))
     return True
 

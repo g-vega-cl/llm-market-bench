@@ -4,6 +4,7 @@ Split from `test_daily_session_recovery.py` for the 800-LOC ceiling; the seeds c
 the sibling modules so the fixtures stay single-source.
 """
 
+from datetime import date
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -426,3 +427,130 @@ async def test_an_unrelated_credit_does_not_re_debit_a_healthy_entry():
     assert not any(e.get("recovered") for e in result["entries"])
     row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
     assert row["cash_balance"] == pytest.approx(558.0)
+
+
+def test_cash_write_refuses_when_the_balance_moved():
+    """The compare-and-set is the lost-update guard: a moved balance must not be overwritten."""
+    from execution.daily_session_ledger import set_portfolio_cash
+
+    store = FakeSupabase()
+    store.rows["portfolios"] = [{"id": "pf-1", "owner_id": OWNER, "cash_balance": 500.0}]
+
+    assert set_portfolio_cash(store, {"id": "pf-1"}, 900.0, date(2026, 12, 4), expected=500.0) is True
+    assert set_portfolio_cash(store, {"id": "pf-1"}, 1400.0, date(2026, 12, 4), expected=500.0) is False
+    assert store.rows["portfolios"][0]["cash_balance"] == 900.0
+
+
+@pytest.mark.asyncio
+async def test_sweep_stamps_the_short_the_marker_names():
+    """Two open shorts: stamping 'the oldest' marks the wrong leg and leaves a live one hidden."""
+    from execution.daily_session_orders import execute_daily_session_exit
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store, cash=1130.0)
+    portfolio = await getter(OWNER)
+    store.rows.setdefault("trades", []).extend(
+        [
+            {
+                "id": "short-a",
+                "portfolio_id": portfolio.id,
+                "ticker": "SPY",
+                "signal": "SHORT",
+                "quantity": 3,
+                "price": 700.0,
+                "executed_at": "2026-12-03T14:31:00Z",
+                "realized_pnl": None,  # genuinely open, older
+            },
+            {
+                "id": "short-b",
+                "portfolio_id": portfolio.id,
+                "ticker": "SPY",
+                "signal": "SHORT",
+                "quantity": 13,
+                "price": 720.0,
+                "executed_at": "2026-12-04T14:31:00Z",
+                "realized_pnl": None,  # the leg the cover closed
+            },
+            {
+                "id": "cover-b",
+                "portfolio_id": portfolio.id,
+                "ticker": "SPY",
+                "signal": "COVER",
+                "quantity": 13,
+                "price": 710.0,
+                "executed_at": "2026-12-04T20:57:00Z",
+                "realized_pnl": 130.0,
+                "reasoning": _pending(1130.0, 130.0) + ":short-b",
+            },
+        ]
+    )
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": 710.0})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
+    ):
+        await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
+
+    stamped_b = next(t for t in store.rows["trades"] if t["id"] == "short-b")
+    covered_a = next(t for t in store.rows["trades"] if t["id"] == "short-a")
+    # The marker named short-b, so that is the leg the sweep stamped with 130.
+    assert stamped_b["realized_pnl"] == pytest.approx(130.0)
+    # short-a is genuinely open, so the exit covers it — with its own PnL, not short-b's.
+    assert covered_a["realized_pnl"] == pytest.approx((700.0 - 710.0) * 3)
+    assert len([t for t in store.rows["trades"] if t["signal"] == "COVER"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_losing_cover_larger_than_cash_books_a_negative_balance():
+    """Clamping at zero made the row's own marker unmatchable, wedging it forever."""
+    from execution.daily_session_orders import execute_daily_session_exit
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store, cash=1000.0)
+    portfolio = await getter(OWNER)
+    store.rows.setdefault("trades", []).append(
+        {
+            "id": "short-1",
+            "portfolio_id": portfolio.id,
+            "ticker": "SPY",
+            "signal": "SHORT",
+            "quantity": 13,
+            "price": 640.0,
+            "executed_at": "2026-12-04T14:31:00Z",
+            "realized_pnl": None,
+        }
+    )
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": 720.0})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
+    ):
+        result = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
+
+    assert result["status"] == "success"
+    row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
+    assert row["cash_balance"] == pytest.approx(1000.0 - 13 * 80.0)

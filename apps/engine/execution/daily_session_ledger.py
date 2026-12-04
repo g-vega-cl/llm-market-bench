@@ -28,16 +28,18 @@ _ENTRY = "session-entry:cash"
 _TOLERANCE = 0.01
 
 
-def credit_marker(cash_after: float, proceeds: float) -> str:
-    return f"{_PENDING}:{cash_after:.2f}:{proceeds:.2f}"
+def credit_marker(cash_after: float, proceeds: float, entry_id: str | None = None) -> str:
+    tail = f":{entry_id}" if entry_id else ""
+    return f"{_PENDING}:{cash_after:.2f}:{proceeds:.2f}{tail}"
 
 
-def parse_credit_marker(reasoning: Any) -> tuple[float, float | None] | None:
+def parse_credit_marker(reasoning: Any) -> tuple[float, float | None, str | None] | None:
     """`(cash_after, proceeds_or_None)` from a pending marker, or None.
 
     The first version of this protocol wrote only the balance. Those rows are still in the
     table if anything crashed under it, so a one-number marker parses with `None` for the
-    proceeds and the caller derives them from the row's quantity and price.
+    proceeds and the caller derives them from the row's quantity and price. The trailing
+    entry id, when present, says exactly which leg this exit closed.
     """
     text = str(reasoning or "")
     if not text.startswith(f"{_PENDING}:"):
@@ -45,9 +47,9 @@ def parse_credit_marker(reasoning: Any) -> tuple[float, float | None] | None:
     parts = text.split(":")
     try:
         if len(parts) >= 4:
-            return float(parts[2]), float(parts[3])
+            return float(parts[2]), float(parts[3]), (parts[4] if len(parts) > 4 else None)
         if len(parts) == 3:
-            return float(parts[2]), None
+            return float(parts[2]), None, None
     except ValueError:
         return None
     return None
@@ -82,7 +84,7 @@ def credit_state(trade: dict[str, Any], cash_now: float) -> str:
     parsed = parse_credit_marker(trade.get("reasoning"))
     if parsed is None:
         return "done"
-    after, proceeds = parsed
+    after, proceeds, _entry_id = parsed
     if proceeds is None:
         proceeds = float(trade.get("quantity") or 0.0) * float(trade.get("price") or 0.0)
     # Two equality tests, never a >=: a losing exit credits a negative amount, so the
@@ -140,18 +142,65 @@ def set_cash_only(client: Any, portfolio: dict[str, Any], cash: float) -> None:
     ).eq("id", str(portfolio["id"])).execute()
 
 
-def set_portfolio_cash(client: Any, portfolio: dict[str, Any], value: float, day: date) -> float:
-    """Set a flat balance to an absolute figure, so re-running the same step is a no-op."""
+def set_portfolio_cash(
+    client: Any,
+    portfolio: dict[str, Any],
+    value: float,
+    day: date,
+    *,
+    expected: float | None = None,
+) -> bool:
+    """Set a flat balance, optionally only if it still holds `expected` (compare-and-set).
+
+    Every write here is read-modify-write on an absolute figure, so without the conditional
+    a second writer — the daemon and a manual `daily-trade` in the same window — can clobber
+    a balance that moved between the read and the write. Filtering on the expected value
+    makes the write lose cleanly instead, and the caller leaves its marker pending for the
+    next tick to re-read.
+
+    The value is NOT clamped at zero: a loss larger than the residual cash is normal (the
+    entry invests `cash // price`), and clamping stored a balance the row's own marker could
+    never match again.
+    """
     portfolio_id = str(portfolio["id"])
-    equity = max(0.0, value)
-    update_portfolio_cash(client, portfolio_id, equity)
+    query = (
+        client.table("portfolios")
+        .update(
+            {
+                "cash_balance": value,
+                "total_equity": value,
+                "realized": value,
+                "buying_power": value,
+                "excess_liquidity": value,
+                "last_updated_at": datetime.now(UTC).isoformat(),
+            }
+        )
+        .eq("id", str(portfolio_id))
+    )
+    if expected is not None:
+        query = query.eq("cash_balance", expected)
+    query.execute()
+
+    # PostgREST only returns rows when representation is requested, so the CAS is confirmed
+    # by reading the balance back rather than by trusting an empty payload.
+    fresh = (
+        client.table("portfolios").select("cash_balance").eq("id", str(portfolio_id)).limit(1).execute()
+    ).data or []
+    landed = bool(fresh) and abs(float(fresh[0].get("cash_balance") or 0.0) - value) <= _TOLERANCE
+    if not landed:
+        logger.warning(
+            f"[daily-session] cash write for {portfolio_id} did not land (expected {expected!r}, "
+            f"wanted {value:.2f}, found {(fresh[0].get('cash_balance') if fresh else None)!r})"
+        )
+        return False
     try:
-        write_performance(client, portfolio_id, day, equity)
+        write_performance(client, portfolio_id, day, value)
     except Exception:
         # The balance is already correct; a lost snapshot is repaired by the next close or
         # by the auditor, and must not roll back the money that just moved.
         logger.exception(f"[daily-session] cash set for {portfolio_id} but the {day} snapshot failed")
-    return equity
+    portfolio["cash_balance"] = value
+    return True
 
 
 def mark_credited(client: Any, trade_id: str) -> None:
@@ -196,7 +245,7 @@ def close_long(
         "realized_pnl": realized,
         "realized_pnl_pct": pct,
         "executed_at": stamp,
-        "reasoning": credit_marker(cash_before + qty * price, qty * price),
+        "reasoning": credit_marker(cash_before + qty * price, qty * price, (entry_trade or {}).get("id")),
     }
     if not lane.mirror:
         # A NULL status would be picked up by the Alpaca NULL-repair pass and queried
@@ -204,7 +253,10 @@ def close_long(
         payload["alpaca_status"] = "NO_MIRROR"
     client.table("trades").insert(payload).execute()
 
-    set_portfolio_cash(client, portfolio, cash_before + qty * price, day)
+    if not set_portfolio_cash(client, portfolio, cash_before + qty * price, day, expected=cash_before):
+        # The balance moved under us. Leave the marker pending; the next tick re-reads it.
+        logger.warning(f"[daily-session] close of {portfolio_id} deferred: cash moved during the write")
+        return realized, trade_id
 
     if entry_trade and entry_trade.get("realized_pnl") is None:
         client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
@@ -252,11 +304,13 @@ def close_short(
             "realized_pnl_pct": pct,
             "alpaca_status": "NO_MIRROR",
             "executed_at": stamp,
-            "reasoning": credit_marker(cash_before + realized, realized),
+            "reasoning": credit_marker(cash_before + realized, realized, short_trade.get("id")),
         }
     ).execute()
 
-    set_portfolio_cash(client, portfolio, cash_before + realized, day)
+    if not set_portfolio_cash(client, portfolio, cash_before + realized, day, expected=cash_before):
+        logger.warning(f"[daily-session] cover of {portfolio_id} deferred: cash moved during the write")
+        return realized, trade_id
     client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
         "id", short_trade["id"]
     ).execute()
@@ -299,7 +353,7 @@ def settle_orphan_buy(
     paid = False
     recorded = parse_entry_marker(buy.get("reasoning"))
     if recorded is not None:
-        if cash_now <= recorded + _TOLERANCE:
+        if abs(cash_now - recorded) <= _TOLERANCE:
             paid = True
         elif abs(cash_now - (recorded + notional)) <= _TOLERANCE:
             paid = False
@@ -324,11 +378,13 @@ def settle_orphan_buy(
             "realized_pnl_pct": pct,
             "alpaca_status": "NO_MIRROR",
             "executed_at": stamp,
-            "reasoning": credit_marker(cash_now + credit, credit),
+            "reasoning": credit_marker(cash_now + credit, credit, buy["id"]),
         }
     ).execute()
     client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq("id", buy["id"]).execute()
-    set_portfolio_cash(client, portfolio, cash_now + credit, day)
+    if not set_portfolio_cash(client, portfolio, cash_now + credit, day, expected=cash_now):
+        logger.warning(f"[daily-session] orphan settlement for {portfolio_id} deferred: cash moved")
+        return realized, trade_id, 0.0
     mark_credited(client, trade_id)
 
     logger.warning(

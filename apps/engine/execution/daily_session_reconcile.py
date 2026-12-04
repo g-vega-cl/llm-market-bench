@@ -17,6 +17,13 @@ from execution.daily_session_ledger import (
 )
 
 
+def stamp_leg(client: Any, trade_id: str, pnl: float | None) -> None:
+    """Stamp one named leg, which is what the marker records when it can."""
+    if pnl is None:
+        return
+    client.table("trades").update({"realized_pnl": pnl}).eq("id", trade_id).execute()
+
+
 def stamp_open_short(client: Any, portfolio_id: str, lane: Any, pnl: float | None) -> None:
     """Carry a cover's PnL onto the short it closed, so the leg stops being 'open'.
 
@@ -58,8 +65,11 @@ def reconcile_pending(client: Any, portfolio: dict[str, Any], lane: Any, day: da
                 unresolved.append(str(row["id"]))
                 continue
             logger.warning(f"[daily-session] completing the cash side of exit {row['id']} for {portfolio['owner_id']}")
-            set_portfolio_cash(client, portfolio, parsed[0], day)
-            portfolio["cash_balance"] = parsed[0]
+            if not set_portfolio_cash(client, portfolio, parsed[0], day, expected=cash_now):
+                # Someone else moved the balance between the read and the write. Leave the
+                # row pending; the next tick re-reads it against the new figure.
+                unresolved.append(str(row["id"]))
+                continue
             completed += 1
         # Close the ledger side too: an exit that is paid but whose entry is still stamped
         # NULL keeps the leg visible to the next close, which would pay it a second time.

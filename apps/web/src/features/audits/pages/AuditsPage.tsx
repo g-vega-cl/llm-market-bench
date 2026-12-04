@@ -7,21 +7,31 @@ import {
     Skeleton,
     SubHeading,
 } from '@llm-market-bench/ui-design-system';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import * as React from 'react';
 import type { PaginatedAudits } from '../api/fetch-audits';
+import type { LedgerReceipt } from '../api/fetch-ledger-receipts';
 import { AuditCard } from '../components/AuditCard';
+import { LedgerReceiptsSection } from '../components/LedgerReceiptsSection';
 import { auditsQueries } from '../queries/options';
 
 interface AuditsPageProps {
     fetchFn: (cursor: string | undefined) => Promise<PaginatedAudits>;
+    fetchReceiptsFn?: () => Promise<LedgerReceipt[]>;
 }
 
-export function AuditsPage({ fetchFn }: AuditsPageProps) {
+export function AuditsPage({ fetchFn, fetchReceiptsFn }: AuditsPageProps) {
     const { data, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage, status, error } =
         useInfiniteQuery({
             ...auditsQueries.list({ fetchFn }),
         });
+
+    const receiptsQuery = useQuery({
+        ...auditsQueries.ledgerReceipts({ fetchFn: fetchReceiptsFn }),
+        enabled: Boolean(fetchReceiptsFn),
+        retry: false,
+    });
+    const receipts = receiptsQuery.data ?? [];
 
     const allAudits = React.useMemo(() => data?.pages.flatMap((page) => page.data) || [], [data]);
 
@@ -128,6 +138,19 @@ export function AuditsPage({ fetchFn }: AuditsPageProps) {
                     )}
 
                     {isFetching && !isFetchingNextPage && <Skeleton variant="card" lines={3} />}
+
+                    <section>
+                        <SubHeading
+                            rightElement={
+                                <span className="text-sm font-normal text-voxel-muted">
+                                    ({receipts.length} receipts)
+                                </span>
+                            }
+                        >
+                            Ledger &amp; IC Receipts
+                        </SubHeading>
+                        <LedgerReceiptsSection receipts={receipts} />
+                    </section>
                 </div>
             </PageLayout>
         </div>

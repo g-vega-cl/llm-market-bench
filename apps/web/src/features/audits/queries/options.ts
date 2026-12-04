@@ -1,5 +1,6 @@
-import { infiniteQueryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import type { PaginatedAudits } from '../api/fetch-audits';
+import type { LedgerReceipt } from '../api/fetch-ledger-receipts';
 import { auditsQueryKeys } from './keys';
 
 export const auditsQueries = {
@@ -15,6 +16,13 @@ export const auditsQueries = {
                     : Promise.reject(new Error('fetchFn required')),
             initialPageParam: undefined as string | undefined,
             getNextPageParam: (lastPage: T) => lastPage?.nextCursor ?? undefined,
+            staleTime: 1000 * 60 * 5,
+        }),
+    ledgerReceipts: (opts?: { fetchFn?: () => Promise<LedgerReceipt[]> }) =>
+        queryOptions({
+            queryKey: auditsQueryKeys.ledgerReceipts(),
+            queryFn: () =>
+                opts?.fetchFn ? opts.fetchFn() : Promise.reject(new Error('fetchFn required')),
             staleTime: 1000 * 60 * 5,
         }),
 };

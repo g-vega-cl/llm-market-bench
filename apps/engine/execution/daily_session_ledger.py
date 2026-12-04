@@ -97,6 +97,32 @@ def credit_state(trade: dict[str, Any], cash_now: float) -> str:
     return "unknown"
 
 
+def _rpc_payload(response: Any) -> dict[str, Any]:
+    """PostgREST returns the function's jsonb as a dict (or a one-row list)."""
+    data = getattr(response, "data", None)
+    if isinstance(data, list):
+        data = data[0] if data else None
+    return data if isinstance(data, dict) else {}
+
+
+def _call_rpc(client: Any, name: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Call one of the atomic leg functions, naming the migration when it is missing."""
+    try:
+        return _rpc_payload(client.rpc(name, params).execute())
+    except Exception as exc:
+        text = str(exc)
+        if "PGRST202" in text or "42883" in text or "does not exist" in text:
+            raise RuntimeError(
+                f"{name} is not installed on this database: apply "
+                "supabase/migrations/20261204190000_atomic_daily_session_legs.sql"
+            ) from exc
+        raise
+
+
+def _entry_marker_text(cash_after: float) -> str:
+    return f"{_ENTRY}:{cash_after:.2f}"
+
+
 def write_performance(client: Any, portfolio_id: str, day: date, equity: float) -> None:
     client.table("portfolio_performance").upsert(
         {
@@ -212,6 +238,42 @@ def mark_credited(client: Any, trade_id: str) -> None:
     client.table("trades").update({"reasoning": CREDIT_DONE}).eq("id", trade_id).execute()
 
 
+def open_leg(
+    lane: Any,
+    client: Any,
+    portfolio: dict[str, Any],
+    signal: str,
+    quantity: int,
+    price: float,
+    stamp: str,
+    trade_id: str,
+    day: date,
+) -> str:
+    """Insert the entry, debit the cash and create the position in one transaction.
+
+    Returns the alpaca status the row was written with. The broker receipt is still the
+    caller's job: it is evidence about the venue, not part of the book.
+    """
+    status = "NO_MIRROR" if (signal != "BUY" or not lane.mirror) else None
+    result = _call_rpc(
+        client,
+        "open_daily_session_leg",
+        {
+            "p_portfolio_id": str(portfolio["id"]),
+            "p_trade_id": trade_id,
+            "p_ticker": lane.ticker,
+            "p_signal": signal,
+            "p_quantity": int(quantity),
+            "p_price": float(price),
+            "p_executed_at": stamp,
+            "p_alpaca_status": status,
+            "p_perf_date": day.isoformat(),
+        },
+    )
+    portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))
+    return status or "SUBMITTED"
+
+
 def close_long(
     lane: Any,
     client: Any,
@@ -223,54 +285,36 @@ def close_long(
     stamp: str,
     trade_id: str | None = None,
 ) -> tuple[float, str, bool]:
-    """Sell the long: SELL row (carrying both balances), cash, entry stamp, position.
+    """Sell the long in one transaction: SELL row, cash, entry stamp, position.
 
-    The SELL row goes first because it is the record the recovery reads. If the cash write
-    never happens the row still says where the balance should be and where it is now, so
-    the next tick finishes it; if it does happen the two agree and only the position is
-    left. The position goes last: a crash there leaves a sale that is booked and paid —
-    visible and repairable — rather than proceeds that vanish.
+    The four writes commit together (see 20261204190000_atomic_daily_session_legs), so
+    there is no interrupted state to recover — either the leg is still open, or it is
+    closed and the proceeds are in the balance.
     """
-    portfolio_id = str(portfolio["id"])
     qty = int(position["quantity"])
-    basis = float(position["average_cost_basis"])
-    realized = (price - basis) * qty
-    pct = ((price / basis) - 1.0) * 100.0 if basis else 0.0
+    realized = (price - float(position["average_cost_basis"])) * qty
     trade_id = trade_id or str(uuid4())
-    cash_before = float(portfolio.get("cash_balance") or 0.0)
-
-    payload: dict[str, Any] = {
-        "id": trade_id,
-        "portfolio_id": portfolio_id,
-        "ticker": lane.ticker,
-        "signal": "SELL",
-        "quantity": qty,
-        "price": price,
-        "total_cost": qty * price,
-        "realized_pnl": realized,
-        "realized_pnl_pct": pct,
-        "executed_at": stamp,
-        "reasoning": credit_marker(cash_before + qty * price, qty * price, (entry_trade or {}).get("id")),
-    }
-    if not lane.mirror:
-        # A NULL status would be picked up by the Alpaca NULL-repair pass and queried
-        # against a broker this lane never called.
-        payload["alpaca_status"] = "NO_MIRROR"
-    client.table("trades").insert(payload).execute()
-
-    if not set_portfolio_cash(client, portfolio, cash_before + qty * price, day, expected=cash_before):
-        # The balance moved under us. Leave the marker pending; the next tick re-reads it.
-        logger.warning(f"[daily-session] close of {portfolio_id} deferred: cash moved during the write")
-        return realized, trade_id, False
-
-    if entry_trade and entry_trade.get("realized_pnl") is None:
-        client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
-            "id", entry_trade["id"]
-        ).execute()
-
-    mark_credited(client, trade_id)
-    client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq("ticker", lane.ticker).execute()
-    return realized, trade_id, True
+    result = _call_rpc(
+        client,
+        "close_daily_session_leg",
+        {
+            "p_portfolio_id": str(portfolio["id"]),
+            "p_trade_id": trade_id,
+            "p_entry_id": (entry_trade or {}).get("id"),
+            "p_ticker": lane.ticker,
+            "p_signal": "SELL",
+            "p_quantity": qty,
+            "p_price": float(price),
+            "p_realized": realized,
+            "p_credit": qty * price,
+            "p_executed_at": stamp,
+            "p_alpaca_status": None if lane.mirror else "NO_MIRROR",
+            "p_perf_date": day.isoformat(),
+            "p_clear_position": True,
+        },
+    )
+    portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))
+    return float(result.get("realized_pnl", realized)), trade_id, True
 
 
 def close_short(
@@ -283,44 +327,32 @@ def close_short(
     stamp: str,
     trade_id: str | None = None,
 ) -> tuple[float, str, bool]:
-    """Cover the short: COVER row, cash, then stamp the entry.
-
-    The entry stamp comes last on purpose: `open_short` finds legs by `realized_pnl IS
-    NULL`, so stamping it before the cash moves hides a leg that has not been paid.
-    """
-    portfolio_id = str(portfolio["id"])
+    """Cover the short in one transaction: COVER row, cash delta, entry stamp."""
     qty = int(short_trade["quantity"])
     entry_price = float(short_trade["price"])
     realized = (entry_price - price) * qty
-    pct = ((entry_price - price) / entry_price) * 100.0 if entry_price else 0.0
     trade_id = trade_id or str(uuid4())
-    cash_before = float(portfolio.get("cash_balance") or 0.0)
-
-    client.table("trades").insert(
+    result = _call_rpc(
+        client,
+        "close_daily_session_leg",
         {
-            "id": trade_id,
-            "portfolio_id": portfolio_id,
-            "ticker": lane.ticker,
-            "signal": "COVER",
-            "quantity": qty,
-            "price": price,
-            "total_cost": qty * price,
-            "realized_pnl": realized,
-            "realized_pnl_pct": pct,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": stamp,
-            "reasoning": credit_marker(cash_before + realized, realized, short_trade.get("id")),
-        }
-    ).execute()
-
-    if not set_portfolio_cash(client, portfolio, cash_before + realized, day, expected=cash_before):
-        logger.warning(f"[daily-session] cover of {portfolio_id} deferred: cash moved during the write")
-        return realized, trade_id, False
-    client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
-        "id", short_trade["id"]
-    ).execute()
-    mark_credited(client, trade_id)
-    return realized, trade_id, True
+            "p_portfolio_id": str(portfolio["id"]),
+            "p_trade_id": trade_id,
+            "p_entry_id": short_trade.get("id"),
+            "p_ticker": lane.ticker,
+            "p_signal": "COVER",
+            "p_quantity": qty,
+            "p_price": float(price),
+            "p_realized": realized,
+            "p_credit": realized,
+            "p_executed_at": stamp,
+            "p_alpaca_status": "NO_MIRROR",
+            "p_perf_date": day.isoformat(),
+            "p_clear_position": False,
+        },
+    )
+    portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))
+    return float(result.get("realized_pnl", realized)), trade_id, True
 
 
 def settle_orphan_buy(
@@ -333,25 +365,21 @@ def settle_orphan_buy(
     trade_id: str,
     day: date,
 ) -> tuple[float, str, bool]:
-    """Close a BUY that has no position row and no exit — a leg nothing else can see.
+    """Close a BUY that has no position row and no exit — in one transaction.
 
     Two shapes reach here: the retired pre-market path (a trade row, no cash debit, no
-    position — the 2026-12-02..04 TLT rows) and a crash between the lane's trade insert and
-    its cash write. They differ in exactly one fact, whether the cost was ever paid, and the
-    entry marker records the balance the debit should have produced:
+    position) and a crash from before the atomic close existed. They differ in one fact,
+    whether the cost was ever paid, and the entry marker records the balance the debit
+    should have produced:
 
-    - no marker -> written before the protocol existed -> never paid, credit the PnL;
-    - cash at or below the recorded balance -> paid, return the full proceeds;
-    - cash higher by the notional -> the debit never ran, credit the PnL only.
-
-    Crediting proceeds on an unpaid leg invents the cost basis; crediting only the PnL on a
-    paid one loses the money. Neither is acceptable as a guess.
+    - no marker -> written before the protocol -> never paid, credit the PnL;
+    - cash at the recorded balance -> paid, return the full proceeds;
+    - cash at that figure plus the notional -> the debit never ran, credit the PnL only;
+    - anything else -> the cost basis is unprovable, so refuse rather than guess.
     """
-    portfolio_id = str(portfolio["id"])
     qty = int(buy["quantity"])
     entry_price = float(buy["price"])
     realized = (price - entry_price) * qty
-    pct = ((price / entry_price) - 1.0) * 100.0 if entry_price else 0.0
     cash_now = float(portfolio.get("cash_balance") or 0.0)
     notional = qty * entry_price
 
@@ -363,10 +391,6 @@ def settle_orphan_buy(
         elif abs(cash_now - (recorded + notional)) <= _TOLERANCE:
             paid = False
         else:
-            # Neither figure matches, so whether the cost was paid is unknown. Crediting
-            # the PnL only would drop a paid leg's notional; crediting the proceeds would
-            # invent one that was never paid. Neither is a guess worth making: leave the
-            # BUY open, say so, and let a human look.
             logger.error(
                 f"[daily-session] orphan {lane.ticker} BUY for {portfolio['owner_id']}: cash "
                 f"{cash_now:.2f} matches neither {recorded:.2f} nor {recorded + notional:.2f}; "
@@ -375,27 +399,26 @@ def settle_orphan_buy(
             return 0.0, trade_id, False
 
     credit = qty * price if paid else realized
-    client.table("trades").insert(
+    result = _call_rpc(
+        client,
+        "close_daily_session_leg",
         {
-            "id": trade_id,
-            "portfolio_id": portfolio_id,
-            "ticker": lane.ticker,
-            "signal": "SELL",
-            "quantity": qty,
-            "price": price,
-            "total_cost": qty * price,
-            "realized_pnl": realized,
-            "realized_pnl_pct": pct,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": stamp,
-            "reasoning": credit_marker(cash_now + credit, credit, buy["id"]),
-        }
-    ).execute()
-    if not set_portfolio_cash(client, portfolio, cash_now + credit, day, expected=cash_now):
-        logger.warning(f"[daily-session] orphan settlement for {portfolio_id} deferred: cash moved")
-        return realized, trade_id, False
-    client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq("id", buy["id"]).execute()
-    mark_credited(client, trade_id)
+            "p_portfolio_id": str(portfolio["id"]),
+            "p_trade_id": trade_id,
+            "p_entry_id": buy.get("id"),
+            "p_ticker": lane.ticker,
+            "p_signal": "SELL",
+            "p_quantity": qty,
+            "p_price": float(price),
+            "p_realized": realized,
+            "p_credit": credit,
+            "p_executed_at": stamp,
+            "p_alpaca_status": None if lane.mirror else "NO_MIRROR",
+            "p_perf_date": day.isoformat(),
+            "p_clear_position": False,
+        },
+    )
+    portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))
 
     logger.warning(
         f"[daily-session] settled an orphan {lane.ticker} BUY for {portfolio['owner_id']} "

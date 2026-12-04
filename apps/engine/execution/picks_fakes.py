@@ -18,6 +18,10 @@ class _Response:
     def __init__(self, data):
         self.data = data
 
+    def execute(self):
+        """rpc() returns a builder in the real client; the fake applies effects eagerly."""
+        return self
+
 
 class _Query:
     """Minimal PostgREST-style query builder over an in-memory table store."""
@@ -167,6 +171,143 @@ class FakeSupabase:
 
     def table(self, name):
         return _Query(self, name)
+
+    # -- the atomic daily-session legs -------------------------------------
+    # The production functions live in
+    # supabase/migrations/20261204190000_atomic_daily_session_legs.sql; this mirrors
+    # their contract (idempotency by leg id, cash as a delta, one snapshot upsert) so
+    # the tests exercise the same semantics the database enforces.
+
+    def rpc(self, name, params):
+        handler = {
+            "open_daily_session_leg": self._rpc_open_leg,
+            "close_daily_session_leg": self._rpc_close_leg,
+        }.get(name)
+        if handler is None:
+            raise AssertionError(f"unsupported rpc {name}")
+        return _Response(handler(params))
+
+    def _portfolio(self, portfolio_id):
+        for row in self.rows.setdefault("portfolios", []):
+            if str(row["id"]) == str(portfolio_id):
+                return row
+        raise AssertionError(f"portfolio {portfolio_id} not found")
+
+    def _upsert_position(self, portfolio_id, ticker, quantity, basis):
+        rows = self.rows.setdefault("portfolio_positions", [])
+        match = next((r for r in rows if str(r["portfolio_id"]) == str(portfolio_id) and r["ticker"] == ticker), None)
+        if match is None:
+            rows.append(
+                {
+                    "id": f"pos-{portfolio_id}-{ticker}",
+                    "portfolio_id": portfolio_id,
+                    "ticker": ticker,
+                    "quantity": quantity,
+                    "average_cost_basis": basis,
+                }
+            )
+        else:
+            match.update({"quantity": quantity, "average_cost_basis": basis})
+
+    def _upsert_perf(self, portfolio_id, day, equity, cash):
+        rows = self.rows.setdefault("portfolio_performance", [])
+        match = next(
+            (r for r in rows if str(r["portfolio_id"]) == str(portfolio_id) and str(r["date"]) == str(day)), None
+        )
+        payload = {
+            "portfolio_id": portfolio_id,
+            "date": day,
+            "total_equity": equity,
+            "cash_balance": cash,
+            "buying_power": cash,
+            "sma": 0.0,
+            "realized": cash,
+        }
+        if match is None:
+            rows.append(dict(payload))
+        else:
+            match.update(payload)
+
+    def _rpc_open_leg(self, p):
+        trades = self.rows.setdefault("trades", [])
+        if next((t for t in trades if str(t["id"]) == str(p["p_trade_id"])), None) is not None:
+            return {"already": True, "cash_balance": self._portfolio(p["p_portfolio_id"])["cash_balance"]}
+        cash = float(self._portfolio(p["p_portfolio_id"])["cash_balance"])
+        new_cash = cash - p["p_quantity"] * p["p_price"] if p["p_signal"] == "BUY" else cash
+        trades.append(
+            {
+                "id": p["p_trade_id"],
+                "portfolio_id": p["p_portfolio_id"],
+                "ticker": p["p_ticker"],
+                "signal": p["p_signal"],
+                "quantity": p["p_quantity"],
+                "price": p["p_price"],
+                "total_cost": p["p_quantity"] * p["p_price"],
+                "alpaca_status": p["p_alpaca_status"],
+                "executed_at": p["p_executed_at"],
+                "reasoning": f"session-entry:cash:{new_cash:.2f}",
+                "realized_pnl": None,
+            }
+        )
+        portfolio = self._portfolio(p["p_portfolio_id"])
+        portfolio.update({"cash_balance": new_cash, "buying_power": new_cash, "excess_liquidity": new_cash})
+        if p["p_signal"] == "BUY":
+            self._upsert_position(p["p_portfolio_id"], p["p_ticker"], p["p_quantity"], p["p_price"])
+        self._upsert_perf(p["p_portfolio_id"], p["p_perf_date"], cash, new_cash)
+        return {"already": False, "cash_balance": new_cash}
+
+    def _rpc_close_leg(self, p):
+        trades = self.rows.setdefault("trades", [])
+        portfolio = self._portfolio(p["p_portfolio_id"])
+        existing = next((t for t in trades if str(t["id"]) == str(p["p_trade_id"])), None)
+        if existing is not None:
+            return {
+                "already": True,
+                "realized_pnl": existing.get("realized_pnl"),
+                "cash_balance": portfolio["cash_balance"],
+            }
+        cash = float(portfolio["cash_balance"])
+        new_cash = cash + p["p_credit"]
+        trades.append(
+            {
+                "id": p["p_trade_id"],
+                "portfolio_id": p["p_portfolio_id"],
+                "ticker": p["p_ticker"],
+                "signal": p["p_signal"],
+                "quantity": p["p_quantity"],
+                "price": p["p_price"],
+                "total_cost": p["p_quantity"] * p["p_price"],
+                "realized_pnl": p["p_realized"],
+                "alpaca_status": p["p_alpaca_status"],
+                "executed_at": p["p_executed_at"],
+                "reasoning": "session-exit:credited",
+            }
+        )
+        portfolio.update(
+            {
+                "cash_balance": new_cash,
+                "total_equity": new_cash,
+                "realized": new_cash,
+                "buying_power": new_cash,
+                "excess_liquidity": new_cash,
+            }
+        )
+        if p["p_entry_id"]:
+            for trade in trades:
+                if (
+                    str(trade["id"]) == str(p["p_entry_id"])
+                    and str(trade.get("portfolio_id")) == str(p["p_portfolio_id"])
+                    and trade.get("realized_pnl") is None
+                ):
+                    trade["realized_pnl"] = p["p_realized"]
+        if p["p_clear_position"]:
+            self.rows["portfolio_positions"] = [
+                r
+                for r in self.rows.get("portfolio_positions", [])
+                if not (str(r["portfolio_id"]) == str(p["p_portfolio_id"]) and r["ticker"] == p["p_ticker"])
+            ]
+        self._upsert_perf(p["p_portfolio_id"], p["p_perf_date"], new_cash, new_cash)
+        return {"already": False, "realized_pnl": p["p_realized"], "cash_balance": new_cash}
 
     def count(self, name, **filters):
         return len([r for r in self.rows.get(name, []) if all(str(r.get(k)) == str(v) for k, v in filters.items())])

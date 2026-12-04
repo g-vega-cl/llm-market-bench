@@ -49,7 +49,7 @@ from execution import daily_session_reads as reads
 from execution.daily_session_ledger import (
     close_long,
     close_short,
-    entry_marker,
+    open_leg,
     parse_entry_marker,
     set_cash_only,
     settle_orphan_buy,
@@ -296,22 +296,17 @@ async def _exit_one(
             }
         await _cancel_open_orders(lane, owner_id)
         entry_trade = next((t for t in day_trades if t.get("signal") == "BUY"), None)
-        realized, trade_id, ok = close_long(
+        realized, trade_id, _ok = close_long(
             lane, client, portfolio, position, price, day, entry_trade, _stamp(now), trade_id=sell_id
         )
-        if not ok:
-            # The money did not move, so nothing to report and nothing to send to the broker.
-            return {"owner_id": owner_id, "signal": "SELL", "deferred": True}
         await _submit(client, lane, trade_id, owner_id, "SELL", int(position["quantity"]))
         return {"owner_id": owner_id, "signal": "SELL", "shares": int(position["quantity"]), "pnl": realized}
 
     short_trade = reads.open_short(client, portfolio_id, lane)
     if short_trade is not None:
-        realized, _trade_id, ok = close_short(
+        realized, _trade_id, _ok = close_short(
             lane, client, portfolio, short_trade, price, day, _stamp(now), trade_id=cover_id
         )
-        if not ok:
-            return {"owner_id": owner_id, "signal": "COVER", "deferred": True}
         return {"owner_id": owner_id, "signal": "COVER", "shares": int(short_trade["quantity"]), "pnl": realized}
 
     orphan = reads.orphan_buy(client, portfolio_id, lane, day, include_today=True)
@@ -380,10 +375,7 @@ async def execute_daily_session_exit(
             logger.exception(f"[daily-session] exit failed for {owner_id} on {day}; continuing with the rest")
             failures += 1
             continue
-        if exit_row is not None and exit_row.get("deferred"):
-            logger.warning(f"[daily-session] {owner_id}: close deferred — settled on a later tick")
-            failures += 1
-        elif exit_row is not None:
+        if exit_row is not None:
             exits.append(exit_row)
 
     if failures:
@@ -443,7 +435,7 @@ async def _settle_stale_leg(
             return True
         logger.warning(f"[daily-session] settling a stale long for {portfolio['owner_id']} at {price:.2f}")
         qty = int(position["quantity"])
-        realized, trade_id, ok = close_long(
+        realized, trade_id, _ok = close_long(
             lane,
             client,
             portfolio,
@@ -454,8 +446,6 @@ async def _settle_stale_leg(
             stamp,
             trade_id=leg_trade_id(portfolio_id, today, "SETTLE-SELL"),
         )
-        if not ok:
-            raise DeferredLeg(f"stale long settlement for {portfolio['owner_id']} was deferred")
         await _submit(client, lane, trade_id, str(portfolio["owner_id"]), "SELL", qty)
         logger.warning(f"[daily-session] stale long settled: {qty} @ {price:.2f} (pnl {realized:.2f})")
         return True
@@ -466,11 +456,7 @@ async def _settle_stale_leg(
             return False
         settle_id = leg_trade_id(portfolio_id, today, "SETTLE-COVER")
         logger.warning(f"[daily-session] settling a stale short for {portfolio['owner_id']} at {price:.2f}")
-        _realized, _trade_id, ok = close_short(
-            lane, client, portfolio, short_trade, price, today, stamp, trade_id=settle_id
-        )
-        if not ok:
-            raise DeferredLeg(f"stale cover for {portfolio['owner_id']} was deferred")
+        close_short(lane, client, portfolio, short_trade, price, today, stamp, trade_id=settle_id)
         return True
 
     orphan = reads.orphan_buy(client, portfolio_id, lane, today)
@@ -582,46 +568,16 @@ async def _enter_one(
     # `daily-trade` dispatch racing the daemon inside the window) fails the insert
     # instead of both passing a read-then-insert check and buying twice.
     trade_id = leg_trade_id(portfolio["id"], day, signal)
-    remaining = max(0.0, cash - shares * price)
-    payload: dict[str, Any] = {
-        "id": trade_id,
-        "portfolio_id": str(portfolio["id"]),
-        "ticker": lane.ticker,
-        "signal": signal,
-        "quantity": shares,
-        "price": price,
-        "total_cost": shares * price,
-        "executed_at": _stamp(now),
-    }
-    if direction == "UP":
-        # Records the balance the debit should produce, so an interrupted entry can be
-        # completed and an orphaned leg can be classified without guessing.
-        payload["reasoning"] = entry_marker(remaining)
-    if direction != "UP" or not lane.mirror:
-        # Virtual short legs are never sent to the broker; the flag keeps sync/repair off them.
-        payload["alpaca_status"] = "NO_MIRROR"
 
     if dry_run:
         return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price, "dry_run": True}
 
-    client.table("trades").insert(payload).execute()
+    # One transaction: trade row, cash debit, position. The broker receipt follows and is
+    # evidence about the venue, not part of the book.
+    open_leg(lane, client, portfolio, signal, shares, price, _stamp(now), trade_id, day)
 
     if direction != "UP":
         return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price}
-
-    # Cash only: the position carries the rest of the book, so equity must keep its
-    # pre-entry value until the marks loop moves it.
-    set_cash_only(client, portfolio, remaining)
-    client.table("portfolio_positions").upsert(
-        {
-            "portfolio_id": str(portfolio["id"]),
-            "ticker": lane.ticker,
-            "quantity": shares,
-            "average_cost_basis": price,
-            "last_updated_at": datetime.now(UTC).isoformat(),
-        },
-        on_conflict="portfolio_id,ticker",
-    ).execute()
 
     status = await _submit(client, lane, trade_id, owner_id, "BUY", shares)
     return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price, "alpaca_status": status}

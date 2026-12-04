@@ -49,15 +49,12 @@ from execution import daily_session_reads as reads
 from execution.daily_session_ledger import (
     close_long,
     close_short,
-    credit_state,
     entry_marker,
-    mark_credited,
-    parse_credit_marker,
     parse_entry_marker,
     set_cash_only,
-    set_portfolio_cash,
     settle_orphan_buy,
 )
+from execution.daily_session_reconcile import reconcile_pending, stamp_entry_pnl
 from execution.daily_trading import get_or_create_system_portfolio
 from trading.market_calendar import session_bounds
 
@@ -189,48 +186,7 @@ async def _session_quote(lane: Lane) -> float:
     return price if price > 0 else 0.0
 
 
-# --------------------------------------------------------------------------- recovery
-
-
-def _reconcile_pending(client: Any, portfolio: dict[str, Any], day: date) -> int:
-    """Finish any exit whose cash write did not land, whatever session it belongs to.
-
-    The one mechanism the per-path recoveries kept missing. An interrupted COVER stamps its
-    short before the cash lands, and an interrupted orphan writes a SELL that hides its BUY
-    — in both shapes the leg queries can no longer see the leg, but the exit row still
-    records both balances. Sweeping those rows first makes every close self-healing instead
-    of needing a third recovery branch per shape.
-    """
-    completed = 0
-    for row in reads.pending_exits(client, str(portfolio["id"])):
-        cash_now = float(portfolio.get("cash_balance") or 0.0)
-        state = credit_state(row, cash_now)
-        if state == "unknown":
-            logger.error(
-                f"[daily-session] {portfolio['owner_id']}: exit {row['id']} is pending but the "
-                f"balance matches neither side of it. Leaving it; this needs a human."
-            )
-            continue
-        if state == "credit":
-            parsed = parse_credit_marker(row.get("reasoning"))
-            if parsed is None:  # pragma: no cover - credit_state implies a parse
-                continue
-            logger.warning(f"[daily-session] completing the cash side of exit {row['id']} for {portfolio['owner_id']}")
-            set_portfolio_cash(client, portfolio, parsed[0], day)
-            portfolio["cash_balance"] = parsed[0]
-            completed += 1
-        mark_credited(client, row["id"])
-    return completed
-
-
-def _stamp_entry_pnl(client: Any, portfolio_id: str, day: date, pnl: float | None) -> None:
-    """Carry the realized PnL onto the entry row, which the audit reads."""
-    if pnl is None:
-        return
-    entry = reads.entry_for_day(client, portfolio_id, day, "BUY")
-    if entry is None or entry.get("realized_pnl") is not None:
-        return
-    client.table("trades").update({"realized_pnl": pnl}).eq("id", entry["id"]).execute()
+# the pending-exit sweep lives in `daily_session_reconcile`
 
 
 # --------------------------------------------------------------------------- broker
@@ -300,7 +256,13 @@ async def _exit_one(
             return {"owner_id": owner_id, "signal": "SELL", "quantity": int(orphan["quantity"])}
         return None
 
-    _reconcile_pending(client, portfolio, day)
+    completed, unresolved = reconcile_pending(client, portfolio, lane, day)
+    if unresolved:
+        # The sweep could not decide where the balance should be. Clearing the position on
+        # the strength of that row would drop the proceeds silently, so fail the tick.
+        raise RuntimeError(f"unreconciled pending exit(s) for {owner_id}: {unresolved}")
+    if completed:
+        logger.info(f"[daily-session] reconciled {completed} pending exit(s) for {owner_id}")
     day_trades = reads.trades_for_session(client, portfolio_id, day)
     position = reads.position(client, portfolio_id, lane)
     sell_id = leg_trade_id(portfolio_id, day, "SELL")
@@ -313,7 +275,7 @@ async def _exit_one(
             logger.warning(
                 f"[daily-session] {owner_id} long was sold on {str(already['executed_at'])[:10]}; clearing it"
             )
-            _stamp_entry_pnl(client, portfolio_id, day, already.get("realized_pnl"))
+            stamp_entry_pnl(client, portfolio_id, day, already.get("realized_pnl"))
             client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq(
                 "ticker", lane.ticker
             ).execute()
@@ -436,7 +398,9 @@ async def _settle_stale_leg(
     the portfolio silently stops trading while the stranded leg stays on the book.
     """
     portfolio_id = str(portfolio["id"])
-    _reconcile_pending(client, portfolio, today)
+    _completed, unresolved = reconcile_pending(client, portfolio, lane, today)
+    if unresolved:
+        raise RuntimeError(f"unreconciled pending exit(s) for {portfolio['owner_id']}: {unresolved}")
     position = reads.position(client, portfolio_id, lane)
     if position is not None:
         entry_trade = reads.latest_trade(client, portfolio_id, "BUY")
@@ -447,6 +411,12 @@ async def _settle_stale_leg(
             logger.warning(
                 f"[daily-session] {portfolio['owner_id']} long was already sold on "
                 f"{str(already['executed_at'])[:10]}; clearing the stale position row only"
+            )
+            stamp_entry_pnl(
+                client,
+                portfolio_id,
+                date.fromisoformat(str(already["executed_at"])[:10]),
+                already.get("realized_pnl"),
             )
             client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq(
                 "ticker", lane.ticker
@@ -514,7 +484,11 @@ async def _complete_entry(
     fresh = await reads.portfolio_row(client, str(portfolio["owner_id"])) or portfolio
     portfolio["cash_balance"] = fresh.get("cash_balance")
     cash_now = float(fresh.get("cash_balance") or 0.0)
-    if cash_now <= recorded + 0.01:
+    notional = int(entry["quantity"]) * float(entry["price"])
+    # Only the exact post-entry *and pre-debit* figure proves the debit never ran. Any other
+    # surplus is somebody else's money (a reconciled exit earlier in this same tick) and
+    # re-debiting it would take cash the portfolio still owns.
+    if abs(cash_now - (recorded + notional)) > 0.01:
         return False
     logger.warning(f"[daily-session] completing an interrupted entry for {portfolio['owner_id']}")
     set_cash_only(client, portfolio, recorded)

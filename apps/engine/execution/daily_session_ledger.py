@@ -85,7 +85,10 @@ def credit_state(trade: dict[str, Any], cash_now: float) -> str:
     after, proceeds = parsed
     if proceeds is None:
         proceeds = float(trade.get("quantity") or 0.0) * float(trade.get("price") or 0.0)
-    if cash_now >= after - _TOLERANCE:
+    # Two equality tests, never a >=: a losing exit credits a negative amount, so the
+    # pre-credit balance sits *above* the post-credit one and an inequality reads it as
+    # already paid — the loss would then never be posted.
+    if abs(cash_now - after) <= _TOLERANCE:
         return "done"
     if abs(cash_now - (after - proceeds)) <= _TOLERANCE:
         return "credit"
@@ -324,8 +327,8 @@ def settle_orphan_buy(
             "reasoning": credit_marker(cash_now + credit, credit),
         }
     ).execute()
-    set_portfolio_cash(client, portfolio, cash_now + credit, day)
     client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq("id", buy["id"]).execute()
+    set_portfolio_cash(client, portfolio, cash_now + credit, day)
     mark_credited(client, trade_id)
 
     logger.warning(

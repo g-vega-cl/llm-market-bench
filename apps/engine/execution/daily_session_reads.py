@@ -105,23 +105,6 @@ def orphan_buy(
     return buy
 
 
-def covers_for(client: Any, portfolio_id: str, short_trade: dict[str, Any]) -> list[dict[str, Any]]:
-    rows = (
-        client.table("trades")
-        .select("id, quantity, price, realized_pnl, executed_at, reasoning")
-        .eq("portfolio_id", str(portfolio_id))
-        .eq("signal", "COVER")
-        .gte("executed_at", short_trade["executed_at"])
-        .execute()
-    ).data or []
-    return rows
-
-
-async def portfolio_row(client: Any, owner_id: str) -> dict[str, Any] | None:
-    rows = client.table("portfolios").select("id, owner_id, cash_balance").eq("owner_id", owner_id).limit(1).execute()
-    return (rows.data or [None])[0]
-
-
 def pending_exits(client: Any, portfolio_id: str) -> list[dict[str, Any]]:
     """Every exit whose cash side may not have landed, whatever session it belongs to.
 
@@ -150,3 +133,8 @@ def entry_for_day(client: Any, portfolio_id: str, day: date, signal: str) -> dic
         .execute()
     ).data or []
     return rows[0] if rows else None
+
+
+async def portfolio_row(client: Any, owner_id: str) -> dict[str, Any] | None:
+    rows = client.table("portfolios").select("id, owner_id, cash_balance").eq("owner_id", owner_id).limit(1).execute()
+    return (rows.data or [None])[0]

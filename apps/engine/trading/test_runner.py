@@ -478,3 +478,25 @@ async def test_qa_loop_records_error_in_broadcaster_health():
 
     assert broadcaster.loop_health["qa"]["consecutive_failures"] == 1
     assert broadcaster.loop_health["qa"]["last_error_type"] == "RuntimeError"
+
+
+def test_daily_session_phase_windows():
+    """09:31-09:35 is the entry lane; close-11m..close is the exit lane; nothing else."""
+    from trading.runner import _daily_session_phase
+
+    et = ZoneInfo("America/New_York")
+
+    assert _daily_session_phase(datetime(2026, 12, 4, 9, 30, 59, tzinfo=et)) is None
+    assert _daily_session_phase(datetime(2026, 12, 4, 9, 31, tzinfo=et)) == "entry"
+    assert _daily_session_phase(datetime(2026, 12, 4, 9, 35, 59, tzinfo=et)) == "entry"
+    assert _daily_session_phase(datetime(2026, 12, 4, 9, 36, tzinfo=et)) is None
+    assert _daily_session_phase(datetime(2026, 12, 4, 11, 0, tzinfo=et)) is None
+    assert _daily_session_phase(datetime(2026, 12, 4, 15, 48, 59, tzinfo=et)) is None
+    assert _daily_session_phase(datetime(2026, 12, 4, 15, 49, tzinfo=et)) == "exit"
+    assert _daily_session_phase(datetime(2026, 12, 4, 16, 0, tzinfo=et)) == "exit"
+    assert _daily_session_phase(datetime(2026, 12, 4, 16, 1, tzinfo=et)) is None
+    # Holiday: no lane at all.
+    assert _daily_session_phase(datetime(2026, 11, 26, 9, 31, tzinfo=et)) is None
+    # Half day: the exit lane follows the 13:00 close.
+    assert _daily_session_phase(datetime(2026, 12, 24, 12, 57, tzinfo=et)) == "exit"
+    assert _daily_session_phase(datetime(2026, 12, 24, 15, 56, tzinfo=et)) is None

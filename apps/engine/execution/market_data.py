@@ -158,6 +158,26 @@ class MarketDataManager:
         logger.error(f"FATAL: All retrieval attempts failed for {ticker}. No historical data available.")
         return None
 
+    async def get_fresh_quote(self, ticker: str) -> TickerData | None:
+        """Provider quote with **no** cache and **no** last-known-price fallback.
+
+        `get_quote` deliberately degrades to a 24h-old history price when every
+        provider call fails, which is fine for a mark and wrong for an order:
+        a lane that stamps a fill must never book a price the session did not
+        print. Returns None instead, so the caller skips rather than trades.
+        """
+        if not ticker or not isinstance(ticker, str):
+            return None
+        ticker = ticker.strip().upper()
+        provider = self.provider
+        if provider is None:
+            logger.error(f"No financial provider configured for {ticker}.")
+            return None
+        data = await self._fetch_with_backoff(provider, ticker)
+        if data:
+            self._save_to_cache(data)
+        return data
+
     async def get_premarket_quote(self, ticker: str) -> dict | None:
         """Fetch fresh pre-market / early session quote and calculate change details vs previous close."""
         if not ticker or not isinstance(ticker, str):

@@ -67,7 +67,7 @@ The autoresearch handler accepts `--cold-start` (forcing a clean-sheet mutation)
 
 - Each router file is kept under 200 LOC, enforced by `apps/engine/tests/test_cli_decomposition.py`.
 - `DISPATCH_MAP` completeness against all `COMMAND_*` constants is asserted by the same test suite.
-- The `--action` flag is shared across `sector-trade`, `daily-trade`, and `picks-trade`; `daily-trade` routes `entry`/`open`, `target-orders`, and `exit`/`close` to distinct execution functions, while `picks-trade` routes `entry`/`open`, `exit`/`close`, and `status`.
+- The `--action` flag is shared across `sector-trade`, `daily-trade`, and `picks-trade`; `daily-trade` routes `entry`/`open` and `exit`/`close` to the SPY session lane or the TLT bond lane by `--ticker`, while `picks-trade` routes `entry`/`open`, `exit`/`close`, and `status`. The retired `target-orders` action is gone, and `--ticker SPY` refuses `--target-date` because the session lane only trades its own window.
 
 ## Related
 

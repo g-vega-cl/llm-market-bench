@@ -23,6 +23,10 @@ from execution.daily_bond_trading import SYS_DAILY_TLT_CLOSE_OWNER_PREFIX
 from execution.daily_trading import INITIAL_PORTFOLIO_CASH
 from execution.portfolio import Portfolio
 
+# `sys-daily-spy*` prices its entry off the 09:31 quote from this session on, so the
+# "entry within 0.2% of the 09:30 open" rule only applies to earlier (and backfilled) rows.
+SESSION_LANE_INCEPTION = "2026-12-04"
+
 WEEKLY_SECTOR_PORTFOLIOS = [
     "sys-sector-ls-consensus",
     "sys-sector-mean-reversion",
@@ -144,8 +148,26 @@ async def _audit_single_prediction_owner(
 
     is_missing_trades = len(trades) < 2
     has_invalid_entry = False
-    if not is_missing_trades and open_p > 0 and entry_price > 0 and abs(entry_price - open_p) / open_p > 0.002:
-        has_invalid_entry = True
+    # The 09:31 session lane prices off the quote at that minute, so "within 0.2% of the
+    # 09:30 open" is the wrong invariant for it: a gap-open morning is a correct trade that
+    # this rule would flag. From SESSION_LANE_INCEPTION the invariant becomes the one that
+    # actually catches the historical 733.10-pre-market bug: the price must be inside the
+    # session's own range.
+    # TLT still enters pre-market off the session open, so it keeps the open-based check.
+    price_reason = ""
+    if d < SESSION_LANE_INCEPTION or ticker != "SPY":
+        if not is_missing_trades and open_p > 0 and entry_price > 0 and abs(entry_price - open_p) / open_p > 0.002:
+            has_invalid_entry = True
+            price_reason = f"Daily SPY entry price ${entry_price:.2f} desynced from session open ${open_p:.2f}"
+    elif not is_missing_trades and entry_price > 0:
+        low_p = float(pred.get("low_price") or 0.0)
+        high_p = float(pred.get("high_price") or 0.0)
+        if low_p > 0 and high_p > 0 and not (low_p * 0.999 <= entry_price <= high_p * 1.001):
+            has_invalid_entry = True
+            price_reason = (
+                f"Daily SPY entry price ${entry_price:.2f} outside the session range "
+                f"${low_p}-${high_p} (open ${open_p:.2f})"
+            )
 
     has_unclosed_short = bool(
         not is_missing_trades
@@ -171,9 +193,7 @@ async def _audit_single_prediction_owner(
     elif is_missing_trades or has_invalid_entry:
         anomaly_type = "MISSING_DAILY_SPY_TRADE" if is_missing_trades else "INVALID_ENTRY_PRICE_DAILY_SPY"
         details = (
-            f"Expected 2 trades (entry + exit) for {d}, found {len(trades)}"
-            if is_missing_trades
-            else f"Daily SPY entry price ${entry_price:.2f} desynced from session open ${open_p:.2f}"
+            f"Expected 2 trades (entry + exit) for {d}, found {len(trades)}" if is_missing_trades else price_reason
         )
         anomaly = {
             "date": d,

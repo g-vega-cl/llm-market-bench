@@ -74,6 +74,10 @@ class _Query:
         self.filters.append(("lte", column, value))
         return self
 
+    def like(self, column, pattern):
+        self.filters.append(("like", column, pattern))
+        return self
+
     def match(self, mapping):
         for key, value in mapping.items():
             self.filters.append(("eq", key, value))
@@ -98,6 +102,10 @@ class _Query:
                 return False
             if op == "lte" and str(cell)[:10] > str(value)[:10]:
                 return False
+            if op == "like":
+                prefix = str(value).rstrip("%")
+                if not str(cell or "").startswith(prefix):
+                    return False
         return True
 
     def execute(self):

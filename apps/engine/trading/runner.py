@@ -36,13 +36,16 @@ from trading.live_intraday_agent import (
     query_multi_tier_llm,
     set_latest_news_synthesis,
 )
-from trading.market_calendar import configure_market_calendar, get_market_calendar
+from trading.market_calendar import configure_market_calendar, get_market_calendar, session_bounds
 from trading.tape_stream import (
     TapeBroadcaster,
     seed_broadcaster_from_db,
     start_tape_server,
     update_latest_tape_in_db,
 )
+
+# 09:31 entry / 15:57 exit need minute precision; the 300s hooks loop would drift.
+DAILY_SESSION_INTERVAL_SECONDS = 30
 
 
 def is_market_session_active(now_dt: datetime | None = None) -> bool:
@@ -504,6 +507,81 @@ async def run_market_data_loop(
         await asyncio.sleep(float(interval_seconds))
 
 
+def _daily_session_phase(now_dt: datetime | None = None) -> str | None:
+    """Which daily-SPY order, if any, is due at `now_dt`: "entry", "exit", or None.
+
+    Entry is `[open+1m, open+6m)`; exit is `[close-11m, close]`, widened by one
+    minute so the 30s lane cannot straddle the boundary. The per-portfolio exit
+    minute (close-3 or close-10) is enforced inside the executor, and the close
+    itself is a hard ceiling — never trade after the bell.
+    """
+    now_et = now_dt or datetime.now(ZoneInfo("America/New_York"))
+    if now_et.tzinfo is None:
+        now_et = now_et.replace(tzinfo=ZoneInfo("America/New_York"))
+    # `session_bounds` falls back to the offline ET edges on a calendar API error, so a
+    # /v2/calendar blip cannot silently drop the only exit window of the day.
+    session = session_bounds(now_et.date())
+    if session is None:
+        return None
+    open_at, close_at = session
+    if open_at + timedelta(minutes=1) <= now_et < open_at + timedelta(minutes=6):
+        return "entry"
+    if close_at - timedelta(minutes=11) <= now_et <= close_at:
+        return "exit"
+    return None
+
+
+async def run_daily_spy_session_loop(
+    interval_seconds: int = 30,
+    strategy_lock: asyncio.Lock | None = None,
+    broadcaster: TapeBroadcaster | None = None,
+) -> None:
+    """Execute the daily SPY entry at 09:31 and the exit at 15:57 ET.
+
+    A dedicated lane rather than a block inside the 5-minute hooks loop: those
+    strategies are indifferent to the exact minute, this one is not, and a 300s
+    tick would land the entry anywhere in 09:31-09:36.
+    """
+    from execution.daily_session_orders import execute_daily_session_entry, execute_daily_session_exit
+
+    lock = strategy_lock or asyncio.Lock()
+    logger.info(f"Starting daily SPY session loop (interval={interval_seconds}s)")
+    while True:
+        try:
+            # Pre-check on the tick's clock, then re-derive inside the lock: waiting on a
+            # marks refresh can push a 15:57 tick past the bell.
+            tick = datetime.now(ZoneInfo("America/New_York"))
+            due = await asyncio.to_thread(_daily_session_phase, tick)
+            if not due:
+                # Liveness every tick, or /health calls this lane stale for ~23h a day.
+                broadcaster and broadcaster.record_loop_ok("daily_session", interval_seconds)
+            else:
+                async with lock:
+                    now_et = datetime.now(ZoneInfo("America/New_York"))
+                    phase = await asyncio.to_thread(_daily_session_phase, now_et)
+                    outcome = None
+                    if phase is None:
+                        logger.error(f"Daily SPY {due} window lapsed waiting for the lock ({now_et:%H:%M:%S})")
+                        broadcaster and broadcaster.record_loop_error("daily_session", "WindowLapsed", interval_seconds)
+                    elif phase == "entry":
+                        outcome = await execute_daily_session_entry(now_et=now_et)
+                    else:
+                        outcome = await execute_daily_session_exit(now_et=now_et)
+                reason = str((outcome or {}).get("reason") or "")
+                if outcome is not None:
+                    expected_idle = reason.startswith(("Not a US trading day", "After the session close"))
+                    if outcome.get("status") == "success" or expected_idle:
+                        broadcaster and broadcaster.record_loop_ok("daily_session", interval_seconds)
+                    else:
+                        logger.warning(f"Daily SPY session lane skipped: {reason}")
+                        broadcaster and broadcaster.record_loop_error("daily_session", "Skipped", interval_seconds)
+        except Exception as exc:
+            logger.exception("Daily SPY session loop failed")
+            if broadcaster:
+                broadcaster.record_loop_error("daily_session", type(exc).__name__, interval_seconds)
+        await asyncio.sleep(float(interval_seconds))
+
+
 async def run_loop(
     ticker: str = "SPY",
     interval_seconds: int = 300,
@@ -592,6 +670,13 @@ async def run_loop(
                 broadcaster=broadcaster,
             )
         )
+        daily_session_task = asyncio.create_task(
+            run_daily_spy_session_loop(
+                interval_seconds=DAILY_SESSION_INTERVAL_SECONDS,
+                strategy_lock=strategy_lock,
+                broadcaster=broadcaster,
+            )
+        )
         await asyncio.gather(
             tape_task,
             agent_task,
@@ -599,6 +684,7 @@ async def run_loop(
             news_synth_task,
             systematic_task,
             market_data_task,
+            daily_session_task,
         )
     finally:
         if server:

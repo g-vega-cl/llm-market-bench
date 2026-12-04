@@ -205,13 +205,12 @@
 - [[concepts/short-position-display]] — how long and short legs are stored, synthesized on read, and displayed across engine tools and the web UI
 - [[concepts/sector-model-tracks]] — per-model prompt evolution tracks with independent ratchet baselines in the Sector Predictor autoresearch
 - [[concepts/model-registry]] — single-source-of-truth LLM slot registry, rename-as-identity semantics, API-surface gates, and the currency audit procedure
-- [[concepts/session-open-reconciliation]] — anchoring pre-market MOO entries to the official 9:30 AM session open price
 - [[concepts/dependency-resolver]] — `resolve_dep` test seam that keeps decomposed pipeline stages patchable via `main.<symbol>`
 - [[concepts/tool-domain-decomposition]] — decomposition of monolithic tools.py into domain modules with barrel re-exports, O(1) table dispatch, and mock-compat bridge
 - [[concepts/backfilled-trades]] — post-market reconstructed trades marked `alpaca_status = "BACKFILLED"`
 - [[concepts/trade-price-audit]] — immutable trade-ledger annotations for non-trading-day and out-of-range fills, plus the US trading-day guard
 - [[concepts/laya-decisions-model]] — Auto-indexed page
-- [[concepts/daily-spy-live-trading]] — live intraday MOO entry, target limit, and close-exit lifecycle for daily SPY systematic portfolios
+- [[concepts/daily-spy-live-trading]] — 09:31 entry and 15:57 exit session lane for daily SPY systematic portfolios
 - [[concepts/defensive-tool-dispatch]] — resilient tool-argument resolution, validation, and error boundary around every LLM tool call
 - [[concepts/dry-run-simulation]] — end-to-end simulation mode for the ingest pipeline with no orders or DB mutations
 - [[concepts/pending-settlement-state]] — how the daily score represents an active-but-unsettled experiment with zero-default fallbacks

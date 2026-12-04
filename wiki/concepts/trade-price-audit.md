@@ -29,8 +29,8 @@ Apparent `total_equity` mismatches were **not** a defect: they are exactly the i
 
 - `apps/engine/execution/stock_picks_trading.py::run_picks_trade`
 - `apps/engine/execution/sector_trading.py::run_sector_trade`
-- `apps/engine/execution/daily_live_trading.py::execute_daily_moo_entries`
-- `apps/engine/execution/daily_live_trading.py::execute_daily_close_exits`
+- `apps/engine/execution/daily_session_orders.py::execute_daily_session_entry`
+- `apps/engine/execution/daily_session_orders.py::execute_daily_session_exit`
 - `apps/engine/execution/validation.py::validate_decision`
 
 This closes the root cause: the old guard only rejected weekends, so Thanksgiving and other exchange holidays produced trades with no market bar.
@@ -72,7 +72,7 @@ The migration backfills exactly 103 rows (98 + 5). Generated types in `packages/
 
 ## Verification
 
-- `./apps/engine/.venv/bin/python3 -m pytest apps/engine/trading/test_market_calendar.py apps/engine/execution/test_sector_trading_calendar.py apps/engine/execution/test_daily_live_trading.py`
+- `./apps/engine/.venv/bin/python3 -m pytest apps/engine/trading/test_market_calendar.py apps/engine/execution/test_sector_trading_calendar.py apps/engine/execution/test_daily_session_orders.py`
 - `cd apps/web && pnpm vitest run src/features/portfolios/components/TradesTable.test.tsx`
 - PostgREST read probe: `GET /rest/v1/trades?select=id&audit_flag=not.is.null` must return 103 rows.
 
@@ -81,4 +81,3 @@ The migration backfills exactly 103 rows (98 + 5). Generated types in `packages/
 - [[concepts/backfilled-trades]]
 - [[concepts/auditability]]
 - [[concepts/atomic-trade-execution]]
-- [[concepts/session-open-reconciliation]]

@@ -244,23 +244,16 @@ def test_handle_sector_trade_dispatches():
 
 
 def test_handle_daily_trade_actions_dispatches():
-    """Verify handle_daily_trade routes entry, target-orders, and exit actions."""
+    """Verify handle_daily_trade routes SPY to the 09:31/15:57 session lane."""
     with (
-        patch("execution.daily_trading.execute_daily_moo_entries", new_callable=AsyncMock) as mock_entry,
-        patch("execution.daily_trading.place_daily_target_limit_orders", new_callable=AsyncMock) as mock_orders,
-        patch("execution.daily_trading.execute_daily_close_exits", new_callable=AsyncMock) as mock_exit,
+        patch("execution.daily_session_orders.execute_daily_session_entry", new_callable=AsyncMock) as mock_entry,
+        patch("execution.daily_session_orders.execute_daily_session_exit", new_callable=AsyncMock) as mock_exit,
     ):
-        # Entry
         handle_daily_trade(argparse.Namespace(action="entry", target_date=None, dry_run=False))
-        mock_entry.assert_awaited_once()
+        mock_entry.assert_awaited_once_with(dry_run=False)
 
-        # Target-orders
-        handle_daily_trade(argparse.Namespace(action="target-orders", target_date=None, dry_run=False))
-        mock_orders.assert_awaited_once()
-
-        # Exit
         handle_daily_trade(argparse.Namespace(action="exit", target_date=None, dry_run=False))
-        mock_exit.assert_awaited_once()
+        mock_exit.assert_awaited_once_with(dry_run=False)
 
 
 def test_handle_daily_trade_tlt_dispatches():
@@ -401,3 +394,12 @@ def test_handle_picks_trade_dispatches():
     with patch("execution.stock_picks_trading.run_picks_trade", new_callable=AsyncMock) as mock_run:
         handle_picks_trade(argparse.Namespace(action="exit", target_date="2026-11-19", dry_run=True))
         mock_run.assert_awaited_once_with(action="exit", target_date="2026-11-19", dry_run=True)
+
+
+def test_handle_daily_trade_refuses_a_spy_replay_date():
+    """The session lane trades its own window; a silent date mismatch looks like success."""
+    with patch("execution.daily_session_orders.execute_daily_session_entry", new_callable=AsyncMock) as mock_entry:
+        handle_daily_trade(argparse.Namespace(action="entry", target_date="2026-12-03", dry_run=False))
+        handle_daily_trade(argparse.Namespace(action="exit", target_date="2026-12-03", dry_run=False))
+
+    mock_entry.assert_not_awaited()

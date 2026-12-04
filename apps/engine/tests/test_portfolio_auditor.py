@@ -667,3 +667,207 @@ async def test_max_pain_audit_flags_and_never_exits(monkeypatch):
     assert anomalies and flagged
     assert healed == []
     assert spy.writes == []
+
+
+@pytest.mark.asyncio
+async def test_audit_accepts_a_quote_priced_entry_after_the_session_lane_inception(mock_supabase):
+    """From 2026-12-04 the entry is the 09:31 quote, so a gap from the open is correct."""
+    from audit.portfolio_auditor import audit_system_portfolios
+
+    target_date = "2026-12-04"
+    pred = {
+        "id": "pred-12-04",
+        "model_name": "deepseek-flash",
+        "predicted_direction": "UP",
+        "expected_return_pct": 0.30,
+        "target_date": target_date,
+        "open_price": 733.71,
+        "high_price": 736.18,
+        "low_price": 728.97,
+        "close_price": 730.72,
+    }
+
+    def table_router(table_name):
+        mock_t = MagicMock()
+        mock_t.select.return_value = mock_t
+        mock_t.eq.return_value = mock_t
+        mock_t.gte.return_value = mock_t
+        mock_t.lte.return_value = mock_t
+        mock_t.like.return_value = mock_t
+
+        if table_name == "daily_predictions":
+            mock_t.execute.return_value = MagicMock(data=[pred])
+        elif table_name == "portfolios":
+            mock_t.execute.return_value = MagicMock(
+                data=[
+                    {
+                        "id": "p-1",
+                        "owner_id": "sys-daily-spy-deepseek-flash",
+                        "cash_balance": 10000.0,
+                        "total_equity": 10000.0,
+                    },
+                ]
+            )
+        elif table_name == "trades":
+            # 734.21 is the 09:31 quote, 0.07% above the 733.71 open: a correct trade.
+            mock_t.execute.return_value = MagicMock(
+                data=[
+                    {
+                        "id": "t-entry",
+                        "signal": "BUY",
+                        "price": 734.21,
+                        "quantity": 13,
+                        "executed_at": f"{target_date}T14:31:00Z",
+                    },
+                    {
+                        "id": "t-exit",
+                        "signal": "SELL",
+                        "price": 739.03,
+                        "quantity": 13,
+                        "executed_at": f"{target_date}T20:57:00Z",
+                    },
+                ]
+            )
+        else:
+            mock_t.execute.return_value = MagicMock(data=[])
+        return mock_t
+
+    mock_supabase.table.side_effect = table_router
+
+    report = await audit_system_portfolios(
+        target_date=target_date,
+        lookback_days=1,
+        supabase_client=mock_supabase,
+    )
+
+    assert [a["type"] for a in report.get("anomalies", [])] == []
+
+
+@pytest.mark.asyncio
+async def test_audit_flags_a_quote_outside_the_session_range(mock_supabase):
+    """The replacement invariant for the 09:31 lane: the booked price must be in the range."""
+    from audit.portfolio_auditor import audit_system_portfolios
+
+    target_date = "2026-12-04"
+    pred = {
+        "id": "pred-range",
+        "model_name": "deepseek-flash",
+        "predicted_direction": "UP",
+        "expected_return_pct": 0.30,
+        "target_date": target_date,
+        "open_price": 733.71,
+        "high_price": 736.18,
+        "low_price": 728.97,
+        "close_price": 730.72,
+    }
+
+    def table_router(table_name):
+        mock_t = MagicMock()
+        mock_t.select.return_value = mock_t
+        mock_t.eq.return_value = mock_t
+        mock_t.gte.return_value = mock_t
+        mock_t.lte.return_value = mock_t
+        mock_t.like.return_value = mock_t
+        if table_name == "daily_predictions":
+            mock_t.execute.return_value = MagicMock(data=[pred])
+        elif table_name == "portfolios":
+            mock_t.execute.return_value = MagicMock(
+                data=[
+                    {"id": "p-1", "owner_id": "sys-daily-spy-deepseek-flash", "cash_balance": 1e4, "total_equity": 1e4}
+                ]
+            )
+        elif table_name == "trades":
+            # 733.10 was the pre-market quote: 0.1% under the session low, so it cannot be a fill.
+            mock_t.execute.return_value = MagicMock(
+                data=[
+                    {
+                        "id": "t-entry",
+                        "signal": "BUY",
+                        "price": 727.90,
+                        "quantity": 13,
+                        "executed_at": f"{target_date}T14:31:00Z",
+                    },
+                    {
+                        "id": "t-exit",
+                        "signal": "SELL",
+                        "price": 730.72,
+                        "quantity": 13,
+                        "executed_at": f"{target_date}T20:57:00Z",
+                    },
+                ]
+            )
+        else:
+            mock_t.execute.return_value = MagicMock(data=[])
+        return mock_t
+
+    mock_supabase.table.side_effect = table_router
+    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, supabase_client=mock_supabase)
+    assert [a["type"] for a in report.get("anomalies", [])] == ["INVALID_ENTRY_PRICE_DAILY_SPY"]
+
+
+@pytest.mark.asyncio
+async def test_audit_keeps_the_open_based_check_for_the_bond_lane(mock_supabase):
+    """TLT still enters pre-market off the session open, so it is not gated by the SPY inception."""
+    from audit.portfolio_auditor import audit_system_portfolios
+
+    target_date = "2026-12-04"
+    pred = {
+        "id": "pred-tlt",
+        "ticker": "TLT",
+        "model_name": "gpt-6-luna",
+        "predicted_direction": "UP",
+        "expected_return_pct": 0.2,
+        "target_date": target_date,
+        "open_price": 80.60,
+        "high_price": 81.10,
+        "low_price": 80.40,
+        "close_price": 80.90,
+    }
+
+    def table_router(table_name):
+        mock_t = MagicMock()
+        mock_t.select.return_value = mock_t
+        mock_t.eq.return_value = mock_t
+        mock_t.gte.return_value = mock_t
+        mock_t.lte.return_value = mock_t
+        mock_t.like.return_value = mock_t
+        if table_name == "daily_predictions":
+            mock_t.execute.return_value = MagicMock(data=[pred])
+        elif table_name == "portfolios":
+            mock_t.execute.return_value = MagicMock(
+                data=[
+                    {
+                        "id": "p-tlt",
+                        "owner_id": "sys-daily-tlt-close-gpt-6-luna",
+                        "cash_balance": 1e4,
+                        "total_equity": 1e4,
+                    }
+                ]
+            )
+        elif table_name == "trades":
+            # Pre-market entry 0.9% under the open: still the old rule's target, and inside the band.
+            mock_t.execute.return_value = MagicMock(
+                data=[
+                    {
+                        "id": "t-in",
+                        "signal": "BUY",
+                        "price": 79.90,
+                        "quantity": 2,
+                        "executed_at": f"{target_date}T14:30:00Z",
+                    },
+                    {
+                        "id": "t-out",
+                        "signal": "SELL",
+                        "price": 80.90,
+                        "quantity": 2,
+                        "executed_at": f"{target_date}T20:50:00Z",
+                    },
+                ]
+            )
+        else:
+            mock_t.execute.return_value = MagicMock(data=[])
+        return mock_t
+
+    mock_supabase.table.side_effect = table_router
+    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, supabase_client=mock_supabase)
+    assert [a["type"] for a in report.get("anomalies", [])] == ["INVALID_ENTRY_PRICE_DAILY_SPY"]

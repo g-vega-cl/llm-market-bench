@@ -1,13 +1,16 @@
-"""Daily Session Open Reconciliation Island.
+"""Pre-market session open price for the lanes that still size off a session edge.
 
-Reconciles pre-market MOO entry trades and portfolio positions to the official
-beginning-of-day (9:30 AM ET) regular session open price.
+To be precise about what this module is now: the SPY lane does **not** use it. It
+enters on the live quote at 09:31 and exits on the live quote at 15:57, so there is
+no "provisional price" to reconcile afterwards. The remaining caller is the TLT bond
+lane (`execution.daily_bond_trading`), which still submits a pre-market entry and
+needs the session's open price for it.
 """
 
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
-from core.config import is_allowed_daily_spy_owner, logger
+from core.config import logger
 
 
 def _get_client(client: Any | None = None) -> Any:
@@ -87,98 +90,3 @@ async def get_daily_session_open_price(
         logger.debug(f"Quote open_price lookup failed for {ticker}: {e}")
 
     return None
-
-
-async def reconcile_daily_open_trades(
-    target_date: str | None = None,
-    dry_run: bool = False,
-    client: Any | None = None,
-) -> dict[str, Any]:
-    """Reconcile provisional MOO entry trade price and position cost basis to session open.
-
-    Pre-market quotes often report previous day's close. Once market opens at 9:30 AM,
-    this function reconciles all daily SPY entry trades for the target date to the true
-    session open price, adjusting position cost basis and cash balances accordingly.
-    """
-    client = _get_client(client)
-    target_date_str = target_date or date.today().isoformat()
-
-    open_price = await get_daily_session_open_price("SPY", target_date_str, client=client)
-    if not open_price or open_price <= 0:
-        logger.warning(f"Cannot reconcile open trades for {target_date_str}: session open price unavailable.")
-        return {"status": "skipped", "reason": "Open price unavailable"}
-
-    portfolios_res = (
-        client.table("portfolios").select("id, owner_id, cash_balance").like("owner_id", "sys-daily-spy%").execute()
-    )
-    portfolios = [p for p in (portfolios_res.data or []) if is_allowed_daily_spy_owner(p.get("owner_id"))]
-    if not portfolios:
-        return {"status": "skipped", "reason": "No daily SPY portfolios"}
-
-    reconciled = []
-
-    for p in portfolios:
-        portfolio_id = p["id"]
-        owner_id = p["owner_id"]
-        current_cash = float(p.get("cash_balance") or 0.0)
-
-        trades_res = (
-            client.table("trades")
-            .select("id, signal, price, quantity, total_cost")
-            .eq("portfolio_id", portfolio_id)
-            .gte("executed_at", f"{target_date_str}T00:00:00Z")
-            .lte("executed_at", f"{target_date_str}T23:59:59Z")
-            .execute()
-        )
-        day_trades = trades_res.data or []
-        entry_trades = [t for t in day_trades if t.get("signal") in ("BUY", "SHORT")]
-        if not entry_trades:
-            continue
-
-        entry_trade = entry_trades[0]
-        recorded_price = float(entry_trade["price"])
-        qty = int(entry_trade["quantity"])
-
-        if abs(recorded_price - open_price) > 0.01:
-            logger.info(
-                f"Reconciling {owner_id} entry trade from ${recorded_price:.2f} to session open ${open_price:.2f} (qty={qty})"
-            )
-            if not dry_run:
-                # Update entry trade price and total cost
-                client.table("trades").update(
-                    {
-                        "price": open_price,
-                        "total_cost": qty * open_price,
-                    }
-                ).eq("id", entry_trade["id"]).execute()
-
-                # If long, update portfolio_positions average cost basis and rebalance cash
-                if entry_trade.get("signal") == "BUY":
-                    client.table("portfolio_positions").update(
-                        {
-                            "average_cost_basis": open_price,
-                            "last_updated_at": datetime.now(UTC).isoformat(),
-                        }
-                    ).eq("portfolio_id", portfolio_id).eq("ticker", "SPY").execute()
-
-                    # Cash adjustment: refund difference if open was lower, deduct if open was higher
-                    cash_delta = (recorded_price - open_price) * qty
-                    new_cash = max(0.0, current_cash + cash_delta)
-                    client.table("portfolios").update(
-                        {
-                            "cash_balance": new_cash,
-                            "last_updated_at": datetime.now(UTC).isoformat(),
-                        }
-                    ).eq("id", portfolio_id).execute()
-
-            reconciled.append(
-                {
-                    "owner_id": owner_id,
-                    "trade_id": entry_trade["id"],
-                    "old_price": recorded_price,
-                    "new_price": open_price,
-                    "quantity": qty,
-                }
-            )
-
-    return {"status": "success", "reconciled": reconciled, "open_price": open_price}

@@ -34,15 +34,24 @@ def handle_picks_trade(args: argparse.Namespace) -> None:
 
 
 def handle_daily_trade(args: argparse.Namespace) -> None:
-    """Execute daily systematic MOO entries, target orders, or close exits (SPY, TLT, or all)."""
-    from execution.daily_trading import (
-        execute_daily_close_exits,
-        execute_daily_moo_entries,
-        place_daily_target_limit_orders,
-    )
+    """Execute the daily lane: SPY session orders (09:31/15:57) or the TLT bond lane."""
+    from execution.daily_session_orders import execute_daily_session_entry, execute_daily_session_exit
 
     log = resolve_dep("logger", logger)
     ticker = (getattr(args, "ticker", "SPY") or "SPY").strip().upper()
+
+    replay_date = getattr(args, "target_date", None)
+    if ticker in ("SPY", "ALL") and replay_date:
+        # The SPY lane obeys its session window and cannot replay a past date; refusing is
+        # louder than silently operating on today while the operator believes otherwise.
+        log.error(
+            "daily-trade --ticker SPY does not accept --target-date: the session lane trades "
+            "the current window only (09:31 entry, close-3min exit). Skipping the SPY leg; "
+            "use --ticker TLT for a replay."
+        )
+        if ticker == "SPY":
+            return
+        ticker = "TLT"
 
     if args.action in ("entry", "open"):
         if ticker in ("TLT", "ALL"):
@@ -50,17 +59,14 @@ def handle_daily_trade(args: argparse.Namespace) -> None:
 
             asyncio.run(execute_daily_bond_moo_entries(target_date=args.target_date, dry_run=args.dry_run))
         if ticker in ("SPY", "ALL"):
-            asyncio.run(execute_daily_moo_entries(target_date=args.target_date, dry_run=args.dry_run))
-    elif args.action == "target-orders":
-        if ticker in ("SPY", "ALL"):
-            asyncio.run(place_daily_target_limit_orders(target_date=args.target_date, dry_run=args.dry_run))
+            asyncio.run(execute_daily_session_entry(dry_run=args.dry_run))
     elif args.action in ("exit", "close"):
         if ticker in ("TLT", "ALL"):
             from execution.daily_bond_trading import execute_daily_bond_close_exits
 
             asyncio.run(execute_daily_bond_close_exits(target_date=args.target_date, dry_run=args.dry_run))
         if ticker in ("SPY", "ALL"):
-            asyncio.run(execute_daily_close_exits(target_date=args.target_date, dry_run=args.dry_run))
+            asyncio.run(execute_daily_session_exit(dry_run=args.dry_run))
     else:
         log.error(f"Unknown action '{args.action}' for daily-trade.")
 

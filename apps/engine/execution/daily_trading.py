@@ -1,11 +1,14 @@
-"""Daily S&P Intraday Trading Module.
+"""Daily S&P batch trade computation and portfolio bootstrap.
 
-Executes systematic daily trades on SPY based on daily open-to-close predictions:
-1. Original Strategy: Exits at intraday profit target if hit, otherwise exits at time exit (3:30 PM / Close).
-   Owner ID prefix: `sys-daily-spy-`
-2. Close-Exit Strategy (3:50 PM / MOC): Holds throughout the session and sells at session close,
-   disregarding intraday target hits. Modeled with 0.02% (2 bps) slippage due to high SPY liquidity.
-   Owner ID prefix: `sys-daily-spy-close-`
+The *live* lane is `execution.daily_session_orders` (one entry at 09:31 ET, one exit
+at 15:57 ET, priced off the live quote). This module keeps what the lane still needs
+from the original slice:
+
+1. `compute_daily_trade_execution` — open-to-close math used by the evaluation
+   path and by `execute_daily_spy_trade`, which writes both legs in one call and is
+   only reached with `--backfill-trades`. Owner ID prefix: `sys-daily-spy-`.
+2. The close-exit variant's 2 bps liquidity assumption, shared with that path.
+3. `get_or_create_system_portfolio`, used by every daily slice.
 """
 
 from collections.abc import Callable
@@ -403,15 +406,6 @@ async def execute_system_daily_close_trade(
     )
 
 
-# Re-export live trading lifecycle functions from daily_live_trading vertical slice
-from execution.daily_live_trading import (  # noqa: E402
-    execute_daily_close_exits,
-    execute_daily_moo_entries,
-    get_daily_session_open_price,
-    place_daily_target_limit_orders,
-    reconcile_daily_open_trades,
-)
-
 __all__ = [
     "ALLOWED_DAILY_SPY_MODELS",
     "DEFAULT_DAILY_CLOSE_SLIPPAGE_BPS",
@@ -421,15 +415,10 @@ __all__ = [
     "SYS_DAILY_SPY_OWNER_PREFIX",
     "assert_allowed_daily_spy_owner",
     "compute_daily_trade_execution",
-    "execute_daily_close_exits",
-    "execute_daily_moo_entries",
     "execute_daily_spy_trade",
     "execute_system_daily_close_trade",
     "execute_system_daily_trade",
-    "get_daily_session_open_price",
     "get_or_create_system_portfolio",
     "is_allowed_daily_spy_model",
     "is_allowed_daily_spy_owner",
-    "place_daily_target_limit_orders",
-    "reconcile_daily_open_trades",
 ]

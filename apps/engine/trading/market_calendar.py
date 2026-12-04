@@ -142,9 +142,14 @@ def _local_close_time(day: date) -> time:
 
     The offline rules cannot know ad-hoc closures, but the scheduled half days
     are fixed: the day after Thanksgiving, July 3 and December 24 on a weekday.
+    Match month and day as pairs: `day.month in (7, 12) and day.day in (3, 24)`
+    also marks July 24 and December 3, which silently truncated the 2026-12-03
+    session to 13:00 and made the afternoon ingestion run abort as "closed".
     """
     day_after_thanksgiving = _nth_weekday(day.year, 11, 3, 4) + timedelta(days=1)
-    is_early_close = day == day_after_thanksgiving or (day.month in (7, 12) and day.day in (3, 24))
+    is_early_close = (
+        day == day_after_thanksgiving or (day.month == 7 and day.day == 3) or (day.month == 12 and day.day == 24)
+    )
     return time(13, 0) if is_early_close else time(16, 0)
 
 
@@ -362,6 +367,30 @@ def get_market_calendar() -> MarketCalendar:
     return _default_calendar
 
 
+def _session_or_offline(day: date) -> tuple[datetime, datetime]:
+    """Session bounds in ET, falling back to the offline rules without I/O.
+
+    A holiday stays a holiday: the fallback is only for a missing `/v2/calendar`
+    answer, and it is DST- and half-day-correct on its own.
+    """
+    try:
+        session = get_market_calendar().session_for(day)
+    except Exception:
+        logger.exception("[MarketCalendar] session_for failed for %s; using the offline ET edge", day)
+        session = None
+    if session is None:
+        session = (_at(day, time(9, 30)), _at(day, _local_close_time(day)))
+    return session
+
+
+def _coerce_day(target_date: str | date | datetime) -> date:
+    if isinstance(target_date, datetime):
+        return target_date.date()
+    if isinstance(target_date, date):
+        return target_date
+    return date.fromisoformat(str(target_date)[:10])
+
+
 def session_edge_utc(target_date: str | date | datetime, edge: str) -> str:
     """UTC ISO timestamp for a session edge ("open" / "close") on `target_date`.
 
@@ -380,24 +409,46 @@ def session_edge_utc(target_date: str | date | datetime, edge: str) -> str:
     Raises `ValueError` for a `target_date` that is neither a date/datetime nor an
     ISO `YYYY-MM-DD` string, rather than silently stamping a made-up hour.
     """
-    if isinstance(target_date, datetime):
-        day = target_date.date()
-    elif isinstance(target_date, date):
-        day = target_date
-    else:
-        day = date.fromisoformat(str(target_date)[:10])
+    open_et, close_et = _session_or_offline(_coerce_day(target_date))
+    edge_dt = open_et if edge == "open" else close_et
+    return edge_dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+
+def session_bounds(day: date) -> tuple[datetime, datetime] | None:
+    """Session (open, close) in ET for `day`, or None when the exchange is shut.
+
+    Distinguishes "holiday" from "the calendar client failed": a holiday has no
+    session either way, but a `/v2/calendar` outage on a weekday falls back to the
+    offline ET edges so a live lane does not mistake an API blip for a closed market
+    and skip an exit it still owes. Callers that must fail closed on an *ad-hoc*
+    closure should use `session_for` directly; the offline rules only know the
+    scheduled holidays and half days.
+    """
     try:
         session = get_market_calendar().session_for(day)
     except Exception:
-        logger.exception("[MarketCalendar] session_for failed for %s; using the offline ET edge", day)
+        logger.exception("[MarketCalendar] session_for failed for %s; using the offline ET bounds", day)
         session = None
-    if session is None:
-        session = (_at(day, time(9, 30)), _at(day, _local_close_time(day)))
+    if session is not None:
+        return session
+    if not _local_is_session_day(day):
+        return None
+    return (_at(day, time(9, 30)), _at(day, _local_close_time(day)))
 
-    open_et, close_et = session
-    edge_dt = open_et if edge == "open" else close_et
-    return edge_dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def session_offset_utc(target_date: str | date | datetime, *, after_open: int = 0, before_close: int = 0) -> str:
+    """UTC ISO stamp `after_open` minutes from the open, or `before_close` from the close.
+
+    `trades.executed_at` has to name the minute the order was actually placed
+    (09:31 entry, 15:57 exit), not the session edge, and it must stay DST-correct
+    and half-day-correct. Exactly one offset is allowed so a caller can never
+    average the two into a wrong hour silently.
+    """
+    if bool(after_open) == bool(before_close):
+        raise ValueError("session_offset_utc needs exactly one of after_open / before_close")
+    open_et, close_et = _session_or_offline(_coerce_day(target_date))
+    stamp = open_et + timedelta(minutes=after_open) if after_open else close_et - timedelta(minutes=before_close)
+    return stamp.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def is_market_session_active(now_dt: datetime | None = None) -> bool:

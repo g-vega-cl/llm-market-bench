@@ -94,7 +94,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
   - `trades_alpaca_status_check` (`supabase/migrations/20261126120000_add_alpaca_status_check.sql`) enforces the 10-state enum (`SUBMITTED`, `FILLED`, `CANCELED`, `EXPIRED`, `REJECTED`, `ERROR`, `BACKFILLED`, `SKIPPED_NO_POSITION`, `DISABLED`, `NO_MIRROR`, or `NULL`), and `trades_alpaca_columns_check` (`supabase/migrations/20261126140000_enforce_alpaca_state_machine_and_no_mirror.sql`) enforces cross-column invariants (`alpaca_order_id` + `alpaca_submitted_at` required on `SUBMITTED`/`FILLED`/`CANCELED`/`EXPIRED`; `alpaca_filled_at` required on `FILLED`; `alpaca_order_id IS NULL` on `NULL`/`ERROR`/`SKIPPED_NO_POSITION`/`DISABLED`/`BACKFILLED`/`NO_MIRROR`; `REJECTED` allows either).
   - `BACKFILLED` is reserved exclusively for post-market reconstructed fills (`[[concepts/backfilled-trades]]`).
   - `DISABLED` means *not attempted* (no broker wired, or no Alpaca client because keys are missing); `ERROR` means attempted and failed transiently/ambiguously; `REJECTED` means the broker explicitly refused the order. Do not collapse them.
-  - `NO_MIRROR` marks structurally non-mirrored lanes at insert time (`daily_live_trading.py` `SHORT`/`COVER`, `daily_bond_trading.py`, `stock_picks_trading.py` `SHORT`/`SELL`/`COVER`, `sector_trading.py` `SHORT`/`COVER`, `system_portfolios.py`, `daily_trading.py` default, and `Portfolio.execute_trade(..., skip_alpaca_mirror=True)` via `execute_portfolio_trade(..., p_alpaca_status='NO_MIRROR')`) plus backfilled historical non-mirrored/silent-window trades so `sync_alpaca_orders.py` repair needs no `owner_id` prefix heuristics.
+  - `NO_MIRROR` marks structurally non-mirrored lanes at insert time (`daily_session_orders.py` `SHORT`/`COVER`, `daily_bond_trading.py`, `stock_picks_trading.py` `SHORT`/`SELL`/`COVER`, `sector_trading.py` `SHORT`/`COVER`, `system_portfolios.py`, `daily_trading.py` default, and `Portfolio.execute_trade(..., skip_alpaca_mirror=True)` via `execute_portfolio_trade(..., p_alpaca_status='NO_MIRROR')`) plus backfilled historical non-mirrored/silent-window trades so `sync_alpaca_orders.py` repair needs no `owner_id` prefix heuristics.
   - The ledger is authoritative: none of these values ever rolls back a ledger trade. See [[concepts/external-order-attestation]].
 
 ---
@@ -105,15 +105,16 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 - **Nature**: Multi-phase temporal state machine tied to market hours (`America/New_York`).
 
 ```text
-  09:15 ET                   09:30 ET                     15:50 ET / Intraday Hit       16:15 ET
-[PRE-MARKET PREDICTED] ────▶ [MARKET OPEN ENTERED] ────▶ [POSITION LIQUIDATED] ────▶ [POSTMORTEM AUDITED]
- (prediction stored,         (MOO fill recorded,         (target hit exit OR         (GPT-6 audit runs,
-  no trade ID yet)            entry_trade_id bound)       3:50 PM close exit)         root cause classified)
+  09:15 ET                   09:31 ET                     15:57 ET                      16:15 ET
+[PRE-MARKET PREDICTED] ────▶ [SESSION ENTERED]   ────▶ [POSITION LIQUIDATED] ────▶ [POSTMORTEM AUDITED]
+ (prediction stored,         (quote-priced market       (close - 3 min; close - 10   (GPT-6 audit runs,
+  no trade ID yet)            order, entry_trade_id      min for the close family)    root cause classified)
+                              bound)
 ```
 
 - **Invariants**:
-  - `entry_trade_id` is assigned strictly at 9:30 AM market open upon fill reconciliation (`[[concepts/session-open-reconciliation]]`).
-  - `exit_trade_id` is set strictly once, either by the intraday target limit trigger or the 3:50 PM MOC liquidator.
+  - `entry_trade_id` is assigned at 09:31 ET when the session lane writes the entry row and submits the one-share broker receipt (`[[concepts/daily-spy-live-trading]]`).
+  - `exit_trade_id` is set strictly once, by the session exit at close - 3 min (15:57 ET; close - 10 min for the close family).
   - Prediction evaluation (`actual_change_pct`, `direction_hit`) requires the official 4:00 PM close bar; never evaluate using midday quotes.
 
 ---

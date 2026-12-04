@@ -133,7 +133,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--action",
         type=str,
-        choices=["entry", "open", "exit", "close", "status", "target-orders"],
+        choices=["entry", "open", "exit", "close", "status"],
         default="entry",
         help="Action for sector trade (entry, exit, status)",
     )

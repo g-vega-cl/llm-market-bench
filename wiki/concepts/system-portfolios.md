@@ -43,11 +43,10 @@ System portfolios are automated, rule-based investment and trading strategies th
 - **Target Asset**: `SPY`
 - **Position Sizing**: 100% of available cash/equity allocated per session.
 - **Execution Mechanics**:
-  - **Live MOO Entry**: Pre-market Market-On-Open (OPG) market orders submitted to Alpaca before 9:28 AM ET via `daily-trade --action entry` in `.github/workflows/daily-predictor.yml`. Orders are sized using pre-market quotes (which may reflect prior close). For `UP` predictions, active holdings are tracked in `portfolio_positions`. For `DOWN` predictions, virtual `SHORT` trades are logged in the `trades` table.
-  - **Beginning-of-Day Entry Reconciliation**: At ~9:35 AM ET (post-open ingestion hook), `reconcile_daily_open_trades` anchors entry trades and position cost basis to the canonical session open price ($P_{open}$) resolved via a three-tier hierarchy (prediction open, intraday bars, live quote open) before submitting target limit orders (see [[concepts/session-open-reconciliation]]).
-  - **Profit Target Exit**: Immediately following open reconciliation at ~9:35 AM ET, a limit sell order is submitted to Alpaca at the profit target price ($P_{open}^{\text{reconciled}} \times (1 + \text{expected\_return\_pct} / 100) = \text{cost\_basis} \times (1 + \text{expected\_return\_pct} / 100)$). If touched intraday, Alpaca fills the limit order.
-  - **Time-Based Exit**: Unfilled target limit orders are cancelled and remaining open positions are liquidated at ~3:30 PM ET during the afternoon ingestion run (`daily-trade --action exit`), defensively verifying $P_{open}$ reconciliation and realizing PnL with zero retroactive backfilling (see [[concepts/daily-spy-live-trading]]).
-- **Trigger**: Pre-market entry in `.github/workflows/daily-predictor.yml`, target order placement and open reconciliation at 9:35 AM in `main.py run_ingest`, and afternoon liquidation at 3:30 PM in `main.py run_ingest`.
+  - **09:31 Session Entry**: one market order per portfolio, priced off the live quote at 09:31 ET (`shares = int(cash // quote)`). For `UP` predictions the holding is tracked in `portfolio_positions`; for `DOWN` predictions a virtual `SHORT` trade is logged in `trades` and never sent to the broker.
+  - **No intraday profit target**: the position is held unchanged for the session. The target limit order and the 09:35 open reconciliation were retired — they priced the ledger off a pre-market quote and then off a vendor's bar open, neither of which was a price the session printed.
+  - **15:57 Session Exit**: one market order, `close - 3 min` (12:57 on a half day), selling the long or covering the short at the live quote and stamping the realized PnL on both legs (see [[concepts/daily-spy-live-trading]]).
+- **Trigger**: `trading.runner.run_daily_spy_session_loop`, a 30 s lane in the MiniPC daemon. GitHub ingestion no longer trades SPY, so a skipped `ingest.yml` run cannot leave a leg open.
 
 ### 4b. Daily 20+ Year Treasury Bond Trader (`sys-daily-tlt-close-{model}`)
 - **Signal**: Daily 9:30 AM – 4:00 PM ET fixed income predictions (`UP` or `DOWN`, `confidence`, `expected_return_pct`) from `daily_predictions` table (ticker='TLT') produced by `apps/engine/tasks/bond_predictor.py`.
@@ -110,11 +109,11 @@ Currently archived: the retired model ids (`gpt-5.6-luna`, `deepseek-v4-flash`, 
 - **Target Asset**: `SPY`
 - **Position Sizing**: 100% of available cash/equity allocated per session.
 - **Execution Mechanics**:
-  - **Live MOO Entry**: Pre-market Market-On-Open (OPG) market orders submitted to Alpaca before 9:28 AM ET via `daily-trade --action entry` in `.github/workflows/daily-predictor.yml`. For `UP` predictions, active holdings are tracked in `portfolio_positions`. For `DOWN` predictions, virtual `SHORT` trades are logged in the `trades` table.
-  - **Target Hits Ignored**: Holds throughout the regular session without exiting on midday profit target touches.
-  - **Session Close Exit**: Closed at ~3:30 PM ET during the afternoon ingestion run (`daily-trade --action exit`), liquidating Alpaca shares, updating cash, and recording realized PnL.
-- **Idempotency Guardrails**: Re-evaluation runs cleanly check existing cycle trades to prevent double-buy compounding.
-- **Trigger**: Pre-market entry in `.github/workflows/daily-predictor.yml` and afternoon liquidation at 3:30 PM in `main.py run_ingest`.
+  - **09:31 Session Entry**: same lane and sizing as its intraday sibling — one market order per portfolio priced off the live quote at 09:31 ET. For `UP` predictions the holding is tracked in `portfolio_positions`; for `DOWN` predictions a virtual `SHORT` trade is logged in the `trades` table.
+  - **Target Hits Ignored**: holds throughout the regular session without exiting on midday target touches; this family has no target at all.
+  - **Session Close Exit**: one market order at **close - 10 min (≈15:50, 12:50 on a half day)**, selling the long or covering the short at the live quote and stamping realized PnL on both legs. It shares the exit lane with the intraday family, which exits at close - 3 min.
+- **Idempotency Guardrails**: the entry skips a portfolio that already has a trade stamped for the session; the exit skips a leg that already has a SELL/COVER at or after the entry stamp.
+- **Trigger**: `trading.runner.run_daily_spy_session_loop` in the MiniPC daemon. GitHub ingestion no longer trades SPY.
 
 ### 11. Multi-Horizon Thematic Forces Strategy (`sys-future-forces`)
 - **Signal**: Multi-horizon (2 to 24 months) thematic forces across 7 canonical archetypes (geopolitical chokepoints, government defense priorities, sleeping giants, latent distribution turn-ons, AI threat surface toll roads, clinical TAM explosions, and mega-events).
@@ -176,6 +175,5 @@ System portfolios record daily closing performance snapshots in the `public.port
 - [[entities/strategy-explainer]]
 - [[concepts/execution]]
 - [[concepts/alpaca-order-sync]]
-- [[concepts/session-open-reconciliation]]
 - [[concepts/daily-spy-live-trading]]
 - [[entities/pipeline]]

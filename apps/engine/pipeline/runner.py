@@ -36,7 +36,7 @@ def _save_ingestion_log(sb_client, run_id: str, run_date, run_number: int, log_b
 
 
 async def _run_scheduled_trading_hooks(dt_cls, dry_run: bool, log):
-    """Execute scheduled systematic sector and daily SPY trading hooks."""
+    """Execute the time-gated sector hooks. Daily SPY orders live in the daemon lane."""
     try:
         now_ny = dt_cls.now(ZoneInfo("America/New_York"))
         if now_ny.weekday() == 0 and now_ny.hour < 11:
@@ -49,16 +49,6 @@ async def _run_scheduled_trading_hooks(dt_cls, dry_run: bool, log):
 
     try:
         now_ny = dt_cls.now(ZoneInfo("America/New_York"))
-        if now_ny.hour == 9 and now_ny.minute >= 30:
-            log.info("Morning open session detected — Submitting daily SPY target limit orders...")
-            from execution.daily_trading import place_daily_target_limit_orders
-
-            await place_daily_target_limit_orders(dry_run=dry_run)
-    except Exception:
-        log.exception("Daily SPY target limit orders hook failed")
-
-    try:
-        now_ny = dt_cls.now(ZoneInfo("America/New_York"))
         if now_ny.weekday() == 4 and now_ny.hour >= 15:
             log.info("Friday afternoon detected — Checking systematic weekly sector portfolio exit...")
             from execution.sector_trading import run_sector_trade
@@ -66,16 +56,6 @@ async def _run_scheduled_trading_hooks(dt_cls, dry_run: bool, log):
             await run_sector_trade(action="exit")
     except Exception:
         log.exception("Systematic weekly sector exit hook failed")
-
-    try:
-        now_ny = dt_cls.now(ZoneInfo("America/New_York"))
-        if now_ny.hour >= 15:
-            log.info("Afternoon session detected — Checking daily systematic SPY close exits...")
-            from execution.daily_trading import execute_daily_close_exits
-
-            await execute_daily_close_exits(dry_run=dry_run)
-    except Exception:
-        log.exception("Daily systematic SPY close exit hook failed")
 
 
 async def _run_lin_renko_hook(log):

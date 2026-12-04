@@ -21,7 +21,7 @@ The auditor walks a window of trading sessions (default 5, weekdays only) and ch
 | Type | Meaning |
 | :--- | :--- |
 | `MISSING_DAILY_SPY_TRADE` | A daily prediction exists but the system portfolio has fewer than 2 trades for that date. |
-| `INVALID_ENTRY_PRICE_DAILY_SPY` | SPY entry trade price desynced from session open price ($P_{open}$) by > 0.2% (e.g. taking previous close). |
+| `INVALID_ENTRY_PRICE_DAILY_SPY` | SPY entry trade price desynced from session open price ($P_{open}$) by > 0.2% (e.g. taking previous close). Applies to sessions before 2026-12-04 only: from that date the lane prices its entry off the 09:31 quote, so a gap from the 09:30 open is a correct trade, not an anomaly. |
 | `UNCLOSED_SHORT_DAILY_SPY` | SPY entry `SHORT` trade has `realized_pnl IS NULL` despite a matching session exit trade, risking resurrection as an active open short on read paths. |
 | `DESYNCED_EQUITY_DAILY_SPY` | Performance snapshot equity drifts from cumulative equity (prior closing equity + session realized PnL) by > $2.00, auto-healed in `--fix` mode. |
 | `UNLIQUIDATED_WEEKLY_SECTOR_POSITION` | A weekly sector portfolio holds open positions during a period it should be flat (Friday post-close, weekend, or Monday pre-open). |

@@ -84,6 +84,6 @@ def test_the_live_daily_lane_has_no_fixed_utc_session_literals():
     """A fixed 13:30Z/19:30Z is one hour early in EST; the lane must ask the calendar."""
     from pathlib import Path
 
-    source = (Path(__file__).resolve().parents[1] / "execution" / "daily_live_trading.py").read_text(encoding="utf-8")
+    source = (Path(__file__).resolve().parents[1] / "execution" / "daily_session_orders.py").read_text(encoding="utf-8")
     for literal in ("T13:30:00Z", "T19:30:00Z", "T20:00:00Z"):
         assert literal not in source, f"{literal} is a fixed UTC session hour again"

@@ -177,6 +177,52 @@ def test_session_for_without_client_uses_weekday_bounds():
     assert calendar.session_for(date(2026, 11, 28)) is None  # Saturday
 
 
+def test_half_day_predicate_names_the_real_half_days():
+    """Dec 3 and Jul 24 are full sessions; Dec 24 and day-after-Thanksgiving are not.
+
+    The offline predicate used to test `month in (7, 12) and day in (3, 24)`, which
+    marked Dec 3 and Jul 24 as 13:00 closes — that is what made the 2026-12-03
+    afternoon ingestion run abort with "Market is currently closed (Time: 15:31 ET)".
+    """
+    calendar = MarketCalendar()
+
+    for full_day in (date(2026, 12, 3), date(2026, 7, 24)):
+        assert calendar.session_for(full_day)[1] == datetime(
+            full_day.year, full_day.month, full_day.day, 16, 0, tzinfo=ET
+        )
+
+    for half_day in (date(2026, 12, 24), date(2026, 11, 27)):
+        assert calendar.session_for(half_day)[1] == datetime(
+            half_day.year, half_day.month, half_day.day, 13, 0, tzinfo=ET
+        )
+
+
+def test_session_offset_utc_marks_entry_and_exit_minutes():
+    """09:31 is open+1 and 15:57 is close-3, in the right DST frame each time."""
+    from trading.market_calendar import session_offset_utc
+
+    assert session_offset_utc("2026-12-04", after_open=1) == "2026-12-04T14:31:00Z"
+    assert session_offset_utc("2026-12-04", before_close=3) == "2026-12-04T20:57:00Z"
+    assert session_offset_utc("2026-10-02", after_open=1) == "2026-10-02T13:31:00Z"
+    assert session_offset_utc("2026-10-02", before_close=3) == "2026-10-02T19:57:00Z"
+
+
+def test_session_offset_utc_follows_a_half_day_close():
+    from trading.market_calendar import session_offset_utc
+
+    assert session_offset_utc("2026-12-24", before_close=3) == "2026-12-24T17:57:00Z"
+    assert session_offset_utc("2026-12-24", after_open=1) == "2026-12-24T14:31:00Z"
+
+
+def test_session_offset_utc_requires_exactly_one_offset():
+    from trading.market_calendar import session_offset_utc
+
+    with pytest.raises(ValueError):
+        session_offset_utc("2026-12-04")
+    with pytest.raises(ValueError):
+        session_offset_utc("2026-12-04", after_open=1, before_close=3)
+
+
 # ---------------------------------------------------------------------------
 # Hardening: cache staleness, naive inputs, timeouts, failure caching
 # ---------------------------------------------------------------------------

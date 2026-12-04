@@ -44,7 +44,10 @@ Non-SPY system portfolios (TLT, Picks) are **not** subject to this guard — onl
 
 ### Reconciliation & Marking
 
-- `execution/daily_reconciliation.py::reconcile_daily_open_trades` filters portfolios through `is_allowed_daily_spy_owner`.
+- `execution/daily_session_orders.py` filters the **entry** set through `is_allowed_daily_spy_owner`,
+  so a retired or unapproved owner is never opened. The **exit** set is deliberately not filtered:
+  a model dropped from the allowlist, or a portfolio archived, must still be able to give its
+  shares back — otherwise the leg has no automated path out at all.
 - `scripts/update_prices.py::_fetch_portfolio_owners` excludes archived owners and unapproved `sys-daily-spy*` owners from price marking.
 
 ### Backfill & Evaluation

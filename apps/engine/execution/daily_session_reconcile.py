@@ -17,11 +17,18 @@ from execution.daily_session_ledger import (
 )
 
 
-def stamp_leg(client: Any, trade_id: str, pnl: float | None) -> None:
-    """Stamp one named leg, which is what the marker records when it can."""
+def stamp_leg(client: Any, portfolio_id: str, trade_id: str, pnl: float | None) -> None:
+    """Stamp one named leg — the one the exit row says it closed.
+
+    Filtered by portfolio as well as id, so a marker naming another portfolio's trade is a
+    no-op rather than a cross-book write, and by `realized_pnl IS NULL` so an already
+    stamped leg is never overwritten.
+    """
     if pnl is None:
         return
-    client.table("trades").update({"realized_pnl": pnl}).eq("id", trade_id).execute()
+    client.table("trades").update({"realized_pnl": pnl}).eq("id", trade_id).eq("portfolio_id", portfolio_id).is_(
+        "realized_pnl", "null"
+    ).execute()
 
 
 def stamp_open_short(client: Any, portfolio_id: str, lane: Any, pnl: float | None) -> None:
@@ -77,7 +84,7 @@ def reconcile_pending(client: Any, portfolio: dict[str, Any], lane: Any, day: da
         # wrong trade when two are open and leaves the real one visible to a second close.
         named = (parse_credit_marker(row.get("reasoning")) or (None, None, None))[2]
         if named:
-            stamp_leg(client, str(named), row.get("realized_pnl"))
+            stamp_leg(client, portfolio_id, str(named), row.get("realized_pnl"))
         elif row.get("signal") == "COVER":
             stamp_open_short(client, portfolio_id, lane, row.get("realized_pnl"))
         else:

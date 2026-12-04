@@ -36,7 +36,7 @@ def position(client: Any, portfolio_id: str, lane: Any) -> dict[str, Any] | None
 def latest_trade(client: Any, portfolio_id: str, signal: str) -> dict[str, Any] | None:
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, alpaca_status")
         .eq("portfolio_id", str(portfolio_id))
         .eq("signal", signal)
         .execute()
@@ -114,7 +114,7 @@ def pending_exits(client: Any, portfolio_id: str) -> list[dict[str, Any]]:
     """
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, alpaca_status")
         .eq("portfolio_id", str(portfolio_id))
         .like("reasoning", "session-exit:pending%")
         .execute()
@@ -125,7 +125,7 @@ def pending_exits(client: Any, portfolio_id: str) -> list[dict[str, Any]]:
 def entry_for_day(client: Any, portfolio_id: str, day: date, signal: str) -> dict[str, Any] | None:
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, alpaca_status")
         .eq("portfolio_id", str(portfolio_id))
         .eq("signal", signal)
         .gte("executed_at", f"{day.isoformat()}T00:00:00Z")

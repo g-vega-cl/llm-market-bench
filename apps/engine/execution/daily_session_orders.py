@@ -65,6 +65,11 @@ ENTRY_WINDOW_MINUTES = 5
 EXIT_BEFORE_CLOSE_MINUTES = 3
 CLOSE_FAMILY_EXIT_BEFORE_CLOSE_MINUTES = 10
 
+
+class DeferredLeg(RuntimeError):
+    """A close or settlement declined to move money. Fail the tick; do not trade over it."""
+
+
 # A lane that skipped for one of these reasons had nothing to do; anything else means it
 # wanted to trade and could not, which must not be reported as a healthy tick.
 BENIGN_SKIPS = ("Not a US trading day", "Outside the ", "No daily ")
@@ -279,6 +284,10 @@ async def _exit_one(
             client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq(
                 "ticker", lane.ticker
             ).execute()
+            if lane.mirror and already.get("alpaca_status") is None:
+                # The deferred tick deliberately skipped the receipt; finishing the ledger
+                # without it would book a sale the paper venue never made.
+                await _submit(client, lane, str(already["id"]), owner_id, "SELL", int(already["quantity"]))
             return {
                 "owner_id": owner_id,
                 "signal": "SELL",
@@ -372,7 +381,7 @@ async def execute_daily_session_exit(
             failures += 1
             continue
         if exit_row is not None and exit_row.get("deferred"):
-            logger.warning(f"[daily-session] {owner_id}: close deferred, the cash moved mid-write")
+            logger.warning(f"[daily-session] {owner_id}: close deferred — settled on a later tick")
             failures += 1
         elif exit_row is not None:
             exits.append(exit_row)
@@ -446,7 +455,7 @@ async def _settle_stale_leg(
             trade_id=leg_trade_id(portfolio_id, today, "SETTLE-SELL"),
         )
         if not ok:
-            return False
+            raise DeferredLeg(f"stale long settlement for {portfolio['owner_id']} was deferred")
         await _submit(client, lane, trade_id, str(portfolio["owner_id"]), "SELL", qty)
         logger.warning(f"[daily-session] stale long settled: {qty} @ {price:.2f} (pnl {realized:.2f})")
         return True
@@ -460,7 +469,9 @@ async def _settle_stale_leg(
         _realized, _trade_id, ok = close_short(
             lane, client, portfolio, short_trade, price, today, stamp, trade_id=settle_id
         )
-        return ok
+        if not ok:
+            raise DeferredLeg(f"stale cover for {portfolio['owner_id']} was deferred")
+        return True
 
     orphan = reads.orphan_buy(client, portfolio_id, lane, today)
     if orphan is None:
@@ -476,7 +487,9 @@ async def _settle_stale_leg(
         today,
     )
     if not ok:
-        return False
+        # The cost basis is unknown, so opening a new position would trade over a leg whose
+        # ownership nobody can prove. Stop the entry for this portfolio.
+        raise DeferredLeg(f"orphan settlement for {portfolio['owner_id']} was refused")
     await _submit(client, lane, trade_id, str(portfolio["owner_id"]), "SELL", int(orphan["quantity"]))
     return True
 

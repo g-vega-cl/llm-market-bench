@@ -554,3 +554,101 @@ async def test_a_losing_cover_larger_than_cash_books_a_negative_balance():
     assert result["status"] == "success"
     row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
     assert row["cash_balance"] == pytest.approx(1000.0 - 13 * 80.0)
+
+
+@pytest.mark.asyncio
+async def test_a_deferred_close_is_reported_and_later_sends_the_broker_leg():
+    """A lost CAS must not report a sale, and the retry that finishes it must reach the venue."""
+    from execution import daily_session_ledger
+    from execution.daily_session_orders import execute_daily_session_exit
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store, cash=1000.0)
+    portfolio = await getter(OWNER)
+    seed_open_long(store, portfolio.id, qty=13, price=700.0)
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": 710.0})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ) as broker,
+    ):
+        with patch.object(daily_session_ledger, "set_portfolio_cash", return_value=False):
+            first = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
+
+        assert first["status"] == "error"  # deferred counts as a failed close
+        assert first["exits"] == []
+        assert broker.await_count == 0
+        assert store.count("portfolio_positions") == 1  # nothing was cleared
+
+        second = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 58))
+
+    assert second["status"] == "success"
+    assert broker.await_count == 1, "the retry must send the sale the deferred tick skipped"
+    assert store.count("portfolio_positions") == 0
+    row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
+    assert row["cash_balance"] == pytest.approx(1000.0 + 13 * 710.0)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_orphan_stops_the_entry_instead_of_trading_over_it():
+    """Unknown cost basis: fail the tick rather than open a position on an unprovable leg."""
+    from execution.daily_session_orders import execute_daily_session_entry, leg_trade_id
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store, cash=1000.0)
+    portfolio = await getter(OWNER)
+    store.rows.setdefault("trades", []).append(
+        {
+            "id": leg_trade_id(portfolio.id, "2026-12-03", "BUY"),
+            "portfolio_id": portfolio.id,
+            "ticker": "SPY",
+            "signal": "BUY",
+            "quantity": 10,
+            "price": 100.0,
+            "executed_at": "2026-12-03T14:31:00Z",
+            "realized_pnl": None,
+            "reasoning": "session-entry:cash:400.00",  # cash is 1000: neither 400 nor 1400
+        }
+    )
+    seed_prediction(store)
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": 734.0})()),
+        ),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
+    ):
+        result = await execute_daily_session_entry(now_et=now_et(SESSION, 9, 31))
+
+    # The refusal is per portfolio: this one must not trade over its unprovable leg, while
+    # the sibling family, which has no orphan, still enters.
+    assert result["status"] == "error"
+    assert not [e for e in result["entries"] if e["owner_id"] == OWNER]
+    assert not [
+        t
+        for t in store.rows["trades"]
+        if t["portfolio_id"] == portfolio.id
+        and t["signal"] == "BUY"
+        and t["id"] != leg_trade_id(portfolio.id, "2026-12-03", "BUY")
+    ]
+    assert not [p for p in store.rows.get("portfolio_positions", []) if p["portfolio_id"] == portfolio.id]

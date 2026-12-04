@@ -68,6 +68,7 @@ Full detail and commands in [[entities/open-operations-followups]].
 - [ ] **Money Flow Model** - Make a model (based on financial papers) to track money flows.
 - [ ] **Statistical Predictions** - Implement Monte Carlo simulations, Random Forest, and other ML-based prediction models
 - [ ] - Look for statistical analysis for markets
+- [ ] - Integrate [Kronos predictions](https://github.com/shiyu-coder/Kronos) as extra information fed to our LLMs (K-line foundation model output as an additional context block in the prompt).
 - [x] - Benchify; a daily stock picker, which stocks will go up today? And pick 3 up and 3 down.
 - [ ] - Benchify: train small model?
 
@@ -97,6 +98,7 @@ Full detail and commands in [[entities/open-operations-followups]].
 
 ### Gamifying
 
+- [ ] - Reward $10 to the best performers?
 - [ ] - Benchify; can you beat the agent game
   - [ ] - Benchify: challenge people to predict daily weekly etc to produce sectors to predict etc better than you and if they consistently win give them money and they get half and you get half or you can just like a little fee and to get something etc
 

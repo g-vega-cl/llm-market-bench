@@ -4,15 +4,16 @@ Split out of `daily_session_orders` because these are the writes where ordering 
 whole design. PostgREST gives us no transaction, so every intermediate state has to be
 *decidable* by the next tick rather than guessed at.
 
-The markers carry the arithmetic, not just a state name:
+The markers carry both numbers the decision needs:
 
-    session-exit:pending:<cash_after>            on a SELL/COVER row
-    session-entry:cash:<cash_after_the_debit>    on a BUY row
+    session-exit:pending:<cash_after>:<proceeds>    on a SELL/COVER row
+    session-entry:cash:<cash_after_the_debit>       on a BUY row
 
 A bare "pending" flag cannot answer the only question the recovery asks — did the money
-move? — because a crash after the cash write and a crash before it leave the same flag. With
-the expected balance on the row, the next tick compares the portfolio's cash against it and
-learns which side of the write it is on.
+move? — because a crash after the cash write and a crash before it leave the same flag.
+With both figures on the row, the next tick compares the portfolio's balance and lands on
+one of three answers: at the post-credit figure (done), at the pre-credit figure (finish
+it), or neither (do not guess — leave it visible).
 """
 
 from datetime import UTC, date, datetime
@@ -27,18 +28,29 @@ _ENTRY = "session-entry:cash"
 _TOLERANCE = 0.01
 
 
-def credit_marker(cash_after: float) -> str:
-    return f"{_PENDING}:{cash_after:.2f}"
+def credit_marker(cash_after: float, proceeds: float) -> str:
+    return f"{_PENDING}:{cash_after:.2f}:{proceeds:.2f}"
 
 
-def parse_credit_marker(reasoning: Any) -> float | None:
+def parse_credit_marker(reasoning: Any) -> tuple[float, float | None] | None:
+    """`(cash_after, proceeds_or_None)` from a pending marker, or None.
+
+    The first version of this protocol wrote only the balance. Those rows are still in the
+    table if anything crashed under it, so a one-number marker parses with `None` for the
+    proceeds and the caller derives them from the row's quantity and price.
+    """
     text = str(reasoning or "")
     if not text.startswith(f"{_PENDING}:"):
         return None
+    parts = text.split(":")
     try:
-        return float(text.rsplit(":", 1)[1])
+        if len(parts) >= 4:
+            return float(parts[2]), float(parts[3])
+        if len(parts) == 3:
+            return float(parts[2]), None
     except ValueError:
         return None
+    return None
 
 
 def entry_marker(cash_after: float) -> str:
@@ -56,16 +68,28 @@ def parse_entry_marker(reasoning: Any) -> float | None:
 
 
 def credit_state(trade: dict[str, Any], cash_now: float) -> str:
-    """`done` or `credit` — read from the balance the row expects.
+    """`done`, `credit` or `unknown`, from the two balances the row recorded.
+
+    - at the post-credit figure (or above it): the credit landed;
+    - at the pre-credit figure: it did not, finish it;
+    - neither: something else moved the balance. Guessing here is how a recovery either
+      pays twice or silently drops the proceeds, so it refuses and says so.
 
     A row with no marker predates this protocol: its writer credited before recording
-    anything, so the only safe reading is "done". Assuming the opposite would re-pay every
+    anything, so the only safe reading is "done" — the opposite would re-pay every
     historical exit the first time it was inspected.
     """
-    expected = parse_credit_marker(trade.get("reasoning"))
-    if expected is None:
+    parsed = parse_credit_marker(trade.get("reasoning"))
+    if parsed is None:
         return "done"
-    return "done" if abs(cash_now - expected) <= _TOLERANCE else "credit"
+    after, proceeds = parsed
+    if proceeds is None:
+        proceeds = float(trade.get("quantity") or 0.0) * float(trade.get("price") or 0.0)
+    if cash_now >= after - _TOLERANCE:
+        return "done"
+    if abs(cash_now - (after - proceeds)) <= _TOLERANCE:
+        return "credit"
+    return "unknown"
 
 
 def write_performance(client: Any, portfolio_id: str, day: date, equity: float) -> None:
@@ -96,12 +120,34 @@ def update_portfolio_cash(client: Any, portfolio_id: str, equity: float) -> None
     ).eq("id", str(portfolio_id)).execute()
 
 
+def set_cash_only(client: Any, portfolio: dict[str, Any], cash: float) -> None:
+    """Move cash without touching equity: at entry the position carries the rest of the book.
+
+    Writing `total_equity = cash` here is a regression the first version shipped with: the
+    portfolio then reports equity equal to its residual cash for the whole session, and a
+    failed exit freezes that understated figure into the day's performance row.
+    """
+    client.table("portfolios").update(
+        {
+            "cash_balance": cash,
+            "buying_power": cash,
+            "excess_liquidity": cash,
+            "last_updated_at": datetime.now(UTC).isoformat(),
+        }
+    ).eq("id", str(portfolio["id"])).execute()
+
+
 def set_portfolio_cash(client: Any, portfolio: dict[str, Any], value: float, day: date) -> float:
-    """Set the balance to an absolute figure, so re-running the same step is a no-op."""
+    """Set a flat balance to an absolute figure, so re-running the same step is a no-op."""
     portfolio_id = str(portfolio["id"])
     equity = max(0.0, value)
     update_portfolio_cash(client, portfolio_id, equity)
-    write_performance(client, portfolio_id, day, equity)
+    try:
+        write_performance(client, portfolio_id, day, equity)
+    except Exception:
+        # The balance is already correct; a lost snapshot is repaired by the next close or
+        # by the auditor, and must not roll back the money that just moved.
+        logger.exception(f"[daily-session] cash set for {portfolio_id} but the {day} snapshot failed")
     return equity
 
 
@@ -120,13 +166,13 @@ def close_long(
     stamp: str,
     trade_id: str | None = None,
 ) -> tuple[float, str]:
-    """Sell the long: SELL row (carrying the expected balance), cash, entry stamp, position.
+    """Sell the long: SELL row (carrying both balances), cash, entry stamp, position.
 
-    The SELL row goes first because it carries the number the recovery needs. If the cash
-    write never happens the row still says what the balance should be, so the next tick
-    can finish it; if it does happen the two agree and only the position is left. The
-    position goes last: a crash there leaves a sale that is booked and paid — visible and
-    repairable — instead of proceeds that vanish.
+    The SELL row goes first because it is the record the recovery reads. If the cash write
+    never happens the row still says where the balance should be and where it is now, so
+    the next tick finishes it; if it does happen the two agree and only the position is
+    left. The position goes last: a crash there leaves a sale that is booked and paid —
+    visible and repairable — rather than proceeds that vanish.
     """
     portfolio_id = str(portfolio["id"])
     qty = int(position["quantity"])
@@ -147,7 +193,7 @@ def close_long(
         "realized_pnl": realized,
         "realized_pnl_pct": pct,
         "executed_at": stamp,
-        "reasoning": credit_marker(cash_before + qty * price),
+        "reasoning": credit_marker(cash_before + qty * price, qty * price),
     }
     if not lane.mirror:
         # A NULL status would be picked up by the Alpaca NULL-repair pass and queried
@@ -179,8 +225,8 @@ def close_short(
 ) -> tuple[float, str]:
     """Cover the short: COVER row, cash, then stamp the entry.
 
-    The entry stamp comes last on purpose: `_open_short` finds legs by `realized_pnl IS
-    NULL`, so stamping it before the cash moves would hide a leg that has not been paid.
+    The entry stamp comes last on purpose: `open_short` finds legs by `realized_pnl IS
+    NULL`, so stamping it before the cash moves hides a leg that has not been paid.
     """
     portfolio_id = str(portfolio["id"])
     qty = int(short_trade["quantity"])
@@ -203,7 +249,7 @@ def close_short(
             "realized_pnl_pct": pct,
             "alpaca_status": "NO_MIRROR",
             "executed_at": stamp,
-            "reasoning": credit_marker(cash_before + realized),
+            "reasoning": credit_marker(cash_before + realized, realized),
         }
     ).execute()
 
@@ -230,8 +276,7 @@ def settle_orphan_buy(
     Two shapes reach here: the retired pre-market path (a trade row, no cash debit, no
     position — the 2026-12-02..04 TLT rows) and a crash between the lane's trade insert and
     its cash write. They differ in exactly one fact, whether the cost was ever paid, and the
-    entry marker records the balance the debit should have produced. Comparing it with the
-    real balance answers the question instead of guessing:
+    entry marker records the balance the debit should have produced:
 
     - no marker -> written before the protocol existed -> never paid, credit the PnL;
     - cash at or below the recorded balance -> paid, return the full proceeds;
@@ -276,7 +321,7 @@ def settle_orphan_buy(
             "realized_pnl_pct": pct,
             "alpaca_status": "NO_MIRROR",
             "executed_at": stamp,
-            "reasoning": credit_marker(cash_now + credit),
+            "reasoning": credit_marker(cash_now + credit, credit),
         }
     ).execute()
     set_portfolio_cash(client, portfolio, cash_now + credit, day)

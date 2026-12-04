@@ -120,3 +120,33 @@ def covers_for(client: Any, portfolio_id: str, short_trade: dict[str, Any]) -> l
 async def portfolio_row(client: Any, owner_id: str) -> dict[str, Any] | None:
     rows = client.table("portfolios").select("id, owner_id, cash_balance").eq("owner_id", owner_id).limit(1).execute()
     return (rows.data or [None])[0]
+
+
+def pending_exits(client: Any, portfolio_id: str) -> list[dict[str, Any]]:
+    """Every exit whose cash side may not have landed, whatever session it belongs to.
+
+    This is the sweep that makes the protocol self-healing: a COVER that stamped its short
+    or an orphan SELL whose BUY is now hidden are both invisible to the leg queries, but
+    their own rows still say where the balance should be.
+    """
+    rows = (
+        client.table("trades")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning")
+        .eq("portfolio_id", str(portfolio_id))
+        .like("reasoning", "session-exit:pending%")
+        .execute()
+    ).data or []
+    return rows
+
+
+def entry_for_day(client: Any, portfolio_id: str, day: date, signal: str) -> dict[str, Any] | None:
+    rows = (
+        client.table("trades")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning")
+        .eq("portfolio_id", str(portfolio_id))
+        .eq("signal", signal)
+        .gte("executed_at", f"{day.isoformat()}T00:00:00Z")
+        .lte("executed_at", f"{day.isoformat()}T23:59:59Z")
+        .execute()
+    ).data or []
+    return rows[0] if rows else None

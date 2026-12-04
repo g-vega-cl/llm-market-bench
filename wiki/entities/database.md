@@ -157,6 +157,8 @@ After applying any `match_*` DDL or table migrations, run `NOTIFY pgrst, 'reload
 
 Migrations live in `supabase/migrations/` and follow the Supabase naming convention: `YYYYMMDDHHMMSS_description.sql`. Each migration is idempotent and tracked in version control.
 
+- `public.ledger_reconciliation_receipts` (`supabase/migrations/20261204200000_create_ledger_reconciliation_receipts.sql`): pre-materialized offline VectorBT/backtest reconciliation and `daily_predictions` IC/Rank-IC receipts published by `apps/engine/scripts/publish_ledger_receipts.py`. Public `SELECT` (`anon`, `authenticated`), `service_role` write.
+
 ## Related
 
 - [[entities/recipe-studio]]

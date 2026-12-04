@@ -65,6 +65,11 @@ All feature data fetchers import `getDbServerClient` / `getDbBrowserClient` from
 
 `fetchRootContext` (the root route's `createServerFn` in `apps/web/src/routes/__root.tsx`) wraps `auth.getUser()` in a `try/catch` and returns `user: null` (guest) alongside `publicConfig` on any thrown error, missing user, or missing email, logging a `console.warn` rather than propagating. `RootDocument` reads the route context defensively (`context?.user`, `context?.publicConfig`) so it renders safely even when the router is in an error state. `apps/web/src/routes/signup.tsx` renders `<Auth mode="signup" />` directly (rather than redirecting anonymous visitors to `/login`) with explicit Google account-creation copy and `/login` cross-links.
 
+## Ledger & IC Receipts (/audits)
+
+- `apps/web/src/routes/audits/index.tsx` and `apps/web/src/features/audits/pages/AuditsPage.tsx` surface pre-materialized offline reconciliation receipts (`live_recipe_paper`, `recipe_backtest`, and `daily_predictions` IC / Rank-IC) from `public.ledger_reconciliation_receipts` via `LedgerReceiptsSection.tsx`.
+- Strictly adheres to [[concepts/zero-frontend-compute]]: all drift, slippage, and IC metrics are computed offline by `apps/engine/scripts/publish_ledger_receipts.py` (invoked in `.github/workflows/audit.yml`).
+
 ## Related
 
 - [[entities/recipe-studio]]

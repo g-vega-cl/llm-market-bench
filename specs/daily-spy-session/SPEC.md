@@ -127,9 +127,13 @@ from `.github/workflows/daily-predictor.yml` (TLT line stays).
 Rewrite `concepts/system-portfolios.md` §4/§4b, delete `concepts/session-open-reconciliation.md`
 with its index line and inbound links, update `concepts/daily-spy-live-trading.md`,
 `concepts/trade-price-audit.md`, `concepts/state-machines.md` where they assert the old stamps, then
-`wiki_lint.py`, `qmd update && qmd embed`. Repair runs once from `.scratch/` with the post-condition
-asserted from the DB: zero open legs for the owner, `entries == exits` per session,
-`cash_balance == total_equity` on a flat book.
+`wiki_lint.py`, `qmd update && qmd embed`. Repair is committed, not scratch: `specs/daily-spy-session/repair_settle_stranded_shorts.py`
+(one lane at a time, aborts if a settlement exceeds 20% of equity — that guard exists
+because a date-keyed scan once matched TLT shorts and would have covered them at the SPY
+close). Post-condition: zero open daily-lane legs, shorts paired 1:1 with covers per
+portfolio, `cash_balance == total_equity` on a flat book.
+`specs/daily-spy-session/verify_close.py` is the acceptance check for a session: every
+portfolio that entered must carry an exit on its family's minute and be flat after it.
 
 ## Failure containment (added after cold review, round 2)
 

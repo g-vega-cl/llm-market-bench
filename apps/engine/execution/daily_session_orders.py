@@ -432,6 +432,12 @@ async def _settle_stale_leg(
             client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq(
                 "ticker", lane.ticker
             ).execute()
+            if lane.mirror and already.get("alpaca_status") is None:
+                # A row written before the atomic close could have been booked without its
+                # receipt; finishing the ledger alone would leave the venue long.
+                await _submit(
+                    client, lane, str(already["id"]), str(portfolio["owner_id"]), "SELL", int(already["quantity"])
+                )
             return True
         logger.warning(f"[daily-session] settling a stale long for {portfolio['owner_id']} at {price:.2f}")
         qty = int(position["quantity"])
@@ -531,6 +537,7 @@ async def _enter_one(
     day: date,
     dry_run: bool,
     now: datetime,
+    skip_settle: bool = False,
 ) -> dict[str, Any] | None:
     if dry_run:
         portfolio = await reads.portfolio_row(client, owner_id)
@@ -555,7 +562,10 @@ async def _enter_one(
         return None
 
     if not dry_run:
-        await _settle_stale_leg(lane, client, portfolio, price, day, _stamp(now))
+        if not skip_settle:
+            await _settle_stale_leg(lane, client, portfolio, price, day, _stamp(now))
+        # The row, not the object: a settlement in this tick (or the sweep before it) has
+        # already moved the cash, and an object loaded earlier still holds the old figure.
         portfolio = await reads.portfolio_row(client, owner_id) or portfolio
 
     cash = float(portfolio.get("cash_balance") or 0.0)
@@ -583,7 +593,9 @@ async def _enter_one(
     return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price, "alpaca_status": status}
 
 
-async def _settle_lane_only(lane: Lane, client: Any, now: datetime) -> int:
+async def _settle_lane_only(
+    lane: Lane, client: Any, now: datetime, handled: set[str] | None = None, blocked: set[str] | None = None
+) -> int:
     """Settle stale legs before anything is entered, whether or not today has a signal.
 
     Runs for every lane portfolio rather than only those with a prediction: a model whose
@@ -601,14 +613,19 @@ async def _settle_lane_only(lane: Lane, client: Any, now: datetime) -> int:
     price = 0.0
     failures = 0
     for portfolio in portfolios:
+        owner_id = str(portfolio.get("owner_id") or "")
         try:
             if price <= 0:
                 price = await _session_quote(lane)
                 if price <= 0:
                     return failures
             await _settle_stale_leg(lane, client, portfolio, price, now.date(), _stamp(now))
+            if handled is not None:
+                handled.add(owner_id)
         except Exception:
-            logger.exception(f"[daily-session] stale-leg settlement failed for {portfolio.get('owner_id')}")
+            logger.exception(f"[daily-session] stale-leg settlement failed for {owner_id}")
+            if blocked is not None:
+                blocked.add(owner_id)  # refused: do not trade over it
             failures += 1
     return failures
 
@@ -634,7 +651,9 @@ async def execute_daily_session_entry(
         }
 
     client = get_supabase_client()
-    sweep_failures = 0 if dry_run else await _settle_lane_only(lane, client, now)
+    handled: set[str] = set()
+    blocked: set[str] = set()
+    sweep_failures = 0 if dry_run else await _settle_lane_only(lane, client, now, handled, blocked)
 
     predictions = (
         client.table("daily_predictions")
@@ -668,8 +687,12 @@ async def execute_daily_session_entry(
             logger.info(f"[daily-session] {lane.key} {model_name} predicted {direction or 'nothing'}; no entry.")
             continue
         for owner_id in lane.owners(model_name, pred.get("expected_return_pct")):
+            if owner_id in blocked:
+                continue
             try:
-                entry = await _enter_one(lane, client, owner_id, direction, price, day, dry_run, now)
+                entry = await _enter_one(
+                    lane, client, owner_id, direction, price, day, dry_run, now, skip_settle=owner_id in handled
+                )
             except Exception:
                 logger.exception(f"[daily-session] entry failed for {owner_id} on {day}; continuing")
                 failures += 1

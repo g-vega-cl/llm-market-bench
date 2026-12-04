@@ -600,6 +600,9 @@ async def test_a_refused_orphan_stops_the_entry_instead_of_trading_over_it():
     # the sibling family, which has no orphan, still enters.
     assert result["status"] == "error"
     assert not [e for e in result["entries"] if e["owner_id"] == OWNER]
+    # The sibling family has no unprovable leg, so it still trades: a refusal must be
+    # per portfolio, not a lane-wide halt.
+    assert [e for e in result["entries"] if e["owner_id"] != OWNER]
     assert not [
         t
         for t in store.rows["trades"]
@@ -608,3 +611,31 @@ async def test_a_refused_orphan_stops_the_entry_instead_of_trading_over_it():
         and t["id"] != leg_trade_id(portfolio.id, "2026-12-03", "BUY")
     ]
     assert not [p for p in store.rows.get("portfolio_positions", []) if p["portfolio_id"] == portfolio.id]
+
+
+def test_stamp_leg_writes_only_its_own_unstamped_leg():
+    """A marker naming a foreign trade must not write here, and a stamped leg keeps its value."""
+    from execution.daily_session_reconcile import stamp_leg
+
+    store = FakeSupabase()
+    store.rows["trades"] = [
+        {"id": "mine", "portfolio_id": "pf-1", "signal": "SHORT", "quantity": 1, "price": 1.0, "realized_pnl": None},
+        {"id": "theirs", "portfolio_id": "pf-2", "signal": "SHORT", "quantity": 1, "price": 1.0, "realized_pnl": None},
+        {
+            "id": "stamped",
+            "portfolio_id": "pf-1",
+            "signal": "SHORT",
+            "quantity": 1,
+            "price": 1.0,
+            "realized_pnl": 999.0,
+        },
+    ]
+
+    stamp_leg(store, "pf-1", "mine", 10.0)
+    stamp_leg(store, "pf-1", "theirs", 10.0)  # another portfolio's leg
+    stamp_leg(store, "pf-1", "stamped", 10.0)  # already stamped
+
+    by_id = {t["id"]: t for t in store.rows["trades"]}
+    assert by_id["mine"]["realized_pnl"] == 10.0
+    assert by_id["theirs"]["realized_pnl"] is None
+    assert by_id["stamped"]["realized_pnl"] == 999.0

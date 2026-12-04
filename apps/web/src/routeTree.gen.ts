@@ -59,6 +59,7 @@ import { Route as RecipesRecipeIdRouteRouteImport } from './routes/recipes/$reci
 import { Route as MemoriesChainMemoryIdRouteImport } from './routes/memories/chain/$memoryId'
 import { Route as PersonalityTCodeRouteImport } from './routes/personality/t/$code'
 import { Route as PromptsSystemSlugRouteImport } from './routes/prompts/system/$slug'
+import { Route as PromptsTraderTrackRouteImport } from './routes/prompts/trader/$track'
 import { Route as RecipesRecipeIdIndexRouteImport } from './routes/recipes/$recipeId/index'
 import { Route as RecipesRecipeIdBehaviorRouteImport } from './routes/recipes/$recipeId/behavior'
 import { Route as RecipesRecipeIdEditRouteImport } from './routes/recipes/$recipeId/edit'
@@ -318,6 +319,11 @@ const PromptsSystemSlugRoute = PromptsSystemSlugRouteImport.update({
   path: '/prompts/system/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PromptsTraderTrackRoute = PromptsTraderTrackRouteImport.update({
+  id: '/prompts/trader/$track',
+  path: '/prompts/trader/$track',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RecipesRecipeIdIndexRoute = RecipesRecipeIdIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -413,6 +419,7 @@ export interface FileRoutesByFullPath {
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
   '/personality/t/$code': typeof PersonalityTCodeRoute
   '/prompts/system/$slug': typeof PromptsSystemSlugRoute
+  '/prompts/trader/$track': typeof PromptsTraderTrackRoute
   '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
   '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
   '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
@@ -469,6 +476,7 @@ export interface FileRoutesByTo {
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
   '/personality/t/$code': typeof PersonalityTCodeRoute
   '/prompts/system/$slug': typeof PromptsSystemSlugRoute
+  '/prompts/trader/$track': typeof PromptsTraderTrackRoute
   '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
   '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
   '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
@@ -530,6 +538,7 @@ export interface FileRoutesById {
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
   '/personality/t/$code': typeof PersonalityTCodeRoute
   '/prompts/system/$slug': typeof PromptsSystemSlugRoute
+  '/prompts/trader/$track': typeof PromptsTraderTrackRoute
   '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
   '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
   '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
@@ -591,6 +600,7 @@ export interface FileRouteTypes {
     | '/memories/chain/$memoryId'
     | '/personality/t/$code'
     | '/prompts/system/$slug'
+    | '/prompts/trader/$track'
     | '/recipes/$recipeId/behavior'
     | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/performance'
@@ -647,6 +657,7 @@ export interface FileRouteTypes {
     | '/memories/chain/$memoryId'
     | '/personality/t/$code'
     | '/prompts/system/$slug'
+    | '/prompts/trader/$track'
     | '/recipes/$recipeId/behavior'
     | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/performance'
@@ -707,6 +718,7 @@ export interface FileRouteTypes {
     | '/memories/chain/$memoryId'
     | '/personality/t/$code'
     | '/prompts/system/$slug'
+    | '/prompts/trader/$track'
     | '/recipes/$recipeId/behavior'
     | '/recipes/$recipeId/edit'
     | '/recipes/$recipeId/performance'
@@ -764,6 +776,7 @@ export interface RootRouteChildren {
   RecipesLiveRecipeIdRouteRoute: typeof RecipesLiveRecipeIdRouteRouteWithChildren
   MemoriesChainMemoryIdRoute: typeof MemoriesChainMemoryIdRoute
   PromptsSystemSlugRoute: typeof PromptsSystemSlugRoute
+  PromptsTraderTrackRoute: typeof PromptsTraderTrackRoute
   RecipesBacktestJobIdRoute: typeof RecipesBacktestJobIdRoute
 }
 
@@ -1119,6 +1132,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PromptsSystemSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/prompts/trader/$track': {
+      id: '/prompts/trader/$track'
+      path: '/prompts/trader/$track'
+      fullPath: '/prompts/trader/$track'
+      preLoaderRoute: typeof PromptsTraderTrackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/recipes/$recipeId/': {
       id: '/recipes/$recipeId/'
       path: '/'
@@ -1296,6 +1316,7 @@ const rootRouteChildren: RootRouteChildren = {
   RecipesLiveRecipeIdRouteRoute: RecipesLiveRecipeIdRouteRouteWithChildren,
   MemoriesChainMemoryIdRoute: MemoriesChainMemoryIdRoute,
   PromptsSystemSlugRoute: PromptsSystemSlugRoute,
+  PromptsTraderTrackRoute: PromptsTraderTrackRoute,
   RecipesBacktestJobIdRoute: RecipesBacktestJobIdRoute,
 }
 export const routeTree = rootRouteImport

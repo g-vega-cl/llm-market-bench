@@ -35,6 +35,11 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 
 Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `supabase/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, `apps/engine/recipes/`, or `docker/archive/`:
 
+0. Fast-forward the **main checkout** first — the deploy rsyncs `REPO_ROOT`, not your worktree, so pushing from a worktree alone rebuilds the edge with the old code:
+   ```bash
+   git -C "$(git worktree list --porcelain | awk 'NR==1{print $2}')" pull --ff-only origin main
+   ```
+
 1. Verify non-interactive Tailscale SSH first:
    ```bash
    ssh -o BatchMode=yes cv-minipc@minipc true

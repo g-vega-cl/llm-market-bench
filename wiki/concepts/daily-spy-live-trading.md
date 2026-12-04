@@ -5,9 +5,12 @@ category: concept
 
 # Daily SPY Live Trading
 
-`apps/engine/execution/daily_session_orders.py` — opens every `sys-daily-spy*` portfolio
-once at **09:31 ET** and closes it once **three minutes before the bell (15:57 ET)**, both
-priced off the live quote at the instant the order is placed.
+`apps/engine/execution/daily_session_orders.py` — a table of lanes (`SPY_LANE`, `TLT_LANE`)
+driven by one executor: each `sys-daily-spy*` portfolio opens once at **09:31 ET** and closes
+once **three minutes before the bell (15:57 ET)**; the close family closes at 15:50, and the
+`sys-daily-tlt-close*` lane does the same at 15:50 on a forced-fresh TLT quote. Every leg is
+priced off the live quote at the instant the order is placed, and every leg is written in a
+single Postgres transaction (see *One transaction per leg*).
 
 The pre-market Market-On-Open entry, the 09:35 open reconciliation and the profit-target
 limit order were deleted with that change. Between them they priced the ledger at a number
@@ -21,6 +24,7 @@ order expired unfilled while the ledger showed a position.
 | Entry | `[open+1m, open+6m)` — 09:31 through 09:35 | `session_offset_utc(day, after_open=1)` |
 | Intraday exit | `[close-3m, close]` — 15:57 | `session_offset_utc(day, before_close=3)` |
 | Close-family exit | `[close-10m, close]` — 15:50 | `session_offset_utc(day, before_close=10)` |
+| TLT exit | `[close-10m, close]` — 15:50 | same, on the `TLT_LANE` ticker |
 
 On a half day (13:00 close) those become 09:31 / 12:57 / 12:50 automatically, because both
 the windows and the stamps come from `market_calendar.session_for(day)`. The close is a hard
@@ -70,6 +74,35 @@ in `[close-11m, close]`, otherwise `None`. Holidays have no session and therefor
 Ledger first, broker second: a raising broker marks `alpaca_status = ERROR` on the row and
 never rolls back the ledger, because the ledger is the record of what the strategy did.
 
+## One transaction per leg
+
+A leg is not a set of independent writes. `open_daily_session_leg` and
+`close_daily_session_leg` (`supabase/migrations/20261204190000_atomic_daily_session_legs.sql`)
+each apply the whole leg inside Postgres, under a `FOR UPDATE` lock on the portfolio row:
+
+| Function | Writes |
+| --- | --- |
+| `open_daily_session_leg` | entry row, cash debit, `portfolio_positions` upsert, entry marker |
+| `close_daily_session_leg` | exit row, cash delta, entry stamp, position delete, performance upsert |
+| `settle_orphan_buy_leg` | the same, for a legacy BUY that never got a position row |
+
+The deterministic leg id is the idempotency claim *inside* the function: a replay returns the
+first caller's figures and writes nothing. Cash moves as a **delta** (`cash_balance + p_credit`),
+never as an absolute balance read a tick earlier, so a concurrent writer cannot lose an update.
+Nothing clamps at zero — a losing close larger than residual cash is recorded as the negative
+it is.
+
+The engine calls these through `execution/daily_session_ledger.py` (`open_leg`, `close_long`,
+`close_short`, `settle_orphan_buy`). The *domain* decision stays in Python — realized PnL, the
+credit owed, whether a legacy row ever paid for its cost — and the database applies it. When a
+function is missing, the error names the migration instead of failing obscurely; the lane
+fails closed rather than booking a partial leg.
+
+`supabase/tests/004_daily_session_legs_test.sql`, run by `scripts/test_daily_session_legs.sh`
+against a throwaway `postgres:16`, asserts the debit, replay idempotency, the close credit with
+its entry stamp and position delete, a second close as a delta, and a losing cover going
+negative. That harness is the only place these functions run before production.
+
 ## Failure containment
 
 A three-minute exit window is unforgiving, so the lane assumes it will be interrupted.
@@ -80,12 +113,10 @@ A three-minute exit window is unforgiving, so the lane assumes it will be interr
   `SELL`/`COVER`, `SETTLE-SELL`/`SETTLE-COVER` — so an interrupted close is finished by id rather
   than by "a SELL exists today", and a second writer fails the primary-key claim instead of
   buying twice.
-- **A close credits cash before it clears the position.** The failure modes are not symmetric:
-  credit-then-crash leaves a visible double-book (`DESYNCED_EQUITY`), while delete-then-crash
-  loses the proceeds silently and locks the portfolio out of trading. The recovery branch
-  therefore deletes without crediting again — a SELL with a live position means the credit
-  already landed. A close cannot be one transaction over PostgREST (`execute_portfolio_trade`
-  stamps `now()` and cannot carry the session edge), so this ordering *is* the safety policy.
+- **A close is one transaction.** `close_daily_session_leg` writes the exit row, applies the
+  cash delta, stamps the entry and clears the position in one Postgres call. The credit-then-delete
+  ordering, and the recovery branch that deletes without crediting again, now matter only for rows
+  written before 2026-12-04 — a SELL with a live position there means the credit already landed.
 - **A settlement checks the ledger before selling.** If the newest exit is newer than the newest
   entry, the leg is already sold and only the position row is stale — the morning clears the row
   instead of selling again.

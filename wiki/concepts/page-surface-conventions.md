@@ -68,9 +68,9 @@ Putting no visible title on an action surface only works if the user's primary t
 
 Section 4b of `.agents/rules/design-spec.md` therefore establishes **action-first ordering**:
 
-1. **Top slot = active task & primary CTA**: Place only a compact status strip (`BuilderStatusStrip`) and any immediate blocker/prompt (`BuilderErrorBanner`, parked browser draft, or active clarifying question + options) above the primary input or action card.
-2. **Supporting scaffolding below**: Place multi-step roadmaps (`BuilderStepper`), starter template chips (`BuilderStarterChips`), earlier conversation turns (`BuilderMessageHistory`), signed-out parking notices, and secondary links **below** the primary input/CTA.
-3. **Every step & sub-state**: In `/build`, Step 1 (`BuilderChatPanel` describe + clarifying/parked sub-states), Step 2 (`BuilderAlignmentCard`), and Step 3 (`CompiledBotWorkspace`) all keep the next required user action above `BuilderStepper`. `/personality` follows the same rule by opening straight into Act 1 Q1 above the fold.
+1. **Top slot = active task & primary CTA**: Place only a compact status strip (`BuilderStatusStrip`) and any immediate blocker/prompt (`BuilderErrorBanner`, or the active clarifying question + options) above the primary input or action card.
+2. **Supporting scaffolding below**: Place multi-step roadmaps (`BuilderStepper`), starter template chips (`BuilderStarterChips`), earlier conversation turns (`BuilderMessageHistory`), the US-only data-coverage note, and secondary links **below** the primary input/CTA.
+3. **Every step & sub-state**: In `/build`, Step 1 (`BuilderChatPanel` describe + clarifying sub-states), Step 2 (`BuilderAlignmentCard`), and Step 3 (`CompiledBotWorkspace`) all keep the next required user action above `BuilderStepper`. `/personality` follows the same rule by opening straight into Act 1 Q1 above the fold.
 
 ### Action-surface files
 

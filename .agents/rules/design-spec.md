@@ -51,9 +51,9 @@ Ban `text-base`, `text-2xl`..`text-7xl`, arbitrary sizes (`text-[9px]`, `text-[1
 
 ### 4b. Primary action front and center
 
-1. **Top slot = active task + CTA**: At 360px mobile, only a compact status indicator or active prompt/error banner precedes the primary input or CTA.
-2. **Context below**: Multi-step roadmaps/steppers, starter chips, prior history, signed-out notices, and secondary links sit below the primary input/CTA.
-3. **All sub-states**: Follow-up questions, parked drafts, alignment rounds, and compiled workspaces keep the active action above history and roadmaps.
+1. **Top slot = active task + CTA**: At 360px, only a compact status indicator or active banner precedes the primary input or CTA.
+2. **Context below**: Roadmaps, starter chips, prior history, the US-only coverage note and secondary links sit below the primary input/CTA.
+3. **All sub-states**: Follow-up questions, alignment rounds and compiled workspaces keep the action above history and roadmaps.
 
 ## 5. Tactile Matcha & Cedar / Cheddar Voxel geometry
 
@@ -79,6 +79,9 @@ Ban `text-base`, `text-2xl`..`text-7xl`, arbitrary sizes (`text-[9px]`, `text-[1
 5. **Anchor stability**: Keep auxiliary tab panels below primary tables and hero charts.
 6. **Query settlement**: Gate secondary action buttons and volatile badges with `isQuerySettled(queries, isTransitionPending)` from `apps/web/src/lib/query-client.tsx`.
 7. **Core Web Vitals**: Enforce p75 `LCP <= 2.5s`, `INP <= 200ms`, and `CLS <= 0.1` (`https://web.dev/articles/vitals`) via 3-tier JS loading; see `[[concepts/core-web-vitals]]`.
+8. **Controls never materialise**: a control that appears after the first keystroke is a shift: mount it disabled, or leave it out. `/build` has no `Clear`.
+9. **One height tier per action group**: never a 36 px button beside a 40 px one; never a control whose label can wrap. A fixed-height caption may share the row with the one control it describes; a third item or a later-mounting sibling breaks it.
+10. **Fixed-height inputs that scroll**: multi-line inputs are fixed height and scroll (`h-24` + `overflow-y-auto`); auto-growing textareas move every sibling below.
 
 ## 8. Overflow prevention & text wrapping
 

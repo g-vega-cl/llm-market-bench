@@ -1,7 +1,7 @@
 import { type AtmospherePhase, SceneStage } from '@llm-market-bench/ui-design-system';
 import { usePostHog } from '@posthog/react';
 import { Link } from '@tanstack/react-router';
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useId, useRef } from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
 import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
 import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
@@ -17,15 +17,8 @@ import type { BuilderPhase } from './builder-phases';
 import { CompiledBotWorkspace } from './CompiledBotWorkspace';
 import { useBuilderChat } from './use-builder-chat';
 
-const MAX_TEXTAREA_HEIGHT_PX = 240;
-
 export interface BuilderChatPanelProps {
     idea?: string;
-    redirectTo?: '/build';
-    /** Supplied by the route: getRouter() is created without a context object. */
-    userId?: string | null;
-    /** Parked idea read from the cookie during SSR so the card paints in frame 1. */
-    initialPendingIdea?: string | null;
     initialAtmosphere?: AtmospherePhase;
     initialQuota?: RecipeUserQuotaStatus | null;
     initialUserRecipes?: RecipeSummaryItem[];
@@ -40,18 +33,10 @@ function phaseBarClass(phase: BuilderPhase): string {
 
 function resolveIdleStrip(
     phase: BuilderPhase,
-    restoredFromBrowser: boolean,
     statusDetail: string | null,
 ): { label?: string; tone?: 'accent'; detail?: string } {
     if (phase !== 'idle') {
         return { detail: statusDetail ?? undefined };
-    }
-    if (restoredFromBrowser) {
-        return {
-            label: 'SAVED IN BROWSER',
-            tone: 'accent',
-            detail: 'Your saved idea is loaded below — edit or submit to continue.',
-        };
     }
     return {
         label: 'STEP 1 · NOW',
@@ -67,8 +52,6 @@ function resolveIdleStrip(
  */
 export function BuilderChatPanel({
     idea,
-    userId = null,
-    initialPendingIdea = null,
     initialAtmosphere,
     initialQuota = null,
     initialUserRecipes = [],
@@ -79,11 +62,7 @@ export function BuilderChatPanel({
     const { atmosphere, motion, cycleAtmosphere, toggleMotion } =
         useDioramaStage(initialAtmosphere);
 
-    const chat = useBuilderChat({
-        idea,
-        userId,
-        initialPendingIdea,
-    });
+    const chat = useBuilderChat({ idea });
 
     // Fire on first interaction, not on mount.
     const opened = useRef(false);
@@ -93,17 +72,8 @@ export function BuilderChatPanel({
         track(posthog, 'builder_opened', { seeded: Boolean(idea) });
     };
 
-    // Auto-expand textarea height to fit content up to MAX_TEXTAREA_HEIGHT_PX.
-    useLayoutEffect(() => {
-        const el = textareaRef.current;
-        if (!el) return;
-        el.style.height = 'auto';
-        if (!chat.draft) return;
-        const nextHeight = Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT_PX);
-        if (nextHeight > 0) {
-            el.style.height = `${nextHeight}px`;
-        }
-    }, [chat.draft]);
+    // The textarea is a fixed-height trough: it scrolls instead of growing, so a
+    // long idea can never push the CTA and the rest of the card down the page.
 
     const compiledReply = chat.reply?.status === 'ok' ? chat.reply : null;
     if (compiledReply) {
@@ -123,9 +93,12 @@ export function BuilderChatPanel({
 
     const activeAlignment = chat.activeAlignment;
     const isInitialStep = chat.messages.length === 0;
-    const pipelinePhase = chat.phase === 'queued' || chat.phase === 'compiling' ? chat.phase : null;
+    const pipelinePhase =
+        !chat.isRestoring && (chat.phase === 'queued' || chat.phase === 'compiling')
+            ? chat.phase
+            : null;
     const activeStep = activeAlignment ? 2 : 1;
-    const stripProps = resolveIdleStrip(chat.phase, chat.restoredFromBrowser, chat.statusDetail);
+    const stripProps = resolveIdleStrip(chat.phase, chat.statusDetail);
     const alignmentKey = activeAlignment
         ? activeAlignment.questions.map((q) => q.id).join('|')
         : 'align';
@@ -205,7 +178,6 @@ export function BuilderChatPanel({
                     ) : (
                         <BuilderDescribeStep
                             chat={chat}
-                            userId={userId}
                             isInitialStep={isInitialStep}
                             hintId={hintId}
                             textareaRef={textareaRef}

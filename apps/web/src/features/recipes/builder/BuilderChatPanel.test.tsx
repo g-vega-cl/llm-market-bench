@@ -2,9 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STARTER_RECIPES } from '../starter-templates';
-import { clearPendingIdea, savePendingIdea } from '../utils/local-draft';
 import { BuilderChatPanel } from './BuilderChatPanel';
 import { REFUSAL_REASON } from './compiler';
+import { clearQueuedCompile, saveQueuedCompile } from './queued-compile';
 
 const mockNavigate = vi.fn();
 
@@ -73,7 +73,8 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    clearPendingIdea();
+    clearQueuedCompile();
+    window.sessionStorage.clear();
     mockNavigate.mockResolvedValue(undefined);
     vi.mocked(enqueueCompileFn).mockResolvedValue({ jobId: 'job-compile-1' } as never);
     vi.mocked(fetchCompileJobFn).mockResolvedValue({
@@ -87,9 +88,7 @@ beforeEach(() => {
 
 describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment Card)', () => {
     it('renders on SceneStage with CedarRidgeBackdrop, starter chips, 3-step stepper, and sr-only h1', () => {
-        const { container } = renderWithQuery(
-            <BuilderChatPanel userId="user-1" initialAtmosphere="dusk" />,
-        );
+        const { container } = renderWithQuery(<BuilderChatPanel initialAtmosphere="dusk" />);
 
         const stage = container.querySelector('section[data-slot="scene-stage"]');
         expect(stage).toBeInTheDocument();
@@ -132,17 +131,18 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
         expect(pageHeading).toHaveClass('sr-only');
         expect(screen.getByTestId('builder-stage-card')).toHaveClass('voxel-card', 'scene-scrim');
 
-        // Clicking a starter chip fills the strategy textarea and reveals the Clear button.
+        // Clicking a starter chip fills the strategy textarea.
         fireEvent.click(screen.getByRole('button', { name: 'AI Capex Chips' }));
         expect(textarea).toHaveValue(
             'Buy profitable semiconductor leaders on AI data-center capex news with RSI under 65 and positive MACD.',
         );
-        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-        expect(textarea).toHaveValue('');
+        // No Clear control: a textarea holds one control only, so nothing can appear
+        // on the row after the first keystroke and move the CTA.
+        expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
     });
 
     it('shows the US-only data coverage note before compiling', () => {
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
+        renderWithQuery(<BuilderChatPanel />);
 
         const note = screen.getByTestId('data-coverage-note');
         expect(note).toHaveTextContent(/US-listed stocks only/i);
@@ -151,7 +151,7 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
     });
 
     it('places the primary Continue to Alignment CTA below the textarea and supports Ctrl/Cmd+Enter submit', async () => {
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
+        renderWithQuery(<BuilderChatPanel />);
 
         const submitButton = screen.getByRole('button', { name: /continue to alignment/i });
         const textarea = screen.getByLabelText('Describe your trading bot');
@@ -226,7 +226,7 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
             .mockResolvedValueOnce({ jobId: 'job-compile-1' } as never)
             .mockResolvedValueOnce({ jobId: 'job-compile-2' } as never);
 
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
+        renderWithQuery(<BuilderChatPanel />);
 
         fireEvent.change(screen.getByLabelText('Describe your trading bot'), {
             target: { value: 'Buy chipmakers on AI capex news' },
@@ -289,7 +289,7 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
             error_message: null,
         } as never);
 
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
+        renderWithQuery(<BuilderChatPanel />);
 
         fireEvent.change(screen.getByLabelText('Describe your trading bot'), {
             target: { value: 'Buy chipmakers on AI capex news' },
@@ -329,7 +329,7 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
             error_message: null,
         } as never);
 
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
+        renderWithQuery(<BuilderChatPanel />);
 
         fireEvent.change(screen.getByLabelText('Describe your trading bot'), {
             target: { value: 'Follow congressional trades and super PAC donations' },
@@ -360,7 +360,7 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
             error_message: null,
         } as never);
 
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
+        renderWithQuery(<BuilderChatPanel />);
 
         fireEvent.change(screen.getByLabelText('Describe your trading bot'), {
             target: { value: 'Trade momentum breakouts' },
@@ -414,35 +414,31 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
         ).toBeTruthy();
     });
 
-    it('shows STEP 1 · NOW for signed-out visits even if stale pending idea exists in localStorage (no CLS card or sign-in gate)', async () => {
-        const freshView = renderWithQuery(<BuilderChatPanel userId={null} />);
+    it('reloads onto the same describe step with the sentence back and the CTA waiting', async () => {
+        saveQueuedCompile({
+            jobId: 'job-compile-1',
+            idea: 'Buy high-ROIC compounders on pullbacks',
+            enqueuedAt: Date.now() - 5_000,
+        });
 
-        expect(screen.getByTestId('builder-status')).toHaveTextContent('STEP 1 · NOW');
-        expect(screen.queryByTestId('builder-pending-idea')).not.toBeInTheDocument();
-        expect(screen.queryByText(/free google sign-in/i)).not.toBeInTheDocument();
-        freshView.unmount();
+        renderWithQuery(<BuilderChatPanel />);
 
-        savePendingIdea('Buy high-ROIC compounders on pullbacks');
-        const signedOutWithStaleIdea = renderWithQuery(<BuilderChatPanel userId={null} />);
+        // Same shape as a first visit — box, chips and coverage note stay put — so the
+        // hydrated page never swaps the SSR layout for the compile pipeline.
+        const textarea = screen.getByLabelText('Describe your trading bot');
+        expect(textarea).toHaveValue('Buy high-ROIC compounders on pullbacks');
+        expect(screen.getByTestId('builder-starter-chips')).toBeInTheDocument();
+        expect(screen.getByTestId('data-coverage-note')).toBeInTheDocument();
+        expect(screen.queryByTestId('builder-compile-pipeline')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
 
-        expect(screen.getByTestId('builder-status')).toHaveTextContent('STEP 1 · NOW');
-        expect(screen.queryByTestId('builder-pending-idea')).not.toBeInTheDocument();
-        expect(
-            screen.queryByRole('button', { name: /sign in to continue/i }),
-        ).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /continue to alignment/i })).toBeInTheDocument();
-        signedOutWithStaleIdea.unmount();
-
-        // Signed-in return restores the saved idea directly into the main textarea (no competing card).
-        savePendingIdea('Buy high-ROIC compounders on pullbacks');
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
-        const restoredTextarea = screen.getByLabelText('Describe your trading bot');
+        // The queued job is already paid for: the strip reports it and the CTA waits,
+        // so a reload cannot spend a second compile on the same sentence.
         await waitFor(() =>
-            expect(restoredTextarea).toHaveValue('Buy high-ROIC compounders on pullbacks'),
+            expect(screen.getByTestId('builder-status')).toHaveTextContent('COMPILING'),
         );
-        expect(screen.getByTestId('builder-status')).toHaveTextContent('SAVED IN BROWSER');
-        expect(screen.queryByTestId('builder-pending-idea')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /continue to alignment/i })).toBeEnabled();
+        expect(screen.getByRole('button', { name: /continue to alignment/i })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'AI Capex Chips' })).toBeDisabled();
     });
 
     it('renders non-trading declined feedback below the status strip with matching copy', async () => {
@@ -460,7 +456,7 @@ describe('BuilderChatPanel (SceneStage, Starter Chips, 3-Step Flow & Alignment C
             error_message: null,
         } as never);
 
-        renderWithQuery(<BuilderChatPanel userId="user-1" />);
+        renderWithQuery(<BuilderChatPanel />);
 
         fireEvent.change(screen.getByLabelText('Describe your trading bot'), {
             target: { value: 'Tell me a joke' },

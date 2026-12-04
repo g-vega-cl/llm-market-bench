@@ -1,7 +1,6 @@
 /** Lifecycle phases of the /build conversation, one discrete value per state. */
 export type BuilderPhase =
     | 'idle'
-    | 'signed-out'
     | 'queued'
     | 'compiling'
     | 'align'

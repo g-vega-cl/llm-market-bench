@@ -4,8 +4,6 @@ import type { BuilderMessage, CompilerReply } from './compiler';
 export interface BuilderActivePromptProps {
     messages: BuilderMessage[];
     reply: CompilerReply | null;
-    pendingIdea: string | null;
-    isSignedIn: boolean;
     isCompiling?: boolean;
     hasError?: boolean;
     onSend: (text: string) => void;
@@ -31,40 +29,6 @@ function MessageRow({ message }: { message: BuilderMessage }) {
             <p className="text-xs font-normal text-voxel-ink whitespace-pre-wrap break-words">
                 {message.content}
             </p>
-        </div>
-    );
-}
-
-function PendingIdeaCard({
-    idea,
-    disabled,
-    onSend,
-}: {
-    idea: string;
-    isSignedIn: boolean;
-    disabled: boolean;
-    onSend: (text: string) => void;
-}) {
-    return (
-        <div
-            data-testid="builder-pending-idea"
-            className="voxel-trough bg-voxel-trough rounded-none p-3 flex flex-col gap-2 min-w-0"
-        >
-            <span className="text-xs font-normal uppercase text-voxel-muted">
-                Saved in this browser
-            </span>
-            <p className="text-xs font-normal text-voxel-ink break-words">{idea}</p>
-            <div>
-                <Button
-                    variant="solid"
-                    size="sm"
-                    colorScheme="accent"
-                    disabled={disabled}
-                    onClick={() => onSend(idea)}
-                >
-                    Continue
-                </Button>
-            </div>
         </div>
     );
 }
@@ -153,14 +117,12 @@ function resolveLatestQuestionIndex(
 
 /**
  * Active prompt slot rendered above the input/CTA so the user always sees what
- * action is needed right now (parked browser idea, current clarifying question
- * + quick picks, or declined-scope explanation) without scrolling.
+ * action is needed right now (current clarifying question + quick picks, or a
+ * declined-scope explanation) without scrolling.
  */
 export function BuilderActivePrompt({
     messages,
     reply,
-    pendingIdea,
-    isSignedIn,
     isCompiling = false,
     hasError = false,
     onSend,
@@ -171,22 +133,13 @@ export function BuilderActivePrompt({
         isCompiling || hasError,
     );
     const activeQuestion = activeQuestionIndex >= 0 ? messages[activeQuestionIndex] : null;
-    const hasContent = Boolean(pendingIdea) || Boolean(activeQuestion) || Boolean(reply);
+    const hasContent = Boolean(activeQuestion) || Boolean(reply);
 
     return (
         <section
             className={hasContent ? 'flex flex-col gap-2 min-w-0' : 'sr-only'}
             aria-live="polite"
         >
-            {pendingIdea ? (
-                <PendingIdeaCard
-                    idea={pendingIdea}
-                    isSignedIn={isSignedIn}
-                    disabled={isCompiling}
-                    onSend={onSend}
-                />
-            ) : null}
-
             {activeQuestion ? <MessageRow message={activeQuestion} /> : null}
 
             {reply ? (

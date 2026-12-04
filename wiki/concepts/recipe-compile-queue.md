@@ -17,11 +17,14 @@ The Recipe Builder turns a user's natural-language idea into a runnable trading 
 
 ## Per-User Caps
 
-Three independent limits guard the compile lane, all enforced in `apps/web/src/features/recipes/builder/compile-queue.ts`:
+Three independent limits guard the compile lane. All three, the guest meter and the queue insert run inside one Postgres function, `enqueue_builder_compile` (migration `20261203180000_atomic_builder_enqueue.sql`), called by `enqueueCompile` in `apps/web/src/features/recipes/builder/compile-queue.ts`. The limits themselves are TS constants passed in as arguments, so policy stays in one place and the function only does the atomic part:
 
-- **`MAX_PENDING_COMPILES = 1`** — a **single-flight** concurrency lock. A user may have at most one `pending`/`processing` compile at a time; `pendingCompilesMessage()` reads *"You already have a compile in flight. Wait for it to finish, then try again."* (the message is generated from the constant, so raising the cap restores the plural copy automatically).
-- **`BUILDER_BURST_LIMIT = 5` per `BUILDER_BURST_WINDOW_MINUTES = 5`** — a short-term burst window. `enqueueCompile` counts the caller's `mode='compile'` rows created since `now − 5 minutes` and refuses with `builderBurstLimitMessage()` (*"Too many build requests (5 in 5 minutes). Wait a few minutes and try again."*) once the count reaches the limit. This bounds a rapid-fire loop that would otherwise stay under the daily meter while still spending provider tokens.
-- **`BUILDER_DAILY_LIMIT = 25`** — the daily compile budget, spent by the worker (see [[concepts/recipe-builder-usage]]).
+- **`MAX_PENDING_COMPILES = 1`** — a **single-flight** concurrency lock. A user may have at most one `pending`/`processing` compile at a time; `pendingCompilesMessage()` reads *"You already have a compile in flight. Wait for it to finish, then try again."* (the message is generated from the constant, so raising the cap restores the plural copy automatically). The function checks it for the honest message and the partial unique index `idx_recipe_one_pending_compile_per_user` is the real lock, so two simultaneous submits cannot both be admitted.
+- **`BUILDER_BURST_LIMIT = 5` per `BUILDER_BURST_WINDOW_MINUTES = 5`** — a short-term burst window. The function counts the caller's `mode='compile'` rows created since `now − 5 minutes` and refuses with `builderBurstLimitMessage()` (*"Too many build requests (5 in 5 minutes). Wait a few minutes and try again."*) once the count reaches the limit. This bounds a rapid-fire loop that would otherwise stay under the daily meter while still spending provider tokens.
+- **`GUEST_BUILDER_DAILY_LIMIT = 10`** — the guest daily meter, spent inside the same function by a single `INSERT … ON CONFLICT DO UPDATE … WHERE compiles < limit` statement. Check-and-spend in one statement is what makes it exact: the previous read-then-upsert lost increments under concurrent submits.
+- **`BUILDER_DAILY_LIMIT = 25`** — the signed-in daily budget. Not checked at enqueue: the worker spends one compile through `consume_builder_compile()` immediately before the provider call (`apps/engine/recipes/worker.py:418`, see [[concepts/recipe-builder-usage]]), so a signed-in overflow fails the job rather than refusing the submit. `builderLimitMessage()` exists for that case but no caller on the web side uses it.
+
+Because the charge and the insert share one transaction, **a refused submit spends nothing** and a submit that loses the single-flight race has its guest charge rolled back with the failed insert. The function signals refusals as `builder_refused: single_flight | burst | guest_limit`, which `admissionErrorMessage()` maps back to the copy above; anything else surfaces verbatim as `` `${code}: ${message}` ``.
 
 A pending row counts against the single-flight cap until it reaches a terminal status, so a row that never leaves `pending` would hold a user's quota hostage indefinitely — which is exactly what the stale sweep and the client give-up path exist to prevent.
 
@@ -74,20 +77,20 @@ Two more live findings from the same probe round: a provider timeout recorded `e
 
 ## Client-Side Give-Up Path
 
-The builder UI (`apps/web/src/features/recipes/builder/use-builder-chat.ts`) does not count up forever on an unclaimed job. Two thresholds in `compile-queue.ts` drive the behavior:
+The builder UI (`apps/web/src/features/recipes/builder/use-builder-chat.ts`) does not count up forever on an unclaimed job. Two constants in `compile-queue.ts` drive the behavior:
 
-- `QUEUE_SLOW_MS = 60_000` — after a minute, `queuedHint(elapsedMs)` returns an honest strip line: *"still queued — the worker is busy. This is cancelled automatically after 5 minutes, and a stuck job is cleared from your quota after 10."* Before that it returns `null`.
-- `QUEUE_ABANDON_MS = 300_000` — `isQueueAbandoned(elapsedMs)` flips true at five minutes.
+- `QUEUE_SLOW_MS = 60_000` — after a minute, `queuedHint(elapsedMs)` returns an honest strip line: *"still queued — the worker is busy."* Before that it returns `null`. The line is deliberately one clause long (it renders on a phone at 360 px, where a longer sentence wraps and grows the strip) and carries no wall-clock or quota promise: the give-up window restarts on every page load, and a guest compile is spent at admission, so neither claim would hold.
+- `QUEUE_ABANDON_MS = 300_000` — the give-up window, measured by the hook's own `setTimeout` from **when this page started polling** (`pollStartedAtRef`), never from the persisted `enqueuedAt`. A job that finished while the tab was closed must get its result, not a "never picked up" cancel five minutes after the fact. The one exemption is a row the poll has reported as `processing`: a worker that claimed it keeps its result and the daemon owns a row that dies mid-flight, so the timer re-arms for another window instead of exiting (a reaped-and-reclaimed row still gets a give-up path later). Anything else — `pending`, or a poll that never answered — is cancelled when the window expires.
 
-The hook exposes `statusDetail` (the `queuedHint` value while a job is in flight) which `BuilderChatPanel` forwards to `BuilderStatusStrip` as `detail`. An `elapsedRef` mirrors `elapsedMs` so the poll interval can read the current elapsed time without render state.
+The hook exposes `statusDetail` (the `queuedHint` value while a job is in flight) which `BuilderChatPanel` forwards to `BuilderStatusStrip` as `detail`.
 
-When `isQueueAbandoned` fires, the abandon effect:
+When the window expires, the hook:
 
 1. clears the in-flight latch and `jobId`,
-2. calls `fail(ABANDONED_MESSAGE, 'abandoned')` — *"The builder never picked this request up, so it was cancelled. Try again — nothing was spent on it."*, emitted as `builder_failed` with `reason_code: 'abandoned'`,
+2. calls `fail(ABANDONED_MESSAGE, 'abandoned')` — *"The builder never picked this request up, so it was cancelled. Try again."*, emitted as `builder_failed` with `reason_code: 'abandoned'`,
 3. fires `cancelCompileFn({ data: { jobId } })` best-effort (a failure is swallowed; the daemon sweep is the backstop for a closed tab).
 
-The poll `refetchInterval` also stops returning `2000` once the client has given up, so it stops hammering the server while the abandon effect cancels the row.
+The poll `refetchInterval` follows the row's status (`2000` while `pending`/`processing`) and stops once the job settles; the timeout owns giving up.
 
 ## Failure Taxonomy
 

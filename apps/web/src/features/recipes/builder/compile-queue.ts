@@ -60,15 +60,9 @@ export function builderBurstLimitMessage(): string {
 /** Strip copy while a job sits unclaimed; null until it is worth saying. */
 export function queuedHint(elapsedMs: number): string | null {
     if (elapsedMs < QUEUE_SLOW_MS) return null;
-    return 'still queued — the worker is busy. This is cancelled automatically after 5 minutes, and a stuck job is cleared from your quota after 10.';
-}
-
-export function isQueueAbandoned(elapsedMs: number): boolean {
-    return elapsedMs >= QUEUE_ABANDON_MS;
-}
-
-function todayUtc(): string {
-    return new Date().toISOString().slice(0, 10);
+    // No wall-clock promise here: after a reload the give-up window restarts, so a
+    // "cancelled after 5 minutes" line would contradict the clock beside it.
+    return 'still queued — the worker is busy.';
 }
 
 function validateJobId(value: unknown): string {
@@ -93,88 +87,32 @@ export function buildCompilePayload(messages: BuilderMessage[], model = 'auto-go
     };
 }
 
-type AdminDb = ReturnType<typeof getDbAdminClient>;
+export function guestLimitMessage(): string {
+    return `Guest daily builder limit reached (${GUEST_BUILDER_DAILY_LIMIT} compiles). Sign in with Google for unlimited builds.`;
+}
 
-/** Charges one guest compile against today's allowance, refusing at the ceiling. */
-async function chargeGuestCompile(db: AdminDb, guestId: string): Promise<void> {
-    const usageDay = todayUtc();
-    const { data: usage } = await db
-        .from('guest_daily_usage')
-        .select('compiles')
-        .eq('guest_id', guestId)
-        .eq('usage_day', usageDay)
-        .maybeSingle();
-    const compiles = Number((usage as { compiles?: number } | null)?.compiles ?? 0);
-    if (compiles >= GUEST_BUILDER_DAILY_LIMIT) {
-        throw new Error(
-            `Guest daily builder limit reached (${GUEST_BUILDER_DAILY_LIMIT} compiles). Sign in with Google for unlimited builds.`,
-        );
+/** Refusal codes the admission RPC raises, mapped to copy the browser already knows. */
+const ADMISSION_REFUSALS: Record<string, () => string> = {
+    single_flight: pendingCompilesMessage,
+    burst: builderBurstLimitMessage,
+    guest_limit: guestLimitMessage,
+};
+
+function admissionErrorMessage(error: { code?: string; message?: string }): string {
+    const message = error.message ?? '';
+    for (const [refusal, copy] of Object.entries(ADMISSION_REFUSALS)) {
+        if (message.includes(`builder_refused: ${refusal}`)) return copy();
     }
-    await db.from('guest_daily_usage').upsert(
-        {
-            guest_id: guestId,
-            usage_day: usageDay,
-            compiles: compiles + 1,
-            updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'guest_id,usage_day' },
-    );
+    return `${error.code ?? 'error'}: ${message}`;
 }
 
-/** One compile in flight per user keeps the builder single-flight. */
-async function assertSingleFlight(db: AdminDb, userId: string): Promise<void> {
-    const { data: pending, error } = await db
-        .from('recipe_execution_queue')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('mode', 'compile')
-        .in('status', ['pending', 'processing']);
-    if (error) throw new Error(error.message);
-    if (Array.isArray(pending) && pending.length >= MAX_PENDING_COMPILES) {
-        throw new Error(pendingCompilesMessage());
-    }
-}
-
-/** Refuses a burst of compiles inside the rolling window. */
-async function assertBurstWindowClear(db: AdminDb, userId: string): Promise<void> {
-    const sinceIso = new Date(Date.now() - BUILDER_BURST_WINDOW_MINUTES * 60 * 1000).toISOString();
-    const { data: recent, error } = await db
-        .from('recipe_execution_queue')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('mode', 'compile')
-        .gte('created_at', sinceIso);
-    if (error) throw new Error(error.message);
-    if (Array.isArray(recent) && recent.length >= BUILDER_BURST_LIMIT) {
-        throw new Error(builderBurstLimitMessage());
-    }
-}
-
-/** Inserts the locked compile job, mapping the unique-violation race to single-flight. */
-async function insertCompileJob(
-    db: AdminDb,
-    params: { userId: string; messages: BuilderMessage[]; isGuest: boolean },
-): Promise<string> {
-    const model = params.isGuest ? 'free-auto' : 'auto-go';
-    const { data, error } = await db
-        .from('recipe_execution_queue')
-        .insert({
-            recipe_id: null,
-            user_id: params.userId,
-            mode: 'compile',
-            priority: 10,
-            provider: params.isGuest ? 'free-llm-proxy' : 'auto-go',
-            model,
-            payload_json: buildCompilePayload(params.messages, model),
-        })
-        .select('id')
-        .single();
-
-    if (error?.code === '23505') throw new Error(pendingCompilesMessage());
-    if (error) throw new Error(`${error.code ?? 'error'}: ${error.message}`);
-    return String((data as { id: string }).id);
-}
-
+/**
+ * Admits one compile. Postgres does the whole admission — single-flight, burst window,
+ * guest metering and the queue insert — in one transaction
+ * (`enqueue_builder_compile`, migration 20261203180000), because charging in the web
+ * layer first spent a guest compile on requests that were then refused, and lost the
+ * charge entirely when a concurrent submit won the single-flight race.
+ */
 export async function enqueueCompile(
     userId: string,
     messages: BuilderMessage[],
@@ -182,11 +120,22 @@ export async function enqueueCompile(
 ): Promise<string> {
     const validatedMessages = validateBuilderMessages(messages);
     const db = getDbAdminClient();
+    const model = isGuest ? 'free-auto' : 'auto-go';
 
-    if (isGuest) await chargeGuestCompile(db, userId);
-    await assertSingleFlight(db, userId);
-    await assertBurstWindowClear(db, userId);
-    return insertCompileJob(db, { userId, messages: validatedMessages, isGuest });
+    const { data, error } = await db.rpc('enqueue_builder_compile', {
+        p_user_id: userId,
+        p_is_guest: isGuest,
+        p_provider: isGuest ? 'free-llm-proxy' : 'auto-go',
+        p_model: model,
+        p_payload: buildCompilePayload(validatedMessages, model),
+        p_guest_limit: GUEST_BUILDER_DAILY_LIMIT,
+        p_burst_limit: BUILDER_BURST_LIMIT,
+        p_burst_window_ms: BUILDER_BURST_WINDOW_MINUTES * 60_000,
+    });
+
+    if (error) throw new Error(admissionErrorMessage(error));
+    if (typeof data !== 'string' || !data) throw new Error('Compile queue returned no job id');
+    return data;
 }
 
 export async function readCompileJob(jobId: string, userId: string): Promise<CompileJob | null> {

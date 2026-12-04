@@ -101,7 +101,6 @@ function BuilderStarterChips({
 
 export interface BuilderDescribeStepProps {
     chat: BuilderChat;
-    userId: string | null;
     isInitialStep: boolean;
     hintId: string;
     textareaRef: RefObject<HTMLTextAreaElement | null>;
@@ -115,7 +114,6 @@ export interface BuilderDescribeStepProps {
  */
 export function BuilderDescribeStep({
     chat,
-    userId,
     isInitialStep,
     hintId,
     textareaRef,
@@ -125,7 +123,7 @@ export function BuilderDescribeStep({
     const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault();
-            if (chat.draft.trim() && !chat.isCompiling) {
+            if (chat.draft.trim() && !chat.isCompiling && !chat.isRestoring) {
                 void chat.send(chat.draft);
             }
         }
@@ -145,8 +143,6 @@ export function BuilderDescribeStep({
             <BuilderActivePrompt
                 messages={chat.messages}
                 reply={chat.reply}
-                pendingIdea={chat.pendingIdea}
-                isSignedIn={Boolean(userId)}
                 isCompiling={chat.isCompiling}
                 hasError={Boolean(chat.error)}
                 onSend={(text) => void chat.send(text)}
@@ -163,7 +159,6 @@ export function BuilderDescribeStep({
                     <div className="voxel-trough bg-voxel-trough rounded-none flex w-full p-3 transition-colors focus-within:ring-2 focus-within:ring-accent/40">
                         <textarea
                             ref={textareaRef}
-                            rows={3}
                             aria-label="Describe your trading bot"
                             aria-describedby={hintId}
                             placeholder="Describe what your bot should trade and when to enter or exit..."
@@ -172,39 +167,20 @@ export function BuilderDescribeStep({
                             onKeyDown={handleTextareaKeyDown}
                             onFocus={onFocusTextarea}
                             maxLength={MAX_TURN_CHARS}
-                            className="w-full min-h-[clamp(3.5rem,7vw,4.5rem)] max-h-60 resize-none overflow-y-auto bg-transparent text-xs font-normal leading-relaxed text-voxel-ink placeholder:text-voxel-muted focus:outline-none disabled:opacity-50"
+                            className="h-24 w-full resize-none overflow-y-auto bg-transparent text-xs font-normal leading-relaxed text-voxel-ink placeholder:text-voxel-muted focus:outline-none disabled:opacity-50"
                         />
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-4 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <span
-                                id={hintId}
-                                className="text-xs font-normal text-voxel-muted min-w-0"
-                            >
-                                {`${String(chat.draft.length)} / ${String(MAX_TURN_CHARS)} · Ctrl/⌘+Enter to submit`}
-                            </span>
-                            {chat.draft.length > 0 ? (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    colorScheme="neutral"
-                                    onClick={() => {
-                                        chat.setDraft('');
-                                        textareaRef.current?.focus();
-                                    }}
-                                >
-                                    Clear
-                                </Button>
-                            ) : null}
-                        </div>
+                        <span id={hintId} className="text-xs font-normal text-voxel-muted min-w-0">
+                            {`${String(chat.draft.length)} / ${String(MAX_TURN_CHARS)} · Ctrl/⌘+Enter to submit`}
+                        </span>
                         <Button
                             type="submit"
                             variant="solid"
                             size="md"
                             colorScheme="accent"
                             className="voxel-btn--hero"
-                            disabled={!chat.draft.trim()}
+                            disabled={!chat.draft.trim() || chat.isRestoring}
                         >
                             {isInitialStep ? 'Continue to Alignment →' : 'Send Answer →'}
                         </Button>
@@ -212,11 +188,14 @@ export function BuilderDescribeStep({
                 </form>
             ) : null}
 
-            {isInitialStep && !chat.pendingIdea ? (
-                <BuilderStarterChips disabled={chat.isCompiling} onSelect={onSelectChip} />
+            {isInitialStep ? (
+                <BuilderStarterChips
+                    disabled={chat.isCompiling || chat.isRestoring}
+                    onSelect={onSelectChip}
+                />
             ) : null}
 
-            {isInitialStep && !chat.pendingIdea ? <DataCoverageNote /> : null}
+            {isInitialStep ? <DataCoverageNote /> : null}
 
             <BuilderMessageHistory
                 messages={chat.messages}

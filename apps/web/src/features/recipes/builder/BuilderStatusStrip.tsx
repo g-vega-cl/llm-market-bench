@@ -24,12 +24,6 @@ function describe(phase: BuilderPhase, detail?: string): StatusView {
                 text: detail ?? 'asking the model, then validating the recipe',
                 tone: 'accent',
             };
-        case 'signed-out':
-            return {
-                label: 'SIGN IN TO BUILD',
-                text: 'Your idea is parked in this browser until you sign in.',
-                tone: 'info',
-            };
         case 'align':
             return {
                 label: 'ALIGNING STRATEGY',
@@ -57,7 +51,7 @@ function describe(phase: BuilderPhase, detail?: string): StatusView {
         case 'error':
             return {
                 label: 'FAILED',
-                text: detail ?? 'Nothing was queued. Try again, or rephrase the idea.',
+                text: detail ?? 'The last compile did not finish. Try again, or rephrase the idea.',
                 tone: 'danger',
             };
         default:

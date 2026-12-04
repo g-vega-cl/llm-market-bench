@@ -22,8 +22,6 @@ vi.mock('./compile-queue', async (importOriginal) => ({
 
 import { cancelCompileFn, enqueueCompileFn, fetchCompileJobFn } from './compile-queue';
 
-const onNeedSignIn = vi.fn();
-
 function wrapper({ children }: { children: React.ReactNode }) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -42,27 +40,8 @@ function job(overrides: Record<string, unknown>) {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     vi.mocked(enqueueCompileFn).mockResolvedValue({ jobId: 'job-1' } as never);
-});
-
-describe('useBuilderChat (SSR pending idea)', () => {
-    beforeEach(() => {
-        window.localStorage.clear();
-    });
-
-    it('ignores initialPendingIdea for guests so no parked card or sign-in gate appears', () => {
-        const { result } = renderHook(
-            () =>
-                useBuilderChat({
-                    userId: null,
-                    initialPendingIdea: 'buy chips on capex',
-                }),
-            { wrapper },
-        );
-
-        expect(result.current.pendingIdea).toBeNull();
-        expect(result.current.phase).toBe('idle');
-    });
 });
 
 describe('useBuilderChat (queued compiles)', () => {
@@ -72,10 +51,7 @@ describe('useBuilderChat (queued compiles)', () => {
             vi.mocked(fetchCompileJobFn).mockResolvedValue(
                 job({ status: 'pending', progress_pct: 0 }) as never,
             );
-            const { result } = renderHook(
-                () => useBuilderChat({ userId: 'user-1', onNeedSignIn }),
-                { wrapper },
-            );
+            const { result } = renderHook(() => useBuilderChat({}), { wrapper });
 
             await act(async () => {
                 await result.current.send('buy chipmakers on AI capex');
@@ -116,7 +92,7 @@ describe('useBuilderChat (queued compiles)', () => {
             }) as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -141,7 +117,7 @@ describe('useBuilderChat (queued compiles)', () => {
             job({ status: 'pending', progress_pct: 5 }) as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -158,7 +134,7 @@ describe('useBuilderChat (queued compiles)', () => {
             job({ result_json: { content: 'I would rather chat about it.' } }) as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -180,7 +156,7 @@ describe('useBuilderChat (queued compiles)', () => {
             job({ status: 'failed', result_json: null, error_message: 'provider 503' }) as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -201,7 +177,7 @@ describe('useBuilderChat (queued compiles)', () => {
                 error_message: 'The model took too long to answer. Try again.',
             }) as never,
         );
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -220,7 +196,7 @@ describe('useBuilderChat (queued compiles)', () => {
     it('turns an envelope-less poll into a legible failure, not a TypeError', async () => {
         vi.mocked(fetchCompileJobFn).mockResolvedValue(undefined as never);
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -238,7 +214,7 @@ describe('useBuilderChat (queued compiles)', () => {
             new Error('Daily builder limit reached (25 compiles).') as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -254,7 +230,7 @@ describe('useBuilderChat (queued compiles)', () => {
     it('latches an in-flight enqueue so a double click spends one compile', async () => {
         vi.mocked(fetchCompileJobFn).mockResolvedValue(job({ status: 'pending' }) as never);
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -290,7 +266,7 @@ describe('useBuilderChat (queued compiles)', () => {
                       },
                   })) as never);
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -313,7 +289,7 @@ describe('useBuilderChat (queued compiles)', () => {
             job({ status: 'failed', result_json: null, error_message: 'provider 503' }) as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -333,7 +309,7 @@ describe('useBuilderChat (queued compiles)', () => {
     });
 
     it('enqueues an anonymous guest compile directly without asking for sign-in', async () => {
-        const { result } = renderHook(() => useBuilderChat({ userId: null }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -344,7 +320,6 @@ describe('useBuilderChat (queued compiles)', () => {
         expect(enqueueCompileFn).toHaveBeenCalledWith({
             data: { messages: [{ role: 'user', content: 'buy chipmakers' }] },
         });
-        expect(onNeedSignIn).not.toHaveBeenCalled();
         expect(result.current.isCompiling).toBe(true);
     });
 
@@ -362,7 +337,7 @@ describe('useBuilderChat (queued compiles)', () => {
             }) as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -403,7 +378,7 @@ describe('useBuilderChat (queued compiles)', () => {
                 }) as never,
             );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -453,7 +428,7 @@ describe('useBuilderChat (queued compiles)', () => {
                 }) as never,
             );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -522,7 +497,7 @@ describe('useBuilderChat (queued compiles)', () => {
                 }) as never,
             );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 
@@ -579,7 +554,7 @@ describe('useBuilderChat (queued compiles)', () => {
             job({ result_json: { content: alignContent } }) as never,
         );
 
-        const { result } = renderHook(() => useBuilderChat({ userId: 'user-1', onNeedSignIn }), {
+        const { result } = renderHook(() => useBuilderChat({}), {
             wrapper,
         });
 

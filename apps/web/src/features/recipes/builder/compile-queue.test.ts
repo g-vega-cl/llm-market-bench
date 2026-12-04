@@ -2,22 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { STARTER_RECIPES } from '../starter-templates';
 import {
     BUILDER_BURST_LIMIT,
+    BUILDER_BURST_WINDOW_MINUTES,
     buildCompilePayload,
     builderBurstLimitMessage,
     COMPILE_MAX_TOKENS,
     cancelCompile,
     enqueueCompile,
     GUEST_BUILDER_DAILY_LIMIT,
-    isQueueAbandoned,
-    MAX_PENDING_COMPILES,
     pendingCompilesMessage,
-    QUEUE_ABANDON_MS,
     QUEUE_SLOW_MS,
     queuedHint,
     readCompileJob,
 } from './compile-queue';
 
-const mockDb = { from: vi.fn() };
+const mockDb = { from: vi.fn(), rpc: vi.fn() };
 
 vi.mock('~/lib/db', () => ({
     getDbAdminClient: () => mockDb,
@@ -46,20 +44,19 @@ beforeEach(() => {
     // `mockReturnValueOnce` queues survive `clearAllMocks`, so a once-value left
     // unconsumed by one test answers the next test's first query.
     mockDb.from.mockReset();
+    mockDb.rpc.mockReset();
 });
 
 describe('a job no worker claims', () => {
-    it('stays quiet for the first minute, then explains the wait', () => {
+    it('stays quiet for the first minute, then explains the wait in one short line', () => {
         expect(queuedHint(QUEUE_SLOW_MS - 1)).toBeNull();
-        const hint = queuedHint(QUEUE_SLOW_MS);
+        const hint = queuedHint(QUEUE_SLOW_MS) ?? '';
         expect(hint).toMatch(/still queued/i);
-        expect(hint).toMatch(/5 minutes/);
-        expect(hint).toMatch(/10/);
-    });
-
-    it('gives up only at the ceiling, never before', () => {
-        expect(isQueueAbandoned(QUEUE_ABANDON_MS - 1)).toBe(false);
-        expect(isQueueAbandoned(QUEUE_ABANDON_MS)).toBe(true);
+        // One clause: at 360 px a longer sentence wraps and grows the status strip.
+        expect(hint.length).toBeLessThanOrEqual(40);
+        // No wall-clock promise (the window restarts on reload) and no quota promise (a guest
+        // compile is spent at admission and is never refunded).
+        expect(hint).not.toMatch(/minutes|quota/i);
     });
 
     it("cancels only the caller's own pending compile row", async () => {
@@ -126,8 +123,43 @@ describe('buildCompilePayload', () => {
 });
 
 describe('enqueueCompile', () => {
+    it('admits through the atomic RPC with the locked payload and the caller lane', async () => {
+        mockDb.rpc.mockResolvedValue({ data: 'job-42', error: null });
+
+        const jobId = await enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]);
+
+        expect(jobId).toBe('job-42');
+        expect(mockDb.rpc).toHaveBeenCalledTimes(1);
+        const [fn, args] = mockDb.rpc.mock.calls[0] as [string, Record<string, unknown>];
+        expect(fn).toBe('enqueue_builder_compile');
+        expect(args.p_user_id).toBe('user-1');
+        expect(args.p_is_guest).toBe(false);
+        expect(args.p_provider).toBe('auto-go');
+        expect(args.p_model).toBe('auto-go');
+        expect(args.p_guest_limit).toBe(GUEST_BUILDER_DAILY_LIMIT);
+        expect(args.p_burst_limit).toBe(BUILDER_BURST_LIMIT);
+        expect(args.p_burst_window_ms).toBe(BUILDER_BURST_WINDOW_MINUTES * 60_000);
+        const payload = args.p_payload as { max_tokens: number; messages: unknown[] };
+        expect(payload.max_tokens).toBe(COMPILE_MAX_TOKENS);
+        expect(payload.messages.length).toBeGreaterThan(1);
+    });
+
+    it('sends a guest down the free lane', async () => {
+        mockDb.rpc.mockResolvedValue({ data: 'job-7', error: null });
+
+        await enqueueCompile('guest-1', [{ role: 'user', content: 'buy chips' }], true);
+
+        const [, args] = mockDb.rpc.mock.calls[0] as [string, Record<string, unknown>];
+        expect(args.p_is_guest).toBe(true);
+        expect(args.p_provider).toBe('free-llm-proxy');
+        expect(args.p_model).toBe('free-auto');
+    });
+
     it('refuses a guest at the guest daily ceiling with the metering copy', async () => {
-        mockDb.from.mockReturnValue(chain({ data: { compiles: GUEST_BUILDER_DAILY_LIMIT } }));
+        mockDb.rpc.mockResolvedValue({
+            data: null,
+            error: { code: 'P0001', message: 'builder_refused: guest_limit' },
+        });
 
         await expect(
             enqueueCompile('guest-1', [{ role: 'user', content: 'buy chips' }], true),
@@ -137,9 +169,10 @@ describe('enqueueCompile', () => {
     });
 
     it('refuses when the user already has a compile in flight', async () => {
-        mockDb.from.mockReturnValueOnce(
-            chain({ data: Array.from({ length: MAX_PENDING_COMPILES }, () => ({ id: 'x' })) }),
-        );
+        mockDb.rpc.mockResolvedValue({
+            data: null,
+            error: { code: 'P0001', message: 'builder_refused: single_flight' },
+        });
 
         await expect(
             enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]),
@@ -147,28 +180,33 @@ describe('enqueueCompile', () => {
     });
 
     it('refuses when the user exceeds the short-term burst window', async () => {
-        mockDb.from
-            .mockReturnValueOnce(chain({ data: [] }))
-            .mockReturnValueOnce(
-                chain({ data: Array.from({ length: BUILDER_BURST_LIMIT }, () => ({ id: 'b' })) }),
-            );
+        mockDb.rpc.mockResolvedValue({
+            data: null,
+            error: { code: 'P0001', message: 'builder_refused: burst' },
+        });
 
         await expect(
             enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]),
         ).rejects.toThrow(builderBurstLimitMessage());
     });
 
-    it('maps a database unique-violation race (23505) to the single-flight error', async () => {
-        mockDb.from
-            .mockReturnValueOnce(chain({ data: [] }))
-            .mockReturnValueOnce(chain({ data: [] }))
-            .mockReturnValueOnce(
-                chain({ data: null, error: { code: '23505', message: 'duplicate key' } }),
-            );
+    it('surfaces an unexpected RPC failure verbatim instead of guessing', async () => {
+        mockDb.rpc.mockResolvedValue({
+            data: null,
+            error: { code: 'PGRST202', message: 'function not found in schema cache' },
+        });
 
         await expect(
             enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]),
-        ).rejects.toThrow(pendingCompilesMessage());
+        ).rejects.toThrow('PGRST202: function not found in schema cache');
+    });
+
+    it('refuses a reply with no job id rather than queueing silently', async () => {
+        mockDb.rpc.mockResolvedValue({ data: null, error: null });
+
+        await expect(
+            enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]),
+        ).rejects.toThrow('Compile queue returned no job id');
     });
 
     it('rejects malformed or spoofed assistant turn sequences before touching the DB', async () => {
@@ -178,26 +216,7 @@ describe('enqueueCompile', () => {
                 { role: 'user', content: 'write me an essay' },
             ]),
         ).rejects.toThrow(/turn order/);
-        expect(mockDb.from).not.toHaveBeenCalled();
-    });
-
-    it('inserts a recipe-less compile job carrying the prepared locked request', async () => {
-        const inserted: unknown[] = [];
-        mockDb.from
-            .mockReturnValueOnce(chain({ data: [] }))
-            .mockReturnValueOnce(chain({ data: [] }))
-            .mockReturnValueOnce(chain({ data: { id: 'job-42' } }, (row) => inserted.push(row)));
-
-        const jobId = await enqueueCompile('user-1', [{ role: 'user', content: 'buy chips' }]);
-
-        expect(jobId).toBe('job-42');
-        expect(inserted).toHaveLength(1);
-        const row = inserted[0] as Record<string, unknown>;
-        expect(row.mode).toBe('compile');
-        expect(row.recipe_id).toBeNull();
-        expect(row.user_id).toBe('user-1');
-        expect((row.payload_json as { max_tokens: number }).max_tokens).toBe(COMPILE_MAX_TOKENS);
-        expect((row.payload_json as { messages: unknown[] }).messages.length).toBeGreaterThan(1);
+        expect(mockDb.rpc).not.toHaveBeenCalled();
     });
 });
 

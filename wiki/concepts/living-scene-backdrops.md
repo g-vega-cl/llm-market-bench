@@ -190,7 +190,7 @@ All three backdrops take their **motion** from that prop: `GardenBackdrop` settl
 - `apps/web/src/features/home/pages/HomeCtaPage.test.tsx` — verifies the `SceneStage` hero shell (`data-stage-viewport="true"` + `min-h-svh`, never `min-h-80` or `min-h-dvh`), `initialAtmosphere` SSR/CSR parity, open-sky 3-CTA stack, HUD atmosphere/motion controls with no `world-switcher` (under the suite's mocked reduced-motion preference the toggle reads `Motion: reduced` and is disabled), and `/personality` link.
 - `apps/web/src/features/personality/personality-data.test.ts` & `PersonalityQuizPage.test.tsx` — verify the 16-question 4-axis diagnostic scoring engine, full 16-archetype reachability, starter recipe integrity, top-2 bot matches linking to `/build?idea=`, `?archetype=` hydration, and `cedar-sanctuary` stage parity.
 - `apps/web/src/shared/auth/components/Auth.test.tsx` — verifies the sign-in card sits on `flex-1` with no `dvh`-derived height and no fixed overlay.
-- `apps/web/src/features/recipes/builder/BuilderChatPanel.test.tsx` — verifies the panel renders on `SceneStage` with `CedarRidgeBackdrop` (`cedar-ridge-backdrop` carrying `data-atmosphere`), starter chips, the 3-step stepper, and the signed-out draft hint in the panel footer.
+- `apps/web/src/features/recipes/builder/BuilderChatPanel.test.tsx` — verifies the panel renders on `SceneStage` with `CedarRidgeBackdrop` (`cedar-ridge-backdrop` carrying `data-atmosphere`), starter chips, the 3-step stepper, and the fixed-height input row with no conditional sibling on it.
 
 ## Related
 

@@ -7,7 +7,6 @@ import {
 import { BuilderChatPanel } from '~/features/recipes/builder/BuilderChatPanel';
 import { CompiledBotWorkspace } from '~/features/recipes/builder/CompiledBotWorkspace';
 import { STARTER_RECIPES } from '~/features/recipes/starter-templates';
-import { readPendingIdeaFn } from '~/features/recipes/utils/pending-idea-cookie';
 import { seo } from '~/lib/seo';
 
 export const Route = createFileRoute('/build')({
@@ -40,16 +39,11 @@ export const Route = createFileRoute('/build')({
     },
     loader: async ({ context }) => {
         const initialAtmosphere = resolveAtmospherePhase(new Date(), 'market-et');
-        // Read the parked idea from the cookie so the SSR HTML paints the
-        // "Saved in this browser" card in the first frame (no post-hydration
-        // shift). Server fn: runs in-process during SSR and over RPC on SPA nav.
-        const initialPendingIdea = await readPendingIdeaFn().catch(() => null);
         if (!context?.user?.id) {
             return {
                 initialAtmosphere,
                 initialQuota: null,
                 initialUserRecipes: [],
-                initialPendingIdea,
             };
         }
         const [initialQuota, initialUserRecipes] = await Promise.all([
@@ -60,7 +54,6 @@ export const Route = createFileRoute('/build')({
             initialAtmosphere,
             initialQuota,
             initialUserRecipes,
-            initialPendingIdea,
         };
     },
     head: () => ({
@@ -77,9 +70,7 @@ export const Route = createFileRoute('/build')({
 
 export function RouteComponent() {
     const { idea, starter } = Route.useSearch();
-    const { initialAtmosphere, initialQuota, initialUserRecipes, initialPendingIdea } =
-        Route.useLoaderData();
-    const { user } = Route.useRouteContext();
+    const { initialAtmosphere, initialQuota, initialUserRecipes } = Route.useLoaderData();
 
     // A starter template selected from the public gallery loads deterministically
     // by exact name — no LLM re-compilation, no surprise changes.
@@ -99,9 +90,6 @@ export function RouteComponent() {
     return (
         <BuilderChatPanel
             idea={idea}
-            redirectTo="/build"
-            userId={user?.id ?? null}
-            initialPendingIdea={initialPendingIdea}
             initialAtmosphere={initialAtmosphere}
             initialQuota={initialQuota}
             initialUserRecipes={initialUserRecipes}

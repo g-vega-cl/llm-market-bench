@@ -17,9 +17,8 @@ from typing import Any
 from uuid import UUID
 
 from audit.max_pain_auditor import audit_max_pain_portfolio
-from core.config import logger, resolve_daily_spy_owners
+from core.config import SYS_DAILY_TLT_CLOSE_OWNER_PREFIX, logger, resolve_daily_spy_owners
 from core.db import get_supabase_client
-from execution.daily_bond_trading import SYS_DAILY_TLT_CLOSE_OWNER_PREFIX
 from execution.daily_trading import INITIAL_PORTFOLIO_CASH
 from execution.portfolio import Portfolio
 

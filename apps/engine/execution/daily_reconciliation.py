@@ -1,10 +1,10 @@
-"""Pre-market session open price for the lanes that still size off a session edge.
+"""Pre-market session open price for the lanes that size off a session edge.
 
-To be precise about what this module is now: the SPY lane does **not** use it. It
-enters on the live quote at 09:31 and exits on the live quote at 15:57, so there is
-no "provisional price" to reconcile afterwards. The remaining caller is the TLT bond
-lane (`execution.daily_bond_trading`), which still submits a pre-market entry and
-needs the session's open price for it.
+No lane uses it any more. Both daily lanes enter on the live quote at 09:31 and exit on
+the live quote at close-10 / close-3, so there is no "provisional price" to reconcile
+afterwards. Kept because the evaluation path and older backfills still ask for a
+session's open; anything that prices an order off it would reintroduce the defect where
+the entry was stamped at a pre-market print (TLT 80.36 against a 79.75 open).
 """
 
 from datetime import date

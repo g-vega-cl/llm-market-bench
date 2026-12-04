@@ -185,9 +185,10 @@ async def _backfill_daily_prediction_trades(
             "intraday_hit": intraday_hit,
         }
         if ticker.upper() == "TLT":
-            from execution.daily_bond_trading import execute_system_daily_bond_close_trade
-
-            await execute_system_daily_bond_close_trade(prediction=pred, intraday_data=intraday_data)
+            # TLT is executed by the daemon's session lane at 09:31/15:50; rewriting its
+            # ledger here (the old batch deleted the day's trades and rebuilt them from
+            # OHLC) would double-book or destroy the lane's rows. Score only.
+            logger.info("Skipping TLT trade backfill: the daily session lane owns the ledger.")
         else:
             from core.config import (
                 SYS_DAILY_SPY_CLOSE_OWNER_PREFIX,

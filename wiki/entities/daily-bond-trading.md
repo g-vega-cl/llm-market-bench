@@ -5,37 +5,40 @@ category: entity
 
 # Daily Bond Trading (TLT)
 
-`apps/engine/execution/daily_bond_trading.py` executes the systematic **close-exit** strategy for **TLT** (iShares 20+ Year Treasury Bond ETF). It is the fixed-income parallel to the SPY daily trading module, holding a duration position from the 09:30 ET open until session close rather than targeting an intraday profit limit.
+The TLT daily lane is a **configuration of the shared session executor**, not a module of its own: `apps/engine/execution/daily_session_orders.py` holds `TLT_LANE` next to `SPY_LANE`, and the daemon's session loop runs both. It holds a duration position from 09:31 ET to 15:50 ET, priced off one live quote each way.
 
-## Strategy Mechanics
+Until 2026-12-04 this was a standalone module (`execution/daily_bond_trading.py`) that priced entries off a pre-market quote and then had the whole day deleted and rebuilt from OHLC after the close. That is gone: `execute_daily_bond_moo_entries`, `execute_daily_bond_close_exits` and `execute_system_daily_bond_close_trade` no longer exist.
 
-- **Pre-market MOO entry** (`execute_daily_bond_moo_entries`): reads all TLT predictions for the target date from `daily_predictions`. Sizing uses the session open price, falling back to a live pre-market quote. `UP` predictions place a `BUY` (long) trade; `DOWN` predictions place a `SHORT` trade. An idempotency check skips re-entry when a trade already exists for the owner on the target date.
-- **Session close exit** (`execute_daily_bond_close_exits` → `execute_system_daily_bond_close_trade`): computes the open-to-close execution against the TLT close price, logging an entry trade at 09:30 ET and an exit trade at 16:00 ET carrying realized PnL. For `DOWN` predictions the realized PnL is booked on the entry leg to model the short leg correctly.
+## Lane configuration
 
-The shared helper `compute_daily_trade_execution` performs the execution math with `exit_on_target=False`, and `get_or_create_system_portfolio` provisions one system portfolio per model. On close the portfolio cash, equity, realized, buying power, and a `portfolio_performance` row are updated with realized PnL.
+| field | value |
+| :--- | :--- |
+| ticker | `TLT` |
+| owner prefix | `sys-daily-tlt-close-` |
+| entry | `open + 1m` (09:31 ET), window `[09:31, 09:36)` |
+| exit | `close − 10m` (15:50 ET) |
+| pricing | `MarketDataManager.get_fresh_quote("TLT")` at the instant of the order |
+| broker mirror | none — every leg is stamped `NO_MIRROR` |
+| model allowlist | none: every `daily_predictions` row for TLT is traded unless the direction is HOLD |
 
-## DST-Aware Session Timestamps
+Sizing is 100% of portfolio cash: `shares = int(cash // price)`. `UP` buys a long and writes a `portfolio_positions` row; `DOWN` writes a virtual `SHORT` trade with no position row, the same convention the SPY lane uses for shorts.
 
-`_et_session_stamp(target_date, hour, minute)` converts an Eastern-Time session time on the target date into a UTC ISO timestamp via `ZoneInfo("America/New_York")` and `astimezone(UTC)`. The entry leg is stamped at 09:30 ET and the exit leg at 16:00 ET, so the stored `executed_at` values track the actual US session across both EDT and EST:
+## What the lane guarantees
 
-| Session time (ET) | EDT (UTC-4) | EST (UTC-5) |
-| :--- | :--- | :--- |
-| 09:30 entry | `13:30:00Z` | `14:30:00Z` |
-| 16:00 exit | `20:00:00Z` | `21:00:00Z` |
+- **The price is one we acted on.** No `get_daily_session_open_price` fallback, so a pre-market print cannot leak into the ledger — the defect that stamped `80.36` against a `79.75` open.
+- **Cash moves at entry.** The old pre-market path moved no money and wrote no position, so a portfolio showed a position it never paid for.
+- **The ledger is written once.** Deterministic leg ids (`leg_trade_id`) mean a second writer — a manual `daily-trade` dispatch racing the daemon — collides on the primary key instead of buying twice.
+- **A missed exit is recoverable.** The next 09:31 settles a stale leg before entering, writing the `SELL`/`COVER` row the missing close never produced.
 
-The previous hardcoded `T13:30:00Z` / `T20:00:00Z` literals were EDT-only and an hour early once the US switched to EST.
+## Portfolios & owner IDs
 
-## Portfolios & Owner IDs
+One portfolio per model under `SYS_DAILY_TLT_CLOSE_OWNER_PREFIX = "sys-daily-tlt-close-"` (defined in `apps/engine/core/config.py`), e.g. `sys-daily-tlt-close-deepseek-flash`, `sys-daily-tlt-close-~typesafe/jev-latest`.
 
-Each model gets its own systematic portfolio keyed by the owner prefix `SYS_DAILY_TLT_CLOSE_OWNER_PREFIX = "sys-daily-tlt-close-"`, e.g. `sys-daily-tlt-close-gpt-6-luna`, `sys-daily-tlt-close-deepseek-flash`, `sys-daily-tlt-close-jev`. Entries allocate 100% of available portfolio cash.
+## Scheduling
 
-## Slippage
+Predictions come from `daily-predictor --ticker TLT` in `.github/workflows/daily-predictor.yml`; **trading does not run there**. The daemon's daily session loop (`trading.runner`) checks every 30s and acts only inside the entry and exit windows. `main.py daily-trade --ticker TLT` dispatches the same lane manually, and refuses `--target-date` because a lane can only trade the current session.
 
-`DEFAULT_BOND_CLOSE_SLIPPAGE_BPS = 2.0` — a tight 0.02% friction reflecting institutional-grade TLT liquidity.
-
-## CLI & Scheduling
-
-`main.py daily-trade --ticker TLT --action entry|exit|open|close` routes to the bond functions via `apps/engine/cli/trading.py`. `--ticker ALL` fans out to both SPY and TLT legs. The workflow `.github/workflows/daily-predictor.yml` invokes `daily-predictor --ticker TLT` and the TLT trade legs. Bottom-up evaluation (`tasks/evaluate_daily_predictions.py`) and audit reconciliation ([[entities/portfolio-auditor]]) route TLT predictions to `execute_system_daily_bond_close_trade`.
+`tasks/evaluate_daily_predictions.py` scores TLT predictions and deliberately writes **no** trades: the lane owns the ledger.
 
 ## Related
 

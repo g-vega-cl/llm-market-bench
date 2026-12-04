@@ -9,7 +9,7 @@ The execution phase converts validated trade decisions into settled portfolio mu
 
 ## Idempotency Cleanup
 
-Daily SPY and TLT close-trade executors (`apps/engine/execution/daily_trading.py`, `apps/engine/execution/daily_bond_trading.py`) are safe to re-run mid-flight. Before evaluating the new prediction, each executor:
+The daily session lane (`apps/engine/execution/daily_session_orders.py`) is safe to re-run mid-flight, for both SPY and TLT. Before evaluating the new prediction, each executor:
 
 1. Queries all `trades` rows for the portfolio within the target session (`executed_at` between `T00:00:00Z` and `T23:59:59Z`).
 2. Sums `realized_pnl` **only from exit trades** (`signal` in `SELL` / `COVER`) to avoid double-counting SHORT re-runs where both entry and exit rows carry `realized_pnl`.

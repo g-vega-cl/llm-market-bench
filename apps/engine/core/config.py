@@ -256,6 +256,8 @@ def is_archived_portfolio(owner_id: str | None) -> bool:
 # Canonical Daily SPY system portfolio allowlist (derived from models.json; excludes OPENAI_MODEL / gpt-6-luna).
 SYS_DAILY_SPY_OWNER_PREFIX = "sys-daily-spy-"
 SYS_DAILY_SPY_CLOSE_OWNER_PREFIX = "sys-daily-spy-close-"
+# TLT has one family only: every bond prediction trades the close-exit lane.
+SYS_DAILY_TLT_CLOSE_OWNER_PREFIX = "sys-daily-tlt-close-"
 ALLOWED_DAILY_SPY_MODELS: frozenset[str] = frozenset({DEEPSEEK_FLASH_MODEL, MINIMAX_MODEL, JEV_MODEL})
 
 

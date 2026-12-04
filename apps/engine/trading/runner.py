@@ -536,16 +536,17 @@ async def run_daily_spy_session_loop(
     strategy_lock: asyncio.Lock | None = None,
     broadcaster: TapeBroadcaster | None = None,
 ) -> None:
-    """Execute the daily SPY entry at 09:31 and the exit at 15:57 ET.
+    """Execute every daily session lane: entry at 09:31, exit at close-10/close-3.
 
-    A dedicated lane rather than a block inside the 5-minute hooks loop: those
-    strategies are indifferent to the exact minute, this one is not, and a 300s
-    tick would land the entry anywhere in 09:31-09:36.
+    A dedicated lane rather than a block inside the 5-minute hooks loop: those strategies
+    are indifferent to the exact minute, this one is not, and a 300s tick would land the
+    entry anywhere in 09:31-09:36.
     """
-    from execution.daily_session_orders import execute_daily_session_entry, execute_daily_session_exit
+    from execution import daily_session_orders as session
 
     lock = strategy_lock or asyncio.Lock()
-    logger.info(f"Starting daily SPY session loop (interval={interval_seconds}s)")
+    lanes_label = ",".join(lane.key for lane in session.LANES)
+    logger.info(f"Starting daily session loop (lanes={lanes_label}, interval={interval_seconds}s)")
     while True:
         try:
             # Pre-check on the tick's clock, then re-derive inside the lock: waiting on a
@@ -561,12 +562,17 @@ async def run_daily_spy_session_loop(
                     phase = await asyncio.to_thread(_daily_session_phase, now_et)
                     outcome = None
                     if phase is None:
-                        logger.error(f"Daily SPY {due} window lapsed waiting for the lock ({now_et:%H:%M:%S})")
+                        logger.error(f"Daily session {due} window lapsed waiting for the lock ({now_et:%H:%M:%S})")
                         broadcaster and broadcaster.record_loop_error("daily_session", "WindowLapsed", interval_seconds)
-                    elif phase == "entry":
-                        outcome = await execute_daily_session_entry(now_et=now_et)
                     else:
-                        outcome = await execute_daily_session_exit(now_et=now_et)
+                        run = (
+                            session.execute_daily_session_entry
+                            if phase == "entry"
+                            else session.execute_daily_session_exit
+                        )
+                        outcome = session.merge_session_outcomes(
+                            [await run(now_et=now_et, lane=lane) for lane in session.LANES]
+                        )
                 reason = str((outcome or {}).get("reason") or "")
                 if outcome is not None:
                     expected_idle = reason.startswith(("Not a US trading day", "After the session close"))

@@ -119,21 +119,6 @@ jobs:
           cd apps/engine
           PYTHONPATH=. ./venv/bin/python3 main.py daily-predictor --ticker TLT
 
-      - name: Run Market-On-Open Daily TLT Trade Entry
-        if: steps.cmd.outputs.command == 'daily-predictor' && steps.cmd.outputs.skip != 'true'
-        env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
-          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
-          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        run: |
-          cd apps/engine
-          # SPY is no longer entered here: the daemon's daily session lane opens it at
-          # 09:31 ET and closes it at 15:57 ET (see execution/daily_session_orders.py).
-          PYTHONPATH=. ./venv/bin/python3 main.py daily-trade --ticker TLT --action entry
-
       - name: Run Day-1 Earnings Movement Predictor
         if: (steps.cmd.outputs.command == 'daily-predictor' || steps.cmd.outputs.command == 'earnings-predictor') && steps.cmd.outputs.skip != 'true'
         env:

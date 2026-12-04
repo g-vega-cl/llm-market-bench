@@ -103,15 +103,13 @@ def test_daily_predictor_workflow_env_keys():
     assert "ALPACA_API_KEY" in step_env, f"Expected ALPACA_API_KEY in step env, found: {list(step_env.keys())}"
     assert "ALPACA_SECRET_KEY" in step_env, f"Expected ALPACA_SECRET_KEY in step env, found: {list(step_env.keys())}"
 
-    # SPY no longer trades in this workflow: the daemon's daily session lane owns the
-    # 09:31 entry and the 15:57 exit, so this step must not submit a SPY order.
-    moo_step = next((s for s in steps if s.get("name") == "Run Market-On-Open Daily TLT Trade Entry"), None)
-    assert moo_step is not None, "Could not find 'Run Market-On-Open Daily TLT Trade Entry' step in daily-predictor.yml"
-    moo_env = moo_step.get("env", {})
-    assert "ALPACA_API_KEY" in moo_env
-    assert "ALPACA_SECRET_KEY" in moo_env
-    assert "daily-trade --ticker TLT --action entry" in moo_step.get("run", "")
-    assert "main.py daily-trade --action entry" not in moo_step.get("run", "")
+    # Neither instrument trades in this workflow any more: the daemon's daily session lane
+    # owns the 09:31 entry and the close-10/close-3 exits for SPY and TLT. Nothing here may
+    # submit a daily order, or it would race the lane inside the window.
+    assert not [s for s in steps if "daily-trade" in str(s.get("run", ""))], (
+        "daily-predictor.yml must not submit daily trades; the session lane owns entry and exit"
+    )
+    assert not [s for s in steps if "Market-On-Open" in str(s.get("name", ""))]
 
     heal_step = next(
         (s for s in steps if s.get("name") == "Reconcile & Report System Portfolio Health (read-only)"), None

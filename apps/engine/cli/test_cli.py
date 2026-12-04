@@ -39,6 +39,7 @@ from cli.trading import (
     handle_future_forces,
     handle_sector_trade,
 )
+from execution.daily_session_orders import SPY_LANE, TLT_LANE
 
 
 def test_parser_defaults_and_choices():
@@ -250,25 +251,35 @@ def test_handle_daily_trade_actions_dispatches():
         patch("execution.daily_session_orders.execute_daily_session_exit", new_callable=AsyncMock) as mock_exit,
     ):
         handle_daily_trade(argparse.Namespace(action="entry", target_date=None, dry_run=False))
-        mock_entry.assert_awaited_once_with(dry_run=False)
+        mock_entry.assert_awaited_once_with(dry_run=False, lane=SPY_LANE)
 
         handle_daily_trade(argparse.Namespace(action="exit", target_date=None, dry_run=False))
-        mock_exit.assert_awaited_once_with(dry_run=False)
+        mock_exit.assert_awaited_once_with(dry_run=False, lane=SPY_LANE)
 
 
-def test_handle_daily_trade_tlt_dispatches():
-    """Verify handle_daily_trade routes TLT to execution.daily_bond_trading."""
+def test_handle_daily_trade_tlt_dispatches_to_its_lane():
+    """TLT runs through the same session lane, not a bond-specific code path."""
     with (
-        patch("execution.daily_bond_trading.execute_daily_bond_moo_entries", new_callable=AsyncMock) as mock_bond_entry,
-        patch("execution.daily_bond_trading.execute_daily_bond_close_exits", new_callable=AsyncMock) as mock_bond_exit,
+        patch("execution.daily_session_orders.execute_daily_session_entry", new_callable=AsyncMock) as mock_entry,
+        patch("execution.daily_session_orders.execute_daily_session_exit", new_callable=AsyncMock) as mock_exit,
     ):
-        # Entry
-        handle_daily_trade(argparse.Namespace(action="entry", target_date="2026-10-07", dry_run=False, ticker="TLT"))
-        mock_bond_entry.assert_awaited_once_with(target_date="2026-10-07", dry_run=False)
+        handle_daily_trade(argparse.Namespace(action="entry", target_date=None, dry_run=False, ticker="TLT"))
+        mock_entry.assert_awaited_once_with(dry_run=False, lane=TLT_LANE)
 
-        # Exit
-        handle_daily_trade(argparse.Namespace(action="exit", target_date="2026-10-07", dry_run=False, ticker="TLT"))
-        mock_bond_exit.assert_awaited_once_with(target_date="2026-10-07", dry_run=False)
+        handle_daily_trade(argparse.Namespace(action="exit", target_date=None, dry_run=False, ticker="TLT"))
+        mock_exit.assert_awaited_once_with(dry_run=False, lane=TLT_LANE)
+
+
+def test_handle_daily_trade_refuses_a_target_date():
+    """Neither lane can replay a past session, so --target-date must not trade today."""
+    with (
+        patch("execution.daily_session_orders.execute_daily_session_entry", new_callable=AsyncMock) as mock_entry,
+        patch("execution.daily_session_orders.execute_daily_session_exit", new_callable=AsyncMock) as mock_exit,
+    ):
+        handle_daily_trade(argparse.Namespace(action="entry", target_date="2026-10-07", dry_run=False, ticker="TLT"))
+        handle_daily_trade(argparse.Namespace(action="exit", target_date="2026-10-07", dry_run=False, ticker="SPY"))
+        mock_entry.assert_not_awaited()
+        mock_exit.assert_not_awaited()
 
 
 def test_handle_frontier_tech_dispatches():

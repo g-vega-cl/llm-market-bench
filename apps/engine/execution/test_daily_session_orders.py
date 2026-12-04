@@ -26,11 +26,18 @@ def now_et(day: str, hour: int, minute: int) -> datetime:
     return datetime(year, month, date_part, hour, minute, tzinfo=ET)
 
 
-def seed_prediction(store, day: str = SESSION, direction: str = "UP", model: str = "deepseek-flash", pct: float = 0.3):
+def seed_prediction(
+    store,
+    day: str = SESSION,
+    direction: str = "UP",
+    model: str = "deepseek-flash",
+    pct: float = 0.3,
+    ticker: str = "SPY",
+):
     store.rows.setdefault("daily_predictions", []).append(
         {
             "id": f"pred-{model}-{day}",
-            "ticker": "SPY",
+            "ticker": ticker,
             "target_date": day,
             "model_name": model,
             "predicted_direction": direction,
@@ -39,12 +46,14 @@ def seed_prediction(store, day: str = SESSION, direction: str = "UP", model: str
     )
 
 
-def seed_open_long(store, portfolio_id: str, owner: str = OWNER, qty: int = 13, price: float = QUOTE):
+def seed_open_long(
+    store, portfolio_id: str, owner: str = OWNER, qty: int = 13, price: float = QUOTE, ticker: str = "SPY"
+):
     store.rows.setdefault("trades", []).append(
         {
             "id": f"entry-{owner}",
             "portfolio_id": portfolio_id,
-            "ticker": "SPY",
+            "ticker": ticker,
             "signal": "BUY",
             "quantity": qty,
             "price": price,
@@ -57,7 +66,7 @@ def seed_open_long(store, portfolio_id: str, owner: str = OWNER, qty: int = 13, 
         {
             "id": f"pos-{owner}",
             "portfolio_id": portfolio_id,
-            "ticker": "SPY",
+            "ticker": ticker,
             "quantity": qty,
             "average_cost_basis": price,
         }
@@ -536,3 +545,144 @@ async def test_no_session_day_is_a_skip_without_db_traffic():
 
     assert entry["status"] == "skipped"
     assert exit_["status"] == "skipped"
+
+
+# ------------------------------------------------------------------ bond (TLT) lane
+
+TLT_QUOTE = 80.02
+TLT_OWNER = "sys-daily-tlt-close-deepseek-flash"
+
+
+@pytest.mark.asyncio
+async def test_tlt_entry_prices_the_live_quote_and_debits_cash():
+    """TLT enters at 09:31 on the live quote, not the pre-market print that mispriced it."""
+    from execution.daily_session_orders import TLT_LANE, execute_daily_session_entry
+
+    store = FakeSupabase()
+    created, getter = stored_portfolio_getter(store)
+    seed_prediction(store, ticker="TLT")
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": TLT_QUOTE})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.submit_market_order", new=AsyncMock()) as broker,
+    ):
+        result = await execute_daily_session_entry(now_et=now_et(SESSION, 9, 31), lane=TLT_LANE)
+
+    assert result["status"] == "success"
+    assert [e["owner_id"] for e in result["entries"]] == [TLT_OWNER]
+    portfolio_id = created[TLT_OWNER].id
+    trade = next(r for r in store.rows["trades"] if r["portfolio_id"] == portfolio_id)
+    assert (trade["signal"], trade["ticker"], trade["price"]) == ("BUY", "TLT", TLT_QUOTE)
+    assert trade["quantity"] == int(10000 // TLT_QUOTE)
+    assert trade["executed_at"] == "2026-12-04T14:31:00Z"
+    # Virtual instrument: no receipt, and the flag keeps Alpaca sync/repair away from it.
+    assert trade["alpaca_status"] == "NO_MIRROR"
+    broker.assert_not_awaited()
+    position = next(r for r in store.rows["portfolio_positions"] if r["portfolio_id"] == portfolio_id)
+    assert position["ticker"] == "TLT"
+    assert position["average_cost_basis"] == TLT_QUOTE
+    row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio_id)
+    assert row["cash_balance"] == pytest.approx(10000 - int(10000 // TLT_QUOTE) * TLT_QUOTE)
+
+
+@pytest.mark.asyncio
+async def test_tlt_short_is_virtual_and_holds_no_position():
+    from execution.daily_session_orders import TLT_LANE, execute_daily_session_entry
+
+    store = FakeSupabase()
+    created, getter = stored_portfolio_getter(store)
+    seed_prediction(store, ticker="TLT", direction="DOWN")
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": TLT_QUOTE})()),
+        ),
+    ):
+        await execute_daily_session_entry(now_et=now_et(SESSION, 9, 31), lane=TLT_LANE)
+
+    portfolio_id = created[TLT_OWNER].id
+    trade = next(r for r in store.rows["trades"] if r["portfolio_id"] == portfolio_id)
+    assert (trade["signal"], trade["alpaca_status"]) == ("SHORT", "NO_MIRROR")
+    assert not [r for r in store.rows["portfolio_positions"] if r["portfolio_id"] == portfolio_id]
+
+
+@pytest.mark.asyncio
+async def test_tlt_exit_fires_at_1550():
+    """Close-10 on a 16:00 session; one minute early is too early, 15:57 is too late."""
+    from execution.daily_session_orders import TLT_LANE, execute_daily_session_exit
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store)
+    portfolio_id = str((await getter(TLT_OWNER)).id)
+    seed_open_long(store, portfolio_id, owner=TLT_OWNER, qty=120, price=TLT_QUOTE, ticker="TLT")
+    exit_price = 80.14
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": exit_price})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch("execution.alpaca_broker.AlpacaBroker.submit_market_order", new=AsyncMock()),
+    ):
+        early = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 49), lane=TLT_LANE)
+        assert early["exits"] == []
+        result = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 50), lane=TLT_LANE)
+
+    assert result["status"] == "success"
+    sell = next(r for r in store.rows["trades"] if r["signal"] == "SELL")
+    assert sell["ticker"] == "TLT"
+    assert sell["price"] == exit_price
+    assert sell["executed_at"] == "2026-12-04T20:50:00Z"  # 15:50 EST
+    assert sell["realized_pnl"] == pytest.approx((exit_price - TLT_QUOTE) * 120)
+
+
+@pytest.mark.asyncio
+async def test_lanes_do_not_see_each_others_predictions():
+    """A TLT tick must not open a SPY portfolio, and vice versa."""
+    from execution.daily_session_orders import SPY_LANE, TLT_LANE, execute_daily_session_entry
+
+    store = FakeSupabase()
+    created, getter = stored_portfolio_getter(store)
+    seed_prediction(store)  # SPY only
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": QUOTE})()),
+        ),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
+    ):
+        tlt = await execute_daily_session_entry(now_et=now_et(SESSION, 9, 31), lane=TLT_LANE)
+        spy = await execute_daily_session_entry(now_et=now_et(SESSION, 9, 31), lane=SPY_LANE)
+
+    assert tlt["status"] == "skipped" and "TLT" in tlt["reason"]
+    assert len(spy["entries"]) == 2
+    assert not [r for r in store.rows["trades"] if r["ticker"] == "TLT"]

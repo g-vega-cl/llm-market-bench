@@ -53,8 +53,8 @@ System portfolios are automated, rule-based investment and trading strategies th
 - **Target Asset**: `TLT` (iShares 20+ Year Treasury Bond ETF, ~17y duration).
 - **Architecture**: Tool-first, pull-based multi-turn research loop for reasoning models (`gpt-6-luna`, `deepseek-flash`) and automated lean tool bundle for `~typesafe/jev-latest`.
 - **Portfolios**: One systematic portfolio per model: `sys-daily-tlt-close-gpt-6-luna`, `sys-daily-tlt-close-deepseek-flash`, `sys-daily-tlt-close-~typesafe/jev-latest`.
-- **Position Sizing & Execution**: 100% portfolio equity entered at 9:30 AM open (Long if UP, Short if DOWN) and liquidated at 3:50 PM session close (MOC) with 2 bps (0.02%) liquidity slippage via `apps/engine/execution/daily_bond_trading.py`.
-- **Trigger**: Piggybacked in `.github/workflows/daily-predictor.yml` (`daily-trade --ticker TLT --action entry` and afternoon close exits / evaluation).
+- **Position Sizing & Execution**: 100% portfolio equity, long if UP and virtual-short if DOWN, entered at 09:31 ET on a fresh live quote and liquidated at 15:50 ET on a fresh live quote by the shared session lane (`apps/engine/execution/daily_session_orders.py`, `TLT_LANE`). Every leg is `NO_MIRROR`: TLT is not sent to a broker.
+- **Trigger**: The daemon's daily session loop (`trading.runner`), every 30s, windows only — the same loop that drives SPY. Nothing is entered from a workflow and the ledger is never rebuilt after the close; `evaluate_daily_predictions` scores TLT without writing trades.
 
 ### Archived (retired) portfolios
 

@@ -27,7 +27,7 @@ Today's book repeats the shape: two open `BUY` legs from 12-04 09:30 (`123` and 
    prefix, entry offset, exit offset, allowlist) and the daemon iterates it.
 2. **TLT exits at close−10 (15:50)**, matching its documented MOC 3:50 and the SPY
    `-close-` family. Exit is a live quote, not the official close.
-3. **TLT stays `NO_MIRROR`.** No broker receipt, no OPG, no EXPIRED state.
+3. **TLT stays `NO_MIRROR`.** No insert-time receipt, no OPG, no EXPIRED state. The row is still attested later as a 1-share venue receipt: that is the house policy for every unmapped lane (`drain_unattested_trades`), and both legs must carry a status so a round trip stays balanced — a NULL exit row is picked up by the Alpaca NULL-repair pass instead.
 4. **The batch path stops writing the ledger.** `execute_system_daily_bond_close_trade`
    either goes away or keeps only scoring; `execute_daily_bond_close_exits` and
    `execute_daily_bond_moo_entries` are retired, and `daily-predictor.yml` loses the

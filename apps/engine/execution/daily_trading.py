@@ -205,6 +205,18 @@ async def execute_daily_spy_trade(
     )
     existing_trades = existing_trades_res.data or []
     if existing_trades:
+        # A session the lane owns must not be rebuilt from OHLC: the lane's rows carry the
+        # prices we actually acted on, and this path deletes and re-inserts them. The
+        # deterministic leg id is the tell, and it is the only one that distinguishes a
+        # lane session from a legacy backfill.
+        from execution.daily_session_orders import leg_trade_id
+
+        lane_legs = {"BUY", "SHORT", "SELL", "COVER", "SETTLE-SELL", "SETTLE-COVER"}
+        owned = {leg_trade_id(str(portfolio.id), target_date_str, leg) for leg in lane_legs}
+        if any(str(t.get("id")) in owned for t in existing_trades):
+            logger.info(f"Refusing to backfill {owner_id} on {target_date_str}: the session lane owns this day")
+            return {"status": "skipped", "reason": "Session lane owns this day", "owner_id": owner_id}
+
         # Only sum realized_pnl from exit trades (SELL / COVER) to avoid double-counting on SHORT re-runs
         prev_pnl = sum(
             float(t["realized_pnl"])

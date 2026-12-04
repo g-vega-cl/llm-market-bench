@@ -21,7 +21,6 @@ on:
           - 'stock-picker-autoresearch'
           - 'daily-autoresearch'
           - 'daily-postmortem'
-          - 'daily-trade'
           - 'picks-trade'
 
 

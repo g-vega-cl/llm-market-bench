@@ -16,9 +16,9 @@ Until 2026-12-04 this was a standalone module (`execution/daily_bond_trading.py`
 | ticker | `TLT` |
 | owner prefix | `sys-daily-tlt-close-` |
 | entry | `open + 1m` (09:31 ET), window `[09:31, 09:36)` |
-| exit | `close − 10m` (15:50 ET) |
+| exit | `close − 10m` (15:50 ET), stamped with the instant it actually ran |
 | pricing | `MarketDataManager.get_fresh_quote("TLT")` at the instant of the order |
-| broker mirror | none — every leg is stamped `NO_MIRROR` |
+| broker mirror | none at insert — every leg is stamped `NO_MIRROR`; the attestation drain still sends each one as a 1-share venue receipt, which is the house policy for every unmapped lane |
 | model allowlist | none: every `daily_predictions` row for TLT is traded unless the direction is HOLD |
 
 Sizing is 100% of portfolio cash: `shares = int(cash // price)`. `UP` buys a long and writes a `portfolio_positions` row; `DOWN` writes a virtual `SHORT` trade with no position row, the same convention the SPY lane uses for shorts.
@@ -28,6 +28,7 @@ Sizing is 100% of portfolio cash: `shares = int(cash // price)`. `UP` buys a lon
 - **The price is one we acted on.** No `get_daily_session_open_price` fallback, so a pre-market print cannot leak into the ledger — the defect that stamped `80.36` against a `79.75` open.
 - **Cash moves at entry.** The old pre-market path moved no money and wrote no position, so a portfolio showed a position it never paid for.
 - **The ledger is written once.** Deterministic leg ids (`leg_trade_id`) mean a second writer — a manual `daily-trade` dispatch racing the daemon — collides on the primary key instead of buying twice.
+- **An interrupted close is recoverable, not guessed.** The exit row carries a `session-exit:credit-pending` marker until the cash lands, so the next tick can tell "sold and paid" from "sold, never credited" and only credits once.
 - **A missed exit is recoverable.** The next 09:31 settles a stale leg before entering, writing the `SELL`/`COVER` row the missing close never produced.
 
 ## Portfolios & owner IDs

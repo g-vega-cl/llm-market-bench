@@ -53,7 +53,6 @@ max-complexity = 15
 "core/llm/policy_lookup.py" = ["S110"]
 "core/llm/prompt_factory.py" = ["S110"]
 "core/utils.py" = ["DTZ005"]
-"execution/daily_bond_trading.py" = ["DTZ011"]
 "execution/daily_live_trading.py" = ["DTZ011"]
 "execution/daily_reconciliation.py" = ["DTZ011"]
 "execution/daily_trading.py" = ["DTZ011"]

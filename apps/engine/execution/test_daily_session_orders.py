@@ -642,7 +642,7 @@ async def test_tlt_exit_fires_at_1550():
             new=AsyncMock(return_value=type("Q", (), {"price": exit_price})()),
         ),
         patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
-        patch("execution.alpaca_broker.AlpacaBroker.submit_market_order", new=AsyncMock()),
+        patch("execution.alpaca_broker.AlpacaBroker.submit_market_order", new=AsyncMock()) as broker,
     ):
         early = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 49), lane=TLT_LANE)
         assert early["exits"] == []
@@ -654,6 +654,10 @@ async def test_tlt_exit_fires_at_1550():
     assert sell["price"] == exit_price
     assert sell["executed_at"] == "2026-12-04T20:50:00Z"  # 15:50 EST
     assert sell["realized_pnl"] == pytest.approx((exit_price - TLT_QUOTE) * 120)
+    # Every TLT leg carries a status: a NULL here would be read as "never mirrored" by the
+    # Alpaca NULL-repair pass and queried against a broker this lane never called.
+    assert sell["alpaca_status"] == "NO_MIRROR"
+    broker.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -686,3 +690,44 @@ async def test_lanes_do_not_see_each_others_predictions():
     assert tlt["status"] == "skipped" and "TLT" in tlt["reason"]
     assert len(spy["entries"]) == 2
     assert not [r for r in store.rows["trades"] if r["ticker"] == "TLT"]
+
+
+def test_entry_leg_id_is_deterministic():
+    """The primary key is the idempotency claim, so the id must not depend on the clock."""
+    from execution.daily_session_orders import leg_trade_id
+
+    first = leg_trade_id("portfolio-1", SESSION, "BUY")
+    assert first == leg_trade_id("portfolio-1", SESSION, "BUY")
+    assert first != leg_trade_id("portfolio-1", SESSION, "SHORT")
+    assert first != leg_trade_id("portfolio-1", HALF_DAY, "BUY")
+    assert first != leg_trade_id("portfolio-2", SESSION, "BUY")
+
+
+@pytest.mark.asyncio
+async def test_tlt_exit_leaves_spy_portfolios_alone():
+    """The owner prefix is the only isolation the exit path has; it has to hold."""
+    from execution.daily_session_orders import TLT_LANE, execute_daily_session_exit
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store)
+    spy_portfolio = await getter(OWNER)
+    seed_open_long(store, spy_portfolio.id, owner=OWNER, qty=13, price=QUOTE, ticker="SPY")
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": TLT_QUOTE})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch("execution.alpaca_broker.AlpacaBroker.submit_market_order", new=AsyncMock()),
+    ):
+        result = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 50), lane=TLT_LANE)
+
+    assert result["exits"] == []
+    assert not [t for t in store.rows["trades"] if t["signal"] == "SELL"]
+    assert [p for p in store.rows["portfolio_positions"] if p["portfolio_id"] == spy_portfolio.id]

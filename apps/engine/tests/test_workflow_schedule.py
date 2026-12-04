@@ -110,6 +110,11 @@ def test_daily_predictor_workflow_env_keys():
         "daily-predictor.yml must not submit daily trades; the session lane owns entry and exit"
     )
     assert not [s for s in steps if "Market-On-Open" in str(s.get("name", ""))]
+    # The dispatch step runs `main.py ${{ inputs.command }}`, so a surviving choice would let a
+    # manual run invoke the lane at any hour. The lane's window guard would refuse, but the
+    # workflow should not offer the button at all.
+    choices = str(config.get("on", config.get(True, {})) or "")
+    assert "daily-trade" not in choices, "daily-trade must not be dispatchable from the workflow"
 
     heal_step = next(
         (s for s in steps if s.get("name") == "Reconcile & Report System Portfolio Health (read-only)"), None

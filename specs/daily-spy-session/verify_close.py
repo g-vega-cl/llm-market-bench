@@ -93,10 +93,18 @@ for lane in LANES:
             problems.append("no exit")
         else:
             exit_at = datetime.fromisoformat(exits[0]["executed_at"]).astimezone(ET)
-            if exit_at.strftime("%H:%M") != expected_exit(owner):
-                problems.append(f"exit at {exit_at:%H:%M}, expected {expected_exit(owner)}")
-            if not legacy_entry and entry_at.strftime("%H:%M") != "09:31":
-                problems.append(f"entry at {entry_at:%H:%M}, expected 09:31")
+            wanted = expected_exit(owner)
+            # The lane stamps the instant it acted, so a late tick shows as a late fill
+            # rather than pretending it ran on the minute. Anything at or after its slot is
+            # acceptable; nothing before it, and nothing after the bell.
+            if exit_at.strftime("%H:%M") < wanted:
+                problems.append(f"exit at {exit_at:%H:%M}, before its {wanted} slot")
+            elif exit_at.strftime("%H:%M") > "16:00":
+                problems.append(f"exit at {exit_at:%H:%M}, after the close")
+            elif exit_at.strftime("%H:%M") != wanted:
+                problems.append(f"late exit at {exit_at:%H:%M} (slot {wanted})")
+            if not legacy_entry and not ("09:31" <= entry_at.strftime("%H:%M") < "09:36"):
+                problems.append(f"entry at {entry_at:%H:%M}, outside the 09:31-09:36 window")
             if entry.get("realized_pnl") is None:
                 problems.append("entry row not stamped with realized pnl")
         if position:

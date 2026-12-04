@@ -2,31 +2,35 @@
 
 One entry at 09:31 ET, one exit minutes before the close (15:57 for `sys-daily-spy-*`,
 15:50 for the `-close-` families and for TLT), both priced off a *fresh* provider quote at
-the instant the order is placed. The lane is driven by the daemon (`trading.runner`), not
-by a GitHub ingestion run, so a skipped workflow cannot leave a leg open overnight.
+the instant the order is placed, and both stamped with that instant — a late tick records a
+late fill rather than pretending it ran on the minute. The lane is driven by the daemon
+(`trading.runner`), not by a GitHub ingestion run, so a skipped workflow cannot leave a leg
+open overnight.
 
 SPY and TLT share this implementation and differ only by configuration (`Lane`). They
 diverged once, as two separate modules, and the bond lane drifted into writing a
 pre-market row that a post-close batch deleted and rebuilt from OHLC — so there is one
 code path and a table, not two files.
 
-Replaces the pre-market MOO entry, the 09:35 open reconciliation and the profit-target
-limit order: the ledger price is now a price we actually acted on.
+Money-moving writes live in `daily_session_ledger`: the ordering rules and the credit
+marker that makes an interrupted close recoverable are documented there.
 
 Failure handling, because a three-minute exit window is unforgiving:
 
 - every portfolio is isolated, so one bad row never blocks the rest of the book;
 - the long exit is keyed on the ledger, not the position row, so a crash between
   "SELL written" and "position cleared" is finished rather than sold twice;
-- an entry first settles any leg left open by an earlier session instead of
-  overwriting its position and locking the portfolio out of trading.
+- an entry first settles any leg left open by an earlier session instead of overwriting
+  its position and locking the portfolio out of trading;
+- a BUY row with no position row — what the retired pre-market path wrote, and what a
+  crash at entry leaves behind — is settled too, because nothing else can see it.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
 from core.config import (
@@ -38,8 +42,16 @@ from core.config import (
     resolve_daily_spy_owners,
 )
 from core.db import get_supabase_client
+from execution.daily_session_ledger import (
+    already_credited,
+    close_long,
+    close_short,
+    credit_and_report,
+    mark_credited,
+    settle_orphan_buy,
+)
 from execution.daily_trading import get_or_create_system_portfolio
-from trading.market_calendar import session_bounds, session_offset_utc
+from trading.market_calendar import session_bounds
 
 ET = ZoneInfo("America/New_York")
 
@@ -48,15 +60,20 @@ ENTRY_WINDOW_MINUTES = 5
 EXIT_BEFORE_CLOSE_MINUTES = 3
 CLOSE_FAMILY_EXIT_BEFORE_CLOSE_MINUTES = 10
 
+# A lane that skipped for one of these reasons had nothing to do; anything else means it
+# wanted to trade and could not, which must not be reported as a healthy tick.
+BENIGN_SKIPS = ("Not a US trading day", "Outside the ", "No daily ")
+
 
 @dataclass(frozen=True)
 class Lane:
     """One instrument's daily session: who trades it, when it leaves, how it settles.
 
-    `mirror` is False for virtual instruments: no broker receipt is submitted and every
-    row is stamped `NO_MIRROR`, which is what keeps the Alpaca sync/repair paths off the
-    leg. `allowed_model` of None means every prediction row is traded, as the bond lane
-    always did.
+    `mirror` is False for instruments the house never sends at insert time; those rows are
+    still attested later as 1-share venue receipts (that is the attestation drain's policy
+    for every unmapped lane), so the flag controls the receipt we submit here, not whether
+    the leg ever reaches a broker. `allowed_model` of None means every prediction row is
+    traded, as the bond lane always did.
     """
 
     key: str
@@ -89,8 +106,7 @@ SPY_LANE = Lane(
     owners_for=resolve_daily_spy_owners,
 )
 
-# TLT is a virtual instrument: the bond lane never sent it to a broker, and its documented
-# exit is the 3:50 PM MOC, which is close-10 on a regular day.
+# TLT's documented exit is the 3:50 PM MOC, which is close-10 on a regular day.
 TLT_LANE = Lane(
     key="tlt",
     ticker="TLT",
@@ -119,6 +135,11 @@ def _coerce_et(now_dt: datetime | None) -> datetime:
     if now_dt is None:
         return datetime.now(ET)
     return now_dt.replace(tzinfo=ET) if now_dt.tzinfo is None else now_dt.astimezone(ET)
+
+
+def _stamp(now: datetime) -> str:
+    """The instant the order acted, not the session edge it was scheduled for."""
+    return now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def leg_trade_id(portfolio_id: str, day: date | str, leg: str) -> str:
@@ -166,7 +187,7 @@ async def _session_quote(lane: Lane) -> float:
 def _trades_for_session(client: Any, portfolio_id: str, day: date) -> list[dict[str, Any]]:
     res = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, alpaca_status")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, alpaca_status, reasoning")
         .eq("portfolio_id", str(portfolio_id))
         .gte("executed_at", f"{day.isoformat()}T00:00:00Z")
         .lte("executed_at", f"{day.isoformat()}T23:59:59Z")
@@ -191,7 +212,7 @@ def _position(client: Any, portfolio_id: str, lane: Lane) -> dict[str, Any] | No
 def _latest_trade(client: Any, portfolio_id: str, signal: str) -> dict[str, Any] | None:
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning")
         .eq("portfolio_id", str(portfolio_id))
         .eq("signal", signal)
         .execute()
@@ -218,6 +239,13 @@ def _exit_already_recorded(
 
 
 def _open_short(client: Any, portfolio_id: str, lane: Lane) -> dict[str, Any] | None:
+    """The oldest uncovered short.
+
+    Ordered, because more than one can be open: a session with no directional prediction
+    never settles the previous leg, and a crash mid-cover leaves its entry unstamped.
+    Covering whichever row the database happened to return first books the wrong entry
+    price and leaves the intended leg open for another day.
+    """
     rows = (
         client.table("trades")
         .select("id, signal, quantity, price, executed_at, realized_pnl")
@@ -225,15 +253,35 @@ def _open_short(client: Any, portfolio_id: str, lane: Lane) -> dict[str, Any] | 
         .eq("ticker", lane.ticker)
         .eq("signal", "SHORT")
         .is_("realized_pnl", "null")
+        .order("executed_at", desc=False)
+        .limit(1)
         .execute()
     ).data or []
     return rows[0] if rows else None
 
 
+def _orphan_buy(client: Any, portfolio_id: str, lane: Lane) -> dict[str, Any] | None:
+    """A BUY with no position row and no exit: invisible to every other close path.
+
+    The retired pre-market lane wrote exactly this shape (trade row, no cash debit, no
+    position) and so does a crash between the lane's insert and its position upsert. If
+    nothing settles it, the portfolio silently keeps a leg on the book forever.
+    """
+    if _position(client, portfolio_id, lane) is not None:
+        return None
+    buy = _latest_trade(client, portfolio_id, "BUY")
+    if buy is None:
+        return None
+    sell = _latest_trade(client, portfolio_id, "SELL")
+    if sell is not None and str(sell["executed_at"]) >= str(buy["executed_at"]):
+        return None
+    return buy
+
+
 def _covers_for(client: Any, portfolio_id: str, short_trade: dict[str, Any]) -> list[dict[str, Any]]:
     rows = (
         client.table("trades")
-        .select("id, quantity, price, realized_pnl, executed_at")
+        .select("id, quantity, price, realized_pnl, executed_at, reasoning")
         .eq("portfolio_id", str(portfolio_id))
         .eq("signal", "COVER")
         .gte("executed_at", short_trade["executed_at"])
@@ -247,44 +295,7 @@ async def _portfolio_row(client: Any, owner_id: str) -> dict[str, Any] | None:
     return (rows.data or [None])[0]
 
 
-# --------------------------------------------------------------------------- writes
-
-
-def _write_performance(client: Any, portfolio_id: str, day: date, equity: float) -> None:
-    client.table("portfolio_performance").upsert(
-        {
-            "portfolio_id": str(portfolio_id),
-            "date": day.isoformat(),
-            "total_equity": equity,
-            "cash_balance": equity,
-            "buying_power": equity,
-            "sma": 0.0,
-            "realized": equity,
-        },
-        on_conflict="portfolio_id,date",
-    ).execute()
-
-
-def _update_portfolio_cash(client: Any, portfolio_id: str, equity: float) -> None:
-    client.table("portfolios").update(
-        {
-            "cash_balance": equity,
-            "total_equity": equity,
-            "realized": equity,
-            "buying_power": equity,
-            "excess_liquidity": equity,
-            "last_updated_at": datetime.now(UTC).isoformat(),
-        }
-    ).eq("id", str(portfolio_id)).execute()
-
-
-def _credit_and_report(client: Any, portfolio: dict[str, Any], proceeds: float, day: date) -> float:
-    """Book a closed leg: equity = cash + proceeds, and snapshot the session."""
-    portfolio_id = str(portfolio["id"])
-    equity = max(0.0, float(portfolio.get("cash_balance") or 0.0) + proceeds)
-    _update_portfolio_cash(client, portfolio_id, equity)
-    _write_performance(client, portfolio_id, day, equity)
-    return equity
+# --------------------------------------------------------------------------- broker
 
 
 async def _submit(client: Any, lane: Lane, trade_id: str, owner_id: str, signal: str, quantity: int) -> str:
@@ -324,95 +335,9 @@ async def _cancel_open_orders(lane: Lane, owner_id: str) -> None:
 # ---------------------------------------------------------------------------- exit
 
 
-def _close_long(
-    lane: Lane,
-    client: Any,
-    portfolio: dict[str, Any],
-    position: dict[str, Any],
-    price: float,
-    day: date,
-    entry_trade: dict[str, Any] | None,
-    stamp: str | None = None,
-    trade_id: str | None = None,
-) -> tuple[float, str]:
-    """Sell the long: SELL row, then cash, then clear the position.
-
-    The order is chosen for its failure mode. A crash after the cash credit but before the
-    delete leaves a visible double-book (equity drift the auditor flags); a crash after the
-    delete but before the credit loses the proceeds silently and locks the portfolio out.
-    Only the first is recoverable, so the position is cleared last.
-    """
-    portfolio_id = str(portfolio["id"])
-    qty = int(position["quantity"])
-    basis = float(position["average_cost_basis"])
-    realized = (price - basis) * qty
-    pct = ((price / basis) - 1.0) * 100.0 if basis else 0.0
-    trade_id = trade_id or str(uuid4())
-
-    client.table("trades").insert(
-        {
-            "id": trade_id,
-            "portfolio_id": portfolio_id,
-            "ticker": lane.ticker,
-            "signal": "SELL",
-            "quantity": qty,
-            "price": price,
-            "total_cost": qty * price,
-            "realized_pnl": realized,
-            "realized_pnl_pct": pct,
-            "executed_at": stamp
-            or session_offset_utc(day, before_close=exit_minutes_before_close(lane, portfolio["owner_id"])),
-        }
-    ).execute()
-    if entry_trade and entry_trade.get("realized_pnl") is None:
-        client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
-            "id", entry_trade["id"]
-        ).execute()
-
-    _credit_and_report(client, portfolio, qty * price, day)
+def _finish_credited_exit(client: Any, portfolio_id: str, lane: Lane) -> None:
+    """The sale is booked and paid for; only the position row is left over."""
     client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq("ticker", lane.ticker).execute()
-    return realized, trade_id
-
-
-def _close_short(
-    lane: Lane,
-    client: Any,
-    portfolio: dict[str, Any],
-    short_trade: dict[str, Any],
-    price: float,
-    day: date,
-    stamp: str | None = None,
-    trade_id: str | None = None,
-) -> tuple[float, str]:
-    portfolio_id = str(portfolio["id"])
-    qty = int(short_trade["quantity"])
-    entry_price = float(short_trade["price"])
-    realized = (entry_price - price) * qty
-    pct = ((entry_price - price) / entry_price) * 100.0 if entry_price else 0.0
-    trade_id = trade_id or str(uuid4())
-
-    client.table("trades").insert(
-        {
-            "id": trade_id,
-            "portfolio_id": portfolio_id,
-            "ticker": lane.ticker,
-            "signal": "COVER",
-            "quantity": qty,
-            "price": price,
-            "total_cost": qty * price,
-            "realized_pnl": realized,
-            "realized_pnl_pct": pct,
-            "alpaca_status": "NO_MIRROR",
-            "executed_at": stamp
-            or session_offset_utc(day, before_close=exit_minutes_before_close(lane, portfolio["owner_id"])),
-        }
-    ).execute()
-    client.table("trades").update({"realized_pnl": realized, "realized_pnl_pct": pct}).eq(
-        "id", short_trade["id"]
-    ).execute()
-
-    _credit_and_report(client, portfolio, realized, day)
-    return realized, trade_id
 
 
 async def _exit_one(
@@ -422,6 +347,7 @@ async def _exit_one(
     price: float,
     day: date,
     dry_run: bool,
+    now: datetime,
 ) -> dict[str, Any] | None:
     """Close this portfolio's open leg, or finish a close an earlier tick started."""
     portfolio_id = str(portfolio["id"])
@@ -439,21 +365,21 @@ async def _exit_one(
         short_trade = _open_short(client, portfolio_id, lane)
         if short_trade is not None:
             return {"owner_id": owner_id, "signal": "COVER", "quantity": int(short_trade["quantity"])}
+        orphan = _orphan_buy(client, portfolio_id, lane)
+        if orphan is not None:
+            return {"owner_id": owner_id, "signal": "SELL", "quantity": int(orphan["quantity"])}
         return None
 
     if position is not None:
         sell = next((t for t in day_trades if t.get("id") == sell_id), None)
         if sell is not None:
-            # This session's own sale landed but the position was never cleared: finish it.
-            # Keyed on the leg's deterministic id, so the morning's stale-leg settlement
-            # (a different id, same date) can never be mistaken for this exit.
+            # This session's own sale landed but the position was never cleared. Whether the
+            # cash landed is not guessable from that state alone — the marker says it.
             logger.warning(f"[daily-session] finishing an interrupted exit for {owner_id} on {day}")
-            client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq(
-                "ticker", lane.ticker
-            ).execute()
-            # Cash is credited before the position is cleared, so a SELL with a position still
-            # present means the credit already landed. Crediting again would inflate equity;
-            # leaving it short is visible as DESYNCED_EQUITY and is the safer error.
+            if not already_credited(sell):
+                credit_and_report(client, portfolio, int(sell["quantity"]) * float(sell["price"]), day)
+                mark_credited(client, sell_id)
+            _finish_credited_exit(client, portfolio_id, lane)
             return {
                 "owner_id": owner_id,
                 "signal": "SELL",
@@ -463,31 +389,44 @@ async def _exit_one(
             }
         await _cancel_open_orders(lane, owner_id)
         entry_trade = next((t for t in day_trades if t.get("signal") == "BUY"), None)
-        realized, trade_id = _close_long(lane, client, portfolio, position, price, day, entry_trade, trade_id=sell_id)
+        realized, trade_id = close_long(
+            lane, client, portfolio, position, price, day, entry_trade, _stamp(now), trade_id=sell_id
+        )
         await _submit(client, lane, trade_id, owner_id, "SELL", int(position["quantity"]))
         return {"owner_id": owner_id, "signal": "SELL", "shares": int(position["quantity"]), "pnl": realized}
 
     short_trade = _open_short(client, portfolio_id, lane)
-    if short_trade is None:
-        return None
+    if short_trade is not None:
+        cover = next((t for t in _covers_for(client, portfolio_id, short_trade) if t.get("id") == cover_id), None)
+        if cover is not None:
+            if short_trade.get("realized_pnl") is None:
+                logger.warning(f"[daily-session] finishing an interrupted cover for {owner_id} on {day}")
+                client.table("trades").update({"realized_pnl": cover["realized_pnl"]}).eq(
+                    "id", short_trade["id"]
+                ).execute()
+                if not already_credited(cover):
+                    credit_and_report(client, portfolio, float(cover["realized_pnl"] or 0.0), day)
+                    mark_credited(client, cover_id)
+                return {
+                    "owner_id": owner_id,
+                    "signal": "COVER",
+                    "shares": int(short_trade["quantity"]),
+                    "pnl": cover.get("realized_pnl"),
+                    "recovered": True,
+                }
+            return None
 
-    cover = next((t for t in _covers_for(client, portfolio_id, short_trade) if t.get("id") == cover_id), None)
-    if cover is not None:
-        if short_trade.get("realized_pnl") is None:
-            logger.warning(f"[daily-session] finishing an interrupted cover for {owner_id} on {day}")
-            client.table("trades").update({"realized_pnl": cover["realized_pnl"]}).eq("id", short_trade["id"]).execute()
-            _credit_and_report(client, portfolio, float(cover["realized_pnl"] or 0.0), day)
-            return {
-                "owner_id": owner_id,
-                "signal": "COVER",
-                "shares": int(short_trade["quantity"]),
-                "pnl": cover.get("realized_pnl"),
-                "recovered": True,
-            }
-        return None
+        realized, _trade_id = close_short(
+            lane, client, portfolio, short_trade, price, day, _stamp(now), trade_id=cover_id
+        )
+        return {"owner_id": owner_id, "signal": "COVER", "shares": int(short_trade["quantity"]), "pnl": realized}
 
-    realized, _trade_id = _close_short(lane, client, portfolio, short_trade, price, day, trade_id=cover_id)
-    return {"owner_id": owner_id, "signal": "COVER", "shares": int(short_trade["quantity"]), "pnl": realized}
+    orphan = _orphan_buy(client, portfolio_id, lane)
+    if orphan is None:
+        return None
+    orphan_id = leg_trade_id(portfolio_id, str(orphan["executed_at"])[:10], "SELL")
+    realized = settle_orphan_buy(lane, client, portfolio, orphan, price, _stamp(now), orphan_id)
+    return {"owner_id": owner_id, "signal": "SELL", "shares": int(orphan["quantity"]), "pnl": realized}
 
 
 async def execute_daily_session_exit(
@@ -532,7 +471,7 @@ async def execute_daily_session_exit(
                 if price <= 0:
                     logger.warning(f"[daily-session] no fresh {lane.ticker} quote for the {day} exit")
                     return {"status": "skipped", "reason": f"No {lane.ticker} price", "exits": exits}
-            exit_row = await _exit_one(lane, client, portfolio, price, day, dry_run)
+            exit_row = await _exit_one(lane, client, portfolio, price, day, dry_run, now)
         except Exception:
             logger.exception(f"[daily-session] exit failed for {owner_id} on {day}; continuing with the rest")
             failures += 1
@@ -580,13 +519,14 @@ async def _settle_stale_leg(
                 f"[daily-session] {portfolio['owner_id']} long was already sold on "
                 f"{str(already['executed_at'])[:10]}; clearing the stale position row only"
             )
-            client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq(
-                "ticker", lane.ticker
-            ).execute()
+            if not already_credited(already):
+                credit_and_report(client, portfolio, int(already["quantity"]) * float(already["price"]), today)
+                mark_credited(client, already["id"])
+            _finish_credited_exit(client, portfolio_id, lane)
             return True
         logger.warning(f"[daily-session] settling a stale long for {portfolio['owner_id']} at {price:.2f}")
         qty = int(position["quantity"])
-        realized, trade_id = _close_long(
+        realized, trade_id = close_long(
             lane,
             client,
             portfolio,
@@ -594,7 +534,7 @@ async def _settle_stale_leg(
             price,
             today,
             None,
-            stamp=stamp,
+            stamp,
             trade_id=leg_trade_id(portfolio_id, today, "SETTLE-SELL"),
         )
         await _submit(client, lane, trade_id, str(portfolio["owner_id"]), "SELL", qty)
@@ -602,24 +542,33 @@ async def _settle_stale_leg(
         return True
 
     short_trade = _open_short(client, portfolio_id, lane)
-    if short_trade is None or str(short_trade["executed_at"])[:10] >= today.isoformat():
-        return False
+    if short_trade is not None and str(short_trade["executed_at"])[:10] < today.isoformat():
+        settle_id = leg_trade_id(portfolio_id, today, "SETTLE-COVER")
+        existing = _exit_already_recorded(client, portfolio_id, "SHORT", "COVER")
+        if existing is None:
+            existing = next(
+                (c for c in _covers_for(client, portfolio_id, short_trade) if c.get("id") == settle_id), None
+            )
+        if existing is not None:
+            # The cover landed last time and the entry row was never stamped: finish, don't re-cover.
+            if short_trade.get("realized_pnl") is None:
+                client.table("trades").update({"realized_pnl": existing["realized_pnl"]}).eq(
+                    "id", short_trade["id"]
+                ).execute()
+                if not already_credited(existing):
+                    credit_and_report(client, portfolio, float(existing["realized_pnl"] or 0.0), today)
+                    mark_credited(client, existing["id"])
+            return True
 
-    settle_id = leg_trade_id(portfolio_id, today, "SETTLE-COVER")
-    existing = _exit_already_recorded(client, portfolio_id, "SHORT", "COVER")
-    if existing is None:
-        existing = next((c for c in _covers_for(client, portfolio_id, short_trade) if c.get("id") == settle_id), None)
-    if existing is not None:
-        # The cover landed last time and the entry row was never stamped: finish, don't re-cover.
-        if short_trade.get("realized_pnl") is None:
-            client.table("trades").update({"realized_pnl": existing["realized_pnl"]}).eq(
-                "id", short_trade["id"]
-            ).execute()
-            _credit_and_report(client, portfolio, float(existing["realized_pnl"] or 0.0), today)
+        logger.warning(f"[daily-session] settling a stale short for {portfolio['owner_id']} at {price:.2f}")
+        close_short(lane, client, portfolio, short_trade, price, today, stamp, trade_id=settle_id)
         return True
 
-    logger.warning(f"[daily-session] settling a stale short for {portfolio['owner_id']} at {price:.2f}")
-    _close_short(lane, client, portfolio, short_trade, price, today, stamp=stamp, trade_id=settle_id)
+    orphan = _orphan_buy(client, portfolio_id, lane)
+    if orphan is None:
+        return False
+    orphan_id = leg_trade_id(portfolio_id, str(orphan["executed_at"])[:10], "SELL")
+    settle_orphan_buy(lane, client, portfolio, orphan, price, stamp, orphan_id)
     return True
 
 
@@ -650,7 +599,7 @@ async def _enter_one(
         return None
 
     if not dry_run:
-        await _settle_stale_leg(lane, client, portfolio, price, day, now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        await _settle_stale_leg(lane, client, portfolio, price, day, _stamp(now))
         portfolio = await _portfolio_row(client, owner_id) or portfolio
 
     cash = float(portfolio.get("cash_balance") or 0.0)
@@ -672,7 +621,7 @@ async def _enter_one(
         "quantity": shares,
         "price": price,
         "total_cost": shares * price,
-        "executed_at": session_offset_utc(day, after_open=ENTRY_AFTER_OPEN_MINUTES),
+        "executed_at": _stamp(now),
     }
     if direction != "UP" or not lane.mirror:
         # Virtual short legs are never sent to the broker; the flag keeps sync/repair off them.
@@ -686,6 +635,14 @@ async def _enter_one(
     if direction != "UP":
         return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price}
 
+    # Cash moves before the position row exists: if the upsert fails, the ledger shows a
+    # paid-for leg with no position, which `_orphan_buy` can settle. The reverse order
+    # would show a position the portfolio never paid for, and the exit would credit the
+    # full proceeds onto an undebited balance.
+    remaining = max(0.0, cash - shares * price)
+    client.table("portfolios").update(
+        {"cash_balance": remaining, "total_equity": cash, "last_updated_at": datetime.now(UTC).isoformat()}
+    ).eq("id", str(portfolio["id"])).execute()
     client.table("portfolio_positions").upsert(
         {
             "portfolio_id": str(portfolio["id"]),
@@ -696,12 +653,6 @@ async def _enter_one(
         },
         on_conflict="portfolio_id,ticker",
     ).execute()
-
-    # Cash moves at entry; equity stays at cost so the marks loop can carry the position.
-    remaining = max(0.0, cash - shares * price)
-    client.table("portfolios").update(
-        {"cash_balance": remaining, "total_equity": cash, "last_updated_at": datetime.now(UTC).isoformat()}
-    ).eq("id", str(portfolio["id"])).execute()
 
     status = await _submit(client, lane, trade_id, owner_id, "BUY", shares)
     return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price, "alpaca_status": status}
@@ -736,6 +687,9 @@ async def execute_daily_session_entry(
         .execute()
     ).data or []
     if not predictions:
+        # Settlement still runs: a portfolio whose prediction was withdrawn or gated must
+        # not keep yesterday's leg open just because today has nothing to trade.
+        await _settle_lane_only(lane, client, now)
         return {"status": "skipped", "reason": f"No daily {lane.ticker} predictions", "entries": []}
 
     price = await _session_quote(lane)
@@ -764,19 +718,46 @@ async def execute_daily_session_entry(
     return {"status": "success", "entries": entries}
 
 
-def merge_session_outcomes(outcomes: list[dict]) -> dict:
-    """One verdict for a tick across lanes: any error wins, then any success, else the skips.
+async def _settle_lane_only(lane: Lane, client: Any, now: datetime) -> None:
+    """Settle stale legs when there is nothing to enter, so a flat day is not a stuck day."""
+    portfolios = (
+        client.table("portfolios")
+        .select("id, owner_id, cash_balance")
+        .like("owner_id", f"{lane.owner_prefix}%")
+        .execute()
+    ).data or []
+    price = 0.0
+    for portfolio in portfolios:
+        try:
+            if price <= 0:
+                price = await _session_quote(lane)
+                if price <= 0:
+                    return
+            await _settle_stale_leg(lane, client, portfolio, price, now.date(), _stamp(now))
+        except Exception:
+            logger.exception(f"[daily-session] stale-leg settlement failed for {portfolio.get('owner_id')}")
 
-    Merging matters because the loop reports a single loop status: without it a failing
-    TLT exit would be masked by a healthy SPY one.
+
+def merge_session_outcomes(outcomes: list[dict[str, Any]]) -> dict[str, Any]:
+    """One verdict for a tick across lanes.
+
+    A lane that wants to trade and cannot must not be hidden by its neighbour: "success"
+    requires every lane to have succeeded or to have had nothing to do. Anything else is
+    `partial`, which the runner records as a loop warning rather than a healthy tick.
     """
     errors = [o for o in outcomes if o.get("status") == "error"]
     if errors:
         return {"status": "error", "reason": "; ".join(str(o.get("reason") or "error") for o in errors)}
+
+    stuck = [
+        o for o in outcomes if o.get("status") != "success" and not str(o.get("reason") or "").startswith(BENIGN_SKIPS)
+    ]
+    if stuck:
+        return {"status": "partial", "reason": "; ".join(str(o.get("reason") or "skipped") for o in stuck)}
+
     if any(o.get("status") == "success" for o in outcomes):
         return {"status": "success"}
-    reasons = "; ".join(str(o.get("reason") or "") for o in outcomes)
-    return {"status": "skipped", "reason": reasons}
+    return {"status": "skipped", "reason": "; ".join(str(o.get("reason") or "") for o in outcomes)}
 
 
 __all__ = [

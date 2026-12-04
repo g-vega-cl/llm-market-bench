@@ -152,9 +152,12 @@ async def _audit_single_prediction_owner(
     # this rule would flag. From SESSION_LANE_INCEPTION the invariant becomes the one that
     # actually catches the historical 733.10-pre-market bug: the price must be inside the
     # session's own range.
-    # TLT still enters pre-market off the session open, so it keeps the open-based check.
+    # TLT moved onto the same 09:31 quote on 2026-12-04, so it inherits the range invariant
+    # too; keeping the open-based check for it would flag every gap-open morning and, because
+    # `has_invalid_entry` short-circuits the chain below, hide the DESYNCED_EQUITY check that
+    # actually matters.
     price_reason = ""
-    if d < SESSION_LANE_INCEPTION or ticker != "SPY":
+    if d < SESSION_LANE_INCEPTION or ticker not in ("SPY", "TLT"):
         if not is_missing_trades and open_p > 0 and entry_price > 0 and abs(entry_price - open_p) / open_p > 0.002:
             has_invalid_entry = True
             price_reason = f"Daily SPY entry price ${entry_price:.2f} desynced from session open ${open_p:.2f}"

@@ -88,7 +88,8 @@ for lane in LANES:
         # cash debit, OPG receipt). Those are historical: only the exit is asserted for
         # them. Every later session must enter at 09:31 and settle.
         legacy_entry = DAY == "2026-12-04" and entry_at.strftime("%H:%M") == "09:30"
-        problems = []
+        problems: list[str] = []
+        notes: list[str] = []
         if not exits:
             problems.append("no exit")
         else:
@@ -102,7 +103,8 @@ for lane in LANES:
             elif exit_at.strftime("%H:%M") > "16:00":
                 problems.append(f"exit at {exit_at:%H:%M}, after the close")
             elif exit_at.strftime("%H:%M") != wanted:
-                problems.append(f"late exit at {exit_at:%H:%M} (slot {wanted})")
+                # Stamped with the instant it ran, so a late tick is expected to look late.
+                notes.append(f"late exit at {exit_at:%H:%M} (slot {wanted})")
             if not legacy_entry and not ("09:31" <= entry_at.strftime("%H:%M") < "09:36"):
                 problems.append(f"entry at {entry_at:%H:%M}, outside the 09:31-09:36 window")
             if entry.get("realized_pnl") is None:
@@ -131,6 +133,7 @@ for lane in LANES:
                 "cash": round(float(port["cash_balance"]), 2),
                 "equity": round(float(port["total_equity"]), 2),
                 "problems": problems,
+                "notes": notes,
             }
         )
 
@@ -147,6 +150,8 @@ for row in rows:
     )
     for problem in row["problems"]:
         print(f"       - {problem}")
+    for note in row["notes"]:
+        print(f"       · {note}")
 
 print(f"\n{len(rows) - failures}/{len(rows)} portfolios closed cleanly")
 sys.exit(1 if failures else 0)

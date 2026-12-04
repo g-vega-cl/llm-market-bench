@@ -152,7 +152,7 @@ async def test_interrupted_exit_credits_when_the_credit_never_ran():
             "price": 739.0,
             "executed_at": "2026-12-04T20:57:00Z",
             "realized_pnl": 65.0,
-            "reasoning": "session-exit:credit-pending",
+            "reasoning": f"session-exit:pending:{100.0 + 13 * 739.0:.2f}",
         }
     )
 
@@ -480,6 +480,9 @@ async def test_orphan_lane_buy_without_a_position_returns_the_proceeds():
             "price": 700.0,
             "executed_at": "2026-12-04T14:31:00Z",
             "realized_pnl": None,
+            # The lane records the balance its debit should have produced (30.00), which is
+            # what tells the settlement this leg was paid for.
+            "reasoning": "session-entry:cash:30.00",
         }
     )
 
@@ -514,7 +517,9 @@ async def test_two_open_shorts_cover_the_oldest():
     store = FakeSupabase()
     _, getter = stored_portfolio_getter(store, cash=1000.0)
     portfolio = await getter(OWNER)
-    for day, price in ((YESTERDAY, 700.0), (SESSION, 720.0)):
+    # Today's row is inserted first on purpose: the fake's order()/limit() are no-ops, so
+    # without the query's ORDER BY this test would cover the newest short and fail.
+    for day, price in ((SESSION, 720.0), (YESTERDAY, 700.0)):
         store.rows.setdefault("trades", []).append(
             {
                 "id": f"short-{day}",
@@ -571,3 +576,140 @@ def test_merge_reports_a_stuck_lane_as_partial():
         )["status"]
         == "success"
     )
+
+
+@pytest.mark.asyncio
+async def test_interrupted_exit_does_not_double_credit_when_the_cash_already_landed():
+    """The marker records the balance the credit produces, so a crash after it is a no-op."""
+    from execution.daily_session_orders import execute_daily_session_exit, leg_trade_id
+
+    cash_after = 100.0 + 13 * 739.0
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store, cash=cash_after)
+    portfolio = await getter(OWNER)
+    seed_open_long(store, portfolio.id)
+    store.rows["trades"].append(
+        {
+            "id": leg_trade_id(portfolio.id, SESSION, "SELL"),
+            "portfolio_id": portfolio.id,
+            "ticker": "SPY",
+            "signal": "SELL",
+            "quantity": 13,
+            "price": 739.0,
+            "executed_at": "2026-12-04T20:57:00Z",
+            "realized_pnl": 65.0,
+            "reasoning": f"session-exit:pending:{cash_after:.2f}",
+        }
+    )
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": 739.0})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
+    ):
+        await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
+
+    row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
+    assert row["cash_balance"] == pytest.approx(cash_after)
+
+
+@pytest.mark.asyncio
+async def test_pre_marker_rows_are_treated_as_already_credited():
+    """Rows written before the marker existed credited first; re-paying them would inflate."""
+    from execution.daily_session_orders import execute_daily_session_exit, leg_trade_id
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store, cash=100.0)
+    portfolio = await getter(OWNER)
+    seed_open_long(store, portfolio.id)
+    store.rows["trades"].append(
+        {
+            "id": leg_trade_id(portfolio.id, SESSION, "SELL"),
+            "portfolio_id": portfolio.id,
+            "ticker": "SPY",
+            "signal": "SELL",
+            "quantity": 13,
+            "price": 739.0,
+            "executed_at": "2026-12-04T20:57:00Z",
+            "realized_pnl": 65.0,
+        }
+    )
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": 739.0})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
+    ):
+        await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
+
+    row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
+    assert row["cash_balance"] == pytest.approx(100.0)
+
+
+@pytest.mark.asyncio
+async def test_orphan_whose_debit_never_ran_credits_only_the_pnl():
+    """The entry marker records the post-debit balance; a balance above it means no debit."""
+    from execution.daily_session_orders import execute_daily_session_exit, leg_trade_id
+
+    store = FakeSupabase()
+    _, getter = stored_portfolio_getter(store, cash=10000.0)
+    portfolio = await getter(OWNER)
+    store.rows.setdefault("trades", []).append(
+        {
+            "id": leg_trade_id(portfolio.id, SESSION, "BUY"),
+            "portfolio_id": portfolio.id,
+            "ticker": "SPY",
+            "signal": "BUY",
+            "quantity": 13,
+            "price": 700.0,
+            "executed_at": "2026-12-04T14:31:00Z",
+            "realized_pnl": None,
+            # The debit was supposed to leave 9,100; the portfolio still holds 10,000, so it
+            # never ran and the cost was never paid.
+            "reasoning": "session-entry:cash:9100.00",
+        }
+    )
+
+    with (
+        patch.multiple(
+            "execution.daily_session_orders",
+            get_supabase_client=lambda: store,
+            get_or_create_system_portfolio=getter,
+        ),
+        patch(
+            "execution.market_data.MarketDataManager.get_fresh_quote",
+            new=AsyncMock(return_value=type("Q", (), {"price": 710.0})()),
+        ),
+        patch("execution.alpaca_broker.AlpacaBroker.cancel_open_orders_for_agent", new=AsyncMock(return_value=0)),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
+    ):
+        await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
+
+    row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
+    # 10,000 + realized (10 x 13), not 10,000 + the 9,230 proceeds the portfolio never spent.
+    assert row["cash_balance"] == pytest.approx(10000.0 + 10.0 * 13)

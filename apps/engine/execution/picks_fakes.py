@@ -29,6 +29,8 @@ class _Query:
         self.action = "select"
         self.payload = None
         self.conflict = None
+        self._order = None
+        self._limit = None
 
     def select(self, *_args, **_kwargs):
         self.action = "select"
@@ -83,10 +85,13 @@ class _Query:
             self.filters.append(("eq", key, value))
         return self
 
-    def order(self, *_args, **_kwargs):
+    def order(self, column, desc=False, **_kwargs):
+        # Applied at execute() so a test can tell an ordered query from an unordered one.
+        self._order = (column, bool(desc))
         return self
 
-    def limit(self, *_args, **_kwargs):
+    def limit(self, count, **_kwargs):
+        self._limit = int(count)
         return self
 
     def _matches(self, row):
@@ -111,7 +116,13 @@ class _Query:
     def execute(self):
         rows = self.store.rows.setdefault(self.table, [])
         if self.action == "select":
-            return _Response([dict(r) for r in rows if self._matches(r)])
+            selected = [dict(r) for r in rows if self._matches(r)]
+            if self._order is not None:
+                column, desc = self._order
+                selected.sort(key=lambda r: str(r.get(column) or ""), reverse=desc)
+            if self._limit is not None:
+                selected = selected[: self._limit]
+            return _Response(selected)
         if self.action == "insert":
             items = self.payload if isinstance(self.payload, list) else [self.payload]
             inserted = []

@@ -19,7 +19,6 @@ The step only runs when the resolved command is one of six values:
       steps.cmd.outputs.command == 'evaluate-daily-predictions' ||
       steps.cmd.outputs.command == 'daily-autoresearch' ||
       steps.cmd.outputs.command == 'daily-postmortem' ||
-      steps.cmd.outputs.command == 'daily-trade' ||
       steps.cmd.outputs.command == 'picks-trade'
     )
 ```
@@ -28,7 +27,7 @@ The step only runs when the resolved command is one of six values:
 - `evaluate-daily-predictions` — post-close evaluation of the day's predictions.
 - `daily-autoresearch` — weekly prompt ratchet for the daily predictor.
 - `daily-postmortem` — post-close diagnosis and memory feedback (see [[entities/daily-postmortem]]).
-- `daily-trade` — systematic SPY/TLT entry and exit legs (see [[concepts/daily-spy-live-trading]] and [[entities/daily-bond-trading]]).
+- ~~`daily-trade`~~ — removed from the dispatch list on 2026-12-04: the daily session lane owns those legs inside its 09:31/close-10 windows, and a workflow dispatch could only race it (see [[concepts/daily-spy-live-trading]]).
 - `picks-trade` — the `sys-picks-*` Daily Stock Picker long/short legs (`main.py picks-trade --action entry|exit|status`, see [[entities/daily-stock-picker]] and [[concepts/system-portfolios]] §13).
 
 Every other dispatched action is handled exclusively by its own named step, so it is never executed twice.

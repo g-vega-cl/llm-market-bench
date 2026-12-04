@@ -49,8 +49,12 @@ describe('LiveWeekBanner', () => {
     });
 
     it('renders nothing while the week is still running', () => {
+        // Relative to the real clock: this test's fixture was a hardcoded future date that
+        // expired on 2026-12-04, at which point the banner rightly started rendering as
+        // lapsed. `lapsedLiveWeek` above injects NOW and stays deterministic.
+        const runningWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
         const { container } = render(
-            <LiveWeekBanner isOwner isLive={false} liveExpiresAt={NEXT_WEEK} />,
+            <LiveWeekBanner isOwner isLive={false} liveExpiresAt={runningWeek} />,
         );
         expect(container.firstChild).toBeNull();
     });

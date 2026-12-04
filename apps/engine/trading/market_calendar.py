@@ -20,7 +20,7 @@ import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -360,6 +360,44 @@ def configure_market_calendar(client: Any = None, ttl_seconds: float = DEFAULT_T
 
 def get_market_calendar() -> MarketCalendar:
     return _default_calendar
+
+
+def session_edge_utc(target_date: str | date | datetime, edge: str) -> str:
+    """UTC ISO timestamp for a session edge ("open" / "close") on `target_date`.
+
+    The single source for stamping `trades.executed_at` on a session edge. A fixed
+    `13:30Z` is 09:30 ET only under EDT; in EST it stamps 08:30 ET, which makes a
+    regular-session entry read as a pre-market trade. Deriving the edge from the
+    calendar also gets holidays and half days right (a 13:00 close is not 16:00).
+
+    When the calendar has no session for the day it falls back to the offline ET
+    edges (`_at(day, 09:30)` and `_local_close_time(day)`), which stay DST- and
+    half-day-correct without I/O. That covers both a holiday and a `/v2/calendar`
+    outage — `session_for` swallows its own errors and returns `None`, so the
+    exception branch below is only a belt-and-braces path. A fixed UTC fallback
+    would reproduce the very bug this helper exists to prevent, in winter.
+
+    Raises `ValueError` for a `target_date` that is neither a date/datetime nor an
+    ISO `YYYY-MM-DD` string, rather than silently stamping a made-up hour.
+    """
+    if isinstance(target_date, datetime):
+        day = target_date.date()
+    elif isinstance(target_date, date):
+        day = target_date
+    else:
+        day = date.fromisoformat(str(target_date)[:10])
+
+    try:
+        session = get_market_calendar().session_for(day)
+    except Exception:
+        logger.exception("[MarketCalendar] session_for failed for %s; using the offline ET edge", day)
+        session = None
+    if session is None:
+        session = (_at(day, time(9, 30)), _at(day, _local_close_time(day)))
+
+    open_et, close_et = session
+    edge_dt = open_et if edge == "open" else close_et
+    return edge_dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def is_market_session_active(now_dt: datetime | None = None) -> bool:

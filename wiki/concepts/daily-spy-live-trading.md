@@ -72,6 +72,26 @@ and the cover stay reconciled. Its `sys-daily-spy%` portfolio set is filtered
 through `is_allowed_daily_spy_owner`, so archived or stray owners are never
 liquidated by the close path.
 
+## Session Stamps
+
+Entry rows stamp the session **open edge** through
+`trading.market_calendar.session_edge_utc` — `14:30:00Z` under EST, `13:30:00Z`
+under EDT — because `trades.executed_at` is rendered in ET: a fixed `13:30Z`
+made a regular-session entry read as an 08:30 ET pre-market trade all winter.
+The stamp is the open edge, not the insert instant, because the priced level is
+the official open print and the MOO lane writes the row before 09:28 ET by
+design.
+
+Exit rows, SELL and COVER alike, stamp `datetime.now(UTC)` at insert: the close
+lane fires from 15:00 ET onward with no minute bound, so the sale is stamped when
+it is written — a fixed `19:30Z` (14:30 ET in EST) and the 16:00 close edge both
+claim a time the order never traded at. Because a run after 19:00 ET puts the
+COVER on the next UTC date, the short guard reads covers from the entry stamp
+forward instead of inside the target date's UTC window, or a second evening run
+would cover again and credit the PnL to cash twice.
+`tests/test_daily_session_timestamps.py` scans this module for fixed UTC session
+literals so the stamp bug cannot return.
+
 ## Related
 
 - [[entities/daily-market-predictor]]

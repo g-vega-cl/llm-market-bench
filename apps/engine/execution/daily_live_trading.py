@@ -25,7 +25,7 @@ from execution.daily_reconciliation import (
     get_daily_session_open_price,
     reconcile_daily_open_trades,
 )
-from trading.market_calendar import is_us_trading_day
+from trading.market_calendar import is_us_trading_day, session_edge_utc
 
 
 async def _execute_single_moo_portfolio_entry(
@@ -80,7 +80,7 @@ async def _execute_single_moo_portfolio_entry(
         "quantity": shares,
         "price": spy_price,
         "total_cost": shares * spy_price,
-        "executed_at": f"{target_date_str}T13:30:00Z",
+        "executed_at": session_edge_utc(target_date_str, "open"),
     }
     if direction != "UP":
         # Virtual SHORT legs are never sent to Alpaca; mark explicitly so sync/repair skips them.
@@ -367,7 +367,11 @@ async def execute_daily_close_exits(target_date: str | None = None, dry_run: boo
                 "total_cost": qty * current_price,
                 "realized_pnl": realized_pnl,
                 "realized_pnl_pct": realized_pnl_pct,
-                "executed_at": f"{target_date_str}T19:30:00Z",
+                # The sale happens at this instant (the close lane runs from 15:00 ET
+                # onward, see pipeline/runner.py), so stamp it: a fixed 19:30Z reads
+                # 14:30 ET in EST and 15:30 in EDT, and the 16:00 close edge would
+                # claim a time the order never traded at.
+                "executed_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             }
 
             if not dry_run:
@@ -426,7 +430,7 @@ async def execute_daily_close_exits(target_date: str | None = None, dry_run: boo
         # 3. Check for open virtual SHORT trade without COVER
         trades_res = (
             client.table("trades")
-            .select("id, signal, price, quantity")
+            .select("id, signal, price, quantity, executed_at")
             .eq("portfolio_id", portfolio_id)
             .gte("executed_at", f"{target_date_str}T00:00:00Z")
             .lte("executed_at", f"{target_date_str}T23:59:59Z")
@@ -434,7 +438,21 @@ async def execute_daily_close_exits(target_date: str | None = None, dry_run: boo
         )
         day_trades = trades_res.data or []
         short_trades = [t for t in day_trades if t.get("signal") == "SHORT"]
-        cover_trades = [t for t in day_trades if t.get("signal") == "COVER"]
+        # COVER rows carry the real instant, so a close run after 19:00 ET (EST) lands
+        # on the next UTC date and the day-range read above cannot see it; a second
+        # evening run would then cover again and add the PnL to cash twice. Ask for
+        # covers at or after the entry stamp instead of inside today's UTC window.
+        cover_trades: list[dict[str, Any]] = []
+        if short_trades:
+            cover_res = (
+                client.table("trades")
+                .select("id")
+                .eq("portfolio_id", portfolio_id)
+                .eq("signal", "COVER")
+                .gte("executed_at", short_trades[0]["executed_at"])
+                .execute()
+            )
+            cover_trades = [t for t in (cover_res.data or []) if t.get("signal") == "COVER"]
 
         if short_trades and not cover_trades:
             st = short_trades[0]
@@ -456,7 +474,8 @@ async def execute_daily_close_exits(target_date: str | None = None, dry_run: boo
                 "realized_pnl": realized_pnl,
                 "realized_pnl_pct": realized_pnl_pct,
                 "alpaca_status": "NO_MIRROR",
-                "executed_at": f"{target_date_str}T19:30:00Z",
+                # Same as the SELL leg: the cover is stamped when it happens.
+                "executed_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             }
 
             if not dry_run:

@@ -64,29 +64,16 @@ async def get_or_create_system_portfolio(owner_id: str) -> Portfolio:
 
 
 def _session_utc(target_date_str: str, edge: str) -> str:
-    """UTC ISO timestamp for the session open/close on `target_date_str`.
+    """Deprecated alias for `trading.market_calendar.session_edge_utc`.
 
-    The old code hardcoded `T13:30:00Z` as "9:30 AM ET" and `T20:00:00Z` as
-    "4:00 PM ET". Both are only true under EDT; in EST the open is 14:30Z and the
-    close 21:00Z, so every winter entry was stamped an hour before the bell. Derive
-    the edges from the market calendar instead of assuming a DST offset.
+    Kept so callers and tests in this module keep working; the definition lives in
+    the calendar because the recipe runner and the marks refresh read the same
+    session state, and a second private 09:30-16:00 comparison is a bug waiting for
+    a half day.
     """
-    from datetime import date as _date
+    from trading.market_calendar import session_edge_utc
 
-    from trading.market_calendar import get_market_calendar
-
-    fallback = "13:30" if edge == "open" else "20:00"
-    try:
-        session = get_market_calendar().session_for(_date.fromisoformat(target_date_str))
-    except Exception:
-        logger.exception("Market calendar unavailable; falling back to the legacy UTC edge")
-        session = None
-    if session is None:
-        return f"{target_date_str}T{fallback}:00Z"
-
-    open_et, close_et = session
-    edge_dt = open_et if edge == "open" else close_et
-    return edge_dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return session_edge_utc(target_date_str, edge)
 
 
 def compute_daily_trade_execution(

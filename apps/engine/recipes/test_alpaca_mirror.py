@@ -30,6 +30,24 @@ class FakeTradingClient:
         return SimpleNamespace(id=f"order-{len(self.orders)}")
 
 
+class FakeBroker:
+    """Two-account broker stand-in: routing is by side, both point at one fake client."""
+
+    def __init__(self, client: FakeTradingClient) -> None:
+        self.clients = {"primary": client, "secondary": client}
+        self._client = client
+
+    def client_for_side(self, side: str):
+        return self.clients["primary" if str(side).lower() in ("buy", "buy") else "secondary"]
+
+    def account_for_side(self, side: str) -> str:
+        return f"ACCT-{str(side).lower()}"
+
+
+def _broker(client: FakeTradingClient) -> FakeBroker:
+    return FakeBroker(client)
+
+
 def _strategy_state() -> PortfolioState:
     state = PortfolioState(cash=10000.0)
     apply_portfolio_step(
@@ -76,7 +94,7 @@ async def test_mirror_submits_whole_share_day_market_buy_with_recipe_client_orde
         slot_key="20261119T143000Z",
         before={},
         state=state,
-        client=client,
+        broker=_broker(client),
     )
 
     assert len(client.orders) == 1
@@ -116,7 +134,7 @@ async def test_every_exit_gets_its_own_one_share_receipt_even_when_broker_is_fla
         slot_key="20261119T173000Z",
         before=before,
         state=state,
-        client=flat_client,
+        broker=_broker(flat_client),
     )
 
     by_ticker = {r["ticker"]: r for r in results}
@@ -145,7 +163,7 @@ async def test_mirror_failure_never_raises_and_marks_error():
         slot_key="20261119T143000Z",
         before={},
         state=state,
-        client=client,
+        broker=_broker(client),
     )
 
     assert results[0]["status"] == "ERROR"
@@ -156,7 +174,10 @@ async def test_mirror_failure_never_raises_and_marks_error():
 async def test_mirror_is_inert_without_a_client(monkeypatch):
     from recipes import alpaca_mirror
 
-    monkeypatch.setattr(alpaca_mirror, "_build_client", lambda: None)
+    class _NoBroker:
+        clients: dict = {}
+
+    monkeypatch.setattr(alpaca_mirror, "AlpacaBroker", lambda *a, **k: _NoBroker())
     state = _strategy_state()
 
     results = await mirror_recipe_fills(

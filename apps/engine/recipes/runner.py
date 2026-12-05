@@ -13,7 +13,7 @@ from typing import Any
 from core.config import logger
 from core.db import get_supabase_client
 from core.time_utils import EASTERN_TZ
-from recipes import starter_templates
+from recipes import receipt_flatten, starter_templates
 from recipes.intraday_bars import snapshot_live_intraday_bars
 from recipes.news_corpus import sync_live_news_to_corpus
 from recipes.public_stats import refresh_public_stats
@@ -53,6 +53,8 @@ NEWS_SYNC_MIN_INTERVAL_SECONDS = 300
 PUBLIC_STATS_MIN_INTERVAL_SECONDS = 60
 POLL_INTERVAL_SECONDS = 5
 MAINTENANCE_INTERVAL_SECONDS = 300  # refill + live-expiry sweep cadence
+
+
 MAX_JOBS_PER_CYCLE = 25
 LIVE_TURN_CONCURRENCY = int(os.environ.get("RECIPE_LIVE_CONCURRENCY", "10"))
 # Backtests are no longer pinned to local Strata (they run on the free-llm proxy
@@ -467,11 +469,9 @@ def run_maintenance_sweeps(sb_client: Any) -> dict[str, int]:
 async def _maintenance_loop(sb_client: Any) -> None:
     """Run the sweeps the daemon would otherwise never perform.
 
-    The production worker starts in --loop mode, which runs the three queue
-    lanes and never calls run_hourly_cycle — so anything living only in that
-    function (refills, live expiry) would silently never happen. The receipt
-    flatten lives here too: it is the one thing that must happen every session
-    whether or not any recipe traded.
+    In --loop mode the worker runs the three queue lanes and never calls
+    run_hourly_cycle, so refills, live expiry and the receipt flatten (which must happen
+    every session whether or not any recipe traded) would silently never run.
     """
     logger.info("Maintenance loop started (refill + expiry every %ss)", MAINTENANCE_INTERVAL_SECONDS)
     while True:
@@ -487,7 +487,9 @@ async def _maintenance_loop(sb_client: Any) -> None:
             await refresh_receipt_cache(sb_client)
         except Exception:
             logger.exception("Receipt cache refresh failed; retrying next interval")
-        await asyncio.sleep(MAINTENANCE_INTERVAL_SECONDS)
+        now_et = datetime.now(UTC).astimezone(EASTERN_TZ)
+        tick = receipt_flatten.maintenance_tick_seconds(now_et, MAINTENANCE_INTERVAL_SECONDS)
+        await asyncio.sleep(tick)
 
 
 async def run_hourly_cycle(

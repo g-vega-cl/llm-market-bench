@@ -254,7 +254,10 @@ def open_leg(
     Returns the alpaca status the row was written with. The broker receipt is still the
     caller's job: it is evidence about the venue, not part of the book.
     """
-    status = "NO_MIRROR" if (signal != "BUY" or not lane.mirror) else None
+    # Only the lane decides this now: a SHORT on a mirroring lane is a real receipt on the
+    # secondary account, so stamping NO_MIRROR on it would claim we skipped an order we
+    # actually send. The broker's own write supersedes this once the venue answers.
+    status = "NO_MIRROR" if not lane.mirror else None
     result = _call_rpc(
         client,
         "open_daily_session_leg",

@@ -319,4 +319,9 @@ def is_verifier_enabled_for_owner(owner_id: str | None) -> bool:
 ALPACA_ENABLED = True
 ALPACA_API_KEY = os.getenv("ALPACA_API_KEY")
 ALPACA_SECRET_KEY = os.getenv("ALPACA_SECRET_KEY")
+# Second paper account: every sell receipt goes here, so a buy and a sell for the same
+# symbol are never open on one account at the same time (Alpaca 40310000).
+ALPACA_API_KEY_ACC0002 = os.getenv("ALPACA_API_KEY_ACC0002")
+ALPACA_SECRET_KEY_ACC0002 = os.getenv("ALPACA_SECRET_KEY_ACC0002")
+SECONDARY_ACCOUNT_ENABLED = bool(ALPACA_API_KEY_ACC0002 and ALPACA_SECRET_KEY_ACC0002)
 ALPACA_PAPER_ENDPOINT = "https://paper-api.alpaca.markets"  # Hardcoded — not configurable

@@ -1,7 +1,8 @@
 """Receipt-book upkeep: the session-close flatten and the venue cache refresh.
 
 The receipt book drifts by one share per trade, so it is returned to flat once per
-session inside ``[close - 10min, close)``. The window is not a convenience: a DAY
+session inside ``[close - 150s, close)`` — from 15:57:30, after the intraday family's
+15:57 exits. The window is not a convenience: a DAY
 market order submitted after the bell is accepted by Alpaca and fills at the next
 open, which would drift the account overnight while the ledger looked flat.
 """
@@ -9,7 +10,7 @@ open, which would drift the account overnight while the ledger looked flat.
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.config import logger
@@ -18,9 +19,9 @@ from execution.attestation import flatten_receipts, in_flatten_window
 from trading.market_calendar import get_market_calendar
 
 
-async def flatten_receipt_book_if_due(sb_client: Any) -> list[dict[str, Any]]:
+async def flatten_receipt_book_if_due(sb_client: Any, *, now: datetime | None = None) -> list[dict[str, Any]]:
     """Flatten every non-zero venue position once the closing window opens."""
-    now = datetime.now(UTC)
+    now = now or datetime.now(UTC)
     now_et = now.astimezone(EASTERN_TZ)
     try:
         session = await asyncio.to_thread(get_market_calendar().session_for, now_et.date())
@@ -36,17 +37,52 @@ async def flatten_receipt_book_if_due(sb_client: Any) -> list[dict[str, Any]]:
 
 
 async def refresh_receipt_cache(sb_client: Any) -> dict[str, int]:
-    """Copy the venue's orders and fills into `order_attestations` (300 s cadence).
+    """Copy both accounts' orders and fills into `order_attestations` (300 s cadence).
 
     The public endpoint reads that table, so it never calls Alpaca on a request path.
+    Each account is read with its own credentials: the activities endpoint is scoped to
+    the key that calls it, so a single read would silently miss the other account's fills.
     """
     from audit.attestation_reconciler import refresh_attestations
+    from core.config import (
+        ALPACA_API_KEY,
+        ALPACA_API_KEY_ACC0002,
+        ALPACA_SECRET_KEY,
+        ALPACA_SECRET_KEY_ACC0002,
+    )
     from execution.alpaca_broker import AlpacaBroker
+    from execution.venue_side import PRIMARY, SECONDARY
 
-    client = AlpacaBroker().client
-    if client is None:
-        return {"venue_records": 0, "written": 0}
-    return await asyncio.to_thread(refresh_attestations, sb_client, client)
+    broker = AlpacaBroker()
+    try:
+        # Resolves both account numbers once per cycle; without this the cache rows below
+        # are written with venue_account NULL, which is the column the acceptance query
+        # reads. One get_account per account every 300 s, not per order.
+        await broker.verify_accounts()
+    except Exception:
+        logger.exception("Receipt cache: account verification failed; rows may land unstamped")
+    pairs = {
+        PRIMARY: (ALPACA_API_KEY, ALPACA_SECRET_KEY),
+        SECONDARY: (ALPACA_API_KEY_ACC0002, ALPACA_SECRET_KEY_ACC0002),
+    }
+    totals: dict[str, int] = {}
+    for label, client in broker.clients.items():
+        key, secret = pairs.get(label, (None, None))
+        if not key or not secret:
+            logger.warning("Receipt cache: no credentials for the %s account; skipping", label)
+            continue
+        account = broker.account_for_side("buy" if label == PRIMARY else "sell")
+        counts = await asyncio.to_thread(
+            refresh_attestations,
+            sb_client,
+            client,
+            venue_account=account,
+            key=key,
+            secret=secret,
+        )
+        for name, value in counts.items():
+            totals[name] = totals.get(name, 0) + int(value)
+    return totals
 
 
 async def drain_receipts(sb_client: Any) -> int:
@@ -55,6 +91,12 @@ async def drain_receipts(sb_client: Any) -> int:
     from execution.attestation import drain_pending_receipts, drain_unattested_trades
 
     broker = AlpacaBroker()
+    try:
+        # Once per cycle, not per order: this is what makes `venue_account` storable on
+        # the receipt rows this drain writes.
+        await broker.verify_accounts()
+    except Exception:
+        logger.exception("Receipt drain: account verification failed; rows may land unstamped")
     newly = await drain_unattested_trades(sb=sb_client, broker=broker)
     retried = await drain_pending_receipts(sb=sb_client, broker=broker)
     return newly + retried
@@ -70,6 +112,30 @@ async def drain_receipts_safely(sb_client: Any) -> int:
 
 
 DRAIN_INTERVAL_SECONDS = 30
+
+# The flatten's window is 150 s wide, so a 300 s maintenance cadence samples it about half
+# the time and misses it outright on the rest — leaving both accounts holding positions
+# overnight. Inside the closing ten minutes the loop ticks at this cadence instead.
+MAINTENANCE_INTERVAL_SECONDS = 300
+CLOSING_TICK_SECONDS = 30
+CLOSING_WINDOW_MINUTES = 10
+
+
+def maintenance_tick_seconds(now_et: datetime, interval: float = MAINTENANCE_INTERVAL_SECONDS) -> float:
+    """How long the maintenance loop should sleep after this tick.
+
+    ``interval`` is the caller's normal cadence, so a caller (or a test) that owns that
+    number keeps owning it.
+    """
+    try:
+        session = get_market_calendar().session_for(now_et.date())
+        if session is not None:
+            close_et = session[1]
+            if close_et - timedelta(minutes=CLOSING_WINDOW_MINUTES) <= now_et < close_et:
+                return CLOSING_TICK_SECONDS
+    except Exception:
+        logger.exception("Maintenance tick could not read the session; using the long interval")
+    return interval
 
 
 async def maybe_drain_receipts(state: Any, sb_client: Any, now_utc: datetime) -> None:

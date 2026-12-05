@@ -21,10 +21,23 @@ import pytest
 from alpaca.trading.enums import OrderSide, TimeInForce
 
 from execution.alpaca_broker import AlpacaBroker
+from execution.venue_side import PRIMARY, SECONDARY
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
+
+def _wire(broker: AlpacaBroker, client, *, secondary=None) -> None:
+    """Hand a broker its accounts directly, bypassing __init__ construction.
+
+    Routing is by side, so a test that exercises a SELL must wire the secondary too;
+    passing the same mock for both keeps the single-account assertions readable.
+    """
+    broker._clients = {PRIMARY: client}
+    broker._client = client
+    if secondary is not None:
+        broker._clients[SECONDARY] = secondary
 
 
 @pytest.fixture
@@ -114,7 +127,7 @@ class TestSubmitLimitOrder:
     async def test_buy_limit_order_params(self, mock_trading_client):
         """Verify BUY limit order is constructed with correct agent-tagged metadata."""
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         trade_id = uuid4()
         await broker.submit_limit_order(
@@ -139,7 +152,7 @@ class TestSubmitLimitOrder:
     async def test_sell_limit_order_params(self, mock_trading_client):
         """Verify SELL limit order uses correct side and metadata."""
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         trade_id = uuid4()
         await broker.submit_limit_order(
@@ -171,14 +184,14 @@ class TestSubmitLimitOrder:
                 agent_id="test",
             )
 
-        assert result == {"status": "DISABLED", "order_id": None}
+        assert result == {"status": "DISABLED", "order_id": None, "venue_account": None}
         mock_update.assert_awaited_once_with(trade_id, None, "DISABLED")
 
     async def test_failure_does_not_propagate(self, mock_trading_client):
         """Alpaca API exceptions are caught and logged; trade flow is NOT interrupted."""
         mock_trading_client.submit_order.side_effect = Exception("Alpaca API down")
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         with patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update:
             # Should NOT raise despite Alpaca failure
@@ -197,7 +210,7 @@ class TestSubmitLimitOrder:
     async def test_limit_price_rounded_to_two_decimals(self, mock_trading_client):
         """Limit prices with excess precision are rounded to 2 decimal places."""
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         await broker.submit_limit_order(
             trade_id=uuid4(),
@@ -230,7 +243,7 @@ class TestGetAlpacaPosition:
         mock_pos.qty = "42"
         mock_client = MagicMock()
         mock_client.get_open_position.return_value = mock_pos
-        broker._client = mock_client
+        _wire(broker, mock_client)
 
         qty = broker.get_alpaca_position("AAPL")
         assert qty == 42.0
@@ -249,7 +262,7 @@ class TestGetAlpacaPosition:
         mock_http_error.response = mock_response
         exc = APIError(error={"message": "position does not exist"}, http_error=mock_http_error)
         mock_client.get_open_position.side_effect = exc
-        broker._client = mock_client
+        _wire(broker, mock_client)
 
         qty = broker.get_alpaca_position("AAPL")
         assert qty == 0.0
@@ -259,7 +272,7 @@ class TestGetAlpacaPosition:
         broker = AlpacaBroker()
         mock_client = MagicMock()
         mock_client.get_open_position.side_effect = RuntimeError("boom")
-        broker._client = mock_client
+        _wire(broker, mock_client)
 
         qty = broker.get_alpaca_position("AAPL")
         assert qty == 0.0
@@ -457,7 +470,7 @@ class TestFireAndForget:
     async def test_submit_is_fire_and_forget_compatible(self, mock_trading_client):
         """The broker method can be wrapped in asyncio.create_task without blocking."""
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         trade_id = uuid4()
         task = asyncio.create_task(
@@ -495,13 +508,18 @@ class TestMarketOrderReporting:
             agent_id="live-spy-trader",
         )
 
-        assert result == {"status": "SUBMITTED", "order_id": "alpaca-order-123", "persisted": True}
+        assert result == {
+            "status": "SUBMITTED",
+            "order_id": "alpaca-order-123",
+            "persisted": True,
+            "venue_account": None,
+        }
 
     async def test_returns_error_status_when_alpaca_raises(self, mock_trading_client):
         """A rejected submission is reported as ERROR instead of disappearing."""
         mock_trading_client.submit_order.side_effect = Exception("403 insufficient buying power")
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         with patch.object(broker, "_update_trade", new_callable=AsyncMock):
             result = await broker.submit_market_order(
@@ -512,7 +530,7 @@ class TestMarketOrderReporting:
                 agent_id="live-spy-trader",
             )
 
-        assert result == {"status": "ERROR", "order_id": None, "persisted": True}
+        assert result == {"status": "ERROR", "order_id": None, "persisted": True, "venue_account": None}
 
     async def test_returns_disabled_when_client_missing(self):
         """No client (missing keys / disabled) reports and persists DISABLED, never a fake success."""
@@ -529,7 +547,7 @@ class TestMarketOrderReporting:
                 agent_id="live-spy-trader",
             )
 
-        assert result == {"status": "DISABLED", "order_id": None}
+        assert result == {"status": "DISABLED", "order_id": None, "venue_account": None}
         mock_update.assert_awaited_once_with(trade_id, None, "DISABLED")
 
 
@@ -599,7 +617,7 @@ class TestApiErrorClassification:
     async def test_4xx_api_error_stamps_rejected_with_note(self, mock_trading_client):
         mock_trading_client.submit_order.side_effect = self._api_error(403, "insufficient buying power")
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         with patch.object(broker, "_update_trade", new_callable=AsyncMock, return_value=True) as mock_update:
             result = await broker.submit_market_order(
@@ -610,14 +628,14 @@ class TestApiErrorClassification:
                 agent_id="live-spy-trader",
             )
 
-        assert result == {"status": "REJECTED", "order_id": None, "persisted": True}
+        assert result == {"status": "REJECTED", "order_id": None, "persisted": True, "venue_account": None}
         assert mock_update.call_args[0][2] == "REJECTED"
         assert "HTTP 403" in mock_update.call_args.kwargs["note"]
 
     async def test_5xx_api_error_stamps_error_with_note(self, mock_trading_client):
         mock_trading_client.submit_order.side_effect = self._api_error(503, "upstream timeout")
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         with patch.object(broker, "_update_trade", new_callable=AsyncMock, return_value=True) as mock_update:
             result = await broker.submit_limit_order(
@@ -629,14 +647,14 @@ class TestApiErrorClassification:
                 agent_id="gpt-6-luna",
             )
 
-        assert result == {"status": "ERROR", "order_id": None, "persisted": True}
+        assert result == {"status": "ERROR", "order_id": None, "persisted": True, "venue_account": None}
         assert mock_update.call_args[0][2] == "ERROR"
         assert "HTTP 503" in mock_update.call_args.kwargs["note"]
 
     async def test_429_rate_limit_stays_error_for_recovery(self, mock_trading_client):
         mock_trading_client.submit_order.side_effect = self._api_error(429, "too many requests")
         broker = AlpacaBroker()
-        broker._client = mock_trading_client
+        _wire(broker, mock_trading_client, secondary=mock_trading_client)
 
         with patch.object(broker, "_update_trade", new_callable=AsyncMock, return_value=True) as mock_update:
             result = await broker.submit_market_order(
@@ -647,7 +665,7 @@ class TestApiErrorClassification:
                 agent_id="live-spy-trader",
             )
 
-        assert result == {"status": "ERROR", "order_id": None, "persisted": True}
+        assert result == {"status": "ERROR", "order_id": None, "persisted": True, "venue_account": None}
         assert mock_update.call_args[0][2] == "ERROR"
         assert "HTTP 429" in mock_update.call_args.kwargs["note"]
 
@@ -657,7 +675,7 @@ class TestReceiptBook:
 
     @pytest.mark.asyncio
     async def test_a_large_sell_still_sends_exactly_one_share(self, mock_trading_client):
-        broker = AlpacaBroker(client=mock_trading_client, sb_client=MagicMock())
+        broker = AlpacaBroker(client=mock_trading_client, sb_client=MagicMock(), secondary=mock_trading_client)
         with patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)):
             result = await broker.submit_market_order(
                 trade_id=uuid4(),
@@ -675,7 +693,7 @@ class TestReceiptBook:
 
     @pytest.mark.asyncio
     async def test_a_short_signal_is_a_one_share_sell_with_no_position_guard(self, mock_trading_client):
-        broker = AlpacaBroker(client=mock_trading_client, sb_client=MagicMock())
+        broker = AlpacaBroker(client=mock_trading_client, sb_client=MagicMock(), secondary=mock_trading_client)
         with patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)):
             result = await broker.submit_market_order(
                 trade_id=uuid4(),

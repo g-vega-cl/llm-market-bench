@@ -55,8 +55,10 @@ in `[close-11m, close]`, otherwise `None`. Holidays have no session and therefor
 5. Sizes `shares = int(cash_balance // quote)`, so a leg that rounds to zero shares is skipped
    rather than renormalised.
 6. `UP` → `BUY` row + `portfolio_positions` upsert + cash debit + a one-share Alpaca **DAY**
-   market order. `DOWN` → a virtual `SHORT` row marked `NO_MIRROR`; shorts never reach the
-   broker.
+   market order on the primary account. `DOWN` → a `SHORT` row that sends its own one-share
+   sell receipt, on the **secondary** account: both directions reach the broker at the open,
+   and the two accounts are what stop a buy and a sell for the same symbol from meeting as a
+   wash trade. `NO_MIRROR` is now only for lanes that do not mirror at all (TLT).
 
 ## Exit
 

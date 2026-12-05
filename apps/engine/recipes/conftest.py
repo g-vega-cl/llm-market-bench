@@ -15,7 +15,10 @@ import pytest
 def _no_live_alpaca_broker(monkeypatch):
     from recipes import alpaca_mirror
 
-    monkeypatch.setattr(alpaca_mirror, "_build_client", lambda: None)
+    class _NoBroker:
+        clients: dict = {}
+
+    monkeypatch.setattr(alpaca_mirror, "AlpacaBroker", lambda *a, **k: _NoBroker())
     yield
 
 

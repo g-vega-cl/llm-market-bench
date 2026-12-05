@@ -23,11 +23,14 @@ from alpaca.trading.requests import GetOrdersRequest
 from audit.attestation_reconciler import refresh_attestations
 from core.config import (
     ALPACA_API_KEY,
+    ALPACA_API_KEY_ACC0002,
     ALPACA_PAPER_ENDPOINT,
     ALPACA_SECRET_KEY,
+    ALPACA_SECRET_KEY_ACC0002,
     logger,
 )
 from core.db import get_supabase_client
+from execution.venue_side import PRIMARY, SECONDARY, account_for
 
 # Only sync orders submitted in the last 96 hours (handles weekends and cron failures)
 MAX_AGE_HOURS = 96
@@ -50,34 +53,107 @@ REPAIR_LIMIT = 100
 OPEN_ORDER_STATUSES = {status.value for status in OrderStatus if status.value not in TERMINAL_STATUSES}
 
 
-def _fetch_batch_orders(client, after_dt: datetime) -> tuple[dict[str, object], dict[str, object], bool]:
-    """Batch-fetch Alpaca orders since after_dt to avoid N+1 per-trade API calls.
+def _build_clients() -> dict[str, TradingClient]:
+    """One client per configured paper account: buys on the primary, sells on the secondary."""
+    clients: dict[str, TradingClient] = {}
+    if ALPACA_API_KEY and ALPACA_SECRET_KEY:
+        clients[PRIMARY] = TradingClient(
+            ALPACA_API_KEY,
+            ALPACA_SECRET_KEY,
+            paper=True,
+            url_override=ALPACA_PAPER_ENDPOINT,
+        )
+    if ALPACA_API_KEY_ACC0002 and ALPACA_SECRET_KEY_ACC0002:
+        clients[SECONDARY] = TradingClient(
+            ALPACA_API_KEY_ACC0002,
+            ALPACA_SECRET_KEY_ACC0002,
+            paper=True,
+            url_override=ALPACA_PAPER_ENDPOINT,
+        )
+    return clients
 
-    Returns (by_id, by_client_id, is_complete). ``is_complete`` is True only when
-    ``get_orders`` returned a non-truncated list (< 500 items), meaning any missing
+
+def _credentials(label: str) -> tuple[str | None, str | None]:
+    """The key pair that owns an account label."""
+    if label == SECONDARY:
+        return ALPACA_API_KEY_ACC0002, ALPACA_SECRET_KEY_ACC0002
+    return ALPACA_API_KEY, ALPACA_SECRET_KEY
+
+
+def _account_number(client: TradingClient) -> str | None:
+    """The venue's own number for this account, or None when it cannot be read."""
+    try:
+        return str(getattr(client.get_account(), "account_number", "") or "") or None
+    except Exception:
+        logger.warning("Could not read the account number for the attestation refresh")
+        return None
+
+
+def _client_for_cid(clients: dict[str, TradingClient], client_order_id: str) -> TradingClient:
+    """The account that owns a client_order_id, read from the id the engine wrote.
+
+    Two shapes reach this: ``{agent}__{TICKER}__{SIGNAL}__{id}`` for trade receipts, and
+    ``flatten__{TICKER}__{YYYYMMDD}__{A|B}__{seq}`` for flattens. Reading the signal out of
+    a flatten id (segment 3 is a date) silently sent those lookups to the primary.
+    """
+    parts = str(client_order_id).split("__")
+    label = PRIMARY
+    if parts and parts[0] == "flatten":
+        label = SECONDARY if len(parts) > 3 and parts[3].upper() == "B" else PRIMARY
+    elif len(parts) >= 3:
+        try:
+            label = account_for(parts[2])
+        except ValueError:
+            label = PRIMARY
+    return clients.get(label) or clients[PRIMARY]
+
+
+def _get_order_by_id(clients: dict[str, TradingClient], order_id: str):
+    """Find an order in either account: 404 in one account means try the next."""
+    for client in clients.values():
+        try:
+            return client.get_order_by_id(order_id)
+        except APIError as exc:
+            if getattr(exc, "status_code", None) != 404:
+                raise
+    return None
+
+
+def _fetch_batch_orders(
+    clients: dict[str, TradingClient], after_dt: datetime
+) -> tuple[dict[str, object], dict[str, object], bool]:
+    """Batch-fetch Alpaca orders since after_dt, across every account.
+
+    Returns (by_id, by_client_id, is_complete). ``is_complete`` is True only when every
+    account returned a non-truncated list (< 500 items), meaning any missing
     client_order_id inside the window is genuinely absent on Alpaca.
     """
-    try:
-        req = GetOrdersRequest(status=QueryOrderStatus.ALL, after=after_dt, limit=500)
-        orders = client.get_orders(filter=req)
-    except Exception as exc:
-        logger.warning(f"Batch get_orders failed; falling back to per-order lookups: {exc}")
-        return {}, {}, False
-
-    if not isinstance(orders, list):
-        return {}, {}, False
-
     by_id: dict[str, object] = {}
     by_client_id: dict[str, object] = {}
-    for order in orders:
-        oid = getattr(order, "id", None)
-        if oid:
-            by_id[str(oid)] = order
-        cid = getattr(order, "client_order_id", None)
-        if cid:
-            by_client_id[str(cid)] = order
+    complete = True
+    for label, client in clients.items():
+        try:
+            req = GetOrdersRequest(status=QueryOrderStatus.ALL, after=after_dt, limit=500)
+            orders = client.get_orders(filter=req)
+        except Exception as exc:
+            logger.warning(f"Batch get_orders failed for {label}; falling back to per-order lookups: {exc}")
+            complete = False
+            continue
 
-    return by_id, by_client_id, len(orders) < 500
+        if not isinstance(orders, list):
+            complete = False
+            continue
+
+        for order in orders:
+            oid = getattr(order, "id", None)
+            if oid:
+                by_id[str(oid)] = order
+            cid = getattr(order, "client_order_id", None)
+            if cid:
+                by_client_id[str(cid)] = order
+        complete = complete and len(orders) < 500
+
+    return by_id, by_client_id, complete
 
 
 def _fetch_repair_candidates(supabase, repair_cutoff: str) -> list[tuple[dict, str | None]]:
@@ -173,7 +249,7 @@ def _persist_repaired_row(supabase, row_id: str, prev_status: str | None, payloa
 
 def _repair_missing_order_ids(
     supabase,
-    client,
+    clients: dict[str, TradingClient],
     counts: dict,
     *,
     orders_by_client_id: dict[str, object] | None = None,
@@ -212,7 +288,9 @@ def _repair_missing_order_ids(
             counts["skipped"] += 1
             continue
         else:
-            order = _lookup_order_by_client_id(client, row_id, client_order_id, counts)
+            order = _lookup_order_by_client_id(
+                _client_for_cid(clients, client_order_id), row_id, client_order_id, counts
+            )
         if order is None:
             continue
 
@@ -241,12 +319,10 @@ def sync_orders() -> dict:
         logger.error("Alpaca API keys missing. Cannot sync orders.")
         return {"error": "missing_api_keys"}
 
-    client = TradingClient(
-        ALPACA_API_KEY,
-        ALPACA_SECRET_KEY,
-        paper=True,
-        url_override=ALPACA_PAPER_ENDPOINT,
-    )
+    clients = _build_clients()
+    if not clients:
+        logger.error("Alpaca API keys missing. Cannot sync orders.")
+        return {"error": "missing_api_keys"}
     supabase = get_supabase_client()
 
     cutoff_dt = datetime.now(UTC) - timedelta(hours=MAX_AGE_HOURS)
@@ -274,12 +350,12 @@ def sync_orders() -> dict:
         "repaired": 0,
     }
 
-    orders_by_id, orders_by_client_id, batch_complete = _fetch_batch_orders(client, cutoff_dt)
+    orders_by_id, orders_by_client_id, batch_complete = _fetch_batch_orders(clients, cutoff_dt)
 
     try:
         counts["repaired"] = _repair_missing_order_ids(
             supabase,
-            client,
+            clients,
             counts,
             orders_by_client_id=orders_by_client_id,
             batch_complete=batch_complete,
@@ -292,7 +368,18 @@ def sync_orders() -> dict:
     # independent of which rows are SUBMITTED, and a failure here must never stop
     # the status reconciliation below.
     try:
-        counts["attested"] = refresh_attestations(supabase, client)["written"]
+        attested = 0
+        for label, venue_client in clients.items():
+            key, secret = _credentials(label)
+            written = refresh_attestations(
+                supabase,
+                venue_client,
+                venue_account=_account_number(venue_client),
+                key=key,
+                secret=secret,
+            )["written"]
+            attested += written
+        counts["attested"] = attested
     except Exception as exc:
         logger.error(f"Attestation refresh failed; continuing with sync: {exc}")
 
@@ -307,7 +394,11 @@ def sync_orders() -> dict:
         order_id = trade["alpaca_order_id"]
 
         try:
-            order = orders_by_id.get(str(order_id)) or client.get_order_by_id(order_id)
+            order = orders_by_id.get(str(order_id)) or _get_order_by_id(clients, order_id)
+            if order is None:
+                counts["skipped"] += 1
+                logger.warning(f"  sync {trade_id}: order {order_id} not found in either account")
+                continue
             status = order.status if hasattr(order, "status") else order.get("status", "")
 
             if status in TERMINAL_STATUSES:

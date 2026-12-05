@@ -17,28 +17,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from core.config import (
-    ALPACA_API_KEY,
-    ALPACA_ENABLED,
-    ALPACA_PAPER_ENDPOINT,
-    ALPACA_SECRET_KEY,
-    logger,
-)
+from core.config import logger
+from execution.alpaca_broker import AlpacaBroker
 from execution.attestation import attest_trade
-
-
-def _build_client() -> Any | None:
-    """Return a paper TradingClient, or None when the receipt book is not configured."""
-    if not ALPACA_ENABLED or not ALPACA_API_KEY or not ALPACA_SECRET_KEY:
-        return None
-    from alpaca.trading.client import TradingClient
-
-    return TradingClient(
-        ALPACA_API_KEY,
-        ALPACA_SECRET_KEY,
-        paper=True,
-        url_override=ALPACA_PAPER_ENDPOINT,
-    )
 
 
 def _ticker_of(position: dict[str, Any]) -> str:
@@ -85,20 +66,23 @@ async def mirror_recipe_fills(
     slot_key: str,
     before: dict[str, int],
     state: Any,
-    client: Any | None = None,
+    broker: Any | None = None,
 ) -> list[dict[str, Any]]:
     """Send one 1-share receipt per fill.
 
     Returns one result dict per fill: ``{action, ticker, shares, status, order_id,
     client_order_id}``. Never raises: broker errors are logged and reported as
     ``status='ERROR'``, because the ledger is already committed.
+
+    The account is chosen by the fill's side inside ``attest_trade``; this module never
+    builds a client of its own, so a recipe receipt cannot land on the wrong account.
     """
     fills = compute_fills(before, state)
     if not fills:
         return []
 
-    broker = client if client is not None else _build_client()
-    if broker is None:
+    broker = broker if broker is not None else AlpacaBroker()
+    if not getattr(broker, "clients", None):
         logger.debug("[Alpaca] Receipt book disabled; skipping %d fill(s)", len(fills))
         return []
 
@@ -110,7 +94,7 @@ async def mirror_recipe_fills(
             ticker=fill["ticker"],
             signal=fill["action"],
             suffix=slot_key,
-            client=broker,
+            broker=broker,
         )
         logger.info(
             "[Alpaca] Recipe %s receipt %s %s (order %s, status %s)",

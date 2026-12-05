@@ -15,22 +15,40 @@ from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderSide, TimeInForce
 from alpaca.trading.requests import LimitOrderRequest, MarketOrderRequest
 
-from core.config import ALPACA_API_KEY, ALPACA_ENABLED, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY
+from core.config import (
+    ALPACA_API_KEY,
+    ALPACA_API_KEY_ACC0002,
+    ALPACA_ENABLED,
+    ALPACA_PAPER_ENDPOINT,
+    ALPACA_SECRET_KEY,
+    ALPACA_SECRET_KEY_ACC0002,
+    SECONDARY_ACCOUNT_ENABLED,
+)
 from core.db import get_supabase_client
+from execution.venue_side import PRIMARY, SECONDARY, account_for, account_for_side, venue_side
 
 logger = logging.getLogger("engine")
 
 _MAX_NOTE_LEN = 240
 
+# Account numbers, resolved once per process by verify_accounts(). Brokers are built per
+# submission in five paths, so a per-instance cache would mean a get_account() round-trip
+# on every order — inside the exit window, where that latency costs fills. The process
+# cache lets those short-lived brokers stamp the number the startup check already learned.
+_ACCOUNT_NUMBERS: dict[str, str] = {}
+
 
 def _resolve_order_side(signal: str) -> OrderSide:
-    """Map an engine signal string onto an Alpaca OrderSide."""
-    sig = signal.upper()
-    if sig in ("BUY", "LONG", "COVER"):
-        return OrderSide.BUY
-    if sig in ("SELL", "SHORT"):
-        return OrderSide.SELL
-    return OrderSide.BUY if "BUY" in sig else OrderSide.SELL
+    """Map an engine signal string onto an Alpaca OrderSide via the shared mapper."""
+    return OrderSide.BUY if venue_side(signal) == "buy" else OrderSide.SELL
+
+
+def _label_for(side: str) -> str:
+    """Account label for a venue side (``buy``/``sell``) or a ledger signal (``COVER``)."""
+    token = (side or "").upper().strip()
+    if token in ("BUY", "SELL"):
+        return account_for_side(token)
+    return account_for(token)
 
 
 def _is_terminal_rejection(exc: APIError) -> bool:
@@ -55,8 +73,15 @@ def _format_alpaca_error(exc: Exception) -> str:
 class AlpacaBroker:
     """Thin wrapper around Alpaca Trading API for limit order submission."""
 
-    def __init__(self, client: TradingClient | None = None, sb_client: Any = None):
+    def __init__(
+        self,
+        client: TradingClient | None = None,
+        sb_client: Any = None,
+        secondary: TradingClient | None = None,
+    ):
         self._client: TradingClient | None = None
+        self._clients: dict[str, TradingClient] = {}
+        self._accounts: dict[str, str] = {}
         self._sb = sb_client
 
         # The kill switch governs every path, including an injected client: a caller that
@@ -65,33 +90,104 @@ class AlpacaBroker:
             logger.info("[Alpaca] Disabled via ALPACA_ENABLED constant.")
             return
 
-        if client is not None:
-            self._client = client
-            return
-
-        if not ALPACA_API_KEY or not ALPACA_SECRET_KEY:
+        primary = client if client is not None else self._build(ALPACA_API_KEY, ALPACA_SECRET_KEY)
+        if primary is None:
             logger.warning("[Alpaca] API keys missing. Alpaca mirroring disabled.")
             return
+        self._clients[PRIMARY] = primary
+        self._client = primary
 
-        try:
-            self._client = TradingClient(
-                ALPACA_API_KEY,
-                ALPACA_SECRET_KEY,
-                paper=True,
-                url_override=ALPACA_PAPER_ENDPOINT,
+        # An injected primary never suppresses the secondary: trading/runner.py injects a
+        # client it built itself, and that used to leave the lane single-account.
+        second = (
+            secondary
+            if secondary is not None
+            else (self._build(ALPACA_API_KEY_ACC0002, ALPACA_SECRET_KEY_ACC0002) if SECONDARY_ACCOUNT_ENABLED else None)
+        )
+        if second is None:
+            logger.warning(
+                "[Alpaca] No secondary account configured: sell receipts will be refused, not sent to the primary."
             )
+        else:
+            # Identity is not the test: two key pairs can hand back the same object in
+            # fixtures. verify_accounts() refuses a pair whose account numbers match,
+            # which is the only thing that actually makes routing meaningless.
+            self._clients[SECONDARY] = second
+        logger.info(
+            "[Alpaca] Broker initialized (paper endpoint). Accounts: %s",
+            ", ".join(sorted(self._clients)) or "none",
+        )
+
+    @staticmethod
+    def _build(key: str | None, secret: str | None) -> TradingClient | None:
+        """A paper TradingClient, or None when the pair is missing or cannot be built."""
+        if not key or not secret:
+            return None
+        try:
+            return TradingClient(key, secret, paper=True, url_override=ALPACA_PAPER_ENDPOINT)
         except Exception:
             # Construction failure must degrade to "no mirror", never abort the caller's
             # startup: ten trading lanes share this path and the ledger does not need it.
             logger.exception("[Alpaca] Trading client construction failed. Alpaca mirroring disabled.")
-            self._client = None
-            return
-        logger.info("[Alpaca] Broker initialized (paper endpoint).")
+            return None
 
     @property
     def client(self) -> TradingClient | None:
-        """The underlying paper TradingClient (None when disabled or keys missing)."""
+        """The primary paper TradingClient (None when disabled or keys missing)."""
         return self._client
+
+    def client_for_side(self, side: str) -> TradingClient | None:
+        """The client that owns ``side`` — accepts ``buy``/``sell`` or a ledger signal."""
+        return self._clients.get(_label_for(side))
+
+    def account_for_side(self, side: str) -> str | None:
+        """The venue account number for ``side``.
+
+        Reads this broker's cache first, then the process-wide one that any
+        ``verify_accounts()`` in this process populated. Never calls the venue: brokers are
+        constructed per submission, so resolving here would put a ``get_account``
+        round-trip on every order.
+        """
+        label = _label_for(side)
+        return self._accounts.get(label) or _ACCOUNT_NUMBERS.get(label)
+
+    @property
+    def clients(self) -> dict[str, TradingClient]:
+        """Label → client, for callers that must cover every account (flatten, cancel)."""
+        return dict(self._clients)
+
+    async def verify_accounts(self) -> dict[str, str]:
+        """Resolve both account numbers and refuse to trade on a bad pair.
+
+        Cheap once, fatal early: two accounts that resolve to the same number, or a
+        secondary that cannot short, would fail every sell receipt *after* the ledger
+        committed the trade. Raises before the first entry instead.
+        """
+        accounts: dict[str, str] = {}
+        for label, client in self._clients.items():
+            account = await asyncio.to_thread(client.get_account)
+            number = str(getattr(account, "account_number", "") or "")
+            # alpaca-py types this as AccountStatus, whose str() is "AccountStatus.ACTIVE";
+            # comparing that to "ACTIVE" rejected every healthy account. Read the value.
+            raw_status = getattr(account, "status", "")
+            status = str(getattr(raw_status, "value", raw_status) or "").upper()
+            if not number:
+                raise RuntimeError(f"[Alpaca] {label} account has no account_number")
+            if getattr(account, "account_blocked", False):
+                raise RuntimeError(f"[Alpaca] {label} account {number} is blocked")
+            if status and status != "ACTIVE":
+                raise RuntimeError(f"[Alpaca] {label} account {number} is {status}")
+            if label == SECONDARY and not getattr(account, "shorting_enabled", True):
+                raise RuntimeError(f"[Alpaca] {label} account {number} cannot short")
+            accounts[label] = number
+
+        if len(set(accounts.values())) != len(accounts):
+            raise RuntimeError(f"[Alpaca] accounts are not distinct: {accounts}")
+
+        self._accounts = accounts
+        _ACCOUNT_NUMBERS.update(accounts)
+        logger.info("[Alpaca] Accounts verified: %s", accounts)
+        return accounts
 
     def try_get_alpaca_position(self, ticker: str) -> float | None:
         """Position quantity, or None when the broker cannot answer.
@@ -100,24 +196,29 @@ class AlpacaBroker:
         the SELL guard but indistinguishable from a genuinely flat book. Callers
         that record *evidence* (e.g. BROKER_POSITION_MISMATCH) must use this.
         """
-        if not self._client:
+        if not self._clients:
             return None
 
-        try:
-            position = self._client.get_open_position(ticker)
-        except APIError as exc:
-            if getattr(exc, "status_code", None) == 404:
-                return 0.0
-            logger.warning(f"[Alpaca] API error reading position for {ticker}: {exc}")
-            return None
-        except Exception as exc:
-            logger.warning(f"[Alpaca] Unexpected error reading position for {ticker}: {exc}")
-            return None
-
-        try:
-            return float(position.qty) if position.qty else 0.0
-        except (TypeError, ValueError):
-            return None
+        total = 0.0
+        answered = False
+        for label, client in self._clients.items():
+            try:
+                position = client.get_open_position(ticker)
+            except APIError as exc:
+                if getattr(exc, "status_code", None) == 404:
+                    answered = True
+                    continue
+                logger.warning(f"[Alpaca] API error reading position for {ticker} on {label}: {exc}")
+                continue
+            except Exception as exc:
+                logger.warning(f"[Alpaca] Unexpected error reading position for {ticker} on {label}: {exc}")
+                continue
+            try:
+                total += float(position.qty) if position.qty else 0.0
+                answered = True
+            except (TypeError, ValueError):
+                continue
+        return total if answered else None
 
     def get_alpaca_position(self, ticker: str) -> float:
         """Query Alpaca for the current quantity held for a ticker (0.0 on flat or error)."""
@@ -137,12 +238,25 @@ class AlpacaBroker:
         log_description: str,
     ) -> dict[str, Any]:
         """Shared submission path for market and limit orders."""
-        if not self._client:
+        if not self._clients:
             if trade_id:
                 await self._update_trade(trade_id, None, "DISABLED")
-            return {"status": "DISABLED", "order_id": None}
+            return {"status": "DISABLED", "order_id": None, "venue_account": None}
 
         side = _resolve_order_side(signal)
+        account = account_for(signal)
+        client = self._clients.get(account)
+        # The process-wide number, not this broker's cache: brokers are built per
+        # submission, so reporting from `_accounts` alone told callers None even after the
+        # daemon verified.
+        venue_account = self.account_for_side(signal)
+        if client is None:
+            # Fail closed: sending a sell to the primary would put both sides of the
+            # symbol on one account again, which is the fault this change removes.
+            reason = f"no {account} account configured"
+            logger.warning("[Alpaca] %s order refused for %s: %s", log_description, ticker, reason)
+            persisted = bool(await self._update_trade(trade_id, None, "REJECTED", note=reason))
+            return {"status": "REJECTED", "order_id": None, "persisted": persisted, "venue_account": None}
         client_order_id = f"{agent_id}__{ticker}__{signal}__{str(trade_id)}"
 
         # Receipt book: the venue gets ONE share, whatever the ledger size. That is
@@ -153,25 +267,40 @@ class AlpacaBroker:
         order_request = build_request(attest_qty, side, client_order_id)
 
         try:
-            order = await asyncio.to_thread(self._client.submit_order, order_request)
+            order = await asyncio.to_thread(client.submit_order, order_request)
             order_id_str = str(order.id) if order.id else None
             persisted = bool(await self._update_trade(trade_id, order_id_str, "SUBMITTED"))
             logger.info(
                 f"[Alpaca] Submitted receipt {log_description} {signal} 1 {ticker} "
-                f"(OrderID: {order_id_str}, ClientOrderID: {client_order_id})"
+                f"to {account} (OrderID: {order_id_str}, ClientOrderID: {client_order_id})"
             )
-            return {"status": "SUBMITTED", "order_id": order_id_str, "persisted": persisted}
+            return {
+                "status": "SUBMITTED",
+                "order_id": order_id_str,
+                "persisted": persisted,
+                "venue_account": venue_account,
+            }
         except APIError as exc:
             target_status = "REJECTED" if _is_terminal_rejection(exc) else "ERROR"
             reason = _format_alpaca_error(exc)
             logger.warning(f"[Alpaca] {log_description} order {target_status} for {ticker}: {reason}")
             persisted = bool(await self._update_trade(trade_id, None, target_status, note=reason))
-            return {"status": target_status, "order_id": None, "persisted": persisted}
+            return {
+                "status": target_status,
+                "order_id": None,
+                "persisted": persisted,
+                "venue_account": venue_account,
+            }
         except Exception as exc:
             reason = _format_alpaca_error(exc)
             logger.exception(f"[Alpaca] Failed to submit {log_description} order for {ticker}")
             persisted = bool(await self._update_trade(trade_id, None, "ERROR", note=reason))
-            return {"status": "ERROR", "order_id": None, "persisted": persisted}
+            return {
+                "status": "ERROR",
+                "order_id": None,
+                "persisted": persisted,
+                "venue_account": venue_account,
+            }
 
     async def submit_limit_order(
         self,
@@ -269,7 +398,7 @@ class AlpacaBroker:
 
     async def cancel_open_orders_for_agent(self, agent_id: str, ticker: str | None = None) -> int:
         """Cancel open Alpaca orders belonging to a specific agent."""
-        if not self._client:
+        if not self._clients:
             return 0
 
         try:
@@ -277,15 +406,18 @@ class AlpacaBroker:
             from alpaca.trading.requests import GetOrdersRequest
 
             req = GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[ticker] if ticker else None)
-            open_orders = await asyncio.to_thread(self._client.get_orders, filter=req)
             cancelled_count = 0
             prefix = f"{agent_id}__"
-            for order in open_orders:
-                client_id = getattr(order, "client_order_id", "") or ""
-                if client_id.startswith(prefix):
-                    await asyncio.to_thread(self._client.cancel_order_by_id, order.id)
-                    cancelled_count += 1
-                    logger.info(f"[Alpaca] Cancelled open order {order.id} for agent {agent_id} ({client_id})")
+            for label, client in self._clients.items():
+                open_orders = await asyncio.to_thread(client.get_orders, filter=req)
+                for order in open_orders:
+                    client_id = getattr(order, "client_order_id", "") or ""
+                    if client_id.startswith(prefix):
+                        await asyncio.to_thread(client.cancel_order_by_id, order.id)
+                        cancelled_count += 1
+                        logger.info(
+                            f"[Alpaca] Cancelled open order {order.id} for agent {agent_id} on {label} ({client_id})"
+                        )
             return cancelled_count
         except Exception:
             logger.exception(f"[Alpaca] Failed to cancel open orders for agent {agent_id}")

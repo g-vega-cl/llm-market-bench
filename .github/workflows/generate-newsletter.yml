@@ -62,6 +62,8 @@ jobs:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_API_KEY_ACC0002: ${{ secrets.ALPACA_API_KEY_ACC0002 }}
+          ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
           GMAIL_EMAIL: ${{ secrets.GMAIL_EMAIL }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GMAIL_CREDENTIALS_JSON: ${{ secrets.GMAIL_CREDENTIALS_JSON }}
@@ -119,6 +121,8 @@ jobs:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_API_KEY_ACC0002: ${{ secrets.ALPACA_API_KEY_ACC0002 }}
+          ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
         run: |
           cd apps/engine
           PYTHONPATH=. ./venv/bin/python3 main.py research-company --from-newsletter --session ${{ steps.sess.outputs.session }} || echo "Newsletter company research failed non-critically."

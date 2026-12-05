@@ -605,7 +605,7 @@ async def test_run_push_live_injects_held_positions_and_returns_updated_portfoli
 
 
 @pytest.mark.asyncio
-async def test_run_push_live_mirrors_fills_and_stamps_open_positions():
+async def test_run_push_live_mirrors_fills_and_stamps_open_positions(monkeypatch):
     """Wiring check: a live BUY must reach the broker mirror and carry its order id back."""
     strategy = _sample_strategy()
     sb = _mock_sb_client(news_rows=[], memory_rows=[], price_rows=[])
@@ -630,8 +630,13 @@ async def test_run_push_live_mirrors_fills_and_stamps_open_positions():
             return type("Order", (), {"id": "alpaca-order-1"})()
 
     broker = FakeBroker()
-    monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setattr("recipes.alpaca_mirror._build_client", lambda: broker)
+
+    class TwoAccountBroker:
+        clients = {"primary": broker, "secondary": broker}
+        client_for_side = staticmethod(lambda side: broker)
+        account_for_side = staticmethod(lambda side: f"ACCT-{side}")
+
+    monkeypatch.setattr("recipes.alpaca_mirror.AlpacaBroker", lambda *a, **k: TwoAccountBroker())
 
     async def fake_llm(prompt: str, selected_tools: list[str], cutoff_date: str | None) -> dict:
         return {"output": '[{"action": "BUY", "ticker": "DIS"}]', "tool_calls": []}

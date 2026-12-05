@@ -20,6 +20,7 @@ def _session_open(monkeypatch):
     """Most tests describe an order sent during the session; parking has its own tests."""
     monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
     monkeypatch.setattr(att, "session_open_utc_iso", lambda *a, **k: "2026-12-02T14:30:00+00:00")
+    monkeypatch.setattr("execution.alpaca_broker._ACCOUNT_NUMBERS", {})
 
 
 class FakeClient:
@@ -36,6 +37,10 @@ class FakeClient:
 
     def get_all_positions(self):
         return [SimpleNamespace(symbol=s, qty=str(q)) for s, q in self._positions]
+
+    def get_orders(self, filter=None):
+        """No resting orders in these fixtures: the flatten has nothing to cancel."""
+        return []
 
 
 class FakeQuery:
@@ -138,14 +143,18 @@ def test_client_order_id_is_parseable_and_bounded():
 
 
 def test_flatten_client_order_id_carries_day_and_sequence():
-    cid = att.flatten_client_order_id("spy", datetime(2026, 12, 2, tzinfo=UTC), 2)
-    assert cid == "flatten__SPY__20261202__2"
+    cid = att.flatten_client_order_id("spy", datetime(2026, 12, 2, tzinfo=UTC), 2, "A")
+    assert cid == "flatten__SPY__20261202__A__2"
 
 
-def test_flatten_window_is_ten_minutes_before_close():
+def test_flatten_window_opens_after_the_last_exit_family():
     close = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
-    assert not att.in_flatten_window(datetime(2026, 12, 2, 15, 49, tzinfo=UTC), close)
-    assert att.in_flatten_window(datetime(2026, 12, 2, 15, 50, tzinfo=UTC), close)
+    assert not att.in_flatten_window(datetime(2026, 12, 2, 15, 50, tzinfo=UTC), close)
+    assert not att.in_flatten_window(datetime(2026, 12, 2, 15, 57, tzinfo=UTC), close)
+    # The boundary itself, to the second: a lead that drifts to 60 s or 180 s fails here.
+    assert not att.in_flatten_window(datetime(2026, 12, 2, 15, 57, 29, tzinfo=UTC), close)
+    assert att.in_flatten_window(datetime(2026, 12, 2, 15, 57, 30, tzinfo=UTC), close)
+    assert att.in_flatten_window(datetime(2026, 12, 2, 15, 58, tzinfo=UTC), close)
     assert att.in_flatten_window(datetime(2026, 12, 2, 15, 59, 59, tzinfo=UTC), close)
     assert not att.in_flatten_window(close, close)
     assert not att.in_flatten_window(datetime(2026, 12, 2, 16, 5, tzinfo=UTC), close)
@@ -255,15 +264,18 @@ async def test_flatten_closes_every_non_zero_position():
     )
     assert [(r["ticker"], r["qty"], r["status"]) for r in results] == [("SPY", 3, "SUBMITTED"), ("GLD", 2, "SUBMITTED")]
     sides = {r.client_order_id: r.side.value for r in client.requests}
-    assert sides["flatten__SPY__20261202__1"] == "sell"
-    assert sides["flatten__GLD__20261202__1"] == "buy"
+    assert sides["flatten__SPY__20261202__A__1"] == "sell"
+    assert sides["flatten__GLD__20261202__A__1"] == "buy"
     assert all(row["kind"] == "flatten" and row["trade_id"] is None for row in sb.store["upserts"])
 
 
 @pytest.mark.asyncio
 async def test_flatten_stops_after_max_attempts_per_ticker():
     client = FakeClient(positions=[("SPY", 1)])
-    existing = [{"symbol": "SPY", "client_order_id": f"flatten__SPY__20261202__{i}"} for i in (1, 2, 3)]
+    existing = [
+        {"symbol": "SPY", "client_order_id": f"flatten__SPY__20261202__A__{i}", "venue_account": "primary"}
+        for i in (1, 2, 3)
+    ]
     sb = FakeSB(select_rows=existing)
     results = await att.flatten_receipts(
         broker=SimpleNamespace(client=client),

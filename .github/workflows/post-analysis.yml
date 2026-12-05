@@ -46,5 +46,7 @@ jobs:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_API_KEY_ACC0002: ${{ secrets.ALPACA_API_KEY_ACC0002 }}
+          ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
         run: |
           python main.py post-analysis

@@ -586,10 +586,10 @@ async def _enter_one(
     # evidence about the venue, not part of the book.
     open_leg(lane, client, portfolio, signal, shares, price, _stamp(now), trade_id, day)
 
-    if direction != "UP":
-        return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price}
-
-    status = await _submit(client, lane, trade_id, owner_id, "BUY", shares)
+    # Both directions submit at the open: a DOWN leg is a SHORT receipt on the secondary
+    # account, which is the whole point of splitting the receipt book by side. Passing
+    # `signal` (already BUY or SHORT above) keeps the row and the order in agreement.
+    status = await _submit(client, lane, trade_id, owner_id, signal, shares)
     return {"owner_id": owner_id, "signal": signal, "shares": shares, "price": price, "alpaca_status": status}
 
 

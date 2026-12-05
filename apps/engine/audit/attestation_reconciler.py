@@ -212,8 +212,20 @@ def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
     return written
 
 
-def fetch_venue_records(client: Any, *, days: int = 30, limit: int = 500) -> tuple[list[Any], list[dict[str, Any]]]:
-    """Pull recent orders and FILL activities. Never raises: an outage yields empties."""
+def fetch_venue_records(
+    client: Any,
+    *,
+    days: int = 30,
+    limit: int = 500,
+    key: str | None = None,
+    secret: str | None = None,
+) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Pull recent orders and FILL activities. Never raises: an outage yields empties.
+
+    ``key``/``secret`` name the account whose activities are being read. They default to
+    the primary pair only for callers that predate the split; with two accounts, reading
+    activities with the wrong credentials silently returns the other account's fills.
+    """
     from alpaca.trading.enums import QueryOrderStatus
     from alpaca.trading.requests import GetOrdersRequest
 
@@ -232,7 +244,10 @@ def fetch_venue_records(client: Any, *, days: int = 30, limit: int = 500) -> tup
 
         response = requests.get(
             f"{ALPACA_PAPER_ENDPOINT.rstrip('/')}/v2/account/activities",
-            headers={"APCA-API-KEY-ID": ALPACA_API_KEY, "APCA-API-SECRET-KEY": ALPACA_SECRET_KEY},
+            headers={
+                "APCA-API-KEY-ID": str(key or ALPACA_API_KEY or ""),
+                "APCA-API-SECRET-KEY": str(secret or ALPACA_SECRET_KEY or ""),
+            },
             params={
                 "activity_types": "FILL",
                 "after": after.date().isoformat(),
@@ -255,14 +270,25 @@ def refresh_attestations(
     orders: list[Any] | None = None,
     activities: list[dict[str, Any]] | None = None,
     now: datetime | None = None,
+    venue_account: str | None = None,
+    key: str | None = None,
+    secret: str | None = None,
 ) -> dict[str, int]:
-    """Refresh every attestation row from the venue. Returns counters for the sync log."""
+    """Refresh every attestation row from the venue. Returns counters for the sync log.
+
+    ``venue_account`` is the account number the rows belong to. Without it the book
+    cannot answer which account attested a trade, and the acceptance query that looks
+    for `venue_account IS NULL` loses its meaning.
+    """
     if orders is None or activities is None:
-        fetched_orders, fetched_activities = fetch_venue_records(client, days=days)
+        fetched_orders, fetched_activities = fetch_venue_records(client, days=days, key=key, secret=secret)
         orders = fetched_orders if orders is None else orders
         activities = fetched_activities if activities is None else activities
 
     rows = build_rows(orders, activities, now=now)
+    if venue_account:
+        for row in rows:
+            row.setdefault("venue_account", venue_account)
     written = upsert_rows(sb, rows)
     logger.info("Attestation refresh: %d venue record(s), %d row(s) written", len(rows), written)
     stamped = stamp_trades(sb, now=now)

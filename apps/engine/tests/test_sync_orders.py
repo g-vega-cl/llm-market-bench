@@ -1,6 +1,7 @@
 """Tests for the Alpaca order status sync script."""
 
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -413,3 +414,63 @@ def test_sync_orders_cas_skips_concurrent_transition_and_sets_filled_at_fallback
     update_payload = trades_table.update.call_args[0][0]
     assert update_payload["alpaca_status"] == "FILLED"
     assert isinstance(update_payload["alpaca_filled_at"], str) and len(update_payload["alpaca_filled_at"]) > 0
+
+
+# --- two-account read path ---------------------------------------------------
+
+
+class _Venue:
+    """A paper account that lists orders and answers 404 for anything it does not hold."""
+
+    def __init__(self, orders=None, fail: bool = False):
+        self._orders = orders or []
+        self._fail = fail
+
+    def get_orders(self, filter=None):
+        if self._fail:
+            raise RuntimeError("venue down")
+        return list(self._orders)
+
+
+def _order(order_id: str, cid: str):
+    return MagicMock(id=order_id, client_order_id=cid)
+
+
+def test_batch_fetch_merges_both_accounts_and_flags_an_incomplete_list():
+    from scripts import sync_alpaca_orders
+
+    primary = _Venue([_order("o1", "lane__SPY__BUY__t1")])
+    secondary = _Venue([_order("o2", "lane__SPY__SELL__t2")])
+
+    by_id, by_cid, complete = sync_alpaca_orders._fetch_batch_orders(
+        {"primary": primary, "secondary": secondary}, datetime.now(UTC)
+    )
+
+    assert set(by_id) == {"o1", "o2"}
+    assert set(by_cid) == {"lane__SPY__BUY__t1", "lane__SPY__SELL__t2"}
+    assert complete is True
+
+    # One account failing must make the batch incomplete: a missing cid is then
+    # "unread", not "absent at the venue", and the repair path must not skip it.
+    by_id, by_cid, complete = sync_alpaca_orders._fetch_batch_orders(
+        {"primary": primary, "secondary": _Venue(fail=True)}, datetime.now(UTC)
+    )
+    assert set(by_id) == {"o1"}
+    assert complete is False
+
+
+def test_client_for_cid_routes_by_side_and_flatten_account():
+    from scripts import sync_alpaca_orders
+
+    primary, secondary = MagicMock(name="primary"), MagicMock(name="secondary")
+    clients = {"primary": primary, "secondary": secondary}
+
+    assert sync_alpaca_orders._client_for_cid(clients, "lane__SPY__BUY__t1") is primary
+    assert sync_alpaca_orders._client_for_cid(clients, "lane__SPY__SELL__t1") is secondary
+    assert sync_alpaca_orders._client_for_cid(clients, "lane__SPY__SHORT__t1") is secondary
+    assert sync_alpaca_orders._client_for_cid(clients, "lane__SPY__COVER__t1") is primary
+    # Flatten ids carry the account in segment 4, not a signal in segment 3 (a date).
+    assert sync_alpaca_orders._client_for_cid(clients, "flatten__SPY__20261207__A__1") is primary
+    assert sync_alpaca_orders._client_for_cid(clients, "flatten__SPY__20261207__B__1") is secondary
+    # Retry suffixes keep the same side.
+    assert sync_alpaca_orders._client_for_cid(clients, "lane__SPY__SELL__t1-r2") is secondary

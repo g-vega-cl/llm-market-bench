@@ -96,12 +96,9 @@ async def run_daemon_turn(
 def _create_clients() -> tuple[Any, Any, Any]:
     """Instantiate the Alpaca data client, the paper broker, and the Supabase client.
 
-    The trading client is constructed here — once, with `paper=True`, and only when
-    `ALPACA_ENABLED` — then injected. Constructing it inside AlpacaBroker instead would
-    skip the kill switch, because the broker returns early on an injected-or-built client
-    before it checks `ALPACA_ENABLED`. AlpacaBroker's own construction path is still used
-    by the other trading callers, so this makes the daemon's path explicit rather than
-    eliminating the duplication repo-wide.
+    The trading client is built here — once, with `paper=True`, and only when
+    `ALPACA_ENABLED` — then injected, so the daemon's path stays explicit about the kill
+    switch; AlpacaBroker's own construction path is still used by other callers.
     """
     data_client = None
     trading_client = None
@@ -608,6 +605,9 @@ async def run_loop(
     logger.info(f"LLM Inference: {cheap_proxy_url} (model={os.getenv('FREE_PROXY_MODEL', 'auto-go')})")
 
     data_client, broker, sb_client = _create_clients()
+    verifier = getattr(broker, "verify_accounts", None)
+    if asyncio.iscoroutinefunction(verifier):
+        await verifier()  # distinct ACTIVE accounts, secondary able to short — or refuse to start
     configure_market_calendar(getattr(broker, "client", None))
     broadcaster = TapeBroadcaster()
 

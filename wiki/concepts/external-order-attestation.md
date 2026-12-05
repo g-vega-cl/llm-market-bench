@@ -15,21 +15,22 @@ That is the whole job of the receipt book. It is not bookkeeping, not risk manag
 
 ## Receipt book, not a mirror
 
-The venue is a **receipt book**. Every live ledger trade submits exactly one market order of **one share**, in the trade's direction, on a shared paper account:
+The venue is a **receipt book**. Every live ledger trade submits exactly one market order of **one share**, in the trade's direction, on one of **two paper accounts — the side of the order picks the account**: buys (`BUY`/`LONG`/`COVER`) go to the primary, sells (`SELL`/`SHORT`/`EXIT`) to the secondary:
 
 ```text
 [LLM decision] ─▶ ledger commit (real qty, cash, positions, P&L)  ← SOURCE OF TRUTH
                         │
                         └─▶ Alpaca paper order, qty = 1            ← ATTESTATION ONLY
+                              account = buy ? primary : secondary  (two accounts, split by side)
                               client_order_id = <lane>__<TICKER>__<SIGNAL>__<trade_id>
                               order id → trades.alpaca_order_id (or recipe JSON)
-                              order_attestations row → order id + fill activity id
+                              order_attestations row → order id + fill activity id + account
 ```
 
 - Sizing, cash, positions and leaderboard equity come from the ledger, never from Alpaca.
 - **The venue never carries the book's size.** One share per trade keeps the paper account from being drained by forty lanes and makes the receipt independent of trade volume; the traded size lives only in `public.trades` (and the recipe JSON).
 - A failed receipt never rolls back a ledger trade and is never replayed: replaying a market order minutes later would fabricate a fill the book never recorded. The row keeps `REJECTED`/`ERROR` plus the venue's reason.
-- Because receipts are direction-only, two lanes may trade the same ticker without capping, cancelling or shorting each other. The shared account's net position drifts during the session and is **flattened inside `[close − 10 min, close)`**, tagged `flatten__<TICKER>__<YYYYMMDD>__<seq>`. A flatten submitted after the bell would be accepted and fill at the next open, so it is refused locally.
+- Because receipts are direction-only **and the direction picks the account**, two lanes may trade the same ticker without capping, cancelling or shorting each other — and a long and a short decision in the same tick cannot meet, because a buy and a sell are never open on one account at once. That matters because Alpaca refuses the second order when an opposite-side order for the symbol is still live on the same account (`40310000`, "potential wash trade detected"); market orders stay live for a couple of seconds, so a burst of receipts always overlaps. Each account's net position drifts during the session and is **flattened inside `[close − 150 s, close)`** — from 15:57:30, after the intraday family's 15:57 exits, so the flatten never races them — tagged `flatten__<TICKER>__<YYYYMMDD>__<A|B>__<seq>`. The flatten cancels that account's open orders for the symbol and confirms they are gone before submitting. A flatten submitted after the bell would be accepted and fill at the next open, so it is refused locally.
 - Audit flags behave the same way. `NON_TRADING_DAY` and `PRICE_OUTSIDE_DAY_RANGE` annotate evidence on a trade row; they never reverse its cash, position, or P/L effect.
 
 ## Evidence chain
@@ -60,8 +61,9 @@ The receipt book is the truth and `trades.alpaca_status` is a copy of it, stampe
 ## What this does not prove
 
 - The account is **paper**. No clearing, no settlement, no counterparty — it evidences an API call, not a real execution.
-- **We hold the API keys**, so we could cancel an order or open a second account; "un-editable" is a property of the order record, not of our conduct.
+- **We hold the API keys** — for **both** paper accounts — so we could cancel an order; "un-editable" is a property of the order record, not of our conduct.
 - **Size is not attested.** A one-share fill proves an order was sent for that ticker, side and time; it says nothing about how many shares the ledger moved. Size fidelity would need one account per lane, which is a documented non-goal.
+- **The two accounts are a venue constraint, not extra evidence.** They exist because Alpaca refuses an opposite-side order for a symbol that is still live on one account; a buy and its matching sell therefore sit on different accounts, and no single account shows the pair.
 - A **short** is attested as a *sell order* at the venue, not as a held short position: the account may have been long that ticker when the receipt went out.
 - It says nothing about whether the *decision* was sound, only that it was placed.
 

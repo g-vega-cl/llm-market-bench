@@ -250,7 +250,7 @@ async def test_entry_stamps_edt_and_est_correctly():
 
 
 @pytest.mark.asyncio
-async def test_down_prediction_writes_virtual_short_and_no_broker_order():
+async def test_down_prediction_writes_virtual_short_and_submits_a_short_receipt():
     from execution.daily_session_orders import execute_daily_session_entry
 
     store = FakeSupabase()
@@ -275,9 +275,11 @@ async def test_down_prediction_writes_virtual_short_and_no_broker_order():
     assert result["status"] == "success"
     trade = store.rows["trades"][0]
     assert trade["signal"] == "SHORT"
-    assert trade["alpaca_status"] == "NO_MIRROR"
+    # No NO_MIRROR stamp any more: the broker's own write fills this in after submit.
+    assert trade["alpaca_status"] is None
+    # The receipt must name the short. Sending "BUY" here was the bug the old gate hid.
+    assert submit.await_args.kwargs["signal"] == "SHORT"
     assert store.count("portfolio_positions") == 0
-    assert submit.await_count == 0
 
 
 @pytest.mark.asyncio

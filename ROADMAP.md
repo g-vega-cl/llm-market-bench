@@ -10,6 +10,7 @@ A living document of features and improvements in progress or planned for the pl
 
 Full detail and commands in [[entities/open-operations-followups]].
 
+- [ ] - **Starter recipes never seed at worker startup** — `seed_starter_recipes` raises `TypeError: BaseSelectRequestBuilder.order() got an unexpected keyword argument 'ascending'` (`apps/engine/recipes/starter_templates.py:39`), so every `market-bench-recipe-worker` restart logs `Failed seeding starter recipes during worker startup; continuing loop` and continues without the templates. Pre-existing since the supabase client's `order()` signature changed; the failure is caught, so it never reached CI. Fix the call and add a test that asserts the seed ran, not just that startup survived.
 - [ ] - **Rotate the second value from the leaked note** — the sudo password half is done (reset, verified, confirmed distinct); the other value from that note still needs replacing and storing in a password manager.
 - [ ] - **Decide the fate of `/strata/` (DEPRECATED)** — Strata is deprecated; remove the dead `172.17.0.1:8080` route in a dedicated `docker/archive/` pass.
 - [ ] - **Close the Strata gap in failover (DEPRECATED)** — Strata is deprecated; drop `STRATA_BASE_URL` from secondary compose services in a dedicated `docker/archive/` pass.
@@ -54,6 +55,8 @@ Full detail and commands in [[entities/open-operations-followups]].
 
 ### Database & Performance Polish
 
+- [ ] - **Backfill the remaining pre-split receipts** — 218 of 718 `order_attestations` rows (2026-11-20 … 2026-12-04) still have `venue_account` NULL. The column had no writer before the two-account split; today's reconciler passes repainted exactly 500 of them, and the 218 left over are the ones outside its 500-order fetch window — the same cap recorded in [specs/receipt-truth-gaps/RESEARCH.md](./specs/receipt-truth-gaps/RESEARCH.md) Finding 1. Fix either way: paginate the venue fetch, or one `UPDATE ... WHERE venue_account IS NULL AND submitted_at < '2026-12-05'` to `PA3MSJD9LU7W`. The acceptance query in [specs/receipt-two-accounts/SPEC.md](./specs/receipt-two-accounts/SPEC.md) is scoped to `submitted_at > :deploy_at`, so it does not depend on this.
+- [ ] - **Attestation truth gaps** — the venue refresh truncates at 500 orders / 100 activities, and 443 one-share receipts have no ledger row to point at. Research and proposed fixes in [specs/receipt-truth-gaps/RESEARCH.md](./specs/receipt-truth-gaps/RESEARCH.md).
 - [ ] **Premium Semantic Memory Search (Approach 3)** - Implement server-side vector embedding (`text-embedding-004`) + `match_memories` pgvector RPC for thematic conceptual discovery ("rate cuts" -> "dovish Fed"). Caveat: Requires runtime LLM embedding API call per search query; reserve as a premium/pro tier capability.
 - [ ] - Benchify: move all newsletters to dedicated email
 - [ ] - Benchify: scrape news from all time (historical backfill).

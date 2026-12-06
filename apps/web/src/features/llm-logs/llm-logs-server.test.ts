@@ -21,6 +21,8 @@ describe('llm-logs server handler (fetchLlmLogsData)', () => {
             ...originalEnv,
             FREE_LLM_PROXY_URL: 'https://llm.clvg.uk/v1',
             FREE_PROXY_MASTER_KEY: 'test-master-key',
+            // Server-side allowlist; unset means nobody, so the test sets it explicitly.
+            LLM_LOGS_ALLOWED_EMAILS: 'g.vega.cl@gmail.com',
         };
     });
 

@@ -9,6 +9,17 @@ import {
 
 const DEFAULT_PROXY_URL = 'https://llm.clvg.uk/v1';
 
+// Server-only, and deliberately env-only: a literal here would end up in the
+// client sourcemap, because the route imports this module for `canViewLlmLogsFn`.
+// Value lives in `apps/web/.env` (and the deployer's web.env). Unset = nobody,
+// which fails closed rather than open.
+function allowedLlmLogsEmails(): string[] {
+    return (process.env.LLM_LOGS_ALLOWED_EMAILS ?? '')
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+}
+
 function resolveProxyConfig(): { baseUrl: string; apiKey: string } {
     const baseUrl = (process.env.FREE_LLM_PROXY_URL || DEFAULT_PROXY_URL).replace(/\/$/, '');
     const apiKey = process.env.FREE_PROXY_MASTER_KEY || process.env.STRATA_API_KEY || '';
@@ -80,7 +91,7 @@ export async function fetchLlmLogsData(filter: LlmLogsFilter = {}): Promise<LlmL
     if (error || !data?.user) {
         throw new Error('Authentication required');
     }
-    if (!isAllowedLlmLogsEmail(data.user.email)) {
+    if (!isAllowedLlmLogsEmail(data.user.email, allowedLlmLogsEmails())) {
         throw new Error('Restricted to authorized accounts');
     }
 
@@ -158,3 +169,11 @@ export async function fetchLlmLogsData(filter: LlmLogsFilter = {}): Promise<LlmL
 export const fetchLlmLogsFn = createServerFn({ method: 'GET' })
     .validator((d: LlmLogsFilter | undefined) => d ?? {})
     .handler(async ({ data }) => fetchLlmLogsData(data));
+
+// The browser gets a yes/no, never the list. The route uses this to decide
+// whether to render the page; the fetch itself re-checks server-side.
+export const canViewLlmLogsFn = createServerFn({ method: 'GET' }).handler(async () => {
+    const { getAuthServerClient } = await import('~/lib/auth');
+    const { data } = await getAuthServerClient().auth.getUser();
+    return isAllowedLlmLogsEmail(data?.user?.email, allowedLlmLogsEmails());
+});

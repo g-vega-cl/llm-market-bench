@@ -1,6 +1,15 @@
 # Encrypted Daily Backup & Operator Recovery
 
-Status: v4, owner decisions applied. Nothing implemented.
+> **Owner decision, 2026-12-06 — there is no recovery kit.** Everything below that describes a kit, a
+> card, `values.md` or an escrow (B1's kit copy, B5, B6, ideal end state 7–8, red test 12, and every
+> acceptance criterion naming a kit) is **historical and void**. The shipped position is: no kit, no key
+> escrow, no named successor. The gpg private key exists only in `~/.gnupg` on the workstation, and
+> `wiki/entities/operator-runbook.md` says so under *Known gaps*. Everything else stands — the nightly
+> dump, the Sunday drill and the 09:00 watchdog are deployed and proven.
+
+Status: implemented — Part A shipped in `74438f05` and `f2c41257`; Part B is where this spec was wrong.
+Supersedes v1–v3, which carried a cloud relay, a GitHub cron, a healthchecks.io dependency and a
+`backup_runs` table.
 
 ## Goal
 
@@ -290,7 +299,9 @@ Under `apps/engine/tests/`, hermetic: no network, no sleeps.
    policy count (46 of 119), not passes on rows.
 6. `test_backup_drill.py::test_stale_data_fails_the_drill` — a restored dump whose newest `executed_at` is
    30 days old fails.
-7. `test_backup_ciphertext.py::test_single_expected_recipient` — `--list-packets` key-ID match.
+7. `test_backup_script.py::test_stray_encrypt_to_does_not_widen_recipients` — one recipient, matching key
+   id, asserted through the script (the gpg-only `test_backup_ciphertext.py` was deleted: it stayed green
+   with the check removed).
 8. `test_backup_watchdog.py::test_stale_stamp_alerts_once` — 26 h old alerts, 6 h old silent, repeat runs
    dedupe to one message; hash mismatch alerts.
 9. `test_operator_docs.py::test_runbook_covers_every_compose_service` — **fails today** (no page).
@@ -381,3 +392,7 @@ rollback cannot lose a trade or a recipe.
   mount assertion, read-back hash verification, 30 daily + 12 monthly, a 09:00 staleness check, a test for
   the missing-mount case, the Dec 1 dump as a seed, and the proxy-db timer moved off 00:01. Accepted risk
   rewritten for a target that shares the source's spindle.
+- v5 (2026-12-06) — owner decision: **the kit is dropped.** No `build_recovery_kit.sh`, no `values.md`,
+  no cards, no escrow, no named successor. The runbook now states the consequence in *Known gaps*: lose
+  the workstation and the dumps are unreadable. `test_backup_ciphertext.py` deleted (it tested gpg, not
+  the script); its job is now `test_backup_script.py::test_stray_encrypt_to_does_not_widen_recipients`.

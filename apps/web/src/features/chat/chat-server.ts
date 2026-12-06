@@ -1,24 +1,22 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { CallerIdentity } from '~/shared/auth/caller-identity';
 import { EXPOSED_CHAT_READ_TOOLS, executeChatTool, getDatabaseSchemaSummary } from './chat-tools';
-import {
-    ALLOWED_CHAT_EMAILS,
-    type ChatMemory,
-    type ChatMessage,
-    type DistillMemoryRequest,
-    type DistillMemoryResult,
-    type SaveChatMemoryRequest,
-    type ToolTrace,
+import type {
+    ChatMemory,
+    ChatMessage,
+    DistillMemoryRequest,
+    DistillMemoryResult,
+    SaveChatMemoryRequest,
+    ToolTrace,
 } from './chat-types';
 
-export {
-    ALLOWED_CHAT_EMAILS,
-    type ChatMemory,
-    type ChatMessage,
-    type DistillMemoryRequest,
-    type DistillMemoryResult,
-    type SaveChatMemoryRequest,
-    type ToolTrace,
+export type {
+    ChatMemory,
+    ChatMessage,
+    DistillMemoryRequest,
+    DistillMemoryResult,
+    SaveChatMemoryRequest,
+    ToolTrace,
 };
 
 const MAX_TOOL_STEPS = 4;

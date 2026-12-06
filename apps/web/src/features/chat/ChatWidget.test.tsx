@@ -4,10 +4,7 @@ import { ChatWidget } from './ChatWidget';
 
 vi.mock('./chat-types', async () => {
     const actual = await vi.importActual('./chat-types');
-    return {
-        ...actual,
-        ALLOWED_CHAT_EMAILS: ['g.vega.cl@gmail.com'],
-    };
+    return { ...actual };
 });
 
 vi.mock('./chat-server', () => ({

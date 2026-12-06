@@ -1,9 +1,10 @@
-export const ALLOWED_LLM_LOGS_EMAILS = ['g.vega.cl@gmail.com'] as const;
-
-export function isAllowedLlmLogsEmail(email: string | null | undefined): boolean {
+export function isAllowedLlmLogsEmail(
+    email: string | null | undefined,
+    allowlist: readonly string[],
+): boolean {
     if (!email) return false;
     const normalized = email.trim().toLowerCase();
-    return ALLOWED_LLM_LOGS_EMAILS.some((allowed) => allowed.toLowerCase() === normalized);
+    return allowlist.some((allowed) => allowed.trim().toLowerCase() === normalized);
 }
 
 export interface LlmLogEntry {

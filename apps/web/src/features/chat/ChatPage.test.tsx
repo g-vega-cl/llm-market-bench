@@ -13,7 +13,6 @@ vi.mock('@tanstack/react-router', async () => {
 });
 
 vi.mock('./chat-types', () => ({
-    ALLOWED_CHAT_EMAILS: ['g.vega.cl@gmail.com'],
     SUGGESTED_RESEARCH_PROMPTS: [
         'Should I invest in NVO based on current memories and trades?',
         'What is the current market feeling and today’s morning briefing?',

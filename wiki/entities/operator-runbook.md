@@ -6,11 +6,12 @@ category: entity
 # Operator Runbook
 
 How this system is rebuilt, failed over and restored by one person. Written so that someone with the
-repository, a kit and no prior context can put it back together — including the operator six months
+repository and no prior context can put it back together — including the operator six months
 from now, who will have forgotten all of it.
 
 **Redaction rule:** this page describes *how*, never *what*. No addresses, UUIDs, account names, key
-IDs, tokens or home paths appear here; those live in the recovery kit's `values.md`. A test enforces
+IDs, tokens or home paths appear here; those live in the env files on the workstation. Nothing is
+escrowed anywhere else — see *What is not covered*. A test enforces
 this (`apps/engine/tests/test_operator_docs.py`), and the wiki secret scanner runs over it on every lint.
 Placeholders: `<minipc-host>`, `<tunnel-uuid>`, `<gpg-key-id>`, `<operator-email>`, `<secret-path>`.
 
@@ -99,7 +100,7 @@ Rules that matter:
 
 ## Credential inventory
 
-Paths only; values live in the kit.
+Paths only; the values are in the files themselves.
 
 | Path | Holds |
 |---|---|
@@ -114,7 +115,8 @@ Paths only; values live in the kit.
 | `<secret-path>` (`~/.config/rclone/rclone.conf`) | Personal Drive remote (not used by the backup) |
 
 Rotation: every one of these can be reissued by its provider. None is needed to *read* the backups —
-that needs the gpg key `<gpg-key-id>`, whose secret half is in the kit.
+that needs the gpg key `<gpg-key-id>`, whose secret half lives only in `~/.gnupg` on this workstation.
+**There is no copy of it anywhere else.**
 
 ## External accounts and recovery
 
@@ -127,7 +129,7 @@ that needs the gpg key `<gpg-key-id>`, whose secret half is in the kit.
 | Telegram | The bot that posts trades and alerts | BotFather, from the operator account |
 | Discord | Trade-feed webhook | Server admin |
 | PostHog | Analytics project | `<operator-email>` |
-| Tailscale | The tailnet joining both hosts | `<operator-email>`; a node auth key is in the kit |
+| Tailscale | The tailnet joining both hosts | `<operator-email>` |
 
 One concentration worth naming: the same Cloudflare account holds both domains, the DNS, the tunnel and
 the registrar. Losing that account loses ingress and both domains at once.
@@ -150,9 +152,11 @@ Hermes runs **only** on the workstation: losing it stops all cron jobs and the a
 
 1. Buy or borrow hardware; install Fedora; create the operator user with sudo.
 2. Install Docker Engine + compose plugin; `usermod -aG docker`; `loginctl enable-linger`.
-3. Install Tailscale, `tailscale up --authkey <key from kit>`; confirm the MiniPC is reachable.
-4. Restore the repo from the kit's `git bundle`, or clone and check out the recorded commit.
-5. Restore `<secret-path>` files and `~/.hermes` from the kit; reinstall Hermes.
+3. Install Tailscale, `tailscale up`, authorise the node from the admin console; confirm the MiniPC is
+   reachable.
+4. Clone the repository and check out the commit the newest backup was taken against.
+5. Reissue every credential in the inventory above from its provider, write the `.env` files, reinstall
+   Hermes with `~/.hermes/.env`. With no kit to copy from this is the slow step: budget an hour.
 6. Re-attach the external drive; `sudo mkdir -p /mnt/docker-data/backups/market_bench_archive`; chown to
    the operator; `sudo setfacl -m u:<operator>:x /mnt/docker-data` (the mount root is `0710 root:root`,
    so creating the directory is not enough).
@@ -170,14 +174,19 @@ Hermes runs **only** on the workstation: losing it stops all cron jobs and the a
 
 ## Checklist: both hosts are gone
 
-1. Open the kit's card, mount the USB, decrypt the tarball (command is printed on the card).
-2. Read `values.md` for the live values this page omits.
-3. Work the two checklists above in order: workstation first, because the database is the thing that
+This is the case the design does not cover: the dumps survive on the drive, the key that opens them
+survives nowhere. Read *Known gaps* before spending an hour here.
+
+1. Attach the drive. The `market_bench_archive-*.dump.zst.gpg` files are intact; the repository, the env
+   files, the gpg private key and all Hermes state are gone with the hosts.
+2. Work the two checklists above in order: workstation first, because the database is the thing that
    cannot be recreated.
-4. Restore from the newest dump; accept that everything after it is gone. The seed dump
-   (`seed-20261201.sql.gz`) exists for the case where the newest object is also corrupt.
-5. Point DNS back at the new origin; verify `benchify.dev` returns 200 and the ten largest tables match
-   the counts in `expected_objects.json`.
+3. Reissue every credential from its provider — including the bot token and the trade-feed webhook — so
+   the alerts and the feed come back.
+4. Point DNS back at the new origin; verify `benchify.dev` returns 200.
+
+Step 5 of the workstation checklist ends in front of an unreadable file. Nothing on the drive can be
+decrypted without a copy of the private key that exists outside both hosts, and today none does.
 
 ## Recovery time objective
 
@@ -189,11 +198,14 @@ Measured: _not yet performed_.
 
 ## Known gaps
 
+- **No key escrow.** The gpg private key exists only in `~/.gnupg` on the workstation. Lose that host and
+  every dump on the drive becomes 173 MB of noise. This is the cost of shipping no recovery kit.
 - `proxy-probe` is a hand-run container whose config bind-mounts a gitignored file; it cannot be
   recreated from the repository.
 - Hermes has no standby host, so the cron fleet dies with the workstation.
 - The nightly dump lives on the same physical drive as the database. It protects against logical damage,
   not against the drive failing.
+- No successor is named. If the operator is unavailable, nobody knows this page exists.
 
 ## Related
 

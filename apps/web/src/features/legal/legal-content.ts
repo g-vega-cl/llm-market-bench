@@ -13,7 +13,7 @@ export interface LegalDocument {
 
 export const privacyPolicy: LegalDocument = {
     title: 'Privacy Policy',
-    updated: '2026-11-25',
+    updated: '2026-12-06',
     intro: 'This policy explains what Benchify collects, why we collect it, who receives it, and how to ask us to delete it. Benchify is a product of the llm-market-bench project and is provided as a beta research and benchmarking tool.',
     sections: [
         {
@@ -84,7 +84,7 @@ export const privacyPolicy: LegalDocument = {
 
 export const termsOfService: LegalDocument = {
     title: 'Terms of Service',
-    updated: '2026-11-25',
+    updated: '2026-12-06',
     intro: 'These terms govern your use of benchify.dev. By creating an account or using the site, you agree to them. Benchify is a beta product, so expect rough edges and changing behavior.',
     sections: [
         {
@@ -179,7 +179,7 @@ export const termsOfService: LegalDocument = {
 
 export const financialDisclaimer: LegalDocument = {
     title: 'Financial Disclaimer',
-    updated: '2026-11-25',
+    updated: '2026-12-06',
     intro: 'Benchify is an educational research and benchmarking tool. Nothing on this site is financial, investment, legal, or tax advice. No returns are guaranteed.',
     sections: [
         {

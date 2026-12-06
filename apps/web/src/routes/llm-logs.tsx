@@ -2,12 +2,8 @@ import { createFileRoute, redirect } from '@tanstack/react-router';
 import { useCallback, useEffect, useState } from 'react';
 import { NotFound } from '~/components/ui/NotFound';
 import { LlmLogsPage } from '~/features/llm-logs/LlmLogsPage';
-import { fetchLlmLogsFn } from '~/features/llm-logs/llm-logs-server';
-import {
-    isAllowedLlmLogsEmail,
-    type LlmLogsFilter,
-    type LlmLogsResponse,
-} from '~/features/llm-logs/llm-logs-types';
+import { canViewLlmLogsFn, fetchLlmLogsFn } from '~/features/llm-logs/llm-logs-server';
+import type { LlmLogsFilter, LlmLogsResponse } from '~/features/llm-logs/llm-logs-types';
 import { seo } from '~/lib/seo';
 import { buildAuthRedirectSearch } from '~/shared/auth/redirect';
 
@@ -34,8 +30,8 @@ export const Route = createFileRoute('/llm-logs')({
 });
 
 function LlmLogsRouteComponent() {
-    const { user } = Route.useRouteContext();
-    const isAuthorized = isAllowedLlmLogsEmail(user?.email);
+    const [access, setAccess] = useState<'checking' | 'allowed' | 'denied'>('checking');
+    const isAuthorized = access === 'allowed';
 
     const [filter, setFilter] = useState<LlmLogsFilter>({ limit: 50, offset: 0 });
     const [data, setData] = useState<LlmLogsResponse | null>(null);
@@ -60,10 +56,28 @@ function LlmLogsRouteComponent() {
     );
 
     useEffect(() => {
+        let cancelled = false;
+        void canViewLlmLogsFn()
+            .then((ok) => {
+                if (!cancelled) setAccess(ok ? 'allowed' : 'denied');
+            })
+            .catch(() => {
+                if (!cancelled) setAccess('denied');
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    useEffect(() => {
         if (isAuthorized) {
             void loadLogs(filter);
         }
     }, [isAuthorized, filter, loadLogs]);
+
+    if (access === 'checking') {
+        return null;
+    }
 
     if (!isAuthorized) {
         return <NotFound />;

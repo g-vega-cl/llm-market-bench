@@ -111,7 +111,7 @@ Only then enable pruning on the timer and delete the seed.
 | `test_backup_script.py::test_missing_mount_fails_closed` | phase 1 |
 | `test_backup_drill.py::test_restore_asserts_objects_not_rows` | phase 4 |
 | `test_backup_drill.py::test_stale_data_fails_the_drill` | phase 4 |
-| `test_backup_ciphertext.py::test_single_expected_recipient` | phase 1 |
+| `test_backup_script.py::test_stray_encrypt_to_does_not_widen_recipients` | phase 1 |
 | `test_backup_watchdog.py::test_stale_stamp_alerts_once` | phase 3 |
 | `test_operator_docs.py::*` (3 tests) | Part B, not this plan |
 | `test_recovery_kit.py::*` | Part B |

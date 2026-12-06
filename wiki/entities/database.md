@@ -37,7 +37,29 @@ The database is organized into several functional areas:
 - `portfolio_snapshots` — Point-in-time portfolio state
 - `position_actions` — Delta-based position change queue (buy/sell/hold)
 - `sector_predictions` — Weekly sector ranking predictions
-- `trades` — Executed trade records with attribution; `reasoning` holds the short decision rationale, `reasoning_trace` (migration `20261117140000_add_trades_reasoning_trace.sql`, nullable) the live trader's full model chain of thought. `alpaca_note TEXT` (migration `20261126000000_add_alpaca_note_to_trades.sql`, nullable) carries free-text mirror audit detail — e.g. `BROKER_POSITION_MISMATCH (ledger 2, broker 1)` — deliberately separate from `alpaca_status`, which carries the order outcome. `idempotency_key UUID` (migration `20261119050000_atomic_execute_portfolio_trade_rpc.sql`) makes retried trade submissions safe — see the `execute_portfolio_trade` RPC below. Indexes: partial unique `trades_idempotency_key_uidx (idempotency_key) WHERE idempotency_key IS NOT NULL`, `trades_portfolio_executed_idx (portfolio_id, executed_at DESC)`, and `trades_portfolio_signal_executed_idx (portfolio_id, signal, executed_at DESC)`.
+- `trades` — **Ledger** trade rows: what each strategy did, at the price it decided. A row is the trade; `alpaca_status` is a separate copy of the venue receipt book, never a precondition for the row to count (see [[concepts/external-order-attestation]]). `reasoning` holds the short decision rationale, `reasoning` holds the short decision rationale, `reasoning_trace` (migration `20261117140000_add_trades_reasoning_trace.sql`, nullable) the live trader's full model chain of thought. `alpaca_note TEXT` (migration `20261126000000_add_alpaca_note_to_trades.sql`, nullable) carries free-text mirror audit detail — e.g. `BROKER_POSITION_MISMATCH (ledger 2, broker 1)` — deliberately separate from `alpaca_status`, which carries the order outcome. `idempotency_key UUID` (migration `20261119050000_atomic_execute_portfolio_trade_rpc.sql`) makes retried trade submissions safe — see the `execute_portfolio_trade` RPC below. Indexes: partial unique `trades_idempotency_key_uidx (idempotency_key) WHERE idempotency_key IS NOT NULL`, `trades_portfolio_executed_idx (portfolio_id, executed_at DESC)`, and `trades_portfolio_signal_executed_idx (portfolio_id, signal, executed_at DESC)`.
+
+### Trade Broadcast Tables
+
+The public Telegram/Discord feed reads one outbox and never the ledger directly (migrations
+`20261205120000_create_trade_broadcast_outbox.sql`, `20261205130000_trade_broadcast_delivery_fixes.sql`):
+
+- `trade_broadcasts` — one row per `(trade_id, channel)`. `status` is `pending | sending | sent | failed | canceled`;
+  `claim_count` (claims, diagnostic) is separate from `send_attempts` (real HTTP attempts, capped at 5);
+  `deliver_by` is the terminal backstop because a permanent 429 never charges an attempt. `UNIQUE (trade_id, channel)`
+  makes delivery per channel, and a `NULLS NOT DISTINCT` content key over
+  `(portfolio_id, ticker, signal, executed_at, quantity, price, realized_pnl, channel)` makes a rebuilt trade silent
+  rather than duplicated. There is deliberately **no FK to `trades`**: the sector rebalance RPC and the legacy daily
+  backfill delete and re-insert trade rows, and a FK would abort them with 23503.
+- `trade_broadcast_pacer` — one row with `telegram_next_at` / `discord_next_at`. The relay reserves one slot per
+  *message* before sending, so the MiniPC loop and every CI drain share a single budget per channel.
+- Triggers on `public.trades`: `trg_enqueue_trade_broadcasts` (AFTER INSERT, body in an exception-guarded
+  subtransaction, so a feed bug logs a WARNING and never rolls back the trade) and `trg_cancel_trade_broadcasts`
+  (AFTER DELETE, cancels `pending`/`sending`/`failed`).
+- RPCs, all `service_role` only: `claim_trade_broadcasts`, `reserve_trade_broadcast_slot`,
+  `expire_trade_broadcasts`, `mark_trade_broadcast_sent`, `mark_trade_broadcast_attempt`, `mark_trade_broadcast_failed`.
+
+See [[concepts/trade-broadcast-feed]].
 
 ### Daily Stock Picker Tables
 

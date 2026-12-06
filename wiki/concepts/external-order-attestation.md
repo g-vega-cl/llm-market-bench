@@ -41,6 +41,15 @@ trade row (real qty) → client_order_id → venue order (qty 1) → venue fill 
 
 The venue's *orders* endpoint is the intent record and `/v2/account/activities?activity_types=FILL` is the execution record. Activities carry no `client_order_id`, so the join is `activity.order_id → order.client_order_id`. Both are mirrored into `public.order_attestations` by the reconciler (300 s in the worker, 15 min as a GitHub backstop) and published as two `security_invoker` PostgREST views: `/rest/v1/attestation_feed` and `/rest/v1/attestation_coverage_daily`, both granted to `anon`. An outsider filters them by `day=gte.<from>&day=lte.<to>` — no key of ours, nothing to host.
 
+## A public feed narrates the ledger, not the venue
+
+The Telegram/Discord trade feed ([[concepts/trade-broadcast-feed]]) reads `trades` and never gates on
+`alpaca_status`. A row whose receipt is still `PENDING_OPEN`, `NO_MIRROR`, or even `ERROR` is published because
+the ledger committed the trade; the receipt book is evidence attached afterwards, not a precondition. The feed
+also makes no venue claim in its copy: it says what the portfolio did, never "filled at" or "executed on Alpaca".
+Sending only rows that already had a `FILLED` receipt would drop the 09:31 burst for minutes and silently lose
+every structurally non-mirrored lane.
+
 ## The invariant
 
 Once `alpaca_order_id` / `alpaca_status` / `alpaca_submitted_at` are written on a trade row, application code does not rewrite them. The one exception is `alpaca_status` following the broker's own state, enforced by `trg_enforce_trades_alpaca_status_transition`:

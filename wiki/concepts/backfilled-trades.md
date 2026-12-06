@@ -13,7 +13,7 @@ Systematic portfolios (Daily SPY, weekly Sector Strategies) are supposed to trad
 
 ## Distinguishing Backfilled From Live
 
-- Live executions carry a real `alpaca_status` (`FILLED`, `PENDING`, `SUBMITTED`, etc.) and an `alpaca_order_id`.
+- Live executions carry a venue status (`FILLED`, `SUBMITTED`, `PENDING_OPEN`) and an `alpaca_order_id`, **or** `NO_MIRROR` with no order at all: `NO_MIRROR` is stamped at insert on every structurally non-mirrored lane, and the worker's in-session sweep converts each leg into a one-share receipt of its own. A row without a venue order is still a real ledger trade — see [[concepts/external-order-attestation]].
 - Backfilled trades carry `alpaca_status = "BACKFILLED"` and no Alpaca order id.
 
 The dashboard's `TradesTable` renders `BACKFILLED` as a distinct accent-colored badge with the tooltip *"Reconstructed post-market via historical session bars"*, and — unlike other statuses — it is **not** a link to the Alpaca order page, since no broker order exists.

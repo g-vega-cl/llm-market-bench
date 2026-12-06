@@ -33,13 +33,21 @@ The secondary MiniPC server (`cv-minipc@minipc`) acts as a 24/7 dedicated edge g
 ## Core Components
 
 1. **`docker/archive/docker-compose.secondary.yml`**:
-   - Manages seven coordinated edge services on the MiniPC:
+   - Manages ten coordinated edge services on the MiniPC:
      - `archive-db-replica` (`ankane/pgvector:latest`): Read-only standby PostgreSQL instance attached to physical replication slot `minipc_standby_slot`.
      - `archive-postgrest` (`postgrest/postgrest:latest`): Connected locally to `archive-db-replica:5432` for fast read querying.
      - `archive-proxy` (`nginx:alpine`): Nginx reverse proxy listening on port 3001, executing method-based routing and upstream failover.
      - `free-llm-proxy` (`archive-free-llm-proxy:latest`): OpenAI-compatible model-agnostic proxy listening on port 8086 with automated circuit-breaking, caller attribution ("Who": client IP, User-Agent) and intent telemetry ("Why": purpose, prompt preview). Includes `extra_hosts` mapping `primary-workstation` to `${PRIMARY_WORKSTATION_IP:-127.0.0.1}` and routes Strata inference via `http://primary-workstation:3001/strata/v1` over Tailscale.
      - `live-spy-trader` (`market-bench-live-spy-trader`): The 24/7 autonomous intraday SPY trading daemon (see [[entities/live-agent-trader]]). Built from `docker/archive/Dockerfile.trader` (context `../..`), `restart: unless-stopped`, 1G memory limit. Runs `python3 -m trading.runner --loop`, executing a 5-minute reasoning turn (plus decoupled 5m Q&A and 30m news synthesis) directly against the centralized CLVG free proxy (`FREE_LLM_PROXY_URL=https://llm.clvg.uk/v1`, `FREE_PROXY_MODEL=auto-go`) without touching Strata, routing paper orders to Alpaca. **Credentials are loaded via `env_file: ../../apps/engine/.env`** (Supabase keys, Alpaca keys, `FREE_PROXY_MASTER_KEY`, `FMP_API_KEY` / `MASSIVE_API_KEY` / `POLYGON_API_KEY`), while non-secret routing values (`STRATA_BASE_URL`, `FREE_LLM_PROXY_URL`, `FREE_PROXY_MODEL`) are set inline under `environment`. Exposes host port `8090:8090` for the intraday tape SSE server (see below).
      - `recipe-worker` (`market-bench-recipe-worker`): Recipe Studio 30-minute market-hours scheduler, 5-minute Turbo enqueuer, and 5-second queue poller (`python3 -m recipes.runner --loop`). Built from `docker/archive/Dockerfile.trader` with a **512M memory limit** (raised from 256M to accommodate async job processing, batched queue inserts, and live news sync) and the same `apps/engine/.env` + `STRATA_BASE_URL` / `FREE_LLM_PROXY_URL` routing. Syncs live news into `recipe_news_corpus`, enqueues `live_turn` jobs for Push v2 `is_live = true` recipes every 30 minutes during US market hours (`09:30`–`16:00 ET`, plus 5-minute Turbo ticks for active `turbo_expires_at` windows), and drains each lane independently: `live_turn` via bounded `asyncio.gather` concurrency (`RECIPE_LIVE_CONCURRENCY`, default `10`) and `backtest` via counted concurrency (`RECIPE_BACKTEST_CONCURRENCY`, default `3`). See [[entities/recipe-studio]].
+
+     - `trade-broadcast` (`market-bench-trade-broadcast`): The public trade feed's drain
+       (`python3 -m notifications.relay --loop`, 2 s tick) built from `docker/archive/Dockerfile.trader`,
+       `restart: unless-stopped`, 256M, `depends_on: archive-proxy`. It reads and writes through the proxy
+       (`SUPABASE_PROJECT_URL: http://archive-proxy:80`) so a claim is a POST to the primary instead of a
+       Cloudflare hairpin. The healthcheck inspects `/proc/1/cmdline` because the relay has no HTTP port, and
+       `deploy_secondary.sh` polls `healthy` after the `archive-postgrest` restart, then runs
+       `notifications.relay --dry-run` as a functional probe. See [[concepts/trade-broadcast-feed]].
 
      - `proxy-db-maintenance` (`market-bench-proxy-db-maintenance`): Sidecar reusing the proxy image that runs `apps/free_llm_proxy/db_maintenance.py` once per day against `free_llm_proxy_data` (30-day retention, `VACUUM INTO` snapshot, rotate 7, WAL truncate, `call_logs_rollup`). No host cron on the box: one long-lived container whose JSON output lands in `docker logs`. All services on that volume — proxy, trader, recipe worker, maintenance — run as uid 1000 so SQLite sidecars keep a single owner.
 

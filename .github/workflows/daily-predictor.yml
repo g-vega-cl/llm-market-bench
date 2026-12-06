@@ -197,3 +197,15 @@ jobs:
 
 
 
+
+      - name: Drain trade broadcast outbox
+        if: always() && steps.cmd.outputs.command == 'picks-trade'
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_TRADE_BOT_TOKEN: ${{ secrets.TELEGRAM_TRADE_BOT_TOKEN }}
+          TELEGRAM_TRADE_CHAT_ID: ${{ secrets.TELEGRAM_TRADE_CHAT_ID }}
+          DISCORD_TRADE_WEBHOOK_URL: ${{ secrets.DISCORD_TRADE_WEBHOOK_URL }}
+        run: |
+          cd apps/engine
+          ./venv/bin/python3 -m notifications.relay --drain

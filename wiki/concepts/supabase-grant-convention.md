@@ -74,7 +74,7 @@ idempotent — `GRANT` statements are safe to re-run.
 ## Automated Enforcement
 
 This convention is strictly enforced via CI and the pre-commit hook. The test `apps/engine/tests/test_migration_grants.py` automatically scans all migration files and enforces four critical security invariants:
-1. **Per-file explicit grants (`test_new_tables_have_grants`)**: Every migration created after the cutoff date must define explicit `GRANT` statements for `service_role` and public roles (`anon, authenticated`).
+1. **Per-file explicit grants (`test_new_tables_have_grants`)**: Every migration created after the cutoff date must contain a literal `GRANT` statement for each table it creates. The test is a substring check, so it does **not** verify which role is granted — the per-role contract below is convention, not enforcement. Two shapes are valid: a normal table grants `authenticated` (RLS then filters rows), and a server-only table grants `service_role` alone and additionally `REVOKE ALL ... FROM anon, authenticated`, because a new table inherits full CRUD for both roles from `pg_default_acl`. Omitting the REVOKE leaves a "service-only" table world-readable through PostgREST while the test still passes.
 2. **Global RLS coverage (`test_all_active_tables_have_rls`)**: Every active table in the public schema must have `ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;`.
 3. **Policy coverage (`test_all_active_tables_have_policies`)**: Every active table with RLS must define explicit access policies (`CREATE POLICY`).
 4. **Per-file RLS enforcement (`test_new_tables_have_rls_enabled_in_file`)**: Any new migration creating a table must enable RLS directly within the same migration file.

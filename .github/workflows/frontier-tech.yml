@@ -80,3 +80,15 @@ jobs:
           fi
 
           ./venv/bin/python3 main.py frontier-tech $MODE_FLAG $WEIGHT_FLAG $DRY_RUN_FLAG
+
+      - name: Drain trade broadcast outbox
+        if: always() && inputs.dry_run != true
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_TRADE_BOT_TOKEN: ${{ secrets.TELEGRAM_TRADE_BOT_TOKEN }}
+          TELEGRAM_TRADE_CHAT_ID: ${{ secrets.TELEGRAM_TRADE_CHAT_ID }}
+          DISCORD_TRADE_WEBHOOK_URL: ${{ secrets.DISCORD_TRADE_WEBHOOK_URL }}
+        run: |
+          cd apps/engine
+          ./venv/bin/python3 -m notifications.relay --drain

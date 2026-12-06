@@ -94,3 +94,14 @@ jobs:
           WEIGHT_VAL="${{ inputs.target_weight || '0.08' }}"
 
           PYTHONPATH=. ./venv/bin/python3 main.py future-forces --mode "$MODE_VAL" --target-weight "$WEIGHT_VAL" $DRY_RUN_FLAG $FORCE_MARKET_FLAG
+
+      - name: Drain trade broadcast outbox
+        if: always() && inputs.dry_run != true
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_TRADE_BOT_TOKEN: ${{ secrets.TELEGRAM_TRADE_BOT_TOKEN }}
+          TELEGRAM_TRADE_CHAT_ID: ${{ secrets.TELEGRAM_TRADE_CHAT_ID }}
+          DISCORD_TRADE_WEBHOOK_URL: ${{ secrets.DISCORD_TRADE_WEBHOOK_URL }}
+        run: |
+          PYTHONPATH=. ./venv/bin/python3 -m notifications.relay --drain

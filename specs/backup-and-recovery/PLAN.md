@@ -28,13 +28,18 @@ Files: `scripts/backup_dump.sh`, `scripts/lib/notify.sh`.
 - `set -euo pipefail`; `findmnt -M /mnt/docker-data` or exit 13; target dir must exist on that mount.
 - `docker exec -u postgres market-bench-archive-db pg_dump -Fc -Z0 market_bench_archive | zstd -19 -T0 |
   gpg --batch --no-tty --trust-model always -e -r backup@recovery > "$tmp"`, then `mv` into the final name.
-- Trap removes `$tmp` on any exit. Three attempts, 5/15/45 s.
-- After the rename: read back, sha256, compare to the written hash; size within 0.8–1.5× the 7-day median;
-  write `state.json` (`status, bytes, sha256, started_at, finished_at, key_id, pg_version`).
+- Trap removes `$tmp` on any exit. Three attempts, 5/15 s between them.
+- After the rename: read back, sha256, compare to the written hash; exactly one encryption recipient
+  matching the expected key id; the plaintext starts with `PGDMP`; size within 0.8–1.5× the 7-day median
+  (a missing baseline with objects present is itself a failure); write `state.json`
+  (`status, bytes, sha256, started_at, finished_at, key_id, pg_version`).
 
-Proof: `./scripts/backup_dump.sh --now` → one file ~173 MB, exit 0, `state.json` written. Then
-`./scripts/backup_dump.sh --now --simulate-dump-failure` → exit non-zero, **no** object, `status=fail`.
-Expected wall time ~2 min 20 s.
+Proof: `./scripts/backup_dump.sh` → one file ~173 MB, exit 0, `state.json` written. Then the negative
+paths, which are the ones that matter:
+`DUMP_CMD=true ./scripts/backup_dump.sh` (empty dump → exit 10, no object),
+`DUMP_CMD="printf 'not a dump'" ./scripts/backup_dump.sh` (no PGDMP header → exit 10),
+`MOUNT_CHECK_CMD=false ./scripts/backup_dump.sh` (→ exit 13 before opening a file). Expected wall time
+~1 min.
 
 ## Phase 2 — the timer at 00:00
 

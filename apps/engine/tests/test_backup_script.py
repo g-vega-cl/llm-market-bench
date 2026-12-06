@@ -99,17 +99,53 @@ def test_partial_dump_publishes_nothing(tmp_path, gpg_home):
 
 def test_missing_mount_refuses_before_writing(tmp_path, gpg_home):
     unmounted = tmp_path / "not-a-mount"
-    unmounted.mkdir()
+    # The directory exists, so only the mount assertion can fail here: without it
+    # the run would happily write to a plain directory on the internal disk.
+    backup_root = unmounted / "backups"
+    backup_root.mkdir(parents=True)
     proc = run_dump(
         tmp_path,
         gpg_home,
-        backup_root=unmounted / "backups",
+        backup_root=backup_root,
         MOUNT_CHECK_CMD="false",
         DUMP_CMD="printf 'PGDMP should never run'",
     )
     assert proc.returncode == 13, proc.stderr
-    assert list(unmounted.rglob("*")) == [unmounted / "backups"] or objects(unmounted / "backups") == []
-    assert not (unmounted / "backups" / "state.json").exists()
+    assert "not a mount point" in proc.stderr
+    assert objects(backup_root) == []
+
+
+def test_payload_without_pgdmp_header_is_rejected(tmp_path, gpg_home):
+    proc = run_dump(tmp_path, gpg_home, DUMP_CMD="printf 'not a postgres archive'")
+    assert proc.returncode == 10, proc.stderr
+    assert "PGDMP" in proc.stderr
+    assert objects(tmp_path / "backups") == []
+
+
+def test_empty_dump_is_rejected(tmp_path, gpg_home):
+    """gpg always emits ~170 bytes of framing, so an empty dump must be caught by content."""
+    proc = run_dump(tmp_path, gpg_home, DUMP_CMD="true")
+    assert proc.returncode == 10, proc.stderr
+    assert objects(tmp_path / "backups") == []
+
+
+def test_stray_encrypt_to_does_not_widen_recipients(tmp_path, gpg_home):
+    """`encrypt-to` in gpg.conf silently adds a recipient to every message."""
+    base = ["gpg", "--batch", "--homedir", str(gpg_home), "--pinentry-mode", "loopback", "--passphrase", ""]
+    subprocess.run([*base, "--quick-generate-key", "other@backup", "ed25519", "cert", "never"],
+                   check=True, capture_output=True)
+    cols = subprocess.run([*base, "--with-colons", "--list-keys", "other@backup"],
+                          check=True, capture_output=True, text=True).stdout
+    fingerprint = next(line.split(":")[9] for line in cols.splitlines() if line.startswith("fpr"))
+    subprocess.run([*base, "--quick-add-key", fingerprint, "cv25519", "encr", "never"],
+                   check=True, capture_output=True)
+    (gpg_home / "gpg.conf").write_text(f"encrypt-to {fingerprint}\n")
+
+    proc = run_dump(tmp_path, gpg_home, DUMP_CMD="printf 'PGDMP two recipients'")
+
+    assert proc.returncode == 10, proc.stderr
+    assert "addressed to 2 key" in proc.stderr
+    assert objects(tmp_path / "backups") == []
 
 
 def test_size_outside_band_is_rejected(tmp_path, gpg_home):

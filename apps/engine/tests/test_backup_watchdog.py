@@ -103,6 +103,31 @@ def test_tampered_object_alerts(backup_tree):
     assert "sha256 mismatch" in proc.stdout
 
 
+def test_recorded_failure_alerts_even_when_the_object_is_fresh(backup_tree):
+    """First night after install: last night's file is under 26 h old, but the run failed."""
+    (backup_tree / "state.json").write_text(
+        json.dumps(
+            {
+                "status": "fail",
+                "bytes": 0,
+                "sha256": "",
+                "object": "",
+                "started_at": "2026-12-06T00:00:00Z",
+                "finished_at": "2026-12-06T00:00:05Z",
+                "reason": "dump pipeline failed",
+                "key_id": "DEADBEEF",
+                "pg_version": "15.4",
+            }
+        )
+    )
+
+    proc = run_watch(backup_tree)
+
+    assert proc.returncode == 1
+    assert "status=fail" in proc.stdout
+    assert "dump pipeline failed" in proc.stdout
+
+
 def test_missing_drill_alerts(backup_tree):
     (backup_tree / "drill.json").unlink()
 

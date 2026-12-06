@@ -38,7 +38,6 @@ record() {
         log "suppressed (deduped): ${condition}"
         return 0
     fi
-    printf '%s\n' "$now" > "$stamp_file"
     FIRED+=("$condition")
     MESSAGES+=("$message")
     log "ALERT ${condition}: ${message}"
@@ -73,6 +72,11 @@ else
             if [ "$actual_sha" != "$recorded_sha" ]; then
                 record hash "sha256 mismatch on $(basename "$newest"): recorded ${recorded_sha:0:12}, now ${actual_sha:0:12}"
             fi
+        elif [ "$recorded_status" != "ok" ]; then
+            # A fresh object can exist while the last run failed: the previous
+            # night's file is still under 26 h old. Without this branch the check
+            # answers "did it happen" with the file instead of the record.
+            record failed "last run recorded status=${recorded_status}: $(jq -r '.reason // "unknown"' "$STATE_FILE")"
         fi
     else
         record state "state.json missing in ${BACKUP_ROOT}"
@@ -99,6 +103,15 @@ if [ ${#FIRED[@]} -eq 0 ]; then
 fi
 
 printf 'backup check FAILED: %s\n' "$(IFS='; '; echo "${MESSAGES[*]}")" >&2
-notify "BACKUP CHECK FAILED
-$(printf '%s\n' "${MESSAGES[@]}")"
+# Record the condition only after the message actually left the machine; a
+# dropped alert must be retried, not suppressed for the dedupe window.
+if notify "BACKUP CHECK FAILED
+$(printf '%s\n' "${MESSAGES[@]}")"; then
+    now=$(date +%s)
+    for condition in "${FIRED[@]}"; do
+        printf '%s\n' "$now" > "${ALERT_DIR}/${condition}.last"
+    done
+else
+    log "alert not delivered; not recorded as sent"
+fi
 exit 1

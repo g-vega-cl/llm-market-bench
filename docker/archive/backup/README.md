@@ -26,7 +26,9 @@ checkout**, not a worktree, and as `systemd --user` (no root).
   history.sha                                          # object + sha256
 ```
 
-Retention: 30 daily + 12 monthly (`scripts/prune_backups.sh`), newest never removed.
+Retention: 30 daily + 12 monthly (`scripts/prune_backups.sh`), newest never removed. **Not yet
+scheduled** — pruning stays manual until three clean nights have been verified, then a `backup-prune`
+timer enables it and the seed dump is deleted.
 
 ## Run any of it by hand
 

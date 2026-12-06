@@ -62,6 +62,17 @@ def test_runbook_covers_every_compose_service():
     assert missing == [], f"compose services absent from the runbook: {missing}"
 
 
+def test_runbook_uses_container_names_not_service_names_in_docker_exec():
+    """`docker exec` takes a container. Using the compose service name fails at the worst moment."""
+    containers = set()
+    for path in COMPOSE_FILES:
+        containers |= set(re.findall(r"container_name:\s*([A-Za-z0-9_.-]+)", path.read_text()))
+
+    invoked = set(re.findall(r"docker exec(?:\s+-\S+)*\s+([A-Za-z0-9_.-]+)", RUNBOOK.read_text()))
+    unknown = sorted(name for name in invoked if name not in containers)
+    assert unknown == [], f"runbook runs docker exec against non-container names: {unknown}"
+
+
 @pytest.mark.parametrize("label", sorted(FORBIDDEN))
 def test_runbook_contains_no_sensitive_literals(label):
     text = RUNBOOK.read_text()

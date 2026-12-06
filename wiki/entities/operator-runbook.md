@@ -79,8 +79,12 @@ comparing the running image's commit with `origin/main`, not by trusting the tim
 
 ```bash
 DUMP=/mnt/docker-data/backups/market_bench_archive/market_bench_archive-<stamp>.dump.zst.gpg
-gpg --decrypt "$DUMP" | zstd -d | docker exec -i archive-db pg_restore -U postgres -d market_bench_archive
+gpg --decrypt "$DUMP" | zstd -d | docker exec -i market-bench-archive-db pg_restore -U postgres -d market_bench_archive
 ```
+
+`market-bench-archive-db` is the **container** name; `archive-db` is only the compose service. `docker
+exec` takes a container, so a service name there fails with "no such container" — the one moment you
+cannot afford it.
 
 Rules that matter:
 

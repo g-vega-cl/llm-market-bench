@@ -30,6 +30,8 @@ env_value() {
 }
 
 # notify <text> — one Telegram message, or a printed line when NOTIFY_DRY_RUN=1.
+# Returns non-zero when the message was not delivered, so a caller can decide
+# whether to record it as sent.
 notify() {
     local text=$1 token chat
     if [ "${NOTIFY_DRY_RUN:-0}" = "1" ]; then
@@ -40,17 +42,20 @@ notify() {
     chat=$(env_value TELEGRAM_TRADE_CHAT_ID || true)
     if [ -z "$token" ] || [ -z "$chat" ]; then
         log "notify: no TELEGRAM_TRADE_* credentials in $ENV_FILE; message dropped"
-        return 0
+        return 1
     fi
-    curl -fsS --max-time 10 "https://api.telegram.org/bot${token}/sendMessage" \
+    if ! curl -fsS --max-time 10 "https://api.telegram.org/bot${token}/sendMessage" \
         --data-urlencode "chat_id=${chat}" \
-        --data-urlencode "text=${text}" >/dev/null \
-        || log "notify: telegram send failed"
+        --data-urlencode "text=${text}" >/dev/null; then
+        log "notify: telegram send failed"
+        return 1
+    fi
+    return 0
 }
 
-# Median of numeric stdin; prints nothing when there is no input.
+# Median of numeric stdin; prints nothing when there is no usable input.
 median_stdin() {
-    sort -n | awk '
+    awk '$1 ~ /^[0-9]+$/ { print $1 }' | sort -n | awk '
         { a[NR] = $1 }
         END {
             if (NR == 0) exit 1

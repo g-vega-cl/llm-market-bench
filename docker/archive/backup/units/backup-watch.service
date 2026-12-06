@@ -1,0 +1,7 @@
+[Unit]
+Description=Check that last night's database dump exists, is fresh and matches its hash
+
+[Service]
+Type=oneshot
+ExecStart=%h/Documents/Code/llm-market-bench/scripts/backup_watch.sh
+Nice=10

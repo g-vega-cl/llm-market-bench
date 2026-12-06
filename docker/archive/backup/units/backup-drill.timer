@@ -1,0 +1,11 @@
+[Unit]
+Description=Sunday 04:00 restore drill
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=backup-drill.service
+
+[Install]
+WantedBy=timers.target

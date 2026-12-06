@@ -25,6 +25,7 @@
 - [[entities/secret-scanner]] — pre-commit and wiki-lint scanner that blocks commits containing leaked API keys
 - [[entities/live-agent-trader]] — 24/7 autonomous SPY trader console with real-time SSE tape streaming, technicals, and audience queue
 - [[entities/secondary-minipc-edge]] — 24/7 dedicated MiniPC edge gateway, read-replica, reverse proxy, and live tape streaming host (deploy_secondary.sh automated deployment)
+- [[entities/operator-runbook]] — how one person rebuilds, fails over and restores the system: hosts, port map, deploy, failover, restore, credential inventory by path, and three loss checklists
 - [[entities/reset-state]] — portfolio reset script (LLM-only by default, `--all` for system portfolios)
 - [[entities/daily-market-predictor]] — Daily S&P 500 predictor arena with four-model comparison including DeepSeek Flash, MiniMax-M3.1-Flash, Jev Baseline, and Jev Four-Regime Champion
 - [[entities/free-llm-proxy]] — model-agnostic, OpenAI-compatible proxy pooling free-tier LLM inference with circuit-breaker failover

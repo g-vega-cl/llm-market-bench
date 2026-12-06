@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted nightly dump of market_bench_archive to the external drive
+Documentation=https://github.com/g-vega-cl/llm-market-bench/blob/main/specs/backup-and-recovery/SPEC.md
+After=docker.service
+# The user manager cannot see system mount units, so this is advisory only:
+# the authoritative check is the findmnt assertion inside backup_dump.sh.
+RequiresMountsFor=/mnt/docker-data
+
+[Service]
+Type=oneshot
+ExecStart=%h/Documents/Code/llm-market-bench/scripts/backup_dump.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1800

@@ -58,7 +58,7 @@ export const privacyPolicy: LegalDocument = {
         {
             heading: 'Your choices and deletion rights',
             paragraphs: [
-                'You can request access to, correction of, or deletion of your account and product data by emailing privacy@benchify.dev. We will verify the request and respond within 30 days. You can also delete browser-only drafts by clearing site data. Analytics requests are sent through our own domain (https://benchify.dev/p/*) rather than a third-party script, so a generic third-party blocker will not stop them; blocking that path, or enabling your browser’s tracking protection, will. PostHog processes and stores analytics data in the United States. Deleting your account does not erase aggregate usage data that can no longer be linked to you.',
+                'You can request access to, correction of, or deletion of your account and product data by emailing benchify@clvg.uk. We will verify the request and respond within 30 days. You can also delete browser-only drafts by clearing site data. Analytics requests are sent through our own domain (https://benchify.dev/p/*) rather than a third-party script, so a generic third-party blocker will not stop them; blocking that path, or enabling your browser’s tracking protection, will. PostHog processes and stores analytics data in the United States. Deleting your account does not erase aggregate usage data that can no longer be linked to you.',
             ],
         },
         {
@@ -76,7 +76,7 @@ export const privacyPolicy: LegalDocument = {
         {
             heading: 'Contact',
             paragraphs: [
-                'Benchify is run under the Benchify name by the independent llm-market-bench project, established in Ontario, Canada. Questions about privacy or data deletion: privacy@benchify.dev — this address reaches the operator directly.',
+                'Benchify is run under the Benchify name by the independent llm-market-bench project, established in Ontario, Canada. Questions about privacy or data deletion: benchify@clvg.uk — this address reaches the operator directly.',
             ],
         },
     ],
@@ -172,7 +172,7 @@ export const termsOfService: LegalDocument = {
         },
         {
             heading: 'Contact',
-            paragraphs: ['Questions about these terms: hello@benchify.dev.'],
+            paragraphs: ['Questions about these terms: benchify@clvg.uk.'],
         },
     ],
 };

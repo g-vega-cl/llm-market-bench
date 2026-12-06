@@ -48,7 +48,7 @@ The platform operates on a unified self-hosted PostgreSQL database with pgvector
                                           | PostgreSQL (Port 5432)
                                           v
                       +---------------------------------------+
-                      |   PostgreSQL 16 with pgvector         |
+                      |   PostgreSQL 15.4 with pgvector       |
                       |   (ankane/pgvector:latest, port 5433) |
                       |   - Full schema parity (94 migrations)|
                       |   - Row-Level Security (RLS) on tables|
@@ -58,7 +58,7 @@ The platform operates on a unified self-hosted PostgreSQL database with pgvector
 
 ### Components
 
-1. **PostgreSQL 16 with pgvector (`archive-db`)**:
+1. **PostgreSQL 15.4 with pgvector (`archive-db`)**:
    - Container: `ankane/pgvector:latest`
    - Host Port: `5433` (container port 5432), bound to `${BIND_ADDRESS:-0.0.0.0}` so the secondary MiniPC can stream WAL over Tailscale
    - Database: `market_bench_archive`

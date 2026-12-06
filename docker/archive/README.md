@@ -7,7 +7,7 @@ This directory contains the Docker Compose environment, initialization scripts, 
 The stack consists of three coordinated containers on the `archive-net` bridge network:
 
 1. **`archive-db` (`ankane/pgvector:latest`)**:
-   - PostgreSQL 16 database running on host port `5433` (container port `5432`).
+   - PostgreSQL 15.4 database running on host port `5433` (container port `5432`).
    - Extensions enabled: `vector`, `uuid-ossp`, `pgcrypto` across `public` and `extensions` schemas.
    - Storage volume: `archive-data` (persisted on host Docker volume).
 

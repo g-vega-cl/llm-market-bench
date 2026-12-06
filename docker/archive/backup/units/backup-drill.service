@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly restore drill: restore the newest dump into a throwaway cluster
+After=docker.service
+RequiresMountsFor=/mnt/docker-data
+
+[Service]
+Type=oneshot
+ExecStart=%h/Documents/Code/llm-market-bench/scripts/restore_drill.sh --latest
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1800

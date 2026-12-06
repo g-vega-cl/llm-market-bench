@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Assert that a restored database matches the shape of production.
+
+Row counts alone are not enough: restoring into a bare cluster drops every RLS
+policy and grant while all the rows arrive, so a row-count check passes on a
+restore that is silently unprotected. This compares object counts as well, and
+checks that the data is recent enough to prove the dump was not taken from a
+stale or frozen source.
+
+    verify_restore.py --expected expected_objects.json --actual actual.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+# Counts that must match production exactly. Regenerate with
+# scripts/lib/snapshot_objects.sql after a migration that changes the schema.
+OBJECT_KEYS = (
+    "tables",
+    "views",
+    "indexes",
+    "policies",
+    "triggers",
+    "rls_tables",
+    "extensions",
+    "functions",
+)
+
+
+def compare_objects(expected: dict[str, int], actual: dict[str, int]) -> list[str]:
+    """Return a failure per object class that does not match."""
+    failures: list[str] = []
+    for key in OBJECT_KEYS:
+        want = expected.get(key)
+        got = actual.get(key)
+        if want is None:
+            failures.append(f"{key}: no expected value recorded")
+        elif got is None:
+            failures.append(f"{key}: missing from the restored database")
+        elif int(got) != int(want):
+            failures.append(f"{key}: expected {want}, restored {got}")
+    return failures
+
+
+def compare_recency(ages_days: dict[str, float], limits: dict[str, float]) -> list[str]:
+    """Return a failure per table whose newest row is older than its limit."""
+    failures: list[str] = []
+    for table, limit in limits.items():
+        age = ages_days.get(table)
+        if age is None:
+            failures.append(f"{table}: no timestamp returned")
+        elif float(age) > float(limit):
+            failures.append(
+                f"{table}: newest row is {float(age):.1f} days old, limit {float(limit):.1f} "
+                "(dump is stale or came from a frozen source)"
+            )
+    return failures
+
+
+def evaluate(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
+    failures = compare_objects(expected.get("objects", {}), actual.get("objects", {}))
+    failures += compare_recency(actual.get("age_days", {}), expected.get("recency_days", {}))
+    return failures
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expected", required=True, type=Path)
+    parser.add_argument("--actual", required=True, type=Path)
+    args = parser.parse_args(argv)
+
+    expected = json.loads(args.expected.read_text())
+    actual = json.loads(args.actual.read_text())
+
+    failures = evaluate(expected, actual)
+    if failures:
+        for failure in failures:
+            print(f"FAIL {failure}", file=sys.stderr)
+        return 1
+
+    print(f"ok: {len(OBJECT_KEYS)} object classes and recency match")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

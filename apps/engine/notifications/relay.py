@@ -188,13 +188,11 @@ class Outbox:
             timeout=TIMEOUT,
         )
 
-    def recent_trade_count(self) -> int:
-        """Health signal for --dry-run: trades arriving while the outbox stays empty
-        means the trigger (or its scope filter) is broken, not that the market is quiet."""
-        since = (datetime.now(UTC) - timedelta(hours=48)).isoformat()
+    def _count(self, table: str, column: str, minutes: int) -> int:
+        since = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
         response = self._client.get(
-            f"{self._base}/rest/v1/trades",
-            params={"select": "id", "executed_at": f"gt.{since}", "limit": "1"},
+            f"{self._base}/rest/v1/{table}",
+            params={"select": "id", column: f"gt.{since}", "limit": "1"},
             headers={**self._headers, "Prefer": "count=exact", "Range": "0-0"},
             timeout=TIMEOUT,
         )
@@ -204,6 +202,14 @@ class Outbox:
             return int(content_range)
         except ValueError:
             return 0
+
+    def recent_trade_count(self, minutes: int = 2) -> int:
+        """Trades inside the live window. Older ones are *supposed* to queue nothing."""
+        return self._count("trades", "executed_at", minutes)
+
+    def recent_row_count(self, minutes: int = 15) -> int:
+        """Rows queued recently. A trade leaves a row even after it goes stale."""
+        return self._count("trade_broadcasts", "created_at", minutes)
 
     def pending(self, channel: str, limit: int = 1) -> list[dict[str, Any]]:
         response = self._client.get(
@@ -484,10 +490,16 @@ def _dry_run(transport_channels: Iterable[str]) -> int:
                     shown += 1
 
         pending_total = sum(len(outbox.pending(channel, limit=1)) for channel in transport_channels)
-        recent = outbox.recent_trade_count()
-        if not shown and pending_total == 0 and recent:
+        # Liveness, measured on the live window: trades executed in the last two
+        # minutes must have produced rows. Counting 48 h of trades instead flags a
+        # healthy feed, because trades older than two minutes are supposed to queue
+        # nothing at all.
+        recent_trades = outbox.recent_trade_count(minutes=2)
+        recent_rows = outbox.recent_row_count(minutes=15)
+        if not shown and pending_total == 0 and recent_trades and not recent_rows:
             print(
-                f"--dry-run: {recent} trades in the last 48h but 0 queued rows -- the trigger or its scope filter is broken",
+                f"--dry-run: {recent_trades} trades in the last 2 min but no rows queued in 15 min"
+                " -- the trigger or its scope filter is broken",
                 file=sys.stderr,
             )
             return 1

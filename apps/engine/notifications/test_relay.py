@@ -218,8 +218,11 @@ def test_dry_run_makes_no_claim_and_no_send(monkeypatch, capsys):
             self.calls.append(channel)
             return [row(1, channel)]
 
-        def recent_trade_count(self):
+        def recent_trade_count(self, minutes=2):
             return 3
+
+        def recent_row_count(self, minutes=15):
+            return 1
 
         def uncertain_count(self):
             return 0
@@ -252,8 +255,11 @@ def test_dry_run_fails_when_trades_arrive_but_the_outbox_is_empty(monkeypatch, c
         def pending(self, channel, limit=1):
             return []
 
-        def recent_trade_count(self):
+        def recent_trade_count(self, minutes=2):
             return 42
+
+        def recent_row_count(self, minutes=15):
+            return 0
 
     monkeypatch.setattr(relay, "_outbox", lambda: EmptyOutbox())
     monkeypatch.setattr(relay, "_transports", lambda client: {"telegram": object()})
@@ -351,3 +357,26 @@ def test_channels_are_interleaved_instead_of_drained_in_sequence():
 
     assert stats["messages"] == 6
     assert order == ["telegram", "discord"] * 3, order
+
+
+def test_dry_run_does_not_flag_trades_older_than_the_live_window(monkeypatch):
+    """43 trades in 48 h with nothing queued is normal: they are all older than two
+    minutes. Only a trade inside the window with no queued row is a broken trigger."""
+
+    class OldTradesOutbox:
+        def pending(self, channel, limit=1):
+            return []
+
+        def recent_trade_count(self, minutes=2):
+            return 0  # every trade is older than the window
+
+        def recent_row_count(self, minutes=15):
+            return 0
+
+        def uncertain_count(self):
+            return 0
+
+    monkeypatch.setattr(relay, "_outbox", lambda: OldTradesOutbox())
+    monkeypatch.setattr(relay, "_transports", lambda client: {"telegram": object()})
+
+    assert relay.main(["--dry-run", "--channel", "telegram"]) == 0

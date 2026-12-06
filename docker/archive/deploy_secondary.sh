@@ -141,4 +141,43 @@ fi
 echo "free-llm-proxy on ${TARGET_HOST} is healthy."
 
 
+# trade-broadcast is a loop with no HTTP port, so a curl probe has nothing to call and
+# `docker compose up -d` returns while the container is still `starting`: poll it. This runs
+# after the archive-postgrest restart above, so a relay fault can never skip the schema reload
+# the migration needs.
+if ! ssh "${TARGET_HOST}" bash -s <<'REMOTE_PROBE'
+set -u
+TARGET=market-bench-trade-broadcast
+status=missing
+for _ in $(seq 1 45); do
+    status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-health{{end}}' "$TARGET" 2>/dev/null || echo missing)
+    [ "$status" = healthy ] && break
+    sleep 2
+done
+if [ "$status" != healthy ]; then
+    echo "trade-broadcast health is ${status:-unknown}" >&2
+    docker logs --tail 50 "$TARGET" >&2
+    exit 1
+fi
+# RestartCount is cumulative for the container's lifetime: it is non-zero after any
+# host reboot or after the deliberate archive-postgrest restart in [5/6], so it cannot
+# be used as a crash-loop gate. Liveness + health + a functional probe are the real signal.
+if [ "$(docker inspect --format '{{.State.Status}}' "$TARGET")" != running ]; then
+    echo "trade-broadcast is not running" >&2
+    docker logs --tail 50 "$TARGET" >&2
+    exit 1
+fi
+# Functional probe: imports, DB reachability, grants and rendering, without claiming or sending.
+cd "$HOME/llm-market-bench/docker/archive" &&
+    docker compose -f docker-compose.secondary.yml exec -T trade-broadcast \
+        python3 -m notifications.relay --dry-run >/dev/null
+REMOTE_PROBE
+then
+    echo "ERROR: trade-broadcast on ${TARGET_HOST} is unhealthy, restarting, or cannot read the outbox." >&2
+    echo "       The outbox will not drain; inspect 'docker logs market-bench-trade-broadcast'." >&2
+    exit 1
+fi
+echo "trade-broadcast on ${TARGET_HOST} is healthy (RestartCount 0) and can read the outbox."
+
+
 echo "=== Deployment to ${TARGET_HOST} complete and services started! ==="

@@ -11,7 +11,10 @@ Comprehensive Row-Level Security (RLS) enforcement standard requiring every acti
 
 Every migration creating a table must include:
 
-1. **Explicit GRANT statements** — `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated;` (and service_role where applicable)
+1. **Explicit GRANT statements** — one of two shapes, never an implicit default:
+   `GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO authenticated;` with RLS policies for a table the Data API may read, or
+   `REVOKE ALL ON public.<table> FROM anon, authenticated; GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO service_role;` for a server-only table.
+   The second shape needs the REVOKE because every new table inherits full CRUD for `anon` and `authenticated` from `pg_default_acl`; without it the table is world-readable through PostgREST even though nothing granted it explicitly.
 2. **RLS enabled** — `ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;` in the same migration file
 3. **Access policies** — At least one `CREATE POLICY` per table defining explicit access rules
 4. **Per-file enforcement** — RLS activation must occur within the same migration file that creates the table

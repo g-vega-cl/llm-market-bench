@@ -158,6 +158,37 @@ services:
         limits:
           memory: 512M
 
+  trade-broadcast:
+    build:
+      context: ../..
+      dockerfile: docker/archive/Dockerfile.trader
+    container_name: market-bench-trade-broadcast
+    restart: unless-stopped
+    # On a cold boot (host reboot) this must not race the proxy it writes through.
+    depends_on:
+      archive-proxy:
+        condition: service_started
+    command: ["python3", "-m", "notifications.relay", "--loop"]
+    # The workstation's apps/engine/.env is the source of truth: deploy_secondary.sh
+    # rsyncs it here, so editing the copy on the MiniPC is overwritten on the next deploy.
+    env_file:
+      - ../../apps/engine/.env
+    environment:
+      # Claims are POSTs, and archive-proxy routes writes to the primary. The public
+      # hostname would hairpin every claim out through Cloudflare and back.
+      SUPABASE_PROJECT_URL: http://archive-proxy:80
+    healthcheck:
+      # No HTTP listener in this container: prove the relay is the live PID 1 process.
+      test: ["CMD", "python3", "-c", "import pathlib,sys; sys.exit(0 if b'notifications.relay' in pathlib.Path('/proc/1/cmdline').read_bytes() else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
   web-app:
     build:
       context: ../..

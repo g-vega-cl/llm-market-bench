@@ -107,3 +107,17 @@ def test_main_cli_clean(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["secret_scanner.py", "--cached"])
     code = secret_scanner.main()
     assert code == 0
+
+
+_DUMMY_TELEGRAM = "".join(["9054", "701525", ":", "AA", "FZ9L7jZ"]) + ("x" * 26)
+_DUMMY_DISCORD = "https://discord.com/api/webhooks/" + "1578845626161172682" + "/" + ("y" * 40)
+
+
+def test_detects_telegram_bot_token():
+    findings = scan_text(f"TELEGRAM_TRADE_BOT_TOKEN={_DUMMY_TELEGRAM}", filename="apps/engine/.env.prod")
+    assert any("Telegram" in f["rule"] for f in findings)
+
+
+def test_detects_discord_webhook_url():
+    findings = scan_text(f"DISCORD_TRADE_WEBHOOK_URL={_DUMMY_DISCORD}", filename="scripts/setup.sh")
+    assert any("Discord" in f["rule"] for f in findings)

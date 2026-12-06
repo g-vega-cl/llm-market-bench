@@ -17,6 +17,13 @@ SECRET_PATTERNS = [
     ("NVIDIA NIM API Key", re.compile(r"\bnvapi-[a-zA-Z0-9_-]{30,}\b")),
     ("GitHub Personal Access Token", re.compile(r"\bghp_[a-zA-Z0-9]{36}\b")),
     ("Generic Bearer Secret", re.compile(r"\bsk-[a-zA-Z0-9]{32,}\b")),
+    # Telegram bot token: <bot id>:<35-char secret>. Neither this nor a Discord webhook
+    # matched anything before, so both committed clean past the gate.
+    ("Telegram Bot Token", re.compile(r"\b\d{8,12}:[A-Za-z0-9_-]{30,}\b")),
+    (
+        "Discord Webhook URL",
+        re.compile(r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]{20,}"),
+    ),
 ]
 
 # Patterns or substrings that indicate legitimate examples or mock fixtures

@@ -97,7 +97,7 @@ max-complexity = 15
 "trading/test_runner.py" = ["DTZ001"]
 
 [lint.isort]
-known-first-party = ["core", "analysis", "autoresearch", "execution", "scripts"]
+known-first-party = ["core", "analysis", "autoresearch", "execution", "notifications", "scripts"]
 
 [format]
 quote-style = "double"

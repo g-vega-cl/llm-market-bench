@@ -90,3 +90,14 @@ jobs:
           ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
         run: |
           PYTHONPATH=. ./venv/bin/python3 main.py sector-trade --action ${{ steps.determine_action.outputs.action }}
+
+      - name: Drain trade broadcast outbox
+        if: always() && steps.determine_action.outputs.skip != 'true'
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_TRADE_BOT_TOKEN: ${{ secrets.TELEGRAM_TRADE_BOT_TOKEN }}
+          TELEGRAM_TRADE_CHAT_ID: ${{ secrets.TELEGRAM_TRADE_CHAT_ID }}
+          DISCORD_TRADE_WEBHOOK_URL: ${{ secrets.DISCORD_TRADE_WEBHOOK_URL }}
+        run: |
+          PYTHONPATH=. ./venv/bin/python3 -m notifications.relay --drain

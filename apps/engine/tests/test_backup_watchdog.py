@@ -128,6 +128,33 @@ def test_recorded_failure_alerts_even_when_the_object_is_fresh(backup_tree):
     assert "dump pipeline failed" in proc.stdout
 
 
+def test_undelivered_alert_is_not_recorded_as_sent(backup_tree):
+    """A dropped alert must be retried, not suppressed for the dedupe window.
+
+    No ops credentials, no dry run: notify returns non-zero and the stamp files must
+    stay absent, or the next 6 h of real failures are silent.
+    """
+    env = {
+        "PATH": os.environ["PATH"],
+        "BACKUP_ROOT": str(backup_tree),
+        "ALERT_DIR": str(backup_tree.parent / "alerts"),
+        "ENV_FILE": str(backup_tree.parent / "missing.env"),
+        "OPS_ENV_FILE": str(backup_tree.parent / "absent-ops.env"),
+    }
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "--stamp-hours-ago", "30"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert proc.returncode == 1
+    assert "not delivered" in proc.stderr
+    assert list((backup_tree.parent / "alerts").glob("*.last")) == [], "dedupe stamped an undelivered alert"
+
+
 def test_missing_drill_alerts(backup_tree):
     (backup_tree / "drill.json").unlink()
 

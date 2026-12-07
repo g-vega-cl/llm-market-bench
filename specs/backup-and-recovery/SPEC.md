@@ -143,11 +143,16 @@ matches. *Weekly, Sunday 04:00, unattended:* decrypt the newest object, restore 
   timestamp — a dump of a frozen standby passes every other check.
 
 **A8. The watchdog is this machine, and silence is the alarm.** On success the dump sends one Telegram
-line (size, duration, key ID); on failure it sends the failure and the reason. A second timer at **09:00**
+line (object name and size); on failure it sends the failure and the reason. A second timer at **09:00**
 re-reads the drive, and alerts if the newest object is older than 26 h, its hash differs from `state.json`,
-the weekly drill is older than 8 days or reported failure. Deduped to one message per 6 h. The bot token is
-already on this machine (the trade-feed container uses it). It cannot fire when the machine or the drive is
-dead — that is the accepted risk, stated once, not hidden in a log.
+the weekly drill is older than 8 days or reported failure. Deduped to one message per 6 h. Alerts go to the
+ops bot and chat (`TELEGRAM_OPS_BOT_TOKEN` / `TELEGRAM_OPS_CHAT_ID` in `~/.config/benchify/ops.env`, read by
+`OPS_ENV_FILE`), never the trade-feed credentials: dump sizes, timestamps and failure reasons in the public
+feed read as product events. `scripts/lib/backup_common.sh::notify()` has no fallback to
+`TELEGRAM_TRADE_*` — absent ops credentials log a dropped message and return non-zero, so the watchdog does
+not stamp a dedupe window over an alert that never left — and it records the provider `message_id`, the only
+handle that can delete a misrouted post. It cannot fire when the machine or the drive is dead — that is the
+accepted risk, stated once, not hidden in a log.
 
 **A9. Delete the lying workflow.** `.github/workflows/db-backup.yml` is removed, not repaired. No workflow
 may create or upload an artifact without a database behind it, enforced by checking the artifact's `PGDMP`
@@ -395,4 +400,11 @@ rollback cannot lose a trade or a recipe.
 - v5 (2026-12-06) — owner decision: **the kit is dropped.** No `build_recovery_kit.sh`, no `values.md`,
   no cards, no escrow, no named successor. The runbook now states the consequence in *Known gaps*: lose
   the workstation and the dumps are unreadable. `test_backup_ciphertext.py` deleted (it tested gpg, not
-  the script); its job is now `test_backup_script.py::test_stray_encrypt_to_does_not_widen_recipients`.
+- v6 (2026-12-07) — **the alert channel is its own.** `notify()` read `TELEGRAM_TRADE_BOT_TOKEN` /
+  `TELEGRAM_TRADE_CHAT_ID`, so every dump line, watchdog failure and drill result posted to the public trade
+  feed as if it were a product event. Alerts now come from `TELEGRAM_OPS_*` in
+  `~/.config/benchify/ops.env` (`OPS_ENV_FILE`), with no fallback: absent credentials drop the message and
+  return non-zero, so the watchdog cannot stamp its dedupe window over an undelivered alert. The helper also
+  records the provider `message_id`, which the previous version discarded — without it a misrouted post
+  cannot be deleted. `apps/engine/tests/test_backup_notify.py` pins both the separation and the failure path.
+

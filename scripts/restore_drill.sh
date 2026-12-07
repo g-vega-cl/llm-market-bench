@@ -89,13 +89,13 @@ if grep -qE 'error:|errors ignored on restore' "$restore_log"; then
     head -20 "$restore_log" >&2
     REASON="pg_restore reported errors"
     write_drill fail "$REASON"
-    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))"
+    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))" || log "notify failed"
     die 21 "$REASON"
 fi
 if [ "$restore_rc" -ne 0 ]; then
     REASON="pg_restore exited ${restore_rc}"
     write_drill fail "$REASON"
-    notify "restore drill FAILED - ${REASON}"
+    notify "restore drill FAILED - ${REASON}" || log "notify failed"
     die 21 "$REASON"
 fi
 
@@ -131,10 +131,10 @@ if ! "$PYTHON_BIN" "${SELF_DIR}/verify_restore.py" \
     cp "${work_dir}/actual.json" "${BACKUP_ROOT}/drill-actual.json" 2>/dev/null || true
     REASON="object or recency assertion failed"
     write_drill fail "$REASON" "${work_dir}/actual.json"
-    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))"
+    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))" || log "notify failed"
     die 22 "$REASON"
 fi
 
 write_drill ok "" "${work_dir}/actual.json"
-notify "restore drill ok - $(basename "$OBJECT")"
+notify "restore drill ok - $(basename "$OBJECT")" || log "notify failed"
 log "drill ok"

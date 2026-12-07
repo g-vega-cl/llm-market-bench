@@ -10,8 +10,11 @@ synthetic files, and `db-backup.yml` gone.
 ## Owner steps (nothing else is blocked on them except phase 2)
 
 1. `sudo mkdir -p /mnt/docker-data/backups/market_bench_archive && sudo chown -R cv:cv /mnt/docker-data/backups`
-2. Nothing else. The Telegram token already exists as `TELEGRAM_TRADE_BOT_TOKEN` /
-   `TELEGRAM_TRADE_CHAT_ID` in `apps/engine/.env` on this machine, so no new account.
+2. Create the alerting credential once: a Telegram bot in BotFather, then
+   `install -m 600 -D /dev/null ~/.config/benchify/ops.env` holding `TELEGRAM_OPS_BOT_TOKEN` and
+   `TELEGRAM_OPS_CHAT_ID` for the operator's DM. It is **not** the trade feed's `TELEGRAM_TRADE_*`: that chat
+   is public, and a dump line there reads as a product event. The file lives outside the repo so the edge
+   deploy never rsyncs it to the MiniPC; each worker unit may set `OPS_ENV_FILE` to point elsewhere.
 
 ## Phase 0 — skeleton and key (no product code)
 

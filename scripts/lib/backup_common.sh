@@ -10,6 +10,11 @@ DRILL_FILE="${BACKUP_ROOT}/drill.json"
 GPG_RECIPIENT="${GPG_RECIPIENT:-backup@recovery}"
 REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 ENV_FILE="${ENV_FILE:-${REPO_ROOT}/apps/engine/.env}"
+# Ops alerts (dump ok/failed, watchdog, drill) go to their own bot and chat. They
+# never use TELEGRAM_TRADE_*: that token posts to the public trade feed, where a
+# dump size and a failure reason read as product events. Kept out of the repo's
+# .env so the edge deploy does not copy it to the MiniPC.
+OPS_ENV_FILE="${OPS_ENV_FILE:-${HOME:-}/.config/benchify/ops.env}"
 MIN_FREE_KB="${MIN_FREE_KB:-5242880}"   # 5 GiB headroom on the target mount
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
@@ -21,34 +26,44 @@ strip_quotes() {
     printf '%s' "$v"
 }
 
-env_value() {
-    local key=$1 value
-    [ -r "$ENV_FILE" ] || return 1
-    value=$(sed -n "s/^${key}=//p" "$ENV_FILE" | head -1 | tr -d '\r')
+env_value_from() {
+    local key=$1 file=${2:-$ENV_FILE} value
+    [ -r "$file" ] || return 1
+    value=$(sed -n "s/^${key}=//p" "$file" | head -1 | tr -d '\r')
     [ -n "$value" ] || return 1
     strip_quotes "$value"
 }
 
-# notify <text> — one Telegram message, or a printed line when NOTIFY_DRY_RUN=1.
-# Returns non-zero when the message was not delivered, so a caller can decide
-# whether to record it as sent.
+# notify <text> — one Telegram message on the ops channel, or a printed line when
+# NOTIFY_DRY_RUN=1. Returns non-zero when the message was not delivered, so a
+# caller can decide whether to record it as sent.
+#
+# Credentials come from TELEGRAM_OPS_* in OPS_ENV_FILE only. There is deliberately
+# no fallback to the trade feed's credentials: an ops alert in a public channel is
+# worse than a dropped one, and a silent fallback would recreate the leak.
 notify() {
-    local text=$1 token chat
+    local text=$1 token chat response message_id
     if [ "${NOTIFY_DRY_RUN:-0}" = "1" ]; then
         printf 'NOTIFY: %s\n' "$text"
         return 0
     fi
-    token=$(env_value TELEGRAM_TRADE_BOT_TOKEN || true)
-    chat=$(env_value TELEGRAM_TRADE_CHAT_ID || true)
+    token=$(env_value_from TELEGRAM_OPS_BOT_TOKEN "$OPS_ENV_FILE" || true)
+    chat=$(env_value_from TELEGRAM_OPS_CHAT_ID "$OPS_ENV_FILE" || true)
     if [ -z "$token" ] || [ -z "$chat" ]; then
-        log "notify: no TELEGRAM_TRADE_* credentials in $ENV_FILE; message dropped"
+        log "notify: no TELEGRAM_OPS_* credentials in ${OPS_ENV_FILE}; message dropped"
         return 1
     fi
-    if ! curl -fsS --max-time 10 "https://api.telegram.org/bot${token}/sendMessage" \
+    if ! response=$(curl -fsS --max-time 10 "https://api.telegram.org/bot${token}/sendMessage" \
         --data-urlencode "chat_id=${chat}" \
-        --data-urlencode "text=${text}" >/dev/null; then
+        --data-urlencode "text=${text}"); then
         log "notify: telegram send failed"
         return 1
+    fi
+    # Keep the provider's message id: the only way to delete a post that landed on
+    # the wrong channel is by id, and a helper that discards the response loses it.
+    message_id=$(printf '%s' "$response" | jq -r '.result.message_id // empty' 2>/dev/null || true)
+    if [ -n "$message_id" ]; then
+        log "notify: delivered message_id=${message_id}"
     fi
     return 0
 }

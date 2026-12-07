@@ -22,6 +22,8 @@ Format:
 
 - [ ] [UNVERIFIED] `apps/engine/tests/test_backup_script.py`:1 — `test_backup_script.py`, `test_backup_workflow.py`, and `test_operator_docs.py` fail `ruff format --check` on `main`, blocking full `verify.sh --fast` (noticed 2026-12-06 during `feat/agent-contract`; reproduced in `verify.sh --fast`).
 - [ ] [UNVERIFIED] `wiki/concepts/staff-engineer-verification.md`:21 — `Triage Loop` still describes routing counterfactual choices and structural critiques through `[[concepts/grill-me]]` instead of the new 3-class `BLOCKING`-only triage rule (noticed 2026-12-06 during `feat/agent-contract`; not yet updated).
+- [ ] [UNVERIFIED] `specs/backup-and-recovery/PLAN.md`:30 — Phase 1 names scripts/lib/notify.sh (no backticks: the file does not exist), but the helper shipped as `scripts/lib/backup_common.sh` (noticed 2026-12-07 during `feat/ops-notify-channel`; file listed does not exist).
+- [ ] [UNVERIFIED] `scripts/restore_drill.sh`:91 — a bare `write_drill fail` aborts the drill with exit 1 when `BACKUP_ROOT` is missing (`scripts/lib/backup_common.sh`:113 returns 1), skipping notify and the documented 21/22 codes (noticed 2026-12-07 during `feat/ops-notify-channel`; reviewed, not reproduced under a real drill).
 
 ## Related
 

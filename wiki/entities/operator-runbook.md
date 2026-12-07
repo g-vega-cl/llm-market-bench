@@ -112,6 +112,7 @@ Paths only; the values are in the files themselves.
 | `<secret-path>` (`docker/archive/.env`) | Postgres superuser, PostgREST role, tunnel token |
 | `<secret-path>` (`~/.config/benchify/archive.env`) | Production env the web deployer prefers |
 | `<secret-path>` (`~/.hermes/.env`) | Hermes provider keys |
+| `<secret-path>` (`~/.config/benchify/ops.env`) | `TELEGRAM_OPS_*` — the bot and chat the backup jobs alert to (never the trade feed) |
 | `<secret-path>` (`~/.config/rclone/rclone.conf`) | Personal Drive remote (not used by the backup) |
 
 Rotation: every one of these can be reissued by its provider. None is needed to *read* the backups —
@@ -126,7 +127,7 @@ that needs the gpg key `<gpg-key-id>`, whose secret half lives only in `~/.gnupg
 | GitHub | The repo and its Actions secrets | `<operator-email>` + 2FA |
 | Supabase | Cloud auth project (users, sessions) | `<operator-email>` |
 | Alpaca | Two paper accounts (primary, secondary) | `<operator-email>` |
-| Telegram | The bot that posts trades and alerts | BotFather, from the operator account |
+| Telegram | Two bots: the public trade feed, and the dedicated ops bot that DMs backup alerts | BotFather, from the operator account |
 | Discord | Trade-feed webhook | Server admin |
 | PostHog | Analytics project | `<operator-email>` |
 | Tailscale | The tailnet joining both hosts | `<operator-email>` |

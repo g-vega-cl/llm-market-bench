@@ -75,6 +75,10 @@ Full detail and commands in [[entities/open-operations-followups]].
 - [x] - Benchify; a daily stock picker, which stocks will go up today? And pick 3 up and 3 down.
 - [ ] - Benchify: train small model?
 
+### Prediction Markets & Copy-Trading
+
+- [ ] - Benchify: follow the winning traders on Polymarket / betting sites / other platforms and copy them — mirror the positions of consistently profitable traders instead of deriving every view ourselves (we already pull Polymarket data via `prediction_markets`, but only as a read-only context block).
+
 ### Focused Assets (Single Ticker / ETF)
 
 - [ ] - Single company focused llm - Did this with LIN, but I don't think it's working as expected. REVISIT. - [ ] - Benchify: "hyperfocus on a mid size company? - [ ] - Benchify: just trade one ETF on one auto researcher. Maybe the Focus on a single company related to this?

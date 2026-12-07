@@ -31,7 +31,7 @@ Systematic 30-day and 90-day sector long/short portfolio execution engine. Manag
 ## Scheduling
 
 - **Entry**: Monday 9:35 AM ET via `sector-trade.yml` and Monday ingestion hook, now extended to cover 30d/90d portfolios through `execute_horizon_sector_entries`.
-- **Maturity Exit Check**: Daily at 3:30 PM ET via the `live-spy-trader` daemon's `run_systematic_hooks_loop`, which calls `run_systematic_strategy_hooks` (Mon-Thu) and the Friday exit hook. `execute_horizon_sector_exits` is called, checking each portfolio's maturity date. The former `update-prices.yml` GitHub Actions workflow was deleted; the daemon is the single owner of time-gated strategy hooks.
+- **Maturity Exit Check**: Daily at the close minus 35 minutes (`min(15:25 ET, session_close − 35 min)`, 12:25 on a half day) via the `live-spy-trader` daemon's `run_systematic_hooks_loop`, which calls `run_systematic_strategy_hooks` (Mon-Thu) and the Friday exit hook. `execute_horizon_sector_exits` is called, checking each portfolio's maturity date. The former `update-prices.yml` GitHub Actions workflow was deleted; the daemon is the single owner of time-gated strategy hooks.
 - **Friday Exit Hook**: Also runs via the existing Friday afternoon sector exit flow.
 
 ## Related

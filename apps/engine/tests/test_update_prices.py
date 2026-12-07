@@ -81,6 +81,55 @@ class TestAsyncSleepOptimization:
             mock_exit.assert_awaited_once_with(action="exit", dry_run=False)
 
     @pytest.mark.asyncio
+    async def test_hooks_trigger_friday_sector_exit_on_a_half_day(self):
+        """A 13:00 close must still exit: the gate is close-35, not a fixed 15:25.
+
+        2026-11-27 was a 13:00 half day. The hooks loop is bounded by the session
+        close (+5 min), so a 15:25 gate was unreachable and the cycle stayed open
+        into the next Monday's entry.
+        """
+        from scripts.update_prices import run_systematic_strategy_hooks
+
+        half_day_afternoon = datetime(2026, 11, 27, 12, 30, 0, tzinfo=ZoneInfo("America/New_York"))
+        with (
+            patch("execution.sector_trading.run_sector_trade", new_callable=AsyncMock) as mock_exit,
+            patch("tasks.max_pain_task.run_max_pain_task", new_callable=AsyncMock),
+            patch("tasks.pead_drift_task.run_pead_drift_task", new_callable=AsyncMock),
+            patch("tasks.sentiment_fader_task.run_sentiment_fader_task", new_callable=AsyncMock),
+            patch("execution.stock_picks_trading.run_picks_trade", new_callable=AsyncMock),
+        ):
+            await run_systematic_strategy_hooks(half_day_afternoon)
+
+            mock_exit.assert_awaited_once_with(action="exit", dry_run=False)
+
+    @pytest.mark.asyncio
+    async def test_hooks_do_not_exit_before_the_half_day_gate(self):
+        """12:24 on a half day is still before the gate: no early exit."""
+        from scripts.update_prices import run_systematic_strategy_hooks
+
+        too_early = datetime(2026, 11, 27, 12, 24, 0, tzinfo=ZoneInfo("America/New_York"))
+        with (
+            patch("execution.sector_trading.run_sector_trade", new_callable=AsyncMock) as mock_exit,
+            patch("tasks.max_pain_task.run_max_pain_task", new_callable=AsyncMock),
+            patch("tasks.pead_drift_task.run_pead_drift_task", new_callable=AsyncMock),
+            patch("tasks.sentiment_fader_task.run_sentiment_fader_task", new_callable=AsyncMock),
+        ):
+            await run_systematic_strategy_hooks(too_early)
+
+            mock_exit.assert_not_awaited()
+
+    def test_sector_exit_deadline_is_calendar_aware(self):
+        """15:25 ET normally, 12:25 on a 13:00 half day, and always inside the hooks window."""
+        from scripts.update_prices import _sector_exit_deadline
+
+        regular = datetime(2026, 12, 4, 12, 0, 0, tzinfo=ZoneInfo("America/New_York"))
+        half_day = datetime(2026, 11, 27, 12, 0, 0, tzinfo=ZoneInfo("America/New_York"))
+        assert _sector_exit_deadline(regular).strftime("%H:%M") == "15:25"
+        assert _sector_exit_deadline(half_day).strftime("%H:%M") == "12:25"
+        # The gate has to be reachable before `_is_hooks_window` closes (close + 5 min).
+        assert _sector_exit_deadline(half_day) < datetime(2026, 11, 27, 13, 5, 0, tzinfo=ZoneInfo("America/New_York"))
+
+    @pytest.mark.asyncio
     async def test_hooks_trigger_weekday_afternoon_horizon_exit(self):
         """Should invoke execute_horizon_sector_exits on Mon-Thu at or after 3:25 PM ET."""
         from scripts.update_prices import run_systematic_strategy_hooks

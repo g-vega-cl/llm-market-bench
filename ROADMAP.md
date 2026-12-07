@@ -50,6 +50,7 @@ Full detail and commands in [[entities/open-operations-followups]].
 
 ### Portfolio & Market Execution
 
+- [ ] - **Schedule `audit-portfolios`** — `audit/portfolio_auditor.py` has no scheduled caller in the repo (CLI only; the newest `system_audits` anomaly row is 2026-10-23), so its `UNLIQUIDATED_WEEKLY_SECTOR_POSITION` check — the one that would have flagged the 2026-11-27 half-day strand four days before it corrupted the /portfolios 7D chip — never runs. Wire it to a weekday cron that leads with `AUDIT FAILED — n` and exits non-zero, and make the weekly-sector check alert or heal rather than only flag.
 - [ ] - **Market-Closed Activities** - Define valuable tasks for agents when markets are closed (research, backtesting, memory consolidation)
  - This is kindof part of the pivot I'm looking to do, maybe a different category?
 

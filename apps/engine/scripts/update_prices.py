@@ -40,6 +40,32 @@ BENCHMARK_HISTORY_DAYS = 90
 MAX_PAIN_EXIT_ET = time(15, 50)
 MAX_PAIN_EXIT_LEAD_MINUTES = 10
 
+SECTOR_EXIT_ET = time(15, 25)
+SECTOR_EXIT_LEAD_MINUTES = 35
+
+
+def _sector_exit_deadline(now_et: datetime) -> datetime:
+    """Sector exit gate: 15:25 ET, or 35 minutes before the close on an early-close day.
+
+    The gate cannot be a clock hour. ``_is_hooks_window`` bounds this loop to the
+    session close plus five minutes, so on a 13:00 half day a fixed 15:25 is
+    unreachable and the Friday exit silently never runs — the cycle then stays open
+    for the next Monday's entry to buy on top of (2026-11-27, day after Thanksgiving).
+
+    ``session_bounds``, not ``session_for``: a calendar API blip must fall back to the
+    offline ET edges (which know the half days) instead of the fixed 15:25 this exists
+    to remove.
+    """
+    from trading.market_calendar import session_bounds
+
+    if now_et.tzinfo is None:
+        now_et = now_et.replace(tzinfo=ZoneInfo("America/New_York"))
+    default = datetime.combine(now_et.date(), SECTOR_EXIT_ET, tzinfo=ZoneInfo("America/New_York"))
+    session = session_bounds(now_et.date())
+    if session is None:
+        return default
+    return min(default, session[1] - timedelta(minutes=SECTOR_EXIT_LEAD_MINUTES))
+
 
 def _max_pain_exit_deadline(now_et: datetime) -> datetime:
     """Exit deadline: 15:50 ET, or 10 minutes before the session close on early-close days."""
@@ -109,7 +135,7 @@ async def run_systematic_strategy_hooks(now_et: datetime, dry_run: bool = False)
     """
     # 1. Friday Afternoon Sector Exit Hook & Horizon Sector Exits
     try:
-        if now_et.hour > 15 or (now_et.hour == 15 and now_et.minute >= 25):
+        if now_et >= _sector_exit_deadline(now_et):
             if now_et.weekday() == 4:
                 logger.info(
                     "Friday afternoon detected in price update — Checking systematic weekly sector portfolio exit..."

@@ -21,8 +21,8 @@ All time-gated strategy triggers live behind one function that is called **befor
 
 | Window (ET) | Condition | Trigger |
 |---|---|---|
-| Friday, ≥ 15:25 | `weekday() == 4` | `run_sector_trade(action="exit")` — weekly sector portfolio exit |
-| Mon–Thu, ≥ 15:25 | `weekday() in (0,1,2,3)` | `execute_horizon_sector_exits(...)` — horizon sector exits |
+| Friday, ≥ close − 35 min | `weekday() == 4` | `run_sector_trade(action="exit")` — weekly sector portfolio exit |
+| Mon–Thu, ≥ close − 35 min | `weekday() in (0,1,2,3)` | `execute_horizon_sector_exits(...)` — horizon sector exits |
 | ≥ exit deadline (15:50 ET; early-close − 10 min) | any day | `run_max_pain_task(action="exit")` — market-close Max Pain liquidation |
 | 09:00–exit deadline | any day | `run_max_pain_task(action="entry")` — intraday Max Pain evaluation/entry |
 | 09:35–10:35 | any day | `run_pead_drift_task(...)` — morning PEAD drift evaluation and rebalance |
@@ -32,7 +32,7 @@ All time-gated strategy triggers live behind one function that is called **befor
 
 ### Sector exits (Friday / horizon)
 
-After 15:25 ET the hook checks the weekday. Fridays run the weekly sector portfolio exit via [[entities/sector-trading]]; Monday–Thursday run the horizon-based exits via `sector_horizon_trading`. Both are failsafes for the 15:30 / 16:00 runs.
+The gate is `_sector_exit_deadline(now_et)` = `min(15:25 ET, session_close − 35 min)`, not a clock hour: this loop is bounded by `_is_hooks_window` (close + 5 min), so a fixed 15:25 was unreachable on a 13:00 half day and the Friday exit silently never ran (2026-11-27, day after Thanksgiving). It reads `session_bounds`, which falls back to the offline ET edges when the calendar API errors. After the gate the hook checks the weekday: Fridays run the weekly sector portfolio exit via [[entities/sector-trading]]; Monday–Thursday run the horizon-based exits via `sector_horizon_trading`.
 
 ### Options Max Pain ([[concepts/max-pain-pinning]])
 

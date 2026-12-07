@@ -6,7 +6,7 @@ from typing import Any
 from core.config import logger
 from core.db import get_supabase_client
 from core.time_utils import EASTERN_TZ
-from execution.sector_exit import plan_exits, repair_closed_entries
+from execution.sector_exit import plan_exits, refusal_for_open_legs, repair_closed_entries
 from execution.sector_horizon_trading import execute_horizon_sector_entries, execute_horizon_sector_exits
 from execution.sector_ledger import (
     ENTRY_SIGNALS,
@@ -140,6 +140,9 @@ async def execute_system_sector_entry(
     session_day = week_start_date[:10]
     stamp = decision_stamp(now)
     booked = booked_legs(client, portfolio.id, session_day, ENTRY_SIGNALS)
+    refusal = refusal_for_open_legs(client, portfolio.id, session_day, ENTRY_SIGNALS, owner_id)
+    if refusal:
+        return refusal
 
     both_sides = bool(long_sectors and short_sectors)
     long_budget = (current_cash * 0.5) if both_sides else (current_cash if long_sectors else 0.0)
@@ -221,6 +224,9 @@ async def execute_mechanical_sector_entry(
     session_day = week_start_date[:10]
     stamp = decision_stamp(now)
     booked = booked_legs(client, portfolio.id, session_day, ENTRY_SIGNALS)
+    refusal = refusal_for_open_legs(client, portfolio.id, session_day, ("BUY",), owner_id)
+    if refusal:
+        return refusal
     budget_per_sector = current_cash / len(clean_sectors)
     sized = list(_sized_legs(clean_sectors, price_map, budget_per_sector, slip_factor, "LONG"))
     planned = [(ticker, "BUY") for ticker, _, _ in sized]
@@ -266,6 +272,7 @@ async def execute_system_sector_exit(
     owner_id: str = SYS_SECTOR_LS_OWNER_ID,
     dry_run: bool = False,
     now: datetime | None = None,
+    only_entry_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Execute market close exit for the consensus sector long/short portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
@@ -284,7 +291,7 @@ async def execute_system_sector_exit(
         .execute()
     )
     all_trades = trades_res.data or []
-    plan = plan_exits(all_trades, portfolio.id, week_end_date, ENTRY_SIGNALS)
+    plan = plan_exits(all_trades, portfolio.id, week_end_date, ENTRY_SIGNALS, only_entry_ids=only_entry_ids)
     if not dry_run:
         repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
     open_entries = plan.open_entries
@@ -406,6 +413,7 @@ async def execute_mechanical_sector_exit(
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
     dry_run: bool = False,
     now: datetime | None = None,
+    only_entry_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Execute Friday market close exit for a mechanical sector portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
@@ -423,7 +431,7 @@ async def execute_mechanical_sector_exit(
         .execute()
     )
     all_trades = trades_res.data or []
-    plan = plan_exits(all_trades, portfolio.id, week_end_date, ("BUY",))
+    plan = plan_exits(all_trades, portfolio.id, week_end_date, ("BUY",), only_entry_ids=only_entry_ids)
     if not dry_run:
         repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
     open_entries = plan.open_entries
@@ -588,6 +596,17 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
     mdm = MarketDataManager()
 
     if action in ("entry", "open"):
+        # 0. Settle anything an earlier cycle left open before sizing this one: entering on
+        #    top of an open lot overwrites its position row while debiting cash again, and
+        #    an exit that skips an unpriced leg still reports success. Only the live Monday
+        #    entry settles, and only the owners that fail — one stranded lane must not
+        #    freeze the other four.
+        from execution.sector_settlement import settle_before_new_cycle, should_settle_before_entry
+
+        blocked: set[str] = set()
+        if should_settle_before_entry(today, datetime.now(EASTERN_TZ).date()):
+            blocked = await settle_before_new_cycle(client, mdm, today_str, dry_run=dry_run)
+
         # 1. Fetch latest active 7d predictions
         preds_res = (
             client.table("sector_predictions")
@@ -641,16 +660,22 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
         price_map, _unpriced = await resolve_entry_prices(sorted(all_tickers), today_str, client=client)
 
         # 4. Execute consensus entry
-        res_consensus = await execute_system_sector_entry(
-            week_start_date=today_str,
-            predictions=predictions,
-            price_map=price_map,
-            dry_run=dry_run,
-        )
+        if SYS_SECTOR_LS_OWNER_ID in blocked:
+            res_consensus = {"status": "skipped", "reason": "Stranded sector legs"}
+        else:
+            res_consensus = await execute_system_sector_entry(
+                week_start_date=today_str,
+                predictions=predictions,
+                price_map=price_map,
+                dry_run=dry_run,
+            )
 
         # 5. Execute mechanical entries
         mech_results = {}
         for owner_id in MECHANICAL_SECTOR_OWNER_IDS:
+            if owner_id in blocked:
+                mech_results[owner_id] = {"status": "skipped", "reason": "Stranded sector legs"}
+                continue
             sectors = resolved_mechanical.get(owner_id, [])
             if sectors:
                 res_mech = await execute_mechanical_sector_entry(
@@ -670,7 +695,7 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
         )
 
         return {
-            "status": "success",
+            "status": "partial" if blocked else "success",
             "action": "entry",
             "dry_run": dry_run,
             "consensus": res_consensus,

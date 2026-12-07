@@ -8,16 +8,24 @@ from pipeline.resolver import resolve_dep
 
 
 def handle_sector_trade(args: argparse.Namespace) -> None:
-    """Execute systematic sector rotation entry, exit, or status check."""
+    """Execute systematic sector rotation entry, exit, or status check.
+
+    A ``partial`` or ``error`` result exits non-zero: a lane frozen by a stranded leg
+    otherwise reports success to the caller, and the scheduled hook or a manual run
+    cannot tell "all five lanes entered" from "one lane was skipped".
+    """
     from execution.sector_trading import run_sector_trade
 
-    asyncio.run(
+    result = asyncio.run(
         run_sector_trade(
             action=args.action,
             target_date_str=args.target_date,
             dry_run=args.dry_run,
         )
     )
+    status = result.get("status") if isinstance(result, dict) else None
+    if status in ("partial", "error"):
+        raise SystemExit(f"sector-trade {args.action} returned {status}: {result}")
 
 
 def handle_picks_trade(args: argparse.Namespace) -> None:

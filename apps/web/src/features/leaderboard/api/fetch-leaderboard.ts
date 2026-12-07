@@ -34,6 +34,19 @@ interface RawLeaderboardPageRow extends LLMLeaderboardRow {
     is_page_row: boolean;
 }
 
+/**
+ * PostgREST only routes a `STABLE` RPC over GET when the caller opts in, and a
+ * GET call carries its arguments in the query string where a JS `null` becomes
+ * the four-character string `null`. An INT parameter then fails to cast
+ * (`22P02 invalid input syntax for type integer: "null"`), which broke the
+ * All-Time leaderboard, the only window that sends `null`. POST keeps the JSON
+ * body, where `null` is a real SQL NULL and means "no window". Keep GET for the
+ * numeric windows so those stay HTTP-cacheable.
+ */
+function rpcOptions(timeWindowDays: number | null): { get: boolean } {
+    return { get: typeof timeWindowDays === 'number' };
+}
+
 function toLeaderboardRow(raw: RawLeaderboardPageRow): LLMLeaderboardRow {
     const {
         total_count: _totalCount,
@@ -56,7 +69,7 @@ export async function fetchLeaderboard(
     const { data, error } = await supabase.rpc(
         'get_llm_leaderboard_metrics',
         { time_window_days: timeWindowDays },
-        { get: true },
+        rpcOptions(timeWindowDays),
     );
 
     if (error) {
@@ -89,7 +102,7 @@ export async function fetchLeaderboardPage({
             p_limit: pageSize,
             p_offset: offset,
         },
-        { get: true },
+        rpcOptions(timeWindowDays),
     );
 
     if (error) {

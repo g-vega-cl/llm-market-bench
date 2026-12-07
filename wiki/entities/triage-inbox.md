@@ -27,6 +27,7 @@ Format:
 - [ ] [UNVERIFIED] `apps/engine/execution/sector_trading.py`:347 — a crash after one exit leg is booked but before the single cash credit at the end of the loop leaves that leg's proceeds permanently uncredited, because the deterministic exit id skips it on rerun (noticed 2026-12-07 during `fix/sector-lane-record`; reproduced in a scratch PostgREST probe).
 - [ ] [UNVERIFIED] `apps/engine/execution/system_portfolios.py`:235 — `execute_sector_rebalance` and the mechanical wrappers still stamp the fixed `T13:30:00Z`/`T20:00:00Z` literals and no production caller exists outside tests (noticed 2026-12-07 during `fix/sector-lane-record`; verified by grep, RPC not removed).
 - [ ] [UNVERIFIED] `apps/web/src/routes/personality/index.tsx`:15 — SEO meta description uses startup buzzword "unlock" ("unlock a matched starter bot") outside `design-variant-budget.test.tsx`'s current 8-term list (noticed 2026-12-07 during `feat/ui-unslop-cleanup`; verified by reading file, not yet updated).
+- [ ] [UNVERIFIED] `apps/web/src/features/prompts/api.ts`:237 — `readTraderReturns` is the only `fetchLeaderboard` caller and passes a literal `30`, so the new null-window POST branch in that wrapper has no live caller and is defensive only (noticed 2026-12-07 during `fix/posthog-error-triage`; verified by grep, not a defect).
 
 ## Related
 

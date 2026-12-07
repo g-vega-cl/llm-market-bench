@@ -59,6 +59,38 @@ export function isCefSharpScannerException(event: CaptureResult | null | undefin
     return false;
 }
 
+/**
+ * Exceptions the browser itself refuses to make attributable.
+ *
+ * `Script error.` is what `window.onerror` reports for a script that failed
+ * without CORS headers — always a third-party or extension-injected script, and
+ * the event carries no frames. Brave's built-in wallet also patches
+ * `window.ethereum` into every page and throws from its own script, surfacing as
+ * `undefined is not an object (evaluating 'window.ethereum…')`.
+ *
+ * Neither can be fixed here and both drown the error feed, so they are dropped
+ * at the SDK. Every entry must match, so a real error chained after one of these
+ * still ships.
+ */
+const SCRIPT_ERROR_VALUE = /^script error\.?$/i;
+const WALLET_PROVIDER_VALUE = /window\.ethereum/;
+
+export function isUnattributableBrowserException(event: CaptureResult | null | undefined): boolean {
+    if (!event || event.event !== '$exception' || !event.properties) return false;
+    const list = event.properties.$exception_list;
+    if (!Array.isArray(list) || list.length === 0) return false;
+
+    return list.every((item) => {
+        if (!item || typeof item !== 'object') return false;
+        const value = typeof item.value === 'string' ? item.value : '';
+        if (SCRIPT_ERROR_VALUE.test(value)) return true;
+        const type = typeof item.type === 'string' ? item.type : '';
+        return (
+            (type === 'TypeError' || type === 'ReferenceError') && WALLET_PROVIDER_VALUE.test(value)
+        );
+    });
+}
+
 const CHUNK_RELOAD_TS_KEY = 'benchify:last_chunk_reload_ts';
 const CHUNK_RELOAD_WINDOW_MS = 60_000;
 
@@ -131,6 +163,10 @@ export function posthogBeforeSend(event: CaptureResult | null | undefined): Capt
     if (!event) return null;
 
     if (isCefSharpScannerException(event)) {
+        return null;
+    }
+
+    if (isUnattributableBrowserException(event)) {
         return null;
     }
 

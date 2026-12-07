@@ -148,9 +148,39 @@ test('fetchLeaderboard calls STABLE GET get_llm_leaderboard_metrics RPC directly
     expect(mockSupabaseClient.rpc).toHaveBeenCalledWith(
         'get_llm_leaderboard_metrics',
         { time_window_days: null },
-        { get: true },
+        { get: false },
     );
     expect(result).toHaveLength(1);
+});
+
+test('All-Time window posts its null argument so Postgres receives SQL NULL instead of the string "null"', async () => {
+    mockSupabaseClient = {
+        rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+
+    await fetchLeaderboardPage({ timeWindowDays: null, page: 1 });
+
+    // GET would send `p_time_window_days=null`, which an INT parameter rejects
+    // with 22P02 invalid input syntax for type integer.
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledWith(
+        'get_leaderboard_page',
+        expect.objectContaining({ p_time_window_days: null }),
+        { get: false },
+    );
+});
+
+test('numeric windows keep the cacheable GET route', async () => {
+    mockSupabaseClient = {
+        rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+
+    await fetchLeaderboardPage({ timeWindowDays: 90, page: 2, pageSize: 10 });
+
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledWith(
+        'get_leaderboard_page',
+        expect.objectContaining({ p_time_window_days: 90, p_offset: 10 }),
+        { get: true },
+    );
 });
 
 test('fetchLeaderboardPage propagates database errors', async () => {

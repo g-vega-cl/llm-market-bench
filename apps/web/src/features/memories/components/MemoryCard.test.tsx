@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchCauseAndEffectByEventId } from '../../cause-and-effect/api/fetch-cause-and-effect';
 import { fetchChildResolutionEvent } from '../api/fetch-memories';
 import type { Memory } from './MemoriesList';
@@ -447,5 +447,32 @@ describe('MemoryCard scenario rendering', () => {
         renderWithClient(<MemoryCard memory={memory} />);
         expect(screen.getByText('Score: 8/10')).toBeInTheDocument();
         expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
+    });
+});
+
+describe('MemoryCard hydration safety', () => {
+    const originalTz = process.env.TZ;
+
+    afterEach(() => {
+        process.env.TZ = originalTz;
+        cleanup();
+    });
+
+    it('renders the same timestamp text for a UTC server and a Pacific browser', () => {
+        // The card used to call toLocaleString with no timeZone, so the server
+        // shipped 20:39 and a browser in California hydrated 12:39 — React #418
+        // on /memories. The timestamp must come from the pinned-TZ helper.
+        const memory = makeMemory();
+        memory.created_at = '2026-12-07T20:39:00Z';
+
+        process.env.TZ = 'UTC';
+        const server = renderWithClient(<MemoryCard memory={memory} />).container.textContent;
+        cleanup();
+
+        process.env.TZ = 'America/Los_Angeles';
+        const client = renderWithClient(<MemoryCard memory={memory} />).container.textContent;
+
+        expect(client).toEqual(server);
+        expect(server).toContain('Dec 7, 2026, 03:39 PM ET');
     });
 });

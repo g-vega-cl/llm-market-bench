@@ -21,15 +21,18 @@ interface RecipePortfolioBlockProps {
     embedded?: boolean;
 }
 
+// Pin the locale: `undefined` resolves to the browser's or server's default,
+// so a visitor outside en-US hydrated a different number (and a different text
+// node) than the server rendered.
 function formatDollar(value: number): string {
-    return `$${value.toLocaleString(undefined, {
+    return `$${value.toLocaleString('en-US', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;
 }
 
 function formatSignedDollar(value: number): string {
-    const abs = Math.abs(value).toLocaleString(undefined, {
+    const abs = Math.abs(value).toLocaleString('en-US', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     });

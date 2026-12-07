@@ -1,6 +1,7 @@
 import { Badge, Button } from '@llm-market-bench/ui-design-system';
 import { useNavigate } from '@tanstack/react-router';
 import * as React from 'react';
+import { formatEasternShortDate } from '~/utils/date';
 import type { Memory } from '../components/MemoriesList';
 
 interface ChainMemorySwitcherProps {
@@ -163,7 +164,7 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
                                             )}
                                             <span className="text-xs font-mono text-voxel-muted">
                                                 {mem.created_at
-                                                    ? new Date(mem.created_at).toLocaleDateString()
+                                                    ? formatEasternShortDate(mem.created_at)
                                                     : 'Recent'}
                                             </span>
                                         </div>

@@ -1,6 +1,10 @@
 import type { CaptureResult } from 'posthog-js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { isCefSharpScannerException, posthogBeforeSend } from './posthog-filter';
+import {
+    isCefSharpScannerException,
+    isUnattributableBrowserException,
+    posthogBeforeSend,
+} from './posthog-filter';
 
 describe('posthog-filter CefSharp scanner detection', () => {
     it('detects CefSharp synthetic exception in $exception_list', () => {
@@ -247,6 +251,62 @@ describe('posthog-filter recovered chunk exceptions', () => {
             },
         };
 
+        expect(posthogBeforeSend(event)).toEqual(event);
+    });
+});
+
+describe('posthog-filter unattributable browser exceptions', () => {
+    const exceptionEvent = (list: Array<{ type: string; value: string }>): CaptureResult => ({
+        uuid: 'unattributable',
+        event: '$exception',
+        properties: { $exception_level: 'error', $exception_list: list },
+    });
+
+    it('drops a synthetic "Script error." with no attributable frame', () => {
+        const event = exceptionEvent([{ type: 'Error', value: 'Script error.' }]);
+
+        expect(isUnattributableBrowserException(event)).toBe(true);
+        expect(posthogBeforeSend(event)).toBeNull();
+    });
+
+    it('drops a browser wallet provider TypeError on window.ethereum', () => {
+        const event = exceptionEvent([
+            {
+                type: 'TypeError',
+                value: "undefined is not an object (evaluating 'window.ethereum.selectedAddress = undefined')",
+            },
+        ]);
+
+        expect(isUnattributableBrowserException(event)).toBe(true);
+        expect(posthogBeforeSend(event)).toBeNull();
+    });
+
+    it('drops a wallet provider ReferenceError', () => {
+        const event = exceptionEvent([
+            { type: 'ReferenceError', value: "Can't find variable: window.ethereum" },
+        ]);
+
+        expect(posthogBeforeSend(event)).toBeNull();
+    });
+
+    it('keeps our own TypeError about window.ethereum, because only injected wallets throw this shape', () => {
+        // Same value, but a non-wallet error type: the filter must not become a
+        // blanket "drop anything mentioning ethereum" rule.
+        const event = exceptionEvent([
+            { type: 'RangeError', value: 'window.ethereum is not available' },
+        ]);
+
+        expect(isUnattributableBrowserException(event)).toBe(false);
+        expect(posthogBeforeSend(event)).toEqual(event);
+    });
+
+    it('keeps an application error chained after a script error', () => {
+        const event = exceptionEvent([
+            { type: 'Error', value: 'Script error.' },
+            { type: 'TypeError', value: 'Cannot read properties of undefined (reading "map")' },
+        ]);
+
+        expect(isUnattributableBrowserException(event)).toBe(false);
         expect(posthogBeforeSend(event)).toEqual(event);
     });
 });

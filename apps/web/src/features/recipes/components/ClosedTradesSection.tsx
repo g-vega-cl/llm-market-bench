@@ -21,7 +21,7 @@ export interface ClosedTradesSectionProps {
 }
 
 function formatSignedDollar(value: number): string {
-    const abs = Math.abs(value).toLocaleString(undefined, {
+    const abs = Math.abs(value).toLocaleString('en-US', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     });

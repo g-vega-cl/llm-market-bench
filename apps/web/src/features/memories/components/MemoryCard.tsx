@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
 import { fetchCauseAndEffectByEventId } from '~/features/cause-and-effect/api/fetch-cause-and-effect';
+import { formatEasternDateTime, formatEasternDateTimeWithYear } from '~/utils/date';
 import { fetchChildResolutionEvent, fetchReferencedNewsletters } from '../api/fetch-memories';
 import { memoriesQueries } from '../queries/options';
 import { getMemoryCategory, type Memory } from './MemoriesList';
@@ -285,15 +286,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                     </Link>
 
                     <span className="text-xs text-voxel-muted font-mono">
-                        {memory.created_at
-                            ? new Date(memory.created_at).toLocaleString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                              })
-                            : '-'}
+                        {memory.created_at ? formatEasternDateTimeWithYear(memory.created_at) : '-'}
                     </span>
                 </div>
             </div>
@@ -893,15 +886,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                                         </div>
                                                         <span className="text-xs font-normal text-voxel-muted font-mono flex-shrink-0 whitespace-nowrap">
                                                             {source.date
-                                                                ? new Date(
-                                                                      source.date,
-                                                                  ).toLocaleDateString('en-US', {
-                                                                      month: 'short',
-                                                                      day: 'numeric',
-                                                                      year: 'numeric',
-                                                                      hour: '2-digit',
-                                                                      minute: '2-digit',
-                                                                  })
+                                                                ? formatEasternDateTime(source.date)
                                                                 : '-'}
                                                         </span>
                                                     </div>

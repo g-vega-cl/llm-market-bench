@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
     formatEasternDate,
     formatEasternDateTime,
@@ -163,5 +163,35 @@ describe('Centralized Eastern Time date formatters', () => {
             expect(getEasternDate(null)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
             expect(getEasternDate(undefined)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         });
+    });
+});
+
+describe('date helpers are hydration-stable across client timezones', () => {
+    const originalTz = process.env.TZ;
+    const sample = '2026-12-07T20:39:00Z';
+
+    const render = () => [
+        formatEasternDateTime(sample),
+        formatEasternDateTimeWithYear(sample),
+        formatEasternShortDate(sample),
+    ];
+
+    afterEach(() => {
+        process.env.TZ = originalTz;
+    });
+
+    it('produces the same text for a UTC server and a Los Angeles browser', () => {
+        // A raw toLocaleString with no timeZone renders 20:39 on the server and
+        // 12:39 in the browser, which React reports as error #418 once /memories
+        // hydrates. Pinning the zone in these helpers is what removes that gap.
+        process.env.TZ = 'UTC';
+        const server = render();
+        process.env.TZ = 'America/Los_Angeles';
+        const client = render();
+
+        expect(client).toEqual(server);
+        expect(server[0]).toBe('Dec 7 • 3:39 PM ET');
+        expect(server[1]).toBe('Dec 7, 2026, 03:39 PM ET');
+        expect(server[2]).toBe('Dec 7');
     });
 });

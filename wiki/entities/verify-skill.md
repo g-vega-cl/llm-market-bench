@@ -48,20 +48,9 @@ It synchronizes the wiki (`hotspots.py --write-wiki`, `wiki_lint.py --fix`, `qmd
 
 Unbounded `pytest -n auto` and an unpinned `pnpm test` are prohibited in both the runner and the skill protocol, so a full verify can never starve the host. CI is the only place that still uses `-n auto`, because it runs on dedicated runners; the local 4-worker cap never changes import resolution, so the `apps/engine` working-directory parity check is unaffected by the worker count.
 
-### Subagent Delegation Across Agent Runtimes
+### Subagent Delegation and Reviewer Contract
 
-Tier 7's adversarial review depends on spawning a cold-context `research` subagent, but the delegation primitive differs per host platform. The skill protocol names both: `invoke_subagent` on Antigravity (parameterized with `TypeName: "research"` and `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`), and `delegate_task` on Hermes. Only the 1-sentence goal plus the git diff is passed through the cold-context prompt template — no justifications, no rationalizations.
-
-### Cold-Context Reviewer Prompt Axes
-
-The adversarial reviewer prompt template carries six audit axes, and the subagent must address each:
-
-1. **Correctness & Edge Cases** — off-by-one, null/empty, timezone, and market-hours boundaries.
-2. **Concurrency & Race Conditions** — interleaved writers, partial failures, retry storms.
-3. **Invariants & Idempotency** — re-running mid-flight must not duplicate data or corrupt state; financial mutations must be CP-safe.
-4. **Complexity & Smells** — exceeding 10 decision branches (`C901`), shotgun surgery, leaked abstraction boundaries.
-5. **Performance & Leaks** — N+1 query loops, unindexed queries, unstripped vector embeddings, unbounded table scans.
-6. **L8–L10 Systemic Architecture & Subtraction** — whether the entire abstraction or table should be deleted rather than optimized, whether cross-node replication coherence is preserved (Primary PostgreSQL vs MiniPC PostgREST replica), and whether hardware/compute blast-radius isolation holds.
+Tier 7 delegates cold-context adversarial review through each runtime's native subagent tool (`invoke_subagent` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes), passing strictly the 1-sentence goal and `git diff` with zero author rationalizations. The canonical diff-scoped audit checklist, finding classes (`BLOCKING`, `NON-BLOCKING`, `OUT-OF-SCOPE`, advisory `SIMPLER DESIGN`), and per-runtime bindings live in `.pi/agents/reviewer.md` and `.agents/reviewer-profiles.json` rather than being duplicated here.
 
 ### Migration Detection & Edge Replica Reminder
 
@@ -71,32 +60,9 @@ When `supabase/migrations/` exists, the runner additionally inspects `git diff -
 
 `qmd embed` runs with its output captured to a temp file. A failure whose output matches a GPU VRAM constraint (`cuda error` or `out of memory`) is downgraded to a warning — the run continues, and BM25 keyword search remains fully updated because `qmd update` already completed. Any other `qmd embed` failure prints the captured output to stderr and aborts the run with a non-zero exit, so genuine embedding regressions are never silently swallowed.
 
-## Interactive Decision & Attention Triage
+## Triage and Finish Gate
 
-`SKILL.md` Section 3 defines the triage step that runs after automated checks and the Tier 7 subagent audit complete — and after unmistakable tactical/hygiene defects (swallowed exceptions, unused imports, formatting drift, missing idempotency guards, broken wikilinks, improper imports) are auto-fixed. Remaining choices and high-attention risks are never buried in a wall of report text or answered with a generic *"Proceed with fixes?"* prompt; they are triaged like `/grill-me` (`.agents/skills/grill-me/SKILL.md`).
-
-**When to run vs. skip** — skip directly to the report (Section 4) when zero decision or high-attention items remain. Run the loop whenever a finding involves:
-
-- **User choices or tradeoffs** — multiple viable fixes, counterfactual architecture alternatives, behavior or UX changes, file-split boundaries.
-- **Structural pushback** flagged `WARN`/`FAIL` in Tier 7.
-- **High-attention operational or risk items** the user must explicitly act on or acknowledge — a Tier 4 MiniPC edge replica deploy / live read probe after DB migrations, missing CI workflow secrets, or concrete 10x failure risks.
-
-**The loop:**
-
-1. **Pre-question summary** — show what already passed (or was auto-fixed) versus what needs a decision or attention.
-2. **One question at a time** via `ask_question` (Antigravity) or `clarify` (Hermes), walking in dependency order. Put the `(Recommended)` option first, provide concrete mutually-exclusive fix options, and always include a deferral option (`"Defer / track as debt"` for code items, `"Acknowledge — handle later"` for operational items).
-3. **Design-spec guardrail** — check `.agents/rules/design-spec.md` before proposing any UI/UX fix option; never propose banned patterns (floating tooltips, popovers, SVG title hovers, modals, accordions).
-4. **Batch apply & single re-verification** — collect all answers across the loop first, apply every chosen fix together in one batch, run one re-verification pass over the affected checks, then emit the final Section 4 report.
-
-## Report Format (Finish Gate)
-
-`SKILL.md` Section 4 concludes every verification run with a compact 6-line **Finish Gate** self-check ending in a binary `Ready to /ship: YES / NO`:
-1. `Changed`: short file/scope summary.
-2. `Checks`: `verify.sh` status, acceptance check count, and Tier 7 verdict with clickable subagent link.
-3. `BLOCKING`: must be `0` to ship (`FAIL` otherwise).
-4. `NON-BLOCKING`: count and max 3 in-diff one-liners (not auto-fixed, shippable).
-5. `OUT-OF-SCOPE`: count and max 3 sanity-checked one-liners queued for `[[entities/triage-inbox]]` at `/ship`.
-6. `Ready to /ship`: `YES` (stop and wait for `/ship`) or `NO` (blocker or Round 2 escalation), followed by an optional 1–2 line advisory `SIMPLER DESIGN` note when returned.
+Section 3 and Section 4 of `.agents/skills/verify/SKILL.md` are the single source of truth for decision triage and the closing report. Verification pauses for `[[concepts/grill-me]]`-style triage only when a `BLOCKING` fix changes product semantics or Round 2 returns `FAIL`, and ends every run with the 6-line **Finish Gate** (`Ready to /ship: YES / NO`), queuing sanity-checked `OUT-OF-SCOPE` items for `[[entities/triage-inbox]]` at `/ship`.
 
 ## Related
 

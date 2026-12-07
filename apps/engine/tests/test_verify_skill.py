@@ -169,7 +169,7 @@ def test_verify_script_caps_workers_and_supports_sequential():
 
 
 def test_verify_skill_mandates_adversarial_subagent_and_critique_format():
-    """Verify that SKILL.md and wiki entity mandate an isolated subagent and 4-part critique format."""
+    """Verify that SKILL.md and wiki entity mandate an isolated subagent and 3-class Finish Gate format."""
     assert VERIFY_SKILL_MD.exists(), "SKILL.md must exist"
     skill_content = VERIFY_SKILL_MD.read_text()
 

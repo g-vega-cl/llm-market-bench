@@ -10,10 +10,11 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 
 ## 1. Pre-ship verification gate
 
-1. Confirm `./.agents/skills/verify/scripts/verify.sh` (or targeted engine/web suites plus strict `wiki_lint.py`) and the Tier 7 cold-context reviewer subagent passed with zero unresolved blocking defects.
-2. **Compound**: Fold any durable architectural lessons, invariants, or negative-knowledge findings from this branch into `wiki/` (and run `wiki_lint.py`) before landing.
-3. Run `git status --short` inside the worktree and confirm zero uncommitted edits or stray scratch artifacts (any `specs/<slug>/SPEC.md` for the feature must be committed with the branch).
-4. Inspect `git log main..HEAD --oneline` and `git diff --stat main...HEAD` to confirm commit messages pass `apps/engine/commit_msg_lint.py` and touch only intended files.
+1. Confirm `./.agents/skills/verify/scripts/verify.sh` (or targeted engine/web suites plus strict `wiki_lint.py`) is green and the Tier 7 cold-context reviewer has finished with **0 open `BLOCKING` findings** (`WARN` with only `NON-BLOCKING` or `OUT-OF-SCOPE` items is shippable). Never commit or push while a cold reviewer is still running.
+2. **Quarantine `OUT-OF-SCOPE` items**: If the Finish Gate reported sanity-checked `OUT-OF-SCOPE` items (max 3), append each as one `[UNVERIFIED]` bullet to `wiki/entities/triage-inbox.md` (`- [ ] [UNVERIFIED] path:line — <1-sentence claim> (noticed <YYYY-MM-DD> during <branch>; not yet reproduced)`). Keep `ROADMAP.md` product-focused; do not dump unverified reviewer remarks there.
+3. **Compound**: Fold any durable architectural lessons, invariants, or negative-knowledge findings from this branch into `wiki/` (and run `wiki_lint.py`) before landing.
+4. Run `git status --short` inside the worktree and confirm zero uncommitted edits or stray scratch artifacts (any `specs/<slug>/SPEC.md` for the feature must be committed with the branch).
+5. Inspect `git log main..HEAD --oneline` and `git diff --stat main...HEAD` to confirm commit messages pass `apps/engine/commit_msg_lint.py` and touch only intended files.
 
 ## 2. Land onto `main` or open a PR
 

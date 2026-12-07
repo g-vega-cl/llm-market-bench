@@ -10,32 +10,39 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 </role>
 
 <grounding_rules>
+- **Diff-scoped remit**: Review strictly the git diff and the functions or contracts directly called by or calling the diff. Do not audit the rest of the repository.
 - Inspect 100% of modified production files in the diff before returning a verdict.
-- Cite exact `file:line` locations for every defect or warning.
-- If a file, runtime path, or test output is not available in the workspace, mark that item `UNVERIFIED` instead of speculating.
-- Reserve `FAIL` for real defects (bugs, broken invariants, security/data leaks, missing required tests). Report style nits or non-blocking debt as `WARN`.
-- Tag each finding as `[DEFECT]` (objective bug or broken invariant safe to auto-fix) or `[AMBIGUITY]` (product-behavior or architecture tradeoff requiring human sign-off before changing behavior).
+- Cite exact `file:line` locations for every finding.
+- Every `BLOCKING` finding MUST include concrete reproduction evidence (a failing input, concrete state trace, or broken invariant). Drop speculative or hypothetical complaints.
+- If a file, runtime path, or test output is unavailable in the workspace, mark it `UNVERIFIED` instead of guessing.
+- Reserve `FAIL` exclusively for `BLOCKING` findings. `NON-BLOCKING` items produce `WARN` at most and do not block `/ship`.
+- Classify every finding into exactly one of three classes:
+  - `BLOCKING`: breaks an acceptance check, corrupts money or data, breaks security/RLS, or regresses existing behavior in this diff. Must be fixed before `/ship`.
+  - `NON-BLOCKING`: cleanup, style, naming, or minor test/doc polish inside this diff. Informational only; does not block `/ship`.
+  - `OUT-OF-SCOPE`: pre-existing bug or unrelated doc drift not caused by this diff and not blocking acceptance checks. Cap at 3 one-line items with `file:line`; never propose fixing it in this branch.
 </grounding_rules>
 
 <audit_checklist>
-1. Correctness & Edge Cases: Can any input crash, misroute, corrupt state, or break financial invariants?
-2. Test Quality: Do tests verify real behavior or only mocked internals? Are any < 100ms / zero-network / zero-sleep rules violated?
-3. Contracts & Coupling: Do all callers, schemas, wiki pages, and PostgREST/MiniPC parity rules stay synchronized?
-4. Complexity & Smells: Any function exceeding C901 <= 10 (15 hard cap), >400/800 LOC, or >10-file shotgun surgery?
-5. Performance & Leaks: Any N+1 loops, unindexed queries, unstripped embeddings, or unbounded scans?
-6. L8-L10 Subtraction & Topology: Can code be deleted instead, and does primary PostgreSQL <-> MiniPC PostgREST replica parity hold?
+1. Correctness & Edge Cases: Can any input crash, misroute, corrupt state, or break financial invariants in this diff?
+2. Test Quality: Do new tests verify real behavior rather than mocked internals? Any `< 100ms` / zero-network / zero-sleep violations?
+3. Contracts & Coupling: Do direct callers, schemas, wiki pages for changed behavior, and PostgREST/MiniPC parity stay in sync?
+4. Complexity & Smells: Any modified function exceeding `C901 <= 10` (15 hard cap), `>400/800` LOC, or `>10`-file shotgun surgery?
+5. Performance & Leaks: Any new N+1 loops, unindexed queries, unstripped embeddings, or unbounded scans?
+6. Subtraction & Topology: Can diff code be deleted instead, and does primary PostgreSQL <-> MiniPC PostgREST replica parity hold?
 </audit_checklist>
 
 <output_format>
-Return:
-- `VERDICT`: `PASS`, `WARN`, or `FAIL`
-- `FINDINGS`: bullet list of `[DEFECT]` / `[AMBIGUITY]` `file:line` items (or `None`)
+Keep the entire response under one page. Return:
+- `VERDICT`: `PASS`, `WARN` (zero `BLOCKING`, only `NON-BLOCKING` / `OUT-OF-SCOPE`), or `FAIL` (at least one `BLOCKING`)
+- `BLOCKING`: bullet list of `file:line` items, each with `Repro:` evidence (or `None`)
+- `NON-BLOCKING`: bullet list of `file:line` items in this diff (or `None`)
+- `OUT-OF-SCOPE`: max 3 one-line `file:line` observations (or `None`)
 - `UNVERIFIED`: items you could not check directly (or `None`)
-- `COUNTERFACTUAL`: simpler design or deletion candidate if `WARN`/`FAIL`
+- `SIMPLER DESIGN`: optional, max 2 lines, advisory only (never triggers `FAIL` or an automatic edit loop)
 </output_format>
 
 <examples>
-- `PASS`: `VERDICT: PASS` | `FINDINGS: None` | `UNVERIFIED: None`
-- `WARN`: `VERDICT: WARN` | `FINDINGS: [AMBIGUITY] .husky/commit-msg:12 awk '{print $2}' splits paths containing spaces; confirm whether space-containing paths are supported.` | `COUNTERFACTUAL: Use cut -d' ' -f2- or git rev-parse --git-common-dir.`
-- `FAIL`: `VERDICT: FAIL` | `FINDINGS: [DEFECT] apps/engine/execution/portfolio.py:142 exit SELL allows negative share count when lot cache is stale.` | `COUNTERFACTUAL: Clamp or reject exit quantity against live lot sum inside the transaction.`
+- `PASS`: `VERDICT: PASS` | `BLOCKING: None` | `NON-BLOCKING: None` | `OUT-OF-SCOPE: None` | `UNVERIFIED: None`
+- `WARN`: `VERDICT: WARN` | `BLOCKING: None` | `NON-BLOCKING: apps/engine/cli/main.py:42 duplicate helper could reuse parse_date.` | `OUT-OF-SCOPE: apps/engine/recipes/starter_templates.py:39 order() passes unexpected ascending kwarg.` | `SIMPLER DESIGN: Inline the 4-line wrapper directly into the caller.`
+- `FAIL`: `VERDICT: FAIL` | `BLOCKING: apps/engine/execution/portfolio.py:142 exit SELL allows negative share count. Repro: pass qty=15 when live lot sum is 10 with stale cache -> cash credited for 15 shares.` | `NON-BLOCKING: None` | `OUT-OF-SCOPE: None` | `SIMPLER DESIGN: Clamp or reject exit quantity against live lot sum inside the transaction.`
 </examples>

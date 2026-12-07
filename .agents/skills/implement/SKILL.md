@@ -10,12 +10,21 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
 ## 1. Pre-flight contract check
 
 1. **Ground in QMD first** (`AGENTS.md` Search First): before drafting or approving the plan, query the compiled wiki with `lex` (BM25) over `wiki`, `git-history`, `knowledge-db` via `mcp__qmd__query`, then read the full pages with `mcp__qmd__get`. If the MCP tools are not surfaced, use the Node 24 CLI fallback (`qmd search "..." -c wiki -n 10`). Cite the pages that constrain the work in the plan or `SPEC.md`; a plan citing no prior art is a Red flag, not a shortcut.
-2. Confirm explicit plan sign-off exists in the session or ticket. If missing, present a compact plan (exact files, invariants, QMD pages found, and failing TDD test case) and wait for approval first.
-3. For multi-file features, database migrations, API changes, or trading/risk logic, verify `specs/<slug>/SPEC.md` exists (keep it to 1 page). If exploring `>5` files or unfamiliar systems, delegate discovery to a read-only subagent (`.pi/agents/researcher.md` on Pi, `research` on Antigravity) to return a compressed summary so the parent writes `specs/<slug>/RESEARCH.md` before planning. Localized bug fixes need only the approved chat plan and failing test case. Use this minimal skeleton for `specs/<slug>/SPEC.md`:
+2. **Pre-Plan Alignment Gate (mandatory before `SPEC.md` or code on features / ambiguous behavior changes)**: When a request asks to build a feature or change product behavior and scope is not already pinned down, reply first with:
+   - **Goal** (1 sentence).
+   - **Simplest Acceptable Version** (1-2 sentences) plus an explicit **Not building** list, asking: *"Is this simplest version enough, or what must be added?"*
+   - Up to **4 product questions** in one message (only decisions the codebase cannot answer), each with a `(Recommended)` default so the user can reply `"defaults"` on Telegram.
+   Wait for the user's answer before writing `SPEC.md` or touching code. Skip this gate for pure questions and obvious localized bug fixes.
+3. Confirm explicit plan sign-off exists in the session or ticket. If missing, present a compact plan (exact files, invariants, QMD pages found, and failing TDD test case) and wait for approval first.
+4. For multi-file features, database migrations, API changes, or trading/risk logic, verify `specs/<slug>/SPEC.md` exists and stays **1 page (`<= 60` lines)**; put heavy measurements or research dumps in `specs/<slug>/RESEARCH.md`. If exploring `>5` files or unfamiliar systems, delegate discovery to a read-only subagent (`.pi/agents/researcher.md` on Pi, `research` on Antigravity) to return a compressed summary. Localized bug fixes need only the approved chat plan and failing test case. Use this minimal skeleton for `specs/<slug>/SPEC.md`:
    ```markdown
    # <Task Title>
    ## Objective
-   <1-2 sentences stating what changes and why>
+   <1 sentence stating what changes and why>
+   ## Simplest Acceptable Version
+   <1-2 sentences describing the smallest working build>
+   ## Non-goals
+   - <What is explicitly NOT being built>
    ## Acceptance Criteria
    - WHEN <trigger/state>, THE SYSTEM SHALL <observable outcome>.
    ## Permitted Paths
@@ -56,4 +65,7 @@ Stop early and alert the user on CLI or Telegram **only** if:
 
 ## 5. Finish with `/verify` and hold for `/ship`
 
-Run `/verify` (`.agents/skills/verify/SKILL.md`), including the cold-context reviewer subagent configured in `.agents/reviewer-profiles.json`. Auto-fix mechanical `[DEFECT]` findings in the loop, and escalate `[AMBIGUITY]` findings that alter product semantics or UX to the user before rewriting behavior. Once clean, report the verified worktree branch and wait for explicit `/ship` or PR merge before touching `main`.
+Run `/verify` (`.agents/skills/verify/SKILL.md`), including the automatic Tier 7 cold-context reviewer subagent configured in `.agents/reviewer-profiles.json`. Do **not** report completion or push while a cold reviewer is still running.
+
+- **2-round review cap**: In Round 1, fix `BLOCKING` findings only (never auto-fix `NON-BLOCKING` or `OUT-OF-SCOPE` items, and do not start an extra loop for an advisory `SIMPLER DESIGN` note). Re-run the reviewer in **Round 2** to verify only the Round 1 fixes. If Round 2 still returns `FAIL`, **stop looping** and escalate to the user with two options: change the underlying architecture or escalate to a stronger model tier.
+- Once `verify.sh` is green and `BLOCKING` findings are 0, print the 6-line Finish Gate (`Ready to /ship: YES`) and wait for explicit `/ship` or PR merge before touching `main`.

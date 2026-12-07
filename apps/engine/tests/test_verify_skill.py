@@ -86,7 +86,7 @@ def test_verify_skill_mandates_tier_8_wiki_docs():
     assert "eight tiers" in skill_content.lower() or "8 tiers" in skill_content.lower()
     assert "principal / distinguished engineer / technical fellow" in skill_content.lower()
     assert "mccabe" in skill_content.lower() or "c901" in skill_content.lower()
-    assert "principal / distinguished engineer / technical fellow critique" in skill_content.lower()
+    assert "ready to /ship" in skill_content.lower()
 
     assert VERIFY_ENTITY_MD.exists(), "wiki/entities/verify-skill.md must exist"
     entity_content = VERIFY_ENTITY_MD.read_text()
@@ -180,11 +180,11 @@ def test_verify_skill_mandates_adversarial_subagent_and_critique_format():
     assert "Staff Engineer Reviewer" not in skill_content
     assert "Staff Software Engineer" not in skill_content
 
-    # Must enforce the 4-part critique format
-    assert "Subagent Verdict & Link" in skill_content
-    assert "Tactical Defects Caught & Fixed" in skill_content
-    assert "Unresolved Structural Pushback & Fragilities" in skill_content
-    assert "What Breaks First at 10x / Edge Cases" in skill_content
+    # Must enforce the 3-class decidable review and compact Finish Gate
+    for token in ("BLOCKING", "NON-BLOCKING", "OUT-OF-SCOPE", "SIMPLER DESIGN", "Ready to /ship"):
+        assert token in skill_content, f"verify/SKILL.md must include {token}"
+    assert "wiki/entities/triage-inbox.md" in skill_content
+    assert "Round 2" in skill_content
 
     assert VERIFY_ENTITY_MD.exists(), "wiki/entities/verify-skill.md must exist"
     entity_content = VERIFY_ENTITY_MD.read_text()

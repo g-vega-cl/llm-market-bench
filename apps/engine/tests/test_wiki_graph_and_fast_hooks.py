@@ -50,13 +50,17 @@ def test_root_mcp_registers_qmd_and_context7_and_retires_knowledge_rag():
 
 
 def test_pi_reviewer_profile_and_models_stay_in_sync():
-    """Pi reviewer agent profile must exist read-only, separate DEFECT vs AMBIGUITY, and reviewer-profiles.json must use active model IDs."""
+    """Pi reviewer agent profile must be read-only, diff-scoped, 3-class decidable, and reviewer-profiles.json must use active model IDs."""
     reviewer_md = REPO_ROOT / ".pi" / "agents" / "reviewer.md"
     assert reviewer_md.exists(), ".pi/agents/reviewer.md must exist for Pi Tier 7 reviews"
     md_text = reviewer_md.read_text()
     assert "tools: read, bash" in md_text
     assert "\nmodel:" not in md_text, "Pi reviewer must inherit session model (e.g. auto-go) unless overridden"
-    assert "[DEFECT]" in md_text and "[AMBIGUITY]" in md_text, "reviewer.md must separate [DEFECT] from [AMBIGUITY]"
+    for token in ("BLOCKING", "NON-BLOCKING", "OUT-OF-SCOPE", "SIMPLER DESIGN"):
+        assert token in md_text, f"reviewer.md must define {token}"
+    assert "diff" in md_text.lower() and "call" in md_text.lower(), (
+        "reviewer.md must scope remit to the diff and direct callers/callees"
+    )
 
     profiles = json.loads((REPO_ROOT / ".agents" / "reviewer-profiles.json").read_text())
     pi_models = profiles["harnesses"]["pi"]["recommendedModels"]
@@ -370,7 +374,12 @@ def test_verify_sh_pre_commit_ci_redline_and_spec_lifecycle_parity():
     assert "specs/<slug>/SPEC.md" in implement_skill and "commit" in implement_skill.lower()
     assert "specs/<slug>/SPEC.md" in ship_skill and "commit" in ship_skill.lower()
     assert "worktree-new.sh" in implement_skill
-    assert "[AMBIGUITY]" in implement_skill
+    assert "Pre-Plan Alignment Gate" in implement_skill
+    assert "Simplest Acceptable Version" in implement_skill
+    assert "BLOCKING" in implement_skill and "Round 2" in implement_skill
+    assert "wiki/entities/triage-inbox.md" in ship_skill
+    assert "BLOCKING" in ship_skill
+    assert (REPO_ROOT / "wiki" / "entities" / "triage-inbox.md").is_file()
 
 
 def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):

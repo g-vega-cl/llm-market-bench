@@ -70,12 +70,16 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 Log tracebacks with `logger.exception("Context")` in `except` blocks; never swallow exceptions with bare `except:` or silent `pass` / `contextlib.suppress(Exception)`.
 
 ### Tier 7. Principal / Distinguished Engineer / Technical Fellow critical review
-Audit counterfactually (`[[concepts/staff-engineer-verification]]`): *"Could this be deleted or configured instead?"*, *"What is the simpler second design?"*, and *"How will this fail at 10x?"*
+Audit the diff and its direct callers/callees (`[[concepts/staff-engineer-verification]]`): *"Can diff code be deleted or configured instead?"*, *"What breaks on crash or 10x?"*
 
-1. **Mandatory isolated reviewer**: Spawn a read-only subagent (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`, per `.agents/reviewer-profiles.json`). Use the canonical prompt in `.pi/agents/reviewer.md` and pass strictly the 1-sentence goal and `git diff` (zero author rationalizations), returning `VERDICT (PASS | WARN | FAIL)`, `FINDINGS` (`[DEFECT]` vs `[AMBIGUITY]` with `file:line`), `UNVERIFIED`, and `COUNTERFACTUAL`.
-2. **SOLID, System Design & State-Space Minimization**: Keep domain logic pure (`C901 <= 10`, `15` hard ceiling in `apps/engine/ruff.toml`), enforce CP fail-closed writes vs AP cached reads, and bound external calls with timeouts + `asyncio.Semaphore`. Check the System Design rubric: append-only financial mutability, index alignment + `.limit()`/date bounds, write -> PostgREST -> TanStack Query invalidation, single points of failure (SPOFs) + graceful degradation on `429`/`500`, and 10x scale limits. Follow "Make Illegal States Unrepresentable" (`StrEnum`/discriminated unions over multi-boolean flags; `[[concepts/state-machines]]`).
-3. **10/10 Agentic Debugging Protocol (never shotgun-debug)**: 1. *Locate & Reproduce* (pinpoint file/line + hermetic failing test) -> 2. *Formulate Hypotheses* (rank 2-3 root causes) -> 3. *Gather Evidence* (trace via `.scratch/`) -> 4. *Isolate State/Invariant* (`why`, not just `what`) -> 5. *Minimal Fix & Proof*. Auto-fix tactical defects and re-verify; route tradeoffs to Section 3.
-4. **Throwaway Adversarial Probe (`Testo` pattern)**: When changes touch trading, risk, API, migration, or safety-gate files, write and run a temporary edge-case/fault-injection probe in `.scratch/` using only `SPEC.md` and `git diff`, report any findings, and delete the `.scratch/` probe before commit so brittle tests do not accumulate.
+1. **Mandatory automatic isolated reviewer**: Spawn **1** read-only diff-scoped subagent by default (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`, per `.agents/reviewer-profiles.json`). For high-stakes diffs (DB migrations, money/order execution, auth/RLS, or `> 300` non-test lines), you may spawn at most **2** specialized non-overlapping reviewers (e.g. logic/state-machine vs SQL/RLS/deploy contracts). Never spawn 5 overlapping generalist reviewers at finish time. Use `.pi/agents/reviewer.md`, pass strictly the 1-sentence goal and `git diff` (zero author rationalizations), and require `VERDICT (PASS | WARN | FAIL)`, `BLOCKING` (with `Repro:`), `NON-BLOCKING`, `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, and optional 2-line advisory `SIMPLER DESIGN`.
+2. **2-round review cap & `OUT-OF-SCOPE` sanity check**:
+   - Fix `BLOCKING` items only in Round 1. Do not auto-fix `NON-BLOCKING` or `OUT-OF-SCOPE` items, and do not start an extra loop for an advisory `SIMPLER DESIGN`.
+   - **Round 2** verifies only the Round 1 fixes. If Round 2 still returns `FAIL`, **stop looping** and escalate to the user (architecture change or stronger model tier).
+   - For each `OUT-OF-SCOPE` item (max 3), run a 30-second sanity check against the cited `file:line` and QMD; drop obvious false positives before printing. Surviving items stay out of the feature diff and are appended to `wiki/entities/triage-inbox.md` during `/ship`.
+3. **SOLID, System Design & State-Space Minimization**: Keep domain logic pure (`C901 <= 10`, `15` hard ceiling in `apps/engine/ruff.toml`), enforce CP fail-closed writes vs AP cached reads, and bound external calls with timeouts + `asyncio.Semaphore`. Check the System Design rubric: append-only financial mutability, index alignment + `.limit()`/date bounds, write -> PostgREST -> TanStack Query invalidation, single points of failure (SPOFs) + graceful degradation on `429`/`500`, and 10x scale limits. Follow "Make Illegal States Unrepresentable" (`StrEnum`/discriminated unions over multi-boolean flags; `[[concepts/state-machines]]`).
+4. **10/10 Agentic Debugging Protocol (never shotgun-debug)**: 1. *Locate & Reproduce* (pinpoint file/line + hermetic failing test) -> 2. *Formulate Hypotheses* (rank 2-3 root causes) -> 3. *Gather Evidence* (trace via `.scratch/`) -> 4. *Isolate State/Invariant* (`why`, not just `what`) -> 5. *Minimal Fix & Proof*.
+5. **Throwaway Adversarial Probe (`Testo` pattern)**: When changes touch trading, risk, API, migration, or safety-gate files, write and run a temporary edge-case/fault-injection probe in `.scratch/` using only `SPEC.md` and `git diff`, report any `BLOCKING` findings, and delete the `.scratch/` probe before commit so brittle tests do not accumulate.
 
 ### Tier 8. Wiki and documentation synchronization
 1. Update affected `wiki/concepts/`, `wiki/entities/`, and `wiki/concepts/state-machines.md` (`[[concepts/state-machines]]`) when formulas, tools, models, schemas, UI islands, or lifecycle enums change.
@@ -85,25 +89,21 @@ Audit counterfactually (`[[concepts/staff-engineer-verification]]`): *"Could thi
 
 ## 3. Interactive decision triage (Grill-Me)
 
-Skip straight to Section 4 when zero tradeoffs remain. Otherwise summarize what passed/auto-fixed vs what needs a decision, ask **one question at a time** with `(Recommended)` first and a deferral option (obeying `.agents/rules/design-spec.md`), then apply chosen fixes in one batch and re-verify once.
+Skip straight to Section 4 when `BLOCKING` is 0 and no product-behavior ambiguity remains. Only pause for a decision when a `BLOCKING` fix changes product semantics or Round 2 hits `FAIL` (ask one question at a time with `(Recommended)` first, obeying `.agents/rules/design-spec.md`).
 
 ---
 
-## 4. Verification report format
+## 4. Finish Gate (verification report format)
 
-| Tier | Area | Result | Notes / Action Items |
-| :--- | :--- | :--- | :--- |
-| **Tier 1** | Static hygiene, LOC & hotspots | PASS / FAIL | Ruff/Biome clean; hotspot risk verified |
-| **Tier 2** | Builds & types | PASS / FAIL | `typecheck` and production build status |
-| **Tier 3** | Hermetic tests & coverage | PASS / FAIL | Pytest / Vitest results and coverage |
-| **Tier 4** | Domain, API & DB parity | PASS / FAIL | Financial/calendar bounds, tool & PostgREST parity |
-| **Tier 5** | Architecture & UI/UX | PASS / FAIL | Zero frontend compute, Voxel system, CWV |
-| **Tier 6** | Observability | PASS / FAIL | `logger.exception` used, zero swallowed errors |
-| **Tier 7** | Principal / Distinguished Engineer / Technical Fellow review | PASS / WARN / FAIL | Verdict, `file:line` findings, counterfactual |
-| **Tier 8** | Wiki & docs sync | PASS / FAIL | Concepts/entities synced, `wiki_lint` clean, QMD status |
+Self-check before replying: are all acceptance checks green, `verify.sh` passing, and `BLOCKING` findings at 0? End every verification run with this exact 6-line block (add `Unverified:` only if non-empty):
 
-### Principal / Distinguished Engineer / Technical Fellow Critique
-- **Subagent Verdict & Link**: PASS / WARN (Debt Incurred) / FAIL — [<label>](conversation://<conversation-id>)
-- **Tactical Defects Caught & Fixed**: <Concrete bugs or violations caught and resolved during verification>
-- **Unresolved Structural Pushback & Fragilities**: <Remaining coupling/fragility plus the counterfactual design that eliminates it>
-- **What Breaks First at 10x / Edge Cases**: <Concrete failure modes under re-runs, partial crashes, or 10x scale>
+```text
+Changed:        <short file/scope summary>
+Checks:         <verify.sh target> PASS | Acceptance checks: <N/N> PASS | Tier 7: <PASS|WARN|FAIL> ([reviewer](conversation://<id>))
+BLOCKING:       0 (or numbered list if >0)
+NON-BLOCKING:   <count; max 3 one-liners in this diff, not auto-fixed, or None>
+OUT-OF-SCOPE:   <count; sanity-checked, max 3 one-liners queued for wiki/entities/triage-inbox.md on /ship, or None>
+Ready to /ship: YES (stop here; reply `/ship` to land, or name any NON-BLOCKING item to fix first) | NO (<blocker or Round 2 escalation>)
+```
+
+Include a 1-2 line advisory `SIMPLER DESIGN:` line below only when the reviewer returned one; never loop automatically on it.

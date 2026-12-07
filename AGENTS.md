@@ -4,12 +4,12 @@
 
 ## Plan-Gated Worktree Workflow (MANDATORY)
 
-1. **Search First (QMD)**: Query the compiled wiki via QMD (`qmd` MCP or CLI below) before answering project questions or planning edits. When docs and code disagree, trust the code.
-2. **Plan-Gated Sign-Off**: Never jump straight into editing code. Present a compact plan naming exact files, invariants, and the failing reproduction test, then wait for explicit user approval on CLI or Telegram:
+1. **Search First (QMD)**: Query `wiki` via QMD (`qmd` MCP or CLI below) before answering questions or planning edits. When docs and code disagree, trust the code.
+2. **Pre-Plan Alignment & Sign-Off**: Never edit code first. For features or fuzzy behavior changes, reply with: 1-sentence goal, **Simplest Acceptable Version** + **Not building** list, and up to 4 product questions with `(Recommended)` defaults; wait before writing `SPEC.md` or code (skip for pure questions or obvious localized fixes). Then present a compact plan (files, invariants, failing TDD test) and wait for approval:
    - **Localized bug fixes**: Short inline chat plan with exact files and failing test.
-   - **Multi-file features, DB migrations, API contracts, or trading/risk logic**: Write a 1-page `specs/<task>/SPEC.md` (mechanical criteria, permitted paths, verification commands). If exploring `>5` files or unfamiliar systems, optionally write `specs/<task>/RESEARCH.md` first and start a clean planning session from it.
-3. **Uninterrupted Worktree Execution**: After approval, execute end-to-end in `.worktrees/<slug>` (`/implement`): Red test -> Green minimal code -> Refactor -> `/verify` + cold reviewer. On a 2-strike check stall or 2 failed corrections (trajectory poisoning), revert, save findings to `SPEC.md` or `.scratch/`, and start a fresh session.
-4. **Hold Until `/ship`**: Leave verified worktree branches ready and report completion. Never merge/push to `main` or trigger production deploys until explicit `/ship` or PR merge. Pause mid-run only on unapproved Red-Line events (DB migrations, protected evaluator edits, missing credentials, or a 2-round verification stall).
+   - **Multi-file features, DB migrations, API contracts, or trading/risk logic**: Write a `<= 60`-line `specs/<task>/SPEC.md` (put large measurements in `RESEARCH.md`).
+3. **Uninterrupted Worktree Execution**: Execute in `.worktrees/<slug>` (`/implement`): Red test -> Green minimal code -> Refactor -> `/verify` + automatic diff-scoped cold reviewer (1 default, max 2 specialized on high-stakes diffs). Only `BLOCKING` blocks `/ship`; `NON-BLOCKING` and `OUT-OF-SCOPE` do not. Cap cold reviews at 2 rounds; on Round 2 `FAIL` or 2-strike check stall, stop and escalate (redesign, model upgrade, or fresh session).
+4. **Hold Until `/ship`**: End `/verify` with the 6-line Finish Gate (`Ready to /ship: YES / NO`). Never merge/push to `main` (or push mid-review) until explicit `/ship`. `/ship` logs sanity-checked `OUT-OF-SCOPE` items to `wiki/entities/triage-inbox.md`, keeping `ROADMAP.md` product-focused.
 
 ## Minimal-Code Ladder (Ponytail Discipline)
 
@@ -32,14 +32,14 @@ Climb in order before adding abstractions:
 
 ## Universal Invariants
 
-- **Hermetic TDD & Zero Sleep**: Write a failing test first (`< 100ms`, zero sockets/DNS, zero unmocked sleep for deterministic 4-way CI; `[[concepts/test-latency-guards]]`). Mock external I/O only.
+- **Hermetic TDD & Zero Sleep**: Failing test first (`< 100ms`, zero sockets/DNS, zero unmocked sleep; `[[concepts/test-latency-guards]]`). Mock external I/O only.
 - **Zero Overclaiming**: Never claim a file was read or check passed unless verified after the final edit; state unchecked items explicitly.
 - **Observability**: Log tracebacks with `logger.exception("Context")` in `except` blocks; never swallow exceptions.
-- **Targeted Git Staging & Commits**: Stage only task files (`git add path/a path/b`). Blanket staging (`git add .`, `-A`, `-u`, `git commit -a`), `--no-verify`, and `git push --force` are blocked by `apps/engine/agent_pre_tool_gate.py`. Format: `<type>(<scope>): <subject>` (`<= 72` chars) plus body (`>= 15` chars) for `feat`, `fix`, `perf`, `refactor`.
-- **File-Based Python Execution**: Run `.scratch/<name>.py` via `./apps/engine/.venv/bin/python3` instead of multiline `python3 -c` (shell quoting breaks tool-gate parsing; `.agents/rules/python-execution.md`).
-- **Core Web Vitals**: Enforce p75 `LCP <= 2.5s`, `INP <= 200ms`, and `CLS <= 0.1` (`https://web.dev/articles/vitals`) with 3-tier JS loading and layout-matched `Skeleton` states (`[[concepts/core-web-vitals]]`).
-- **Live Edge & Replica Parity**: Edits to `free-llm-proxy`, `live-spy-trader`, Nginx configs, or `supabase/migrations/*.sql` require `./docker/archive/deploy_secondary.sh cv-minipc@minipc` and a `200 OK` PostgREST probe during `/ship`.
-- **Rule Budget**: Keep root and `.agents/rules/*.md` under 20,000 bytes to keep instruction context tight (`wiki_lint.py`).
+- **Targeted Git Staging & Commits**: Stage only task files (`git add path/a path/b`). Blanket staging (`git add .`, `-A`, `-u`, `git commit -a`), `--no-verify`, and `git push --force` are blocked by `apps/engine/agent_pre_tool_gate.py`. Format: `<type>(<scope>): <subject>` (`<= 72` chars) + body (`>= 15` chars) for `feat`, `fix`, `perf`, `refactor`.
+- **File-Based Python Execution**: Run `.scratch/<name>.py` via `./apps/engine/.venv/bin/python3` instead of multiline `python3 -c` (`.agents/rules/python-execution.md`).
+- **Core Web Vitals**: Enforce p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` (`https://web.dev/articles/vitals`) with 3-tier JS loading and layout-matched `Skeleton` states (`[[concepts/core-web-vitals]]`).
+- **Live Edge & Replica Parity**: Edits to `free-llm-proxy`, `live-spy-trader`, Nginx, or `supabase/migrations/*.sql` require `./docker/archive/deploy_secondary.sh cv-minipc@minipc` and a `200 OK` PostgREST probe during `/ship`.
+- **Rule Budget**: Keep each root/rule `.md` under 20,000 bytes (`wiki_lint.py`).
 
 ## Progressive Context & Skills Map
 

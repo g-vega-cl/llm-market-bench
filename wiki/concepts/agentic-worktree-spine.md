@@ -18,9 +18,9 @@ To avoid 18 KB per-turn prompt bloat and silent rule truncation while keeping He
 
 ## 2. Plan-Gated Execution & Worktree Isolation
 
-1. **Plan Sign-Off**: Every task presents a compact plan naming exact files, invariants, and the failing TDD test case (inline in chat for localized bug fixes; 1-page `specs/<slug>/SPEC.md` for multi-file features, migrations, or trading/risk logic, optionally preceded by `specs/<task>/RESEARCH.md` when exploring `>5` files or unfamiliar systems) and waits for explicit CLI or Telegram sign-off.
-2. **Uninterrupted Worktree Run**: Once approved, `/implement` bootstraps `.worktrees/<slug>` via `scripts/worktree-new.sh` and executes end-to-end without pausing on micro-decisions, guarded by `apps/engine/agent_pre_tool_gate.py` and `.pi/extensions/bench-gate.ts`. On a 2-strike check stall or 2 failed correction rounds (trajectory poisoning), agents revert, save findings to `SPEC.md` or `.scratch/`, and start a fresh session. Tier 7 reviews in `.pi/agents/reviewer.md` separate mechanical `[DEFECT]` fixes from `[AMBIGUITY]` escalations, and `.agents/skills/verify/SKILL.md` adds a throwaway `.scratch/` adversarial probe for trading, risk, API, migration, or safety-gate diffs.
-3. **Hold Until `/ship`**: Verified worktree branches stay isolated until explicit `/ship` or PR merge, preventing unreviewed commits from triggering `docker/archive/watch_web_deploy.sh`.
+1. **Pre-Plan Alignment & Sign-Off**: For features or ambiguous behavior changes, agents first echo the 1-sentence goal, propose the **Simplest Acceptable Version** with an explicit **Not building** list, and ask up to 4 product questions in one message with `(Recommended)` defaults before writing any `SPEC.md` or code (skipped for pure questions and obvious localized bug fixes). Every task then presents a compact plan naming exact files, invariants, and the failing TDD test case (inline in chat for localized bug fixes; `<= 60`-line `specs/<slug>/SPEC.md` for multi-file features, migrations, or trading/risk logic, with large measurements moved to `specs/<task>/RESEARCH.md`) and waits for explicit CLI or Telegram sign-off.
+2. **Uninterrupted Worktree Run**: Once approved, `/implement` bootstraps `.worktrees/<slug>` via `scripts/worktree-new.sh` and executes end-to-end without pausing on micro-decisions, guarded by `apps/engine/agent_pre_tool_gate.py` and `.pi/extensions/bench-gate.ts`. Tier 7 cold reviews in `.pi/agents/reviewer.md` are diff-scoped (1 automatic reviewer default, max 2 specialized on high-stakes diffs), classify findings into `BLOCKING`, `NON-BLOCKING`, and `OUT-OF-SCOPE` (plus optional 2-line advisory `SIMPLER DESIGN`), and stop after **2 rounds** (escalating on Round 2 `FAIL` or a 2-strike check stall). `.agents/skills/verify/SKILL.md` keeps a throwaway `.scratch/` adversarial probe for trading, risk, API, migration, or safety-gate diffs, and ends with a 6-line Finish Gate (`Ready to /ship: YES / NO`).
+3. **Hold Until `/ship`**: Verified worktree branches stay isolated until explicit `/ship` or PR merge, preventing unreviewed commits from triggering `docker/archive/watch_web_deploy.sh`. Never push while a cold reviewer is running; `/ship` appends sanity-checked `OUT-OF-SCOPE` items (`[UNVERIFIED]`, max 3) to `[[entities/triage-inbox]]` so `ROADMAP.md` stays product-focused.
 
 ## 3. Fedora Persistence & Fast Hooks
 
@@ -32,6 +32,7 @@ To avoid 18 KB per-turn prompt bloat and silent rule truncation while keeping He
 - [[entities/agent-rules]]
 - [[entities/agent-pre-tool-gate]]
 - [[entities/verify-skill]]
+- [[entities/triage-inbox]]
 - [[entities/wiki-linter]]
 - [[entities/free-llm-proxy]]
 - [[concepts/qmd-wiki-skill]]

@@ -24,8 +24,10 @@ A structured editing skill for removing AI-generated pattern tells and injecting
 
 ## Sources
 
-The unslop patterns synthesize common AI anti-patterns observed across LLM-generated prose and are formalized as a repeatable editing checklist.
+The unslop patterns synthesize common AI anti-patterns observed across LLM-generated prose and UI microcopy (see [[sources/llm-ui-smells-source]]).
 
 ## Related
 
 - [[entities/agent-rules]] — project-level mandates and canonical instructions
+- [[entities/design-system]] — UI-level emoji, telemetry, and microcopy enforcement
+- [[sources/llm-ui-smells-source]] — motivated UI and anti-slop taxonomy

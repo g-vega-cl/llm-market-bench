@@ -124,7 +124,7 @@ export function CognitiveToolboxCard({
                                         <span className="text-emerald-400 text-xs font-normal flex items-center gap-1 shrink-0">
                                             ✓{' '}
                                             {isNewAddition && (
-                                                <span className="text-xs bg-emerald-500 text-voxel-trough px-1 py-0.5 rounded-none font-sans font-normal uppercase animate-pulse">
+                                                <span className="text-xs bg-success text-voxel-trough px-1 py-0.5 rounded-none font-sans font-normal uppercase">
                                                     new
                                                 </span>
                                             )}

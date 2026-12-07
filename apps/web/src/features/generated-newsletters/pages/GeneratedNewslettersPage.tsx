@@ -134,14 +134,14 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                         onSelect={selectSession}
                     />
                     <SessionTab
-                        label="🌅 Open (09:12 ET)"
+                        label="Open (09:12 ET)"
                         session="open"
                         selectedSession={selectedSession}
                         onSelect={selectSession}
                         className="flex items-center gap-1"
                     />
                     <SessionTab
-                        label="🌆 Close (17:00 ET)"
+                        label="Close (17:00 ET)"
                         session="close"
                         selectedSession={selectedSession}
                         onSelect={selectSession}
@@ -153,7 +153,6 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
             {/* Empty state when no newsletters exist */}
             {!filteredNewsletters.length ? (
                 <EmptyState
-                    emoji="🗞️"
                     title="No generated newsletters available yet"
                     subtitle="Daily briefings are automatically synthesized at 09:12 ET (Market Open) and 17:00 ET (Market Close)."
                     actions={[
@@ -197,9 +196,7 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                                 size="xs"
                                                 className="uppercase text-sm font-bold"
                                             >
-                                                {isOpenSession
-                                                    ? '🌅 Market Open'
-                                                    : '🌆 Market Close'}
+                                                {isOpenSession ? 'Market Open' : 'Market Close'}
                                             </Badge>
                                             <span className="text-xs font-normal text-voxel-muted font-mono tabular-nums">
                                                 {newsletter.displayTime}
@@ -217,7 +214,7 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                         <div className="flex items-center justify-between text-xs font-normal text-voxel-muted pt-1 border-t border-voxel-bevel-lo">
                                             <span>{newsletter.formattedDate}</span>
                                             <span>
-                                                ⏱️ {newsletter.read_time_minutes ?? 6} min read
+                                                {newsletter.read_time_minutes ?? 6} min read
                                             </span>
                                         </div>
                                     </Button>
@@ -246,14 +243,14 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                             size="sm"
                                         >
                                             {activeNewsletter.session === 'open'
-                                                ? '🌅 Market Open Briefing'
-                                                : '🌆 Market Close Briefing'}
+                                                ? 'Market Open Briefing'
+                                                : 'Market Close Briefing'}
                                         </Badge>
                                         <span className="px-2.5 py-1 rounded-none text-xs font-mono bg-voxel-trough text-voxel-ink border border-voxel-bevel-hi">
-                                            🕒 Created at {activeNewsletter.displayTime}
+                                            Created at {activeNewsletter.displayTime}
                                         </span>
                                         <span className="px-2.5 py-1 rounded-none text-xs font-normal bg-voxel-trough text-info border border-voxel-bevel-hi">
-                                            ⏱️ {activeNewsletter.read_time_minutes ?? 6} min read
+                                            {activeNewsletter.read_time_minutes ?? 6} min read
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-3">
@@ -265,7 +262,6 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-none text-sm font-bold bg-accent hover:bg-accent/90 text-voxel-trough shadow-sm transition-all"
                                             title="Discuss this briefing in AI Chat Gateway"
                                         >
-                                            <span>💬</span>
                                             <span>Discuss in AI Chat</span>
                                         </Link>
                                         <span className="text-xs font-normal text-voxel-muted font-mono">
@@ -284,7 +280,6 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                 {/* Executive Summary Banner */}
                                 <div className="p-4 rounded-none bg-voxel-trough border border-voxel-bevel-hi flex flex-col gap-1.5">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-sm">⚡</span>
                                         <span className="text-sm font-bold uppercase tracking-wider text-info">
                                             Executive Summary
                                         </span>
@@ -298,7 +293,7 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                 {parsedBullets.length > 0 && (
                                     <div className="flex flex-col gap-3 p-4 rounded-none bg-voxel-trough border border-voxel-bevel-hi">
                                         <h3 className="text-sm font-bold uppercase tracking-wider text-voxel-muted flex items-center gap-2">
-                                            📌 Key Takeaways
+                                            Key Takeaways
                                         </h3>
                                         <ul className="flex flex-col gap-2">
                                             {parsedBullets.map((bullet) => (
@@ -325,7 +320,6 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                     <div className="flex flex-col gap-3 p-4 rounded-none bg-voxel-trough border border-voxel-bevel-hi">
                                         <div className="flex items-center justify-between gap-2 border-b border-voxel-bevel-hi pb-2">
                                             <h3 className="text-sm font-bold uppercase tracking-wider text-voxel-ink flex items-center gap-2">
-                                                <span>🔬</span>
                                                 <span>Spotlighted Company & Sector Research</span>
                                                 <span className="text-voxel-muted font-mono font-normal">
                                                     ({spotlightCompanies.length})

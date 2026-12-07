@@ -15,7 +15,7 @@ export function PredictorModelOverviewGrid({
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
                 <div>
                     <h3 className="text-sm font-bold text-voxel-ink flex items-center gap-2">
-                        <span>🤖</span> Multi-Model Sector Autoresearch Tracks
+                        Multi-Model Sector Autoresearch Tracks
                     </h3>
                     <p className="text-xs font-normal text-voxel-muted">
                         Independent Karpathy prompt evolution loops and ratchet baselines per model.

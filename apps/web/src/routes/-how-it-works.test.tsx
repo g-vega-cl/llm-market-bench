@@ -12,7 +12,7 @@ vi.mock('~/config/how-it-works.json', () => ({
             description: 'This is the mocked description for Ingestion.',
             bullets: ['Mocked Ingestion Bullet 1', 'Mocked Ingestion Bullet 2'],
             tags: ['Mock Tag 1', 'Mock Tag 2'],
-            icon: '📰',
+            icon: '01',
         },
         {
             phase: 2,
@@ -21,7 +21,7 @@ vi.mock('~/config/how-it-works.json', () => ({
             description: 'This is the mocked description for Pre-Analysis.',
             bullets: ['Mocked Pre-Analysis Bullet 1'],
             tags: ['Mock Tag 3'],
-            icon: '⚙',
+            icon: '02',
         },
     ],
 }));

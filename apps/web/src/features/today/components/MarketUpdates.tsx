@@ -39,7 +39,7 @@ export function MarketUpdates({ priceUpdates }: MarketUpdatesProps) {
                 <SectionHeading>Live Market Pulse</SectionHeading>
 
                 <div className="flex items-center gap-2 px-4 py-2 bg-voxel-trough border border-voxel-bevel-hi rounded-none">
-                    <div className="live-dot" />
+                    <div className="w-2 h-2 rounded-none bg-success" />
                     <span className="text-sm font-bold text-accent uppercase tracking-wider">
                         Real-time
                     </span>

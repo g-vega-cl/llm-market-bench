@@ -26,6 +26,7 @@ Format:
 - [ ] [UNVERIFIED] `scripts/restore_drill.sh`:91 — a bare `write_drill fail` aborts the drill with exit 1 when `BACKUP_ROOT` is missing (`scripts/lib/backup_common.sh`:113 returns 1), skipping notify and the documented 21/22 codes (noticed 2026-12-07 during `feat/ops-notify-channel`; reviewed, not reproduced under a real drill).
 - [ ] [UNVERIFIED] `apps/engine/execution/sector_trading.py`:347 — a crash after one exit leg is booked but before the single cash credit at the end of the loop leaves that leg's proceeds permanently uncredited, because the deterministic exit id skips it on rerun (noticed 2026-12-07 during `fix/sector-lane-record`; reproduced in a scratch PostgREST probe).
 - [ ] [UNVERIFIED] `apps/engine/execution/system_portfolios.py`:235 — `execute_sector_rebalance` and the mechanical wrappers still stamp the fixed `T13:30:00Z`/`T20:00:00Z` literals and no production caller exists outside tests (noticed 2026-12-07 during `fix/sector-lane-record`; verified by grep, RPC not removed).
+- [ ] [UNVERIFIED] `apps/web/src/routes/personality/index.tsx`:15 — SEO meta description uses startup buzzword "unlock" ("unlock a matched starter bot") outside `design-variant-budget.test.tsx`'s current 8-term list (noticed 2026-12-07 during `feat/ui-unslop-cleanup`; verified by reading file, not yet updated).
 
 ## Related
 

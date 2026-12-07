@@ -49,8 +49,8 @@ export function ConceptsPage({ initialData, fetchFn, fetchMemoriesFn }: Concepts
                             <span className="font-bold text-voxel-ink">Newest</span>: Chronological
                             discovery.
                             <br />
-                            <span className="font-bold text-accent">⚡ Keep an Eye</span>: Imminent
-                            and digesting calendar triggers linked to high-velocity narratives.
+                            <span className="font-bold text-accent">Keep an Eye</span>: Imminent and
+                            digesting calendar triggers linked to high-velocity narratives.
                         </p>
                     </div>
                     <div className="flex flex-col gap-2">

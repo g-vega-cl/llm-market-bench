@@ -89,7 +89,7 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
                             onClick={() => setActiveTab('current')}
                             className="px-6 py-2.5 rounded-none text-sm font-bold transition-all duration-200"
                         >
-                            📊 Current Regime
+                            Current Regime
                         </Button>
                         <Button
                             variant={activeTab === 'history' ? 'solid' : 'outline'}
@@ -97,7 +97,7 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
                             onClick={() => setActiveTab('history')}
                             className="px-6 py-2.5 rounded-none text-sm font-bold transition-all duration-200"
                         >
-                            📈 Historical Progression
+                            Historical Progression
                         </Button>
                     </div>
                 </div>
@@ -122,7 +122,6 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
                                 </div>
                                 {timeframe === '7d' && (
                                     <div className="max-w-3xl p-4 bg-amber-500/10 border border-amber-500/20 rounded-none flex items-start gap-3 text-accent animate-slide-up">
-                                        <span className="text-lg">⚠️</span>
                                         <div className="text-left text-xs leading-relaxed">
                                             <span className="font-bold block mb-0.5">
                                                 7-Day Correlation Disclaimer:
@@ -251,9 +250,9 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                             className="gap-2"
                         >
                             <span
-                                className={
-                                    isMarketOpen ? 'live-dot' : 'w-2 h-2 rounded-none bg-steel-400'
-                                }
+                                className={`w-2 h-2 rounded-none ${
+                                    isMarketOpen ? 'bg-success' : 'bg-steel-400'
+                                }`}
                             />
                             {isMarketOpen ? 'MARKET OPEN' : 'MARKET CLOSED'}
                         </Badge>
@@ -277,12 +276,9 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                                 How I'm Feeling
                             </span>
                             <div className="flex items-center gap-2">
-                                <span className="animate-float">
-                                    {marketFeeling?.sentiment_emoji || '🤔'}
-                                </span>
                                 {isStale && marketFeeling && (
                                     <span className="text-sm px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded-none font-bold whitespace-nowrap">
-                                        ⚠ STALE
+                                        STALE
                                     </span>
                                 )}
                             </div>
@@ -457,7 +453,6 @@ function SectorPerformanceGrid({
 function EmptyCorrelationState() {
     return (
         <EmptyState
-            emoji="📊"
             title="Correlation Matrix Pending"
             subtitle="The correlation matrix runs weekly on Sundays at 16:00 ET. Check back after the next scheduled run for uncorrelated asset pairs."
         />

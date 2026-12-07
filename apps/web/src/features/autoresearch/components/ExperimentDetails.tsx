@@ -66,8 +66,8 @@ export function ExperimentDetails({ experiment, parentExperiment }: ExperimentDe
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4 items-stretch">
                 <MetricTile label="Excess Return" value={excessReturnVal} />
-                <MetricTile icon="📊" label="Volatility" value={volatilityVal} />
-                <MetricTile icon="📉" label="Max Drawdown" value={maxDrawdownVal} />
+                <MetricTile label="Volatility" value={volatilityVal} />
+                <MetricTile label="Max Drawdown" value={maxDrawdownVal} />
             </div>
 
             <DailyScoreDisplay key={experiment.id} experiment={experiment} />
@@ -145,7 +145,7 @@ export function ExperimentDetails({ experiment, parentExperiment }: ExperimentDe
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <span className="text-sm font-bold text-voxel-ink">
-                                            🔒 1. Engine Constraints & Tool Protocols
+                                            1. Engine Constraints & Tool Protocols
                                         </span>
                                         <span className="text-xs font-normal text-voxel-muted font-mono">
                                             (Header)
@@ -174,7 +174,7 @@ export function ExperimentDetails({ experiment, parentExperiment }: ExperimentDe
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <span className="text-sm font-bold text-voxel-ink">
-                                            ⚡ 2. Trading Strategy & Analysis Rules
+                                            2. Trading Strategy & Analysis Rules
                                         </span>
                                         <span className="text-xs font-normal text-emerald-400 font-mono">
                                             (Evolved Target)
@@ -203,7 +203,7 @@ export function ExperimentDetails({ experiment, parentExperiment }: ExperimentDe
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                         <span className="text-sm font-bold text-voxel-ink">
-                                            🔒 3. Risk Rules & Output JSON Schema
+                                            3. Risk Rules & Output JSON Schema
                                         </span>
                                         <span className="text-xs font-normal text-voxel-muted font-mono">
                                             (Footer)

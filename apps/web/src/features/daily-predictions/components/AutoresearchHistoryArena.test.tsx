@@ -34,8 +34,8 @@ describe('AutoresearchHistoryArena', () => {
         );
 
         expect(screen.getByText('Autoresearch Prompt Lineage & Benchmarks')).toBeInTheDocument();
-        expect(screen.getByText('🟢 Active Runtime:')).toBeInTheDocument();
-        expect(screen.getByText('🟢 CURRENT ACTIVE')).toBeInTheDocument();
+        expect(screen.getByText('Active Runtime:')).toBeInTheDocument();
+        expect(screen.getByText('CURRENT ACTIVE')).toBeInTheDocument();
         expect(screen.getByText('The Predictor Prompt')).toBeInTheDocument();
     });
 

@@ -24,7 +24,7 @@ describe('IntradayNewsWire', () => {
     describe('empty state', () => {
         it('renders heading and standby message when items array is empty', () => {
             render(<IntradayNewsWire items={[]} />);
-            expect(screen.getByText('⚡ Intraday Market Wire')).toBeInTheDocument();
+            expect(screen.getByText('Intraday Market Wire')).toBeInTheDocument();
             expect(
                 screen.getByText('No breaking catalysts detected yet today'),
             ).toBeInTheDocument();
@@ -49,7 +49,7 @@ describe('IntradayNewsWire', () => {
             ).toBeInTheDocument();
             expect(screen.getByText(/10:00 AM ET/)).toBeInTheDocument();
             expect(screen.getByText('FMP Macro Calendar')).toBeInTheDocument();
-            expect(screen.getByText(/⚡ MARKET_MOVING 92%/)).toBeInTheDocument();
+            expect(screen.getByText(/MARKET_MOVING 92%/)).toBeInTheDocument();
         });
 
         it('renders ticker badges for affected equities', () => {

@@ -258,13 +258,13 @@ export function getActiveBadge(status?: string): {
     colorScheme: 'success' | 'accent' | 'neutral';
 } {
     if (status === 'active') {
-        return { text: '🟢 ACTIVE', colorScheme: 'success' };
+        return { text: 'ACTIVE', colorScheme: 'success' };
     }
     if (status === 'baseline') {
-        return { text: '🏆 BASELINE', colorScheme: 'accent' };
+        return { text: 'BASELINE', colorScheme: 'accent' };
     }
     return {
-        text: `📦 ${status?.toUpperCase() || 'BASELINE'}`,
+        text: `${status?.toUpperCase() || 'BASELINE'}`,
         colorScheme: 'neutral',
     };
 }
@@ -282,9 +282,9 @@ export function getSidebarStatusBadge(
     colorScheme: 'success' | 'neutral' | 'accent' | 'danger';
     label: string;
 } {
-    if (isActiveVariant) return { colorScheme: 'success', label: '🟢 ACTIVE' };
-    if (status === 'active') return { colorScheme: 'neutral', label: '📦 SAVED' };
-    if (status === 'baseline') return { colorScheme: 'accent', label: '🏆 BASELINE' };
-    if (status === 'discarded') return { colorScheme: 'danger', label: '❌ DISCARDED' };
-    return { colorScheme: 'neutral', label: '📦 SAVED' };
+    if (isActiveVariant) return { colorScheme: 'success', label: 'ACTIVE' };
+    if (status === 'active') return { colorScheme: 'neutral', label: 'SAVED' };
+    if (status === 'baseline') return { colorScheme: 'accent', label: 'BASELINE' };
+    if (status === 'discarded') return { colorScheme: 'danger', label: 'DISCARDED' };
+    return { colorScheme: 'neutral', label: 'SAVED' };
 }

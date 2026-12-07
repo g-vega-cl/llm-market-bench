@@ -203,7 +203,6 @@ function DoNothingSection({
                 isActive ? (
                     <div className="mt-2 p-3 rounded-none bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs font-normal flex flex-col gap-1">
                         <div className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-amber-400">
-                            <span>⚠️</span>
                             <span>PROVISIONAL LIVE TRACKING BENCHMARK</span>
                         </div>
                         <p className="text-xs font-normal leading-relaxed text-amber-300">

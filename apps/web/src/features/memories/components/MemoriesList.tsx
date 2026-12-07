@@ -170,7 +170,7 @@ export function MemoriesList({
                                 onClick={onHighImpactToggle}
                                 title="Filter to memories with importance score 8 or higher"
                             >
-                                8+ Impact 🔥
+                                8+ Impact
                             </Button>
 
                             <div className="w-44">

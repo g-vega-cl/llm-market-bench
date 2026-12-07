@@ -151,7 +151,6 @@ export function BacktestTradesAudit({ experiment }: BacktestTradesAuditProps) {
 
             {trades.length === 0 ? (
                 <div className="p-8 text-center border border-dashed border-voxel-bevel-hi rounded-none flex flex-col gap-3 bg-voxel-trough">
-                    <div className="text-sm font-bold">📜</div>
                     <div className="flex flex-col gap-1">
                         <h4 className="text-sm font-bold text-voxel-ink">
                             No Detailed Trade Ledger Recorded

@@ -56,11 +56,11 @@ describe('VariantSidebar', () => {
         expect(screen.getByText('Experiment Lineage')).toBeInTheDocument();
         expect(screen.getByText('daily-active-1')).toBeInTheDocument();
         expect(screen.getByText('75.0')).toBeInTheDocument();
-        expect(screen.getByText('🟢 ACTIVE')).toBeInTheDocument();
+        expect(screen.getByText('ACTIVE')).toBeInTheDocument();
 
         expect(screen.getByText('daily-variant-2')).toBeInTheDocument();
         expect(screen.getByText('62.0')).toBeInTheDocument();
-        expect(screen.getByText('🏆 BASELINE')).toBeInTheDocument();
+        expect(screen.getByText('BASELINE')).toBeInTheDocument();
         expect(screen.getByText('From 0')).toBeInTheDocument();
     });
 
@@ -130,6 +130,6 @@ describe('VariantSidebar', () => {
 
         expect(screen.getByText('daily-pred-baseline')).toBeInTheDocument();
         expect(screen.getByText('86.6')).toBeInTheDocument();
-        expect(screen.getByText('🏆 BASELINE')).toBeInTheDocument();
+        expect(screen.getByText('BASELINE')).toBeInTheDocument();
     });
 });

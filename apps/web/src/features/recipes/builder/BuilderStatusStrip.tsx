@@ -13,9 +13,7 @@ function describe(phase: BuilderPhase, detail?: string): StatusView {
         case 'queued':
             return {
                 label: 'QUEUED',
-                text:
-                    detail ??
-                    'waiting for the worker to pick this compile up (usually a few seconds)',
+                text: detail ?? 'Queued to compile (usually a few seconds)',
                 tone: 'info',
             };
         case 'compiling':
@@ -106,7 +104,7 @@ export function BuilderStatusStrip({
             data-testid="builder-status"
             className="voxel-trough bg-voxel-trough flex flex-wrap items-baseline gap-x-2 gap-y-1 p-2 min-w-0"
         >
-            <Badge variant="soft" size="sm" colorScheme={view.tone} showDot>
+            <Badge variant="soft" size="sm" colorScheme={view.tone} showDot={phase !== 'idle'}>
                 {view.label}
             </Badge>
             <span

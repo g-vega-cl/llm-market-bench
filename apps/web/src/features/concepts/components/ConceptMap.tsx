@@ -223,7 +223,7 @@ export function ConceptMap({
                             size="sm"
                             onClick={() => handleTabChange('trending')}
                         >
-                            Trending 🔥
+                            Trending
                         </Button>
                         <Button
                             variant={activeTab === 'volume' ? 'solid' : 'outline'}
@@ -231,7 +231,7 @@ export function ConceptMap({
                             size="sm"
                             onClick={() => handleTabChange('volume')}
                         >
-                            Most Mentioned 📊
+                            Most Mentioned
                         </Button>
                         <Button
                             variant={activeTab === 'newest' ? 'solid' : 'outline'}
@@ -239,7 +239,7 @@ export function ConceptMap({
                             size="sm"
                             onClick={() => handleTabChange('newest')}
                         >
-                            Newest ⏱️
+                            Newest
                         </Button>
                         <Button
                             variant={activeTab === 'keep-an-eye' ? 'solid' : 'outline'}
@@ -247,7 +247,7 @@ export function ConceptMap({
                             size="sm"
                             onClick={() => handleTabChange('keep-an-eye')}
                         >
-                            ⚡ Keep an Eye {catalystCount > 0 ? `(${catalystCount})` : ''}
+                            Keep an Eye {catalystCount > 0 ? `(${catalystCount})` : ''}
                         </Button>
                     </div>
                 </div>
@@ -537,7 +537,7 @@ function ConceptDetails({
                 <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-none flex flex-col gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-bold text-accent flex items-center gap-1.5">
-                            ⚡ Catalyst Radar: {concept.catalyst.catalyst_title}
+                            Catalyst Radar: {concept.catalyst.catalyst_title}
                         </span>
                         <div className="flex items-center gap-2">
                             {getStageBadge(concept.catalyst.stage)}

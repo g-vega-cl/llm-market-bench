@@ -92,7 +92,7 @@ export function ResearchRationaleCard({ experiment }: ResearchRationaleCardProps
                 {insight && (
                     <div className="p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-none flex flex-col gap-2 break-words">
                         <div className="flex items-center gap-2">
-                            <span className="text-emerald-500 text-sm">💾</span>
+                            <span className="w-2 h-2 rounded-none bg-success" />
                             <span className="text-sm font-bold uppercase tracking-wider text-success">
                                 Durable Memory Saved for this Track
                             </span>

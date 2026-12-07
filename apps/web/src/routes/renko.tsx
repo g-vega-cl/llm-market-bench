@@ -285,7 +285,7 @@ export function RenkoAgentPageView({
                     )}
 
                     <div className="text-xs font-normal text-amber-400 bg-amber-950/30 p-3 rounded-none border border-amber-800/60 shadow-sm">
-                        ⚠️ <strong>2-Brick Reversal Trigger Threshold:</strong> $480.87 (Price must
+                        <strong>2-Brick Reversal Trigger Threshold:</strong> $480.87 (Price must
                         drop below $480.87 to breach current Bullish reversal).
                     </div>
                 </div>
@@ -391,28 +391,24 @@ export function RenkoAgentPageView({
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 items-stretch">
                     <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
                         <MetricTile
-                            icon="💰"
                             label="Total Equity"
                             value={`$${totalEquity.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         />
                     </Card>
                     <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
                         <MetricTile
-                            icon="💵"
                             label="Cash Balance"
                             value={`$${cashBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         />
                     </Card>
                     <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
                         <MetricTile
-                            icon="🏭"
                             label="LIN Equity Value"
                             value={`$${positionsValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         />
                     </Card>
                     <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
                         <MetricTile
-                            icon="📈"
                             label="Total Return"
                             value={`${totalReturnPct >= 0 ? '+' : ''}${totalReturnPct.toFixed(2)}%`}
                         />

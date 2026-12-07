@@ -63,7 +63,6 @@ export function PromptChanges({ experiment, parentExperiment }: PromptChangesPro
         return (
             <Card className="p-8 border border-dashed border-voxel-bevel-hi bg-voxel-trough">
                 <div className="flex flex-col items-center justify-center text-center gap-2 py-4">
-                    <span className="text-sm font-bold">🌱</span>
                     <h3 className="text-sm font-bold text-voxel-ink">
                         {isBaseline ? 'Initial baseline prompt' : 'No parent prompt'}
                     </h3>
@@ -112,7 +111,7 @@ export function PromptChanges({ experiment, parentExperiment }: PromptChangesPro
                 <div className="relative font-mono text-xs font-normal leading-relaxed max-h-[400px] overflow-y-auto overflow-x-auto bg-voxel-canvas border border-voxel-bevel-hi rounded-none p-4 md:p-6 flex flex-col gap-[2px] min-w-0">
                     {!hasChanges ? (
                         <div className="text-center text-voxel-muted py-8 text-sm">
-                            ✨ No prompt text changes detected between these variants.
+                            No prompt text changes detected between these variants.
                         </div>
                     ) : showChangesOnly && filteredChanges.length === 0 ? (
                         <div className="text-center text-voxel-muted py-8 text-sm">

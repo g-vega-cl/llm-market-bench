@@ -659,27 +659,6 @@
         opacity: 1;
     }
 
-    /* Live Indicator */
-    .live-dot {
-        width: 8px;
-        height: 8px;
-        background-color: #22c55e;
-        border-radius: 50%;
-        animation: pulse-live 2s ease-in-out infinite;
-    }
-
-    @keyframes pulse-live {
-        0%,
-        100% {
-            opacity: 1;
-            transform: scale(1);
-        }
-        50% {
-            opacity: 0.5;
-            transform: scale(1.2);
-        }
-    }
-
     /* Scrollbar Hide */
     .scrollbar-hide {
         -ms-overflow-style: none;

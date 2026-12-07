@@ -7,7 +7,6 @@ describe('getAgentInfo', () => {
         name: 'Unknown',
         color: 'text-voxel-muted',
         bgColor: 'bg-zinc-500',
-        emoji: '⚪',
     };
 
     it('returns unknown for falsy inputs', () => {

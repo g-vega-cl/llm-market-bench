@@ -51,7 +51,7 @@ export function FutureCatalysts({ events }: FutureCatalystsProps) {
 
                 <div className="flex items-center gap-2 px-4 py-2 bg-voxel-trough border border-voxel-bevel-hi rounded-none shadow-sm">
                     <span className="text-sm font-bold text-accent uppercase tracking-wider">
-                        📅 {visibleEvents.length} Catalyst{visibleEvents.length !== 1 ? 's' : ''}
+                        {visibleEvents.length} Catalyst{visibleEvents.length !== 1 ? 's' : ''}
                     </span>
                 </div>
             </div>
@@ -116,7 +116,6 @@ export function FutureCatalysts({ events }: FutureCatalystsProps) {
                                             {event.metadata?.event_time &&
                                                 event.metadata.event_time !== 'N/A' && (
                                                     <div className="flex items-center gap-1.5 text-xs font-normal text-voxel-muted">
-                                                        <span>🕐</span>
                                                         <span className="font-mono tabular-nums">
                                                             {event.metadata.event_time}
                                                         </span>
@@ -150,7 +149,6 @@ export function FutureCatalysts({ events }: FutureCatalystsProps) {
                                     {event.metadata?.scenario_analysis && (
                                         <div className="pt-4 border-t border-voxel-bevel-lo flex flex-col gap-3">
                                             <div className="flex items-center gap-2">
-                                                <span className="text-lg">🔮</span>
                                                 <h4 className="text-sm font-bold text-accent uppercase tracking-wider">
                                                     Scenarios & Trading Plans
                                                 </h4>

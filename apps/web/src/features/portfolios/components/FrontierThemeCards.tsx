@@ -60,7 +60,6 @@ export function FrontierThemeCards({ themes, positions }: FrontierThemeCardsProp
                             <div className="flex flex-col gap-3">
                                 <div className="flex items-start justify-between gap-2">
                                     <h4 className="text-sm font-bold text-voxel-ink flex items-center gap-2">
-                                        <span>⚛️</span>
                                         <span>{theme.theme_name}</span>
                                     </h4>
                                     <Badge variant="soft" size="sm" colorScheme="info">

@@ -11,7 +11,7 @@ const mockMacroStats: MacroStat[] = [
         price: 500.5,
         todayPctChange: 1.25,
         stdevPct: 0.55,
-        regimeFlag: '❗ UNUSUAL',
+        regimeFlag: 'UNUSUAL',
         hasHistory: true,
     },
     {
@@ -31,7 +31,7 @@ const mockMacroStats: MacroStat[] = [
         price: 90.5,
         todayPctChange: -2.5,
         stdevPct: 0.45,
-        regimeFlag: '⚠️ HIGHLY UNUSUAL',
+        regimeFlag: 'HIGHLY UNUSUAL',
         hasHistory: true,
     },
     {
@@ -155,9 +155,9 @@ describe('GlobalMacroStats Component', () => {
     it('renders severe regime badges (REGIME SHIFT, UNUSUAL, Normal) correctly', () => {
         render(<GlobalMacroStats macroStats={mockMacroStats} />);
 
-        // Default 'Market' has SPY (❗ UNUSUAL) and TLT (⚠️ HIGHLY UNUSUAL -> REGIME SHIFT)
-        expect(screen.getByText('❗ UNUSUAL')).toBeInTheDocument();
-        expect(screen.getByText('⚠️ REGIME SHIFT')).toBeInTheDocument();
+        // Default 'Market' has SPY (UNUSUAL) and TLT (HIGHLY UNUSUAL -> REGIME SHIFT)
+        expect(screen.getByText('UNUSUAL')).toBeInTheDocument();
+        expect(screen.getByText('REGIME SHIFT')).toBeInTheDocument();
     });
 
     it('renders the last updated timestamp in the header when lastUpdated prop is provided', () => {

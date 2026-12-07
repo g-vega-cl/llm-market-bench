@@ -28,7 +28,7 @@ export function SegmentedPromptInspector({ promptContent }: SegmentedPromptInspe
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <span className="text-sm font-bold text-voxel-ink">
-                                🔒 1. Trader Identity & Market Context
+                                1. Trader Identity & Market Context
                             </span>
                             <span className="text-xs font-normal text-voxel-muted font-mono">
                                 (Header)
@@ -52,7 +52,7 @@ export function SegmentedPromptInspector({ promptContent }: SegmentedPromptInspe
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-voxel-ink">
-                            ⚡ 2. Intraday Trading Strategy & Analysis Rules
+                            2. Intraday Trading Strategy & Analysis Rules
                         </span>
                         <span className="text-xs font-normal text-success font-mono">
                             (Evolved Target)
@@ -76,7 +76,7 @@ export function SegmentedPromptInspector({ promptContent }: SegmentedPromptInspe
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <span className="text-sm font-bold text-voxel-ink">
-                                🔒 3. Risk Rules & Output JSON Schema
+                                3. Risk Rules & Output JSON Schema
                             </span>
                             <span className="text-xs font-normal text-voxel-muted font-mono">
                                 (Footer)

@@ -32,13 +32,11 @@ function getConfidenceColorScheme(score: number | null | undefined): ColorScheme
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
 function SentimentHeader({
-    emoji,
     label,
     direction,
     isStale,
     hasFeeling,
 }: {
-    emoji: string;
     label: string;
     direction: string | null;
     isStale: boolean;
@@ -46,17 +44,14 @@ function SentimentHeader({
 }) {
     return (
         <div className="flex items-start justify-between gap-4">
-            <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-lg">{emoji}</span>
-                <div className="flex flex-col gap-0.5">
-                    <p className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                        Market Sentiment
-                    </p>
-                    <div
-                        className={`text-sm font-bold text-display leading-tight ${getDirectionColor(direction)}`}
-                    >
-                        {label}
-                    </div>
+            <div className="flex flex-col gap-0.5">
+                <p className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                    Market Sentiment
+                </p>
+                <div
+                    className={`text-sm font-bold text-display leading-tight ${getDirectionColor(direction)}`}
+                >
+                    {label}
                 </div>
             </div>
 
@@ -129,7 +124,6 @@ function CardFooter({
 export function AIFeelingCard({ marketFeeling, trades, isSentimentStale }: AIFeelingCardProps) {
     const sentiment = {
         label: marketFeeling?.sentiment_label || 'Analyzing...',
-        emoji: marketFeeling?.sentiment_emoji || '🤔',
         direction: marketFeeling?.market_direction || null,
         confidence: marketFeeling?.confidence_score || null,
         why: marketFeeling?.why_explanation || null,
@@ -148,7 +142,6 @@ export function AIFeelingCard({ marketFeeling, trades, isSentimentStale }: AIFee
             <Card isHoverable padding="md" className="h-full flex flex-col justify-between gap-4">
                 <div className="flex flex-col gap-4">
                     <SentimentHeader
-                        emoji={sentiment.emoji}
                         label={sentiment.label}
                         direction={sentiment.direction}
                         isStale={isSentimentStale}

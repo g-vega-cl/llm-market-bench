@@ -225,8 +225,8 @@ export function HomePage({ data }: { data: HomePageData }) {
                         <h1 className="text-sm font-bold tracking-tight text-voxel-ink uppercase">
                             Market Overview
                         </h1>
-                        <p className="text-xs font-normal text-voxel-muted font-mono">
-                            LIVE AUTONOMOUS LLM BENCHMARK • 24/7 TRADER &amp; SESSION LEADERBOARD
+                        <p className="text-xs font-normal text-voxel-muted">
+                            Autonomous SPY trader and active agent portfolios.
                         </p>
                     </div>
                 </header>

@@ -130,7 +130,6 @@ function EmptyStateView({
     return (
         <div className="animate-scale-in">
             <EmptyState
-                emoji="🤖"
                 title="AI agents are observing. Quiet before the market session."
                 subtitle="First trade insights will update in real-time during market hours."
                 actions={[

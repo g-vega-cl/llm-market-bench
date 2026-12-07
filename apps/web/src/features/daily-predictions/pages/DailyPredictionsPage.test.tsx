@@ -442,7 +442,7 @@ describe('DailyPredictionsPage', () => {
         fireEvent.click(screen.getByRole('button', { name: /Autoresearch & Benchmark History/i }));
 
         // Active runtime badge shows only the latest active variant
-        expect(screen.getAllByText('🟢 CURRENT ACTIVE').length).toBe(1);
+        expect(screen.getAllByText('CURRENT ACTIVE').length).toBe(1);
     });
 
     it('renders the detailed score breakdown when viewing autoresearch history tab', () => {

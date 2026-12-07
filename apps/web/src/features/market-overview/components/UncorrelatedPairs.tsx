@@ -276,7 +276,7 @@ export function UncorrelatedPairs({
                                                 }
                                                 className="cursor-pointer"
                                             >
-                                                📈 History
+                                                History
                                             </Button>
                                         )}
                                     </TableCell>
@@ -294,7 +294,7 @@ export function UncorrelatedPairs({
             </Card>
 
             <div className="p-4 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex flex-col gap-2">
-                <h3 className="text-sm font-bold text-voxel-ink">💡 Strategy Note</h3>
+                <h3 className="text-sm font-bold text-voxel-ink">Strategy Note</h3>
                 <p className="text-xs font-normal text-voxel-muted">
                     The most uncorrelated pair with positive returns is highlighted in blue. This
                     combination of assets would have provided diversification benefits during the{' '}

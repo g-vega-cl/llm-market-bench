@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(TEST_DIR, '..', '..', '..', '..');
 const UIDS = join(REPO_ROOT, 'packages', 'ui-design-system', 'src');
+const CONFIG = join(REPO_ROOT, 'packages', 'config');
 const WEB = join(REPO_ROOT, 'apps', 'web', 'src');
 
 const SKIP_DIRS = new Set([
@@ -45,6 +46,16 @@ function sourceFiles(): string[] {
     return [...walk(UIDS), ...walk(WEB)].filter(
         (f) =>
             (f.endsWith('.tsx') || f.endsWith('.ts')) &&
+            !f.includes('.test.') &&
+            !f.includes('.stories.') &&
+            !f.endsWith('.d.ts'),
+    );
+}
+
+function sourceAndConfigFiles(): string[] {
+    return [...walk(UIDS), ...walk(CONFIG), ...walk(WEB)].filter(
+        (f) =>
+            (f.endsWith('.tsx') || f.endsWith('.ts') || f.endsWith('.json')) &&
             !f.includes('.test.') &&
             !f.includes('.stories.') &&
             !f.endsWith('.d.ts'),
@@ -206,6 +217,63 @@ describe('Design Variant Budget (max two variants per component)', () => {
                 }
             }
             expect(offenders, offenders.join('\n')).toEqual([]);
+        });
+    });
+
+    describe('Motivated UI & Anti-Slop Guards', () => {
+        it('contains zero decorative emojis in UI source or config', () => {
+            const emojiRe = /(?![↗▶▼▲◀↕])\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\u20E3/u;
+            const offenders = sourceAndConfigFiles()
+                .filter((f) => emojiRe.test(read(f)))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(offenders, `decorative emojis found in: ${offenders.join(', ')}`).toEqual([]);
+        });
+
+        it('restricts animate-pulse to approved loading or live-streaming states and bans animate-ping and .live-dot', () => {
+            const approvedPulseFiles = new Set([
+                'packages/ui-design-system/src/primitives/Button.tsx',
+                'packages/ui-design-system/src/primitives/Skeleton.tsx',
+                'apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx',
+                'apps/web/src/features/chat/ChatInterface.tsx',
+                'apps/web/src/features/concepts/components/ConceptMap.tsx',
+                'apps/web/src/features/home/components/LiveAgentConsole.tsx',
+                'apps/web/src/features/memories/components/ChainMemorySwitcher.tsx',
+                'apps/web/src/features/memories/pages/EventChainPage.tsx',
+                'apps/web/src/features/recipes/components/BotCard.tsx',
+            ]);
+            const pulseOffenders = sourceFiles()
+                .filter((f) => /\banimate-pulse\b/.test(read(f)))
+                .map((f) => relative(REPO_ROOT, f))
+                .filter((rel) => !approvedPulseFiles.has(rel));
+            expect(
+                pulseOffenders,
+                `unmotivated animate-pulse found in: ${pulseOffenders.join(', ')}`,
+            ).toEqual([]);
+
+            const pingOffenders = sourceFiles()
+                .filter((f) => /\banimate-ping\b/.test(read(f)))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(pingOffenders, `animate-ping found in: ${pingOffenders.join(', ')}`).toEqual([]);
+
+            const liveDotOffenders = [
+                ...sourceFiles(),
+                ...walk(join(WEB, 'styles')).filter((f) => f.endsWith('.css')),
+            ]
+                .filter((f) => /\b(live-dot|pulse-live)\b/.test(read(f)))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(
+                liveDotOffenders,
+                `circular pulsing live-dot found in: ${liveDotOffenders.join(', ')}`,
+            ).toEqual([]);
+        });
+
+        it('contains zero startup marketing buzzwords in UI copy', () => {
+            const buzzwordRe =
+                /(?<![-\w])(supercharg\w*|unleash\w*|elevat(?:e|es|ing)|streamlin\w*|empower\w*|cutting-edge|next-generation|command center)\b/i;
+            const offenders = sourceAndConfigFiles()
+                .filter((f) => buzzwordRe.test(read(f)))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(offenders, `marketing buzzwords found in: ${offenders.join(', ')}`).toEqual([]);
         });
     });
 });

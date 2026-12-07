@@ -278,7 +278,6 @@ export function SectorScoreBreakdown({
             {/* 3 Metric Pillar Tiles */}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4 items-stretch">
                 <MetricTile
-                    icon="🎯"
                     label="Relative Percentile Rank"
                     value={
                         <span className="font-mono text-emerald-400">
@@ -288,7 +287,6 @@ export function SectorScoreBreakdown({
                     className="bg-slate-950/60 border-slate-800"
                 />
                 <MetricTile
-                    icon="📈"
                     label="S&P Alpha Bonus"
                     value={
                         <span className="font-mono text-teal-400">
@@ -298,7 +296,6 @@ export function SectorScoreBreakdown({
                     className="bg-slate-950/60 border-slate-800"
                 />
                 <MetricTile
-                    icon="⚖️"
                     label="Conviction Score"
                     value={
                         <span
@@ -312,7 +309,6 @@ export function SectorScoreBreakdown({
                     className="bg-slate-950/60 border-slate-800"
                 />
                 <MetricTile
-                    icon="🛡️"
                     label="Brier (diagnostic)"
                     value={
                         <span className="font-mono text-voxel-muted">
@@ -326,7 +322,6 @@ export function SectorScoreBreakdown({
             {/* Sample Warning if low N */}
             {metrics.predictionsEvaluated > 0 && metrics.predictionsEvaluated < 5 && (
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-none text-amber-300 text-xs font-normal shadow-sm flex items-center gap-2">
-                    <span>⚠️</span>
                     <span>
                         Low sample window ({metrics.predictionsEvaluated} predictions evaluated).
                         Scores stabilize with $N \ge 5$.

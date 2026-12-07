@@ -17,7 +17,7 @@ const STORAGE_KEY = 'benchify_chat_messages_v2';
 const INITIAL_GREETING: ChatMessage = {
     role: 'assistant',
     content:
-        '👋 Welcome to the **Benchify Investment Chat Gateway**!\n\nI have direct read access to your PostgreSQL database, past agent memory theses, daily newsletters, and trade execution logs. Ask me anything about stock tickers (e.g. *NVO*, *NVDA*), macroeconomic sentiment, or model performance.',
+        'Welcome to the **Benchify Investment Chat Gateway**.\n\nI have direct read access to your PostgreSQL database, past agent memory theses, daily newsletters, and trade execution logs. Ask me anything about stock tickers (e.g. *NVO*, *NVDA*), macroeconomic sentiment, or model performance.',
 };
 
 export interface ChatInterfaceProps {
@@ -47,7 +47,6 @@ function ToolTracesView({
                 onClick={onToggle}
                 className="flex items-center gap-1.5 text-xs font-mono px-2.5 py-1"
             >
-                <span>⚡</span>
                 <span>
                     {traces.length} tool {traces.length === 1 ? 'call' : 'calls'} executed
                 </span>
@@ -85,7 +84,7 @@ function SuggestedQuestionsView({
     return (
         <div className="mt-2.5 w-full max-w-[90%] md:max-w-[85%] pl-1 space-y-1.5">
             <p className="text-sm font-bold text-zinc-400 flex items-center gap-1.5">
-                <span className="text-cyan-400">💡</span>
+                <span className="w-2 h-2 rounded-none bg-info" />
                 <span>Next best questions:</span>
             </p>
             <div className="flex flex-col gap-1.5">
@@ -170,7 +169,6 @@ function MessageBubble({
                             disabled={isDistilling}
                             className="flex items-center gap-1.5 text-xs font-normal px-2.5 py-1"
                         >
-                            <span>{isDistilling ? '⏳' : '🧠'}</span>
                             <span>
                                 {isDistilling ? 'Distilling thesis...' : 'Promote to Memory'}
                             </span>
@@ -355,8 +353,8 @@ export function ChatInterface({
         return (
             <Card className="w-full max-w-2xl mx-auto p-8 border-cyan-900/40 bg-zinc-950/80  rounded-none shadow-sm flex flex-col gap-4">
                 <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-none bg-cyan-500/10 border border-cyan-500/30 text-sm">
-                        🔒
+                    <div className="flex h-10 w-10 items-center justify-center rounded-none bg-voxel-trough border border-voxel-bevel-hi text-sm font-bold font-mono text-accent">
+                        GATE
                     </div>
                     <div>
                         <div className="flex items-center gap-2">
@@ -385,7 +383,7 @@ export function ChatInterface({
                     </p>
                     <div className="rounded-none border border-zinc-800 bg-zinc-900/50 p-4 flex flex-col gap-2 text-sm text-zinc-400">
                         <p className="font-bold text-zinc-200">
-                            ✨ Available Capabilities when Authorized:
+                            Available Capabilities when Authorized:
                         </p>
                         <ul className="list-disc list-inside space-y-1 pl-1">
                             <li>
@@ -431,8 +429,8 @@ export function ChatInterface({
             {/* Header */}
             <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/60 px-4 py-3 rounded-none">
                 <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-none bg-voxel-elevated border border-voxel-bevel-hi font-bold text-voxel-ink text-sm shadow-sm">
-                        🤖
+                    <div className="flex h-8 w-8 items-center justify-center rounded-none bg-voxel-elevated border border-voxel-bevel-hi font-bold font-mono text-accent text-sm">
+                        AI
                     </div>
                     <div>
                         <div className="flex items-center gap-2">
@@ -502,8 +500,8 @@ export function ChatInterface({
                 {/* Loading indicator */}
                 {isLoading && (
                     <div className="flex justify-start">
-                        <div className="flex items-center gap-2 rounded-none border border-zinc-800 bg-zinc-900/90 px-4 py-3 text-xs text-cyan-400 font-normal">
-                            <span className="h-2 w-2 animate-ping rounded-none bg-cyan-400" />
+                        <div className="flex items-center gap-2 rounded-none border border-voxel-bevel-hi bg-voxel-trough px-4 py-3 text-xs text-info font-normal">
+                            <span className="h-2 w-2 animate-pulse motion-reduce:animate-none rounded-none bg-accent" />
                             <span>Benchify AI is querying database & analyzing memories...</span>
                         </div>
                     </div>
@@ -511,8 +509,8 @@ export function ChatInterface({
 
                 {/* Error Banner */}
                 {error && (
-                    <div className="rounded-none border border-red-500/30 bg-red-950/40 p-3 text-xs font-normal text-red-300">
-                        ⚠️ {error}
+                    <div className="rounded-none border border-danger/40 bg-voxel-trough p-3 text-xs font-normal text-danger">
+                        {error}
                     </div>
                 )}
 
@@ -533,7 +531,7 @@ export function ChatInterface({
                                     onClick={() => handleChipClick(prompt)}
                                     className="text-left justify-start p-2.5 text-xs font-normal shadow-sm"
                                 >
-                                    💡 {prompt}
+                                    {prompt}
                                 </Button>
                             ))}
                         </div>
@@ -565,7 +563,7 @@ export function ChatInterface({
                         }
                         className="px-2 py-0.5 text-sm font-mono font-bold"
                     >
-                        📰 + Briefing
+                        + Briefing
                     </Button>
                     <Button
                         type="button"
@@ -580,7 +578,7 @@ export function ChatInterface({
                         }
                         className="px-2 py-0.5 text-sm font-mono font-bold"
                     >
-                        🧠 + Memories
+                        + Memories
                     </Button>
                     <Button
                         type="button"
@@ -595,7 +593,7 @@ export function ChatInterface({
                         }
                         className="px-2 py-0.5 text-sm font-mono font-bold"
                     >
-                        📊 + Portfolio Trades
+                        + Portfolio Trades
                     </Button>
                 </div>
 

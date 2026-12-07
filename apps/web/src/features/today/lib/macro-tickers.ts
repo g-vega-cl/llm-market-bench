@@ -65,6 +65,8 @@ export interface HistoricalPricePoint {
     fetched_at: string;
 }
 
+export type RegimeFlag = 'Normal' | 'UNUSUAL' | 'HIGHLY UNUSUAL';
+
 export interface MacroStat {
     ticker: string;
     name: string;
@@ -72,10 +74,17 @@ export interface MacroStat {
     price: number;
     todayPctChange: number;
     stdevPct: number;
-    regimeFlag: 'Normal' | '❗ UNUSUAL' | '⚠️ HIGHLY UNUSUAL';
+    regimeFlag: RegimeFlag;
     hasHistory: boolean;
     fetchedAt?: string | null;
     formattedTime?: string;
+}
+
+export function normalizeRegimeFlag(raw: string | null | undefined): RegimeFlag {
+    const upper = (raw || '').toUpperCase();
+    if (upper.includes('HIGHLY UNUSUAL')) return 'HIGHLY UNUSUAL';
+    if (upper.includes('UNUSUAL')) return 'UNUSUAL';
+    return 'Normal';
 }
 
 /**
@@ -136,7 +145,7 @@ export function calculateMacroStats(
 
     // 3. Compute Standard Deviation (Rolling Volatility)
     let stdevPct = 0;
-    let regimeFlag: 'Normal' | '❗ UNUSUAL' | '⚠️ HIGHLY UNUSUAL' = 'Normal';
+    let regimeFlag: RegimeFlag = 'Normal';
 
     if (returns.length > 2) {
         const meanReturn = returns.reduce((sum, val) => sum + val, 0) / returns.length;
@@ -146,9 +155,9 @@ export function calculateMacroStats(
 
         const absChange = Math.abs(todayPctChange);
         if (absChange > 2.0 * stdevPct) {
-            regimeFlag = '⚠️ HIGHLY UNUSUAL';
+            regimeFlag = 'HIGHLY UNUSUAL';
         } else if (absChange > 1.5 * stdevPct) {
-            regimeFlag = '❗ UNUSUAL';
+            regimeFlag = 'UNUSUAL';
         }
     }
 

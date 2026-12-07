@@ -31,7 +31,6 @@ export function ChatWidget({ user }: ChatWidgetProps) {
                 onClick={() => setIsOpen(!isOpen)}
                 className="flex items-center gap-2 rounded-none border border-info px-4 py-2.5 font-bold text-sm shadow-sm transition-all duration-300"
             >
-                <span className="text-sm font-bold">💬</span>
                 <span>{isOpen ? 'Close Assistant' : 'Chat Assistant'}</span>
             </Button>
         </div>

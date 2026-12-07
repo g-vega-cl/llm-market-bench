@@ -325,7 +325,7 @@ describe('MemoryCard scenario rendering', () => {
         renderWithClient(<MemoryCard memory={memory} />);
 
         // Header stress-tested badge
-        expect(screen.getByText(/🛡️ Stress-Tested/i)).toBeInTheDocument();
+        expect(screen.getByText(/Stress-Tested/i)).toBeInTheDocument();
 
         // Expand analysis
         fireEvent.click(screen.getByText('Show Analysis'));

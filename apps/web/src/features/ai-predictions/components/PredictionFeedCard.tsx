@@ -44,7 +44,7 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
     if (pred.status === 'pending') {
         return (
             <span className="px-3 py-1 text-sm font-bold rounded-none bg-blue-500/20 text-blue-400 border border-blue-500/40 shadow-sm flex items-center gap-1">
-                <span>🔮</span> Active Forecast (Pending)
+                Active Forecast (Pending)
             </span>
         );
     }
@@ -53,7 +53,7 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
     if (sectorScore >= 75) {
         return (
             <span className="px-3 py-1 text-sm font-bold rounded-none bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm">
-                🎯 Top-Quartile Call ({sectorScore.toFixed(0)}th percentile)
+                Top-Quartile Call ({sectorScore.toFixed(0)}th percentile)
             </span>
         );
     }
@@ -61,14 +61,14 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
     if (sectorScore >= 50) {
         return (
             <span className="px-3 py-1 text-sm font-bold rounded-none bg-blue-500/20 text-blue-400 border border-blue-500/40 shadow-sm">
-                🟢 Above Benchmark ({sectorScore.toFixed(0)}th percentile)
+                Above Benchmark ({sectorScore.toFixed(0)}th percentile)
             </span>
         );
     }
 
     return (
         <span className="px-3 py-1 text-sm font-bold rounded-none bg-rose-500/20 text-rose-400 border border-rose-500/40 shadow-sm">
-            🔴 Below Benchmark ({sectorScore.toFixed(0)}th percentile)
+            Below Benchmark ({sectorScore.toFixed(0)}th percentile)
         </span>
     );
 }
@@ -112,7 +112,7 @@ export function CompositeScoreBanner({ pred }: { pred: SectorPrediction }) {
         <div className="bg-voxel-canvas border border-voxel-bevel-hi rounded-none p-3 text-xs flex flex-col gap-1">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-1">
                 <span className="text-voxel-ink text-sm font-bold flex items-center gap-1.5">
-                    <span>🏆</span> Composite Predictor Score:{' '}
+                    Composite Predictor Score:{' '}
                     <strong className="text-emerald-400 font-mono text-sm">
                         {compositeScore} / 100
                     </strong>
@@ -151,7 +151,9 @@ export function ScoreConstituentsGrid({
             >
                 <div className="bg-voxel-trough rounded-none p-3 border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
                     <div className="flex justify-between items-center text-xs">
-                        <span className="text-sm font-bold text-voxel-ink">1️⃣ Best Sector Call</span>
+                        <span className="text-sm font-bold text-voxel-ink">
+                            1. Best Sector Call
+                        </span>
                         <span className="text-voxel-muted font-mono text-xs font-normal">
                             Best Sector Score
                         </span>
@@ -175,7 +177,7 @@ export function ScoreConstituentsGrid({
                     <div className="bg-voxel-trough rounded-none p-3 border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
                         <div className="flex justify-between items-center text-xs">
                             <span className="text-sm font-bold text-voxel-ink">
-                                2️⃣ Worst Sector Call
+                                2. Worst Sector Call
                             </span>
                             <span className="text-voxel-muted font-mono text-xs font-normal">
                                 Worst Sector Score
@@ -200,7 +202,7 @@ export function ScoreConstituentsGrid({
                 <div className="bg-voxel-trough rounded-none p-3 border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
                     <div className="flex justify-between items-center text-xs">
                         <span className="text-sm font-bold text-voxel-ink">
-                            {hasWorst ? '3️⃣ Uncorrelated Pair' : '2️⃣ Uncorrelated Pair'}
+                            {hasWorst ? '3. Uncorrelated Pair' : '2. Uncorrelated Pair'}
                         </span>
                         <span className="text-voxel-muted font-mono text-xs font-normal">
                             Pair Score
@@ -239,7 +241,7 @@ export function BenchmarkComparisonBlock({ pred }: { pred: SectorPrediction }) {
         <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none p-4 flex flex-col gap-3">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-1 border-b border-voxel-bevel-hi pb-2">
                 <span className="text-sm font-bold text-voxel-ink flex items-center gap-1.5">
-                    <span>🎯</span> Prediction vs S&P 500 Benchmark ({pred.timeframe} Window)
+                    Prediction vs S&P 500 Benchmark ({pred.timeframe} Window)
                 </span>
                 <span className="text-xs font-normal font-mono text-voxel-muted">
                     S&P 500 (SPY): {formatReturn(spyReturn)}
@@ -298,9 +300,7 @@ export function DataAuditBlock({ auditData }: { auditData: EvaluationAuditData }
     return (
         <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none p-3 text-xs font-normal flex flex-col gap-2">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-1 text-voxel-ink text-sm font-bold border-b border-voxel-bevel-hi pb-1.5">
-                <span className="flex items-center gap-1">
-                    <span>🔍</span> Data Audit & Price Verification
-                </span>
+                <span className="flex items-center gap-1">Data Audit & Price Verification</span>
                 <span className="text-voxel-muted font-mono text-xs font-normal">
                     Window: {auditData.start_date} ➔ {auditData.end_date}
                 </span>

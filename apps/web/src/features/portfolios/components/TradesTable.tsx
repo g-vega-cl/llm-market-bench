@@ -300,7 +300,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                             </div>
                                         )}
                                         <h4 className="flex items-center gap-2 text-sm font-bold text-voxel-ink uppercase tracking-tight">
-                                            <span className="w-1.5 h-1.5 rounded-none bg-blue-500 animate-pulse" />
+                                            <span className="w-1.5 h-1.5 rounded-none bg-accent" />
                                             Thinking Process
                                         </h4>
                                         <div className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 sm:p-6 shadow-sm">

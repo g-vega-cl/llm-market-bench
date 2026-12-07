@@ -48,7 +48,6 @@ export function AgentInsights({ memories }: AgentInsightsProps) {
             <section className="flex flex-col gap-6 animate-slide-up">
                 <SectionHeading>AI Cognitive Synthesis</SectionHeading>
                 <div className="flex flex-col items-center justify-center py-12 rounded-none border border-dashed border-voxel-bevel-hi bg-voxel-trough text-center gap-3">
-                    <span className="text-lg">🧠</span>
                     <p className="text-xs font-normal text-voxel-muted">
                         No insights synthesized yet today
                     </p>
@@ -65,7 +64,7 @@ export function AgentInsights({ memories }: AgentInsightsProps) {
                 <div className="flex items-center gap-3">
                     <div className="flex items-center gap-1.5 px-3 py-1.5 bg-voxel-trough border border-voxel-bevel-hi rounded-none shadow-xs">
                         <span className="text-xs font-normal text-voxel-muted uppercase tracking-widest">
-                            🧠 {totalInsights} Insight{totalInsights !== 1 ? 's' : ''}
+                            {totalInsights} Insight{totalInsights !== 1 ? 's' : ''}
                         </span>
                     </div>
 
@@ -201,7 +200,7 @@ export function AgentInsights({ memories }: AgentInsightsProps) {
                                                 Government Incentive
                                             </Badge>
                                             <span className="text-xs font-normal text-success uppercase tracking-widest flex items-center gap-1">
-                                                <span>💰</span> Policy Alert
+                                                Policy Alert
                                             </span>
                                         </div>
                                         <span className="text-xs font-normal text-voxel-muted uppercase tracking-wider tabular-nums">
@@ -258,7 +257,7 @@ export function AgentInsights({ memories }: AgentInsightsProps) {
                                                         Lesson Learned
                                                     </Badge>
                                                     <span className="text-xs font-normal text-accent uppercase tracking-widest flex items-center gap-1">
-                                                        <span>📝</span> Post-Analysis
+                                                        Post-Analysis
                                                     </span>
                                                     {lessonAgent.name !== 'Unknown' && (
                                                         <span className="text-xs font-normal text-voxel-muted uppercase tracking-widest">
@@ -399,7 +398,7 @@ export function AgentInsights({ memories }: AgentInsightsProps) {
                                             Government Incentive
                                         </Badge>
                                         <span className="text-xs font-normal text-success uppercase tracking-widest flex items-center gap-1">
-                                            <span>💰</span> Policy Alert
+                                            Policy Alert
                                         </span>
                                     </div>
                                     <span className="text-xs font-normal text-voxel-muted uppercase tracking-wider tabular-nums">
@@ -451,7 +450,7 @@ export function AgentInsights({ memories }: AgentInsightsProps) {
                                                     Lesson Learned
                                                 </Badge>
                                                 <span className="text-xs font-normal text-accent uppercase tracking-widest flex items-center gap-1">
-                                                    <span>📝</span> Post-Analysis
+                                                    Post-Analysis
                                                 </span>
                                                 {lessonAgent.name !== 'Unknown' && (
                                                     <span className="text-xs font-normal text-voxel-muted uppercase tracking-widest">

@@ -20,10 +20,9 @@ function StatusBadges({ isActive, isPending }: { isActive: boolean; isPending: b
 
     return (
         <>
-            <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-none text-xs font-normal uppercase text-emerald-400 tracking-wider animate-pulse">
-                <span className="h-1.5 w-1.5 rounded-none bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+            <Badge variant="soft" colorScheme="success" showDot>
                 LIVE TRACKING
-            </div>
+            </Badge>
             {isPending ? (
                 <Badge
                     variant="soft"
@@ -54,9 +53,7 @@ function RunningScoreDisplay({
 }) {
     if (isPending) {
         return (
-            <div className="text-sm font-bold font-mono tracking-tight text-amber-400 animate-pulse">
-                Pending
-            </div>
+            <div className="text-sm font-bold font-mono tracking-tight text-warning">Pending</div>
         );
     }
 
@@ -108,7 +105,6 @@ export function DailyScoreOverview({
             {/* Daily Metric Grid */}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4 relative z-10 items-stretch">
                 <MetricTile
-                    icon="⚡"
                     label="Daily Excess Return"
                     value={
                         isPending ? (
@@ -129,7 +125,6 @@ export function DailyScoreOverview({
                     className="bg-zinc-950/70 border-zinc-800 hover:border-emerald-500/20"
                 />
                 <MetricTile
-                    icon="⏳"
                     label="Risk-Free Excess (vs 10Y Bond)"
                     value={
                         isPending ? (
@@ -152,7 +147,6 @@ export function DailyScoreOverview({
                     className="bg-zinc-950/70 border-zinc-800 hover:border-emerald-500/20"
                 />
                 <MetricTile
-                    icon="🛡️"
                     label="Daily Risk Penalty"
                     value={
                         isPending ? (

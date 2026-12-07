@@ -65,8 +65,8 @@ describe('GeneratedNewslettersPage', () => {
                 'Tech stocks rally on AI hardware momentum while Fed signals rate stability.',
             )[0],
         ).toBeInTheDocument();
-        expect(screen.getByText('🕒 Created at 09:15 ET')).toBeInTheDocument();
-        expect(screen.getAllByText('⏱️ 3 min read')[0]).toBeInTheDocument();
+        expect(screen.getByText('Created at 09:15 ET')).toBeInTheDocument();
+        expect(screen.getAllByText('3 min read')[0]).toBeInTheDocument();
     });
 
     it('renders bullet point key takeaways', () => {

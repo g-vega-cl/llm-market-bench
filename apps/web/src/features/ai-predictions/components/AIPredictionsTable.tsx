@@ -569,8 +569,8 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                         className="px-3 py-1.5 text-sm bg-slate-950 border border-slate-800 rounded-none text-slate-300 focus:outline-none focus:border-blue-500 shadow-sm font-bold"
                     >
                         <option value="all">All Statuses</option>
-                        <option value="active">🔮 Active Forecasts</option>
-                        <option value="past">🎯 Evaluated Outcomes</option>
+                        <option value="active">Active Forecasts</option>
+                        <option value="past">Evaluated Outcomes</option>
                     </select>
 
                     {/* Timeframe Filter */}

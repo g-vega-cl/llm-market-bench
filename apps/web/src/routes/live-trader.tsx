@@ -124,7 +124,7 @@ function buildFeelingSummary(feeling: MarketFeelingRecord | null, payload: Intra
         sentiment: feeling?.market_direction || 'NEUTRAL',
         summary: feeling?.why_explanation || 'No market feeling available.',
         sentimentLabel: feeling?.sentiment_label || 'Analyzing...',
-        sentimentEmoji: feeling?.sentiment_emoji || '🤔',
+        sentimentEmoji: '',
         confidence: feeling?.confidence_score ?? 50,
         primaryConcern: feeling?.primary_concern || undefined,
         secondaryConcern: feeling?.secondary_concern || undefined,

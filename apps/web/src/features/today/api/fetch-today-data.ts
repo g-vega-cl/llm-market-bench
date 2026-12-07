@@ -19,7 +19,7 @@ import {
     isMidnightUtcOrDateOnly,
 } from '~/utils/date';
 import type { MacroCategory, MacroStat } from '../lib/macro-tickers';
-import { MACRO_TICKERS, MACRO_TICKERS_LIST } from '../lib/macro-tickers';
+import { MACRO_TICKERS, MACRO_TICKERS_LIST, normalizeRegimeFlag } from '../lib/macro-tickers';
 
 export const DECISION_SCALAR_COLUMNS =
     'id, source_id, ticker, signal, confidence, reasoning, model_provider, model_name, created_at, price, status, trade_id, limit_price, metadata';
@@ -132,10 +132,7 @@ function buildMacroStat(
     const price = Number(cacheEntry.price) || 0;
     const todayPctChange = Number(cacheEntry.today_pct_change) || 0;
     const stdevPct = Number(cacheEntry.stdev_pct) || 0;
-    const regimeFlag = (cacheEntry.regime_flag || 'Normal') as
-        | 'Normal'
-        | '❗ UNUSUAL'
-        | '⚠️ HIGHLY UNUSUAL';
+    const regimeFlag = normalizeRegimeFlag(cacheEntry.regime_flag);
     const fetchedAt = cacheEntry.fetched_at || null;
     const formattedTime =
         fetchedAt && !isMidnightUtcOrDateOnly(fetchedAt) ? formatEasternTime(fetchedAt) : undefined;

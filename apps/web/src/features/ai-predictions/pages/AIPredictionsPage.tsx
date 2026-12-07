@@ -259,14 +259,14 @@ function ArenaTabContent({
                                 onClick={() => setFeedViewMode('table')}
                                 className="flex items-center gap-1.5"
                             >
-                                <span>📊 Data Table</span>
+                                <span>Data Table</span>
                             </FilterButton>
                             <FilterButton
                                 active={feedViewMode === 'cards'}
                                 onClick={() => setFeedViewMode('cards')}
                                 className="flex items-center gap-1.5"
                             >
-                                <span>🎴 Feed Cards</span>
+                                <span>Feed Cards</span>
                             </FilterButton>
                         </div>
                     </div>
@@ -289,14 +289,14 @@ function ArenaTabContent({
                                     active={statusFilter === 'active'}
                                     onClick={() => setStatusFilter('active')}
                                 >
-                                    🔮 Active ({pendingPredictions.length})
+                                    Active ({pendingPredictions.length})
                                 </FilterButton>
                                 <FilterButton
                                     active={statusFilter === 'past'}
                                     activeColor="success"
                                     onClick={() => setStatusFilter('past')}
                                 >
-                                    🎯 Past Outcomes ({evaluatedPredictions.length})
+                                    Past Outcomes ({evaluatedPredictions.length})
                                 </FilterButton>
                             </div>
 

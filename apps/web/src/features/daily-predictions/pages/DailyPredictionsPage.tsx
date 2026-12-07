@@ -64,7 +64,7 @@ function AssetSwitcher({
                 className="uppercase tracking-wider"
             >
                 <span className="flex items-center gap-1.5">
-                    <span>📈 S&P 500 (SPY)</span>
+                    <span>S&P 500 (SPY)</span>
                     <Badge variant="soft" size="xs" colorScheme="neutral">
                         {spyCount}
                     </Badge>
@@ -79,7 +79,7 @@ function AssetSwitcher({
                 className="uppercase tracking-wider"
             >
                 <span className="flex items-center gap-1.5">
-                    <span>🏛️ 20+ Year Treasuries (TLT)</span>
+                    <span>20+ Year Treasuries (TLT)</span>
                     <Badge variant="soft" size="xs" colorScheme="neutral">
                         {tltCount}
                     </Badge>
@@ -94,7 +94,7 @@ function AssetSwitcher({
                 className="uppercase tracking-wider"
             >
                 <span className="flex items-center gap-1.5">
-                    <span>🎯 3 UP / 3 DOWN</span>
+                    <span>3 UP / 3 DOWN</span>
                     <Badge variant="soft" size="xs" colorScheme="neutral">
                         {picksCount}
                     </Badge>

@@ -64,7 +64,7 @@ export function GlobalMacroStats({ macroStats, lastUpdated }: GlobalMacroStatsPr
                         </div>
                     )}
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-electric-blue-500/10 border border-electric-blue-500/20 rounded-none">
-                        <span className="live-dot" />
+                        <span className="w-2 h-2 rounded-none bg-success" />
                         <span className="text-sm font-bold text-info uppercase tracking-wider font-mono">
                             Calculated Live
                         </span>
@@ -91,36 +91,30 @@ export function GlobalMacroStats({ macroStats, lastUpdated }: GlobalMacroStatsPr
 
             {/* Bonds & Treasury Yields Explanatory Banner */}
             {activeTab === 'Bonds & Treasury Yields' && (
-                <div className="p-4 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex gap-3.5 items-start animate-scale-in text-xs font-normal text-voxel-ink leading-relaxed shadow-inner">
-                    <span className="text-lg animate-pulse">💡</span>
+                <div className="p-4 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex gap-3 items-start text-xs font-normal text-voxel-ink leading-relaxed">
+                    <span className="mt-1 w-2 h-2 shrink-0 rounded-none bg-accent" />
                     <div>
                         <span className="font-bold text-voxel-ink uppercase tracking-wider block mb-1">
                             Bond Prices vs Treasury Yields (Inverse Rule)
                         </span>
                         The S&P 500 benchmark model tracks bond ETFs (`IEF` and `TLT`) directly.
                         Because bond prices move
-                        <strong className="text-electric-blue-500 font-bold"> inversely </strong> to
-                        market interest yields:
+                        <strong className="text-info font-bold"> inversely </strong> to market
+                        interest yields:
                         <ul className="list-disc list-inside mt-2 flex flex-col gap-1 text-xs text-voxel-muted">
                             <li>
-                                If{' '}
-                                <strong className="text-alert-red-500">
-                                    IEF / TLT Prices drop
-                                </strong>
-                                , actual bond interest yields are
-                                <strong className="text-neon-green-500 font-bold uppercase">
+                                If <strong className="text-danger">IEF / TLT Prices drop</strong>,
+                                actual bond interest yields are
+                                <strong className="text-success font-bold uppercase">
                                     {' '}
                                     rising{' '}
                                 </strong>{' '}
                                 (typically risk-off/hawkish).
                             </li>
                             <li>
-                                If{' '}
-                                <strong className="text-neon-green-500">
-                                    IEF / TLT Prices rise
-                                </strong>
-                                , actual bond interest yields are
-                                <strong className="text-alert-red-500 font-bold uppercase">
+                                If <strong className="text-success">IEF / TLT Prices rise</strong>,
+                                actual bond interest yields are
+                                <strong className="text-danger font-bold uppercase">
                                     {' '}
                                     falling{' '}
                                 </strong>{' '}
@@ -205,18 +199,18 @@ export function GlobalMacroStats({ macroStats, lastUpdated }: GlobalMacroStatsPr
     );
 }
 
-function RegimeBadge({ flag }: { flag: 'Normal' | '❗ UNUSUAL' | '⚠️ HIGHLY UNUSUAL' }) {
+function RegimeBadge({ flag }: { flag: 'Normal' | 'UNUSUAL' | 'HIGHLY UNUSUAL' }) {
     switch (flag) {
-        case '⚠️ HIGHLY UNUSUAL':
+        case 'HIGHLY UNUSUAL':
             return (
                 <Badge variant="soft" colorScheme="danger" size="xs">
-                    ⚠️ REGIME SHIFT
+                    REGIME SHIFT
                 </Badge>
             );
-        case '❗ UNUSUAL':
+        case 'UNUSUAL':
             return (
                 <Badge variant="soft" colorScheme="warning" size="xs">
-                    ❗ UNUSUAL
+                    UNUSUAL
                 </Badge>
             );
         default:
@@ -230,11 +224,11 @@ function RegimeBadge({ flag }: { flag: 'Normal' | '❗ UNUSUAL' | '⚠️ HIGHLY
 
 function getBarColor(flag: string): string {
     switch (flag) {
-        case '⚠️ HIGHLY UNUSUAL':
-            return 'bg-alert-red-500 glow-alert';
-        case '❗ UNUSUAL':
-            return 'bg-amber-500';
+        case 'HIGHLY UNUSUAL':
+            return 'bg-danger';
+        case 'UNUSUAL':
+            return 'bg-warning';
         default:
-            return 'bg-electric-blue-500';
+            return 'bg-info';
     }
 }

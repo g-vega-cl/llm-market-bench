@@ -58,7 +58,6 @@ export function MarketStatusHero({ data }: MarketStatusHeroProps) {
 
     const fallbackSentiment = {
         label: marketFeeling?.sentiment_label || 'Analyzing...',
-        emoji: marketFeeling?.sentiment_emoji || '🤔',
         direction: marketFeeling?.market_direction || null,
         confidence: marketFeeling?.confidence_score || null,
         why: marketFeeling?.why_explanation || null,
@@ -84,13 +83,9 @@ export function MarketStatusHero({ data }: MarketStatusHeroProps) {
                     </p>
 
                     <div className="flex flex-wrap gap-4 sm:gap-6 pt-2">
-                        <StatBadge
-                            icon="📰"
-                            label="Newsletters"
-                            value={data.newsletters?.length || 0}
-                        />
-                        <StatBadge icon="💼" label="Trades" value={totalTrades} />
-                        <StatBadge icon="🧠" label="Active Memories" value={activeMemories} />
+                        <StatBadge label="Newsletters" value={data.newsletters?.length || 0} />
+                        <StatBadge label="Trades" value={totalTrades} />
+                        <StatBadge label="Active Memories" value={activeMemories} />
                     </div>
                 </div>
 
@@ -110,11 +105,9 @@ export function MarketStatusHero({ data }: MarketStatusHeroProps) {
                                 className="gap-2"
                             >
                                 <span
-                                    className={
-                                        isMarketOpen
-                                            ? 'live-dot'
-                                            : 'w-2 h-2 rounded-none bg-steel-400'
-                                    }
+                                    className={`w-2 h-2 rounded-none ${
+                                        isMarketOpen ? 'bg-success' : 'bg-steel-400'
+                                    }`}
                                 />
                                 {isMarketOpen ? 'OPEN' : 'CLOSED'}
                             </Badge>
@@ -135,18 +128,15 @@ export function MarketStatusHero({ data }: MarketStatusHeroProps) {
                         padding="md"
                         className="rounded-none shadow-sm flex flex-col gap-4"
                     >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-bold text-electric-blue-200 uppercase tracking-wider">
                                 How I'm Feeling
                             </span>
-                            <div className="flex items-center gap-2">
-                                <span className="text-sm">{fallbackSentiment.emoji}</span>
-                                {isStale && marketFeeling && (
-                                    <span className="text-sm font-bold px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded-none whitespace-nowrap">
-                                        ⚠ STALE
-                                    </span>
-                                )}
-                            </div>
+                            {isStale && marketFeeling && (
+                                <span className="text-sm font-bold px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded-none whitespace-nowrap">
+                                    STALE
+                                </span>
+                            )}
                         </div>
 
                         <div
@@ -261,10 +251,9 @@ export function MarketStatusHero({ data }: MarketStatusHeroProps) {
     );
 }
 
-function StatBadge({ icon, label, value }: { icon: string; label: string; value: number }) {
+function StatBadge({ label, value }: { label: string; value: number }) {
     return (
         <div className="group flex items-center gap-3 px-4 py-2.5 bg-voxel-surface rounded-none border border-voxel-bevel-hi transition-all duration-300 shadow-sm cursor-default">
-            <span className="text-lg">{icon}</span>
             <div className="flex flex-col gap-0.5">
                 <div className="text-sm font-bold font-mono text-voxel-ink drop-shadow">
                     {value}

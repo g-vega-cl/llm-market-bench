@@ -78,3 +78,10 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 29. **Active voice.** Prefer it. Catch "is/are/was/were + past participle" and name the actor: "queries are validated" becomes "the compiler validates queries", "the file is parsed by the loader" becomes "the loader parses the file". Passive is fine only when the actor is unknown or genuinely doesn't matter.
 30. **Cut adverbs, or use a stronger verb.** "runs quickly" becomes "is fast" or the number. "significantly improves" becomes the measured delta. An adverb propping up a weak verb means the verb is wrong.
 31. **Prefer the plain word.** "utilize" becomes "use", "leverage" becomes "use", "facilitate" becomes "help", "numerous" becomes "many", "in the event that" becomes "if". The fancier synonym is rarely clearer.
+
+### UI microcopy and context leakage
+
+32. **Audit every UI string through the user's eyes.** Do not leak internal plumbing ("waiting for the worker", stack/implementation notes, or database enum names) into labels, placeholders, or status strips. Keep real trading receipts (model names, tool calls, formulas, paper-order IDs per `PRODUCT.md`), cut engineering noise.
+33. **Never echo a button with a hint.** If a button says `[Add a known value]`, drop the adjacent sentence explaining how to add a known value. Never label a disabled button with an instruction (`[Select items to import]`).
+34. **Ban startup marketing verbs and decorative eyebrows.** Cut "supercharge", "unleash", "elevate", "streamline", "empower", "cutting-edge", "next-generation", and "command center". Never stamp decorative monospace `// 01` eyebrows above headings that already explain themselves.
+35. **No fake telemetry.** Never pulse or dot a static status badge (`ACTIVE`, `READY`, `VERIFIED`, `LIVE TRACKING`) unless it tracks an in-flight network or background process.

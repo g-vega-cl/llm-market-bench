@@ -213,9 +213,6 @@ export function TradeActivity({ trades, decisions }: TradeActivityProps) {
                                                 {item.type === 'TRADE' && (
                                                     <>
                                                         <div className="flex items-center gap-1.5 px-2 py-0.5 voxel-trough rounded-none">
-                                                            <span className="text-sm">
-                                                                {agentInfo.emoji}
-                                                            </span>
                                                             <span className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
                                                                 {agentInfo.name}
                                                             </span>
@@ -248,9 +245,6 @@ export function TradeActivity({ trades, decisions }: TradeActivityProps) {
                                                             Rejected
                                                         </Badge>
                                                         <div className="flex items-center gap-1.5 px-2 py-0.5 voxel-trough rounded-none">
-                                                            <span className="text-sm">
-                                                                {agentInfo.emoji}
-                                                            </span>
                                                             <span className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
                                                                 {agentInfo.name}
                                                             </span>
@@ -354,23 +348,19 @@ export function TradeActivity({ trades, decisions }: TradeActivityProps) {
                                                         item.quantity?.toLocaleString('en-US') ||
                                                         'N/A'
                                                     }
-                                                    icon="📊"
                                                 />
                                                 <MetricTile
                                                     label="Price"
                                                     value={`$${Number(item.price).toFixed(2)}`}
-                                                    icon="💰"
                                                 />
                                                 <MetricTile
                                                     label="Total Value"
                                                     value={`$${((item.quantity || 0) * Number(item.price)).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
-                                                    icon="💵"
                                                 />
                                                 {item.confidence && (
                                                     <MetricTile
                                                         label="Confidence"
                                                         value={`${(item.confidence * 100).toFixed(0)}%`}
-                                                        icon="🎯"
                                                     />
                                                 )}
                                             </div>

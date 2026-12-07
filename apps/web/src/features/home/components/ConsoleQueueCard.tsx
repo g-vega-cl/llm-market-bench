@@ -62,7 +62,7 @@ function AnsweredTurnView({
                 (isOutage ? (
                     <div className="p-2.5 bg-voxel-surface border border-accent/40 flex flex-col gap-1 text-xs font-normal font-mono">
                         <div className="flex items-center gap-1.5 text-sm font-bold text-accent">
-                            <span>⚠️</span>
+                            <span className="w-2 h-2 rounded-none bg-accent" />
                             <span>DESK NOTICE: HIGH SYSTEM VOLUME</span>
                         </div>
                         <div className="text-voxel-ink leading-relaxed">
@@ -166,7 +166,7 @@ export function ConsoleQueueCard({
             {!user ? (
                 <div className="p-2.5 bg-voxel-elevated border border-voxel-bevel-hi flex flex-col gap-2">
                     <span className="text-xs font-normal font-mono text-voxel-muted">
-                        🔒 Sign in to submit hypotheses and questions for the live model.
+                        Sign in to submit hypotheses and questions for the live model.
                     </span>
                     <div>
                         <a

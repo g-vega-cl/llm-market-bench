@@ -131,9 +131,9 @@ describe('EventChainPage', () => {
         expect(screen.getByText(/You selected this event/i)).toBeInTheDocument();
 
         // Model Badges
-        expect(screen.getByText(/🤖 Claude-3-5-Sonnet/i)).toBeInTheDocument();
-        expect(screen.getByText(/🤖 Gemini-1-5-Pro/i)).toBeInTheDocument();
-        expect(screen.getByText(/🤖 DeepSeek-V3/i)).toBeInTheDocument();
+        expect(screen.getByText(/Claude-3-5-Sonnet/i)).toBeInTheDocument();
+        expect(screen.getByText(/Gemini-1-5-Pro/i)).toBeInTheDocument();
+        expect(screen.getByText(/DeepSeek-V3/i)).toBeInTheDocument();
 
         // Directional relationship badge
         expect(screen.getByText('UPDATE')).toBeInTheDocument();

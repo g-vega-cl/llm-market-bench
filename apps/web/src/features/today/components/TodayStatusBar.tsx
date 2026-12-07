@@ -52,9 +52,7 @@ function MarketStatusChip({ isMarketOpen }: { isMarketOpen: boolean }) {
     return (
         <div className="flex items-center gap-1.5 shrink-0">
             <span
-                className={
-                    isMarketOpen ? 'live-dot' : 'w-2 h-2 rounded-none bg-zinc-400 bg-zinc-600'
-                }
+                className={`w-2 h-2 rounded-none ${isMarketOpen ? 'bg-success' : 'bg-zinc-600'}`}
             />
             <Badge variant="soft" colorScheme={isMarketOpen ? 'success' : 'neutral'} size="xs">
                 {isMarketOpen ? 'MARKET OPEN' : 'MARKET CLOSED'}
@@ -65,14 +63,12 @@ function MarketStatusChip({ isMarketOpen }: { isMarketOpen: boolean }) {
 
 function SentimentSection({
     label,
-    emoji,
     direction,
     confidence,
     isStale,
     hasFeeling,
 }: {
     label: string;
-    emoji: string;
     direction: string | null;
     confidence: number | null;
     isStale: boolean;
@@ -81,7 +77,6 @@ function SentimentSection({
     return (
         <>
             <div className="flex items-center gap-2 shrink-0">
-                <span className="text-sm font-bold">{emoji}</span>
                 <span
                     className={`text-sm font-bold uppercase tracking-wider ${getDirectionColor(direction)}`}
                 >
@@ -98,7 +93,7 @@ function SentimentSection({
                 )}
                 {isStale && hasFeeling && (
                     <span className="text-sm font-bold px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded-none whitespace-nowrap">
-                        ⚠ STALE
+                        STALE
                     </span>
                 )}
             </div>
@@ -158,7 +153,6 @@ export function TodayStatusBar({ data }: TodayStatusBarProps) {
 
     const sentiment = {
         label: marketFeeling?.sentiment_label ?? 'Analyzing...',
-        emoji: marketFeeling?.sentiment_emoji ?? '🤔',
         direction: marketFeeling?.market_direction ?? null,
         confidence: marketFeeling?.confidence_score ?? null,
     };
@@ -183,7 +177,6 @@ export function TodayStatusBar({ data }: TodayStatusBarProps) {
 
                 <SentimentSection
                     label={sentiment.label}
-                    emoji={sentiment.emoji}
                     direction={sentiment.direction}
                     confidence={sentiment.confidence}
                     isStale={isSentimentStale}

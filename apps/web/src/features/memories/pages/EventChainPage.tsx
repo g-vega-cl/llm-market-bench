@@ -306,7 +306,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                                             size="xs"
                                                             colorScheme="info"
                                                         >
-                                                            🤖 {modName}
+                                                            {modName}
                                                         </Badge>
                                                     ))}
                                                 </div>
@@ -317,7 +317,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                                 <div className="p-3 bg-amber-500/5 border border-amber-500/20 rounded-none flex flex-col gap-2">
                                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                                         <span className="text-sm font-bold text-accent uppercase tracking-wide">
-                                                            🛡️ Red-Team Stress-Test
+                                                            Red-Team Stress-Test
                                                         </span>
                                                         {debate.adversary_model && (
                                                             <span className="text-xs font-mono text-voxel-muted">
@@ -431,7 +431,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                         }}
                     >
                         <Button variant="solid" colorScheme="accent" className="font-bold">
-                            💬 Interrogate Chain in AI Chat →
+                            Interrogate Chain in AI Chat →
                         </Button>
                     </Link>
 

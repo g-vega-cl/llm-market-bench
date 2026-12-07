@@ -21,7 +21,6 @@ export function NewsletterFeed({
             <section className="flex flex-col gap-4 h-full animate-slide-up">
                 <SectionHeading>Daily Intelligence Briefing</SectionHeading>
                 <div className="voxel-trough rounded-none flex flex-col items-center justify-center py-12 text-center gap-2">
-                    <span className="text-lg">📭</span>
                     <p className="text-xs font-normal text-voxel-muted">
                         No briefings ingested yet today
                     </p>
@@ -37,7 +36,7 @@ export function NewsletterFeed({
 
                 {newsletters.length > 0 && (
                     <Badge colorScheme="accent" variant="soft" size="xs">
-                        📰 {newsletters.length} Brief{newsletters.length !== 1 ? 's' : ''}
+                        {newsletters.length} Brief{newsletters.length !== 1 ? 's' : ''}
                     </Badge>
                 )}
             </div>
@@ -46,7 +45,6 @@ export function NewsletterFeed({
                 <Card padding="md" className="voxel-card flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2 border-b border-voxel-bevel-hi/60 pb-1.5">
                         <div className="flex items-center gap-1.5">
-                            <span className="text-sm">🤖</span>
                             <span className="text-xs font-normal uppercase tracking-wider text-accent font-bold">
                                 AI News Synthesis
                             </span>
@@ -125,7 +123,6 @@ export function NewsletterFeed({
                 </div>
             ) : (
                 <div className="voxel-trough rounded-none flex flex-col items-center justify-center py-12 text-center gap-2">
-                    <span className="text-lg">📭</span>
                     <p className="text-xs font-normal text-voxel-muted">
                         No individual briefings ingested yet today
                     </p>

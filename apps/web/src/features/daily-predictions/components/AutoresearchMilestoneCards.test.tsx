@@ -47,7 +47,7 @@ describe('AutoresearchMilestoneCards', () => {
 
         expect(screen.getByText('Current Active Prompt')).toBeInTheDocument();
         expect(screen.getByText('daily-active-1')).toBeInTheDocument();
-        expect(screen.getByText('🟢 ACTIVE')).toBeInTheDocument();
+        expect(screen.getByText('ACTIVE')).toBeInTheDocument();
 
         expect(screen.getByText('Active Ratchet Score')).toBeInTheDocument();
         expect(screen.getAllByText('75.00').length).toBe(2);
@@ -135,7 +135,7 @@ describe('AutoresearchMilestoneCards', () => {
         );
 
         expect(screen.getByText('daily-pred-baseline')).toBeInTheDocument();
-        expect(screen.getByText('🏆 BASELINE')).toBeInTheDocument();
+        expect(screen.getByText('BASELINE')).toBeInTheDocument();
         expect(screen.getAllByText('86.64').length).toBeGreaterThanOrEqual(1);
     });
 });

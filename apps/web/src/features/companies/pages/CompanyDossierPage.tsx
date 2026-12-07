@@ -109,7 +109,7 @@ function MoatAndValuationGrid({ report }: { report: CompanyResearchReport }) {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
             <Card variant="default" className="p-4 border border-zinc-800 flex flex-col gap-2">
                 <span className="text-sm font-bold uppercase text-zinc-400 tracking-wider">
-                    🏰 Economic Moat & Quality
+                    Economic Moat & Quality
                 </span>
                 <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-zinc-200">
@@ -130,7 +130,7 @@ function MoatAndValuationGrid({ report }: { report: CompanyResearchReport }) {
 
             <Card variant="default" className="p-4 border border-zinc-800 flex flex-col gap-2">
                 <span className="text-sm font-bold uppercase text-zinc-400 tracking-wider">
-                    📊 Valuation & Multiples
+                    Valuation & Multiples
                 </span>
                 <p className="text-xs font-normal text-zinc-300">
                     {report.valuation_summary ||
@@ -140,7 +140,7 @@ function MoatAndValuationGrid({ report }: { report: CompanyResearchReport }) {
 
             <Card variant="default" className="p-4 border border-zinc-800 flex flex-col gap-2">
                 <span className="text-sm font-bold uppercase text-zinc-400 tracking-wider">
-                    📈 Options & Volatility Surface
+                    Options & Volatility Surface
                 </span>
                 <p className="text-xs font-normal text-zinc-300">
                     {report.options_sentiment_summary ||
@@ -238,7 +238,7 @@ export function CompanyDossierPage({ initialData }: CompanyDossierPageProps) {
                         className="p-4 border border-amber-500/20 bg-amber-500/5 flex flex-col gap-2"
                     >
                         <span className="text-sm font-bold uppercase text-amber-400 tracking-wider">
-                            ⚠️ Thesis Falsification Criteria (What Breaks This Call)
+                            Thesis Falsification Criteria (What Breaks This Call)
                         </span>
                         <ul className="flex flex-col gap-1 list-disc list-inside text-xs font-normal text-zinc-300">
                             {activeReport.falsification_triggers.map((trigger) => (

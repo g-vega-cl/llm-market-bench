@@ -372,7 +372,6 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                     {/* Check if we have constituents data */}
                     {constituents.length === 0 ? (
                         <div className="py-12 text-center text-voxel-muted flex flex-col gap-2 border border-dashed border-voxel-bevel-hi rounded-none shadow-sm">
-                            <span className="text-sm">⚠️</span>
                             <h4 className="text-sm font-bold text-voxel-ink">
                                 No Constituent-Level Data Available
                             </h4>

@@ -17,13 +17,12 @@ export function IntradayNewsWire({ items }: IntradayNewsWireProps) {
         return (
             <section className="flex flex-col gap-4 animate-slide-up">
                 <div className="flex items-center justify-between gap-4 flex-wrap">
-                    <SectionHeading>⚡ Intraday Market Wire</SectionHeading>
+                    <SectionHeading>Intraday Market Wire</SectionHeading>
                     <Badge variant="soft" colorScheme="accent" size="xs">
                         Vetted by Jev AI
                     </Badge>
                 </div>
                 <div className="flex flex-col items-center justify-center py-10 rounded-none border border-dashed border-zinc-800 bg-zinc-900/30 text-center gap-2">
-                    <span className="text-lg">📡</span>
                     <p className="text-sm font-bold text-zinc-300">
                         No breaking catalysts detected yet today
                     </p>
@@ -42,7 +41,7 @@ export function IntradayNewsWire({ items }: IntradayNewsWireProps) {
         <section className="flex flex-col gap-4 animate-slide-up">
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
-                    <SectionHeading>⚡ Intraday Market Wire</SectionHeading>
+                    <SectionHeading>Intraday Market Wire</SectionHeading>
                     <Badge variant="soft" colorScheme="accent" size="xs">
                         Vetted by Jev AI
                     </Badge>
@@ -55,7 +54,7 @@ export function IntradayNewsWire({ items }: IntradayNewsWireProps) {
                         variant={activeTab === 'catalysts' ? 'solid' : 'outline'}
                         onClick={() => setActiveTab('catalysts')}
                     >
-                        ⚡ Catalysts ({catalysts.length})
+                        Catalysts ({catalysts.length})
                     </Button>
                     <Button
                         size="sm"
@@ -63,14 +62,13 @@ export function IntradayNewsWire({ items }: IntradayNewsWireProps) {
                         variant={activeTab === 'noise' ? 'solid' : 'outline'}
                         onClick={() => setActiveTab('noise')}
                     >
-                        🔇 Filtered Noise ({noiseItems.length})
+                        Filtered Noise ({noiseItems.length})
                     </Button>
                 </div>
             </div>
 
             {visibleItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-10 rounded-none border border-dashed border-zinc-800 bg-zinc-900/30 text-center gap-2">
-                    <span className="text-lg">{activeTab === 'catalysts' ? '📡' : '🧹'}</span>
                     <p className="text-sm font-bold text-zinc-300">
                         {activeTab === 'catalysts'
                             ? 'No breaking catalysts detected yet today'
@@ -115,8 +113,7 @@ export function IntradayNewsWire({ items }: IntradayNewsWireProps) {
                                             size="xs"
                                             className="font-mono text-sm font-bold tracking-wider whitespace-nowrap"
                                         >
-                                            {isNoise ? '🔇' : '⚡'} {item.jev_choice}{' '}
-                                            {item.jev_confidence}%
+                                            {item.jev_choice} {item.jev_confidence}%
                                         </Badge>
                                     </div>
 

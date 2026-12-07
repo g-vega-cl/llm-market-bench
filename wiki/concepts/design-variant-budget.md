@@ -53,9 +53,13 @@ Each component file may use at most two `(size, weight)` combinations across its
 
 Each component file may use at most two decorative border treatments (1px rule, 2px rule, 4px accent bar, dashed). Structural borders (`border-collapse`, `border-0`, `divide-*`, `ring*`, `outline*`) are excluded. A file that mixes a 1px rule, a 2px rule, and a 4px accent bar is flagged.
 
+### 7. Motivated UI & anti-slop guards
+
+UI source and config files (`packages/ui-design-system/src`, `packages/config`, `apps/web/src`) enforce zero decorative emojis (Unicode pictographs, flags, keycaps), zero unmotivated `animate-pulse` / `animate-ping` / circular `.live-dot` (`pulse-live`) telemetry outside loading and live-streaming states, and zero startup marketing buzzwords (`supercharge`, `unleash`, `elevate`, `streamline`, `empower`, `cutting-edge`, `next-generation`, `command center`).
+
 ## Enforcement
 
-`apps/web/src/test/design-variant-budget.test.tsx` runs in the standard `pnpm test` suite (and therefore in the pre-commit hook). It walks `packages/ui-design-system/src` and `apps/web/src`, skipping `node_modules`, `dist`, `coverage`, `build`, `.scratch`, `.git`, and `.netlify`, and asserts every rule above.
+`apps/web/src/test/design-variant-budget.test.tsx` runs in the standard `pnpm test` suite (and therefore in the pre-commit hook). It walks `packages/ui-design-system/src`, `packages/config`, and `apps/web/src`, skipping `node_modules`, `dist`, `coverage`, `build`, `.scratch`, `.git`, and `.netlify`, and asserts every rule above.
 
 The test is intentionally strict: a single `dark:` class or a single raw `<button>` fails the suite. This keeps the design system from silently regressing as new pages are added.
 
@@ -65,4 +69,5 @@ The test is intentionally strict: a single `dark:` class or a single raw `<butto
 - [[concepts/fluent-responsive-design]] — the layout half of the same design specification
 - [[concepts/in-flow-inspection]] — the interaction half (zero floating overlays)
 - [[concepts/cumulative-layout-shift]] — the loading/CLS half
+- [[sources/llm-ui-smells-source]] — motivated UI, telemetry, and anti-slop microcopy taxonomy
 - [[entities/agent-rules]] — the mandate list that references the design spec

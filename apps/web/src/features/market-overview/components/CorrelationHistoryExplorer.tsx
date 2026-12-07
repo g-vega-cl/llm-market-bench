@@ -115,10 +115,10 @@ export function CorrelationHistoryExplorer({
 
     // Quick jump recommendations
     const quickJumps = [
-        { label: '🪙 Crypto Decoupling', a: 'BTCUSD', b: 'ETHUSD' },
-        { label: '⚖️ Equities vs Bonds', a: 'QQQ', b: 'TLT' },
-        { label: '🛡️ Safe Havens', a: 'SPY', b: 'GLD' },
-        { label: '🛢️ Commodities Shift', a: 'USO', b: 'GLD' },
+        { label: 'Crypto Decoupling', a: 'BTCUSD', b: 'ETHUSD' },
+        { label: 'Equities vs Bonds', a: 'QQQ', b: 'TLT' },
+        { label: 'Safe Havens', a: 'SPY', b: 'GLD' },
+        { label: 'Commodities Shift', a: 'USO', b: 'GLD' },
     ];
 
     const handleQuickJump = (a: string, b: string) => {
@@ -275,14 +275,12 @@ export function CorrelationHistoryExplorer({
 
             {error && !loading && (
                 <div className="p-6 bg-amber-500/10 border border-amber-500/20 rounded-none text-center flex flex-col gap-2">
-                    <span className="text-lg block">⚠️</span>
                     <p className="text-sm font-bold text-accent">{error}</p>
                 </div>
             )}
 
             {!tickerA || !tickerB ? (
                 <div className="p-12 border border-dashed border-voxel-bevel-hi rounded-none text-center flex flex-col gap-2">
-                    <span className="text-lg block animate-float">📈</span>
                     <h4 className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
                         Select an asset pair to view historical progression
                     </h4>
@@ -295,7 +293,6 @@ export function CorrelationHistoryExplorer({
 
             {timeframe === '7d' && history.length > 0 && !loading && !error && (
                 <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-none flex items-start gap-3 text-accent animate-slide-up">
-                    <span className="text-lg">⚠️</span>
                     <div className="text-xs font-normal">
                         <span className="font-bold block mb-0.5">
                             7-Day Correlation Disclaimer:

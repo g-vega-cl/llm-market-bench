@@ -44,7 +44,7 @@ export function SelectedVariantHeader({
                     )}
                     {isActiveVariant && (
                         <span className="text-sm font-bold px-2 py-0.5 rounded-none bg-emerald-950/60 text-success border border-emerald-500/30">
-                            🟢 CURRENT ACTIVE
+                            CURRENT ACTIVE
                         </span>
                     )}
                     <Badge colorScheme={statusBadge.colorScheme} variant="soft" size="xs">
@@ -115,7 +115,7 @@ export function AutoresearchHistoryArena({
                 </h2>
                 {activePromptTag && (
                     <div className="inline-flex items-center gap-1.5 bg-emerald-950/40 border border-emerald-500/30 px-3 py-1 rounded-none text-sm text-success font-bold">
-                        <span>🟢 Active Runtime:</span>
+                        <span>Active Runtime:</span>
                         <code className="font-mono font-bold">{activePromptTag}</code>
                     </div>
                 )}

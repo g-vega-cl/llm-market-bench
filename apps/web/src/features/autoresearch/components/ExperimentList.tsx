@@ -88,7 +88,7 @@ export function ExperimentList({ experiments, onSelect, selectedId }: Experiment
                                             variant="soft"
                                             className="px-1.5 py-0 font-sans tracking-wide"
                                         >
-                                            🛠️ Pull
+                                            Pull
                                         </Badge>
                                     )}
                                 </div>

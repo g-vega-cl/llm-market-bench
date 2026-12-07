@@ -11,7 +11,7 @@ export interface DailyStockPicksTabProps {
 }
 
 const STOCK_MODELS = [
-    { id: 'consensus', label: '⭐ Consensus' },
+    { id: 'consensus', label: 'Consensus' },
     ...STOCK_PICKER_TRACK_MODELS.map((m) => ({ id: m.id, label: m.label })),
 ];
 
@@ -215,7 +215,7 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
                             <Card className="p-5 rounded-none border-t-4 border-t-emerald-600 border-x border-b border-voxel-bevel-hi bg-voxel-surface flex flex-col gap-4">
                                 <div className="flex items-center justify-between border-b border-voxel-bevel-hi pb-3">
                                     <span className="font-bold text-sm uppercase tracking-wider text-success flex items-center gap-2">
-                                        <span>🟢</span> 3 Stocks To Go UP (Long)
+                                        3 Stocks To Go UP (Long)
                                     </span>
                                     <Badge variant="soft" colorScheme="success">
                                         Long Basket
@@ -231,7 +231,7 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
                             <Card className="p-5 rounded-none border-t-4 border-t-rose-600 border-x border-b border-voxel-bevel-hi bg-voxel-surface flex flex-col gap-4">
                                 <div className="flex items-center justify-between border-b border-voxel-bevel-hi pb-3">
                                     <span className="font-bold text-sm uppercase tracking-wider text-danger flex items-center gap-2">
-                                        <span>🔴</span> 3 Stocks To Go DOWN (Short)
+                                        3 Stocks To Go DOWN (Short)
                                     </span>
                                     <Badge variant="soft" colorScheme="danger">
                                         Short Basket

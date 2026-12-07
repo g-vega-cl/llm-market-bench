@@ -5,7 +5,7 @@ import { useState } from 'react';
 interface Step {
     id: number;
     title: string;
-    icon: string;
+    tag: string;
     description: string;
     details: React.ReactNode;
 }
@@ -17,25 +17,25 @@ export function ThoughtProcessFlow() {
         {
             id: 0,
             title: 'Phase 1: Ingestion',
-            icon: '📥',
+            tag: '01',
             description: 'The engine receives a raw newsletter and cleans it for processing.',
             details: (
-                <div className="space-y-4">
-                    <div>
-                        <span className="text-xs font-mono text-voxel-muted uppercase tracking-widest">
+                <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1">
+                        <span className="text-xs font-normal text-voxel-muted">
                             Raw Input (Gmail)
                         </span>
-                        <div className="mt-1 p-3 rounded bg-slate-900/80 border border-slate-700 text-xs font-mono text-slate-400 overflow-x-auto">
+                        <div className="p-3 rounded-none bg-voxel-trough border border-voxel-bevel-hi text-xs font-normal font-mono text-voxel-muted overflow-x-auto">
                             {'<html>'}... Breaking: Tesla (TSLA) Q4 deliveries exceed all analyst
                             expectations. Elon Musk hints at new AI factory in Texas. [AD: Buy the
                             best mattresses here!] ...{'</html>'}
                         </div>
                     </div>
-                    <div>
-                        <span className="text-xs font-mono text-emerald-500 uppercase tracking-widest">
+                    <div className="flex flex-col gap-1">
+                        <span className="text-xs font-normal text-success">
                             Gemini De-advertised Output
                         </span>
-                        <div className="mt-1 p-3 rounded bg-emerald-900/20 border border-emerald-900/50 text-xs font-mono text-emerald-300">
+                        <div className="p-3 rounded-none bg-voxel-trough border border-success/40 text-xs font-normal font-mono text-success">
                             Tesla (TSLA) Q4 deliveries exceeded expectations. High probability of
                             positive earnings impact.
                         </div>
@@ -46,26 +46,22 @@ export function ThoughtProcessFlow() {
         {
             id: 1,
             title: 'Phase 2: RAG Retrieval',
-            icon: '🧠',
+            tag: '02',
             description:
                 'The engine queries pgvector for historical context using Gemini embeddings.',
             details: (
-                <div className="space-y-4">
-                    <div>
-                        <span className="text-xs font-mono text-purple-400 uppercase tracking-widest">
-                            Top pgvector Matches (Similarity {'>'} 0.85)
-                        </span>
-                        <div className="mt-2 space-y-2">
-                            <div className="p-3 rounded bg-slate-900/80 border-l-2 border-purple-500 text-xs text-slate-300">
-                                <span className="text-purple-400 font-bold">[MARKET EVENT]</span>{' '}
-                                Oct 2024: TSLA Q3 earnings beat led to 12% price surge over 5 days.
-                            </div>
-                            <div className="p-3 rounded bg-slate-900/80 border-l-2 border-purple-500 text-xs text-slate-300">
-                                <span className="text-purple-400 font-bold">[LESSON LEARNED]</span>{' '}
-                                "Avoid TSLA during trade war rhetoric even with delivery beats."
-                                (Manager Agent, Dec 2024)
-                            </div>
-                        </div>
+                <div className="flex flex-col gap-2">
+                    <span className="text-xs font-normal text-info">
+                        Top pgvector Matches (Similarity {'>'} 0.85)
+                    </span>
+                    <div className="p-3 rounded-none bg-voxel-trough border-l-2 border-info text-xs font-normal text-voxel-ink">
+                        <span className="text-info font-bold">[MARKET EVENT]</span> Oct 2024: TSLA
+                        Q3 earnings beat led to 12% price surge over 5 days.
+                    </div>
+                    <div className="p-3 rounded-none bg-voxel-trough border-l-2 border-info text-xs font-normal text-voxel-ink">
+                        <span className="text-info font-bold">[LESSON LEARNED]</span> "Avoid TSLA
+                        during trade war rhetoric even with delivery beats." (Manager Agent, Dec
+                        2024)
                     </div>
                 </div>
             ),
@@ -73,27 +69,28 @@ export function ThoughtProcessFlow() {
         {
             id: 2,
             title: 'Phase 3: LLM Analysis',
-            icon: '🤖',
-            description: 'Claude 4.5 Sonnet analyzes the data and uses live market tools.',
+            tag: '03',
+            description: 'Claude analyzes the data and calls live market tools.',
             details: (
-                <div className="space-y-4">
-                    <div>
-                        <span className="text-xs font-mono text-blue-400 uppercase tracking-widest">
-                            Provider: Anthropic / Claude-3-5-Sonnet
+                <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-2">
+                        <span className="text-xs font-normal text-accent">
+                            Provider: Anthropic / Claude
                         </span>
-                        <div className="mt-2 p-3 rounded bg-slate-900 border border-slate-700 italic text-sm text-slate-300">
-                            "The Q4 delivery beat is a massive catalyst. Based on historical context
+                        <div className="p-3 rounded-none bg-voxel-trough border border-voxel-bevel-hi italic text-xs font-normal text-voxel-ink">
+                            "The Q4 delivery beat is a strong catalyst. Based on historical context
                             from Oct 2024, I expect momentum. Calling tool to verify current
                             liquidity..."
                         </div>
                     </div>
-                    <div className="flex items-center gap-3 p-2 rounded bg-blue-900/20 border border-blue-900/50 text-xs font-mono text-blue-300">
-                        <span className="animate-pulse">🛠️</span>
+                    <div className="flex items-center gap-3 p-2 rounded-none bg-voxel-trough border border-info/40 text-xs font-normal font-mono text-info">
+                        <span className="w-2 h-2 shrink-0 rounded-none bg-info" />
                         <span>
-                            get_stock_quote(ticker: "TSLA") -{'>'} <b>$248.50</b> (Mkt Cap: $789B)
+                            get_stock_quote(ticker: "TSLA") →{' '}
+                            <span className="font-bold">$248.50</span> (Mkt Cap: $789B)
                         </span>
                     </div>
-                    <div className="p-2 px-3 rounded bg-emerald-500/20 text-emerald-400 font-bold text-center border border-emerald-500/30">
+                    <div className="p-2 px-3 rounded-none bg-voxel-trough text-success text-sm font-bold text-center border border-success/40">
                         SIGNAL: BUY | CONFIDENCE: 88%
                     </div>
                 </div>
@@ -102,27 +99,28 @@ export function ThoughtProcessFlow() {
         {
             id: 3,
             title: 'Phase 4: Skeptical Audit',
-            icon: '🛡️',
+            tag: '04',
             description: "A skeptic audits the decision to ensure it's not a hallucination.",
             details: (
-                <div className="space-y-4">
-                    <div>
-                        <span className="text-xs font-mono text-amber-500 uppercase tracking-widest">
+                <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-2">
+                        <span className="text-xs font-normal text-warning">
                             Audit SOP: "Silver to our Gold"
                         </span>
-                        <div className="mt-2 p-3 rounded bg-slate-900 border border-slate-700 text-xs text-slate-300">
+                        <div className="p-3 rounded-none bg-voxel-trough border border-voxel-bevel-hi text-xs font-normal text-voxel-ink">
                             "Signal verified. However, volatility is high (IV: 45%). Checking
                             alternative sector plays to hedge risk..."
                         </div>
                     </div>
-                    <div className="flex items-center gap-3 p-2 rounded bg-amber-900/20 border border-amber-900/50 text-xs font-mono text-amber-300">
-                        <span>🛠️</span>
+                    <div className="flex items-center gap-3 p-2 rounded-none bg-voxel-trough border border-warning/40 text-xs font-normal font-mono text-warning">
+                        <span className="w-2 h-2 shrink-0 rounded-none bg-warning" />
                         <span>
-                            get_sector_alternatives(ticker: "TSLA") -{'>'} <b>RIVN, LCID</b>
+                            get_sector_alternatives(ticker: "TSLA") →{' '}
+                            <span className="font-bold">RIVN, LCID</span>
                         </span>
                     </div>
-                    <div className="p-2 px-3 rounded bg-blue-500/20 text-blue-400 font-bold text-center border border-blue-500/30 text-sm">
-                        STATUS: APPROVED (ADJUSTED ALLOCATION - 5% → 3%)
+                    <div className="p-2 px-3 rounded-none bg-voxel-trough text-info text-sm font-bold text-center border border-info/40">
+                        STATUS: APPROVED (ADJUSTED ALLOCATION: 5% → 3%)
                     </div>
                 </div>
             ),
@@ -130,24 +128,22 @@ export function ThoughtProcessFlow() {
         {
             id: 4,
             title: 'Phase 5: Trade Execution',
-            icon: '⚖️',
+            tag: '05',
             description: 'The engine validates margin and commits the trade to the ledger.',
             details: (
                 <div className="flex flex-col gap-4">
-                    <div className="grid grid-cols-2 gap-2 text-xs font-mono uppercase">
-                        <div className="p-2 bg-slate-900/50 border border-slate-800 rounded-none shadow-sm">
-                            Reg T Check: <span className="text-emerald-500 font-bold">Passed</span>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-normal font-mono uppercase">
+                        <div className="p-2 bg-voxel-trough border border-voxel-bevel-hi rounded-none">
+                            Reg T Check: <span className="text-success font-bold">Passed</span>
                         </div>
-                        <div className="p-2 bg-slate-900/50 border border-slate-800 rounded-none shadow-sm">
-                            Margin Check: <span className="text-emerald-500 font-bold">Passed</span>
+                        <div className="p-2 bg-voxel-trough border border-voxel-bevel-hi rounded-none">
+                            Margin Check: <span className="text-success font-bold">Passed</span>
                         </div>
                     </div>
-                    <div className="p-4 rounded-none bg-slate-900/80 border border-emerald-500/30 shadow-sm flex flex-col gap-2">
-                        <div className="flex justify-between items-center">
-                            <span className="text-emerald-400 font-bold text-sm">
-                                TRADE EXECUTED
-                            </span>
-                            <span className="text-xs font-mono text-voxel-muted">
+                    <div className="p-4 rounded-none bg-voxel-trough border border-success/40 flex flex-col gap-2">
+                        <div className="flex flex-wrap justify-between items-center gap-2">
+                            <span className="text-success text-sm font-bold">TRADE EXECUTED</span>
+                            <span className="text-xs font-normal font-mono text-voxel-muted">
                                 ID: tr_8a92f2
                             </span>
                         </div>
@@ -164,18 +160,17 @@ export function ThoughtProcessFlow() {
         },
     ];
 
-    return (
-        <section className="mt-12 py-12 px-6 rounded-none bg-slate-900/40 border border-slate-800  relative overflow-hidden shadow-sm">
-            <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/3 w-96 h-96 bg-blue-500/10 blur-3xl pointer-events-none" />
+    const current = steps[activeStep] ?? steps[0];
 
+    return (
+        <section className="py-8 px-6 rounded-none bg-voxel-surface border border-voxel-bevel-hi">
             <div className="max-w-4xl mx-auto flex flex-col gap-8">
                 <div className="text-center flex flex-col gap-2">
-                    <h2 className="text-sm font-bold font-display uppercase tracking-wider text-voxel-ink">
+                    <h2 className="text-sm font-bold uppercase tracking-wider text-voxel-ink">
                         Deep Dive: Follow a Single Thought
                     </h2>
-                    <p className="text-slate-400 text-xs font-normal">
-                        Click through the actual data flow of a real-world TSLA trade generated by
-                        Benchify.
+                    <p className="text-voxel-muted text-xs font-normal">
+                        Click through the data flow of a TSLA trade generated by Benchify.
                     </p>
                 </div>
 
@@ -184,58 +179,43 @@ export function ThoughtProcessFlow() {
                         <Button
                             key={step.id}
                             variant={activeStep === idx ? 'solid' : 'outline'}
-                            colorScheme="info"
-                            className="flex-col p-4 rounded-none transition-all duration-300 shadow-sm"
+                            colorScheme={activeStep === idx ? 'accent' : 'neutral'}
+                            className="flex-col p-4 rounded-none"
                             onClick={() => setActiveStep(idx)}
                         >
-                            <span
-                                className={`text-lg mb-2 transition-transform duration-300 ${activeStep === idx ? 'scale-125' : 'group-hover:scale-110'}`}
-                            >
-                                {step.icon}
-                            </span>
-                            <span
-                                className={`text-sm font-bold uppercase tracking-widest text-center ${activeStep === idx ? '' : 'text-voxel-muted'}`}
-                            >
+                            <span className="text-xs font-normal font-mono">{step.tag}</span>
+                            <span className="text-sm font-bold uppercase text-center">
                                 Step {idx + 1}
                             </span>
                         </Button>
                     ))}
                 </div>
 
-                <div className="relative min-h-[350px] flex items-center justify-center">
-                    {steps.map((step, idx) => (
-                        <div
-                            key={step.id}
-                            className={`absolute inset-0 transition-all duration-500 flex flex-col md:flex-row gap-8 items-center ${
-                                activeStep === idx
-                                    ? 'opacity-100 translate-y-0 pointer-events-auto'
-                                    : 'opacity-0 translate-y-8 pointer-events-none'
-                            }`}
-                        >
-                            <div className="w-full md:w-1/3 text-center md:text-left flex flex-col gap-2">
-                                <span className="text-blue-500 font-mono text-sm font-bold uppercase tracking-widest block">
-                                    {step.title}
-                                </span>
-                                <h3 className="text-sm font-bold text-voxel-ink leading-tight">
-                                    {step.description}
-                                </h3>
-                                <div className="hidden md:flex flex-wrap gap-2 mt-auto">
-                                    <div className="w-1.5 h-1.5 rounded-none bg-blue-500 animate-pulse" />
-                                    <div className="w-1.5 h-1.5 rounded-none bg-blue-500/60" />
-                                    <div className="w-1.5 h-1.5 rounded-none bg-blue-500/30" />
-                                </div>
-                            </div>
-                            <div className="w-full md:w-2/3 p-6 rounded-none bg-slate-900/60 border border-slate-800 shadow-sm relative flex flex-col gap-4">
-                                <div className="absolute top-0 right-0 p-3 opacity-10">
-                                    <span className="text-sm font-bold">{step.icon}</span>
-                                </div>
-                                {step.details}
-                            </div>
+                <div className="flex flex-wrap gap-6 items-start min-w-0">
+                    <div className="flex-1 basis-56 min-w-0 flex flex-col gap-2">
+                        <span className="text-accent font-mono text-sm font-bold uppercase">
+                            {current.title}
+                        </span>
+                        <h3 className="text-sm font-bold text-voxel-ink leading-tight">
+                            {current.description}
+                        </h3>
+                        <div className="flex flex-wrap gap-2 pt-2">
+                            {steps.map((step, idx) => (
+                                <div
+                                    key={step.id}
+                                    className={`w-1.5 h-1.5 rounded-none ${
+                                        idx === activeStep ? 'bg-accent' : 'bg-voxel-bevel-hi'
+                                    }`}
+                                />
+                            ))}
                         </div>
-                    ))}
+                    </div>
+                    <div className="flex-[2] basis-80 min-w-0 p-6 rounded-none bg-voxel-trough border border-voxel-bevel-hi flex flex-col gap-4">
+                        {current.details}
+                    </div>
                 </div>
 
-                <div className="flex justify-between items-center border-t border-slate-800 pt-6">
+                <div className="flex flex-wrap justify-between items-center gap-4 border-t border-voxel-bevel-hi pt-6">
                     <Button
                         variant="outline"
                         colorScheme="neutral"
@@ -246,16 +226,19 @@ export function ThoughtProcessFlow() {
                         ← Prev
                     </Button>
                     <div className="flex gap-1.5">
-                        {steps.map((_, idx) => (
+                        {steps.map((step, idx) => (
                             <div
-                                key={idx}
-                                className={`h-2 transition-all duration-300 rounded-none ${activeStep === idx ? 'bg-blue-500 w-6' : 'bg-slate-700 w-2'}`}
+                                key={step.id}
+                                className={`h-2 transition-all duration-200 rounded-none ${
+                                    activeStep === idx ? 'bg-accent w-6' : 'bg-voxel-bevel-hi w-2'
+                                }`}
                             />
                         ))}
                     </div>
                     <Button
-                        colorScheme="info"
-                        className="px-6 py-2 text-sm font-bold shadow-sm"
+                        variant="solid"
+                        colorScheme="accent"
+                        className="px-6 py-2 text-sm font-bold"
                         disabled={activeStep === steps.length - 1}
                         onClick={() =>
                             setActiveStep((prev) => Math.min(steps.length - 1, prev + 1))

@@ -209,7 +209,7 @@ export function LabDirectoryView() {
                         </h1>
                         <p className="text-xs font-normal text-voxel-muted">
                             Direct access to research modules, telemetry inspectors, audits, and
-                            archived models while we streamline the core benchmark.
+                            archived models while we focus on the core benchmark.
                         </p>
                     </div>
                     <Badge colorScheme="accent" variant="solid" size="sm">

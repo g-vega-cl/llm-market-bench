@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoricalPricePoint } from './macro-tickers';
-import { calculateMacroStats } from './macro-tickers';
+import { calculateMacroStats, normalizeRegimeFlag } from './macro-tickers';
 
 describe('calculateMacroStats', () => {
     it('returns default fallback when history is missing or insufficient', () => {
@@ -64,7 +64,7 @@ describe('calculateMacroStats', () => {
 
         expect(result.hasHistory).toBe(true);
         expect(result.todayPctChange).toBeCloseTo(1.0, 2);
-        expect(result.regimeFlag).toBe('⚠️ HIGHLY UNUSUAL');
+        expect(result.regimeFlag).toBe('HIGHLY UNUSUAL');
     });
 
     it('flags UNUSUAL movements when move is greater than 1.5 * stdev but less than 2 * stdev', () => {
@@ -76,7 +76,7 @@ describe('calculateMacroStats', () => {
         // todayPctChange = (102.1 - 100)/100 = 2.1%
         // 1.5 * stdev = 1.74%
         // 2.0 * stdev = 2.32%
-        // Today's move (2.1%) is between 1.74% and 2.32%, yielding exactly ❗ UNUSUAL
+        // Today's move (2.1%) is between 1.74% and 2.32%, yielding exactly UNUSUAL
         const history: HistoricalPricePoint[] = [
             { price: 100, fetched_at: '2026-05-26T16:00:00Z' },
             { price: 99, fetched_at: '2026-05-25T16:00:00Z' },
@@ -88,7 +88,19 @@ describe('calculateMacroStats', () => {
         const result = calculateMacroStats('SPY', 'S&P 500', 'Equities', 102.1, history);
 
         expect(result.hasHistory).toBe(true);
-        expect(result.regimeFlag).toBe('❗ UNUSUAL');
+        expect(result.regimeFlag).toBe('UNUSUAL');
+    });
+});
+
+describe('normalizeRegimeFlag', () => {
+    it('strips legacy emoji prefixes and maps to canonical RegimeFlag values', () => {
+        expect(normalizeRegimeFlag('⚠️ HIGHLY UNUSUAL')).toBe('HIGHLY UNUSUAL');
+        expect(normalizeRegimeFlag('❗ UNUSUAL')).toBe('UNUSUAL');
+        expect(normalizeRegimeFlag('highly unusual')).toBe('HIGHLY UNUSUAL');
+        expect(normalizeRegimeFlag('unusual')).toBe('UNUSUAL');
+        expect(normalizeRegimeFlag('Normal')).toBe('Normal');
+        expect(normalizeRegimeFlag(null)).toBe('Normal');
+        expect(normalizeRegimeFlag(undefined)).toBe('Normal');
     });
 });
 

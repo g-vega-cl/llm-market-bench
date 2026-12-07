@@ -42,9 +42,7 @@ function CheckpointBody({ cp }: { cp: Checkpoint }) {
     if (cp.isInProgress) {
         return (
             <>
-                <div className="text-sm font-bold font-mono mt-1 text-amber-400 animate-pulse">
-                    Pending
-                </div>
+                <div className="text-sm font-bold font-mono mt-1 text-warning">Pending</div>
                 <div className="text-xs text-voxel-muted font-mono font-normal mt-0.5">
                     In Progress
                 </div>

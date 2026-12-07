@@ -32,7 +32,7 @@ export function LiveSwitchConfirmation({
             className="voxel-trough bg-voxel-trough p-3 flex flex-wrap items-center justify-between gap-3 text-xs font-normal text-voxel-ink rounded-none min-w-0"
         >
             <span className="min-w-0 break-words">
-                <span className="font-bold text-warning">⚠</span>{' '}
+                <span className="font-bold text-warning">LIVE CONFLICT:</span>{' '}
                 <span className="font-bold">{conflictingRecipe.name}</span> is currently live (30m).
                 Enable live for <span className="font-bold">{targetRecipeName}</span> instead?
             </span>

@@ -199,12 +199,12 @@ describe('daily-predictions-helpers', () => {
 
     describe('badge and subtitle helpers', () => {
         it('returns proper active badges', () => {
-            expect(getActiveBadge('active')).toEqual({ text: '🟢 ACTIVE', colorScheme: 'success' });
+            expect(getActiveBadge('active')).toEqual({ text: 'ACTIVE', colorScheme: 'success' });
             expect(getActiveBadge('baseline')).toEqual({
-                text: '🏆 BASELINE',
+                text: 'BASELINE',
                 colorScheme: 'accent',
             });
-            expect(getActiveBadge('saved')).toEqual({ text: '📦 SAVED', colorScheme: 'neutral' });
+            expect(getActiveBadge('saved')).toEqual({ text: 'SAVED', colorScheme: 'neutral' });
         });
 
         it('returns proper milestone subtitle', () => {
@@ -218,19 +218,19 @@ describe('daily-predictions-helpers', () => {
         it('returns proper sidebar status badges', () => {
             expect(getSidebarStatusBadge('active', true)).toEqual({
                 colorScheme: 'success',
-                label: '🟢 ACTIVE',
+                label: 'ACTIVE',
             });
             expect(getSidebarStatusBadge('active', false)).toEqual({
                 colorScheme: 'neutral',
-                label: '📦 SAVED',
+                label: 'SAVED',
             });
             expect(getSidebarStatusBadge('baseline', false)).toEqual({
                 colorScheme: 'accent',
-                label: '🏆 BASELINE',
+                label: 'BASELINE',
             });
             expect(getSidebarStatusBadge('discarded', false)).toEqual({
                 colorScheme: 'danger',
-                label: '❌ DISCARDED',
+                label: 'DISCARDED',
             });
         });
     });

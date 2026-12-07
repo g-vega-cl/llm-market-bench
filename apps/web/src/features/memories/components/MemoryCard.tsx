@@ -237,7 +237,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
 
                     {isResolved && winningScenario && (
                         <Badge variant="solid" colorScheme="success" size="sm">
-                            🏆 Winning Scenario: {winningScenario.cleanHeader}
+                            Winning Scenario: {winningScenario.cleanHeader}
                         </Badge>
                     )}
 
@@ -261,7 +261,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
 
                     {memory.metadata?.debate?.stress_tested && (
                         <Badge variant="soft" colorScheme="warning" size="sm">
-                            🛡️ Stress-Tested
+                            Stress-Tested
                         </Badge>
                     )}
                 </div>
@@ -281,7 +281,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-none text-sm font-bold bg-voxel-trough hover:bg-voxel-elevated text-voxel-ink border border-voxel-bevel-hi transition-colors shadow-xs"
                         title="Discuss this memory in AI Chat Gateway"
                     >
-                        <span>💬</span>
                         <span>Discuss in Chat</span>
                     </Link>
 
@@ -393,7 +392,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                             {(isResolved || childResolution || activeCe || winningScenario) && (
                                 <div className="mb-6 p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-none flex flex-col gap-4">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-emerald-500 text-lg">⚡</span>
                                         <h4 className="text-sm font-bold text-voxel-ink uppercase tracking-wider">
                                             Resolution & Market Performance
                                         </h4>
@@ -434,7 +432,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                                     variant="solid"
                                                     size="xs"
                                                 >
-                                                    🏆 WINNING SCENARIO
+                                                    WINNING SCENARIO
                                                 </Badge>
                                                 <span className="text-sm font-bold text-success">
                                                     {winningScenario.cleanHeader}
@@ -492,7 +490,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                 <div className="mb-6 p-4 bg-amber-500/5 border border-amber-500/20 rounded-none flex flex-col gap-3">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                         <div className="flex items-center gap-2">
-                                            <span className="text-amber-500 text-lg">🛡️</span>
                                             <h4 className="text-sm font-bold text-voxel-ink uppercase tracking-wider">
                                                 Adversarial Red-Team Stress-Test
                                             </h4>
@@ -556,7 +553,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                 <div className="mb-6 p-4 bg-indigo-500/5 border border-indigo-500/20 rounded-none flex flex-col gap-3">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-indigo-500 text-lg">📜</span>
                                             <h4 className="text-sm font-bold text-voxel-ink uppercase tracking-wider flex items-center gap-2 flex-wrap">
                                                 <span>Historical Precedent:</span>
                                                 {typeof memory.metadata.historical_parallel ===
@@ -672,7 +668,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none text-sm font-bold bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 transition-colors border border-indigo-800/60"
                                                     title="Interrogate this historical parallel in AI Chat"
                                                 >
-                                                    <span>💬</span>
                                                     <span>Interrogate Parallel in AI Chat →</span>
                                                 </Link>
                                             </div>
@@ -745,7 +740,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                                                 variant="solid"
                                                                 size="xs"
                                                             >
-                                                                🏆 WINNING SCENARIO
+                                                                WINNING SCENARIO
                                                             </Badge>
                                                         ) : isResolved ? (
                                                             <Badge

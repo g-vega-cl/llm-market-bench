@@ -7,48 +7,38 @@
 
 import { MODELS } from '~/config/models';
 
-export const agentConfig: Record<
-    string,
-    { name: string; color: string; bgColor: string; emoji: string }
-> = {
+export const agentConfig: Record<string, { name: string; color: string; bgColor: string }> = {
     [MODELS.OPENAI]: {
         name: 'OpenAI',
         color: 'text-emerald-500',
         bgColor: 'bg-emerald-500',
-        emoji: '🟢',
     },
     [MODELS.ANTHROPIC]: {
         name: 'Claude',
         color: 'text-accent',
         bgColor: 'bg-amber-600',
-        emoji: '🟠',
     },
     [MODELS.GEMINI]: {
         name: 'Gemini',
         color: 'text-blue-500',
         bgColor: 'bg-blue-500',
-        emoji: '🔵',
     },
     [MODELS.DEEPSEEK]: {
         name: 'DeepSeek',
         color: 'text-purple-500',
         bgColor: 'bg-purple-500',
-        emoji: '🟣',
     },
     [MODELS.MINIMAX]: {
         name: 'MiniMax',
         color: 'text-pink-500',
         bgColor: 'bg-pink-500',
-        emoji: '🟡',
     },
 };
 
 export function getAgentInfo(ownerId: string | null | undefined) {
-    if (!ownerId)
-        return { name: 'Unknown', color: 'text-voxel-muted', bgColor: 'bg-zinc-500', emoji: '⚪' };
+    if (!ownerId) return { name: 'Unknown', color: 'text-voxel-muted', bgColor: 'bg-zinc-500' };
     const normalized = ownerId.toLowerCase().trim();
-    if (!normalized)
-        return { name: 'Unknown', color: 'text-voxel-muted', bgColor: 'bg-zinc-500', emoji: '⚪' };
+    if (!normalized) return { name: 'Unknown', color: 'text-voxel-muted', bgColor: 'bg-zinc-500' };
     // Exact match
     const exact = agentConfig[normalized];
     if (exact) return exact;
@@ -63,5 +53,5 @@ export function getAgentInfo(ownerId: string | null | undefined) {
     if (normalized.includes('claude') || normalized.includes('haiku')) {
         return agentConfig[MODELS.ANTHROPIC];
     }
-    return { name: 'Unknown', color: 'text-voxel-muted', bgColor: 'bg-zinc-500', emoji: '⚪' };
+    return { name: 'Unknown', color: 'text-voxel-muted', bgColor: 'bg-zinc-500' };
 }

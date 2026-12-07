@@ -114,8 +114,8 @@ export function PromoteMemoryModal({
                 {/* Header */}
                 <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                     <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-none bg-cyan-500/10 border border-cyan-500/30 text-sm">
-                            🧠
+                        <div className="flex h-8 w-8 items-center justify-center rounded-none bg-voxel-trough border border-voxel-bevel-hi text-sm font-bold font-mono text-accent">
+                            MEM
                         </div>
                         <div>
                             <h3 className="font-bold text-voxel-ink text-sm">

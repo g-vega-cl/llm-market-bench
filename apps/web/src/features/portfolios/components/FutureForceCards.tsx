@@ -8,27 +8,26 @@ interface FutureForceCardsProps {
 }
 
 function getArchetypeDetails(archetype: string): {
-    emoji: string;
     label: string;
     colorScheme: 'accent' | 'info' | 'warning' | 'danger' | 'success';
 } {
     switch (archetype.toLowerCase()) {
         case 'geopolitical_chokepoint':
-            return { emoji: '🌍', label: 'Geopolitical Chokepoint', colorScheme: 'danger' };
+            return { label: 'Geopolitical Chokepoint', colorScheme: 'danger' };
         case 'government_agenda':
-            return { emoji: '⚔️', label: 'Government Agenda', colorScheme: 'warning' };
+            return { label: 'Government Agenda', colorScheme: 'warning' };
         case 'sleeping_giant':
-            return { emoji: '⚡', label: 'Sleeping Giant', colorScheme: 'accent' };
+            return { label: 'Sleeping Giant', colorScheme: 'accent' };
         case 'distribution_turnon':
-            return { emoji: '📲', label: 'Distribution Turn-On', colorScheme: 'info' };
+            return { label: 'Distribution Turn-On', colorScheme: 'info' };
         case 'secular_tollroad':
-            return { emoji: '🛡️', label: 'AI Threat Toll Road', colorScheme: 'accent' };
+            return { label: 'AI Threat Toll Road', colorScheme: 'accent' };
         case 'tam_explosion':
-            return { emoji: '🚀', label: 'TAM Explosion', colorScheme: 'success' };
+            return { label: 'TAM Explosion', colorScheme: 'success' };
         case 'mega_event':
-            return { emoji: '⚽', label: 'Fixed Mega-Event', colorScheme: 'info' };
+            return { label: 'Fixed Mega-Event', colorScheme: 'info' };
         default:
-            return { emoji: '🔮', label: 'Forward Catalyst', colorScheme: 'accent' };
+            return { label: 'Forward Catalyst', colorScheme: 'accent' };
     }
 }
 
@@ -52,7 +51,7 @@ export function FutureForceCards({ forces, positions }: FutureForceCardsProps) {
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4 items-stretch">
                 {forces.map((force) => {
-                    const { emoji, label, colorScheme } = getArchetypeDetails(force.archetype);
+                    const { label, colorScheme } = getArchetypeDetails(force.archetype);
                     const forceTickers = new Set(
                         (Array.isArray(force.tickers) ? force.tickers : []).map((t) =>
                             String(t).toUpperCase(),
@@ -94,7 +93,7 @@ export function FutureForceCards({ forces, positions }: FutureForceCardsProps) {
                                                 size="sm"
                                                 colorScheme={colorScheme}
                                             >
-                                                {emoji} {label}
+                                                {label}
                                             </Badge>
                                             <Badge variant="soft" size="sm">
                                                 {force.horizon_months}m Horizon

@@ -332,6 +332,7 @@
 - [[sources/web-testing-source]] — Vitest & RTL component colocation
 - [[sources/web-deployment-source]] — Netlify serverless deployment
 - [[sources/animated-scene-backgrounds-source]] — Competitive analysis of Minecraft.net, Firewatch, Hilos, Pigeon's Mission, and multi-layer parallax scene patterns
+- [[sources/llm-ui-smells-source]] — Motivated UI, fake telemetry, context leakage, and anti-slop microcopy rules
 
 ## Interactions
 

@@ -93,7 +93,6 @@ async def test_30d_sector_entry_and_alpaca_mirror():
     with (
         patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
-        patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_alpaca_order,
     ):
         res = await execute_system_sector_entry(
             week_start_date="2026-08-17",
@@ -105,11 +104,12 @@ async def test_30d_sector_entry_and_alpaca_mirror():
 
     assert res["status"] == "success"
     assert res["owner_id"] == SYS_SECTOR_LS_30D_OWNER_ID
-    # Long leg XLV submitted to Alpaca
-    assert mock_alpaca_order.call_count == 1
-    assert mock_alpaca_order.call_args.kwargs["ticker"] == "XLV"
-    assert mock_alpaca_order.call_args.kwargs["signal"] == "BUY"
-    assert mock_alpaca_order.call_args.kwargs["agent_id"] == SYS_SECTOR_LS_30D_OWNER_ID
+    # Both legs are booked NO_MIRROR: the unattested sweep sends the receipts.
+    inserted = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    assert [(row["ticker"], row["signal"], row["alpaca_status"]) for row in inserted] == [
+        ("XLV", "BUY", "NO_MIRROR"),
+        ("XLI", "SHORT", "NO_MIRROR"),
+    ]
 
 
 @pytest.mark.asyncio
@@ -149,7 +149,6 @@ async def test_90d_sector_exit_and_alpaca_mirror():
     with (
         patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
-        patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_alpaca_order,
     ):
         res = await execute_system_sector_exit(
             week_end_date="2026-11-15",
@@ -161,10 +160,9 @@ async def test_90d_sector_exit_and_alpaca_mirror():
     assert res["status"] == "success"
     assert res["owner_id"] == SYS_SECTOR_LS_90D_OWNER_ID
     assert res["total_realized_pnl"] > 0
-    assert mock_alpaca_order.call_count == 1
-    assert mock_alpaca_order.call_args.kwargs["ticker"] == "XLE"
-    assert mock_alpaca_order.call_args.kwargs["signal"] == "SELL"
-    assert mock_alpaca_order.call_args.kwargs["agent_id"] == SYS_SECTOR_LS_90D_OWNER_ID
+    # The long exit is booked NO_MIRROR: the unattested sweep sends the receipt.
+    inserted = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    assert [(row["ticker"], row["signal"], row["alpaca_status"]) for row in inserted] == [("XLE", "SELL", "NO_MIRROR")]
 
 
 @pytest.mark.asyncio

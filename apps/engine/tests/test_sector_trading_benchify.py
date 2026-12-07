@@ -132,8 +132,12 @@ async def test_sector_historical_entry_uses_session_bar_not_live_quote():
 
 
 @pytest.mark.asyncio
-async def test_mechanical_entry_deducts_cash_and_submits_alpaca():
-    """Verify that mechanical entry updates cash_balance in DB and mirrors BUY limit orders to Alpaca."""
+async def test_mechanical_entry_deducts_cash_and_books_no_mirror_legs():
+    """Verify that mechanical entry updates cash_balance and books NO_MIRROR legs.
+
+    The venue receipt is the unattested sweep's job: the lane must not submit its
+    own limit order at the open print.
+    """
     mock_client = MagicMock()
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
@@ -174,17 +178,18 @@ async def test_mechanical_entry_deducts_cash_and_submits_alpaca():
     new_cash = update_calls[0]["cash_balance"]
     assert pytest.approx(new_cash, abs=1.0) == 10000.0 - total_spent
 
-    # Verify Alpaca order was called for both tickers
-    assert mock_alpaca_order.call_count == 2
-    tickers_called = {call.kwargs["ticker"] for call in mock_alpaca_order.call_args_list}
-    assert tickers_called == {"XLK", "XLV"}
-    signals_called = {call.kwargs["signal"] for call in mock_alpaca_order.call_args_list}
-    assert signals_called == {"BUY"}
+    # Both legs are booked NO_MIRROR; no order is submitted from the lane.
+    inserted = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    assert {(row["ticker"], row["signal"], row["alpaca_status"]) for row in inserted} == {
+        ("XLK", "BUY", "NO_MIRROR"),
+        ("XLV", "BUY", "NO_MIRROR"),
+    }
+    assert not mock_alpaca_order.called
 
 
 @pytest.mark.asyncio
-async def test_mechanical_exit_credits_cash_and_submits_alpaca():
-    """Verify that mechanical exit credits proceeds to cash_balance and mirrors SELL orders to Alpaca."""
+async def test_mechanical_exit_credits_cash_and_books_no_mirror_exit():
+    """Verify that mechanical exit credits proceeds and books a NO_MIRROR SELL row."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
@@ -239,15 +244,15 @@ async def test_mechanical_exit_credits_cash_and_submits_alpaca():
     new_cash = update_calls[0]["cash_balance"]
     assert new_cash > 10000.0
 
-    # Alpaca SELL order submitted
-    assert mock_alpaca_order.call_count == 1
-    assert mock_alpaca_order.call_args.kwargs["ticker"] == "XLK"
-    assert mock_alpaca_order.call_args.kwargs["signal"] == "SELL"
+    # The exit is booked NO_MIRROR; the sweep sends the receipt, the lane does not.
+    inserted = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    assert [(row["ticker"], row["signal"], row["alpaca_status"]) for row in inserted] == [("XLK", "SELL", "NO_MIRROR")]
+    assert not mock_alpaca_order.called
 
 
 @pytest.mark.asyncio
-async def test_system_sector_entry_deducts_cash_and_mirrors_longs_to_alpaca():
-    """Verify that consensus sector entry deducts cash for long purchases and mirrors ONLY longs to Alpaca."""
+async def test_system_sector_entry_deducts_cash_and_books_no_mirror_legs():
+    """Verify that consensus sector entry deducts cash for long purchases and books every leg NO_MIRROR."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
@@ -286,10 +291,14 @@ async def test_system_sector_entry_deducts_cash_and_mirrors_longs_to_alpaca():
     new_cash = update_calls[0]["cash_balance"]
     assert new_cash < 10000.0
 
-    # Verify Alpaca only received order for XLK (BUY), NOT for XLE (SHORT)
-    assert mock_alpaca_order.call_count == 1
-    assert mock_alpaca_order.call_args.kwargs["ticker"] == "XLK"
-    assert mock_alpaca_order.call_args.kwargs["signal"] == "BUY"
+    # Both the long and the short are booked NO_MIRROR; the sweep receipts each
+    # by side, so the lane submits nothing.
+    inserted = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    assert {(row["ticker"], row["signal"], row["alpaca_status"]) for row in inserted} == {
+        ("XLK", "BUY", "NO_MIRROR"),
+        ("XLE", "SHORT", "NO_MIRROR"),
+    }
+    assert not mock_alpaca_order.called
 
 
 @pytest.mark.asyncio
@@ -356,18 +365,16 @@ async def test_evaluate_predictions_zero_backfill():
 
 
 @pytest.mark.asyncio
-async def test_sector_exit_preserves_positions_until_after_alpaca_order():
-    """Verify that portfolio_positions is NOT deleted before Alpaca limit order is submitted.
+async def test_mechanical_exit_books_the_row_before_clearing_the_position():
+    """The SELL row must be booked before portfolio_positions is cleared.
 
-    This ensures that AlpacaBroker's _get_supabase_position fallback finds the position
-    in Supabase when Alpaca reports 0 shares.
+    The row is the ledger's record of the exit; clearing the book first loses the
+    position with nothing to point at. The lane sends no order — the sweep does.
     """
     mock_client = MagicMock()
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
-    mock_chain.insert.return_value = mock_chain
     mock_chain.update.return_value = mock_chain
-    mock_chain.delete.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
@@ -393,16 +400,19 @@ async def test_sector_exit_preserves_positions_until_after_alpaca_order():
     mock_portfolio.id = "port-123"
     mock_portfolio.cash_balance = 5000.0
 
-    delete_called_at_alpaca_time = []
+    inserted: list[dict] = []
+    inserted_at_delete: list[list[str | None]] = []
 
-    async def mock_submit(*args, **kwargs):
-        # Record whether portfolio_positions delete was called BEFORE Alpaca submit
-        delete_called_at_alpaca_time.append(mock_chain.delete.called)
+    mock_chain.insert.side_effect = lambda payload: (inserted.append(payload), mock_chain)[1]
+    mock_chain.delete.side_effect = lambda: (
+        inserted_at_delete.append([row.get("signal") for row in inserted]),
+        mock_chain,
+    )[1]
 
     with (
         patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
-        patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", side_effect=mock_submit),
+        patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_submit,
     ):
         await execute_mechanical_sector_exit(
             owner_id=SYS_SECTOR_UNCORR_20D_OWNER_ID,
@@ -411,26 +421,20 @@ async def test_sector_exit_preserves_positions_until_after_alpaca_order():
             dry_run=False,
         )
 
-    assert len(delete_called_at_alpaca_time) == 1
-    # MUST be False: portfolio_positions must NOT have been deleted before Alpaca order was submitted
-    assert delete_called_at_alpaca_time[0] is False, (
-        "portfolio_positions was prematurely deleted before Alpaca order submission!"
-    )
-    # MUST be True: portfolio_positions must be deleted after Alpaca order was submitted
-    assert mock_chain.delete.called is True
+    assert inserted_at_delete == [["SELL"]], "the SELL row must exist before the position is cleared"
+    assert inserted[0]["alpaca_status"] == "NO_MIRROR"
+    assert not mock_submit.called
 
 
 @pytest.mark.asyncio
-async def test_system_sector_exit_preserves_positions_until_after_alpaca_order():
-    """Verify that execute_system_sector_exit does NOT delete portfolio_positions before Alpaca submit."""
+async def test_system_sector_exit_books_the_row_before_clearing_the_position():
+    """Same ordering contract for the consensus exit; no order leaves the lane."""
     from execution.sector_trading import execute_system_sector_exit
 
     mock_client = MagicMock()
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
-    mock_chain.insert.return_value = mock_chain
     mock_chain.update.return_value = mock_chain
-    mock_chain.delete.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
@@ -456,15 +460,19 @@ async def test_system_sector_exit_preserves_positions_until_after_alpaca_order()
     mock_portfolio.id = "port-sys-123"
     mock_portfolio.cash_balance = 5000.0
 
-    delete_called_at_alpaca_time = []
+    inserted: list[dict] = []
+    inserted_at_delete: list[list[str | None]] = []
 
-    async def mock_submit(*args, **kwargs):
-        delete_called_at_alpaca_time.append(mock_chain.delete.called)
+    mock_chain.insert.side_effect = lambda payload: (inserted.append(payload), mock_chain)[1]
+    mock_chain.delete.side_effect = lambda: (
+        inserted_at_delete.append([row.get("signal") for row in inserted]),
+        mock_chain,
+    )[1]
 
     with (
         patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
-        patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", side_effect=mock_submit),
+        patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_submit,
     ):
         await execute_system_sector_exit(
             week_end_date="2026-09-25",
@@ -472,9 +480,9 @@ async def test_system_sector_exit_preserves_positions_until_after_alpaca_order()
             dry_run=False,
         )
 
-    assert len(delete_called_at_alpaca_time) == 1
-    assert delete_called_at_alpaca_time[0] is False
-    assert mock_chain.delete.called is True
+    assert inserted_at_delete == [["SELL"]]
+    assert inserted[0]["alpaca_status"] == "NO_MIRROR"
+    assert not mock_submit.called
 
 
 @pytest.mark.asyncio

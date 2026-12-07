@@ -1,9 +1,11 @@
 """Tests for live weekly sector portfolio trade execution and position lifecycle."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from execution.sector_ledger import exit_leg_id, leg_id
 from execution.sector_trading import (
     execute_mechanical_sector_entry,
     execute_mechanical_sector_exit,
@@ -58,6 +60,7 @@ async def test_execute_system_sector_entry_creates_trades_and_positions():
             week_start_date="2026-09-14",
             predictions=predictions,
             price_map=price_map,
+            now=datetime(2026, 9, 14, 13, 35, 20, tzinfo=UTC),
         )
 
     assert res["status"] == "success"
@@ -71,9 +74,15 @@ async def test_execute_system_sector_entry_creates_trades_and_positions():
     assert "BUY" in signals
     assert "SHORT" in signals
     assert signals["BUY"]["ticker"] == "XLK"
-    assert signals["BUY"].get("alpaca_status") is None
-    assert signals["SHORT"]["ticker"] == "XLE"
+    # Every leg is stamped NO_MIRROR: the unattested sweep owns the venue receipt.
+    assert signals["BUY"]["alpaca_status"] == "NO_MIRROR"
     assert signals["SHORT"]["alpaca_status"] == "NO_MIRROR"
+    # The stamp is the instant the cycle decided, not a fixed UTC session hour.
+    assert signals["BUY"]["executed_at"] == "2026-09-14T13:35:20+00:00"
+    assert signals["SHORT"]["executed_at"] == "2026-09-14T13:35:20+00:00"
+    # The row id is the idempotency claim for exactly this leg.
+    assert signals["BUY"]["id"] == leg_id("port-sector-ls-123", "2026-09-14", "XLK", "BUY")
+    assert signals["SHORT"]["id"] == leg_id("port-sector-ls-123", "2026-09-14", "XLE", "SHORT")
 
     # Verify long position upserted in portfolio_positions
     upserted_positions = [call[0][0] for call in mock_chain.upsert.call_args_list if "average_cost_basis" in call[0][0]]
@@ -222,6 +231,7 @@ async def test_execute_system_sector_exit_consensus():
         res_exit = await execute_system_sector_exit(
             week_end_date="2026-09-18",
             price_map=exit_prices,
+            now=datetime(2026, 9, 18, 19, 27, 13, tzinfo=UTC),
         )
 
     assert res_exit["status"] == "success"
@@ -233,6 +243,264 @@ async def test_execute_system_sector_exit_consensus():
     assert "COVER" in sides
     assert sides["SELL"]["pnl"] > 0
     assert sides["COVER"]["pnl"] > 0
+
+    inserted = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    exits = {row["ticker"]: row for row in inserted}
+    assert exits["XLK"]["executed_at"] == "2026-09-18T19:27:13+00:00"
+    assert exits["XLK"]["alpaca_status"] == "NO_MIRROR"
+    assert exits["XLE"]["alpaca_status"] == "NO_MIRROR"
+    assert exits["XLK"]["id"] == exit_leg_id("port-sector-ls-123", "t1")
+
+
+@pytest.mark.asyncio
+async def test_a_legacy_exit_row_still_closes_its_ticker_for_the_cycle():
+    """An exit stamped with the old 20:00:00Z literal must not be repeated."""
+    mock_client = MagicMock()
+    mock_chain = MagicMock()
+    for method in ("select", "insert", "update", "delete", "match", "order", "eq", "upsert"):
+        getattr(mock_chain, method).return_value = mock_chain
+    mock_client.table.return_value = mock_chain
+    mock_portfolio = MagicMock(id="port-sector-ls-123", cash_balance=10000.0)
+
+    mock_chain.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "t1",
+                "ticker": "XLK",
+                "signal": "BUY",
+                "quantity": 50,
+                "price": 100.0,
+                "executed_at": "2026-09-14T13:30:00Z",
+                "realized_pnl": None,
+            },
+            {
+                "id": "x1",
+                "ticker": "XLK",
+                "signal": "SELL",
+                "quantity": 50,
+                "price": 105.0,
+                "executed_at": "2026-09-18T20:00:00Z",
+                "realized_pnl": 250.0,
+            },
+        ]
+    )
+
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
+    ):
+        res = await execute_system_sector_exit(week_end_date="2026-09-18", price_map={"XLK": 105.0})
+
+    assert res["status"] == "skipped"
+    assert "No open positions" in res["reason"]
+
+
+@pytest.mark.asyncio
+async def test_two_open_entries_for_one_ticker_each_get_their_own_exit():
+    """A stranded leg plus the next cycle's entry must both close, not collide.
+
+    Keying the exit on (day, ticker, signal) raised a duplicate-key abort on the
+    second row, which lost the cash credit and every remaining leg.
+    """
+    mock_client = MagicMock()
+    mock_chain = MagicMock()
+    for method in ("select", "insert", "update", "delete", "match", "order", "eq", "upsert"):
+        getattr(mock_chain, method).return_value = mock_chain
+    mock_client.table.return_value = mock_chain
+    mock_portfolio = MagicMock(id="port-1", cash_balance=5000.0)
+
+    mock_chain.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "e1",
+                "ticker": "XLK",
+                "signal": "BUY",
+                "quantity": 10,
+                "price": 100.0,
+                "executed_at": "2026-12-07T14:31:00Z",
+                "realized_pnl": None,
+            },
+            {
+                "id": "e2",
+                "ticker": "XLK",
+                "signal": "BUY",
+                "quantity": 5,
+                "price": 101.0,
+                "executed_at": "2026-12-14T14:31:00Z",
+                "realized_pnl": None,
+            },
+        ]
+    )
+
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
+    ):
+        res = await execute_system_sector_exit(week_end_date="2026-12-18", price_map={"XLK": 110.0})
+
+    assert res["status"] == "success"
+    assert len(res["trades"]) == 2
+    exits = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    assert len(exits) == 2
+    assert {row["id"] for row in exits} == {exit_leg_id("port-1", "e1"), exit_leg_id("port-1", "e2")}
+
+
+@pytest.mark.asyncio
+async def test_a_failed_entry_stamp_is_repaired_from_its_exit_row():
+    """An exit row that landed but whose entry UPDATE raised must not leave it open forever."""
+    mock_client = MagicMock()
+    mock_chain = MagicMock()
+    for method in ("select", "insert", "update", "delete", "match", "order", "eq", "upsert"):
+        getattr(mock_chain, method).return_value = mock_chain
+    mock_client.table.return_value = mock_chain
+    mock_portfolio = MagicMock(id="port-1", cash_balance=5000.0)
+
+    mock_chain.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "e1",
+                "ticker": "XLK",
+                "signal": "BUY",
+                "quantity": 10,
+                "price": 100.0,
+                "executed_at": "2026-12-07T14:31:00Z",
+                "realized_pnl": None,
+            },
+            {
+                "id": exit_leg_id("port-1", "e1"),
+                "ticker": "XLK",
+                "signal": "SELL",
+                "quantity": 10,
+                "price": 109.55,
+                "executed_at": "2026-12-11T20:27:00Z",
+                "realized_pnl": 95.5,
+                "realized_pnl_pct": 9.55,
+            },
+        ]
+    )
+
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
+    ):
+        res = await execute_system_sector_exit(week_end_date="2026-12-11", price_map={"XLK": 110.0})
+
+    assert res["status"] == "skipped"
+    repairs = [
+        call[0][0] for call in mock_chain.update.call_args_list if "realized_pnl" in (call[0][0] if call[0] else {})
+    ]
+    assert repairs and repairs[0]["realized_pnl"] == 95.5
+    assert repairs[0]["realized_pnl_pct"] == 9.55
+
+
+@pytest.mark.asyncio
+async def test_an_unsizable_leg_does_not_keep_the_cycle_open_or_redebit_it():
+    """A planned ticker that sizes to 0 shares is never booked, so the guard must
+    judge only the legs the sizing can write — otherwise every rerun re-debits."""
+    mock_port = MagicMock(id="p1", cash_balance=5000.0)
+
+    def _client(rows):
+        client = MagicMock()
+        chain = MagicMock()
+        for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt"):
+            getattr(chain, method).return_value = chain
+        chain.execute.return_value = MagicMock(data=rows)
+        client.table.return_value = chain
+        return client, chain
+
+    price_map = {"XLK": 100.0, "XLB": 20_000.0}
+
+    first, chain_first = _client([])
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=first),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
+    ):
+        res_first = await execute_mechanical_sector_entry(
+            owner_id=SYS_SECTOR_UNCORR_20D_OWNER_ID,
+            sectors=["XLK", "XLB"],
+            week_start_date="2026-12-07",
+            price_map=price_map,
+        )
+
+    assert res_first["status"] == "success"
+    assert [(t["ticker"], t["shares"]) for t in res_first["trades"]] == [("XLK", 24)]
+    assert any("cash_balance" in (call[0][0] if call[0] else {}) for call in chain_first.update.call_args_list)
+
+    second, chain_second = _client([{"ticker": "XLK", "signal": "BUY", "total_cost": 2401.2}])
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=second),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
+    ):
+        res_second = await execute_mechanical_sector_entry(
+            owner_id=SYS_SECTOR_UNCORR_20D_OWNER_ID,
+            sectors=["XLK", "XLB"],
+            week_start_date="2026-12-07",
+            price_map=price_map,
+        )
+
+    assert res_second["status"] == "skipped"
+    assert not chain_second.insert.called
+    assert not [
+        call for call in chain_second.update.call_args_list if "cash_balance" in (call[0][0] if call[0] else {})
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_empty_price_map_skips_without_touching_cash():
+    """A provider outage returns a partial/empty map; that is not a trade cycle."""
+    mock_client = MagicMock()
+    mock_chain = MagicMock()
+    for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt"):
+        getattr(mock_chain, method).return_value = mock_chain
+    mock_chain.execute.return_value = MagicMock(data=[])
+    mock_client.table.return_value = mock_chain
+    mock_port = MagicMock(id="p1", cash_balance=10000.0)
+
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
+    ):
+        res = await execute_system_sector_entry(
+            week_start_date="2026-12-07",
+            predictions=[{"predicted_sector": "XLK", "predicted_worst_sector": "XLE"}],
+            price_map={},
+        )
+
+    assert res["status"] == "skipped"
+    assert res["reason"] == "No sized legs"
+    assert not mock_chain.insert.called
+    assert not [call for call in mock_chain.update.call_args_list if "cash_balance" in (call[0][0] if call[0] else {})]
+
+
+@pytest.mark.asyncio
+async def test_a_rerun_that_adds_a_long_leg_charges_only_that_leg():
+    """A completed earlier run already paid for what it booked; the rerun must not re-charge it."""
+    mock_port = MagicMock(id="p1", cash_balance=2598.8)
+
+    client = MagicMock()
+    chain = MagicMock()
+    for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt"):
+        getattr(chain, method).return_value = chain
+    chain.execute.return_value = MagicMock(data=[{"ticker": "XLK", "signal": "BUY"}])
+    client.table.return_value = chain
+
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
+    ):
+        res = await execute_mechanical_sector_entry(
+            owner_id=SYS_SECTOR_UNCORR_20D_OWNER_ID,
+            sectors=["XLK", "XLV"],
+            week_start_date="2026-12-07",
+            price_map={"XLK": 100.0, "XLV": 50.0},
+        )
+
+    assert res["status"] == "success"
+    assert [t["ticker"] for t in res["trades"]] == ["XLV"]
+    cash_updates = [
+        call[0][0] for call in chain.update.call_args_list if "cash_balance" in (call[0][0] if call[0] else {})
+    ]
+    assert cash_updates[0]["cash_balance"] == pytest.approx(2598.8 - 25 * 50.025)
 
 
 @pytest.mark.asyncio
@@ -299,13 +567,18 @@ async def test_run_sector_trade_orchestrator():
 
 @pytest.mark.asyncio
 async def test_execute_system_sector_entry_idempotency():
-    """Verify that running entry twice on the same start date skips re-entry."""
+    """Verify that a fully booked cycle skips re-entry."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    mock_chain.select.return_value = mock_chain
-    mock_chain.eq.return_value = mock_chain
-    # Simulate existing entry trades returned from trades table query
-    mock_chain.execute.return_value = MagicMock(data=[{"id": "existing-t1", "ticker": "XLK", "signal": "BUY"}])
+    for method in ("select", "eq", "in_", "gte", "lt"):
+        getattr(mock_chain, method).return_value = mock_chain
+    # Both legs of the cycle are already in the ledger for this session day.
+    mock_chain.execute.return_value = MagicMock(
+        data=[
+            {"ticker": "XLK", "signal": "BUY"},
+            {"ticker": "XLE", "signal": "SHORT"},
+        ]
+    )
     mock_client.table.return_value = mock_chain
 
     mock_port = MagicMock(id="port-123", cash_balance=10000.0)
@@ -322,16 +595,55 @@ async def test_execute_system_sector_entry_idempotency():
 
     assert res["status"] == "skipped"
     assert "Already entered" in res["reason"]
+    assert not [call for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+
+
+@pytest.mark.asyncio
+async def test_a_partially_booked_cycle_enters_only_the_missing_leg():
+    """A crash after one leg must not strand the rest of the cycle.
+
+    The old guard skipped the whole cycle when *any* row existed at the stamp,
+    so an interrupted entry was never completed.
+    """
+    mock_client = MagicMock()
+    mock_chain = MagicMock()
+    for method in ("select", "eq", "in_", "gte", "lt", "insert", "upsert", "update"):
+        getattr(mock_chain, method).return_value = mock_chain
+    mock_chain.execute.return_value = MagicMock(data=[{"ticker": "XLK", "signal": "BUY", "total_cost": 4902.45}])
+    mock_client.table.return_value = mock_chain
+
+    mock_port = MagicMock(id="port-123", cash_balance=10000.0)
+
+    with (
+        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
+    ):
+        res = await execute_system_sector_entry(
+            week_start_date="2026-09-14",
+            predictions=[{"predicted_sector": "XLK", "predicted_worst_sector": "XLE"}],
+            price_map={"XLK": 100.0, "XLE": 50.0},
+        )
+
+    assert res["status"] == "success"
+    inserted = [call[0][0] for call in mock_chain.insert.call_args_list if "signal" in (call[0][0] if call[0] else {})]
+    assert [(t["ticker"], t["signal"]) for t in inserted] == [("XLE", "SHORT")]
+    # Only rows this run writes move cash: the XLK long was paid by the run that
+    # booked it, and the short costs nothing, so the debit here is zero.
+    cash_updates = [call[0][0] for call in mock_chain.update.call_args_list if "cash_balance" in call[0][0]]
+    assert len(cash_updates) == 1
+    assert cash_updates[0]["cash_balance"] == pytest.approx(10000.0)
 
 
 @pytest.mark.asyncio
 async def test_execute_mechanical_sector_entry_idempotency():
-    """Verify that running mechanical entry twice on the same start date skips re-entry."""
+    """Verify that a fully booked mechanical cycle skips re-entry."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    mock_chain.select.return_value = mock_chain
-    mock_chain.eq.return_value = mock_chain
-    mock_chain.execute.return_value = MagicMock(data=[{"id": "existing-m1"}])
+    for method in ("select", "eq", "in_", "gte", "lt"):
+        getattr(mock_chain, method).return_value = mock_chain
+    mock_chain.execute.return_value = MagicMock(
+        data=[{"ticker": "XLK", "signal": "BUY"}, {"ticker": "XLV", "signal": "BUY"}]
+    )
     mock_client.table.return_value = mock_chain
 
     mock_port = MagicMock(id="port-mech-123", cash_balance=10000.0)

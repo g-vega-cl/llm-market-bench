@@ -2,11 +2,19 @@
 
 from datetime import UTC, date, datetime
 from typing import Any
-from uuid import uuid4
 
 from core.config import logger
 from core.db import get_supabase_client
+from core.time_utils import EASTERN_TZ
+from execution.sector_exit import plan_exits, repair_closed_entries
 from execution.sector_horizon_trading import execute_horizon_sector_entries, execute_horizon_sector_exits
+from execution.sector_ledger import (
+    ENTRY_SIGNALS,
+    NO_VENUE_EVIDENCE,
+    booked_legs,
+    decision_stamp,
+    leg_id,
+)
 from execution.session_prices import resolve_entry_prices
 from execution.system_portfolios import (
     ALL_SECTOR_LS_OWNER_IDS,
@@ -22,23 +30,19 @@ from execution.system_portfolios import (
 from trading.market_calendar import is_us_trading_day
 
 
-def _enter_sector_legs(
-    client,
-    portfolio_id: str,
+def _sized_legs(
     sectors: list[str],
     price_map: dict[str, float],
     per_alloc: float,
     slip_factor: float,
     side: str,
-    start_ts: str,
-    dry_run: bool,
-) -> list[dict[str, Any]]:
-    """Enter LONG or SHORT sector leg positions and record trades."""
-    entered = []
-    is_long = side == "LONG"
-    signal = "BUY" if is_long else "SHORT"
-    price_mult = (1.0 + slip_factor) if is_long else (1.0 - slip_factor)
+):
+    """Yield ``(ticker, shares, entry_price)`` for the legs this cycle can size.
 
+    One sizing implementation for both the inserts and the cash debit, which now
+    charges only the rows a run actually writes.
+    """
+    price_mult = (1.0 + slip_factor) if side == "LONG" else (1.0 - slip_factor)
     for ticker in sectors:
         p = price_map.get(ticker)
         if not p or p <= 0:
@@ -47,22 +51,50 @@ def _enter_sector_legs(
         shares = int(per_alloc // entry_p) if entry_p > 0 else 0
         if shares <= 0:
             continue
+        yield ticker, shares, entry_p
 
+
+def _enter_sector_legs(
+    client,
+    portfolio_id: str,
+    sized: list[tuple[str, int, float]],
+    side: str,
+    session_day: str,
+    stamp: str,
+    booked: set[tuple[str, str]],
+    dry_run: bool,
+) -> list[dict[str, Any]]:
+    """Enter LONG or SHORT sector leg positions and record trades.
+
+    The row id is ``uuid5(portfolio, session day, ticker, signal)``, so a rerun
+    completes the legs still missing and cannot double-book a leg that landed.
+    Every row is written with ``NO_MIRROR``: the unattested sweep sends the
+    one-share venue receipt as a market order, so no limit rests at a print the
+    session has already left behind.
+    """
+    entered = []
+    is_long = side == "LONG"
+    signal = "BUY" if is_long else "SHORT"
+
+    for ticker, shares, entry_p in sized:
+        if (ticker.upper(), signal) in booked:
+            logger.info(f"Sector leg {ticker} {signal} already booked for {session_day}; skipping.")
+            continue
+
+        trade_id = leg_id(portfolio_id, session_day, ticker, signal)
         trade_record: dict[str, Any] = {
+            "id": trade_id,
             "portfolio_id": portfolio_id,
             "ticker": ticker,
             "signal": signal,
             "quantity": shares,
             "price": entry_p,
             "total_cost": shares * entry_p,
-            "executed_at": start_ts,
+            "executed_at": stamp,
+            "alpaca_status": NO_VENUE_EVIDENCE,
         }
-        if not is_long:
-            trade_record["alpaca_status"] = "NO_MIRROR"
-        trade_id = None
         if not dry_run:
-            ins_res = client.table("trades").insert(trade_record).execute()
-            trade_id = ins_res.data[0]["id"] if ins_res.data and "id" in ins_res.data[0] else str(uuid4())
+            client.table("trades").insert(trade_record).execute()
             if is_long:
                 client.table("portfolio_positions").upsert(
                     {
@@ -78,24 +110,9 @@ def _enter_sector_legs(
     return entered
 
 
-async def _mirror_long_legs_to_alpaca(entered_trades: list[dict[str, Any]], owner_id: str) -> None:
-    """Submit Alpaca limit orders for LONG legs only."""
-    try:
-        from execution.alpaca_broker import AlpacaBroker
-
-        broker = AlpacaBroker()
-        for t in entered_trades:
-            if t["side"] == "LONG":
-                await broker.submit_limit_order(
-                    trade_id=t.get("trade_id") or uuid4(),
-                    ticker=t["ticker"],
-                    quantity=t["shares"],
-                    signal="BUY",
-                    limit_price=round(t["entry_price"], 2),
-                    agent_id=owner_id,
-                )
-    except Exception as exc:
-        logger.warning(f"Alpaca mirror error during sector entry: {exc}")
+def _all_legs_booked(planned: list[tuple[str, str]], booked: set[tuple[str, str]]) -> bool:
+    """True when every leg this cycle would write is already in the ledger."""
+    return bool(planned) and all((ticker.upper(), signal) in booked for ticker, signal in planned)
 
 
 async def execute_system_sector_entry(
@@ -105,6 +122,7 @@ async def execute_system_sector_entry(
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
     owner_id: str = SYS_SECTOR_LS_OWNER_ID,
     dry_run: bool = False,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Execute Monday market open entry for the consensus sector long/short portfolio."""
     if week_start_date < SYS_SECTOR_START_DATE:
@@ -119,18 +137,9 @@ async def execute_system_sector_entry(
     current_cash = portfolio.cash_balance
     slip_factor = slippage_bps / 10000.0
     client = get_supabase_client()
-    start_ts = f"{week_start_date}T13:30:00Z"
-
-    existing_res = (
-        client.table("trades")
-        .select("id, ticker, signal")
-        .eq("portfolio_id", str(portfolio.id))
-        .eq("executed_at", start_ts)
-        .execute()
-    )
-    if existing_res.data:
-        logger.info(f"Entry trades already exist for {owner_id} at {start_ts}. Skipping re-entry.")
-        return {"status": "skipped", "reason": "Already entered for this cycle", "trades": existing_res.data}
+    session_day = week_start_date[:10]
+    stamp = decision_stamp(now)
+    booked = booked_legs(client, portfolio.id, session_day, ENTRY_SIGNALS)
 
     both_sides = bool(long_sectors and short_sectors)
     long_budget = (current_cash * 0.5) if both_sides else (current_cash if long_sectors else 0.0)
@@ -138,23 +147,30 @@ async def execute_system_sector_entry(
     per_long_alloc = (long_budget / len(long_sectors)) if long_sectors else 0.0
     per_short_alloc = (short_budget / len(short_sectors)) if short_sectors else 0.0
 
+    long_sized = list(_sized_legs(long_sectors, price_map, per_long_alloc, slip_factor, "LONG"))
+    short_sized = list(_sized_legs(short_sectors, price_map, per_short_alloc, slip_factor, "SHORT"))
+    # The guard covers exactly the legs the sizing can write: a planned ticker that
+    # rounds to zero shares is never booked, so requiring it would make the guard
+    # impossible to close and every rerun would debit the book again.
+    planned = [(ticker, "BUY") for ticker, _, _ in long_sized] + [(ticker, "SHORT") for ticker, _, _ in short_sized]
+    if not planned:
+        logger.warning(f"No sized sector legs for {owner_id} on {session_day} (missing prices); skipping entry.")
+        return {"status": "skipped", "reason": "No sized legs"}
+    if _all_legs_booked(planned, booked):
+        logger.info(f"Entry trades already exist for {owner_id} on {session_day}. Skipping re-entry.")
+        return {"status": "skipped", "reason": "Already entered for this cycle"}
+
     entered_trades = _enter_sector_legs(
-        client, str(portfolio.id), long_sectors, price_map, per_long_alloc, slip_factor, "LONG", start_ts, dry_run
+        client, str(portfolio.id), long_sized, "LONG", session_day, stamp, booked, dry_run
     )
     entered_trades.extend(
-        _enter_sector_legs(
-            client,
-            str(portfolio.id),
-            short_sectors,
-            price_map,
-            per_short_alloc,
-            slip_factor,
-            "SHORT",
-            start_ts,
-            dry_run,
-        )
+        _enter_sector_legs(client, str(portfolio.id), short_sized, "SHORT", session_day, stamp, booked, dry_run)
     )
 
+    # Cash moves only for the rows this run writes: a completed cycle skips above,
+    # so a rerun can never charge the same leg twice. The known cost is a crash
+    # between the inserts and this write, which leaves those legs unpaid (bounded,
+    # and logged as an accepted window rather than papered over with a guess).
     total_long_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades if t["side"] == "LONG")
     remaining_cash = max(0.0, current_cash - total_long_spent)
     if not dry_run:
@@ -167,7 +183,6 @@ async def execute_system_sector_entry(
                 "last_updated_at": datetime.now(UTC).isoformat(),
             }
         ).eq("id", str(portfolio.id)).execute()
-        await _mirror_long_legs_to_alpaca(entered_trades, owner_id)
 
     logger.info(
         f"System Sector L/S entry executed for {owner_id} on {week_start_date} (dry_run={dry_run}): {entered_trades}"
@@ -189,6 +204,7 @@ async def execute_mechanical_sector_entry(
     price_map: dict[str, float],
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
     dry_run: bool = False,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Execute Monday market open entry for a mechanical long-only sector portfolio."""
     if week_start_date < SYS_SECTOR_START_DATE:
@@ -202,54 +218,22 @@ async def execute_mechanical_sector_entry(
     current_cash = portfolio.cash_balance
     slip_factor = slippage_bps / 10000.0
     client = get_supabase_client()
-
-    start_ts = f"{week_start_date}T13:30:00Z"
-
-    existing_res = (
-        client.table("trades").select("id").eq("portfolio_id", str(portfolio.id)).eq("executed_at", start_ts).execute()
-    )
-    if existing_res.data:
-        logger.info(f"Entry trades already exist for {owner_id} at {start_ts}. Skipping re-entry.")
+    session_day = week_start_date[:10]
+    stamp = decision_stamp(now)
+    booked = booked_legs(client, portfolio.id, session_day, ENTRY_SIGNALS)
+    budget_per_sector = current_cash / len(clean_sectors)
+    sized = list(_sized_legs(clean_sectors, price_map, budget_per_sector, slip_factor, "LONG"))
+    planned = [(ticker, "BUY") for ticker, _, _ in sized]
+    if not planned:
+        logger.warning(f"No sized sector legs for {owner_id} on {session_day} (missing prices); skipping entry.")
+        return {"status": "skipped", "reason": "No sized legs"}
+    if _all_legs_booked(planned, booked):
+        logger.info(f"Entry trades already exist for {owner_id} on {session_day}. Skipping re-entry.")
         return {"status": "skipped", "reason": "Already entered for this cycle"}
 
-    budget_per_sector = current_cash / len(clean_sectors)
-    entered_trades = []
+    entered_trades = _enter_sector_legs(client, str(portfolio.id), sized, "LONG", session_day, stamp, booked, dry_run)
 
-    for ticker in clean_sectors:
-        p = price_map.get(ticker)
-        if not p or p <= 0:
-            continue
-        entry_p = p * (1.0 + slip_factor)
-        shares = int(budget_per_sector // entry_p) if entry_p > 0 else 0
-        if shares <= 0:
-            continue
-
-        trade_record = {
-            "portfolio_id": str(portfolio.id),
-            "ticker": ticker,
-            "signal": "BUY",
-            "quantity": shares,
-            "price": entry_p,
-            "total_cost": shares * entry_p,
-            "executed_at": start_ts,
-        }
-        trade_id = None
-        if not dry_run:
-            ins_res = client.table("trades").insert(trade_record).execute()
-            trade_id = ins_res.data[0]["id"] if ins_res.data and "id" in ins_res.data[0] else str(uuid4())
-
-            client.table("portfolio_positions").upsert(
-                {
-                    "portfolio_id": str(portfolio.id),
-                    "ticker": ticker,
-                    "quantity": shares,
-                    "average_cost_basis": entry_p,
-                    "last_updated_at": datetime.now(UTC).isoformat(),
-                },
-                on_conflict="portfolio_id,ticker",
-            ).execute()
-        entered_trades.append({"ticker": ticker, "shares": shares, "entry_price": entry_p, "trade_id": trade_id})
-
+    # Cash moves only for the rows this run writes; a completed cycle skips above.
     total_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades)
     remaining_cash = max(0.0, current_cash - total_spent)
     if not dry_run:
@@ -262,22 +246,6 @@ async def execute_mechanical_sector_entry(
                 "last_updated_at": datetime.now(UTC).isoformat(),
             }
         ).eq("id", str(portfolio.id)).execute()
-
-        try:
-            from execution.alpaca_broker import AlpacaBroker
-
-            broker = AlpacaBroker()
-            for t in entered_trades:
-                await broker.submit_limit_order(
-                    trade_id=t.get("trade_id") or uuid4(),
-                    ticker=t["ticker"],
-                    quantity=t["shares"],
-                    signal="BUY",
-                    limit_price=round(t["entry_price"], 2),
-                    agent_id=owner_id,
-                )
-        except Exception as exc:
-            logger.warning(f"Alpaca mirror error during mechanical entry for {owner_id}: {exc}")
 
     logger.info(
         f"Mechanical sector entry complete for {owner_id} on {week_start_date} (dry_run={dry_run}): {entered_trades}"
@@ -297,6 +265,7 @@ async def execute_system_sector_exit(
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
     owner_id: str = SYS_SECTOR_LS_OWNER_ID,
     dry_run: bool = False,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Execute market close exit for the consensus sector long/short portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
@@ -304,30 +273,21 @@ async def execute_system_sector_exit(
     slip_factor = slippage_bps / 10000.0
     client = get_supabase_client()
 
-    end_ts = f"{week_end_date}T20:00:00Z"
+    stamp = decision_stamp(now)
 
     # Find open trades without an exit in this cycle
     trades_res = (
         client.table("trades")
-        .select("id, ticker, signal, quantity, price, executed_at, realized_pnl")
+        .select("id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct")
         .eq("portfolio_id", str(portfolio.id))
         .order("executed_at", desc=True)
         .execute()
     )
     all_trades = trades_res.data or []
-
-    # Map existing exit trades to avoid double exit
-    exited_tickers = {
-        t["ticker"] for t in all_trades if t.get("realized_pnl") is not None and t.get("executed_at") == end_ts
-    }
-
-    open_entries = [
-        t
-        for t in all_trades
-        if t.get("signal") in ("BUY", "SHORT")
-        and t.get("realized_pnl") is None
-        and t.get("ticker") not in exited_tickers
-    ]
+    plan = plan_exits(all_trades, portfolio.id, week_end_date, ENTRY_SIGNALS)
+    if not dry_run:
+        repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
+    open_entries = plan.open_entries
 
     if not open_entries:
         logger.info(f"No open entries to exit for {owner_id} on {week_end_date}.")
@@ -363,7 +323,11 @@ async def execute_system_sector_exit(
 
         total_realized_pnl += pnl
 
+        exit_id = plan.exit_id_by_entry.get(str(entry.get("id"))) or leg_id(
+            portfolio.id, week_end_date, ticker, exit_sig
+        )
         exit_record: dict[str, Any] = {
+            "id": exit_id,
             "portfolio_id": str(portfolio.id),
             "ticker": ticker,
             "signal": exit_sig,
@@ -372,14 +336,11 @@ async def execute_system_sector_exit(
             "total_cost": shares * exit_p,
             "realized_pnl": pnl,
             "realized_pnl_pct": pnl_pct,
-            "executed_at": end_ts,
+            "executed_at": stamp,
+            "alpaca_status": NO_VENUE_EVIDENCE,
         }
-        if side != "BUY":
-            exit_record["alpaca_status"] = "NO_MIRROR"
-        exit_trade_id = None
         if not dry_run:
-            ins_res = client.table("trades").insert(exit_record).execute()
-            exit_trade_id = ins_res.data[0]["id"] if ins_res.data and "id" in ins_res.data[0] else str(uuid4())
+            client.table("trades").insert(exit_record).execute()
 
             # Mark the original entry trade as closed with realized_pnl
             if entry.get("id"):
@@ -391,22 +352,8 @@ async def execute_system_sector_exit(
                     logger.warning(f"Could not mark entry trade {entry.get('id')} closed: {exc}")
 
             if side == "BUY":
-                try:
-                    from execution.alpaca_broker import AlpacaBroker
-
-                    broker = AlpacaBroker()
-                    await broker.submit_limit_order(
-                        trade_id=exit_trade_id,
-                        ticker=ticker,
-                        quantity=shares,
-                        signal="SELL",
-                        limit_price=round(exit_p, 2),
-                        agent_id=owner_id,
-                    )
-                except Exception as exc:
-                    logger.warning(f"Alpaca mirror error during sector exit for {ticker}: {exc}")
-
-                # Clean up position in portfolio_positions after Alpaca limit order submission
+                # The sweep owns the venue receipt; the position row is cleared here
+                # so the long book matches the ledger immediately.
                 client.table("portfolio_positions").delete().match(
                     {"portfolio_id": str(portfolio.id), "ticker": ticker}
                 ).execute()
@@ -458,6 +405,7 @@ async def execute_mechanical_sector_exit(
     price_map: dict[str, float],
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
     dry_run: bool = False,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Execute Friday market close exit for a mechanical sector portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
@@ -465,25 +413,20 @@ async def execute_mechanical_sector_exit(
     slip_factor = slippage_bps / 10000.0
     client = get_supabase_client()
 
-    end_ts = f"{week_end_date}T20:00:00Z"
+    stamp = decision_stamp(now)
 
     trades_res = (
         client.table("trades")
-        .select("id, ticker, signal, quantity, price, executed_at, realized_pnl")
+        .select("id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct")
         .eq("portfolio_id", str(portfolio.id))
         .order("executed_at", desc=True)
         .execute()
     )
     all_trades = trades_res.data or []
-    exited_tickers = {
-        t["ticker"] for t in all_trades if t.get("realized_pnl") is not None and t.get("executed_at") == end_ts
-    }
-
-    open_entries = [
-        t
-        for t in all_trades
-        if t.get("signal") == "BUY" and t.get("realized_pnl") is None and t.get("ticker") not in exited_tickers
-    ]
+    plan = plan_exits(all_trades, portfolio.id, week_end_date, ("BUY",))
+    if not dry_run:
+        repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
+    open_entries = plan.open_entries
 
     if not open_entries:
         logger.info(f"No open entries to exit for {owner_id} on {week_end_date}.")
@@ -510,6 +453,8 @@ async def execute_mechanical_sector_exit(
 
         if not dry_run:
             exit_record = {
+                "id": plan.exit_id_by_entry.get(str(entry.get("id")))
+                or leg_id(portfolio.id, week_end_date, ticker, "SELL"),
                 "portfolio_id": str(portfolio.id),
                 "ticker": ticker,
                 "signal": "SELL",
@@ -518,10 +463,10 @@ async def execute_mechanical_sector_exit(
                 "total_cost": proceeds,
                 "realized_pnl": pnl,
                 "realized_pnl_pct": pnl_pct,
-                "executed_at": end_ts,
+                "executed_at": stamp,
+                "alpaca_status": NO_VENUE_EVIDENCE,
             }
-            ins_res = client.table("trades").insert(exit_record).execute()
-            exit_trade_id = ins_res.data[0]["id"] if ins_res.data and "id" in ins_res.data[0] else str(uuid4())
+            client.table("trades").insert(exit_record).execute()
             if entry.get("id"):
                 try:
                     client.table("trades").update({"realized_pnl": pnl, "realized_pnl_pct": pnl_pct}).eq(
@@ -530,22 +475,8 @@ async def execute_mechanical_sector_exit(
                 except Exception as exc:
                     logger.warning(f"Could not mark mechanical entry trade {entry.get('id')} closed: {exc}")
 
-            try:
-                from execution.alpaca_broker import AlpacaBroker
-
-                broker = AlpacaBroker()
-                await broker.submit_limit_order(
-                    trade_id=exit_trade_id,
-                    ticker=ticker,
-                    quantity=shares,
-                    signal="SELL",
-                    limit_price=round(exit_p, 2),
-                    agent_id=owner_id,
-                )
-            except Exception as exc:
-                logger.warning(f"Alpaca mirror error during mechanical exit for {owner_id}: {exc}")
-
-            # Clean up position in portfolio_positions after Alpaca limit order submission
+            # The sweep owns the venue receipt; the position row is cleared here
+            # so the long book matches the ledger immediately.
             client.table("portfolio_positions").delete().match(
                 {"portfolio_id": str(portfolio.id), "ticker": ticker}
             ).execute()
@@ -609,7 +540,7 @@ async def get_sector_portfolios_status() -> dict[str, Any]:
 
         trades_res = (
             client.table("trades")
-            .select("id, ticker, signal, quantity, price, executed_at, realized_pnl")
+            .select("id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct")
             .eq("portfolio_id", str(portfolio.id))
             .is_("realized_pnl", "null")
             .execute()
@@ -641,7 +572,7 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Orchestrate live sector portfolio entry, exit, or status across all 5 weekly portfolios."""
-    today = date.today() if target_date_str is None else date.fromisoformat(target_date_str)
+    today = datetime.now(EASTERN_TZ).date() if target_date_str is None else date.fromisoformat(target_date_str)
     today_str = today.isoformat()
 
     if action != "status" and not is_us_trading_day(today):

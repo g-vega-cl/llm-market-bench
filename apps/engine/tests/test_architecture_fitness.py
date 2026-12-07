@@ -85,7 +85,7 @@ LEGACY_ENGINE_LOC_CAPS: dict[str, int] = {
     "apps/engine/recipes/test_push_runner.py": 825,
     "apps/engine/tests/test_verification.py": 820,
     "apps/engine/tests/test_portfolio.py": 805,
-    "apps/engine/execution/sector_trading.py": 805,
+    "apps/engine/execution/sector_trading.py": 760,
 }
 
 

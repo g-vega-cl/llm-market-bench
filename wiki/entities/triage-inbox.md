@@ -20,7 +20,8 @@ Format:
 
 ## Pending observations
 
-_Empty._
+- [ ] [UNVERIFIED] `apps/engine/tests/test_backup_script.py`:1 — `test_backup_script.py`, `test_backup_workflow.py`, and `test_operator_docs.py` fail `ruff format --check` on `main`, blocking full `verify.sh --fast` (noticed 2026-12-06 during `feat/agent-contract`; reproduced in `verify.sh --fast`).
+- [ ] [UNVERIFIED] `wiki/concepts/staff-engineer-verification.md`:21 — `Triage Loop` still describes routing counterfactual choices and structural critiques through `[[concepts/grill-me]]` instead of the new 3-class `BLOCKING`-only triage rule (noticed 2026-12-06 during `feat/agent-contract`; not yet updated).
 
 ## Related
 

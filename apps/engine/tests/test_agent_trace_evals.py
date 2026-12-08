@@ -307,3 +307,76 @@ def test_cli_strict_json_and_latest_flags(tmp_path: Path):
     assert res_latest.returncode == 0, res_latest.stderr
     payload_latest = json.loads(res_latest.stdout)
     assert len(payload_latest) == 2
+
+
+def test_discover_latest_skips_antigravity_byte_split_chunks(tmp_path: Path):
+    """discover_latest_traces must ignore logs/chunks/* slices and return only complete transcript.jsonl files."""
+    from agent_trace_eval import discover_latest_traces
+
+    logs_dir = tmp_path / "conv-1" / ".system_generated" / "logs"
+    chunks_dir = logs_dir / "chunks" / "transcript"
+    full_chunks_dir = logs_dir / "chunks" / "transcript_full"
+    chunks_dir.mkdir(parents=True)
+    full_chunks_dir.mkdir(parents=True)
+
+    real_trace = _write_jsonl(logs_dir / "transcript.jsonl", _antigravity_compliant_records())
+    (logs_dir / "transcript_full.jsonl").write_text("{}\n")
+    (chunks_dir / "00000001.jsonl").write_text('{"truncated": ')
+    (full_chunks_dir / "00000002.jsonl").write_text('{"truncated": ')
+
+    found = discover_latest_traces(tmp_path, 5)
+    assert found == [real_trace]
+
+
+def test_pi_parser_ignores_tool_result_and_detects_codemode_qmd():
+    """Pi toolResult/system messages must not spoof assistant replies, and codemode mcp__qmd calls count as QMD."""
+    pi_records = [
+        {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "/implement approved"}]}},
+        {
+            "type": "message",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "toolCall",
+                        "name": "codemode",
+                        "arguments": {"code": 'await tools.mcp__qmd__query({query: "engine"})'},
+                    },
+                    {"type": "toolCall", "name": "read", "arguments": {"path": ".agents/skills/verify/SKILL.md"}},
+                ],
+            },
+        },
+        {
+            "type": "message",
+            "message": {
+                "role": "toolResult",
+                "content": [{"type": "text", "text": "Finish Gate:\nReady to /ship: YES\nState: READY_TO_SHIP"}],
+            },
+        },
+        {
+            "type": "message",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {"type": "toolCall", "name": "edit", "arguments": {"path": "apps/engine/a.py"}},
+                    {"type": "text", "text": "Edited a.py.\nState: CODING\nNext: Run tests."},
+                ],
+            },
+        },
+        {
+            "type": "message",
+            "message": {
+                "role": "toolResult",
+                "content": [{"type": "text", "text": "Trailing tool output without State/Next"}],
+            },
+        },
+    ]
+    fmt, events = parse_trace_records(pi_records)
+    assert fmt == "pi"
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert scorecard.passed is True
+    assert by_name["qmd_search_before_edit"].status is CheckStatus.PASS
+    assert by_name["tests_after_last_edit"].status is CheckStatus.NA
+    assert by_name["cold_reviewer_before_ready"].status is CheckStatus.NA
+    assert by_name["turn_footer_present"].status is CheckStatus.PASS

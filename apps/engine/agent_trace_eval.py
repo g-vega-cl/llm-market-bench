@@ -159,7 +159,10 @@ def _parse_pi(rec: dict[str, Any]) -> list[TraceEvent]:
     if rec.get("type") != "message" or not isinstance(rec.get("message"), dict):
         return []
     msg = rec["message"]
-    role: Literal["user", "assistant"] = "user" if msg.get("role") == "user" else "assistant"
+    raw_role = msg.get("role")
+    if raw_role not in {"user", "assistant"}:
+        return []
+    role: Literal["user", "assistant"] = "user" if raw_role == "user" else "assistant"
     blocks = msg.get("content")
     if isinstance(blocks, str):
         return [TraceEvent(role=role, text=blocks)]
@@ -260,6 +263,10 @@ def _is_qmd_lookup(ev: TraceEvent) -> bool:
     name_l = ev.tool_name.lower()
     if "qmd" in name_l or str(ev.tool_args.get("ServerName", "")).lower() == "qmd":
         return True
+    if name_l == "codemode":
+        code_l = str(ev.tool_args.get("code", "")).lower()
+        if "mcp__qmd" in code_l or "qmd__" in code_l:
+            return True
     if name_l in READ_TOOLS:
         return any(t.startswith("wiki/") for t in _tool_paths(ev))
     return bool((cmd := _extract_cmd(ev)) and QMD_CMD_RE.search(cmd))
@@ -400,7 +407,11 @@ def discover_latest_traces(trace_root: Path, limit: int) -> list[Path]:
     """Return up to `limit` newest JSONL session traces under `trace_root`."""
     if not trace_root.exists() or limit <= 0:
         return []
-    files = [p for p in trace_root.rglob("*.jsonl") if p.name != "transcript_full.jsonl" and p.is_file()]
+    files = [
+        p
+        for p in trace_root.rglob("*.jsonl")
+        if p.name != "transcript_full.jsonl" and "chunks" not in p.parts and p.is_file()
+    ]
     files.sort(key=lambda p: p.stat().st_mtime_ns, reverse=True)
     return files[:limit]
 

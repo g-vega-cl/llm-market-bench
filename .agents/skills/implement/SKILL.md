@@ -44,6 +44,17 @@ Never code directly on a shared dirty checkout. Create or enter a dedicated work
 ./scripts/worktree-new.sh <slug>
 ```
 
+**A fresh worktree has none of the untracked runtime state**: no `apps/engine/.env`, no `apps/engine/.venv`, no `node_modules`. A `specs/<slug>/verify_*.py` acceptance check or repair script re-run there resolves its credentials from that path, so it dies in the worktree even when the code under test is correct. Do not copy or symlink the env file — the secret-protection gate refuses writes into `.env` paths, and a second copy of credentials is what that gate exists to prevent. Run the worktree's file with the main checkout's interpreter, injecting the values into the child process only:
+
+```bash
+./apps/engine/.venv/bin/python3 scripts/run_spec_in_worktree.py \
+    .worktrees/<slug> specs/<slug>/verify_close.py --date <YYYY-MM-DD>
+```
+
+It prints the child's output plus `exit_code=<n>` and exits with the same status, so quote that line instead of hiding the run behind `| tail`. Read the env file with code, never shell it out — the same gate blocks dumping it.
+
+**Commit hooks do not run in a fresh worktree.** `core.hooksPath` points at husky's generated hook shims, which husky installs only in the main checkout, so `git commit` under `.worktrees/` silently bypasses the secret scan, the red-line gate, ruff, and the agentic suite. Stage the files, run `./.husky/pre-commit` by hand, and only then commit.
+
 If running a long uninterrupted suite on Fedora, wrap heavy commands with `./scripts/inhibit-run.sh <cmd>` so power/sleep actions wait for completion.
 
 ## 3. Strict Red-Green-Refactor TDD loop

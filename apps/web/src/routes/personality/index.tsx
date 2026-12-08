@@ -12,7 +12,7 @@ export const Route = createFileRoute('/personality/')({
             ...seo({
                 title: 'Investing style test | Benchify',
                 description:
-                    'Take Benchify’s 16-question investing style test to find your trading personality and unlock a matched starter bot you can backtest.',
+                    'Take Benchify’s 16-question investing style test to find your trading personality and a matched starter bot you can backtest.',
             }),
         ],
     }),

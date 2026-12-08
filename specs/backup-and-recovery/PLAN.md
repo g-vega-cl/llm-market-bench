@@ -27,7 +27,7 @@ Proof: `echo test | gpg -e -r backup@recovery | gpg -d` prints `test`; `gpg --li
 
 ## Phase 1 — the dump, run by hand
 
-Files: `scripts/backup_dump.sh`, `scripts/lib/notify.sh`.
+Files: `scripts/backup_dump.sh`, `scripts/lib/backup_common.sh` (owns `notify()`).
 - `set -euo pipefail`; `findmnt -M /mnt/docker-data` or exit 13; target dir must exist on that mount.
 - `docker exec -u postgres market-bench-archive-db pg_dump -Fc -Z0 market_bench_archive | zstd -19 -T0 |
   gpg --batch --no-tty --trust-model always -e -r backup@recovery > "$tmp"`, then `mv` into the final name.

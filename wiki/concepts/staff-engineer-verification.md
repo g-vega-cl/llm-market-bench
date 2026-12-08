@@ -18,7 +18,7 @@ AI models naturally suffer from conversational sycophancy (`knowledge-db/2026-10
 When the agent that writes code also performs the review in the same conversation turn, cognitive dissonance and self-justification degrade the review into rubber-stamping. To break this feedback loop:
 - **Cold Review Boundary**: The main agent spawns an isolated `research` subagent (`Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`) passing *only* the git diff and objective requirements. The main agent is prohibited from priming or defending the implementation.
 - **Adversarial Mandate**: The subagent explicitly hunts for leaky abstractions, race conditions, edge-case failures, and architectural drift.
-- **Triage Loop**: Unmistakable tactical bugs caught by the subagent are fixed immediately; structural critiques, counterfactual choices, and high-attention operational/risk items are routed through one-at-a-time `[[concepts/grill-me]]` triage (never buried in prose or rationalized away).
+- **Triage Loop**: `BLOCKING` findings are fixed in Round 1, and only those. `NON-BLOCKING` items and an advisory `SIMPLER DESIGN` are reported, never auto-fixed; each `OUT-OF-SCOPE` item (max 3) gets a 30-second sanity check against its cited `file:line` and QMD, and the survivors go to `[[entities/triage-inbox]]` rather than into the feature diff. `[[concepts/grill-me]]` is not the default route for structural critique: it runs only when a `BLOCKING` fix changes product semantics or Round 2 still returns `FAIL`.
 
 Principal / Distinguished Engineer / Technical Fellow review forces counterfactual examination before committing any change:
 

@@ -55,7 +55,7 @@ Each component file may use at most two decorative border treatments (1px rule, 
 
 ### 7. Motivated UI & anti-slop guards
 
-UI source and config files (`packages/ui-design-system/src`, `packages/config`, `apps/web/src`) enforce zero decorative emojis (Unicode pictographs, flags, keycaps), zero unmotivated `animate-pulse` / `animate-ping` / circular `.live-dot` (`pulse-live`) telemetry outside loading and live-streaming states, and zero startup marketing buzzwords (`supercharge`, `unleash`, `elevate`, `streamline`, `empower`, `cutting-edge`, `next-generation`, `command center`).
+UI source and config files (`packages/ui-design-system/src`, `packages/config`, `apps/web/src`) enforce zero decorative emojis (Unicode pictographs, flags, keycaps), zero unmotivated `animate-pulse` / `animate-ping` / circular `.live-dot` (`pulse-live`) telemetry outside loading and live-streaming states, and zero startup marketing buzzwords (`supercharge`, `unleash`, `unlock`, `elevate`, `streamline`, `empower`, `cutting-edge`, `next-generation`, `command center`).
 
 ## Enforcement
 

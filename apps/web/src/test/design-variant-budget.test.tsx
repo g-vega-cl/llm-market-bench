@@ -269,7 +269,7 @@ describe('Design Variant Budget (max two variants per component)', () => {
 
         it('contains zero startup marketing buzzwords in UI copy', () => {
             const buzzwordRe =
-                /(?<![-\w])(supercharg\w*|unleash\w*|elevat(?:e|es|ing)|streamlin\w*|empower\w*|cutting-edge|next-generation|command center)\b/i;
+                /(?<![-\w])(supercharg\w*|unleash\w*|unlock\w*|elevat(?:e|es|ing)|streamlin\w*|empower\w*|cutting-edge|next-generation|command center)\b/i;
             const offenders = sourceAndConfigFiles()
                 .filter((f) => buzzwordRe.test(read(f)))
                 .map((f) => relative(REPO_ROOT, f));

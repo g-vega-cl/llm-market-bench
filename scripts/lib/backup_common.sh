@@ -108,11 +108,20 @@ write_state() {
 }
 
 # write_drill <status> <reason> [actual_json_path]
+#
+# Best-effort diagnostic only. The drill's exit code is its verdict, so a state
+# write that cannot land (missing BACKUP_ROOT, unwritable DRILL_FILE) must never
+# abort the caller: `restore_drill.sh` runs under `set -e` and calls this bare,
+# where a non-zero return used to exit 1 and skip both the ops notify and the
+# documented 21/22 exit codes. Log and return 0 instead.
 write_drill() {
     local status=$1 reason=$2 actual=${3:-} payload="null"
-    [ -d "$BACKUP_ROOT" ] || return 1
+    if [ ! -d "$BACKUP_ROOT" ]; then
+        log "write_drill: ${BACKUP_ROOT} is not a directory; drill state not written" || true
+        return 0
+    fi
     if [ -n "$actual" ] && [ -r "$actual" ]; then payload=$(cat "$actual"); fi
-    jq -n \
+    if jq -n \
         --arg status "$status" \
         --arg reason "$reason" \
         --argjson finished_epoch "$(date +%s)" \
@@ -122,5 +131,10 @@ write_drill() {
         --argjson actual "$payload" \
         '{status:$status, reason:$reason, finished_epoch:$finished_epoch,
           finished_at:$finished_at, object:$object, image:$image, actual:$actual}' \
-        > "${DRILL_FILE}.tmp" && mv "${DRILL_FILE}.tmp" "$DRILL_FILE"
+        > "${DRILL_FILE}.tmp" && mv "${DRILL_FILE}.tmp" "$DRILL_FILE"; then
+        return 0
+    fi
+    rm -f "${DRILL_FILE}.tmp" 2>/dev/null || true
+    log "write_drill: could not write ${DRILL_FILE}" || true
+    return 0
 }

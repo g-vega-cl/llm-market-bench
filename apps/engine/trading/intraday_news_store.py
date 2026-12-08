@@ -53,8 +53,15 @@ async def persist_intraday_news(
     news_items: list[dict[str, Any]],
     sb_client: Any = None,
     evaluate: Evaluator = evaluate_news_with_jev,
+    only_choices: tuple[str, ...] | None = None,
 ) -> int:
-    """Upsert new, non-duplicate, Jev-vetted MARKET_MOVING items; return the number stored."""
+    """Upsert new, non-duplicate, Jev-vetted MARKET_MOVING items; return the number stored.
+
+    ``only_choices`` is a positive allowlist for callers that must not publish a given
+    lot of rows (the Monid lane stores `MARKET_MOVING` only). It is applied to the
+    `UNVETTED` branch too: with Jev vetting switched off every row would otherwise
+    arrive as `UNVETTED`, which the web renders as a catalyst.
+    """
     if not news_items:
         return 0
 
@@ -95,8 +102,11 @@ async def persist_intraday_news(
         return 0
 
     if not _vetting_enabled():
-        logger.info("Intraday news: Jev vetting disabled, storing %d items as UNVETTED", len(fresh))
-        return _upsert(sb, [{**c, "jev_choice": "UNVETTED", "jev_confidence": 0.0} for c in fresh])
+        unvetted = _apply_only_choices(
+            [{**c, "jev_choice": "UNVETTED", "jev_confidence": 0.0} for c in fresh], only_choices
+        )
+        logger.info("Intraday news: Jev vetting disabled, storing %d items as UNVETTED", len(unvetted))
+        return _upsert(sb, unvetted)
 
     sem = asyncio.Semaphore(EVAL_CONCURRENCY)
 
@@ -118,20 +128,31 @@ async def persist_intraday_news(
     results = await asyncio.gather(*[_vet(c) for c in to_evaluate], return_exceptions=True)
     to_insert = pinned + [r for r in results if isinstance(r, dict)]
     kept = sum(1 for r in to_insert if r["jev_choice"] == "MARKET_MOVING")
+    filtered = _apply_only_choices(to_insert, only_choices)
+    dropped = len(to_insert) - len(filtered)
     # One line per cycle: grep "Jev calls" to total OpenRouter usage over several days.
     logger.info(
-        "Intraday news Jev calls: %d, market-moving kept: %d, noise stored: %d, macro releases pinned: %d",
+        "Intraday news Jev calls: %d, market-moving kept: %d, noise stored: %d, "
+        "macro releases pinned: %d, dropped by choice filter: %d",
         len(to_evaluate),
         kept,
-        len(to_insert) - kept,
+        len(filtered) - kept,
         len(pinned),
+        dropped,
     )
-    return _upsert(sb, to_insert)
+    return _upsert(sb, filtered)
 
 
 def _vetting_enabled() -> bool:
     """Kill switch: set INTRADAY_NEWS_JEV_VETTING=false to stop all Jev calls from news ingest."""
     return os.getenv("INTRADAY_NEWS_JEV_VETTING", "true").lower() == "true"
+
+
+def _apply_only_choices(rows: list[dict[str, Any]], only_choices: tuple[str, ...] | None) -> list[dict[str, Any]]:
+    """Keep only the requested `jev_choice` values; `None` means no filtering."""
+    if only_choices is None:
+        return rows
+    return [row for row in rows if row.get("jev_choice") in only_choices]
 
 
 def _upsert(sb: Any, rows: list[dict[str, Any]]) -> int:

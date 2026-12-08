@@ -28,6 +28,7 @@ def test_migrations_exist_and_sort_last():
         "20261205130000_trade_broadcast_delivery_fixes.sql",
         "20261205140000_trade_broadcast_send_intent.sql",
         "20261205150000_trade_broadcast_live_window.sql",
+        "20261207235716_create_monid_ingest_tables.sql",
     ]
     paths = [REPO_ROOT / "supabase" / "migrations" / name for name in expected]
     assert MIGRATION.is_file() and all(path.is_file() for path in paths[1:])

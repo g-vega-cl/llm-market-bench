@@ -26,6 +26,7 @@ from core.config import (
 from core.db import get_supabase_client
 from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from execution.alpaca_broker import AlpacaBroker
+from ingest.monid_news import run_monid_stage
 from trading.conversational_explainer import process_pending_queue_item
 from trading.live_intraday_agent import (
     DEFAULT_CHEAP_PROXY_URL,
@@ -383,6 +384,7 @@ async def run_news_synthesis_worker_loop(
     logger.info(f"Starting 30-minute AI News Synthesis worker loop (interval={interval_seconds}s)")
     async with httpx.AsyncClient(timeout=90.0) as http_client:
         while True:
+            await run_monid_stage(broadcaster, interval_seconds)
             try:
                 if sb_client:
                     summary = await synthesize_recent_news(
@@ -399,7 +401,6 @@ async def run_news_synthesis_worker_loop(
                 logger.exception("Unexpected error in news synthesis worker loop")
                 if broadcaster:
                     broadcaster.record_loop_error("news", type(exc).__name__, interval_seconds)
-
             await asyncio.sleep(float(interval_seconds))
 
 

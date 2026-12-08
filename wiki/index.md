@@ -127,6 +127,7 @@
 - [[concepts/token-economy]] — one token = one backtest or one live-bot week; guest (5, one-time, cookie-keyed) and account (15/week) lanes, ledger RPCs, and the recorded non-goals
 - [[concepts/google-only-auth]] — Google OAuth is the sole sign-in path, with sanitised return paths and a single `auth_completed` event
 - [[concepts/page-surface-conventions]] — PageLayout padding opt-out (`withPadding={false}`) and action-vs-browse page title rules, enforced by `page-surface-conventions.test.tsx`
+- [[concepts/env-vars-for-secrets-only]] — environment variables carry secrets and deployment differences only; tuning knobs, windows, quotas and feature gates are named constants beside their reader
 - [[concepts/starter-recipes]] — catalog of pre-built recipe templates in packages/config/starter-recipes.json
 - [[concepts/external-order-attestation]] — Alpaca as the external, un-editable record that an order was really sent; paper-account caveats and the cryptographic-ledger candidate
 - [[concepts/recipe-compile-queue]] — Auto-indexed page

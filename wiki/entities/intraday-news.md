@@ -82,9 +82,24 @@ The wire above answers "what happened"; the research lane answers "what the crow
 - **Prompt slot capture**: the reader returns at most one claim per run, so a single flood run cannot fill all three slots.
 - **Watchdog**: a slot checker alerts after two consecutive missed slots (silent for the lane's first day); a 17:05 ET line reports runs, new claims and suppressions.
 
+## Monid Free-Tier Lane
+
+`apps/engine/ingest/monid_news.py` (colocated tests: `apps/engine/tests/test_monid_ingest.py`) adds a fourth, non-wire source: long-tail institutional commentary, central-bank and academic research, non-US macro prints, and bot-walled article bodies, reached through Monid's `$0` gateway endpoints. It rides the existing thirty-minute synthesis loop — `_ingest_monid_stage()` runs inside `run_news_synthesis_worker_loop()` **before** `synthesize_recent_news()`, so new items land in the same brief.
+
+- **$0 by construction.** Every request targets a literal `(provider, endpoint)` tuple in `MONID_FREE_ENDPOINTS` (`tinyfish /free/search`, `tinyfish /free/fetch`, `sft /free/reddit/search`); a pair outside the set raises before the request is made. Every response's `price.amount.value` and billed amounts must be exactly zero, and a *missing* price is a violation, not an assumption of free. A violation writes `halted_at` to `monid_lane_state` and stops the lane until a human clears it.
+- **Ledger before fetch.** `public.monid_fetch_ledger` records a candidate URL before the article is paid for (`canonical_url` primary key, `lane`, `state` in `reserved`/`spent`/`failed`/`spent_unknown`, `reserved_at`, `spent_at`). `public.monid_lane_state` holds the halt flag plus the persisted daily latches (`last_prune_at`, `last_papers_at`, `zero_insert_streak`), which must survive a container recreate.
+- **Atomic quota.** `monid_reserve(p_lane, p_urls, p_quota)` takes a per-lane advisory lock, expires `reserved` rows older than fifteen minutes (a lease, so a mid-cycle restart cannot strand a URL as permanently reserved), counts today's rows across all four states, and inserts only up to the remaining quota. Only the URLs it returns may be fetched, so two processes cannot both pass the cap.
+- **Budget.** 1,000 URL fetches/day per workspace, ten per call; sub-quotas `news` 600 / `reddit` 200 / `papers` 200, each stopped client-side at 90%. At the 1,800-second cadence that is 48 cycles × 10 = 480 fetches/day, half the cap.
+- **Vetting unchanged.** Survivors go through `persist_intraday_news(..., only_choices=("MARKET_MOVING",))`, so they pass the same Jev sieve, 24-hour Jaccard dedupe and hash pre-check as the wire. The allowlist also covers the `UNVETTED` branch: with `INTRADAY_NEWS_JEV_VETTING=false` the web renders anything that is not `NOISE` as a catalyst, so a Monid `NOISE` row must never be stored.
+- **Timestamps.** ISO, RFC 2822 and relative publisher dates are normalised to UTC; an *absent* date falls back to the search-window start (never `now`), while a present-but-unreadable one drops the item; items older than 24 hours or dated in the future are dropped; batch fallbacks are offset by index, so ten items cannot share one arbitrarily tie-broken timestamp in the fifteen-row brief.
+- **Lanes.** `news` and `papers` use `tinyfish /free/search` (`domain_type` `news` / `research_paper`); `reddit` uses `sft /free/reddit/search` and is attributed as `Monid (r/<subreddit>)`.
+- **Configuration.** One environment variable, `MONID_API_KEY` — the lane runs whenever it is non-empty. See [[concepts/env-vars-for-secrets-only]].
+- **Health.** Reported under its own `news_monid` key, so a lane failure cannot mark the `news` synthesis healthy; a per-URL `bot_blocked` is data, not a loop failure.
+
 ## Related
 
 - [[concepts/jev-news-sieve]]
+- [[concepts/env-vars-for-secrets-only]]
 - [[entities/intraday-news-wire]]
 - [[entities/live-agent-trader]]
 - [[entities/research-lane]]

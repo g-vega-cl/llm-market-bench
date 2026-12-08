@@ -19,6 +19,10 @@ from zoneinfo import ZoneInfo
 import requests
 
 ENGINE = Path(__file__).resolve().parents[2] / "apps" / "engine"
+sys.path.insert(0, str(ENGINE))
+
+from core.config import ARCHIVE_DB_SERVICE_ROLE_KEY, ARCHIVE_DB_URL
+
 ET = ZoneInfo("America/New_York")
 SPY_CLOSE_FAMILY = "sys-daily-spy-close-"
 LANES = (
@@ -27,19 +31,11 @@ LANES = (
 )
 
 
-def load_env(path):
-    env = {}
-    for line in Path(path).read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip().strip('"').strip("'")
-    return env
+if not ARCHIVE_DB_URL or not ARCHIVE_DB_SERVICE_ROLE_KEY:
+    sys.exit("ARCHIVE_DB_URL / ARCHIVE_DB_SERVICE_ROLE_KEY missing; set them in apps/engine/.env")
 
-
-env = load_env(ENGINE / ".env")
-KEY = env["SUPABASE_SERVICE_ROLE_KEY"]
-URL = env["SUPABASE_PROJECT_URL"].rstrip("/")
+URL = ARCHIVE_DB_URL.rstrip("/")
+KEY = ARCHIVE_DB_SERVICE_ROLE_KEY
 H = {"apikey": KEY, "Authorization": f"Bearer {KEY}"}
 
 parser = argparse.ArgumentParser()

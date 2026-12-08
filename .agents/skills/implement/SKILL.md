@@ -53,7 +53,7 @@ Never code directly on a shared dirty checkout. Create or enter a dedicated work
 
 It prints the child's output plus `exit_code=<n>` and exits with the same status, so quote that line instead of hiding the run behind `| tail`. Read the env file with code, never shell it out — the same gate blocks dumping it.
 
-**Commit hooks do not run in a fresh worktree.** `core.hooksPath` points at husky's generated hook shims, which husky installs only in the main checkout, so `git commit` under `.worktrees/` silently bypasses the secret scan, the red-line gate, ruff, and the agentic suite. Stage the files, run `./.husky/pre-commit` by hand, and only then commit.
+**Commit hooks do not run in a fresh worktree.** `core.hooksPath` points at husky's generated hook shims, which husky installs only in the main checkout, so `git commit` under `.worktrees/` silently bypasses the secret scan, the red-line gate, ruff, and the agentic suite. Stage the files, run `./.husky/pre-commit` by hand, and only then commit. Never truncate `git commit` output with a pipe — its output is the only evidence the gates ran, and a hidden hook then looks like a clean commit.
 
 If running a long uninterrupted suite on Fedora, wrap heavy commands with `./scripts/inhibit-run.sh <cmd>` so power/sleep actions wait for completion.
 

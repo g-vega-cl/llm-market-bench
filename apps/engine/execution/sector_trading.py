@@ -6,7 +6,7 @@ from typing import Any
 from core.config import logger
 from core.db import get_supabase_client
 from core.time_utils import EASTERN_TZ
-from execution.sector_exit import plan_exits, refusal_for_open_legs, repair_closed_entries
+from execution.sector_exit import apply_cash, load_exit_plan, refusal_for_open_legs
 from execution.sector_horizon_trading import execute_horizon_sector_entries, execute_horizon_sector_exits
 from execution.sector_ledger import (
     ENTRY_SIGNALS,
@@ -19,6 +19,7 @@ from execution.session_prices import resolve_entry_prices
 from execution.system_portfolios import (
     ALL_SECTOR_LS_OWNER_IDS,
     DEFAULT_SLIPPAGE_BPS,
+    INITIAL_PORTFOLIO_CASH,
     MECHANICAL_SECTOR_OWNER_IDS,
     MECHANICAL_SECTOR_UNIVERSE,
     SYS_SECTOR_LS_OWNER_ID,
@@ -276,34 +277,24 @@ async def execute_system_sector_exit(
 ) -> dict[str, Any]:
     """Execute market close exit for the consensus sector long/short portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
-    current_cash = portfolio.cash_balance
     slip_factor = slippage_bps / 10000.0
     client = get_supabase_client()
 
     stamp = decision_stamp(now)
 
-    # Find open trades without an exit in this cycle
-    trades_res = (
-        client.table("trades")
-        .select("id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct")
-        .eq("portfolio_id", str(portfolio.id))
-        .order("executed_at", desc=True)
-        .execute()
+    all_trades, plan = load_exit_plan(
+        client, portfolio, week_end_date, ENTRY_SIGNALS, only_entry_ids, write=not dry_run
     )
-    all_trades = trades_res.data or []
-    plan = plan_exits(all_trades, portfolio.id, week_end_date, ENTRY_SIGNALS, only_entry_ids=only_entry_ids)
-    if not dry_run:
-        repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
     open_entries = plan.open_entries
 
     if not open_entries:
         logger.info(f"No open entries to exit for {owner_id} on {week_end_date}.")
+        apply_cash(client, portfolio, all_trades, [], INITIAL_PORTFOLIO_CASH, write=not dry_run)
         return {"status": "skipped", "reason": "No open positions to exit"}
 
     total_realized_pnl = 0.0
-    total_long_proceeds = 0.0
-    total_short_pnl = 0.0
     exited_trades = []
+    planned_exits: list[dict[str, Any]] = []
 
     for entry in open_entries:
         ticker = entry["ticker"]
@@ -319,14 +310,11 @@ async def execute_system_sector_exit(
             exit_sig = "SELL"
             pnl = (exit_p - entry_p) * shares
             pnl_pct = ((exit_p / entry_p) - 1.0) * 100.0
-            proceeds = shares * exit_p
-            total_long_proceeds += proceeds
         else:  # SHORT
             exit_p = p * (1.0 + slip_factor)
             exit_sig = "COVER"
             pnl = (entry_p - exit_p) * shares
             pnl_pct = ((entry_p - exit_p) / entry_p) * 100.0
-            total_short_pnl += pnl
 
         total_realized_pnl += pnl
 
@@ -364,10 +352,11 @@ async def execute_system_sector_exit(
                 client.table("portfolio_positions").delete().match(
                     {"portfolio_id": str(portfolio.id), "ticker": ticker}
                 ).execute()
+        planned_exits.append(exit_record)
 
         exited_trades.append({"ticker": ticker, "side": exit_sig, "pnl": pnl, "pnl_pct": pnl_pct})
 
-    new_cash = max(0.0, current_cash + total_long_proceeds + total_short_pnl)
+    new_cash = apply_cash(client, portfolio, all_trades, planned_exits, INITIAL_PORTFOLIO_CASH, write=not dry_run)
     if not dry_run:
         client.table("portfolios").update(
             {
@@ -417,32 +406,22 @@ async def execute_mechanical_sector_exit(
 ) -> dict[str, Any]:
     """Execute Friday market close exit for a mechanical sector portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
-    current_cash = portfolio.cash_balance
     slip_factor = slippage_bps / 10000.0
     client = get_supabase_client()
 
     stamp = decision_stamp(now)
 
-    trades_res = (
-        client.table("trades")
-        .select("id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct")
-        .eq("portfolio_id", str(portfolio.id))
-        .order("executed_at", desc=True)
-        .execute()
-    )
-    all_trades = trades_res.data or []
-    plan = plan_exits(all_trades, portfolio.id, week_end_date, ("BUY",), only_entry_ids=only_entry_ids)
-    if not dry_run:
-        repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
+    all_trades, plan = load_exit_plan(client, portfolio, week_end_date, ("BUY",), only_entry_ids, write=not dry_run)
     open_entries = plan.open_entries
 
     if not open_entries:
         logger.info(f"No open entries to exit for {owner_id} on {week_end_date}.")
+        apply_cash(client, portfolio, all_trades, [], INITIAL_PORTFOLIO_CASH, write=not dry_run)
         return {"status": "skipped", "reason": "No open positions to exit"}
 
     total_realized_pnl = 0.0
-    total_proceeds = 0.0
     exited_trades = []
+    planned_exits: list[dict[str, Any]] = []
 
     for entry in open_entries:
         ticker = entry["ticker"]
@@ -453,27 +432,25 @@ async def execute_mechanical_sector_exit(
             continue
 
         exit_p = p * (1.0 - slip_factor)
-        proceeds = shares * exit_p
         pnl = (exit_p - entry_p) * shares
         pnl_pct = ((exit_p / entry_p) - 1.0) * 100.0
         total_realized_pnl += pnl
-        total_proceeds += proceeds
 
+        exit_record = {
+            "id": plan.exit_id_by_entry.get(str(entry.get("id")))
+            or leg_id(portfolio.id, week_end_date, ticker, "SELL"),
+            "portfolio_id": str(portfolio.id),
+            "ticker": ticker,
+            "signal": "SELL",
+            "quantity": shares,
+            "price": exit_p,
+            "total_cost": shares * exit_p,
+            "realized_pnl": pnl,
+            "realized_pnl_pct": pnl_pct,
+            "executed_at": stamp,
+            "alpaca_status": NO_VENUE_EVIDENCE,
+        }
         if not dry_run:
-            exit_record = {
-                "id": plan.exit_id_by_entry.get(str(entry.get("id")))
-                or leg_id(portfolio.id, week_end_date, ticker, "SELL"),
-                "portfolio_id": str(portfolio.id),
-                "ticker": ticker,
-                "signal": "SELL",
-                "quantity": shares,
-                "price": exit_p,
-                "total_cost": proceeds,
-                "realized_pnl": pnl,
-                "realized_pnl_pct": pnl_pct,
-                "executed_at": stamp,
-                "alpaca_status": NO_VENUE_EVIDENCE,
-            }
             client.table("trades").insert(exit_record).execute()
             if entry.get("id"):
                 try:
@@ -488,10 +465,11 @@ async def execute_mechanical_sector_exit(
             client.table("portfolio_positions").delete().match(
                 {"portfolio_id": str(portfolio.id), "ticker": ticker}
             ).execute()
+        planned_exits.append(exit_record)
 
         exited_trades.append({"ticker": ticker, "pnl": pnl, "pnl_pct": pnl_pct})
 
-    new_cash = max(0.0, current_cash + total_proceeds)
+    new_cash = apply_cash(client, portfolio, all_trades, planned_exits, INITIAL_PORTFOLIO_CASH, write=not dry_run)
     if not dry_run:
         client.table("portfolios").update(
             {

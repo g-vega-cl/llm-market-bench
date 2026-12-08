@@ -31,6 +31,12 @@ NO_VENUE_EVIDENCE = "NO_MIRROR"
 ENTRY_SIGNALS = ("BUY", "SHORT")
 EXIT_SIGNALS = ("SELL", "COVER")
 
+# A PostgREST read may be capped (hosted Supabase defaults to 1000 rows) and a
+# capped read must never be mistaken for the whole ledger. 16 rows a week means
+# years of headroom; below the ceiling the derivation is exact, at or above it the
+# caller falls back to incrementing the stored balance instead of overwriting it.
+LEDGER_ROW_CEILING = 1000
+
 
 def decision_stamp(now: datetime | None = None) -> str:
     """UTC ISO stamp of the instant the cycle decided (second resolution)."""
@@ -107,3 +113,30 @@ def booked_legs(
         for row in rows
         if row.get("ticker") and row.get("signal")
     }
+
+
+def ledger_cash(rows: list[dict[str, Any]], initial_cash: float) -> float:
+    """Cash a portfolio's trade rows imply, from the rows alone.
+
+    The exit path credits cash once, after its loop. A crash between the last exit
+    insert and that write used to lose the run's proceeds for good: the exit's
+    deterministic id keeps the entry out of the next ``plan_exits``, so no rerun
+    ever adds them back. Deriving the figure from the ledger makes a rerun repair
+    an interrupted cycle instead of inheriting it.
+
+    Only ``BUY`` moves cash out and only ``SELL`` moves it in; ``SHORT``/``COVER``
+    legs are paper shorts whose effect on cash is their realized PnL.
+    """
+    cash = float(initial_cash)
+    for row in rows:
+        signal = str(row.get("signal") or "").upper()
+        cost = row.get("total_cost")
+        if cost is None:
+            cost = float(row.get("price") or 0.0) * float(row.get("quantity") or 0.0)
+        if signal == "BUY":
+            cash -= float(cost)
+        elif signal == "SELL":
+            cash += float(cost)
+        elif signal == "COVER":
+            cash += float(row.get("realized_pnl") or 0.0)
+    return cash

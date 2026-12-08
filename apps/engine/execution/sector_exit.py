@@ -12,10 +12,17 @@ Two decisions live here so the consensus and mechanical exits cannot drift apart
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from core.config import logger
-from execution.sector_ledger import EXIT_SIGNALS, exit_leg_id, session_day_of
+from execution.sector_ledger import (
+    EXIT_SIGNALS,
+    LEDGER_ROW_CEILING,
+    exit_leg_id,
+    ledger_cash,
+    session_day_of,
+)
 
 
 @dataclass(frozen=True)
@@ -175,3 +182,136 @@ def repair_closed_entries(
             ).eq("id", entry_id).execute()
         except Exception as exc:
             logger.warning(f"Could not repair entry trade {entry_id} from its exit row: {exc}")
+
+
+def reconcile_cash(client: Any, portfolio: Any, expected_cash: float) -> bool:
+    """Write the ledger-derived cash figure when the portfolio row disagrees.
+
+    Both exits credit cash once, after their loop, so a crash between the last
+    exit insert and that write leaves the balance short of a leg that is already
+    closed — and the next run cannot see the shortfall, because the exit row
+    exists and ``plan_exits`` therefore treats the entry as done. Recomputing from
+    the rows is what makes that cycle heal instead of staying lost.
+
+    Called on the "no open entries" path too: every leg landing and the cash
+    never landing is exactly the interrupted shape a rerun sees. ``total_equity``
+    is left alone here — the marks loop owns it while a position is open.
+    """
+    current = float(getattr(portfolio, "cash_balance", 0.0) or 0.0)
+    if abs(expected_cash - current) < 0.005:
+        return False
+    logger.warning(
+        f"Cash for portfolio {getattr(portfolio, 'id', '?')} read {current:,.2f} but its ledger implies "
+        f"{expected_cash:,.2f}; writing the ledger figure"
+    )
+    try:
+        client.table("portfolios").update(
+            {
+                "cash_balance": expected_cash,
+                "realized": expected_cash,
+                "buying_power": expected_cash,
+                "excess_liquidity": expected_cash,
+                "last_updated_at": datetime.now(UTC).isoformat(),
+            }
+        ).eq("id", str(portfolio.id)).execute()
+    except Exception:
+        # A repair, not a precondition: the Friday exit must not abort because the
+        # correcting write failed. The next run recomputes the same figure.
+        logger.exception(f"Could not write the ledger-derived cash for portfolio {getattr(portfolio, 'id', '?')}")
+        return False
+    portfolio.cash_balance = expected_cash
+    return True
+
+
+def clear_closed_positions(client: Any, portfolio_id: Any, plan: ExitPlan) -> list[str]:
+    """Drop ``portfolio_positions`` rows whose entry is closed and has no open leg.
+
+    The exit loop clears the position of every leg it closes, so the one shape
+    nothing repairs is the interrupted one: the exit row landed (``plan_exits``
+    therefore never plans that entry again) while the position row still holds the
+    shares. Once cash is derived from the ledger that leftover row is a *double
+    count* — the proceeds in cash and the same lot in the mark — where it used to
+    cancel an under-credited balance. Clearing it here is what keeps the repair
+    from overstating equity.
+    """
+    # Classified from the whole book, never from `plan.open_entries`: that list is
+    # narrowed by `only_entry_ids`, so reading "open" from it would delete the row
+    # of a live leg the caller simply did not ask about.
+    open_tickers: set[str] = set()
+    closed_tickers: set[str] = set()
+    for entry_id, entry in plan.entries_by_id.items():
+        ticker = str(entry.get("ticker") or "").upper()
+        if not ticker:
+            continue
+        closed = entry.get("realized_pnl") is not None or plan.exit_id_by_entry.get(entry_id) in plan.exits_by_id
+        (closed_tickers if closed else open_tickers).add(ticker)
+    cleared: list[str] = []
+    for ticker in sorted(closed_tickers - open_tickers):
+        try:
+            client.table("portfolio_positions").delete().match(
+                {"portfolio_id": str(portfolio_id), "ticker": ticker}
+            ).execute()
+        except Exception:
+            # Same contract as the cash repair: a cleanup failure must not abort the
+            # exit run and take the remaining legs' closes down with it.
+            logger.exception(f"Could not clear the closed position row for {ticker}")
+            continue
+        cleared.append(ticker)
+    if cleared:
+        logger.warning(f"Cleared {len(cleared)} position row(s) whose exit had landed: {cleared}")
+    return cleared
+
+
+def load_exit_plan(
+    client: Any,
+    portfolio: Any,
+    week_end_date: str,
+    entry_signals: tuple[str, ...],
+    only_entry_ids: set[str] | None,
+    *,
+    write: bool,
+) -> tuple[list[dict[str, Any]], ExitPlan]:
+    """Read the portfolio ledger, plan the exits, and repair the legs that landed.
+
+    One read serves both the plan and the cash derivation, so a rerun decides from
+    the same snapshot it credits from.
+    """
+    rows = (
+        client.table("trades")
+        .select("id, ticker, signal, quantity, price, total_cost, executed_at, realized_pnl, realized_pnl_pct")
+        .eq("portfolio_id", str(portfolio.id))
+        .order("executed_at", desc=True)
+        .execute()
+    ).data or []
+    plan = plan_exits(rows, portfolio.id, week_end_date, entry_signals, only_entry_ids=only_entry_ids)
+    if write:
+        repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
+        clear_closed_positions(client, portfolio.id, plan)
+    return rows, plan
+
+
+def apply_cash(
+    client: Any,
+    portfolio: Any,
+    rows: list[dict[str, Any]],
+    planned_exits: list[dict[str, Any]],
+    initial_cash: float,
+    *,
+    write: bool,
+) -> float:
+    """Cash implied by the ledger after this run's exits, repaired when the read is whole.
+
+    A PostgREST read can be capped; a truncated ledger is the one input that must
+    never overwrite the balance, so past the ceiling this falls back to adding the
+    planned movement onto the stored figure — the pre-derivation behaviour.
+    """
+    if len(rows) < LEDGER_ROW_CEILING:
+        expected = max(0.0, ledger_cash([*rows, *planned_exits], initial_cash))
+        if write:
+            reconcile_cash(client, portfolio, expected)
+        return expected
+    logger.error(
+        f"Trade read returned {len(rows)} rows (ceiling {LEDGER_ROW_CEILING}); "
+        "not deriving cash from a possibly capped ledger"
+    )
+    return max(0.0, ledger_cash(planned_exits, float(getattr(portfolio, "cash_balance", 0.0) or 0.0)))

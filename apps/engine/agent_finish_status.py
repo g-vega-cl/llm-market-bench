@@ -203,8 +203,10 @@ def _handle_hermes_pre_verify() -> int:
         print("{}")
         return 0
 
+    extra = payload.get("extra") if isinstance(payload.get("extra"), dict) else {}
+    raw_attempt = extra.get("attempt") if "attempt" in extra else payload.get("attempt", 0)
     try:
-        attempt = int(payload.get("attempt", 0))
+        attempt = int(raw_attempt)
     except (TypeError, ValueError):
         attempt = 0
     if attempt >= 1:
@@ -212,8 +214,9 @@ def _handle_hermes_pre_verify() -> int:
         return 0
 
     cwd = Path(str(payload.get("cwd") or "."))
-    final_response = str(payload.get("final_response") or "")
-    changed_paths = payload.get("changed_paths")
+    raw_response = extra.get("final_response") if "final_response" in extra else payload.get("final_response")
+    final_response = str(raw_response or "")
+    changed_paths = extra.get("changed_paths") if "changed_paths" in extra else payload.get("changed_paths")
     edited = bool(changed_paths) if isinstance(changed_paths, list) else True
 
     git_state = inspect_git_state(cwd)

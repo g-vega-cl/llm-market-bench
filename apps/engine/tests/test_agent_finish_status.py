@@ -105,6 +105,64 @@ def test_hermes_pre_verify_nudges_missing_footer_and_caps_attempts(tmp_path):
     assert json.loads(res1.stdout) == {}
 
 
+def test_hermes_pre_verify_reads_nested_extra_wire_payload(tmp_path):
+    """Hermes shell_hooks serializes pre_verify kwargs under payload['extra']; hook must honor them."""
+    _init_git_repo(tmp_path, branch="feat/hermes-wire")
+    (tmp_path / "README.md").write_text("# modified\n")
+
+    # Valid footer inside payload['extra'] at attempt=0 must pass cleanly without nudging.
+    valid_res = _run_cli(
+        ["--hermes-pre-verify"],
+        payload={
+            "hook_event_name": "pre_verify",
+            "tool_name": None,
+            "tool_input": None,
+            "session_id": "s1",
+            "cwd": str(tmp_path),
+            "profile": "default",
+            "extra": {
+                "attempt": 0,
+                "final_response": "Done.\n\nState: CODING\nNext: Commit changes and run /verify.",
+                "changed_paths": ["README.md"],
+            },
+        },
+    )
+    assert valid_res.returncode == 0
+    assert json.loads(valid_res.stdout) == {}
+
+    # False READY_TO_SHIP inside payload['extra'] on dirty tree must still be vetoed.
+    false_ready = _run_cli(
+        ["--hermes-pre-verify"],
+        payload={
+            "hook_event_name": "pre_verify",
+            "cwd": str(tmp_path),
+            "extra": {
+                "attempt": 0,
+                "final_response": "State: READY_TO_SHIP\nNext: Reply /ship.",
+                "changed_paths": ["README.md"],
+            },
+        },
+    )
+    assert false_ready.returncode == 0
+    assert json.loads(false_ready.stdout)["action"] == "continue"
+
+    # Attempt cap inside payload['extra'] must stop nudging at attempt >= 1.
+    capped_res = _run_cli(
+        ["--hermes-pre-verify"],
+        payload={
+            "hook_event_name": "pre_verify",
+            "cwd": str(tmp_path),
+            "extra": {
+                "attempt": 1,
+                "final_response": "Still no footer.",
+                "changed_paths": ["README.md"],
+            },
+        },
+    )
+    assert capped_res.returncode == 0
+    assert json.loads(capped_res.stdout) == {}
+
+
 def test_hermes_pre_verify_vetoes_false_ready_to_ship_and_allows_honest_states(tmp_path):
     """READY_TO_SHIP must be vetoed on a dirty tree or directly on main in a worktree repo, and allowed when clean."""
     _init_git_repo(tmp_path, branch="feat/clean-branch", with_worktree_marker=True)
@@ -276,8 +334,8 @@ def test_pi_finish_gate_extension_runtime_behavior(tmp_path):
     """Execute .pi/extensions/finish-gate.ts in Node 24 to verify dedup, nudging, cap=1, and verify tracking."""
     import shutil
 
-    if not shutil.which("node"):
-        pytest.skip("node binary unavailable")
+    node_bin = shutil.which("node")
+    assert node_bin, "node binary must be available to test .pi/extensions/finish-gate.ts"
 
     repo_dir = tmp_path / "repo"
     repo_dir.mkdir()

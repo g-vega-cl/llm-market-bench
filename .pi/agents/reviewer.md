@@ -29,6 +29,7 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 4. Complexity & Smells: Any modified function exceeding `C901 <= 10` (15 hard cap), `>400/800` LOC, or `>10`-file shotgun surgery?
 5. Performance & Leaks: Any new N+1 loops, unindexed queries, unstripped embeddings, or unbounded scans?
 6. Subtraction & Topology: Can diff code be deleted instead, and does primary PostgreSQL <-> MiniPC PostgREST replica parity hold?
+7. Multimodal UI Check (when `.scratch/qa/*.png` paths are provided): Inspect the screenshots via `read` for clipped/off-screen elements, broken Voxel bevels, overlapping text, or contrast defects against `.agents/rules/design-spec.md`.
 </audit_checklist>
 
 <output_format>

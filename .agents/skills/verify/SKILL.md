@@ -34,6 +34,7 @@ cd apps/engine && ./.venv/bin/python3 -m pytest -n 4 --cov=. --cov-config=.cover
 cd apps/web && pnpm test --maxWorkers=4 --coverage
 ./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15
 ./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py
+./apps/engine/.venv/bin/python3 apps/engine/agent_trace_eval.py --latest 5  # Layer 4 behavioral trace check
 ```
 
 ---
@@ -63,7 +64,7 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 
 ### Tier 5. Architecture, UI/UX, and design system (`apps/web/AGENTS.md`, `.agents/rules/design-spec.md`)
 1. **Zero frontend compute**: Materialize joins/aggregations in engine pipelines or SQL views; strip `embedding` columns (`[[concepts/vector-egress-stripping]]`).
-2. **Voxel design system & CWV**: Use `@llm-market-bench/ui-design-system` primitives, zero arbitrary square-bracket escapes (`w-[240px]`), single dark theme, container-fluid layout (no `sm:`/`md:`/`lg:`), in-flow `.voxel-trough` slots (no floating tooltips/modals/accordions), and p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` (`[[concepts/core-web-vitals]]`).
+2. **Voxel design system & CWV**: Use `@llm-market-bench/ui-design-system` primitives, zero arbitrary square-bracket escapes (`w-[240px]`), single dark theme, container-fluid layout (no `sm:`/`md:`/`lg:`), in-flow `.voxel-trough` slots (no floating tooltips/modals/accordions), and p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` (`[[concepts/core-web-vitals]]`). Visual UI diffs require `/qa` multimodal screenshot inspection (`.scratch/qa/` at `360x800` and `1280x900`).
 3. **Tool-first LLM prompts**: Expose callable tools in `tools.json` instead of data dumps or hardcoded trading heuristics.
 
 ### Tier 6. Observability
@@ -72,7 +73,7 @@ Log tracebacks with `logger.exception("Context")` in `except` blocks; never swal
 ### Tier 7. Principal / Distinguished Engineer / Technical Fellow critical review
 Audit the diff and its direct callers/callees (`[[concepts/staff-engineer-verification]]`): *"Can diff code be deleted or configured instead?"*, *"What breaks on crash or 10x?"*
 
-1. **Mandatory automatic isolated reviewer**: Spawn **1** read-only diff-scoped subagent by default (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`, per `.agents/reviewer-profiles.json`). For high-stakes diffs (DB migrations, money/order execution, auth/RLS, or `> 300` non-test lines), you may spawn at most **2** specialized non-overlapping reviewers (e.g. logic/state-machine vs SQL/RLS/deploy contracts). Never spawn 5 overlapping generalist reviewers at finish time. Use `.pi/agents/reviewer.md`, pass strictly the 1-sentence goal and `git diff` (zero author rationalizations), and require `VERDICT (PASS | WARN | FAIL)`, `BLOCKING` (with `Repro:`), `NON-BLOCKING`, `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, and optional 2-line advisory `SIMPLER DESIGN`.
+1. **Mandatory automatic isolated reviewer**: Spawn **1** read-only diff-scoped subagent by default (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`, per `.agents/reviewer-profiles.json`). For high-stakes diffs (DB migrations, money/order execution, auth/RLS, or `> 300` non-test lines), you may spawn at most **2** specialized non-overlapping reviewers (e.g. logic/state-machine vs SQL/RLS/deploy contracts). Never spawn 5 overlapping generalist reviewers at finish time. Use `.pi/agents/reviewer.md`, pass strictly the 1-sentence goal and `git diff` (zero author rationalizations; on new routes or layout refactors, also pass `.scratch/qa/*.png` screenshot paths for decoupled multimodal critique), and require `VERDICT (PASS | WARN | FAIL)`, `BLOCKING` (with `Repro:`), `NON-BLOCKING`, `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, and optional 2-line advisory `SIMPLER DESIGN`.
 2. **2-round review cap & `OUT-OF-SCOPE` sanity check**:
    - Fix `BLOCKING` items only in Round 1. Do not auto-fix `NON-BLOCKING` or `OUT-OF-SCOPE` items, and do not start an extra loop for an advisory `SIMPLER DESIGN`.
    - **Round 2** verifies only the Round 1 fixes. If Round 2 still returns `FAIL`, **stop looping** and escalate to the user (architecture change or stronger model tier).

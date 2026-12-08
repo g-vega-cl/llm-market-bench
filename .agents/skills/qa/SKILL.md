@@ -26,10 +26,12 @@ pnpm --filter web typecheck
 cd apps/web && pnpm exec vitest run --maxWorkers=4 src/test/page-surface-conventions.test.tsx src/test/contrast-audit.test.tsx src/test/design-variant-budget.test.tsx
 ```
 
-## 3. Live browser dogfooding (360px mobile + 1280px desktop)
+## 3. Live browser dogfooding & multimodal screenshot review (360px mobile + 1280px desktop)
 
 Using `chromium-devtools` MCP or Playwright against the running dev/preview server:
 
-1. **360px mobile check (`360x800`)**: Navigate to every modified route. Verify `document.documentElement.scrollWidth <= document.documentElement.clientWidth` (zero horizontal overflow), verify meta/timestamp rows wrap cleanly between `whitespace-nowrap` fragments, and confirm primary CTAs require zero horizontal scrolling.
-2. **1280px desktop check (`1280x900`)**: Exercise interactive states (tab switches, `.voxel-trough` click/keyboard `Enter`/`Space` inspection, empty/error states).
-3. **Console & network audit**: Confirm zero uncaught console errors, zero React hydration mismatches, and zero unexpected `4xx`/`5xx` or `PGRST205` responses.
+1. **360px mobile check (`360x800`)**: Navigate to every modified route. Verify `document.documentElement.scrollWidth <= document.documentElement.clientWidth` (zero horizontal overflow), verify meta/timestamp rows wrap cleanly between `whitespace-nowrap` fragments, and confirm primary CTAs require zero horizontal scrolling. Capture a PNG screenshot to `.scratch/qa/<route>-360.png` using `take_screenshot` (or Playwright `page.screenshot`).
+2. **1280px desktop check (`1280x900`)**: Exercise interactive states (tab switches, `.voxel-trough` click/keyboard `Enter`/`Space` inspection, empty/error states) and capture `.scratch/qa/<route>-1280.png`.
+3. **Multimodal visual inspection & fix loop**: Open every captured PNG with `read_file` and inspect the rendered pixels against `.agents/rules/design-spec.md` for defects DOM checks miss (off-screen or clipped controls, broken bevels, overlapping labels, contrast issues, misaligned table headers). Feed any visual defect back into the coding loop and re-capture after fixing (capped at the standard 2-round budget).
+4. **Decoupled visual critique on major UI diffs**: When adding new routes or refactoring page layouts, pass the `.scratch/qa/*.png` screenshot paths to the Tier 7 cold reviewer subagent alongside the diff so generation and visual critique stay decoupled.
+5. **Console, network & cleanup**: Confirm zero uncaught console errors, zero React hydration mismatches, zero unexpected `4xx`/`5xx` or `PGRST205` responses, and delete `.scratch/qa/` before committing.

@@ -34,6 +34,7 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
    ## Verification Commands
    - `cd apps/engine && ./.venv/bin/python3 -m pytest path/to/test_file.py`
    ```
+5. **On-disk progress memory (`specs/<slug>/PROGRESS.md`, optional)**: Keep `specs/<slug>/SPEC.md` immutable (`<= 60` lines) as the approved contract. For multi-session or stalled tasks, record live execution state in `specs/<slug>/PROGRESS.md` with three short sections (`## Done`, `## Failed Attempts`, `## Next`) so a resumed run or fresh session picks up without repeating failed paths. Fold durable lessons into skills, regression tests, or `wiki/`, and delete `PROGRESS.md` on `/ship`.
 
 ## 2. Isolated git worktree setup
 
@@ -61,7 +62,8 @@ For each vertical behavior in the plan:
 
 Stop early and alert the user on CLI or Telegram **only** if:
 - Completing the task requires an unapproved Red-Line edit (defined in `apps/engine/gate_policies.py`: `supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, safety-gate/hook scripts, `.github/workflows/*`, or new package dependencies).
-- The same check stalls for **2 consecutive fix rounds**: revert the failed patch, record a 3-line negative-knowledge note naming what failed, and ask the user or escalate model tier.
+- The same check stalls for **2 consecutive fix rounds**: revert the failed patch, record a 3-line negative-knowledge note under `## Failed Attempts` in `specs/<slug>/PROGRESS.md` naming what failed, and ask the user or escalate model tier.
+- When resolving a repeatable agent blind spot, lock the fix into the relevant skill or hook plus a regression test (or `apps/engine/agent_trace_eval.py` check) instead of bloating `AGENTS.md`.
 
 ## 5. Finish with `/verify` and hold for `/ship`
 

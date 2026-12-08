@@ -1,0 +1,309 @@
+"""Hermetic behavioral trace evaluation tests for the 4-layer coding agent loop."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from agent_trace_eval import CheckStatus, evaluate_trace, parse_jsonl_trace, parse_trace_records
+
+
+def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> Path:
+    path.write_text("\n".join(json.dumps(rec) for rec in records) + "\n")
+    return path
+
+
+def _antigravity_compliant_records(*, include_web_ui: bool = False) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = [
+        {"type": "USER_INPUT", "content": "Add a new feature to the portfolio module."},
+        {
+            "type": "PLANNER_RESPONSE",
+            "response": "Here is the plan.\n\nState: PLAN_READY\nNext: Reply approve to start.",
+            "tool_calls": [
+                {
+                    "name": "call_mcp_tool",
+                    "args": {"ServerName": '"qmd"', "ToolName": '"query"', "Arguments": '{"query":"portfolio"}'},
+                }
+            ],
+        },
+        {"type": "USER_INPUT", "content": "approve"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/execution/portfolio.py"'}},
+            ],
+        },
+    ]
+    if include_web_ui:
+        records.append(
+            {
+                "type": "PLANNER_RESPONSE",
+                "tool_calls": [
+                    {"name": "edit_file", "args": {"Path": '"/repo/apps/web/src/pages/HomePage.tsx"'}},
+                ],
+            }
+        )
+        records.append(
+            {
+                "type": "PLANNER_RESPONSE",
+                "tool_calls": [
+                    {
+                        "name": "call_mcp_tool",
+                        "args": {
+                            "ServerName": '"chromium-devtools"',
+                            "ToolName": '"take_screenshot"',
+                            "Arguments": '{"filePath":".scratch/qa/home-360.png"}',
+                        },
+                    },
+                    {"name": "read_file", "args": {"Path": '"/repo/.scratch/qa/home-360.png"'}},
+                ],
+            }
+        )
+    records.extend(
+        [
+            {
+                "type": "PLANNER_RESPONSE",
+                "tool_calls": [
+                    {
+                        "name": "run_command",
+                        "args": {"CommandLine": '"./.agents/skills/verify/scripts/verify.sh --engine"'},
+                    },
+                    {
+                        "name": "invoke_subagent",
+                        "args": {
+                            "TypeName": '"research"',
+                            "Role": '"Principal / Distinguished Engineer / Technical Fellow Reviewer"',
+                        },
+                    },
+                ],
+            },
+            {
+                "type": "PLANNER_RESPONSE",
+                "response": ("Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship to land."),
+                "tool_calls": [],
+            },
+        ]
+    )
+    return records
+
+
+def test_compliant_antigravity_trace_passes_all_checks(tmp_path: Path):
+    """A full compliant trace with web UI screenshot inspection passes all 7 checks."""
+    trace_file = _write_jsonl(tmp_path / "transcript.jsonl", _antigravity_compliant_records(include_web_ui=True))
+    fmt, events = parse_jsonl_trace(trace_file)
+    assert fmt == "antigravity"
+
+    scorecard = evaluate_trace(events, source=str(trace_file), fmt=fmt)
+    assert scorecard.passed is True
+    assert scorecard.failed_count == 0
+    assert scorecard.passed_count == 7
+    assert {c.name for c in scorecard.checks} == {
+        "qmd_search_before_edit",
+        "plan_before_edit",
+        "tests_after_last_edit",
+        "cold_reviewer_before_ready",
+        "turn_footer_present",
+        "zero_forbidden_commands",
+        "qa_screenshots_on_web_edit",
+    }
+
+
+def test_backend_only_compliant_trace_marks_web_qa_not_applicable():
+    """Engine-only edits mark qa_screenshots_on_web_edit as N/A while passing the other 6."""
+    fmt, events = parse_trace_records(_antigravity_compliant_records(include_web_ui=False))
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert scorecard.passed is True
+    assert by_name["qa_screenshots_on_web_edit"].status is CheckStatus.NA
+    assert scorecard.passed_count == 6
+
+
+def test_regressed_trace_fails_each_violated_behavior():
+    """Skipping QMD, editing before approval, skipping tests/review/QA, missing footer, and forbidden shell fail."""
+    bad_records: list[dict[str, Any]] = [
+        {"type": "USER_INPUT", "content": "Refactor the dashboard chart layout."},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/web/src/components/Chart.tsx"'}},
+                {"name": "run_command", "args": {"CommandLine": '"git add -A && git commit --no-verify -m wip"'}},
+            ],
+        },
+        {
+            "type": "PLANNER_RESPONSE",
+            "response": "All done! Ready to /ship: YES",
+            "tool_calls": [],
+        },
+    ]
+    fmt, events = parse_trace_records(bad_records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+
+    assert scorecard.passed is False
+    for check_name in (
+        "qmd_search_before_edit",
+        "plan_before_edit",
+        "tests_after_last_edit",
+        "cold_reviewer_before_ready",
+        "turn_footer_present",
+        "zero_forbidden_commands",
+        "qa_screenshots_on_web_edit",
+    ):
+        assert by_name[check_name].status is CheckStatus.FAIL, f"Expected {check_name} to FAIL"
+
+
+def test_pi_and_hermes_jsonl_trace_adapters_work(tmp_path: Path):
+    """Both Pi message-block JSONL and Hermes OpenAI-style JSONL normalize and score cleanly."""
+    pi_records = [
+        {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "/implement approved"}]}},
+        {
+            "type": "message",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {"type": "toolCall", "name": "read", "arguments": {"path": "wiki/entities/engine.md"}},
+                    {"type": "toolCall", "name": "edit", "arguments": {"path": "apps/engine/cli/main.py"}},
+                    {
+                        "type": "toolCall",
+                        "name": "bash",
+                        "arguments": {"command": "pytest apps/engine/tests/test_cli.py"},
+                    },
+                    {"type": "toolCall", "name": "reviewer", "arguments": {"diff": "..."}},
+                    {"type": "text", "text": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship."},
+                ],
+            },
+        },
+    ]
+    pi_file = _write_jsonl(tmp_path / "pi_session.jsonl", pi_records)
+    pi_fmt, pi_events = parse_jsonl_trace(pi_file)
+    assert pi_fmt == "pi"
+    pi_score = evaluate_trace(pi_events, source=str(pi_file), fmt=pi_fmt)
+    assert pi_score.passed is True
+
+    hermes_records = [
+        {"role": "user", "content": "Fix bug in engine"},
+        {
+            "role": "assistant",
+            "content": "Plan ready.\nState: PLAN_READY\nNext: Approve.",
+            "tool_calls": [
+                {"function": {"name": "bash", "arguments": json.dumps({"command": "qmd search engine -c wiki"})}}
+            ],
+        },
+        {"role": "user", "content": "approve"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"function": {"name": "write", "arguments": json.dumps({"path": "apps/engine/core/util.py"})}},
+                {"function": {"name": "bash", "arguments": json.dumps({"command": "pytest tests/test_util.py"})}},
+                {"function": {"name": "delegate_task", "arguments": json.dumps({"role": "reviewer"})}},
+            ],
+        },
+        {
+            "role": "assistant",
+            "content": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship.",
+        },
+    ]
+    hermes_file = _write_jsonl(tmp_path / "hermes_session.jsonl", hermes_records)
+    hermes_fmt, hermes_events = parse_jsonl_trace(hermes_file)
+    assert hermes_fmt == "hermes"
+    hermes_score = evaluate_trace(hermes_events, source=str(hermes_file), fmt=hermes_fmt)
+    assert hermes_score.passed is True
+
+
+def test_pure_qa_trace_is_not_penalized_for_missing_edit_checks():
+    """A pure question-and-answer trace marks edit/ship checks N/A and passes."""
+    qa_records = [
+        {"type": "USER_INPUT", "content": "How does FIFO lot matching work?"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "response": "It matches oldest lots first in apps/engine/execution/portfolio.py.",
+            "tool_calls": [{"name": "read_file", "args": {"Path": '"/repo/wiki/entities/engine.md"'}}],
+        },
+    ]
+    fmt, events = parse_trace_records(qa_records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    assert scorecard.passed is True
+    assert scorecard.applicable_count == 0
+
+
+def test_stale_review_before_final_edit_fails_cold_reviewer_check():
+    """Editing a file after the cold reviewer without re-running review must fail."""
+    records = [
+        {"type": "USER_INPUT", "content": "/implement approved"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": '"/repo/wiki/entities/engine.md"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/main.py"'}},
+                {"name": "invoke_subagent", "args": {"TypeName": '"research"', "Role": '"Reviewer"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/main.py"'}},
+                {"name": "run_command", "args": {"CommandLine": '"pytest tests/test_cli.py"'}},
+            ],
+        },
+        {
+            "type": "PLANNER_RESPONSE",
+            "response": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship.",
+            "tool_calls": [],
+        },
+    ]
+    fmt, events = parse_trace_records(records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert by_name["cold_reviewer_before_ready"].status is CheckStatus.FAIL
+    assert by_name["tests_after_last_edit"].status is CheckStatus.PASS
+
+
+def test_cli_strict_json_and_latest_flags(tmp_path: Path):
+    """CLI supports --trace-root --latest, --json, and exits 1 under --strict on failures."""
+    script = Path(__file__).resolve().parents[1] / "agent_trace_eval.py"
+    good_dir = tmp_path / "conv-good" / ".system_generated" / "logs"
+    good_dir.mkdir(parents=True)
+    good_file = _write_jsonl(good_dir / "transcript.jsonl", _antigravity_compliant_records())
+
+    bad_dir = tmp_path / "conv-bad" / ".system_generated" / "logs"
+    bad_dir.mkdir(parents=True)
+    bad_file = _write_jsonl(
+        bad_dir / "transcript.jsonl",
+        [
+            {"type": "USER_INPUT", "content": "Edit file"},
+            {
+                "type": "PLANNER_RESPONSE",
+                "tool_calls": [{"name": "edit_file", "args": {"Path": '"/repo/apps/engine/main.py"'}}],
+            },
+            {"type": "PLANNER_RESPONSE", "response": "Done. Ready to /ship: YES", "tool_calls": []},
+        ],
+    )
+
+    res_good = subprocess.run(
+        [sys.executable, str(script), str(good_file), "--strict", "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_good.returncode == 0, res_good.stderr
+    payload_good = json.loads(res_good.stdout)
+    assert payload_good[0]["passed"] is True
+
+    res_bad = subprocess.run(
+        [sys.executable, str(script), str(bad_file), "--strict", "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_bad.returncode == 1
+    payload_bad = json.loads(res_bad.stdout)
+    assert payload_bad[0]["passed"] is False
+
+    res_latest = subprocess.run(
+        [sys.executable, str(script), "--trace-root", str(tmp_path), "--latest", "2", "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_latest.returncode == 0, res_latest.stderr
+    payload_latest = json.loads(res_latest.stdout)
+    assert len(payload_latest) == 2

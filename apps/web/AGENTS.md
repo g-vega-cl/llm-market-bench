@@ -26,4 +26,4 @@ Run all four checks before marking frontend changes ready:
 1. `pnpm biome check` (use `--write` to auto-fix)
 2. `pnpm --filter web typecheck` (Vitest and Biome strip types without checking them)
 3. `cd apps/web && pnpm test --maxWorkers=4` (including `page-surface-conventions`, `contrast-audit`, and `design-variant-budget`)
-4. `/qa` live browser verification at both 360px mobile width and desktop when modifying visual layouts or user flows.
+4. `/qa` live browser verification with multimodal screenshot capture and visual inspection (`.scratch/qa/` at `360x800` mobile and `1280x900` desktop) when modifying visual layouts or user flows.

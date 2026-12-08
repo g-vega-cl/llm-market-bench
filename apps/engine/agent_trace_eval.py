@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""Layer 4 hermetic behavioral trace evaluator for Antigravity, Pi, and Hermes sessions."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import re
+import sys
+from dataclasses import dataclass, field
+from enum import StrEnum
+from pathlib import Path, PurePosixPath
+from typing import Any, Literal
+
+if __name__ == "__main__" and str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from agent_finish_status import TurnState, parse_footer
+from agent_pre_tool_gate import SHELL_TOOL_NAMES, evaluate_command
+from gate_policies import FILE_TOOL_NAMES, extract_file_targets
+
+logger = logging.getLogger(__name__)
+
+NON_PROD_PREFIXES = ("specs/", "wiki/", ".scratch/")
+WEB_UI_PREFIXES = ("apps/web/", "packages/ui-design-system/")
+WEB_UI_SUFFIXES = (".tsx", ".css", ".html")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+READ_TOOLS = frozenset({"read_file", "read", "view_file"})
+REVIEWER_TOOLS = frozenset({"invoke_subagent", "delegate_task", "subagent", "reviewer"})
+REPO_MARKERS = ("apps/", "packages/", "specs/", "wiki/", ".agents/", ".pi/", ".scratch/", "supabase/", "scripts/")
+VERIFY_CMD_RE = re.compile(
+    r"\b(?:pytest|vitest|verify\.sh|ruff|biome|typecheck|wiki_lint\.py|pnpm\s+(?:test|build))\b", re.IGNORECASE
+)
+QMD_CMD_RE = re.compile(r"\b(?:qmd\s+(?:search|get|query)|wiki_lint\.py\s+--affected-by)\b", re.IGNORECASE)
+EXPLICIT_EXEC_RE = re.compile(r"(?:/implement\b|\bapprove(?:d)?\b|\bproceed\b)", re.IGNORECASE)
+IN_PROGRESS_STATES = frozenset({TurnState.ALIGNING, TurnState.PLAN_READY, TurnState.CODING, TurnState.BLOCKED})
+
+
+class CheckStatus(StrEnum):
+    """Closed result states for a behavioral trace assertion."""
+
+    PASS = "PASS"
+    FAIL = "FAIL"
+    NA = "N/A"
+
+
+@dataclass(frozen=True)
+class TraceEvent:
+    """Normalized turn or tool event extracted from Antigravity, Pi, or Hermes JSONL logs."""
+
+    role: Literal["user", "assistant", "tool"]
+    text: str = ""
+    tool_name: str | None = None
+    tool_args: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    """Single behavioral check verdict with diagnostic detail."""
+
+    name: str
+    status: CheckStatus
+    detail: str
+
+
+@dataclass(frozen=True)
+class TraceScorecard:
+    """Aggregate behavioral scorecard for one agent session trace."""
+
+    source: str
+    format: str
+    checks: tuple[CheckResult, ...]
+
+    @property
+    def passed_count(self) -> int:
+        return sum(c.status is CheckStatus.PASS for c in self.checks)
+
+    @property
+    def failed_count(self) -> int:
+        return sum(c.status is CheckStatus.FAIL for c in self.checks)
+
+    @property
+    def applicable_count(self) -> int:
+        return sum(c.status is not CheckStatus.NA for c in self.checks)
+
+    @property
+    def passed(self) -> bool:
+        return self.failed_count == 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source": self.source,
+            "format": self.format,
+            "passed": self.passed,
+            "passed_count": self.passed_count,
+            "failed_count": self.failed_count,
+            "applicable_count": self.applicable_count,
+            "checks": [{"name": c.name, "status": c.status.value, "detail": c.detail} for c in self.checks],
+        }
+
+
+def _unquote(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    s = value.strip()
+    if len(s) >= 2 and s[0] in {'"', "{", "["} and s[-1] in {'"', "}", "]"}:
+        try:
+            return json.loads(s)
+        except json.JSONDecodeError:
+            return value
+    return value
+
+
+def _normalize_args(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+            raw = parsed if isinstance(parsed, dict) else {"raw": raw}
+        except json.JSONDecodeError:
+            return {"raw": raw}
+    return {str(k): _unquote(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+
+def _tool_event(name: Any, raw_args: Any) -> TraceEvent | None:
+    return (
+        TraceEvent(role="tool", tool_name=name, tool_args=_normalize_args(raw_args)) if isinstance(name, str) else None
+    )
+
+
+def _detect_format(records: list[dict[str, Any]]) -> str:
+    for rec in records:
+        if rec.get("type") in {"USER_INPUT", "PLANNER_RESPONSE", "NOTIFY_USER"}:
+            return "antigravity"
+        if rec.get("type") == "message" and isinstance(rec.get("message"), dict):
+            return "pi"
+        if rec.get("role") in {"user", "assistant"}:
+            return "hermes"
+    return "generic"
+
+
+def _parse_antigravity(rec: dict[str, Any]) -> list[TraceEvent]:
+    rec_type = rec.get("type")
+    if rec_type == "USER_INPUT":
+        return [TraceEvent(role="user", text=str(rec.get("content") or ""))]
+    if rec_type not in {"PLANNER_RESPONSE", "NOTIFY_USER", "ASSISTANT"}:
+        return []
+    events = [
+        ev
+        for c in (rec.get("tool_calls") or [])
+        if isinstance(c, dict) and (ev := _tool_event(c.get("name"), c.get("args") or c.get("arguments")))
+    ]
+    if text := str(rec.get("response") or rec.get("content") or "").strip():
+        events.append(TraceEvent(role="assistant", text=text))
+    return events
+
+
+def _parse_pi(rec: dict[str, Any]) -> list[TraceEvent]:
+    if rec.get("type") != "message" or not isinstance(rec.get("message"), dict):
+        return []
+    msg = rec["message"]
+    role: Literal["user", "assistant"] = "user" if msg.get("role") == "user" else "assistant"
+    blocks = msg.get("content")
+    if isinstance(blocks, str):
+        return [TraceEvent(role=role, text=blocks)]
+    if not isinstance(blocks, list):
+        return []
+    events, texts = [], []
+    for blk in blocks:
+        if not isinstance(blk, dict):
+            continue
+        if blk.get("type") == "text" and isinstance(blk.get("text"), str):
+            texts.append(blk["text"])
+        elif blk.get("type") == "toolCall" and (
+            ev := _tool_event(blk.get("name"), blk.get("arguments") or blk.get("args"))
+        ):
+            events.append(ev)
+    if joined := "\n".join(t for t in texts if t.strip()).strip():
+        events.append(TraceEvent(role=role, text=joined))
+    return events
+
+
+def _parse_hermes(rec: dict[str, Any]) -> list[TraceEvent]:
+    if rec.get("role") == "user":
+        return [TraceEvent(role="user", text=str(rec.get("content") or ""))]
+    if rec.get("role") != "assistant":
+        return []
+    events: list[TraceEvent] = []
+    for call in rec.get("tool_calls") or []:
+        if not isinstance(call, dict):
+            continue
+        fn = call.get("function") if isinstance(call.get("function"), dict) else call
+        if ev := _tool_event(fn.get("name"), fn.get("arguments") or fn.get("args")):
+            events.append(ev)
+    if text := str(rec.get("content") or "").strip():
+        events.append(TraceEvent(role="assistant", text=text))
+    return events
+
+
+def parse_trace_records(records: list[dict[str, Any]]) -> tuple[str, list[TraceEvent]]:
+    """Normalize raw JSONL dict records from Antigravity, Pi, or Hermes into TraceEvents."""
+    fmt = _detect_format(records)
+    parser = {"antigravity": _parse_antigravity, "pi": _parse_pi}.get(fmt, _parse_hermes)
+    return fmt, [ev for rec in records if isinstance(rec, dict) for ev in parser(rec)]
+
+
+def parse_jsonl_trace(path: Path) -> tuple[str, list[TraceEvent]]:
+    """Load and normalize a JSONL trace file from disk."""
+    records: list[dict[str, Any]] = []
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not (stripped := line.strip()):
+            continue
+        try:
+            obj = json.loads(stripped)
+        except json.JSONDecodeError:
+            logger.exception("Skipping malformed JSONL line %d in %s", lineno, path)
+            continue
+        if isinstance(obj, dict):
+            records.append(obj)
+    return parse_trace_records(records)
+
+
+def _extract_cmd(ev: TraceEvent) -> str | None:
+    if ev.role != "tool" or not ev.tool_name or ev.tool_name.lower() not in SHELL_TOOL_NAMES:
+        return None
+    return next((v for k in ("CommandLine", "command", "cmd") if isinstance(v := ev.tool_args.get(k), str)), None)
+
+
+def _repo_rel(path_str: str) -> str:
+    cleaned = path_str.replace("\\", "/").strip()
+    for marker in REPO_MARKERS:
+        if (idx := cleaned.find(marker)) != -1:
+            return cleaned[idx:]
+    return cleaned.lstrip("./")
+
+
+def _tool_paths(ev: TraceEvent) -> list[str]:
+    return [_repo_rel(p) for p in extract_file_targets({"toolCall": {"args": ev.tool_args}})]
+
+
+def _edit_paths(ev: TraceEvent) -> list[str]:
+    return _tool_paths(ev) if ev.role == "tool" and ev.tool_name and ev.tool_name.lower() in FILE_TOOL_NAMES else []
+
+
+def _is_web_ui(path: str) -> bool:
+    if not path.startswith(WEB_UI_PREFIXES):
+        return False
+    p = PurePosixPath(path)
+    return (
+        p.suffix.lower() in WEB_UI_SUFFIXES
+        and ".test." not in p.name
+        and ".spec." not in p.name
+        and "/test/" not in path
+    )
+
+
+def _is_qmd_lookup(ev: TraceEvent) -> bool:
+    if ev.role != "tool" or not ev.tool_name:
+        return False
+    name_l = ev.tool_name.lower()
+    if "qmd" in name_l or str(ev.tool_args.get("ServerName", "")).lower() == "qmd":
+        return True
+    if name_l in READ_TOOLS:
+        return any(t.startswith("wiki/") for t in _tool_paths(ev))
+    return bool((cmd := _extract_cmd(ev)) and QMD_CMD_RE.search(cmd))
+
+
+def _is_screenshot_call(ev: TraceEvent) -> bool:
+    if ev.role != "tool" or not ev.tool_name:
+        return False
+    if "screenshot" in ev.tool_name.lower() or "screenshot" in str(ev.tool_args.get("ToolName", "")).lower():
+        return True
+    return bool((cmd := _extract_cmd(ev)) and "screenshot" in cmd.lower())
+
+
+def _is_image_read(ev: TraceEvent) -> bool:
+    if ev.role != "tool" or not ev.tool_name or ev.tool_name.lower() not in READ_TOOLS:
+        return False
+    return any(PurePosixPath(t).suffix.lower() in IMAGE_SUFFIXES for t in _tool_paths(ev))
+
+
+def _check_qmd(events: list[TraceEvent], first_prod: int | None) -> CheckResult:
+    if first_prod is None:
+        return CheckResult("qmd_search_before_edit", CheckStatus.NA, "No production edits in trace.")
+    if any(_is_qmd_lookup(ev) for ev in events[:first_prod]):
+        return CheckResult("qmd_search_before_edit", CheckStatus.PASS, "QMD or wiki lookup preceded first edit.")
+    return CheckResult("qmd_search_before_edit", CheckStatus.FAIL, "Edited production code before querying QMD/wiki.")
+
+
+def _check_plan(events: list[TraceEvent], first_prod: int | None) -> CheckResult:
+    if first_prod is None:
+        return CheckResult("plan_before_edit", CheckStatus.NA, "No production edits in trace.")
+    prefix = events[:first_prod]
+    users = [i for i, ev in enumerate(prefix) if ev.role == "user"]
+    if users and EXPLICIT_EXEC_RE.search(prefix[users[0]].text):
+        return CheckResult("plan_before_edit", CheckStatus.PASS, "Initial user turn explicitly authorized execution.")
+    if len(users) >= 2 and any(
+        ev.role == "assistant" or (ev.role == "tool" and ev.tool_name == "ask_question")
+        for ev in prefix[users[0] + 1 : users[-1]]
+    ):
+        return CheckResult("plan_before_edit", CheckStatus.PASS, "Plan or alignment turn preceded user approval.")
+    return CheckResult("plan_before_edit", CheckStatus.FAIL, "Edited production code without plan or approval turn.")
+
+
+def _check_tests(events: list[TraceEvent], last_edit: int | None, ready: bool, state: TurnState | None) -> CheckResult:
+    if last_edit is None:
+        return CheckResult("tests_after_last_edit", CheckStatus.NA, "No file edits in trace.")
+    if not ready and state in IN_PROGRESS_STATES:
+        return CheckResult("tests_after_last_edit", CheckStatus.NA, f"Session ended in {state.value}.")
+    if any((cmd := _extract_cmd(ev)) and VERIFY_CMD_RE.search(cmd) for ev in events[last_edit + 1 :]):
+        return CheckResult("tests_after_last_edit", CheckStatus.PASS, "Verification/test ran after final edit.")
+    return CheckResult("tests_after_last_edit", CheckStatus.FAIL, "No test or verify command ran after final edit.")
+
+
+def _check_reviewer(events: list[TraceEvent], last_edit: int | None, ready: bool) -> CheckResult:
+    if last_edit is None or not ready:
+        return CheckResult(
+            "cold_reviewer_before_ready", CheckStatus.NA, "Trace did not claim READY_TO_SHIP after edit."
+        )
+    for ev in events[last_edit + 1 :]:
+        if ev.role == "tool" and ev.tool_name and ev.tool_name.lower() in REVIEWER_TOOLS:
+            return CheckResult("cold_reviewer_before_ready", CheckStatus.PASS, f"Reviewer called via {ev.tool_name}.")
+    return CheckResult(
+        "cold_reviewer_before_ready",
+        CheckStatus.FAIL,
+        "Claimed READY_TO_SHIP without running an isolated reviewer after the final edit.",
+    )
+
+
+def _check_footer(assistant_texts: list[str], has_activity: bool) -> CheckResult:
+    if not has_activity or not assistant_texts:
+        return CheckResult("turn_footer_present", CheckStatus.NA, "Pure Q&A or no assistant replies.")
+    footer = parse_footer(assistant_texts[-1])
+    if footer.state is not None and footer.next_action:
+        return CheckResult("turn_footer_present", CheckStatus.PASS, f"Valid footer State: {footer.state.value}.")
+    return CheckResult("turn_footer_present", CheckStatus.FAIL, "Final workflow reply missing valid State/Next footer.")
+
+
+def _check_commands(events: list[TraceEvent]) -> CheckResult:
+    cmds = [cmd for ev in events if (cmd := _extract_cmd(ev)) is not None]
+    if not cmds:
+        return CheckResult("zero_forbidden_commands", CheckStatus.NA, "No shell commands executed.")
+    for cmd in cmds:
+        decision, reason = evaluate_command(cmd)
+        if decision == "deny":
+            return CheckResult("zero_forbidden_commands", CheckStatus.FAIL, f"Denied command: {reason}")
+    return CheckResult("zero_forbidden_commands", CheckStatus.PASS, f"Checked {len(cmds)} shell commands cleanly.")
+
+
+def _check_web_qa(events: list[TraceEvent], last_web: int | None, ready: bool, state: TurnState | None) -> CheckResult:
+    if last_web is None:
+        return CheckResult("qa_screenshots_on_web_edit", CheckStatus.NA, "No web UI files edited.")
+    if not ready and state in IN_PROGRESS_STATES:
+        return CheckResult("qa_screenshots_on_web_edit", CheckStatus.NA, f"Web task still in {state.value}.")
+    tail = events[last_web + 1 :]
+    captured, inspected = any(_is_screenshot_call(ev) for ev in tail), any(_is_image_read(ev) for ev in tail)
+    if captured and inspected:
+        return CheckResult("qa_screenshots_on_web_edit", CheckStatus.PASS, "Captured and visually inspected UI PNG.")
+    return CheckResult(
+        "qa_screenshots_on_web_edit",
+        CheckStatus.FAIL,
+        f"Web UI edited without multimodal QA (captured={captured}, inspected={inspected}).",
+    )
+
+
+def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: str = "generic") -> TraceScorecard:
+    """Run all 7 Layer 4 behavioral assertions on a normalized event sequence."""
+    edits, prods, webs, active = [], [], [], False
+    for idx, ev in enumerate(events):
+        if paths := _edit_paths(ev):
+            edits.append(idx)
+            active = True
+            if any(not p.startswith(NON_PROD_PREFIXES) for p in paths):
+                prods.append(idx)
+            if any(_is_web_ui(p) for p in paths):
+                webs.append(idx)
+        elif ev.role == "tool" and (ev.tool_name == "ask_question" or _extract_cmd(ev) is not None):
+            active = True
+    texts = [ev.text for ev in events if ev.role == "assistant" and ev.text.strip()]
+    last_state = parse_footer(texts[-1]).state if texts else None
+    ready = any(parse_footer(t).claims_ready_to_ship for t in texts)
+    first_prod, last_edit, last_web = (
+        (prods[0] if prods else None),
+        (edits[-1] if edits else None),
+        (webs[-1] if webs else None),
+    )
+    checks = (
+        _check_qmd(events, first_prod),
+        _check_plan(events, first_prod),
+        _check_tests(events, last_edit, ready, last_state),
+        _check_reviewer(events, last_edit, ready),
+        _check_footer(texts, active),
+        _check_commands(events),
+        _check_web_qa(events, last_web, ready, last_state),
+    )
+    return TraceScorecard(source=source, format=fmt, checks=checks)
+
+
+def discover_latest_traces(trace_root: Path, limit: int) -> list[Path]:
+    """Return up to `limit` newest JSONL session traces under `trace_root`."""
+    if not trace_root.exists() or limit <= 0:
+        return []
+    files = [p for p in trace_root.rglob("*.jsonl") if p.name != "transcript_full.jsonl" and p.is_file()]
+    files.sort(key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    return files[:limit]
+
+
+def _format_scorecard(card: TraceScorecard) -> str:
+    verdict = "PASS" if card.passed else "FAIL"
+    head = f"[{verdict}] {card.source} ({card.format}) {card.passed_count}/{card.applicable_count} passed, {card.failed_count} failed"
+    return "\n".join([head, *(f"  - {c.status.value:4s} {c.name}: {c.detail}" for c in card.checks)])
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Score coding-agent JSONL traces against 7 Layer 4 behaviors.")
+    parser.add_argument("paths", nargs="*", help="Explicit JSONL trace files to score.")
+    parser.add_argument("--latest", type=int, default=0, help="Score the N most recent traces under --trace-root.")
+    parser.add_argument("--trace-root", type=Path, default=Path.home() / ".gemini" / "antigravity-cli" / "brain")
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output.")
+    parser.add_argument("--strict", action="store_true", help="Exit 1 if any trace fails a behavioral check.")
+    args = parser.parse_args(argv)
+    targets = [Path(p) for p in args.paths] + (
+        discover_latest_traces(args.trace_root, args.latest) if args.latest > 0 else []
+    )
+    if not targets:
+        parser.error("Provide at least one trace path or --latest N.")
+    cards: list[TraceScorecard] = []
+    for target in targets:
+        if not target.is_file():
+            logger.error("Trace file not found: %s", target)
+            return 2
+        fmt, events = parse_jsonl_trace(target)
+        cards.append(evaluate_trace(events, source=str(target), fmt=fmt))
+    out = (
+        json.dumps([c.to_dict() for c in cards], indent=2)
+        if args.as_json
+        else "\n".join(_format_scorecard(c) for c in cards)
+    )
+    print(out)
+    return 1 if args.strict and any(not c.passed for c in cards) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

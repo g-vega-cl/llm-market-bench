@@ -18,7 +18,7 @@ def test_root_agents_md_is_canonical_and_compact():
     line_count = len(text.splitlines())
     byte_count = agents_md.stat().st_size
     assert line_count <= 125, f"AGENTS.md must stay <= 125 lines (got {line_count})"
-    assert byte_count <= 5_800, f"AGENTS.md must stay <= 5.8KB for headroom under 6.5KB cap (got {byte_count} bytes)"
+    assert byte_count <= 5_000, f"AGENTS.md must stay <= 5.0KB as a lean Layer 1 map (got {byte_count} bytes)"
 
     for required in (
         "Plan-Gated",
@@ -41,8 +41,42 @@ def test_root_agents_md_is_canonical_and_compact():
         "State:",
         "Next:",
         "READY_TO_SHIP",
+        "Layer 1",
+        "Layer 2",
+        "Layer 3",
+        "Layer 4",
+        "PROGRESS.md",
+        "agent_trace_eval.py",
+        "apps/engine/",
+        "apps/web/",
+        "packages/",
     ):
         assert required in text, f"AGENTS.md missing required token: {required}"
+
+
+def test_four_layer_loop_contracts_across_skills_and_reviewer():
+    """Skills, web AGENTS.md, and reviewer.md must codify PROGRESS.md, blind-spot compounding, multimodal QA, and Layer 4 evals."""
+    implement_text = (REPO_ROOT / ".agents" / "skills" / "implement" / "SKILL.md").read_text()
+    assert "PROGRESS.md" in implement_text
+    assert "Failed" in implement_text
+
+    ship_text = (REPO_ROOT / ".agents" / "skills" / "ship" / "SKILL.md").read_text()
+    assert "PROGRESS.md" in ship_text
+    assert "regression test" in ship_text.lower()
+
+    qa_text = (REPO_ROOT / ".agents" / "skills" / "qa" / "SKILL.md").read_text()
+    for token in (".scratch/qa/", "take_screenshot", "read_file", "360x800", "1280x900"):
+        assert token in qa_text, f"qa/SKILL.md missing multimodal inspection token: {token}"
+
+    verify_text = (REPO_ROOT / ".agents" / "skills" / "verify" / "SKILL.md").read_text()
+    assert "agent_trace_eval.py" in verify_text
+    assert ".scratch/qa/" in verify_text
+
+    web_agents_text = (REPO_ROOT / "apps" / "web" / "AGENTS.md").read_text()
+    assert "screenshot" in web_agents_text.lower()
+
+    reviewer_text = (REPO_ROOT / ".pi" / "agents" / "reviewer.md").read_text()
+    assert ".scratch/qa/" in reviewer_text
 
 
 def test_legacy_harness_clutter_removed():

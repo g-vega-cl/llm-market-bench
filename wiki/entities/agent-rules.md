@@ -23,18 +23,21 @@ Empirical research on repository context files (including the 2026 ETH Zurich ev
 
 To prevent silent truncation and minimize per-turn context noise, repository instructions are organized into four layers (`[[concepts/agentic-worktree-spine]]`):
 
-1. **Lean Root Map (`AGENTS.md` and `GEMINI.md` symlink, `< 6,500` bytes; hard budget `< 20,000` bytes)**:
-   - Contains the Plan-Gated Worktree Workflow, Ponytail Minimal-Code Ladder, core commands, universal invariants, and `qmd` search instructions.
+1. **Layer 1 (Learn): Lean Root Map (`AGENTS.md` and `GEMINI.md` symlink, `<= 5,000` bytes; hard budget `< 20,000` bytes), On-Disk Memory & Skills**:
+   - Contains the repository map, the 4-layer agent loop (Learn, Guard, Review, Score), core commands, universal invariants, and `qmd` search instructions.
+   - Multi-session or stalled runs track live state in optional ephemeral `specs/<slug>/PROGRESS.md` (`Done` / `Failed Attempts` / `Next`) while keeping `specs/<slug>/SPEC.md` immutable (`<= 60` lines); `/ship` folds durable lessons into skills, regression tests, or `wiki/` before deleting `PROGRESS.md`.
    - Enforced by `validate_agent_rules_budget` in `apps/engine/wiki_lint.py` and tested in `apps/engine/tests/test_wiki_consistency.py` and `apps/engine/tests/test_agentic_context_layout.py`.
-2. **Scoped Domain & Product Rules (`apps/engine/AGENTS.md`, `apps/web/AGENTS.md`, `PRODUCT.md`, `.agents/rules/*.md`)**:
-   - Subdirectory `AGENTS.md` files load progressively as Pi and Hermes enter `apps/engine/` or `apps/web/`.
-   - `.agents/rules/design-spec.md` (`globs: "**/*.tsx, **/*.ts, **/*.css"`) and `.agents/rules/python-execution.md` (`globs: "**/*.py"`) load on matching file globs alongside `PRODUCT.md`.
-3. **Unified Procedural Skills (`.agents/skills/*/SKILL.md` & `.pi/skills/*`)**:
+2. **Layer 2 (Guard): Scoped Domain Rules, Deterministic Hooks & Blind-Spot Compounding**:
+   - Subdirectory `AGENTS.md` files (`apps/engine/AGENTS.md`, `apps/web/AGENTS.md`) load progressively alongside `PRODUCT.md`, `.agents/rules/design-spec.md` (`globs: "**/*.tsx, **/*.ts, **/*.css"`), and `.agents/rules/python-execution.md` (`globs: "**/*.py"`).
+   - Hard boundaries are enforced programmatically via fail-closed `PreToolUse` / `tool_call` shims (`.agents/hooks.json`, `.pi/extensions/bench-gate.ts`, `.pi/extensions/finish-gate.ts`, `apps/engine/agent_pre_tool_gate.py`, and `apps/engine/agent_finish_status.py`) rather than prose alone.
+   - When the loop hits a repeatable blind spot, agents update the relevant skill or hook and lock in a regression test instead of bloating `AGENTS.md`.
+3. **Layer 3 (Review): Unified Procedural Skills, Cold Critique & Multimodal QA (`.agents/skills/*/SKILL.md` & `.pi/skills/*`)**:
    - Loaded on demand for `/grill-me`, `/implement`, `/qa`, `/verify`, `/ship`, `wayfinder`, `qmd-wiki`, `last30days`, `unslop`, and `code-hotspots`.
-4. **Deterministic Lifecycle Hooks (`.agents/hooks.json`, `.pi/extensions/bench-gate.ts`, `.pi/extensions/finish-gate.ts`, `apps/engine/agent_pre_tool_gate.py`, & `apps/engine/agent_finish_status.py`)**:
-   - Hard boundaries are enforced programmatically via fail-closed `PreToolUse` / `tool_call` shims rather than relying solely on prose.
-   - `apps/engine/agent_pre_tool_gate.py` deterministically denies blanket git staging, `--no-verify`, `git push --force`, multiline inline `python3 -c` execution, and direct shell dumps of `.env` files before commands execute. Tested in `apps/engine/tests/test_agent_pre_tool_gate.py`.
-   - `apps/engine/agent_finish_status.py` and `.pi/extensions/finish-gate.ts` enforce the 2-line `State:` / `Next:` turn footer and veto false `READY_TO_SHIP` claims on dirty or unverified branches via Hermes `hooks.pre_verify` and Pi `agent_before_settle`. Tested in `apps/engine/tests/test_agent_finish_status.py`.
+   - `/qa` captures `360x800` and `1280x900` PNG screenshots into `.scratch/qa/`, inspects them visually via `read_file`, feeds visual defects back into the 2-round fix loop, and hands screenshots to the Tier 7 cold reviewer (`.pi/agents/reviewer.md`) on new routes or layout refactors.
+4. **Layer 4 (Score): Hermetic Behavioral Trace Evaluations (`apps/engine/agent_trace_eval.py`)**:
+   - Fast `pytest`-style behavioral evaluator (`apps/engine/tests/test_agent_trace_evals.py`) that scores Antigravity, Pi, and Hermes JSONL session traces across 7 workflow checks (`qmd_search_before_edit`, `plan_before_edit`, `tests_after_last_edit`, `cold_reviewer_before_ready`, `turn_footer_present`, `zero_forbidden_commands`, and `qa_screenshots_on_web_edit`) to catch silent regressions when modifying prompts, skills, hooks, or models.
+   - `apps/engine/agent_pre_tool_gate.py` deterministically denies blanket git staging, `--no-verify`, `git push --force`, multiline inline `python3 -c` execution, and direct shell dumps of `.env` files before commands execute (`apps/engine/tests/test_agent_pre_tool_gate.py`).
+   - `apps/engine/agent_finish_status.py` and `.pi/extensions/finish-gate.ts` enforce the 2-line `State:` / `Next:` turn footer and veto false `READY_TO_SHIP` claims on dirty or unverified branches (`apps/engine/tests/test_agent_finish_status.py`).
 
 ## Core Mandates Summary
 

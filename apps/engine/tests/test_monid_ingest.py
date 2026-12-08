@@ -9,6 +9,7 @@ Red tests named in specs/monid-ingest/SPEC.md (v4):
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -26,60 +27,128 @@ NOW = datetime(2026, 12, 7, 18, 0, tzinfo=UTC)
 
 
 class _Query:
-    """Chainable no-op PostgREST builder; records the terminal operation."""
+    """Chainable PostgREST builder that actually applies the filters the lane uses.
 
-    def __init__(self, data: Any = None, sink: list[tuple[str, Any]] | None = None) -> None:
-        self._data = data or []
-        self._sink = sink if sink is not None else []
+    The previous fake ignored `eq`/`limit`, so a per-lane assertion could not be written:
+    every lane read returned the same rows and the test proved the opposite of the fix.
+    """
+
+    def __init__(self, rows: Any = None, sb: Any = None, name: str = "") -> None:
+        self._rows = list(rows or [])
+        self._sb = sb
+        self._name = name
+        self._filters: list[tuple[str, str, Any]] = []
+        self._order: tuple[str, bool] | None = None
+        self._limit: int | None = None
 
     def select(self, *_a: Any, **_k: Any) -> _Query:
         return self
 
-    def eq(self, *_a: Any, **_k: Any) -> _Query:
+    def eq(self, column: str, value: Any) -> _Query:
+        self._filters.append(("eq", column, value))
         return self
 
-    def limit(self, *_a: Any, **_k: Any) -> _Query:
+    def like(self, column: str, pattern: Any) -> _Query:
+        self._filters.append(("like", column, pattern))
         return self
 
-    def in_(self, *_a: Any, **_k: Any) -> _Query:
+    def in_(self, column: str, values: Any) -> _Query:
+        self._filters.append(("in", column, list(values)))
+        return self
+
+    def lt(self, column: str, value: Any) -> _Query:
+        self._filters.append(("lt", column, value))
+        return self
+
+    def order(self, column: str, desc: bool = False) -> _Query:
+        self._order = (column, bool(desc))
+        return self
+
+    def limit(self, count: int) -> _Query:
+        self._limit = int(count)
         return self
 
     def update(self, payload: dict[str, Any], **_k: Any) -> _Query:
-        self._sink.append(("update", payload))
+        if self._sb is not None:
+            self._sb.writes.append(("update", dict(payload)))
         return self
 
     def delete(self, **_k: Any) -> _Query:
-        self._sink.append(("delete", None))
-        return self
-
-    def lt(self, *_a: Any, **_k: Any) -> _Query:
+        if self._sb is not None:
+            self._sb.writes.append(("delete", None))
         return self
 
     def upsert(self, payload: dict[str, Any], **_k: Any) -> _Query:
-        self._sink.append(("upsert", payload))
+        if self._sb is not None:
+            self._sb.writes.append(("upsert", dict(payload)))
+            if payload.get("lane"):
+                self._sb.merge_state(payload)
         return self
 
+    def _rows_now(self) -> list[dict[str, Any]]:
+        rows = list(self._rows)
+        for op, column, value in self._filters:
+            if op == "eq":
+                rows = [row for row in rows if str(row.get(column)) == str(value)]
+            elif op == "in":
+                rows = [row for row in rows if row.get(column) in value]
+            elif op == "lt":
+                rows = [row for row in rows if row.get(column) is not None and str(row.get(column)) < str(value)]
+            elif op == "like":
+                pattern = "".join(".*" if char in "*%" else re.escape(char) for char in str(value))
+                matcher = re.compile("^" + pattern + "$")
+                rows = [row for row in rows if matcher.match(str(row.get(column) or ""))]
+        if self._order is not None:
+            column, desc = self._order
+            rows = sorted(rows, key=lambda row: str(row.get(column) or ""), reverse=desc)
+        if self._limit is not None:
+            rows = rows[: self._limit]
+        return rows
+
     def execute(self) -> SimpleNamespace:
-        return SimpleNamespace(data=self._data)
+        return SimpleNamespace(data=self._rows_now())
 
 
 class FakeSb:
-    def __init__(self, lane_rows: list[dict[str, Any]] | None = None, reserved: list[str] | None = None) -> None:
-        self.lane_rows = lane_rows or []
-        self._reserved = reserved or []
+    """Lane-keyed state, a controllable intraday_news table, and recorded rpc calls."""
+
+    def __init__(
+        self,
+        lane_rows: list[dict[str, Any]] | None = None,
+        reserved: list[str] | None = None,
+        reserved_by_lane: dict[str, list[str]] | None = None,
+        news_rows: list[dict[str, Any]] | None = None,
+    ) -> None:
+        self.state: dict[str, dict[str, Any]] = {}
+        for row in lane_rows or []:
+            if row.get("lane"):
+                self.state[str(row["lane"])] = dict(row)
+        self.news_rows = list(news_rows or [])
+        self._reserved = list(reserved or [])
+        self._reserved_by_lane = dict(reserved_by_lane or {})
         self.writes: list[tuple[str, Any]] = []
         self.rpc_name: str | None = None
         self.rpc_params: dict[str, Any] = {}
+        self.rpc_calls: list[tuple[str, dict[str, Any]]] = []
+
+    def merge_state(self, payload: dict[str, Any]) -> None:
+        lane = str(payload.get("lane") or "")
+        if lane:
+            self.state.setdefault(lane, {}).update(payload)
 
     def table(self, name: str) -> _Query:
         if name == "monid_lane_state":
-            return _Query(self.lane_rows, self.writes)
-        return _Query([], self.writes)
+            return _Query(list(self.state.values()), self, name)
+        if name == "intraday_market_news":
+            return _Query(self.news_rows, self, name)
+        return _Query([], self, name)
 
     def rpc(self, name: str, params: dict[str, Any]) -> _Query:
         self.rpc_name = name
         self.rpc_params = params
-        return _Query(self._reserved)
+        self.rpc_calls.append((name, dict(params)))
+        lane = str(params.get("p_lane") or "")
+        return _Query(self._reserved_by_lane.get(lane, self._reserved), self, "rpc")
 
 
 class FakeBroadcaster:
@@ -204,18 +273,19 @@ def test_old_and_future_dates_dropped() -> None:
 def test_unparseable_date_drops_the_item() -> None:
     """A date that is present but unreadable must never be re-stamped as fresh."""
     window_start = NOW - timedelta(minutes=60)
-    item = monid_news._candidate(
+    item, reason = monid_news._candidate(
         {"url": "https://e.com/x", "title": "T", "date": "sometime last week", "snippet": "s"},
         NOW,
         window_start,
         0,
     )
     assert item is None
+    assert reason == "date"
 
 
 def test_rfc2822_date_is_parsed() -> None:
     window_start = NOW - timedelta(minutes=60)
-    item = monid_news._candidate(
+    item, _reason = monid_news._candidate(
         {"url": "https://e.com/x", "title": "T", "date": "Mon, 07 Dec 2026 15:39:00 GMT", "snippet": "s"},
         NOW,
         window_start,
@@ -227,7 +297,7 @@ def test_rfc2822_date_is_parsed() -> None:
 
 def test_candidate_truncates_summary() -> None:
     """AC11: a 45k-char body cannot become a 45k-char row."""
-    item = monid_news._candidate(
+    item, _reason = monid_news._candidate(
         {"url": "https://e.com/x", "title": "T", "date": "2026-12-07T17:00:00Z", "snippet": "x" * 50_000},
         NOW,
         NOW - timedelta(minutes=60),
@@ -398,15 +468,15 @@ async def test_lane_persists_market_moving_only_and_marks_ledger(monkeypatch: py
         return httpx.Response(200, json=_run_body(price=0, results=[{"url": url, "text": body}]))
 
     sb = FakeSb(reserved=[monid_news.canonical_url(url)])
-    counters = _zero_counters()
     async with _transport(handler) as client:
-        await monid_news.ingest_lane(client, sb, monid_news.LANE_NEWS, ("one query",), "news", NOW, counters)
+        counters = await monid_news.ingest_lane(client, sb, monid_news.LANE_NEWS, ("one query",), "news", NOW)
 
     assert captured["only_choices"] == ("MARKET_MOVING",)
     assert len(captured["items"]) == 1
     assert len(captured["items"][0]["summary"]) == monid_news.SUMMARY_CHARS
     assert captured["items"][0]["source"].startswith("Monid (")
     assert counters["fetched"] == 1
+    assert counters["moving"] == 1
     assert any(kind == "update" and payload.get("state") == "spent" for kind, payload in sb.writes)
 
 
@@ -416,17 +486,15 @@ def json_body(request: httpx.Request) -> dict:
     return json.loads(request.content.decode() or "{}")
 
 
-def _zero_counters() -> dict[str, int]:
-    return {
-        "searched": 0,
-        "unseen": 0,
-        "reserved": 0,
-        "fetched": 0,
-        "skipped_budget": 0,
-        "moving": 0,
-        "dropped": 0,
-        "halted": 0,
-    }
+def _lane_zero(**overrides: Any) -> dict[str, Any]:
+    counters: dict[str, Any] = {key: 0 for key in monid_news.LANE_COUNTER_KEYS}
+    counters["ran"] = 1
+    counters.update(overrides)
+    return counters
+
+
+def _news_row(source: str, when: datetime) -> dict[str, Any]:
+    return {"source": source, "created_at": when.isoformat()}
 
 
 # ------------------------------------------------------------------- store guard

@@ -8,6 +8,10 @@ Three lanes share one workspace budget (1,000 URL fetches/day): ``news`` and ``r
 ride the 1800s synthesis loop, ``papers`` runs once per UTC day. The lane can never spend
 money: every request targets a literal ``$0`` endpoint from :data:`MONID_FREE_ENDPOINTS`,
 and every response's price/billing is re-checked and must be exactly zero.
+
+A dead lane is paused by :func:`_update_breaker` after :data:`ZERO_YIELD_HOURS` without a
+stored row. The clock is read from ``intraday_market_news`` (what was stored), never from
+``persist_intraday_news``'s return value (which is also 0 for a hash/Jaccard duplicate).
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import httpx
 
 from analysis.research_ingest import canonical_url
 from core.config import MONID_API_KEY
+from ingest.monid_url_shape import url_junk_reason
 from trading.intraday_news_store import persist_intraday_news
 
 logger = logging.getLogger(__name__)
@@ -44,7 +49,8 @@ MONID_FREE_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
 LANE_NEWS = "news"
 LANE_REDDIT = "reddit"
 LANE_PAPERS = "papers"
-LANE_QUOTAS: dict[str, int] = {LANE_NEWS: 600, LANE_REDDIT: 200, LANE_PAPERS: 200}
+# 750 + 50 + 200 = the 1,000/day workspace cap; the client stops at 90% of each.
+LANE_QUOTAS: dict[str, int] = {LANE_NEWS: 750, LANE_REDDIT: 50, LANE_PAPERS: 200}
 QUOTA_SAFETY_FRACTION = 0.9
 
 MAX_URLS_PER_CALL = 10
@@ -52,6 +58,7 @@ REQUEST_TIMEOUT_S = 120.0
 POLL_INTERVAL_S = 5.0
 POLL_DEADLINE_S = 180.0
 PERSIST_TIMEOUT_S = 120.0
+MONID_STAGE_TIMEOUT_S = 900.0
 SUMMARY_CHARS = 2000
 MAX_RECENCY_MINUTES = 1200
 DEFAULT_RECENCY_MINUTES = 720
@@ -60,6 +67,15 @@ MAX_FUTURE_SKEW = timedelta(minutes=5)
 LEDGER_RETENTION_DAYS = 90
 PAPERS_AFTER_HOUR_UTC = 12
 PROVIDER_ERROR_STATUS = 400
+
+# Dead-lane breaker. Hours, not cycles: the measured cadence drifts with search latency.
+# A lane absent from this map has no breaker (papers runs once a day by design).
+ZERO_YIELD_HOURS: dict[str, int] = {LANE_NEWS: 6, LANE_REDDIT: 168}
+PAUSE_BASE_HOURS = 1
+PAUSE_MAX_HOURS = 16
+STORE_SOURCE_PREFIX = "Monid ("
+REDDIT_SOURCE_PREFIX = "Monid (r/"
+STORE_CLOCK_ROWS = 20
 
 TERMINAL_STATUSES = frozenset({"COMPLETED", "FAILED", "BLOCKED", "STOPPED", "TIMED_OUT"})
 RELATIVE_DATE = re.compile(r"^(?P<value>\d+)\s+(?P<unit>minute|hour|day|week)s?\s+ago$", re.IGNORECASE)
@@ -71,14 +87,44 @@ _RELATIVE_UNITS = {
 }
 
 # Noun phrases, one per theme: the catalog ranks them best and each becomes its own run.
+# Four US macro themes (unchanged) plus five non-US ones; UK and India are separate prints.
 NEWS_QUERIES: tuple[str, ...] = (
     "stock market today",
     "Federal Reserve interest rate decision",
     "inflation CPI report",
     "Treasury yields bond market",
+    "ECB interest rate decision",
+    "Bank of Japan interest rate decision",
+    "China stimulus PBoC policy",
+    "UK inflation Bank of England",
+    "India RBI inflation rate",
 )
 REDDIT_QUERIES: tuple[str, ...] = ("stock market", "SPY")
 PAPERS_QUERY = "momentum factor stock returns"
+
+# The endpoint's documented ranking signal. Sending it costs nothing and names the job.
+SEARCH_PURPOSE: dict[str, str] = {
+    LANE_NEWS: (
+        "Intraday US equities catalysts: fresh macro and market news explaining why prices moved. "
+        "Exclude economic-calendar pages, quote tables and evergreen explainers."
+    ),
+    LANE_PAPERS: "Academic asset-pricing research with tradable factor evidence.",
+}
+
+LANE_COUNTER_KEYS: tuple[str, ...] = (
+    "searched",
+    "unseen",
+    "reserved",
+    "fetched",
+    "skipped_budget",
+    "moving",
+    "dropped",
+    "filtered_shape",
+    "dropped_candidate",
+    "searches_failed",
+    "paused",
+    "ran",
+)
 
 
 class MonidLaneError(RuntimeError):
@@ -135,6 +181,25 @@ def assert_free(provider: str, endpoint: str, result: dict[str, Any]) -> None:
             raise MonidCostViolation(f"{provider}{endpoint} reported billing.{key}={value!r}")
 
 
+def _json_body(response: httpx.Response, context: str) -> dict[str, Any]:
+    """Decode a gateway body, or raise a lane error naming the status and the first 200 chars.
+
+    A gateway error arrives as an HTML page; ``response.json()`` on it raises
+    ``json.JSONDecodeError``, which is not a ``MonidLaneError`` and therefore kills the whole
+    cycle instead of failing one call. Verified live on 2026-12-08 03:44Z.
+    """
+    if not response.content:
+        return {}
+    try:
+        body = response.json()
+    except ValueError as exc:
+        text = response.text[:200].replace("\n", " ")
+        raise MonidLaneError(f"{context} HTTP {response.status_code}: {text}") from exc
+    if not isinstance(body, dict):
+        raise MonidLaneError(f"{context} HTTP {response.status_code}: non-object body")
+    return body
+
+
 async def _post(client: httpx.AsyncClient, provider: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
     response = await client.post(
         f"{MONID_API_BASE}/v1/run",
@@ -142,9 +207,7 @@ async def _post(client: httpx.AsyncClient, provider: str, endpoint: str, payload
         headers=_headers(),
         timeout=REQUEST_TIMEOUT_S,
     )
-    body = response.json() if response.content else {}
-    if not isinstance(body, dict):
-        raise MonidLaneError(f"{provider}{endpoint} returned a non-object body")
+    body = _json_body(response, f"{provider}{endpoint}")
     # A sync provider mirrors its own status (404/429/500) but still returns a run body.
     # Only a body without a runId is a transport/auth failure of the gateway itself.
     if body.get("runId"):
@@ -159,8 +222,8 @@ async def _poll(client: httpx.AsyncClient, run_id: str) -> dict[str, Any]:
     deadline = datetime.now(UTC) + timedelta(seconds=POLL_DEADLINE_S)
     while True:
         response = await client.get(f"{MONID_API_BASE}/v1/runs/{run_id}", headers=_headers(), timeout=REQUEST_TIMEOUT_S)
-        result = response.json() if response.content else {}
-        if isinstance(result, dict) and result.get("status") in TERMINAL_STATUSES:
+        result = _json_body(response, f"runs/{run_id}")
+        if result.get("status") in TERMINAL_STATUSES:
             return result
         if datetime.now(UTC) >= deadline:
             raise MonidLaneError(f"run {run_id} did not reach a terminal state within {POLL_DEADLINE_S:.0f}s")
@@ -246,7 +309,12 @@ async def search(client: httpx.AsyncClient, query: str, kind: str, window: int) 
 
     domain_type = "research_paper" if kind == LANE_PAPERS else "news"
     payload = {
-        "queryParams": {"query": query, "domain_type": domain_type, "recency_minutes": window},
+        "queryParams": {
+            "query": query,
+            "domain_type": domain_type,
+            "recency_minutes": window,
+            "purpose": SEARCH_PURPOSE.get(kind, ""),
+        },
     }
     result = await run_endpoint(client, "tinyfish", "/free/search", payload)
     rows = (result.get("output") or {}).get("results") or []
@@ -312,9 +380,92 @@ def halt(sb: Any, lane: str, reason: str) -> None:
 
 
 def clear_latches(sb: Any, lane: str, **values: Any) -> None:
-    """Upsert the persisted latches (prune day, papers day, zero-insert streak)."""
+    """Upsert the persisted latches (prune day, papers day, breaker clock, pause)."""
     payload = {"lane": lane, "updated_at": datetime.now(UTC).isoformat(), **values}
     sb.table("monid_lane_state").upsert(payload, on_conflict="lane").execute()
+
+
+def _as_datetime(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return None
+
+
+def lane_store_clock(sb: Any, lane: str) -> datetime | None:
+    """Newest ``intraday_market_news`` row this lane stored, or ``None``.
+
+    Read from the table, not from the persist return value: that count is also 0 for a hash
+    duplicate, a Jaccard drop and a swallowed upsert error, and it cannot see a manual
+    ``--once`` run. Reddit is queried on its own ``Monid (r/`` prefix so a busy news day
+    cannot push its rows out of the window; news skips reddit rows in the shared window.
+    Papers rows are indistinguishable from news and can reset this clock once a day (accepted).
+    """
+    want_reddit = lane == LANE_REDDIT
+    pattern = (REDDIT_SOURCE_PREFIX if want_reddit else STORE_SOURCE_PREFIX) + "*"
+    rows = (
+        sb.table("intraday_market_news")
+        .select("source, created_at")
+        .like("source", pattern)
+        .order("created_at", desc=True)
+        .limit(STORE_CLOCK_ROWS)
+        .execute()
+        .data
+        or []
+    )
+    for row in rows:
+        source = str(row.get("source") or "")
+        if source.startswith(REDDIT_SOURCE_PREFIX) != want_reddit:
+            continue
+        stamp = _as_datetime(row.get("created_at"))
+        if stamp is not None:
+            return stamp
+    return None
+
+
+def _is_paused(state: dict[str, Any], now: datetime) -> bool:
+    until = _as_datetime(state.get("paused_until"))
+    return until is not None and now < until
+
+
+def _update_breaker(sb: Any, lane: str, state: dict[str, Any], now: datetime) -> bool:
+    """Advance the dead-lane clock for one lane; return True when it just paused.
+
+    The clock only moves forward on a real store, so the ladder resets on recovery and the
+    pause escalates (1, 2, 4, 8, 16 hours) while the lane stays dead. A ``None`` clock means
+    no row of this lane is visible in the window — that is "nothing newer than the last
+    known store", not "the lane is healthy", so the age check still runs.
+    """
+    threshold_hours = ZERO_YIELD_HOURS.get(lane)
+    if threshold_hours is None:
+        return False
+    clock = lane_store_clock(sb, lane)
+    previous = _as_datetime(state.get("last_store_at"))
+    if clock is None:
+        if previous is None:
+            clear_latches(sb, lane, last_store_at=now.isoformat(), pause_streak=0)
+            return False
+        clock = previous
+    if previous is None or clock > previous:
+        clear_latches(sb, lane, last_store_at=clock.isoformat(), pause_streak=0, paused_until=None)
+        return False
+    if now - previous < timedelta(hours=threshold_hours):
+        return False
+    streak = int(state.get("pause_streak") or 0) + 1
+    pause_hours = min(PAUSE_MAX_HOURS, PAUSE_BASE_HOURS * 2 ** (streak - 1))
+    clear_latches(
+        sb,
+        lane,
+        pause_streak=streak,
+        paused_until=(now + timedelta(hours=pause_hours)).isoformat(),
+    )
+    logger.warning("Monid lane %s paused for %sh: nothing stored since %s", lane, pause_hours, previous.isoformat())
+    return True
 
 
 def prune(sb: Any, lane: str, now: datetime) -> int:
@@ -322,10 +473,7 @@ def prune(sb: Any, lane: str, now: datetime) -> int:
     state = lane_state(sb, lane)
     last = state.get("last_prune_at")
     if last:
-        try:
-            parsed = datetime.fromisoformat(str(last).replace("Z", "+00:00"))
-        except ValueError:
-            parsed = None
+        parsed = _as_datetime(last)
         if parsed is not None and parsed.date() == now.date():
             return 0
     cutoff = (now - timedelta(days=LEDGER_RETENTION_DAYS)).isoformat()
@@ -334,26 +482,120 @@ def prune(sb: Any, lane: str, now: datetime) -> int:
     return 1
 
 
-def _candidate(row: dict[str, Any], now: datetime, window_start: datetime, index: int) -> dict[str, Any] | None:
-    """Adapt a tinyfish result row or an sft reddit post to the store's item shape."""
+def _candidate(
+    row: dict[str, Any], now: datetime, window_start: datetime, index: int
+) -> tuple[dict[str, Any] | None, str]:
+    """Adapt a tinyfish result row or an sft reddit post, or say why it was dropped.
+
+    The reason is one of ``shape`` (prefilter), ``title``/``date`` (unusable row), or ``""``.
+    Counting them separately is what keeps "the filter ate everything" distinguishable from
+    "the provider sent nothing" in the cycle line.
+    """
     url = row.get("url")
     title = str(row.get("title") or "").strip()
     if not url or not title:
-        return None
+        return None, "title"
+    if url_junk_reason(str(url)) is not None:
+        return None, "shape"
     published = parse_published(row.get("date") or row.get("postedAt"), now, window_start, index)
     if published is None:
-        return None
+        return None, "date"
     subreddit = str(row.get("subreddit") or "").strip()
     publisher = f"r/{subreddit}" if subreddit else str(row.get("publisher") or row.get("site_name") or "monid")
     snippet = str(row.get("snippet") or row.get("text") or "").strip()
-    return {
-        "headline": title[:500],
-        "summary": snippet[:SUMMARY_CHARS],
-        "source": f"Monid ({publisher})"[:120],
-        "url": canonical_url(str(url)),
-        "tickers": [],
-        "published_at": published,
-    }
+    return (
+        {
+            "headline": title[:500],
+            "summary": snippet[:SUMMARY_CHARS],
+            "source": f"Monid ({publisher})"[:120],
+            "url": canonical_url(str(url)),
+            "tickers": [],
+            "published_at": published,
+        },
+        "",
+    )
+
+
+def _merge_lane_counters(target: dict[str, Any], lane_counters: dict[str, Any]) -> None:
+    for key, value in lane_counters.items():
+        if isinstance(value, int):
+            target[key] = int(target.get(key, 0)) + value
+
+
+async def _search_all(
+    client: httpx.AsyncClient, queries: tuple[str, ...], kind: str, window: int
+) -> tuple[list[dict[str, Any]], int, int]:
+    """Run every theme; one failing search costs that theme and nothing else."""
+    rows: list[dict[str, Any]] = []
+    searched = 0
+    failed = 0
+    for query in queries:
+        try:
+            found = await search(client, query, kind, window)
+        except (MonidCostViolation, MonidEndpointNotAllowed):
+            raise
+        except (MonidLaneError, httpx.HTTPError):
+            logger.warning("Monid search failed for %r", query, exc_info=True)
+            failed += 1
+            continue
+        searched += 1
+        rows.extend(found)
+    return rows, searched, failed
+
+
+def _collect_candidates(
+    rows: list[dict[str, Any]], now: datetime, window_start: datetime
+) -> tuple[dict[str, dict[str, Any]], int, int]:
+    """Adapt rows and count the two rejection kinds separately (shape vs unusable)."""
+    candidates: dict[str, dict[str, Any]] = {}
+    shape_rejects = 0
+    dropped = 0
+    for index, row in enumerate(rows):
+        item, reason = _candidate(row, now, window_start, index)
+        if reason == "shape":
+            shape_rejects += 1
+        elif reason:
+            dropped += 1
+        if item is not None:
+            candidates.setdefault(item["url"], item)
+    return candidates, shape_rejects, dropped
+
+
+async def _fetch_batches(client: httpx.AsyncClient, reserved: list[str]) -> tuple[dict[str, str], list[str]]:
+    """Fetch the reserved URLs in tens; a failed batch is recorded, not fatal."""
+    fetched: dict[str, str] = {}
+    failures: list[str] = []
+    for start in range(0, len(reserved), MAX_URLS_PER_CALL):
+        batch = reserved[start : start + MAX_URLS_PER_CALL]
+        try:
+            fetched.update(await fetch_bodies(client, batch))
+        except (MonidCostViolation, MonidEndpointNotAllowed):
+            raise
+        except (MonidLaneError, httpx.HTTPError):
+            logger.warning("Monid fetch batch failed (%d URLs)", len(batch), exc_info=True)
+            failures.extend(batch)
+            continue
+        failures.extend(url for url in batch if url not in fetched)
+    return fetched, failures
+
+
+async def _persist_items(sb: Any, candidates: dict[str, dict[str, Any]], fetched: dict[str, str]) -> tuple[int, int]:
+    """Persist the fetched bodies through Jev; return ``(stored, dropped)``."""
+    items = []
+    for url, body in fetched.items():
+        base = candidates.get(url)
+        if base is None:
+            continue
+        items.append({**base, "summary": body[:SUMMARY_CHARS]})
+    if not items:
+        return 0, 0
+    stored = await asyncio.wait_for(
+        persist_intraday_news(items, sb_client=sb, only_choices=("MARKET_MOVING",)),
+        timeout=PERSIST_TIMEOUT_S,
+    )
+    # Count against the fetch, not against the items: a body keyed by a redirect target is
+    # fetched and marked spent, so it must show up as dropped rather than vanish.
+    return stored, len(fetched) - stored
 
 
 async def ingest_lane(
@@ -363,92 +605,57 @@ async def ingest_lane(
     queries: tuple[str, ...],
     kind: str,
     now: datetime,
-    counters: dict[str, int],
-) -> None:
-    """Search, reserve, fetch and persist one lane. Mutates ``counters``."""
+) -> dict[str, Any]:
+    """Search, reserve, fetch and persist one lane; return this lane's own counters.
+
+    Per-query isolation: one failing search (a 429, an HTML gateway page, a timeout) costs
+    that query and nothing else. A cost violation is the exception — it re-raises so the
+    caller halts, because a silent debit is the failure this lane exists to prevent.
+    """
+    counters: dict[str, Any] = {key: 0 for key in LANE_COUNTER_KEYS}
+    counters["ran"] = 1
     window = recency_minutes()
     window_start = now - timedelta(minutes=window)
 
-    rows: list[dict[str, Any]] = []
-    for query in queries:
-        found = await search(client, query, kind, window)
-        counters["searched"] += 1
-        rows.extend(found)
+    rows, counters["searched"], counters["searches_failed"] = await _search_all(client, queries, kind, window)
+    candidates, counters["filtered_shape"], counters["dropped_candidate"] = _collect_candidates(rows, now, window_start)
 
-    candidates: dict[str, dict[str, Any]] = {}
-    for index, row in enumerate(rows):
-        item = _candidate(row, now, window_start, index)
-        if item is not None:
-            candidates.setdefault(item["url"], item)
-
-    counters["unseen"] += len(candidates)
+    counters["unseen"] = len(candidates)
     if not candidates:
-        return
+        return counters
 
     reserved = reserve(sb, lane, list(candidates))
-    counters["reserved"] += len(reserved)
+    counters["reserved"] = len(reserved)
     if not reserved:
-        counters["skipped_budget"] += 1
-        return
+        counters["skipped_budget"] = 1
+        return counters
 
-    fetched: dict[str, str] = {}
-    failures: list[str] = []
-    for start in range(0, len(reserved), MAX_URLS_PER_CALL):
-        batch = reserved[start : start + MAX_URLS_PER_CALL]
-        try:
-            fetched.update(await fetch_bodies(client, batch))
-        except MonidCostViolation:
-            raise
-        except MonidLaneError:
-            logger.warning("Monid fetch batch failed (%d URLs)", len(batch), exc_info=True)
-            failures.extend(batch)
-            continue
-        failures.extend(url for url in batch if url not in fetched)
-
-    counters["fetched"] += len(fetched)
+    fetched, failures = await _fetch_batches(client, reserved)
+    counters["fetched"] = len(fetched)
     if fetched:
         mark(sb, list(fetched), "spent")
     if failures:
         mark(sb, failures, "failed")
 
-    items = []
-    for url, body in fetched.items():
-        base = candidates.get(url)
-        if base is None:
-            continue
-        items.append({**base, "summary": body[:SUMMARY_CHARS]})
-    if not items:
-        return
-
-    stored = await asyncio.wait_for(
-        persist_intraday_news(items, sb_client=sb, only_choices=("MARKET_MOVING",)),
-        timeout=PERSIST_TIMEOUT_S,
-    )
-    counters["moving"] += stored
-    counters["dropped"] += len(items) - stored
+    counters["moving"], counters["dropped"] = await _persist_items(sb, candidates, fetched)
+    return counters
 
 
 async def ingest_monid_news(
     sb_client: Any = None,
     http_client: httpx.AsyncClient | None = None,
     now: datetime | None = None,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """One cycle of the Monid lane. Never raises for a lane-level failure; returns counters.
 
     A halt or a missing client returns zeroed counters so the caller can log a line without
     branching. Cost violations are the one exception: they halt the lane and re-raise, because
     a silent debit is the failure this lane exists to prevent.
     """
-    counters = {
-        "searched": 0,
-        "unseen": 0,
-        "reserved": 0,
-        "fetched": 0,
-        "skipped_budget": 0,
-        "moving": 0,
-        "dropped": 0,
-        "halted": 0,
-    }
+    started = datetime.now(UTC)
+    counters: dict[str, Any] = {key: 0 for key in LANE_COUNTER_KEYS}
+    counters["paused_lanes"] = []
+    counters["provider_down"] = 0
     if not lane_configured():
         logger.info("Monid lane skipped: MONID_API_KEY is not configured")
         return counters
@@ -461,31 +668,63 @@ async def ingest_monid_news(
         return counters
 
     moment = now or datetime.now(UTC)
-    state = lane_state(sb, LANE_NEWS)
-    if state.get("halted_at"):
+    if lane_state(sb, LANE_NEWS).get("halted_at"):
         counters["halted"] = 1
+        counters["cycle_seconds"] = round((datetime.now(UTC) - started).total_seconds(), 3)
         return counters
 
     owns_client = http_client is None
     client = http_client or httpx.AsyncClient(timeout=REQUEST_TIMEOUT_S)
+
+    async def _one(lane: str, queries: tuple[str, ...], kind: str) -> dict[str, Any]:
+        state = lane_state(sb, lane)
+        if _is_paused(state, moment):
+            counters["paused_lanes"].append(lane)
+            counters["paused"] = 1
+            logger.info("Monid lane %s paused until %s", lane, state.get("paused_until"))
+            return {}
+        clear_latches(sb, lane, last_attempt_at=moment.isoformat())
+        lane_counters = await ingest_lane(client, sb, lane, queries, kind, moment)
+        _merge_lane_counters(counters, lane_counters)
+        if lane == LANE_NEWS and lane_counters["searched"] == 0 and lane_counters["searches_failed"] > 0:
+            counters["provider_down"] = 1
+        if _update_breaker(sb, lane, lane_state(sb, lane), moment):
+            counters["paused_lanes"].append(lane)
+            counters["paused"] = 1
+        return lane_counters
+
+    active_lane = LANE_NEWS
     try:
-        await ingest_lane(client, sb, LANE_NEWS, NEWS_QUERIES, LANE_NEWS, moment, counters)
-        await ingest_lane(client, sb, LANE_REDDIT, REDDIT_QUERIES, LANE_REDDIT, moment, counters)
+        await _one(LANE_NEWS, NEWS_QUERIES, LANE_NEWS)
+        active_lane = LANE_REDDIT
+        await _one(LANE_REDDIT, REDDIT_QUERIES, LANE_REDDIT)
         if moment.hour >= PAPERS_AFTER_HOUR_UTC:
+            active_lane = LANE_PAPERS
             papers_state = lane_state(sb, LANE_PAPERS)
-            last = str(papers_state.get("last_papers_at") or "")
-            if not last.startswith(moment.date().isoformat()):
-                await ingest_lane(client, sb, LANE_PAPERS, (PAPERS_QUERY,), LANE_PAPERS, moment, counters)
-                clear_latches(sb, LANE_PAPERS, last_papers_at=moment.isoformat())
+            if _is_paused(papers_state, moment):
+                counters["paused_lanes"].append(LANE_PAPERS)
+                counters["paused"] = 1
+            else:
+                last = str(papers_state.get("last_papers_at") or "")
+                if not last.startswith(moment.date().isoformat()):
+                    clear_latches(sb, LANE_PAPERS, last_attempt_at=moment.isoformat())
+                    papers = await ingest_lane(client, sb, LANE_PAPERS, (PAPERS_QUERY,), LANE_PAPERS, moment)
+                    _merge_lane_counters(counters, papers)
+                    if papers["ran"]:
+                        clear_latches(sb, LANE_PAPERS, last_papers_at=moment.isoformat())
         prune(sb, LANE_NEWS, moment)
     except MonidCostViolation as exc:
-        halt(sb, LANE_NEWS, str(exc))
+        # Cycle-global on purpose: a non-zero charge means the endpoint contract changed and
+        # every lane shares it. `active_lane` is set before each call so the papers lane is
+        # covered too — it used to bypass the wrapper and never latch a halt.
+        halt(sb, LANE_NEWS, f"{active_lane}: {exc}")
         counters["halted"] = 1
         raise
     finally:
         if owns_client:
             await client.aclose()
 
+    counters["cycle_seconds"] = round((datetime.now(UTC) - started).total_seconds(), 3)
     return counters
 
 
@@ -498,14 +737,31 @@ async def run_monid_stage(broadcaster: Any, interval_seconds: int) -> None:
     if not lane_configured():
         return
     try:
-        counters = await ingest_monid_news()
+        counters = await asyncio.wait_for(ingest_monid_news(), timeout=MONID_STAGE_TIMEOUT_S)
         logger.info("Monid lane: %s", counters)
         if broadcaster:
-            broadcaster.record_loop_ok("news_monid", interval_seconds)
+            _report_health(broadcaster, counters, interval_seconds)
     except Exception as exc:
         logger.exception("Monid lane failed")
         if broadcaster:
             broadcaster.record_loop_error("news_monid", type(exc).__name__, interval_seconds)
+
+
+def _report_health(broadcaster: Any, counters: dict[str, Any], interval_seconds: int) -> None:
+    """One health entry per cycle, naming the state that stopped the lane.
+
+    A halted lane used to report `record_loop_ok` on every cycle after the halt, which made
+    the wallet guard firing the quietest state in the system.
+    """
+    paused = counters.get("paused_lanes") or []
+    if paused:
+        broadcaster.record_loop_error("news_monid", "LanePaused:" + ",".join(sorted(paused)), interval_seconds)
+    elif counters.get("halted"):
+        broadcaster.record_loop_error("news_monid", "LaneHalted", interval_seconds)
+    elif counters.get("provider_down"):
+        broadcaster.record_loop_error("news_monid", "LaneProviderDown", interval_seconds)
+    else:
+        broadcaster.record_loop_ok("news_monid", interval_seconds)
 
 
 def main(argv: list[str] | None = None) -> int:

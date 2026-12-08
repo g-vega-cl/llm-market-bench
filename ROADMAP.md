@@ -15,6 +15,10 @@ Full detail and commands in [[entities/open-operations-followups]].
 - [ ] - **Decide the fate of `/strata/` (DEPRECATED)** — Strata is deprecated; remove the dead `172.17.0.1:8080` route in a dedicated `docker/archive/` pass.
 - [ ] - **Close the Strata gap in failover (DEPRECATED)** — Strata is deprecated; drop `STRATA_BASE_URL` from secondary compose services in a dedicated `docker/archive/` pass.
 
+### Agent Harness & Docs
+
+- [ ] - **Refactor `AGENTS.md` — it is at its size cap.** The root file is 5,787 of a 5,800-byte limit (`apps/engine/tests/test_agentic_context_layout.py`), so a new invariant no longer fits: the `Config, Not Env` rule lives only in [[concepts/env-vars-for-secrets-only]]. Move the detailed tables into `.agents/rules/` and leave one-line pointers behind, then add the rule to the root list.
+
 ### Autoresearch & Prompt Evolution (Local Loop)
 
 - [x] - Set up a local auto researcher with Qwen, Strata, and Jev. Evaluated across 10-batch (300 iterations) tournament on 2-year multi-regime dataset (507 days, 106 weeks). Revealed that unconstrained open-to-close daily direction caps at ~52% due to random walk noise and selectivity subsidy trap. Post-mortem documented at [[concepts/daily-directional-predictability-limits]].

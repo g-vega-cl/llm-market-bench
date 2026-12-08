@@ -274,10 +274,6 @@ This is a research and benchmarking platform. Key areas for contribution:
 - Dashboard visualizations and UX improvements
 - Memory and RAG retrieval optimizations
 
-### Known Refactors
-
-- **`AGENTS.md` needs slimming.** The file sits at 5,787 of its 5,800-byte cap (`apps/engine/tests/test_agentic_context_layout.py`), so a new invariant can no longer be added without removing or shortening an existing rule — the `Config, Not Env` rule lives only in [`wiki/concepts/env-vars-for-secrets-only.md`](./wiki/concepts/env-vars-for-secrets-only.md) because it did not fit. The next docs task is to move the detailed tables out into `.agents/rules/` and leave one-line pointers behind.
-
 ## License
 
 See LICENSE file for details.

@@ -29,13 +29,14 @@ pytestmark = pytest.mark.skipif(not _gpg_available(), reason="gpg/zstd not insta
 def make_key(home: Path) -> None:
     """A throwaway key with an encryption subkey (a cert-only primary cannot encrypt)."""
     base = ["gpg", "--batch", "--homedir", str(home), "--pinentry-mode", "loopback", "--passphrase", ""]
-    subprocess.run([*base, "--quick-generate-key", "test@backup", "ed25519", "cert", "never"],
-                   check=True, capture_output=True)
-    cols = subprocess.run([*base, "--with-colons", "--list-keys", "test@backup"],
-                          check=True, capture_output=True, text=True).stdout
+    subprocess.run(
+        [*base, "--quick-generate-key", "test@backup", "ed25519", "cert", "never"], check=True, capture_output=True
+    )
+    cols = subprocess.run(
+        [*base, "--with-colons", "--list-keys", "test@backup"], check=True, capture_output=True, text=True
+    ).stdout
     fingerprint = next(line.split(":")[9] for line in cols.splitlines() if line.startswith("fpr"))
-    subprocess.run([*base, "--quick-add-key", fingerprint, "cv25519", "encr", "never"],
-                   check=True, capture_output=True)
+    subprocess.run([*base, "--quick-add-key", fingerprint, "cv25519", "encr", "never"], check=True, capture_output=True)
 
 
 @pytest.fixture()
@@ -132,13 +133,14 @@ def test_empty_dump_is_rejected(tmp_path, gpg_home):
 def test_stray_encrypt_to_does_not_widen_recipients(tmp_path, gpg_home):
     """`encrypt-to` in gpg.conf silently adds a recipient to every message."""
     base = ["gpg", "--batch", "--homedir", str(gpg_home), "--pinentry-mode", "loopback", "--passphrase", ""]
-    subprocess.run([*base, "--quick-generate-key", "other@backup", "ed25519", "cert", "never"],
-                   check=True, capture_output=True)
-    cols = subprocess.run([*base, "--with-colons", "--list-keys", "other@backup"],
-                          check=True, capture_output=True, text=True).stdout
+    subprocess.run(
+        [*base, "--quick-generate-key", "other@backup", "ed25519", "cert", "never"], check=True, capture_output=True
+    )
+    cols = subprocess.run(
+        [*base, "--with-colons", "--list-keys", "other@backup"], check=True, capture_output=True, text=True
+    ).stdout
     fingerprint = next(line.split(":")[9] for line in cols.splitlines() if line.startswith("fpr"))
-    subprocess.run([*base, "--quick-add-key", fingerprint, "cv25519", "encr", "never"],
-                   check=True, capture_output=True)
+    subprocess.run([*base, "--quick-add-key", fingerprint, "cv25519", "encr", "never"], check=True, capture_output=True)
     (gpg_home / "gpg.conf").write_text(f"encrypt-to {fingerprint}\n")
 
     proc = run_dump(tmp_path, gpg_home, DUMP_CMD="printf 'PGDMP two recipients'")

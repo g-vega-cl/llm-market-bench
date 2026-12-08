@@ -25,9 +25,7 @@ def test_the_fake_database_backup_workflow_is_gone():
 
 
 def test_no_workflow_writes_a_placeholder_artifact():
-    offenders = [
-        name for name, text in workflow_texts().items() if "placeholder artifact" in text.lower()
-    ]
+    offenders = [name for name, text in workflow_texts().items() if "placeholder artifact" in text.lower()]
     assert offenders == [], f"workflows still fabricate a placeholder artifact: {offenders}"
 
 
@@ -43,6 +41,5 @@ def test_any_backup_artifact_is_verified_as_a_dump():
         if "pgdmp" not in lowered and "pg_restore --list" not in lowered:
             offenders.append(name)
     assert offenders == [], (
-        "these workflows upload something called a backup without proving it is a "
-        f"PostgreSQL dump: {offenders}"
+        f"these workflows upload something called a backup without proving it is a PostgreSQL dump: {offenders}"
     )

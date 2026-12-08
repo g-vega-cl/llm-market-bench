@@ -54,10 +54,7 @@ def test_runbook_exists():
 def test_runbook_covers_every_compose_service():
     documented = RUNBOOK.read_text()
     missing = sorted(
-        service
-        for path in COMPOSE_FILES
-        for service in compose_services(path)
-        if service not in documented
+        service for path in COMPOSE_FILES for service in compose_services(path) if service not in documented
     )
     assert missing == [], f"compose services absent from the runbook: {missing}"
 

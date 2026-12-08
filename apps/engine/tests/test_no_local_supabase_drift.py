@@ -44,14 +44,17 @@ def test_database_types_renamed():
     assert not (REPO_ROOT / "packages" / "database" / "supabase-types.ts").exists()
 
 
+SKIP_DIR_PARTS = {"__pycache__", ".venv", ".scratch", "site-packages", ".pytest_cache", ".ruff_cache"}
+
+
 def test_no_supabase_client_drift_in_python():
     offenders: list[str] = []
     for root_dir in (REPO_ROOT / "apps" / "engine", REPO_ROOT / "tests"):
         for path in root_dir.rglob("*.py"):
             rel = path.relative_to(REPO_ROOT).as_posix()
-            if rel == "apps/engine/tests/test_no_local_supabase_drift.py" or "__pycache__" in rel:
+            if rel == "apps/engine/tests/test_no_local_supabase_drift.py" or SKIP_DIR_PARTS.intersection(path.parts):
                 continue
-            text = path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8", errors="ignore")
             if rel not in ALLOWED_PYTHON_SUPABASE_IMPORTS and PYTHON_SUPABASE_IMPORT_RE.search(text):
                 offenders.append(f"{rel}: direct `supabase` import")
             if FORBIDDEN_PYTHON_SYMBOL_RE.search(text):

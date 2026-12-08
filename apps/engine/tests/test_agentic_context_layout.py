@@ -38,6 +38,9 @@ def test_root_agents_md_is_canonical_and_compact():
         "apps/web/AGENTS.md",
         "PRODUCT.md",
         ".agents/rules/design-spec.md",
+        "State:",
+        "Next:",
+        "READY_TO_SHIP",
     ):
         assert required in text, f"AGENTS.md missing required token: {required}"
 

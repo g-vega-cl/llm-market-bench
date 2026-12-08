@@ -294,6 +294,16 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
   - `data` and `error` cannot coexist; stale cross-experiment telemetry cannot leak onto an errored or pending experiment.
   - Monotonic `requestSeqRef` + `isMountedRef` ensures superseded responses never overwrite a newer selection.
 
+### 2.15 Coding Agent Turn Finish Gate (`TurnState`)
+
+- **Source Files**: `apps/engine/agent_finish_status.py`, `.pi/extensions/finish-gate.ts`
+- **Concept Page**: `[[concepts/agentic-worktree-spine]]`
+- **States**: `ALIGNING` | `PLAN_READY` | `CODING` | `VERIFYING` | `BLOCKED` | `READY_TO_SHIP` | `SHIPPED`
+- **Invariants**:
+  - Every planning, coding, review, or deploy reply ends with `State: <TurnState>` and a concrete `Next:` action; pure Q&A turns without edits may omit the footer.
+  - `READY_TO_SHIP` (or `Ready to /ship: YES`) is vetoed whenever `git status --porcelain` is dirty, when operating directly on `main`/`master` inside a worktree-enforced repository, or in Pi when files were edited after the last passing `verify.sh` run.
+  - Continuation nudges are capped at one per user turn (`attempt >= 1` in Hermes `hooks.pre_verify`, `nudgesThisTurn >= 1` in Pi `agent_before_settle`) and fail open outside git repositories so turn completion can never wedge.
+
 ---
 
 ## 3. Implicit State Debt & Refactoring Backlog

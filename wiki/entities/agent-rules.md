@@ -31,9 +31,10 @@ To prevent silent truncation and minimize per-turn context noise, repository ins
    - `.agents/rules/design-spec.md` (`globs: "**/*.tsx, **/*.ts, **/*.css"`) and `.agents/rules/python-execution.md` (`globs: "**/*.py"`) load on matching file globs alongside `PRODUCT.md`.
 3. **Unified Procedural Skills (`.agents/skills/*/SKILL.md` & `.pi/skills/*`)**:
    - Loaded on demand for `/grill-me`, `/implement`, `/qa`, `/verify`, `/ship`, `wayfinder`, `qmd-wiki`, `last30days`, `unslop`, and `code-hotspots`.
-4. **Deterministic PreToolUse Lifecycle Hooks (`.agents/hooks.json`, `.pi/extensions/bench-gate.ts` & `apps/engine/agent_pre_tool_gate.py`)**:
+4. **Deterministic Lifecycle Hooks (`.agents/hooks.json`, `.pi/extensions/bench-gate.ts`, `.pi/extensions/finish-gate.ts`, `apps/engine/agent_pre_tool_gate.py`, & `apps/engine/agent_finish_status.py`)**:
    - Hard boundaries are enforced programmatically via fail-closed `PreToolUse` / `tool_call` shims rather than relying solely on prose.
    - `apps/engine/agent_pre_tool_gate.py` deterministically denies blanket git staging, `--no-verify`, `git push --force`, multiline inline `python3 -c` execution, and direct shell dumps of `.env` files before commands execute. Tested in `apps/engine/tests/test_agent_pre_tool_gate.py`.
+   - `apps/engine/agent_finish_status.py` and `.pi/extensions/finish-gate.ts` enforce the 2-line `State:` / `Next:` turn footer and veto false `READY_TO_SHIP` claims on dirty or unverified branches via Hermes `hooks.pre_verify` and Pi `agent_before_settle`. Tested in `apps/engine/tests/test_agent_finish_status.py`.
 
 ## Core Mandates Summary
 

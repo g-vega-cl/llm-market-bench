@@ -95,7 +95,7 @@ Skip straight to Section 4 when `BLOCKING` is 0 and no product-behavior ambiguit
 
 ## 4. Finish Gate (verification report format)
 
-Self-check before replying: are all acceptance checks green, `verify.sh` passing, and `BLOCKING` findings at 0? End every verification run with this exact 6-line block (add `Unverified:` only if non-empty):
+Self-check before replying (or run `python3 apps/engine/agent_finish_status.py --status`): are all acceptance checks green, `verify.sh` passing, the worktree clean, and `BLOCKING` findings at 0? End every verification run with this 6-line block plus the mandatory 2-line turn footer (add `Unverified:` only if non-empty):
 
 ```text
 Changed:        <short file/scope summary>
@@ -104,6 +104,8 @@ BLOCKING:       0 (or numbered list if >0)
 NON-BLOCKING:   <count; max 3 one-liners in this diff, not auto-fixed, or None>
 OUT-OF-SCOPE:   <count; sanity-checked, max 3 one-liners queued for wiki/entities/triage-inbox.md on /ship, or None>
 Ready to /ship: YES (stop here; reply `/ship` to land, or name any NON-BLOCKING item to fix first) | NO (<blocker or Round 2 escalation>)
+State: READY_TO_SHIP | BLOCKED | CODING
+Next:  <Reply /ship to land, or the single next action>
 ```
 
 Include a 1-2 line advisory `SIMPLER DESIGN:` line below only when the reviewer returned one; never loop automatically on it.

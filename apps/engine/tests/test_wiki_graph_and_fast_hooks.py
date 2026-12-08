@@ -377,6 +377,7 @@ def test_verify_sh_pre_commit_ci_redline_and_spec_lifecycle_parity():
     assert "Pre-Plan Alignment Gate" in implement_skill
     assert "Simplest Acceptable Version" in implement_skill
     assert "BLOCKING" in implement_skill and "Round 2" in implement_skill
+    assert "READY_TO_SHIP" in implement_skill
     assert "wiki/entities/triage-inbox.md" in ship_skill
     assert "BLOCKING" in ship_skill
     assert (REPO_ROOT / "wiki" / "entities" / "triage-inbox.md").is_file()

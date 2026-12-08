@@ -30,7 +30,7 @@ async def test_run_cleanup_calls_correct_deletes():
     mock_in.lt.return_value = mock_lt
     mock_lt.execute.return_value = MagicMock()  # Final result doesn't matter for this test
 
-    with patch("core.cleanup.get_supabase_client", return_value=mock_client):
+    with patch("core.cleanup.get_db_client", return_value=mock_client):
         await run_cleanup()
 
     # Verify ingestion_logs cleanup
@@ -67,7 +67,7 @@ async def test_run_cleanup_exception_handling():
     mock_client.table.side_effect = Exception("Supabase DB Connection Failed")
 
     with (
-        patch("core.cleanup.get_supabase_client", return_value=mock_client),
+        patch("core.cleanup.get_db_client", return_value=mock_client),
         patch("core.cleanup.logger") as mock_logger,
     ):
         with pytest.raises(Exception, match="Supabase DB Connection Failed"):

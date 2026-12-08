@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from ingest.government_fetchers import (
     BROWSER_USER_AGENT,
     DEFAULT_TIMEOUT,
@@ -94,7 +94,7 @@ def _fmt_usd(val: float | None, prefix: str = "$") -> str:
 
 async def _get_liquidity_records(limit: int = 14) -> list[dict[str, Any]]:
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         res = sb.table("gov_macro_liquidity").select("*").order("record_date", desc=True).limit(limit).execute()
         rows = getattr(res, "data", None) or []
         if rows:
@@ -299,7 +299,7 @@ async def _get_contract_deals(
     contracts: list[dict[str, Any]] = []
     country_upper = (country or "ALL").upper()
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         q = sb.table("gov_contracts").select("*").order("award_amount", desc=True).limit(limit)
         if country_upper in ("US", "CA"):
             q = q.eq("country", country_upper)

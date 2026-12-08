@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.time_utils import EASTERN_TZ
 from execution.sector_exit import apply_cash, load_exit_plan, refusal_for_open_legs
 from execution.sector_horizon_trading import execute_horizon_sector_entries, execute_horizon_sector_exits
@@ -137,7 +137,7 @@ async def execute_system_sector_entry(
     portfolio = await get_or_create_system_portfolio(owner_id)
     current_cash = portfolio.cash_balance
     slip_factor = slippage_bps / 10000.0
-    client = get_supabase_client()
+    client = get_db_client()
     session_day = week_start_date[:10]
     stamp = decision_stamp(now)
     booked = booked_legs(client, portfolio.id, session_day, ENTRY_SIGNALS)
@@ -221,7 +221,7 @@ async def execute_mechanical_sector_entry(
     portfolio = await get_or_create_system_portfolio(owner_id)
     current_cash = portfolio.cash_balance
     slip_factor = slippage_bps / 10000.0
-    client = get_supabase_client()
+    client = get_db_client()
     session_day = week_start_date[:10]
     stamp = decision_stamp(now)
     booked = booked_legs(client, portfolio.id, session_day, ENTRY_SIGNALS)
@@ -278,7 +278,7 @@ async def execute_system_sector_exit(
     """Execute market close exit for the consensus sector long/short portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
     slip_factor = slippage_bps / 10000.0
-    client = get_supabase_client()
+    client = get_db_client()
 
     stamp = decision_stamp(now)
 
@@ -407,7 +407,7 @@ async def execute_mechanical_sector_exit(
     """Execute Friday market close exit for a mechanical sector portfolio."""
     portfolio = await get_or_create_system_portfolio(owner_id)
     slip_factor = slippage_bps / 10000.0
-    client = get_supabase_client()
+    client = get_db_client()
 
     stamp = decision_stamp(now)
 
@@ -511,7 +511,7 @@ async def execute_mechanical_sector_exit(
 async def get_sector_portfolios_status() -> dict[str, Any]:
     """Retrieve current positions, cash, and performance for all sector portfolios."""
     owner_ids = ALL_SECTOR_LS_OWNER_IDS + MECHANICAL_SECTOR_OWNER_IDS
-    client = get_supabase_client()
+    client = get_db_client()
     status_summary = {}
 
     for owner_id in owner_ids:
@@ -563,7 +563,7 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
 
     if action != "status" and not is_us_trading_day(today):
         return {"status": "skipped", "reason": f"Not a US trading day: {today_str}"}
-    client = get_supabase_client()
+    client = get_db_client()
 
     if action == "status":
         summary = await get_sector_portfolios_status()

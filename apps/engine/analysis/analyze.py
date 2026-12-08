@@ -8,7 +8,7 @@ import asyncio
 
 from core import llm
 from core.config import ANTHROPIC_MODEL, DEEPSEEK_MODEL, GEMINI_MODEL, MINIMAX_MODEL, OPENAI_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.models import DecisionObject, MacroEvent
 from execution.market_data import MarketDataManager
 from execution.portfolio import Portfolio
@@ -195,7 +195,7 @@ def _filter_unanalyzed_chunks(
 ) -> list[dict]:
     """Filters out chunks already analyzed by a given model."""
     try:
-        client = sb_client if sb_client is not None else get_supabase_client()
+        client = sb_client if sb_client is not None else get_db_client()
         source_ids = [c["source_id"] for c in valid_chunks]
         existing_res = (
             client.table("decisions").select("source_id").eq("model_name", model).in_("source_id", source_ids).execute()
@@ -334,7 +334,7 @@ async def analyze_trading_decisions(
 async def analyze_chunks(chunks: list[dict]) -> tuple[list[DecisionObject], list[MacroEvent], str, str]:
     """Legacy combined analysis orchestrator. Decouples internally to maintain backward compatibility."""
     logger.info("Executing legacy analyze_chunks via decoupled sequential pipelines...")
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     macro_events = await analyze_macro_events(chunks)
 
     from analysis.consensus import process_consensus

@@ -79,7 +79,7 @@ never rolls back the ledger, because the ledger is the record of what the strate
 ## One transaction per leg
 
 A leg is not a set of independent writes. `open_daily_session_leg` and
-`close_daily_session_leg` (`supabase/migrations/20261204190000_atomic_daily_session_legs.sql`)
+`close_daily_session_leg` (`db/migrations/20261204190000_atomic_daily_session_legs.sql`)
 each apply the whole leg inside Postgres, under a `FOR UPDATE` lock on the portfolio row:
 
 | Function | Writes |
@@ -100,7 +100,7 @@ credit owed, whether a legacy row ever paid for its cost — and the database ap
 function is missing, the error names the migration instead of failing obscurely; the lane
 fails closed rather than booking a partial leg.
 
-`supabase/tests/004_daily_session_legs_test.sql`, run by `scripts/test_daily_session_legs.sh`
+`db/tests/004_daily_session_legs_test.sql`, run by `scripts/test_daily_session_legs.sh`
 against a throwaway `postgres:16`, asserts the debit, replay idempotency, the close credit with
 its entry stamp and position delete, a second close as a delta, and a losing cover going
 negative. That harness is the only place these functions run before production.

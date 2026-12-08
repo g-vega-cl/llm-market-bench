@@ -23,7 +23,7 @@ from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from analysis.intraday_news_aggregator import deduplicate_news
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 CLAIM_CHOICE = "RESEARCH_CLAIM"
 BRIEF_CHOICE = "RESEARCH_BRIEF"
@@ -317,7 +317,7 @@ def _write(
 def ingest_research_payload(payload: dict[str, Any], sb_client: Any = None) -> dict[str, Any]:
     """Store one research run: brief, claims, raw receipts and the run row itself."""
     now = datetime.now(UTC)
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     if not sb:
         return {"status": "failed", "claims_stored": 0, "duplicates": 0, "raw_stored": 0}
 

@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from core.db import async_with_retry, get_supabase_client
+from core.db import async_with_retry, get_db_client
 
 from .reg_t_validation import (
     RegTMetrics,
@@ -52,14 +52,14 @@ class Portfolio:
 
     async def initialize(self):
         """Loads from DB or creates a new portfolio if none exists."""
-        supabase = get_supabase_client()
+        db = get_db_client()
 
         # Reset cached state to ensure JIT refresh integrity
         self.metrics = None
         self.positions = {}
 
         # Try to fetch existing
-        res = supabase.table("portfolios").select("*").eq("owner_id", self.owner_id).execute()
+        res = db.table("portfolios").select("*").eq("owner_id", self.owner_id).execute()
 
         if res.data:
             data = res.data[0]
@@ -83,7 +83,7 @@ class Portfolio:
                 self.calculate_reg_t_metrics({})
 
             # Load positions
-            self._await_load_positions(supabase)
+            self._await_load_positions(db)
         else:
             from core.config import assert_allowed_daily_spy_owner
 
@@ -93,7 +93,7 @@ class Portfolio:
             self.calculate_reg_t_metrics({})
 
             res = (
-                supabase.table("portfolios")
+                db.table("portfolios")
                 .insert(
                     {
                         "owner_id": self.owner_id,
@@ -114,13 +114,13 @@ class Portfolio:
             else:
                 raise Exception(f"Failed to create portfolio for {self.owner_id}")
 
-    def _await_load_positions(self, supabase):
+    def _await_load_positions(self, db):
         """Helper to load positions synchronously (since called from async init)."""
         # Note: In a real async flow we'd await this. Supabase python client is synchronous?
         # The 'supabase-py' client is technically synchronous wrapping postgrest,
         # but if we are in an async function we should verify usage.
         # Assuming standard usage here.
-        pos_res = supabase.table("portfolio_positions").select("*").eq("portfolio_id", self.id).execute()
+        pos_res = db.table("portfolio_positions").select("*").eq("portfolio_id", self.id).execute()
         # Note: self.positions is already cleared in initialize() before this call
         for p in pos_res.data:
             ticker = p["ticker"].upper()
@@ -234,7 +234,7 @@ class Portfolio:
             return []
 
         try:
-            client = get_supabase_client()
+            client = get_db_client()
             cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
 
             # Fetch trades for this portfolio
@@ -276,10 +276,10 @@ class Portfolio:
         if not self.metrics or not self.id:
             return
 
-        supabase = get_supabase_client()
+        db = get_db_client()
         await async_with_retry(
             lambda: (
-                supabase.table("portfolios")
+                db.table("portfolios")
                 .update(
                     {
                         "total_equity": self.metrics.total_equity,
@@ -385,7 +385,7 @@ class Portfolio:
 
         ticker = ticker.upper()
         sig = signal.upper()
-        supabase = get_supabase_client()
+        db = get_db_client()
 
         quantity, ok = self._validate_trade_preflight(ticker, quantity, price, sig)
         if not ok:
@@ -414,7 +414,7 @@ class Portfolio:
 
         try:
             rpc_res = await async_with_retry(
-                lambda: supabase.rpc("execute_portfolio_trade", rpc_params).execute(),
+                lambda: db.rpc("execute_portfolio_trade", rpc_params).execute(),
                 f"execute_portfolio_trade_{ticker}",
             )
             payload = rpc_res.data if isinstance(rpc_res.data, dict) else {}
@@ -512,13 +512,13 @@ class Portfolio:
         # Ensure we have the latest metrics
         metrics = self.metrics or self.calculate_reg_t_metrics(current_prices)
 
-        supabase = get_supabase_client()
+        db = get_db_client()
         try:
             today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 
             res = await async_with_retry(
                 lambda: (
-                    supabase.table("portfolio_performance")
+                    db.table("portfolio_performance")
                     .upsert(
                         {
                             "portfolio_id": str(self.id),

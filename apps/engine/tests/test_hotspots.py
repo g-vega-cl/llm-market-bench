@@ -21,7 +21,7 @@ def test_is_excluded_path():
     assert is_excluded_path("pnpm-lock.yaml")
     assert is_excluded_path("apps/engine/.venv/bin/pytest")
     assert is_excluded_path("wiki/concepts/overview.md")
-    assert is_excluded_path("supabase/migrations/20260101_init.sql")
+    assert is_excluded_path("db/migrations/20260101_init.sql")
     assert is_excluded_path(".husky/pre-commit")
 
     # Valid application / package files

@@ -17,7 +17,7 @@ from core.config import (
     OPENROUTER_API_KEY,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import close_client, get_deepseek_client
 from core.llm.daily_predictor_prompts import (
     DAILY_PREDICTOR_PROMPT,
@@ -128,7 +128,7 @@ async def predict_daily_with_jev(
 
 async def seed_daily_predictor_prompt(model_name: str = DEEPSEEK_FLASH_MODEL) -> tuple[str, str]:
     """Seed the prompt/criteria as the active live baseline for a specific model in Supabase."""
-    client = get_supabase_client()
+    client = get_db_client()
     today = datetime.now(UTC).date()
     tag = f"daily-pred-seeded-{model_name}"
 
@@ -185,7 +185,7 @@ async def seed_daily_predictor_prompt(model_name: str = DEEPSEEK_FLASH_MODEL) ->
 
 async def fetch_active_daily_prompt(model_name: str = DEEPSEEK_FLASH_MODEL) -> tuple[str, str]:
     """Fetch active DAILY_PREDICTOR_PROMPT for a specific model track from database, or bootstrap baseline."""
-    client = get_supabase_client()
+    client = get_db_client()
     try:
         # 1. Try track-specific active prompt
         response = (
@@ -408,7 +408,7 @@ def _populate_recent_newsletters_manifest(data_record: dict[str, Any]) -> None:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         cutoff = (datetime.now(UTC) - timedelta(hours=36)).isoformat()
         ns_resp = (
             sb.table("newsletter_snapshots")
@@ -504,7 +504,7 @@ async def _can_run_daily_prediction(now_et: datetime, today, ticker: str) -> boo
         )
         return False
 
-    client = get_supabase_client()
+    client = get_db_client()
     existing = (
         client.table("daily_predictions")
         .select("id")
@@ -670,7 +670,7 @@ async def run_daily_prediction(ticker: str = "SPY", force: bool = False) -> list
     if not force and not await _can_run_daily_prediction(now_et, today, ticker):
         return []
 
-    client = get_supabase_client()
+    client = get_db_client()
     ctx_res = await get_daily_market_context(ticker=ticker, return_data_record=True)
     if isinstance(ctx_res, tuple) and len(ctx_res) == 2:
         context, data_record = ctx_res

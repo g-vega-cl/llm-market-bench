@@ -7,7 +7,7 @@
 # test (apps/engine/tests/test_trade_broadcast_scope.py) can only assert SQL text.
 # This script proves the behaviour: it boots postgres:15, builds mock versions of
 # the four tables the trigger reads, applies BOTH migrations, and runs
-# supabase/tests/trade_broadcast_test.sql, whose assertions fail the script.
+# db/tests/trade_broadcast_test.sql, whose assertions fail the script.
 #
 # It never touches the real database and needs no credentials.
 set -euo pipefail
@@ -81,10 +81,10 @@ SQL
 
 for migration in 20261205120000_create_trade_broadcast_outbox.sql 20261205130000_trade_broadcast_delivery_fixes.sql 20261205140000_trade_broadcast_send_intent.sql 20261205150000_trade_broadcast_live_window.sql; do
     echo "applying ${migration}"
-    "${PSQL[@]}" < "${REPO_ROOT}/supabase/migrations/${migration}"
+    "${PSQL[@]}" < "${REPO_ROOT}/db/migrations/${migration}"
 done
 
 echo "running assertions"
-"${PSQL[@]}" < "${REPO_ROOT}/supabase/tests/trade_broadcast_test.sql"
+"${PSQL[@]}" < "${REPO_ROOT}/db/tests/trade_broadcast_test.sql"
 
 echo "trade broadcast behaviour: OK"

@@ -6,8 +6,8 @@ from memory.store import add_memory, find_similar_memory
 
 
 @pytest.fixture
-def mock_supabase():
-    with patch("memory.store.get_supabase_client") as mock:
+def mock_db():
+    with patch("memory.store.get_db_client") as mock:
         client = MagicMock()
         mock.return_value = client
         yield client
@@ -35,24 +35,24 @@ def mock_cosine():
             yield mock
 
 
-def test_find_similar_memory_no_embedding(mock_embedding, mock_supabase):
+def test_find_similar_memory_no_embedding(mock_embedding, mock_db):
     mock_embedding.return_value = None
     result = find_similar_memory("test content")
     assert result is None
 
 
-def test_find_similar_memory_no_recent_memories(mock_embedding, mock_supabase):
+def test_find_similar_memory_no_recent_memories(mock_embedding, mock_db):
     # Setup mock response for empty DB result
-    mock_supabase.table.return_value.select.return_value.filter.return_value.filter.return_value.execute.return_value.data = []
+    mock_db.table.return_value.select.return_value.filter.return_value.filter.return_value.execute.return_value.data = []
 
     result = find_similar_memory("test content")
     assert result is None
 
 
-def test_find_similar_memory_match_found(mock_embedding, mock_supabase, mock_cosine):
+def test_find_similar_memory_match_found(mock_embedding, mock_db, mock_cosine):
     # Setup mock DB response
     mock_row = {"id": "existing-uuid", "embedding": "[0.1, 0.2, 0.3]", "content": "similar content"}
-    mock_supabase.table.return_value.select.return_value.filter.return_value.filter.return_value.execute.return_value.data = [
+    mock_db.table.return_value.select.return_value.filter.return_value.filter.return_value.execute.return_value.data = [
         mock_row
     ]
 
@@ -63,10 +63,10 @@ def test_find_similar_memory_match_found(mock_embedding, mock_supabase, mock_cos
     assert result == "existing-uuid"
 
 
-def test_find_similar_memory_no_match_found(mock_embedding, mock_supabase, mock_cosine):
+def test_find_similar_memory_no_match_found(mock_embedding, mock_db, mock_cosine):
     # Setup mock DB response
     mock_row = {"id": "existing-uuid", "embedding": "[0.1, 0.2, 0.3]", "content": "different content"}
-    mock_supabase.table.return_value.select.return_value.filter.return_value.filter.return_value.execute.return_value.data = [
+    mock_db.table.return_value.select.return_value.filter.return_value.filter.return_value.execute.return_value.data = [
         mock_row
     ]
 
@@ -77,34 +77,34 @@ def test_find_similar_memory_no_match_found(mock_embedding, mock_supabase, mock_
     assert result is None
 
 
-def test_add_memory_duplicates_blocked(mock_embedding, mock_supabase):
+def test_add_memory_duplicates_blocked(mock_embedding, mock_db):
     # Mock find_similar_memory to return a match
     with patch("memory.store.find_similar_memory") as mock_find:
         mock_find.return_value = "existing-uuid"
 
         # Mock the update call execution
-        mock_update_chain = mock_supabase.table.return_value.update.return_value.eq.return_value.execute
+        mock_update_chain = mock_db.table.return_value.update.return_value.eq.return_value.execute
         mock_update_chain.return_value = MagicMock(data=[{"id": "existing-uuid"}])
 
         result = add_memory("test content", check_similarity=True)
 
         assert result == "existing-uuid"
         # Verify DB update was called
-        mock_supabase.table.return_value.update.assert_called_once()
+        mock_db.table.return_value.update.assert_called_once()
         # Verify DB insert was NOT called
-        mock_supabase.table.return_value.insert.assert_not_called()
+        mock_db.table.return_value.insert.assert_not_called()
 
 
-def test_add_memory_unique_inserted(mock_embedding, mock_supabase):
+def test_add_memory_unique_inserted(mock_embedding, mock_db):
     # Mock find_similar_memory to return None (no match)
     with patch("memory.store.find_similar_memory") as mock_find:
         mock_find.return_value = None
 
         # Mock insert response
-        mock_supabase.table.return_value.insert.return_value.execute.return_value.data = [{"id": "new-uuid"}]
+        mock_db.table.return_value.insert.return_value.execute.return_value.data = [{"id": "new-uuid"}]
 
         result = add_memory("test content", check_similarity=True)
 
         assert result == "new-uuid"
         # Verify DB insert WAS called
-        mock_supabase.table.return_value.insert.assert_called_once()
+        mock_db.table.return_value.insert.assert_called_once()

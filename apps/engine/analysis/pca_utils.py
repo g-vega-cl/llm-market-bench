@@ -9,12 +9,13 @@ import logging
 
 import numpy as np
 from sklearn.decomposition import PCA
-from supabase import Client
+
+from core.db import DbClient
 
 logger = logging.getLogger("engine")
 
 
-def update_pca_coordinates(sb_client: Client):
+def update_pca_coordinates(sb_client: DbClient):
     """Fetches all concept vectors, calculates PCA, and updates the DB."""
     logger.info("Starting PCA update for concept metrics...")
 

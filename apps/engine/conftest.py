@@ -11,8 +11,8 @@ for _proxy_var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "http
     os.environ.pop(_proxy_var, None)
 
 _DUMMY_ENV_VARS = {
-    "SUPABASE_PROJECT_URL": "https://mock.supabase.co",
-    "SUPABASE_SERVICE_ROLE_KEY": "mock-key",
+    "ARCHIVE_DB_URL": "https://mock.supabase.co",
+    "ARCHIVE_DB_SERVICE_ROLE_KEY": "mock-key",
     "FMP_API_KEY": "mock-fmp-key",
     "OPENAI_API_KEY": "mock-openai-key",
     "ANTHROPIC_API_KEY": "mock-anthropic-key",

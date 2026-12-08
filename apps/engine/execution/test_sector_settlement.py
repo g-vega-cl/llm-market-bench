@@ -115,7 +115,7 @@ def test_consensus_entry_refuses_while_the_previous_cycle_is_open(monkeypatch):
         trades=[_open_buy("pid-1")],
         portfolios=[_portfolio(SYS_SECTOR_LS_OWNER_ID, "pid-1")],
     )
-    monkeypatch.setattr(sector_trading, "get_supabase_client", lambda: client)
+    monkeypatch.setattr(sector_trading, "get_db_client", lambda: client)
     monkeypatch.setattr(
         sector_trading,
         "get_or_create_system_portfolio",
@@ -143,7 +143,7 @@ def test_mechanical_entry_refuses_while_the_previous_cycle_is_open(monkeypatch):
         trades=[_open_buy("pid-2", "XLU")],
         portfolios=[_portfolio(MECHANICAL_SECTOR_OWNER_IDS[0], "pid-2")],
     )
-    monkeypatch.setattr(sector_trading, "get_supabase_client", lambda: client)
+    monkeypatch.setattr(sector_trading, "get_db_client", lambda: client)
     monkeypatch.setattr(
         sector_trading,
         "get_or_create_system_portfolio",
@@ -170,7 +170,7 @@ def test_a_partial_same_session_run_is_not_treated_as_stranded(monkeypatch):
 
     todays_leg = _open_buy("pid-1", "XLV", day="2026-11-30T14:56:12+00:00")
     client = _FakeClient(trades=[todays_leg], portfolios=[_portfolio(SYS_SECTOR_LS_OWNER_ID, "pid-1")])
-    monkeypatch.setattr(sector_trading, "get_supabase_client", lambda: client)
+    monkeypatch.setattr(sector_trading, "get_db_client", lambda: client)
     monkeypatch.setattr(
         sector_trading,
         "get_or_create_system_portfolio",
@@ -383,7 +383,7 @@ def test_a_backdated_entry_is_refused_while_the_live_cycle_is_open(monkeypatch):
         trades=[_open_buy("pid-1", "XLV", day="2026-11-30T14:36:12+00:00")],
         portfolios=[_portfolio(SYS_SECTOR_LS_OWNER_ID, "pid-1")],
     )
-    monkeypatch.setattr(sector_trading, "get_supabase_client", lambda: client)
+    monkeypatch.setattr(sector_trading, "get_db_client", lambda: client)
     monkeypatch.setattr(
         sector_trading,
         "get_or_create_system_portfolio",

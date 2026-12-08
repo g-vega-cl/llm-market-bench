@@ -174,7 +174,7 @@ class FakeSupabase:
 
     # -- the atomic daily-session legs -------------------------------------
     # The production functions live in
-    # supabase/migrations/20261204190000_atomic_daily_session_legs.sql; this mirrors
+    # db/migrations/20261204190000_atomic_daily_session_legs.sql; this mirrors
     # their contract (idempotency by leg id, cash as a delta, one snapshot upsert) so
     # the tests exercise the same semantics the database enforces.
 

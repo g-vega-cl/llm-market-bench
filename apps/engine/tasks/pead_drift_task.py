@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import httpx
 
 from core.config import FMP_API_KEY, JEV_MODEL, OPENROUTER_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.openrouter_calls import DECISIONS_URL, post_decisions
 from core.llm.pead_prompts import (
     PEAD_DEFAULT_CRITERIA,
@@ -152,7 +152,7 @@ async def evaluate_candidate_with_jev(
 
 
 def fetch_pead_candidates_for_evaluation(
-    supabase: Any,
+    db: Any,
     min_sue: float = 2.0,
     max_days_since_report: int = 5,
     limit: int = 25,
@@ -160,7 +160,7 @@ def fetch_pead_candidates_for_evaluation(
     """Queries top-decile SUE candidates with clean accruals from Supabase."""
     try:
         res = (
-            supabase.table("earnings_alpha_snapshots")
+            db.table("earnings_alpha_snapshots")
             .select("*")
             .gte("sue_score", min_sue)
             .lte("days_since_earnings_report", max_days_since_report)
@@ -200,7 +200,7 @@ async def run_pead_drift_task(
     portfolio = Portfolio(SYS_PEAD_DRIFT_OWNER_ID)
     await portfolio.initialize()
 
-    supabase = get_supabase_client()
+    db = get_db_client()
     current_holdings: list[dict[str, Any]] = []
     holding_evaluations: dict[str, dict[str, Any]] = {}
     current_prices: dict[str, float] = {}
@@ -231,9 +231,7 @@ async def run_pead_drift_task(
             holding_evaluations[ticker] = {"should_exit": should_exit, "reason": reason}
 
         # 2. Query recent top-decile SUE candidates
-        candidates = fetch_pead_candidates_for_evaluation(
-            supabase=supabase, min_sue=min_sue, max_days_since_report=5, limit=20
-        )
+        candidates = fetch_pead_candidates_for_evaluation(db=db, min_sue=min_sue, max_days_since_report=5, limit=20)
 
         # 3. Filter candidates through Jev System One Decisions
         qualified_candidates: list[dict[str, Any]] = []
@@ -307,7 +305,7 @@ async def run_pead_drift_task(
         today_str = now.strftime("%Y-%m-%d")
         total_equity = portfolio.total_equity
 
-        supabase.table("portfolio_performance").upsert(
+        db.table("portfolio_performance").upsert(
             {
                 "portfolio_id": str(portfolio.id),
                 "date": today_str,

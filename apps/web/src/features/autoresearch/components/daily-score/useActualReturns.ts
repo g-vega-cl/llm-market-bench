@@ -1,7 +1,6 @@
 import modelsConfig from '@repo/config/models.json';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getDbBrowserClient } from '~/lib/db';
+import { type DbClient, getDbBrowserClient } from '~/lib/db';
 import {
     type ActualReturns,
     calculateSpyReturn,
@@ -20,14 +19,14 @@ export type ActualsState =
     | { status: 'error'; error: string };
 
 export async function fetchPortfolioPerformanceData(
-    supabase: SupabaseClient,
+    db: DbClient,
     portfolioIds: string[],
     weekStart: string,
     weekEnd: string,
     ownerIds?: string[],
 ) {
     if (portfolioIds.length === 0 && (!ownerIds || ownerIds.length === 0)) return null;
-    let query = supabase
+    let query = db
         .from('portfolio_performance')
         .select('portfolio_id, total_equity, date, portfolios!inner(owner_id)')
         .gte('date', weekStart)
@@ -54,11 +53,11 @@ export async function fetchActiveWeekData(
     isActive: boolean,
     ownerIds?: string[],
 ) {
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
     const [portfolioRows, spyRes] = await Promise.all([
-        fetchPortfolioPerformanceData(supabase, portfolioIds, weekStart, weekEnd, ownerIds),
+        fetchPortfolioPerformanceData(db, portfolioIds, weekStart, weekEnd, ownerIds),
         isActive
-            ? supabase
+            ? db
                   .from('price_history')
                   .select('fetched_at, price')
                   .eq('ticker', 'SPY')

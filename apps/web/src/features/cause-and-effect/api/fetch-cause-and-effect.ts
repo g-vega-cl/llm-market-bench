@@ -13,8 +13,8 @@ export interface CauseAndEffectEntry {
 export const CAUSE_AND_EFFECT_SELECT = '*, event:memories(id, content, created_at)';
 
 export async function fetchCauseAndEffect(limit?: number): Promise<CauseAndEffectEntry[]> {
-    const supabase = getDbBrowserClient();
-    let query = supabase
+    const db = getDbBrowserClient();
+    let query = db
         .from('cause_and_effect')
         .select(CAUSE_AND_EFFECT_SELECT)
         .order('created_at', { ascending: false });
@@ -32,8 +32,8 @@ export async function fetchCauseAndEffect(limit?: number): Promise<CauseAndEffec
 export async function fetchCauseAndEffectByEventId(
     eventId: string,
 ): Promise<CauseAndEffectEntry | null> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase
+    const db = getDbBrowserClient();
+    const { data, error } = await db
         .from('cause_and_effect')
         .select(CAUSE_AND_EFFECT_SELECT)
         .eq('event_id', eventId)

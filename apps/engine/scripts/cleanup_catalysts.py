@@ -8,20 +8,21 @@ import re
 from datetime import datetime
 
 from dotenv import load_dotenv
-from supabase import create_client
+
+from core.db import create_db_client
 
 # Load environment variables from the same directory as the script
 env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 load_dotenv(env_path)
 
-url = os.environ.get("SUPABASE_PROJECT_URL")
-key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+url = os.environ.get("ARCHIVE_DB_URL")
+key = os.environ.get("ARCHIVE_DB_SERVICE_ROLE_KEY")
 
 if not url or not key:
-    print("Error: SUPABASE_PROJECT_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
+    print("Error: ARCHIVE_DB_URL and ARCHIVE_DB_SERVICE_ROLE_KEY are required.")
     exit(1)
 
-supabase = create_client(url, key)
+db = create_db_client(url, key)
 logger = logging.getLogger("cleanup")
 logging.basicConfig(level=logging.INFO)
 
@@ -78,7 +79,7 @@ def _normalize_future_date(
 def cleanup_legacy_catalysts():
     # Fetch all records that might be catalysts
     response = (
-        supabase.table("memories")
+        db.table("memories")
         .select("id, target_date, importance_score, metadata, content")
         .or_("target_date.not.is.null,metadata->is_future_catalyst.eq.true")
         .execute()
@@ -146,7 +147,7 @@ def cleanup_legacy_catalysts():
         if updates:
             cat_status = "CATALYST" if new_metadata.get("is_future_catalyst") else "MEMORY"
             logger.info(f"Updating Memory {m_id}: {cat_status} | Date: {new_date} | Content: {content[:50]}...")
-            supabase.table("memories").update(updates).eq("id", m_id).execute()
+            db.table("memories").update(updates).eq("id", m_id).execute()
             updated_count += 1
 
     logger.info(f"Cleanup complete. Updated {updated_count} records.")

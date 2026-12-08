@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.utils import is_market_open_with_logging
 from execution.portfolio import Portfolio
 
@@ -140,12 +140,12 @@ async def execute_force_invalidation(
     Guards against out-of-market execution: If market is closed, flags status
     as 'pending_liquidation' to execute at next market open.
     """
-    supabase = get_supabase_client()
+    db = get_db_client()
     now = datetime.now(UTC)
 
     # 1. Fetch force record
     try:
-        res = supabase.table("future_forces").select("*").eq("id", force_id).execute()
+        res = db.table("future_forces").select("*").eq("id", force_id).execute()
         if not res.data:
             logger.warning("Future force %s not found in database", force_id)
             return {"status": "error", "message": f"Force {force_id} not found"}
@@ -165,7 +165,7 @@ async def execute_force_invalidation(
                 force.get("force_title"),
                 tickers,
             )
-            supabase.table("future_forces").update(
+            db.table("future_forces").update(
                 {
                     "status": "pending_liquidation",
                     "invalidation_reason": reason,
@@ -216,7 +216,7 @@ async def execute_force_invalidation(
     # 4. Update status in database
     target_status = "realized" if is_realized else "invalidated"
     try:
-        supabase.table("future_forces").update(
+        db.table("future_forces").update(
             {
                 "status": target_status,
                 "invalidation_reason": reason,

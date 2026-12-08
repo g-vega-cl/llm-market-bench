@@ -7,7 +7,7 @@ status in the earnings_predictions table.
 
 from core.config import logger
 from core.conviction_scoring import conviction_points
-from core.db import get_supabase_client
+from core.db import get_db_client
 from tasks.evaluate_daily_predictions import (
     calculate_brier_score,
     fetch_intraday_prices,
@@ -25,7 +25,7 @@ async def evaluate_earnings_predictions(
         target_date: Optional specific ISO date string (YYYY-MM-DD).
         force_recalc: If True, re-evaluates already evaluated predictions.
     """
-    client = get_supabase_client()
+    client = get_db_client()
     query = client.table("earnings_predictions").select("*")
 
     if target_date:

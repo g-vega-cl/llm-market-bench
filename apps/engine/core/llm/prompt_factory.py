@@ -155,10 +155,10 @@ class PromptFactory:
         # Inject portfolio ledger if applicable (only for NON-experiment group agents)
         if owner_id and not is_experiment:
             from attribution.service import get_active_ledger_xml
-            from core.db import get_async_supabase_client
+            from core.db import get_async_db_client
 
             try:
-                sb_client = await get_async_supabase_client()
+                sb_client = await get_async_db_client()
                 ledger_xml = await get_active_ledger_xml(sb_client, owner_id)
                 if ledger_xml:
                     system_prompt = system_prompt + f"\n\n{ledger_xml}"

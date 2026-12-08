@@ -270,39 +270,39 @@ async function executeTodayQueries(
     startOfDay: string,
     estDateStr: string,
 ) {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
     return Promise.all([
-        supabase
+        db
             .from('newsletter_snapshots')
             .select('*')
             .gte('date', startOfDay)
             .order('date', { ascending: false })
             .limit(limit),
-        supabase
+        db
             .from('intraday_market_news')
             .select('*')
             .gte('event_timestamp', startOfDay)
             .order('event_timestamp', { ascending: false })
             .limit(50),
-        supabase
+        db
             .from('trades')
             .select(TRADES_TODAY_SELECT)
             .gte('executed_at', startOfDay)
             .order('executed_at', { ascending: false })
             .limit(effectiveTradesLimit),
-        supabase
+        db
             .from('decisions')
             .select(DECISION_SCALAR_COLUMNS)
             .gte('created_at', startOfDay)
             .order('created_at', { ascending: false })
             .limit(limit),
-        supabase
+        db
             .from('memories')
             .select(MEMORY_SCALAR_COLUMNS)
             .gte('created_at', startOfDay)
             .order('created_at', { ascending: false })
             .limit(limit),
-        supabase
+        db
             .from('memories')
             .select(MEMORY_SCALAR_COLUMNS)
             .eq('status', 'ACTIVE')
@@ -311,12 +311,8 @@ async function executeTodayQueries(
             .or(`target_date.is.null,target_date.gte.${estDateStr}`)
             .order('created_at', { ascending: false })
             .limit(limit),
-        supabase
-            .from('market_feeling')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .limit(1),
-        supabase.from('market_data_cache').select('*').in('ticker', MACRO_TICKERS_LIST),
+        db.from('market_feeling').select('*').order('created_at', { ascending: false }).limit(1),
+        db.from('market_data_cache').select('*').in('ticker', MACRO_TICKERS_LIST),
     ]);
 }
 
@@ -483,8 +479,8 @@ let cachedMarketFeeling: MarketFeeling | null = null;
 
 export async function fetchLatestMarketFeeling(): Promise<MarketFeeling | null> {
     try {
-        const supabase = getDbServerClient();
-        const { data, error } = await supabase
+        const db = getDbServerClient();
+        const { data, error } = await db
             .from('market_feeling')
             .select('*')
             .order('created_at', { ascending: false })

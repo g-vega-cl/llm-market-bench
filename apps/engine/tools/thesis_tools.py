@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 # In-memory session cache for environments without a dedicated 'theses' table
 _IN_MEMORY_THESES: dict[str, dict[str, Any]] = {}
@@ -162,7 +162,7 @@ async def execute_track_thesis_pillars(
     ticker = ticker.upper().strip()
     action = action.lower().strip()
     now_iso = datetime.now(UTC).isoformat()
-    sb = get_supabase_client()
+    sb = get_db_client()
 
     # 1. CREATE ACTION
     if action == "create":

@@ -294,9 +294,9 @@ async def execute_get_future_forces_tool(
     """Retrieves active future forces from DB (or fallback to default vetted list)."""
     forces = []
     try:
-        from core.db import get_supabase_client
+        from core.db import get_db_client
 
-        client = get_supabase_client()
+        client = get_db_client()
         query = client.table("future_forces").select("*").eq("status", "active")
         if archetype:
             query = query.eq("archetype", archetype.strip().lower())

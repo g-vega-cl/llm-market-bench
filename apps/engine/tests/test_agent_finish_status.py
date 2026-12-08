@@ -1,6 +1,7 @@
 """Hermetic TDD tests for apps/engine/agent_finish_status.py and .pi/extensions/finish-gate.ts."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,16 +13,28 @@ SCRIPT_PATH = REPO_ROOT / "apps" / "engine" / "agent_finish_status.py"
 PI_EXT_PATH = REPO_ROOT / ".pi" / "extensions" / "finish-gate.ts"
 
 
+def _clean_git_env() -> dict[str, str]:
+    return {
+        k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_COMMON_DIR"}
+    }
+
+
 def _init_git_repo(repo_dir: Path, *, branch: str = "feat/demo", with_worktree_marker: bool = False) -> None:
-    subprocess.run(["git", "init", "-b", branch, str(repo_dir)], check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(repo_dir), "config", "user.email", "test@example.com"], check=True)
-    subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "Test"], check=True)
+    env = _clean_git_env()
+    subprocess.run(["git", "init", "-b", branch, str(repo_dir)], check=True, capture_output=True, env=env)
+    subprocess.run(["git", "-C", str(repo_dir), "config", "user.email", "test@example.com"], check=True, env=env)
+    subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "Test"], check=True, env=env)
     (repo_dir / "README.md").write_text("# demo\n")
     if with_worktree_marker:
         (repo_dir / "scripts").mkdir(exist_ok=True)
         (repo_dir / "scripts" / "worktree-new.sh").write_text("#!/usr/bin/env bash\n")
-    subprocess.run(["git", "-C", str(repo_dir), "add", "."], check=True)
-    subprocess.run(["git", "-C", str(repo_dir), "commit", "-m", "chore: init"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo_dir), "add", "."], check=True, env=env)
+    subprocess.run(
+        ["git", "-C", str(repo_dir), "commit", "-m", "chore: init"],
+        check=True,
+        capture_output=True,
+        env=env,
+    )
 
 
 def _run_cli(args: list[str], *, payload: dict | str | None = None) -> subprocess.CompletedProcess[str]:
@@ -32,6 +45,7 @@ def _run_cli(args: list[str], *, payload: dict | str | None = None) -> subproces
         capture_output=True,
         text=True,
         check=False,
+        env=_clean_git_env(),
     )
 
 
@@ -402,6 +416,6 @@ console.log('OK');
 """,
     )
 
-    res = subprocess.run(["node", str(harness)], capture_output=True, text=True, check=False)
+    res = subprocess.run(["node", str(harness)], capture_output=True, text=True, check=False, env=_clean_git_env())
     assert res.returncode == 0, f"Node extension test failed:\nSTDOUT: {res.stdout}\nSTDERR: {res.stderr}"
     assert "OK" in res.stdout

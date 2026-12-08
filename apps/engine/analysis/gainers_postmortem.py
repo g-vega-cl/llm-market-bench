@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from core import config
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from memory.store import add_memory
 
 FMP_BASE_URL = "https://financialmodelingprep.com/stable"
@@ -205,7 +205,7 @@ async def fetch_recent_ticker_news(
 
 async def audit_internal_predictions(ticker: str, timeframe: str, sb_client=None) -> PredictionAuditRecord:
     """Cross-reference ticker against internal decisions, trades, and sector predictions."""
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     days = 2 if timeframe == "daily" else (7 if timeframe == "weekly" else 30)
     lookback = (datetime.now(UTC) - timedelta(days=days)).isoformat()
 
@@ -326,7 +326,7 @@ Conduct an adversarial, candid audit diagnosing:
 
 async def save_gainer_postmortem_memory(diagnosis: MissedGainerDiagnosis, sb_client=None) -> str | None:
     """Store postmortem into Supabase memories table with 7-day deduplication."""
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     seven_days_ago = (datetime.now(UTC) - timedelta(days=7)).isoformat()
 
     existing = (
@@ -379,7 +379,7 @@ async def run_gainers_postmortem(
     """Orchestrate the full missed gainers audit pipeline across target timeframes."""
     timeframes = ["daily", "weekly", "monthly"] if timeframe.lower() == "all" else [timeframe.lower()]
     all_diagnoses = []
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
 
     for tf in timeframes:
         logger.info(f"Auditing top {limit} {tf} gainers...")

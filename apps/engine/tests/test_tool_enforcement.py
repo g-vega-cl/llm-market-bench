@@ -403,7 +403,7 @@ async def test_gemini_sell_tool_missing_triggers_retry(mock_clients):
         patch("core.llm.handlers.gemini.run_tool_loop", new_callable=AsyncMock) as mock_run_loop,
         patch("core.llm.logger.log_reasoning_trace", new_callable=AsyncMock),
         patch("autoresearch.prompt_store.get_active_prompt", new_callable=AsyncMock, return_value=None),
-        patch("core.db.get_async_supabase_client", new_callable=AsyncMock),
+        patch("core.db.get_async_db_client", new_callable=AsyncMock),
         patch("attribution.service.get_active_ledger_xml", new_callable=AsyncMock, return_value=""),
     ):
         mock_run_loop.side_effect = fake_gemini_run_tool_loop
@@ -486,7 +486,7 @@ async def test_openai_sell_tool_missing_triggers_retry(mock_clients):
         patch("core.llm.handlers.openai.run_tool_loop", new_callable=AsyncMock) as mock_run_loop,
         patch("core.llm.logger.log_reasoning_trace", new_callable=AsyncMock),
         patch("autoresearch.prompt_store.get_active_prompt", new_callable=AsyncMock, return_value=None),
-        patch("core.db.get_async_supabase_client", new_callable=AsyncMock),
+        patch("core.db.get_async_db_client", new_callable=AsyncMock),
         patch("attribution.service.get_active_ledger_xml", new_callable=AsyncMock, return_value=""),
     ):
         mock_run_loop.side_effect = fake_openai_run_tool_loop
@@ -567,7 +567,7 @@ async def test_anthropic_sell_tool_missing_triggers_retry(mock_clients):
         patch("core.llm.handlers.anthropic.run_tool_loop", new_callable=AsyncMock) as mock_run_loop,
         patch("core.llm.logger.log_reasoning_trace", new_callable=AsyncMock),
         patch("autoresearch.prompt_store.get_active_prompt", new_callable=AsyncMock, return_value=None),
-        patch("core.db.get_async_supabase_client", new_callable=AsyncMock),
+        patch("core.db.get_async_db_client", new_callable=AsyncMock),
         patch("attribution.service.get_active_ledger_xml", new_callable=AsyncMock, return_value=""),
     ):
         mock_run_loop.side_effect = fake_anthropic_run_tool_loop
@@ -649,7 +649,7 @@ async def test_deepseek_sell_tool_missing_triggers_retry(mock_clients):
         patch("core.llm.handlers.deepseek.run_tool_loop", new_callable=AsyncMock) as mock_run_loop,
         patch("core.llm.logger.log_reasoning_trace", new_callable=AsyncMock),
         patch("autoresearch.prompt_store.get_active_prompt", new_callable=AsyncMock, return_value=None),
-        patch("core.db.get_async_supabase_client", new_callable=AsyncMock),
+        patch("core.db.get_async_db_client", new_callable=AsyncMock),
         patch("attribution.service.get_active_ledger_xml", new_callable=AsyncMock, return_value=""),
     ):
         mock_run_loop.side_effect = fake_deepseek_run_tool_loop
@@ -716,7 +716,7 @@ async def test_deepseek_first_run_tool_check_preserves_calls(mock_clients):
         patch("core.llm.handlers.deepseek.run_tool_loop", new_callable=AsyncMock) as mock_run_loop,
         patch("core.llm.logger.log_reasoning_trace", new_callable=AsyncMock),
         patch("autoresearch.prompt_store.get_active_prompt", new_callable=AsyncMock, return_value=None),
-        patch("core.db.get_async_supabase_client", new_callable=AsyncMock),
+        patch("core.db.get_async_db_client", new_callable=AsyncMock),
         patch("attribution.service.get_active_ledger_xml", new_callable=AsyncMock, return_value=""),
     ):
         mock_run_loop.side_effect = fake_deepseek_run_tool_loop

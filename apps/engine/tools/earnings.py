@@ -3,7 +3,7 @@
 from typing import Any
 
 from core.config import logger
-from tools._compat import MarketDataManager, get_embedding, get_supabase_client
+from tools._compat import MarketDataManager, get_db_client, get_embedding
 
 
 async def _fetch_industry_competitors(
@@ -85,7 +85,7 @@ def _fetch_historical_plays(ticker: str, client: Any) -> list[str]:
 async def execute_sector_alternatives_tool(ticker: str) -> str:
     """Identifies sector alternatives for a ticker using FMP industry screener, correlation matrix, and decision history."""
 
-    client = get_supabase_client()
+    client = get_db_client()
     ticker = ticker.upper()
     manager = MarketDataManager()
 

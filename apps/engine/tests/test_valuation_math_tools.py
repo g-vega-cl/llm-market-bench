@@ -74,7 +74,7 @@ async def test_execute_financial_valuation_tool_success():
             new_callable=AsyncMock,
             return_value=mock_growth,
         ),
-        patch("core.db.get_supabase_client") as mock_db,
+        patch("core.db.get_db_client") as mock_db,
     ):
         mock_db.return_value.table.return_value.select.return_value.order.return_value.limit.return_value.execute = (
             MagicMock(return_value=mock_db_res)

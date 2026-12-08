@@ -20,19 +20,15 @@ def test_archive_reasoning_logs_batching():
         for i in range(5)
     ]
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     # First call returns mock_logs, second call returns empty list to end pagination
     mock_select = MagicMock()
     mock_select.execute.side_effect = [
         MagicMock(data=mock_logs),
         MagicMock(data=[]),
     ]
-    mock_supabase.table.return_value.select.return_value.lt.return_value.order.return_value.limit.return_value = (
-        mock_select
-    )
-    mock_supabase.table.return_value.delete.return_value.in_.return_value.execute.return_value = MagicMock(
-        data=mock_logs
-    )
+    mock_db.table.return_value.select.return_value.lt.return_value.order.return_value.limit.return_value = mock_select
+    mock_db.table.return_value.delete.return_value.in_.return_value.execute.return_value = MagicMock(data=mock_logs)
 
     mock_archive_client = MagicMock()
     mock_post_res = MagicMock()
@@ -41,7 +37,7 @@ def test_archive_reasoning_logs_batching():
     mock_archive_client.post.return_value = mock_post_res
 
     stats = archive_llm_reasoning_logs(
-        supabase_client=mock_supabase,
+        db_client=mock_db,
         archive_http_client=mock_archive_client,
         cutoff_days=14,
         batch_size=5,

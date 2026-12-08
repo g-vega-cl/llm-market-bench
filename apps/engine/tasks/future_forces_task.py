@@ -20,7 +20,7 @@ from analytics.future_forces import (
     audit_force_invalidation,
 )
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.utils import is_market_open_with_logging
 from execution.future_forces import (
     DEFAULT_SLIPPAGE_BPS,
@@ -46,10 +46,10 @@ def fetch_ticker_quote(client: httpx.Client, ticker: str, fmp_key: str) -> dict[
     return {"price": 100.0, "changesPercentage": 0.0}
 
 
-async def seed_baseline_future_forces(supabase: Any, portfolio_id: str) -> list[dict[str, Any]]:
+async def seed_baseline_future_forces(db: Any, portfolio_id: str) -> list[dict[str, Any]]:
     """Seeds baseline vetted future forces if table has no active records."""
     try:
-        res = supabase.table("future_forces").select("id").limit(1).execute()
+        res = db.table("future_forces").select("id").limit(1).execute()
         if res.data:
             return []
     except Exception as e:
@@ -77,7 +77,7 @@ async def seed_baseline_future_forces(supabase: Any, portfolio_id: str) -> list[
             "updated_at": now,
         }
         try:
-            res = supabase.table("future_forces").insert(row).execute()
+            res = db.table("future_forces").insert(row).execute()
             if res.data:
                 seeded.append(res.data[0])
         except Exception as e:
@@ -86,7 +86,7 @@ async def seed_baseline_future_forces(supabase: Any, portfolio_id: str) -> list[
 
 
 async def run_sentinel_audit(
-    supabase: Any,
+    db: Any,
     force_market: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
@@ -98,7 +98,7 @@ async def run_sentinel_audit(
     market_open = force_market or await is_market_open_with_logging()
     pending_forces: list[dict[str, Any]] = []
     try:
-        pending_res = supabase.table("future_forces").select("*").eq("status", "pending_liquidation").execute()
+        pending_res = db.table("future_forces").select("*").eq("status", "pending_liquidation").execute()
         pending_forces = pending_res.data or []
     except Exception as e:
         logger.debug("Could not query pending future_forces: %s", e)
@@ -123,7 +123,7 @@ async def run_sentinel_audit(
     # 2. Audit active forces
     active_forces: list[dict[str, Any]] = []
     try:
-        active_res = supabase.table("future_forces").select("*").eq("status", "active").execute()
+        active_res = db.table("future_forces").select("*").eq("status", "active").execute()
         active_forces = active_res.data or []
     except Exception as e:
         logger.debug("Could not query active future_forces, using vetted defaults: %s", e)
@@ -158,17 +158,11 @@ async def run_sentinel_audit(
     return results
 
 
-def _fetch_active_forces_and_quotes(
-    supabase, portfolio: Portfolio
-) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+def _fetch_active_forces_and_quotes(db, portfolio: Portfolio) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     active_forces = []
     try:
         forces_res = (
-            supabase.table("future_forces")
-            .select("*")
-            .eq("status", "active")
-            .order("conviction_score", desc=True)
-            .execute()
+            db.table("future_forces").select("*").eq("status", "active").order("conviction_score", desc=True).execute()
         )
         active_forces = forces_res.data or []
     except Exception as e:
@@ -231,7 +225,7 @@ async def run_future_forces_task(
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
 ) -> dict[str, Any]:
     """Executes the Future Forces portfolio task."""
-    supabase = get_supabase_client()
+    db = get_db_client()
     logger.info("Initializing sys-future-forces task (mode=%s, dry_run=%s)", mode, dry_run)
 
     if mode == "auto":
@@ -246,7 +240,7 @@ async def run_future_forces_task(
     if not portfolio.id:
         logger.info("Bootstrapping new portfolio record for %s", SYS_FUTURE_FORCES_OWNER_ID)
         res = (
-            supabase.table("portfolios")
+            db.table("portfolios")
             .insert(
                 {
                     "owner_id": SYS_FUTURE_FORCES_OWNER_ID,
@@ -264,13 +258,13 @@ async def run_future_forces_task(
 
     # 2. Seed baseline forces if absent
     if portfolio.id:
-        await seed_baseline_future_forces(supabase, portfolio.id)
+        await seed_baseline_future_forces(db, portfolio.id)
 
     task_results: dict[str, Any] = {}
 
     # 3. Sentinel audit
     if mode in ("sentinel", "all"):
-        task_results["sentinel"] = await run_sentinel_audit(supabase, force_market=force_market, dry_run=dry_run)
+        task_results["sentinel"] = await run_sentinel_audit(db, force_market=force_market, dry_run=dry_run)
 
     # 4. Rebalance
     if mode in ("rebalance", "all"):
@@ -280,7 +274,7 @@ async def run_future_forces_task(
             task_results["rebalance"] = {"status": "skipped_market_closed"}
             return task_results
 
-        active_forces, quotes = _fetch_active_forces_and_quotes(supabase, portfolio)
+        active_forces, quotes = _fetch_active_forces_and_quotes(db, portfolio)
         current_holdings = _build_future_forces_holdings(portfolio, quotes)
         holding_evals = {h["ticker"].upper(): {"should_exit": False} for h in current_holdings}
 

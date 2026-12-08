@@ -10,10 +10,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Keep this list in sync when adding a migration that the contracts below touch:
 # this harness is the only place the admission function is executed before production.
 MIGRATIONS=(
-    "$ROOT/supabase/migrations/20261203180000_atomic_builder_enqueue.sql"
+    "$ROOT/db/migrations/20261203180000_atomic_builder_enqueue.sql"
 )
-STUB="$ROOT/supabase/tests/000_stub_schema.sql"
-CONTRACTS="$ROOT/supabase/tests/003_builder_enqueue_test.sql"
+STUB="$ROOT/db/tests/000_stub_schema.sql"
+CONTRACTS="$ROOT/db/tests/003_builder_enqueue_test.sql"
 CID="bfy-builder-test-$$"
 TMP="$(mktemp -d)"
 PASS="builder_test"
@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ ! -f "$STUB" || ! -f "$CONTRACTS" ]]; then
-    echo "FAIL: stub schema or contract file missing under $ROOT/supabase/tests" >&2
+    echo "FAIL: stub schema or contract file missing under $ROOT/db/tests" >&2
     exit 1
 fi
 for m in "${MIGRATIONS[@]}"; do

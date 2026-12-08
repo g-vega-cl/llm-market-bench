@@ -162,8 +162,8 @@ def test_every_recorded_outcome_exists_in_the_migration_check():
     from pathlib import Path
 
     candidates = [
-        Path("../../supabase/migrations/20261203120000_max_pain_history.sql"),
-        Path("supabase/migrations/20261203120000_max_pain_history.sql"),
+        Path("../../db/migrations/20261203120000_max_pain_history.sql"),
+        Path("db/migrations/20261203120000_max_pain_history.sql"),
     ]
     sql = next(path.read_text() for path in candidates if path.exists())
     block = re.search(r"outcome IN \((.*?)\)\s*,", sql, re.S)

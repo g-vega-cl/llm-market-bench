@@ -660,9 +660,9 @@ async def ingest_monid_news(
         logger.info("Monid lane skipped: MONID_API_KEY is not configured")
         return counters
 
-    from core.db import get_supabase_client  # local import: keeps the module testable without a DB
+    from core.db import get_db_client  # local import: keeps the module testable without a DB
 
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     if sb is None:
         logger.info("Monid lane skipped: no database client")
         return counters

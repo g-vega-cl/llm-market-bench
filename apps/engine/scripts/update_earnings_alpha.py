@@ -20,7 +20,7 @@ from analytics.earnings_alpha import (
     calculate_sue,
 )
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 FMP_STABLE_URL = "https://financialmodelingprep.com/stable"
 CONCURRENCY_SEMAPHORE_LIMIT = 3
@@ -315,9 +315,9 @@ async def run_earnings_alpha_pipeline(as_of_date: date | None = None, test_mode:
 
     if not test_mode and snapshots:
         try:
-            supabase = get_supabase_client()
+            db = get_db_client()
             # Upsert into earnings_alpha_snapshots
-            supabase.table("earnings_alpha_snapshots").upsert(snapshots, on_conflict="snapshot_date,ticker").execute()
+            db.table("earnings_alpha_snapshots").upsert(snapshots, on_conflict="snapshot_date,ticker").execute()
             logger.info("Successfully upserted snapshots into Supabase.")
         except Exception as e:
             logger.exception(f"Failed to upsert snapshots to database: {e}")

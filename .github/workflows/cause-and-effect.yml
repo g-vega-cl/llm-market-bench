@@ -30,9 +30,9 @@ jobs:
 
       - name: Run Cause & Effect Analysis
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_ANON_KEY: ${{ secrets.ARCHIVE_DB_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

@@ -18,7 +18,7 @@ A guest balance is one-time, so a returning visitor must sign up to run again â€
 
 ## Enforcement
 
-`supabase/migrations/20261127190000_token_architecture.sql` adds `token_balances`, `token_ledger` (append-only, unique on `(owner_key, kind, ref_id)`, and a second unique index on `(kind, ref_id)` so a ref can never belong to two owners), `guest_sessions`, `guest_budget_daily`, `feedback_requests`, and `strategy_recipes.live_expires_at`. `20261127191000_guest_mint.sql` adds the guest mint.
+`db/migrations/20261127190000_token_architecture.sql` adds `token_balances`, `token_ledger` (append-only, unique on `(owner_key, kind, ref_id)`, and a second unique index on `(kind, ref_id)` so a ref can never belong to two owners), `guest_sessions`, `guest_budget_daily`, `feedback_requests`, and `strategy_recipes.live_expires_at`. `20261127191000_guest_mint.sql` adds the guest mint.
 
 - `reserve_token(owner, kind, ref)` locks the balance row, refuses at zero, charges the guest daily budget, and is idempotent per ref. A refunded ref is terminal.
 - `settle_token(ref, outcome)` refunds a failed or expired backtest exactly once. A paused live week is never refunded. If the balance row is missing it is rebuilt from `sum(delta)`, never from zero.
@@ -34,7 +34,7 @@ The production worker starts with `--loop`, which runs the three queue lanes and
 
 The on-load `refill_this_week` call stays as the fallback for when the engine is down, and the client re-syncs on window focus with a once-per-day storage guard, refetching the router only when a grant actually landed.
 
-Contract tests live in `supabase/tests/` (28 SQL contracts plus a two-session race on the last token) and run against a throwaway Postgres via `scripts/test_token_rpc.sh`, which applies every token migration in order.
+Contract tests live in `db/tests/` (28 SQL contracts plus a two-session race on the last token) and run against a throwaway Postgres via `scripts/test_token_rpc.sh`, which applies every token migration in order.
 
 ## Spend path
 

@@ -159,7 +159,7 @@ async def test_run_earnings_prediction_end_to_end(sample_candidate):
     }
 
     with (
-        patch("tasks.earnings_predictor.get_supabase_client", return_value=mock_db),
+        patch("tasks.earnings_predictor.get_db_client", return_value=mock_db),
         patch("tasks.earnings_predictor.discover_earnings_candidates", AsyncMock(return_value=[sample_candidate])),
         patch("tasks.earnings_predictor.predict_with_luna", AsyncMock(return_value=mock_luna)),
         patch("tasks.earnings_predictor.predict_with_deepseek", AsyncMock(return_value=mock_ds)),
@@ -185,7 +185,7 @@ async def test_discover_earnings_candidates_explicit_ticker():
         {"ticker": "GOOGL", "report_date": "2026-10-28", "actual_eps": 2.12, "estimated_eps": 3.02}
     ]
 
-    with patch("tasks.earnings_predictor.get_supabase_client", return_value=mock_db):
+    with patch("tasks.earnings_predictor.get_db_client", return_value=mock_db):
         candidates = await discover_earnings_candidates("2026-10-29", ticker="GOOGL")
         assert len(candidates) == 1
         assert candidates[0]["ticker"] == "GOOGL"
@@ -207,7 +207,7 @@ async def test_discover_earnings_candidates_auto_ignores_spy():
         {"ticker": "XOM", "report_date": "2026-10-30", "actual_eps": 4.23, "estimated_eps": 4.12, "sue_score": 1.44},
     ]
 
-    with patch("tasks.earnings_predictor.get_supabase_client", return_value=mock_db):
+    with patch("tasks.earnings_predictor.get_db_client", return_value=mock_db):
         # Passing ticker="SPY" should NOT filter by ticker="SPY"
         candidates = await discover_earnings_candidates("2026-11-02", ticker="SPY")
         tickers = [c["ticker"] for c in candidates]
@@ -246,7 +246,7 @@ async def test_discover_earnings_candidates_fmp_calendar_fallback():
     mock_http_inst.get = AsyncMock(return_value=mock_resp)
 
     with (
-        patch("tasks.earnings_predictor.get_supabase_client", return_value=mock_db),
+        patch("tasks.earnings_predictor.get_db_client", return_value=mock_db),
         patch("tasks.earnings_predictor.FMP_API_KEY", "mock-fmp-key"),
         patch("httpx.AsyncClient") as mock_client_cls,
     ):

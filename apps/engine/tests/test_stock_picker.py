@@ -146,18 +146,18 @@ def test_split_stock_picker_prompt():
 
 @pytest.mark.asyncio
 async def test_run_daily_stock_picker_orchestration():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Mock no existing basket
-    mock_supabase.table().select().eq().eq().execute.return_value = MagicMock(data=[])
+    mock_db.table().select().eq().eq().execute.return_value = MagicMock(data=[])
 
     # Mock morning newsletter
-    mock_supabase.table().select().order().limit().execute.return_value = MagicMock(
+    mock_db.table().select().order().limit().execute.return_value = MagicMock(
         data=[{"content": "Morning briefing: **NVDA** and **TSM** look strong. Watch **ABNB** down."}]
     )
 
     # Mock upsert basket & picks
-    mock_supabase.table().upsert().execute.return_value = MagicMock(data=[{"id": "b-123"}])
+    mock_db.table().upsert().execute.return_value = MagicMock(data=[{"id": "b-123"}])
 
     mock_output = StockPickerOutput(
         picks_up=[
@@ -176,7 +176,7 @@ async def test_run_daily_stock_picker_orchestration():
     )
 
     with (
-        patch("tasks.stock_picker.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.stock_picker.get_db_client", return_value=mock_db),
         patch("tasks.stock_picker.fetch_active_prompt", new_callable=AsyncMock) as mock_prompt,
         patch("tasks.stock_picker.execute_model_picker", new_callable=AsyncMock) as mock_exec,
     ):

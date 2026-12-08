@@ -7,28 +7,34 @@ from typing import Any, TypeVar
 
 import httpx
 from supabase import (
-    AsyncClient,
+    AsyncClient as AsyncDbClient,
+)
+from supabase import (
     AsyncClientOptions,
-    Client,
     ClientOptions,
     create_async_client,
-    create_client,
+)
+from supabase import (
+    Client as DbClient,
+)
+from supabase import (
+    create_client as create_db_client,
 )
 
-from .config import SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL, logger
+from .config import ARCHIVE_DB_SERVICE_ROLE_KEY, ARCHIVE_DB_URL, logger
 
 T = TypeVar("T")
 
-SUPABASE_RETRIES = 3
+DB_RETRIES = 3
 
-_supabase_client: Client | None = None
-_supabase_async_client: AsyncClient | None = None
+_db_client: DbClient | None = None
+_db_async_client: AsyncDbClient | None = None
 
 
 def _validate_config():
-    """Raise if Supabase configuration is missing."""
-    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
-        error_msg = "Supabase configuration missing: ensure SUPABASE_PROJECT_URL and SUPABASE_SERVICE_ROLE_KEY are set."
+    """Raise if Archive DB configuration is missing."""
+    if not ARCHIVE_DB_URL or not ARCHIVE_DB_SERVICE_ROLE_KEY:
+        error_msg = "Archive DB configuration missing: ensure ARCHIVE_DB_URL and ARCHIVE_DB_SERVICE_ROLE_KEY are set."
         logger.error(error_msg)
         raise ValueError(error_msg)
 
@@ -59,33 +65,33 @@ def _build_async_client_options():
     )
 
 
-def get_supabase_client() -> Client:
-    """Return the shared sync Supabase client (singleton).
+def get_db_client() -> DbClient:
+    """Return the shared sync Archive DB client (singleton).
 
     Creates the client on first call and caches it for all subsequent
-    calls. If ``create_client()`` ever becomes async in a future
-    supabase-py version, this function detects it and resolves the
+    calls. If ``create_db_client()`` ever becomes async in a future
+    SDK version, this function detects it and resolves the
     coroutine.
 
     Returns:
-        A configured sync Supabase client instance.
+        A configured sync Archive DB client instance.
 
     Raises:
-        ValueError: If Supabase configuration is missing.
+        ValueError: If Archive DB configuration is missing.
     """
-    global _supabase_client
-    if _supabase_client is not None:
-        return _supabase_client
+    global _db_client
+    if _db_client is not None:
+        return _db_client
 
     _validate_config()
     options = _build_client_options()
-    result = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, options=options)
+    result = create_db_client(ARCHIVE_DB_URL, ARCHIVE_DB_SERVICE_ROLE_KEY, options=options)
 
     if inspect.iscoroutine(result):
         logger.warning(
-            "supabase.create_client returned a coroutine — "
+            "create_db_client returned a coroutine — "
             "resolving synchronously. Consider migrating to "
-            "``await get_async_supabase_client()``."
+            "``await get_async_db_client()``."
         )
         try:
             loop = asyncio.get_running_loop()
@@ -94,38 +100,37 @@ def get_supabase_client() -> Client:
             asyncio.set_event_loop(loop)
         result = loop.run_until_complete(result)
 
-    _supabase_client = result
-    return _supabase_client
+    _db_client = result
+    return _db_client
 
 
-async def get_async_supabase_client() -> AsyncClient:
-    """Return the shared async Supabase client (singleton).
+async def get_async_db_client() -> AsyncDbClient:
+    """Return the shared async Archive DB client (singleton).
 
     Creates the async client on first call and caches it. Prefer this
-    over ``get_supabase_client()`` in async code paths — it uses the
-    native async supabase client which is the direction of supabase-py.
+    over ``get_db_client()`` in async code paths.
 
     Returns:
-        A configured async Supabase client instance.
+        A configured async Archive DB client instance.
 
     Raises:
-        ValueError: If Supabase configuration is missing.
+        ValueError: If Archive DB configuration is missing.
     """
-    global _supabase_async_client
-    if _supabase_async_client is not None:
-        return _supabase_async_client
+    global _db_async_client
+    if _db_async_client is not None:
+        return _db_async_client
 
     _validate_config()
     options = _build_async_client_options()
-    _supabase_async_client = await create_async_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, options=options)
-    return _supabase_async_client
+    _db_async_client = await create_async_client(ARCHIVE_DB_URL, ARCHIVE_DB_SERVICE_ROLE_KEY, options=options)
+    return _db_async_client
 
 
 _TRANSIENT_HTTP_STATUS_RE = re.compile(r"(?<![a-f0-9.$.-])(429|502|503|504)(?![a-f0-9.])")
 
 
-def is_transient_supabase_error(exc: Exception) -> bool:
-    """Check if an exception is a transient Supabase error worth retrying."""
+def is_transient_db_error(exc: Exception) -> bool:
+    """Check if an exception is a transient database/PostgREST error worth retrying."""
     # Deterministic PL/pgSQL RAISE EXCEPTION (SQLSTATE P0001) must fail fast
     if getattr(exc, "code", None) == "P0001":
         return False
@@ -158,12 +163,12 @@ def is_transient_supabase_error(exc: Exception) -> bool:
 
 
 def with_retry[T](operation: Callable[[], T], operation_name: str = "operation") -> T:
-    """Execute a Supabase operation with retry logic and exponential backoff.
+    """Execute a database operation with retry logic and exponential backoff.
 
     Retries on transient errors (502, 503, 504, timeouts, connection errors).
 
     Args:
-        operation: A callable that performs the Supabase operation.
+        operation: A callable that performs the database operation.
         operation_name: Human-readable name for logging purposes.
 
     Returns:
@@ -174,59 +179,57 @@ def with_retry[T](operation: Callable[[], T], operation_name: str = "operation")
     """
     last_exception = None
 
-    for attempt in range(1, SUPABASE_RETRIES + 1):
+    for attempt in range(1, DB_RETRIES + 1):
         try:
             return operation()
         except Exception as exc:
             last_exception = exc
 
-            if not is_transient_supabase_error(exc):
+            if not is_transient_db_error(exc):
                 logger.exception(f"{operation_name} failed with non-transient error")
                 raise
 
-            if attempt < SUPABASE_RETRIES:
+            if attempt < DB_RETRIES:
                 wait_time = 2 ** (attempt - 1)
                 logger.warning(
-                    f"{operation_name} failed (attempt {attempt}/{SUPABASE_RETRIES}), "
-                    f"retrying in {wait_time}s. Error: {exc}"
+                    f"{operation_name} failed (attempt {attempt}/{DB_RETRIES}), retrying in {wait_time}s. Error: {exc}"
                 )
                 time.sleep(wait_time)
             else:
-                logger.exception(f"{operation_name} failed after {SUPABASE_RETRIES} attempts")
+                logger.exception(f"{operation_name} failed after {DB_RETRIES} attempts")
 
     raise last_exception
 
 
 async def async_with_retry[T](operation: Callable[[], T], operation_name: str = "operation") -> T:
-    """Execute a synchronous Supabase operation in a worker thread with async retry backoff."""
+    """Execute a synchronous database operation in a worker thread with async retry backoff."""
     last_exception: Exception | None = None
 
-    for attempt in range(1, SUPABASE_RETRIES + 1):
+    for attempt in range(1, DB_RETRIES + 1):
         try:
             return await asyncio.to_thread(operation)
         except Exception as exc:
             last_exception = exc
 
-            if not is_transient_supabase_error(exc):
+            if not is_transient_db_error(exc):
                 logger.exception(f"{operation_name} failed with non-transient error")
                 raise
 
-            if attempt < SUPABASE_RETRIES:
+            if attempt < DB_RETRIES:
                 wait_time = 2 ** (attempt - 1)
                 logger.warning(
-                    f"{operation_name} failed (attempt {attempt}/{SUPABASE_RETRIES}), "
-                    f"retrying in {wait_time}s. Error: {exc}"
+                    f"{operation_name} failed (attempt {attempt}/{DB_RETRIES}), retrying in {wait_time}s. Error: {exc}"
                 )
                 await asyncio.sleep(wait_time)
             else:
-                logger.exception(f"{operation_name} failed after {SUPABASE_RETRIES} attempts")
+                logger.exception(f"{operation_name} failed after {DB_RETRIES} attempts")
 
     assert last_exception is not None
     raise last_exception
 
 
 def bulk_upsert_newsletter_snapshots(
-    client: Client, data: list[dict[str, Any]], batch_size: int = 5
+    client: DbClient, data: list[dict[str, Any]], batch_size: int = 5
 ) -> list[dict[str, Any]]:
     """Upsert multiple newsletter snapshots into the database in batched chunks.
 
@@ -276,7 +279,7 @@ def bulk_upsert_newsletter_snapshots(
     return all_upserted
 
 
-def upsert_newsletter_snapshot(client: Client, data: dict[str, Any]) -> dict[str, Any]:
+def upsert_newsletter_snapshot(client: DbClient, data: dict[str, Any]) -> dict[str, Any]:
     """Upsert a newsletter snapshot into the database.
 
     Uses the composite unique constraint (date, source_id) for idempotency,

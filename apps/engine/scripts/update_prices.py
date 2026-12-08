@@ -12,7 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from core.config import is_allowed_daily_spy_owner, is_archived_portfolio, logger
-from core.db import SUPABASE_RETRIES, get_supabase_client, is_transient_supabase_error
+from core.db import DB_RETRIES, get_db_client, is_transient_db_error
 from execution.market_data import MarketDataManager
 from execution.portfolio import Portfolio
 from execution.providers.base import TickerData
@@ -84,24 +84,24 @@ async def initialize_with_retry(owner: str) -> Portfolio:
     """Initialize a portfolio with retry logic for transient Supabase errors."""
     p = Portfolio(owner_id=owner)
 
-    for attempt in range(1, SUPABASE_RETRIES + 1):
+    for attempt in range(1, DB_RETRIES + 1):
         try:
             await p.initialize()
             return p
         except Exception as exc:
-            if not is_transient_supabase_error(exc):
+            if not is_transient_db_error(exc):
                 logger.error(f"initialize_portfolio({owner}) failed with non-transient error: {exc}")
                 raise
 
-            if attempt < SUPABASE_RETRIES:
+            if attempt < DB_RETRIES:
                 wait_time = 2 ** (attempt - 1)
                 logger.warning(
-                    f"initialize_portfolio({owner}) failed (attempt {attempt}/{SUPABASE_RETRIES}), "
+                    f"initialize_portfolio({owner}) failed (attempt {attempt}/{DB_RETRIES}), "
                     f"retrying in {wait_time}s. Error: {exc}"
                 )
                 await asyncio.sleep(wait_time)
             else:
-                logger.error(f"initialize_portfolio({owner}) failed after {SUPABASE_RETRIES} attempts: {exc}")
+                logger.error(f"initialize_portfolio({owner}) failed after {DB_RETRIES} attempts: {exc}")
                 raise
 
     return p
@@ -197,7 +197,7 @@ async def _fetch_portfolio_owners(sb_client: Any) -> list[str]:
     def fetch_portfolios():
         return sb_client.table("portfolios").select("owner_id").execute()
 
-    for attempt in range(1, SUPABASE_RETRIES + 1):
+    for attempt in range(1, DB_RETRIES + 1):
         try:
             port_res = fetch_portfolios()
             owners = [p["owner_id"] for p in port_res.data] if port_res.data else []
@@ -209,17 +209,17 @@ async def _fetch_portfolio_owners(sb_client: Any) -> list[str]:
                 and (not str(owner).startswith("sys-daily-spy") or is_allowed_daily_spy_owner(owner))
             ]
         except Exception as exc:
-            if not is_transient_supabase_error(exc):
+            if not is_transient_db_error(exc):
                 logger.error(f"fetch_portfolios failed with non-transient error: {exc}")
                 raise
-            if attempt < SUPABASE_RETRIES:
+            if attempt < DB_RETRIES:
                 wait_time = 2 ** (attempt - 1)
                 logger.warning(
-                    f"fetch_portfolios failed (attempt {attempt}/{SUPABASE_RETRIES}), retrying in {wait_time}s. Error: {exc}"
+                    f"fetch_portfolios failed (attempt {attempt}/{DB_RETRIES}), retrying in {wait_time}s. Error: {exc}"
                 )
                 await asyncio.sleep(wait_time)
             else:
-                logger.error(f"Failed to fetch portfolios after {SUPABASE_RETRIES} attempts: {exc}")
+                logger.error(f"Failed to fetch portfolios after {DB_RETRIES} attempts: {exc}")
                 return []
     return []
 
@@ -328,7 +328,7 @@ async def update_prices(dry_run: bool = False):
     """
     logger.info("Starting Price Update Script (No LLM)...")
 
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     mdm = MarketDataManager()
 
     if not await mdm.is_market_open():

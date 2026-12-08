@@ -138,7 +138,7 @@ async def test_run_earnings_alpha_pipeline_triggers_pead_drift_hook():
 
     with (
         patch("scripts.update_earnings_alpha.FMP_API_KEY", "mock-fmp-key"),
-        patch("scripts.update_earnings_alpha.get_supabase_client", return_value=mock_db),
+        patch("scripts.update_earnings_alpha.get_db_client", return_value=mock_db),
         patch("scripts.update_earnings_alpha.process_ticker_earnings_alpha", new_callable=AsyncMock) as mock_process,
         patch("tasks.pead_drift_task.run_pead_drift_task", new_callable=AsyncMock) as mock_pead_drift,
     ):

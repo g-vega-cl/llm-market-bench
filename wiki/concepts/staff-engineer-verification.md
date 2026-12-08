@@ -91,7 +91,7 @@ When auditing features, treat the pull request as an L8–L10 (Principal / Disti
    - What are the execution frequency and latency constraints (sub-100ms UI response vs background cron batch)?
 2. **Core Data, Mutability & Index Alignment**:
    - *Append-only vs mutable*: What can never be lost? Financial state (trades, account mutations) must be strictly append-only with compensating cancellation/reversal records. Never use destructive `DELETE` operations that wipe out audit trails.
-   - *Index alignment*: Every `.eq()`, `.gte()`, or `.order()` query must be backed by a composite index in `supabase/migrations/` to prevent sequential table scans as tables grow.
+   - *Index alignment*: Every `.eq()`, `.gte()`, or `.order()` query must be backed by a composite index in `db/migrations/` to prevent sequential table scans as tables grow.
    - *Unbounded scan prevention*: Queries on growing historical tables must enforce explicit date windows (`gte`/`lte`), pagination, or `.limit()`.
 3. **End-to-End Data Flow & Caching**:
    - Trace the write-to-read lifecycle: Background pipeline write -> PostgREST -> TanStack Query cache / query keys -> UI presentation.

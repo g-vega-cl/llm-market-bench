@@ -65,8 +65,8 @@ function toLeaderboardRow(raw: RawLeaderboardPageRow): LLMLeaderboardRow {
 export async function fetchLeaderboard(
     timeWindowDays: number | null,
 ): Promise<LLMLeaderboardRow[]> {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase.rpc(
+    const db = getDbServerClient();
+    const { data, error } = await db.rpc(
         'get_llm_leaderboard_metrics',
         { time_window_days: timeWindowDays },
         rpcOptions(timeWindowDays),
@@ -88,11 +88,11 @@ export async function fetchLeaderboardPage({
     page = 1,
     pageSize = 10,
 }: FetchLeaderboardPageParams): Promise<LeaderboardPagePayload> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
     const safePage = Math.max(1, page);
     const offset = (safePage - 1) * pageSize;
 
-    const { data, error } = await supabase.rpc(
+    const { data, error } = await db.rpc(
         'get_leaderboard_page',
         {
             p_time_window_days: timeWindowDays,

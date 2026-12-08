@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pydantic import BaseModel
 
 from core.config import DEEPSEEK_FLASH_MODEL, GEMINI_MODEL, MINIMAX_MODEL, OPENAI_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import (
     close_client,
     get_deepseek_client,
@@ -32,7 +32,7 @@ class SectorPredictionResponse(BaseModel):
 
 async def fetch_active_prompt(model_name: str | None = None) -> tuple[str, str]:
     """Fetch the active SECTOR_PREDICTOR_PROMPT from the database, or use fallback."""
-    client = get_supabase_client()
+    client = get_db_client()
     try:
         query = (
             client.table("prompt_experiments")
@@ -92,7 +92,7 @@ async def fetch_active_prompt(model_name: str | None = None) -> tuple[str, str]:
 
 async def get_predictor_data() -> str:
     """Fetch recent correlation and macro data to feed the predictor."""
-    client = get_supabase_client()
+    client = get_db_client()
     try:
         # Get latest run
         runs = client.table("correlation_runs").select("id, run_date").order("run_date", desc=True).limit(1).execute()
@@ -255,7 +255,7 @@ async def _build_sector_macro_context() -> str:
 
 
 async def run_sector_predictions(target_model: str | None = None, date_anchor: date | None = None):
-    client = get_supabase_client()
+    client = get_db_client()
     data_block = await get_predictor_data()
 
     today = date_anchor or datetime.now(EASTERN_TZ).date()

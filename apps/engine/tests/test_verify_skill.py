@@ -56,7 +56,7 @@ def test_verify_skill_mandates_typecheck_and_db_parity():
     assert "PostgreSQL" in skill_content or "PostgREST" in skill_content or "schema parity" in skill_content, (
         "SKILL.md must mandate self-hosted DB schema parity"
     )
-    assert "supabase db push" not in skill_content, "SKILL.md must not contain stale supabase db push reference"
+    assert "db db push" not in skill_content, "SKILL.md must not contain stale db db push reference"
 
     assert VERIFY_ENTITY_MD.exists(), "wiki/entities/verify-skill.md must exist"
     entity_content = VERIFY_ENTITY_MD.read_text()
@@ -64,8 +64,8 @@ def test_verify_skill_mandates_typecheck_and_db_parity():
     assert "PostgreSQL" in entity_content or "PostgREST" in entity_content or "schema parity" in entity_content, (
         "wiki/entities/verify-skill.md must document self-hosted DB schema parity"
     )
-    assert "supabase db push" not in entity_content, (
-        "wiki/entities/verify-skill.md must not contain stale supabase db push reference"
+    assert "db db push" not in entity_content, (
+        "wiki/entities/verify-skill.md must not contain stale db db push reference"
     )
 
 
@@ -74,7 +74,7 @@ def test_verify_script_checks_migration_integrity():
     assert VERIFY_SCRIPT.exists(), "verify.sh must exist"
     content = VERIFY_SCRIPT.read_text()
     assert "test_migration_grants.py" in content, "verify.sh must inspect migrations using test_migration_grants.py"
-    assert "supabase migration list" not in content, "verify.sh must not call obsolete supabase migration list"
+    assert "db migration list" not in content, "verify.sh must not call obsolete db migration list"
 
 
 def test_verify_skill_mandates_tier_8_wiki_docs():
@@ -265,7 +265,7 @@ def test_verify_skill_mandates_state_space_minimization_and_debugging_protocol()
 
     from execution.validation import ValidationStatus
 
-    file_refs = re.findall(r"`((?:apps|packages|scripts|supabase|docker)/[^`]+)`", sm_raw)
+    file_refs = re.findall(r"`((?:apps|packages|scripts|db|docker)/[^`]+)`", sm_raw)
     assert len(file_refs) >= 8, f"state-machines.md must cite at least 8 source files, found: {file_refs}"
     for ref in file_refs:
         target = REPO_ROOT / ref

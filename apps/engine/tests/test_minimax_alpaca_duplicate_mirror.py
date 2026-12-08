@@ -34,7 +34,7 @@ async def test_execute_trade_honors_skip_alpaca_mirror():
 
     # execute_trade now spawns a one-share receipt instead of a full-size mirror
     with (
-        patch("execution.portfolio.get_supabase_client", return_value=mock_db),
+        patch("execution.portfolio.get_db_client", return_value=mock_db),
         patch("execution.attestation.attest_trade", new_callable=AsyncMock) as mock_attest,
     ):
         # 1. First test: skip_alpaca_mirror=True

@@ -38,11 +38,11 @@ def _no_attestation_refresh(monkeypatch):
 
 def test_sync_orders_queries_with_correct_cutoff():
     """Verify sync_orders queries Supabase with the correct gte cutoff timestamp."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
 
-    # Mock the chain: supabase.table().select().eq().not_.is_().gte().execute()
-    mock_table = mock_supabase.table.return_value
+    # Mock the chain: db.table().select().eq().not_.is_().gte().execute()
+    mock_table = mock_db.table.return_value
     mock_select = mock_table.select.return_value
     mock_eq = mock_select.eq.return_value
     mock_not = mock_eq.not_  # accessed as a property/attribute
@@ -53,7 +53,7 @@ def test_sync_orders_queries_with_correct_cutoff():
     with (
         patch("scripts.sync_alpaca_orders.ALPACA_API_KEY", "mock-key"),
         patch("scripts.sync_alpaca_orders.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.sync_alpaca_orders.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.sync_alpaca_orders.get_db_client", return_value=mock_db),
         patch("scripts.sync_alpaca_orders.TradingClient", return_value=mock_alpaca),
     ):
         result = sync_orders()
@@ -71,7 +71,7 @@ def test_sync_orders_queries_with_correct_cutoff():
     }
 
     # Verify query structure
-    mock_supabase.table.assert_called_with("trades")
+    mock_db.table.assert_called_with("trades")
     mock_table.select.assert_any_call("id", "alpaca_order_id", "alpaca_status")
     mock_select.eq.assert_called_with("alpaca_status", "SUBMITTED")
     mock_not.is_.assert_called_with("alpaca_order_id", "null")
@@ -80,7 +80,7 @@ def test_sync_orders_queries_with_correct_cutoff():
 
 def test_sync_orders_updates_terminal_and_skips_non_terminal():
     """Verify sync_orders updates terminal states and skips non-terminal states."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
 
     # We mock 3 trades:
@@ -93,7 +93,7 @@ def test_sync_orders_updates_terminal_and_skips_non_terminal():
         {"id": "trade-3", "alpaca_order_id": "order-3", "alpaca_status": "SUBMITTED"},
     ]
 
-    mock_table = mock_supabase.table.return_value
+    mock_table = mock_db.table.return_value
     mock_select = mock_table.select.return_value
     mock_eq = mock_select.eq.return_value
     mock_not = mock_eq.not_  # accessed as a property/attribute
@@ -134,7 +134,7 @@ def test_sync_orders_updates_terminal_and_skips_non_terminal():
     with (
         patch("scripts.sync_alpaca_orders.ALPACA_API_KEY", "mock-key"),
         patch("scripts.sync_alpaca_orders.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.sync_alpaca_orders.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.sync_alpaca_orders.get_db_client", return_value=mock_db),
         patch("scripts.sync_alpaca_orders.TradingClient", return_value=mock_alpaca),
     ):
         result = sync_orders()
@@ -165,12 +165,12 @@ def test_sync_orders_updates_terminal_and_skips_non_terminal():
 
 def test_rejected_status_write_never_changes_portfolio_accounting():
     """Broker status is attestation only; a rejection must not reverse ledger cash or positions."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
     trades_table = MagicMock()
     portfolios_table = MagicMock()
     positions_table = MagicMock()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "trades": trades_table,
         "portfolios": portfolios_table,
         "portfolio_positions": positions_table,
@@ -197,7 +197,7 @@ def test_rejected_status_write_never_changes_portfolio_accounting():
     with (
         patch("scripts.sync_alpaca_orders.ALPACA_API_KEY", "mock-key"),
         patch("scripts.sync_alpaca_orders.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.sync_alpaca_orders.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.sync_alpaca_orders.get_db_client", return_value=mock_db),
         patch("scripts.sync_alpaca_orders.TradingClient", return_value=mock_alpaca),
     ):
         result = sync_orders()
@@ -213,12 +213,12 @@ def test_rejected_status_write_never_changes_portfolio_accounting():
 
 def test_sync_repairs_trade_missing_its_order_id():
     """A NULL alpaca_order_id is re-attached via the deterministic client_order_id."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
 
     trades_table = MagicMock()
     portfolios_table = MagicMock()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "trades": trades_table,
         "portfolios": portfolios_table,
     }.get(name, MagicMock())
@@ -245,7 +245,7 @@ def test_sync_repairs_trade_missing_its_order_id():
     with (
         patch("scripts.sync_alpaca_orders.ALPACA_API_KEY", "mock-key"),
         patch("scripts.sync_alpaca_orders.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.sync_alpaca_orders.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.sync_alpaca_orders.get_db_client", return_value=mock_db),
         patch("scripts.sync_alpaca_orders.TradingClient", return_value=mock_alpaca),
     ):
         result = sync_orders()
@@ -274,12 +274,12 @@ def test_sync_workflow_runs_intraday():
 
 def test_sync_repairs_error_trade_and_clears_error_note():
     """ERROR rows without an order_id are recovered by client_order_id and clear stale error notes."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
 
     trades_table = MagicMock()
     portfolios_table = MagicMock()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "trades": trades_table,
         "portfolios": portfolios_table,
     }.get(name, MagicMock())
@@ -317,7 +317,7 @@ def test_sync_repairs_error_trade_and_clears_error_note():
     with (
         patch("scripts.sync_alpaca_orders.ALPACA_API_KEY", "mock-key"),
         patch("scripts.sync_alpaca_orders.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.sync_alpaca_orders.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.sync_alpaca_orders.get_db_client", return_value=mock_db),
         patch("scripts.sync_alpaca_orders.TradingClient", return_value=mock_alpaca),
     ):
         result = sync_orders()
@@ -332,12 +332,12 @@ def test_sync_repairs_error_trade_and_clears_error_note():
 
 def test_sync_uses_batch_get_orders_without_owner_prefix_rules():
     """Batch get_orders repairs NULL rows directly without upfront owner-prefix splitting."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
 
     trades_table = MagicMock()
     portfolios_table = MagicMock()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "trades": trades_table,
         "portfolios": portfolios_table,
     }.get(name, MagicMock())
@@ -364,7 +364,7 @@ def test_sync_uses_batch_get_orders_without_owner_prefix_rules():
     with (
         patch("scripts.sync_alpaca_orders.ALPACA_API_KEY", "mock-key"),
         patch("scripts.sync_alpaca_orders.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.sync_alpaca_orders.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.sync_alpaca_orders.get_db_client", return_value=mock_db),
         patch("scripts.sync_alpaca_orders.TradingClient", return_value=mock_alpaca),
     ):
         result = sync_orders()
@@ -377,11 +377,11 @@ def test_sync_uses_batch_get_orders_without_owner_prefix_rules():
 
 def test_sync_orders_cas_skips_concurrent_transition_and_sets_filled_at_fallback():
     """Concurrent transitions matching 0 rows increment skipped; FILLED without filled_at falls back to UTC now."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
 
     trades_table = MagicMock()
-    mock_supabase.table.return_value = trades_table
+    mock_db.table.return_value = trades_table
     trades_table.select.return_value.eq.return_value.not_.is_.return_value.gte.return_value.execute.return_value = (
         MagicMock(
             data=[
@@ -404,7 +404,7 @@ def test_sync_orders_cas_skips_concurrent_transition_and_sets_filled_at_fallback
     with (
         patch("scripts.sync_alpaca_orders.ALPACA_API_KEY", "mock-key"),
         patch("scripts.sync_alpaca_orders.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.sync_alpaca_orders.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.sync_alpaca_orders.get_db_client", return_value=mock_db),
         patch("scripts.sync_alpaca_orders.TradingClient", return_value=mock_alpaca),
     ):
         result = sync_orders()

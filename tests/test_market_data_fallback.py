@@ -15,11 +15,11 @@ class TestMarketDataFallback(unittest.IsolatedAsyncioTestCase):
         print("\n--- Testing MarketDataManager Fallback Logic ---")
 
         # Mock Supabase Client
-        mock_supabase = MagicMock()
+        mock_db = MagicMock()
 
         # Mock Cache Miss (First check)
         # _get_from_cache returns None
-        mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
+        mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
 
         # Mock Price History (Fallback check)
         # When querying 'price_history', return a record
@@ -43,7 +43,7 @@ class TestMarketDataFallback(unittest.IsolatedAsyncioTestCase):
                 query_mock.upsert.return_value.execute.return_value = None
             return query_mock
 
-        mock_supabase.table.side_effect = table_side_effect
+        mock_db.table.side_effect = table_side_effect
 
         # Mock Provider to FAIL (trigger backoff)
         mock_provider = AsyncMock()
@@ -52,8 +52,8 @@ class TestMarketDataFallback(unittest.IsolatedAsyncioTestCase):
         # Patch dependencies
         with (
             patch(
-                "apps.engine.execution.market_data.get_supabase_client",
-                return_value=mock_supabase,
+                "apps.engine.execution.market_data.get_db_client",
+                return_value=mock_db,
             ),
             patch(
                 "apps.engine.execution.market_data.get_financial_provider",

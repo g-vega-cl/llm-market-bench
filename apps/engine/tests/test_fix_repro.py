@@ -14,7 +14,7 @@ def test_momentum_merge_threshold_is_085():
     assert config.MOMENTUM_SIMILARITY_THRESHOLD == 0.75
 
 
-def test_momentum_merge_080_does_not_merge(mock_supabase=None):
+def test_momentum_merge_080_does_not_merge(mock_db=None):
     """Sim 0.80 should NOT merge after fix (previously merged at 0.75)."""
     from unittest.mock import MagicMock
 

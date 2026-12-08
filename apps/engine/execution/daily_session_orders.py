@@ -44,7 +44,7 @@ from core.config import (
     logger,
     resolve_daily_spy_owners,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution import daily_session_reads as reads
 from execution.daily_session_ledger import (
     close_long,
@@ -348,7 +348,7 @@ async def execute_daily_session_exit(
     if now > close_at:
         return {"status": "skipped", "reason": "After the session close", "exits": []}
 
-    client = get_supabase_client()
+    client = get_db_client()
     portfolios = (
         client.table("portfolios")
         .select("id, owner_id, cash_balance")
@@ -650,7 +650,7 @@ async def execute_daily_session_entry(
             "entries": [],
         }
 
-    client = get_supabase_client()
+    client = get_db_client()
     handled: set[str] = set()
     blocked: set[str] = set()
     sweep_failures = 0 if dry_run else await _settle_lane_only(lane, client, now, handled, blocked)

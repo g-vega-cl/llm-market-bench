@@ -75,7 +75,7 @@ async def test_execute_market_health_barometer_tool_with_erp_and_percentiles():
         }
     )
 
-    with patch("core.db.get_supabase_client", return_value=mock_db):
+    with patch("core.db.get_db_client", return_value=mock_db):
         with patch("core.fred.fetch_fred_series_observations", mock_fred_series):
             result = await execute_market_health_barometer_tool(limit=5)
 
@@ -121,7 +121,7 @@ async def test_execute_market_health_barometer_tool_fred_fallback():
     # FRED raises error or returns empty
     mock_fred_series = AsyncMock(side_effect=Exception("FRED API Offline"))
 
-    with patch("core.db.get_supabase_client", return_value=mock_db):
+    with patch("core.db.get_db_client", return_value=mock_db):
         with patch("core.fred.fetch_fred_series_observations", mock_fred_series):
             result = await execute_market_health_barometer_tool(limit=5)
 

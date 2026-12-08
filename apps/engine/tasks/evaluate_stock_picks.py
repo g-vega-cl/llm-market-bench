@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from core.config import logger
 from core.conviction_scoring import conviction_points
-from core.db import get_supabase_client
+from core.db import get_db_client
 from tasks.evaluate_daily_predictions import fetch_intraday_prices
 
 PriceTuple = tuple[float | None, float | None, float | None, float | None]
@@ -158,8 +158,8 @@ async def evaluate_stock_picks(
             )
             return {"status": "market_active", "target_date": session_date}
 
-    supabase = get_supabase_client()
-    basket_query = supabase.table("daily_stock_baskets").select("*").eq("target_date", session_date)
+    db = get_db_client()
+    basket_query = db.table("daily_stock_baskets").select("*").eq("target_date", session_date)
     if not force_recalc:
         basket_query = basket_query.eq("status", "pending")
 
@@ -169,7 +169,7 @@ async def evaluate_stock_picks(
         return {"status": "no_baskets", "target_date": session_date}
 
     basket_ids = [b["id"] for b in baskets]
-    picks = supabase.table("daily_stock_picks").select("*").in_("basket_id", basket_ids).execute().data or []
+    picks = db.table("daily_stock_picks").select("*").in_("basket_id", basket_ids).execute().data or []
 
     unique_tickers = {p["ticker"] for p in picks} | {"SPY"}
     logger.info(f"Fetching RTH price data for {len(unique_tickers)} tickers on {session_date}...")
@@ -197,7 +197,7 @@ async def evaluate_stock_picks(
         picks_by_basket.setdefault(pick["basket_id"], []).append(graded)
 
     if evaluated_picks:
-        supabase.table("daily_stock_picks").upsert(evaluated_picks, on_conflict="id").execute()
+        db.table("daily_stock_picks").upsert(evaluated_picks, on_conflict="id").execute()
 
     evaluated_baskets = [
         _aggregate_basket(basket, picks_by_basket.get(basket["id"], []), spy_return_pct, evaluated_at_iso)
@@ -205,7 +205,7 @@ async def evaluate_stock_picks(
     ]
 
     if evaluated_baskets:
-        supabase.table("daily_stock_baskets").upsert(evaluated_baskets, on_conflict="id").execute()
+        db.table("daily_stock_baskets").upsert(evaluated_baskets, on_conflict="id").execute()
 
     logger.info(
         f"Evaluation complete for {session_date}. Evaluated {len(evaluated_baskets)} baskets and {len(evaluated_picks)} picks."

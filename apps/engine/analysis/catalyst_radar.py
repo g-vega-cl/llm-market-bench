@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 @dataclass
@@ -259,7 +259,7 @@ def compute_and_store_catalyst_radar(
 ) -> int:
     """Pre-computes vector collisions between concepts and calendar triggers, saving to catalyst_radar table."""
     if sb_client is None:
-        sb_client = get_supabase_client()
+        sb_client = get_db_client()
 
     try:
         # 1. Fetch eligible concepts with velocity >= min_velocity
@@ -362,7 +362,7 @@ def fetch_catalyst_radar(
 ) -> list[CatalystRadarItem]:
     """Fetches catalyst collisions from Supabase and calculates date lifecycle offsets."""
     if sb_client is None:
-        sb_client = get_supabase_client()
+        sb_client = get_db_client()
 
     if ref_date is None:
         ref_date = datetime.now(UTC).date()

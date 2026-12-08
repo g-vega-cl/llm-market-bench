@@ -79,7 +79,7 @@ async def test_execute_sector_fundamentals_tool_with_constituents():
         ]
     )
 
-    with patch("core.db.get_supabase_client", return_value=mock_db):
+    with patch("core.db.get_db_client", return_value=mock_db):
         result = await execute_sector_fundamentals_tool()
 
     assert "S&P 500 Sector Fundamentals & Earnings Breakdown" in result
@@ -129,7 +129,7 @@ async def test_tool_dispatch_get_sector_fundamentals():
         ]
     )
 
-    with patch("core.db.get_supabase_client", return_value=mock_db):
+    with patch("core.db.get_db_client", return_value=mock_db):
         output = await execute_tool("get_sector_fundamentals", {}, "deepseek-flash")
 
     assert "S&P 500 Sector Fundamentals" in output
@@ -152,7 +152,7 @@ async def test_execute_sector_fundamentals_tool_no_data():
     # Empty table
     mock_limit.execute.return_value = MagicMock(data=[])
 
-    with patch("core.db.get_supabase_client", return_value=mock_db):
+    with patch("core.db.get_db_client", return_value=mock_db):
         result = await execute_sector_fundamentals_tool()
 
     assert "No S&P 500 Market Health Barometer data found" in result or "No constituent data" in result

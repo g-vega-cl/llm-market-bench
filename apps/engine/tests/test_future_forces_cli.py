@@ -18,7 +18,7 @@ async def test_future_forces_auto_mode_market_open():
     from tasks.future_forces_task import run_future_forces_task
 
     with (
-        patch("tasks.future_forces_task.get_supabase_client"),
+        patch("tasks.future_forces_task.get_db_client"),
         patch("tasks.future_forces_task.Portfolio") as mock_port_cls,
         patch("tasks.future_forces_task.is_market_open_with_logging", new_callable=AsyncMock) as mock_mkt,
         patch("tasks.future_forces_task.run_sentinel_audit", new_callable=AsyncMock) as mock_sentinel,
@@ -44,7 +44,7 @@ async def test_future_forces_auto_mode_market_closed():
     from tasks.future_forces_task import run_future_forces_task
 
     with (
-        patch("tasks.future_forces_task.get_supabase_client"),
+        patch("tasks.future_forces_task.get_db_client"),
         patch("tasks.future_forces_task.Portfolio") as mock_port_cls,
         patch("tasks.future_forces_task.is_market_open_with_logging", new_callable=AsyncMock) as mock_mkt,
         patch("tasks.future_forces_task.run_sentinel_audit", new_callable=AsyncMock) as mock_sentinel,

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.config import logger as pipeline_logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 logger = logging.getLogger("engine.llm_logger")
 
@@ -72,7 +72,7 @@ async def log_reasoning_trace(
 
         # Initialize Supabase inside the call to avoid stale connections
         # or use a singleton if appropriate. For simplicity, we get a new client.
-        client = get_supabase_client()
+        client = get_db_client()
 
         # We don't want to block the main pipeline indefinitely,
         # but we want to ensure the log is attempted.

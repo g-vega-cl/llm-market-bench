@@ -45,7 +45,7 @@ async def test_evaluate_earnings_predictions_up_and_down_outcomes(pending_predic
     mock_prices = (100.0, 106.0, 99.5, 105.0)
 
     with (
-        patch("tasks.evaluate_earnings_predictions.get_supabase_client", return_value=mock_db),
+        patch("tasks.evaluate_earnings_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_earnings_predictions.fetch_intraday_prices", AsyncMock(return_value=mock_prices)),
     ):
         count = await evaluate_earnings_predictions(target_date="2026-10-06", force_recalc=False)
@@ -90,7 +90,7 @@ async def test_evaluate_skips_active_session_before_1605(pending_predictions):
     mock_now = datetime(2026, 10, 7, 14, 30, tzinfo=ZoneInfo("America/New_York"))
 
     with (
-        patch("tasks.evaluate_earnings_predictions.get_supabase_client", return_value=mock_db),
+        patch("tasks.evaluate_earnings_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_earnings_predictions.get_ny_now", return_value=mock_now),
         patch("tasks.evaluate_earnings_predictions.fetch_intraday_prices", AsyncMock()) as mock_fetch,
     ):

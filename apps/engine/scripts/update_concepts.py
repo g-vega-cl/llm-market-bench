@@ -10,7 +10,7 @@ Run this script to recalculate 2D coordinates for all market concepts.
 import logging
 
 from analysis.pca_utils import update_pca_coordinates
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -20,7 +20,7 @@ logger = logging.getLogger("engine")
 def main():
     """Main entry point."""
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         update_pca_coordinates(sb)
         logger.info("PCA update completed successfully.")
     except Exception as e:

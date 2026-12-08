@@ -19,7 +19,7 @@ async def test_market_data_manager_retries_single_provider():
     provider.get_ticker_data.return_value = TickerData(ticker=mock_ticker, price=150.0, market_cap=2.5e12, exists=True)
 
     with (
-        patch("execution.market_data.get_supabase_client") as mock_db,
+        patch("execution.market_data.get_db_client") as mock_db,
         patch("execution.market_data.get_financial_provider") as mock_factory,
     ):
         # Mock DB setup to avoid real calls
@@ -54,7 +54,7 @@ async def test_market_data_manager_honors_retries():
     provider.get_ticker_data.return_value = None
 
     with (
-        patch("execution.market_data.get_supabase_client") as mock_db,
+        patch("execution.market_data.get_db_client") as mock_db,
         patch("execution.market_data.get_financial_provider") as mock_factory,
     ):
         # Mock DB setup - make sure execute returns an empty list for data
@@ -86,7 +86,7 @@ async def test_market_data_manager_initializes_single_provider():
     """Test that manager only initializes the configured provider."""
 
     with (
-        patch("execution.market_data.get_supabase_client"),
+        patch("execution.market_data.get_db_client"),
         patch("execution.market_data.get_financial_provider") as mock_factory,
     ):
         with patch("core.config.FINANCIAL_PROVIDER", "same"):

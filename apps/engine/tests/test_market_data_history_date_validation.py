@@ -28,7 +28,7 @@ async def test_get_history_rejects_same_day_cache(mock_today):
     price_history with same-day ticks. When an LLM requests 7 days of history,
     get_history() incorrectly returns today's ticks instead of fetching from FMP.
     """
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     mock_res = MagicMock()
     mock_res.data = [
@@ -41,7 +41,7 @@ async def test_get_history_rejects_same_day_cache(mock_today):
         {"price": 170.21, "fetched_at": f"{mock_today}T19:54:09.319782+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
@@ -52,7 +52,7 @@ async def test_get_history_rejects_same_day_cache(mock_today):
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -66,7 +66,7 @@ async def test_get_history_rejects_same_day_cache(mock_today):
 @pytest.mark.asyncio
 async def test_get_history_accepts_multi_day_cache():
     """Cache spanning multiple distinct past dates should be used (cache hit)."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     today_date = datetime.datetime.now(datetime.UTC).date()
     mock_res = MagicMock()
     mock_res.data = [
@@ -79,13 +79,13 @@ async def test_get_history_accepts_multi_day_cache():
         {"price": 168.30, "fetched_at": f"{(today_date - datetime.timedelta(days=7)).isoformat()}T16:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -98,7 +98,7 @@ async def test_get_history_accepts_multi_day_cache():
 @pytest.mark.asyncio
 async def test_get_history_requires_minimum_date_span():
     """When requesting N days, cached data must include at least one date older than today."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     today = "2026-04-15"
     yesterday = "2026-04-14"
@@ -111,7 +111,7 @@ async def test_get_history_requires_minimum_date_span():
         {"price": 170.50, "fetched_at": f"{yesterday}T12:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
@@ -122,7 +122,7 @@ async def test_get_history_requires_minimum_date_span():
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -134,7 +134,7 @@ async def test_get_history_requires_minimum_date_span():
 @pytest.mark.asyncio
 async def test_get_history_validates_distinct_trading_days():
     """Cache must span at least half of requested trading days."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     today = "2026-04-15"
     mock_res = MagicMock()
@@ -145,7 +145,7 @@ async def test_get_history_validates_distinct_trading_days():
         {"price": 171.00, "fetched_at": f"{today}T10:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
@@ -154,7 +154,7 @@ async def test_get_history_validates_distinct_trading_days():
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -166,7 +166,7 @@ async def test_get_history_validates_distinct_trading_days():
 @pytest.mark.asyncio
 async def test_get_history_mixed_today_and_old_data_still_fetches():
     """Cache with mostly today's data should not be used even if some old rows exist."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     old_date = "2026-04-10"
     mock_res = MagicMock()
@@ -178,14 +178,14 @@ async def test_get_history_mixed_today_and_old_data_still_fetches():
         {"price": 170.50, "fetched_at": f"{old_date}T16:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
     mock_provider.get_history.return_value = []
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -197,7 +197,7 @@ async def test_get_history_mixed_today_and_old_data_still_fetches():
 @pytest.mark.asyncio
 async def test_get_history_pure_historical_cache_works():
     """Cache with only historical data (no today) should still be used."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     today_date = datetime.datetime.now(datetime.UTC).date()
     mock_res = MagicMock()
     mock_res.data = [
@@ -208,13 +208,13 @@ async def test_get_history_pure_historical_cache_works():
         {"price": 170.50, "fetched_at": f"{(today_date - datetime.timedelta(days=5)).isoformat()}T16:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -231,7 +231,7 @@ async def test_get_history_rejects_single_date_cache():
     This was the bug: a single-date cache (e.g., all rows from 2026-04-24)
     was incorrectly accepted as valid, freezing price history forever.
     """
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_res = MagicMock()
     mock_res.data = [
         {"price": 172.50, "fetched_at": "2026-04-24T16:00:00+00:00"},
@@ -243,7 +243,7 @@ async def test_get_history_rejects_single_date_cache():
         {"price": 169.10, "fetched_at": "2026-04-24T10:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
@@ -254,7 +254,7 @@ async def test_get_history_rejects_single_date_cache():
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -267,7 +267,7 @@ async def test_get_history_rejects_single_date_cache():
 @pytest.mark.asyncio
 async def test_get_history_rejects_stale_multi_day_cache():
     """Cache with enough distinct past dates but the newest is too old (> 4 days) should be rejected."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Seeds a cache with enough dates but the newest is extremely old (e.g. from 2026-05-13)
     mock_res = MagicMock()
@@ -279,7 +279,7 @@ async def test_get_history_rejects_stale_multi_day_cache():
         {"price": 85.65, "fetched_at": "2026-05-07T00:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
@@ -289,7 +289,7 @@ async def test_get_history_rejects_stale_multi_day_cache():
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -305,7 +305,7 @@ async def test_get_history_rejects_stale_multi_day_cache():
 @pytest.mark.asyncio
 async def test_get_history_force_refresh_bypasses_cache():
     """When force_refresh=True, get_history should bypass cache even if cache is completely fresh and valid."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Fresh valid cache
     today_date = datetime.datetime.now(datetime.UTC).date()
@@ -317,7 +317,7 @@ async def test_get_history_force_refresh_bypasses_cache():
         {"price": 99.0, "fetched_at": f"{day_before}T16:00:00+00:00"},
     ]
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
@@ -326,7 +326,7 @@ async def test_get_history_force_refresh_bypasses_cache():
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()

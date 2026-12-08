@@ -8,7 +8,7 @@ Executes mechanical / rule-based portfolios that do not require independent LLM 
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.daily_trading import (
     DEFAULT_DAILY_CLOSE_SLIPPAGE_BPS as DEFAULT_DAILY_CLOSE_SLIPPAGE_BPS,
 )
@@ -80,7 +80,7 @@ async def execute_system_daily_trade(
         owner_prefix=SYS_DAILY_SPY_OWNER_PREFIX,
         exit_on_target=True,
         slippage_bps=slippage_bps,
-        get_supabase_client_fn=get_supabase_client,
+        get_supabase_client_fn=get_db_client,
         get_or_create_system_portfolio_fn=get_or_create_system_portfolio,
     )
 
@@ -97,7 +97,7 @@ async def execute_system_daily_close_trade(
         owner_prefix=SYS_DAILY_SPY_CLOSE_OWNER_PREFIX,
         exit_on_target=False,
         slippage_bps=slippage_bps,
-        get_supabase_client_fn=get_supabase_client,
+        get_supabase_client_fn=get_db_client,
         get_or_create_system_portfolio_fn=get_or_create_system_portfolio,
     )
 
@@ -229,7 +229,7 @@ async def get_or_create_system_portfolio(owner_id: str) -> Portfolio:
     """Load an existing system portfolio or initialize a new one in Supabase."""
     from execution.daily_trading import _load_or_create_system_portfolio
 
-    return await _load_or_create_system_portfolio(owner_id, get_supabase_client)
+    return await _load_or_create_system_portfolio(owner_id, get_db_client)
 
 
 async def execute_system_sector_rebalance(
@@ -258,7 +258,7 @@ async def execute_system_sector_rebalance(
 
     portfolio = await get_or_create_system_portfolio(owner_id)
 
-    client = get_supabase_client()
+    client = get_db_client()
 
     # Execute the whole rebalance atomically in a single RPC transaction
     # (entry + exit trades, portfolio balance, performance upsert).
@@ -383,7 +383,7 @@ async def execute_mechanical_sector_rebalance(
 
     portfolio = await get_or_create_system_portfolio(owner_id)
 
-    client = get_supabase_client()
+    client = get_db_client()
 
     # Execute the whole rebalance atomically in a single RPC transaction
     # (entry + exit trades, portfolio balance, performance upsert).
@@ -447,7 +447,7 @@ async def execute_all_system_mechanical_sector_rebalances(
     if week_start_date < SYS_SECTOR_START_DATE:
         return []
 
-    client = get_supabase_client()
+    client = get_db_client()
     # 1. Fetch closest correlation run on or before week_start_date
     run_res = (
         client.table("correlation_runs")

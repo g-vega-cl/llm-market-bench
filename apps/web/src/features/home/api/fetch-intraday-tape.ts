@@ -128,8 +128,8 @@ export async function fetchLatestIntradayBars(
 
     try {
         const { getDbServerClient } = await import('~/lib/db');
-        const supabase = getDbServerClient();
-        const { data } = await supabase
+        const db = getDbServerClient();
+        const { data } = await db
             .from('market_feeling')
             .select('trades_summary')
             .not('trades_summary->bars', 'is', null)
@@ -156,8 +156,8 @@ export const fetchLiveIntradayTape = createServerFn({ method: 'GET' }).handler(
     async (): Promise<LiveTapeSnapshot> => {
         try {
             const { getDbServerClient } = await import('~/lib/db');
-            const supabase = getDbServerClient();
-            const { data } = await supabase
+            const db = getDbServerClient();
+            const { data } = await db
                 .from('market_feeling')
                 .select(
                     'market_direction, why_explanation, sentiment_label, sentiment_emoji, confidence_score, primary_concern, secondary_concern, model_used, created_at, trades_summary',
@@ -198,12 +198,12 @@ export async function fetchTodayLiveTraderTrades(
 ): Promise<ChartTradeMarker[]> {
     try {
         const { getDbServerClient } = await import('~/lib/db');
-        const supabase = getDbServerClient();
+        const db = getDbServerClient();
         const targetDate = sessionDate || getEasternDate();
 
         let portfolioId = cachedLiveSpyTraderPortfolioId;
         if (!portfolioId || ownerId !== 'live-spy-trader') {
-            const { data: portData } = await supabase
+            const { data: portData } = await db
                 .from('portfolios')
                 .select('id')
                 .eq('owner_id', ownerId)
@@ -216,7 +216,7 @@ export async function fetchTodayLiveTraderTrades(
 
         if (!portfolioId) return [];
 
-        const { data: tradesData, error } = await supabase
+        const { data: tradesData, error } = await db
             .from('trades')
             .select('id, executed_at, signal, price, quantity')
             .eq('portfolio_id', portfolioId)

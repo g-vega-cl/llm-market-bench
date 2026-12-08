@@ -25,7 +25,7 @@ async def test_evaluate_stock_picks_skips_during_active_market():
 
 @pytest.mark.asyncio
 async def test_evaluate_stock_picks_math_and_halts():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     mock_basket = {
         "id": "basket-abc",
@@ -100,7 +100,7 @@ async def test_evaluate_stock_picks_math_and_halts():
     def mock_table(table_name):
         return basket_tbl if table_name == "daily_stock_baskets" else picks_tbl
 
-    mock_supabase.table.side_effect = mock_table
+    mock_db.table.side_effect = mock_table
 
     # Simulated prices (Open, High, Low, Close)
     price_fixtures = {
@@ -117,7 +117,7 @@ async def test_evaluate_stock_picks_math_and_halts():
         return price_fixtures.get(ticker, (None, None, None, None))
 
     with (
-        patch("tasks.evaluate_stock_picks.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_stock_picks.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_stock_picks.fetch_intraday_prices", side_effect=mock_fetch_prices),
     ):
         result = await evaluate_stock_picks(target_date="2026-11-11", force_recalc=True)
@@ -218,8 +218,8 @@ async def test_evaluate_stock_picks_full_row_batch_upsert_and_cancelled_basket()
         tbl.upsert.side_effect = _strict_upsert
         return tbl
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.side_effect = _make_table
+    mock_db = MagicMock()
+    mock_db.table.side_effect = _make_table
 
     async def mock_fetch_prices(ticker, target_date, force_refresh=False):
         return {
@@ -230,7 +230,7 @@ async def test_evaluate_stock_picks_full_row_batch_upsert_and_cancelled_basket()
         }.get(ticker, (None, None, None, None))
 
     with (
-        patch("tasks.evaluate_stock_picks.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_stock_picks.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_stock_picks.fetch_intraday_prices", side_effect=mock_fetch_prices),
     ):
         result = await evaluate_stock_picks(target_date="2026-11-13", force_recalc=True)

@@ -21,7 +21,7 @@ followed later by an unlocked `save_metrics()`. A failure between (2) and (3) le
 
 ## The RPC Contract
 
-`supabase/migrations/20261119050000_atomic_execute_portfolio_trade_rpc.sql`:
+`db/migrations/20261119050000_atomic_execute_portfolio_trade_rpc.sql`:
 
 ```sql
 public.execute_portfolio_trade(

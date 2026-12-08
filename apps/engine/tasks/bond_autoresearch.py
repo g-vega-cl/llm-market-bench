@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from core.config import DEEPSEEK_FLASH_MODEL, OPENAI_MODEL
 from core.conviction_scoring import select_baseline_candidate
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.bond_predictor_prompts import (
     BOND_PREDICTOR_PROMPT,
     BOND_PREDICTOR_PROMPT_NAME,
@@ -194,7 +194,7 @@ async def run_bond_autoresearch(dry_run: bool = False, cold_start: bool | None =
     """Run the weekly TLT bond prompt ratchet across the tool-loop models."""
     from autoresearch.runner import roll_cold_start_dice
 
-    client = get_supabase_client()
+    client = get_db_client()
     today = datetime.now(UTC).date()
     cutoff = (today - timedelta(days=LOOKBACK_DAYS)).isoformat()
     results: list[dict[str, Any]] = []

@@ -5,7 +5,7 @@ import asyncio
 from analysis.analyze import analyze_chunks
 from analysis.pca_utils import update_pca_coordinates
 from core.config import logger
-from core.db import bulk_upsert_newsletter_snapshots, get_supabase_client, upsert_newsletter_snapshot
+from core.db import bulk_upsert_newsletter_snapshots, get_db_client, upsert_newsletter_snapshot
 from execution.portfolio import Portfolio
 from ingest.newsletter import ingest_newsletters
 from pipeline.resolver import resolve_dep
@@ -15,7 +15,7 @@ async def _stage_ingest_and_snapshot(dry_run: bool = False):
     """Stage 1: Ingest newsletters and save snapshots."""
     log = resolve_dep("logger", logger)
     ingest_fn = resolve_dep("ingest_newsletters", ingest_newsletters)
-    get_client_fn = resolve_dep("get_supabase_client", get_supabase_client)
+    get_client_fn = resolve_dep("get_db_client", get_db_client)
     bulk_upsert_fn = resolve_dep("bulk_upsert_newsletter_snapshots", bulk_upsert_newsletter_snapshots)
     upsert_fn = resolve_dep("upsert_newsletter_snapshot", upsert_newsletter_snapshot)
 

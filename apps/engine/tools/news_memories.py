@@ -3,7 +3,7 @@
 import contextvars
 
 from core.config import logger
-from tools._compat import get_supabase_client
+from tools._compat import get_db_client
 
 # Context variables for pull-based newsletter workflows
 active_news_summaries = contextvars.ContextVar("active_news_summaries", default=None)
@@ -26,7 +26,7 @@ async def execute_fetch_daily_newsletter_tool(
         Formatted string containing newsletter title, summary, bullets, and content.
     """
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         query = client.table("generated_newsletters").select("*")
         if session in ("open", "close"):
             query = query.eq("session", session)
@@ -100,7 +100,7 @@ async def execute_fetch_newsletter_content_tool(source_ids: list[str]) -> str:
         return "No source IDs specified."
 
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         response = (
             client.table("newsletter_snapshots")
             .select("source_id, content, sender, subject, date")

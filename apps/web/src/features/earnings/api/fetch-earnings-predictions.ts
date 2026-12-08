@@ -33,8 +33,8 @@ export interface EarningsPrediction {
  */
 export async function fetchEarningsPredictions(limit = 100): Promise<EarningsPrediction[]> {
     try {
-        const supabase = getDbServerClient();
-        const { data, error } = await supabase
+        const db = getDbServerClient();
+        const { data, error } = await db
             .from('earnings_predictions')
             .select('*')
             .order('target_date', { ascending: false })

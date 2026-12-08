@@ -172,7 +172,7 @@ async def test_run_frontier_tech_task_dry_run():
 
     with (
         patch("tasks.frontier_tech_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.frontier_tech_task.get_supabase_client") as mock_sb,
+        patch("tasks.frontier_tech_task.get_db_client") as mock_sb,
         patch("tasks.frontier_tech_task.FMP_API_KEY", ""),
     ):
         mock_sb.return_value.table.return_value.select.return_value.execute.return_value.data = []
@@ -197,7 +197,7 @@ async def test_run_frontier_tech_task_live_execution():
 
     with (
         patch("tasks.frontier_tech_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.frontier_tech_task.get_supabase_client") as mock_sb,
+        patch("tasks.frontier_tech_task.get_db_client") as mock_sb,
         patch("tasks.frontier_tech_task.FMP_API_KEY", ""),
     ):
         mock_sb.return_value.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "theme-1"}]
@@ -224,7 +224,7 @@ async def test_run_frontier_tech_task_bootstrap():
 
     with (
         patch("tasks.frontier_tech_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.frontier_tech_task.get_supabase_client") as mock_sb,
+        patch("tasks.frontier_tech_task.get_db_client") as mock_sb,
         patch("tasks.frontier_tech_task.FMP_API_KEY", ""),
     ):
         mock_sb.return_value.table.return_value.insert.return_value.execute.return_value.data = [

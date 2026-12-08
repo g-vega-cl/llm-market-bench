@@ -17,7 +17,7 @@ from core.config import (
     logger,
 )
 from core.conviction_scoring import conviction_bundle, select_baseline_candidate
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import close_client, get_gemini_client
 from core.llm.predictor_prompts import (
     SECTOR_PREDICTOR_CONSTRAINTS_FOOTER,
@@ -528,7 +528,7 @@ async def run_predictor_autoresearch(
     cold_start: bool | None = None,
 ):
     """Run weekly prompt evolution across all 4 sector predictor model tracks."""
-    client = get_supabase_client()
+    client = get_db_client()
 
     today = datetime.now(UTC).date()
     seven_days_ago = today - timedelta(days=7)

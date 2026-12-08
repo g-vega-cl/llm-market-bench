@@ -150,7 +150,7 @@ class TestRetrieveForDecisionModelFilter:
     """Tests that retrieve_for_decision accepts and passes model_name."""
 
     @patch("memory.store.get_embedding")
-    @patch("memory.store.get_supabase_client")
+    @patch("memory.store.get_db_client")
     def test_passes_model_name_to_match_decisions(self, mock_get_supabase, mock_get_embedding):
         mock_get_embedding.return_value = [0.1] * 768
         mock_client = MagicMock()
@@ -177,7 +177,7 @@ class TestRetrieveForDecisionModelFilter:
         assert dec_call[0][1]["filter_model_name"] == "deepseek-reasoner"
 
     @patch("memory.store.get_embedding")
-    @patch("memory.store.get_supabase_client")
+    @patch("memory.store.get_db_client")
     def test_no_model_name_defaults_to_none(self, mock_get_supabase, mock_get_embedding):
         mock_get_embedding.return_value = [0.1] * 768
         mock_client = MagicMock()
@@ -198,7 +198,7 @@ class TestRetrieveForDecisionModelFilter:
         assert dec_call[0][1]["filter_model_name"] is None
 
     @patch("memory.store.get_embedding")
-    @patch("memory.store.get_supabase_client")
+    @patch("memory.store.get_db_client")
     def test_match_memories_never_gets_model_filter(self, mock_get_supabase, mock_get_embedding):
         mock_get_embedding.return_value = [0.1] * 768
         mock_client = MagicMock()
@@ -224,7 +224,7 @@ class TestRetrieveContextModelFilter:
     """Tests that retrieve_context and retrieve_context_batch enforce model_name."""
 
     @patch("memory.store.get_embeddings_batch")
-    @patch("memory.store.get_supabase_client")
+    @patch("memory.store.get_db_client")
     def test_retrieve_context_passes_model_name_to_match_decisions(self, mock_get_supabase, mock_get_embeddings):
         mock_get_embeddings.return_value = [[0.1] * 768]
         mock_client = MagicMock()
@@ -253,7 +253,7 @@ class TestRetrieveContextModelFilter:
         assert dec_call[0][1]["filter_model_name"] == "gpt-4o"
 
     @patch("memory.store.get_embeddings_batch")
-    @patch("memory.store.get_supabase_client")
+    @patch("memory.store.get_db_client")
     def test_retrieve_context_batch_passes_model_name_to_match_decisions(self, mock_get_supabase, mock_get_embeddings):
         mock_get_embeddings.return_value = [[0.1] * 768]
         mock_client = MagicMock()

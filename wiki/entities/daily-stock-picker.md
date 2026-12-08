@@ -34,7 +34,7 @@ To generate the platform's official **Consensus Basket** without model hallucina
 
 ## 3. Two-Tier Relational Schema
 
-To enforce [[concepts/zero-frontend-compute]] and CP-safe atomic transactions, data is persisted across two relational tables (`supabase/migrations/20261112000000_create_daily_stock_picks.sql`):
+To enforce [[concepts/zero-frontend-compute]] and CP-safe atomic transactions, data is persisted across two relational tables (`db/migrations/20261112000000_create_daily_stock_picks.sql`):
 
 * **Parent Basket** (`daily_stock_baskets`):
   * `id` (UUID PK), `target_date`, `model_name` (`consensus`, `deepseek-flash`, `MiniMax-M3.1-Flash`, `gpt-6-luna`).
@@ -178,7 +178,7 @@ Re-implementing per-provider kwargs inline would fork the token ceiling and reas
 
 `persist_stock_basket` writes the basket row with `status='pending'` and explicitly nulls `directional_hit_rate`, `mean_long_return_pct`, `mean_short_return_pct`, `ls_spread_alpha_pct`, `excess_alpha_vs_spy_pct`, `benchmark_spy_return_pct` and `evaluated_at`, so a rerun cannot leave a pending basket carrying stale graded metrics.
 
-Picks are replaced by the `replace_daily_stock_picks(p_basket_id, p_picks)` RPC (`supabase/migrations/20261113130000_create_replace_daily_stock_picks_rpc.sql`), which runs the delete and the insert of the 6 picks inside one transaction. Two independent PostgREST round-trips could leave a basket with zero picks on a crash between them, and the rerun guard only skips dates that already have a consensus basket — an emptied basket would never be repaired.
+Picks are replaced by the `replace_daily_stock_picks(p_basket_id, p_picks)` RPC (`db/migrations/20261113130000_create_replace_daily_stock_picks_rpc.sql`), which runs the delete and the insert of the 6 picks inside one transaction. Two independent PostgREST round-trips could leave a basket with zero picks on a crash between them, and the rerun guard only skips dates that already have a consensus basket — an emptied basket would never be repaired.
 
 `session_skip_reason(existing_rows, force)` gates the session:
 

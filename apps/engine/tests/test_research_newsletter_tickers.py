@@ -46,7 +46,7 @@ class MockTableQuery:
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     sb = MagicMock()
     tables = {
         "company_research_reports": MockTableQuery(),
@@ -57,7 +57,7 @@ def mock_supabase():
 
 
 @pytest.mark.asyncio
-async def test_smart_ttl_skips_llm_within_24h(mock_supabase):
+async def test_smart_ttl_skips_llm_within_24h(mock_db):
     today_str = datetime.now(UTC).strftime("%Y-%m-%d")
     existing_report = {
         "id": "11111111-1111-1111-1111-111111111111",
@@ -73,7 +73,7 @@ async def test_smart_ttl_skips_llm_within_24h(mock_supabase):
 
     mock_reports_query = MockTableQuery([existing_report])
     mock_mentions_query = MockTableQuery()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "company_research_reports": mock_reports_query,
         "newsletter_company_mentions": mock_mentions_query,
     }[name]
@@ -92,7 +92,7 @@ async def test_smart_ttl_skips_llm_within_24h(mock_supabase):
         mention=mention,
         session="close",
         newsletter_id="22222222-2222-2222-2222-222222222222",
-        sb_client=mock_supabase,
+        sb_client=mock_db,
         openai_client=mock_openai,
     )
 
@@ -103,13 +103,13 @@ async def test_smart_ttl_skips_llm_within_24h(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_fresh_research_calls_gpt_luna_with_medium_reasoning(mock_supabase):
+async def test_fresh_research_calls_gpt_luna_with_medium_reasoning(mock_db):
     today_str = datetime.now(UTC).strftime("%Y-%m-%d")
 
     # No existing report
     mock_reports_query = MockTableQuery([])
     mock_mentions_query = MockTableQuery()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "company_research_reports": mock_reports_query,
         "newsletter_company_mentions": mock_mentions_query,
     }[name]
@@ -151,7 +151,7 @@ async def test_fresh_research_calls_gpt_luna_with_medium_reasoning(mock_supabase
             mention=mention,
             session="open",
             newsletter_id="33333333-3333-3333-3333-333333333333",
-            sb_client=mock_supabase,
+            sb_client=mock_db,
             openai_client=mock_openai,
             target_date=today_str,
         )
@@ -166,7 +166,7 @@ async def test_fresh_research_calls_gpt_luna_with_medium_reasoning(mock_supabase
 
 
 @pytest.mark.asyncio
-async def test_research_newsletter_targets_deduplicates_batch(mock_supabase):
+async def test_research_newsletter_targets_deduplicates_batch(mock_db):
     raw_mentions = [
         {"ticker": "NVDA", "company_name": "NVIDIA", "sector": "Semiconductors"},
         {"ticker": "$nvda", "company_name": "Nvidia Corp", "sector": "Semis"},
@@ -175,7 +175,7 @@ async def test_research_newsletter_targets_deduplicates_batch(mock_supabase):
 
     mock_reports_query = MockTableQuery([])
     mock_mentions_query = MockTableQuery()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "company_research_reports": mock_reports_query,
         "newsletter_company_mentions": mock_mentions_query,
     }[name]
@@ -187,7 +187,7 @@ async def test_research_newsletter_targets_deduplicates_batch(mock_supabase):
             raw_mentions=raw_mentions,
             session="open",
             newsletter_id="44444444-4444-4444-4444-444444444444",
-            sb_client=mock_supabase,
+            sb_client=mock_db,
         )
 
         # 3 raw items (with duplicates and sector) must resolve to exactly 2 calls: NVDA and SMH
@@ -197,7 +197,7 @@ async def test_research_newsletter_targets_deduplicates_batch(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_research_latest_newsletter_from_db_fallback(mock_supabase):
+async def test_research_latest_newsletter_from_db_fallback(mock_db):
     mock_query = MockTableQuery(
         [
             {
@@ -209,15 +209,15 @@ async def test_research_latest_newsletter_from_db_fallback(mock_supabase):
             }
         ]
     )
-    mock_supabase.table.side_effect = None
-    mock_supabase.table.return_value = mock_query
+    mock_db.table.side_effect = None
+    mock_db.table.return_value = mock_query
 
     with (
         patch("os.path.exists", return_value=False),
         patch("tasks.research_newsletter_tickers.research_newsletter_targets", new_callable=AsyncMock) as mock_targets,
     ):
         mock_targets.return_value = [{"ticker": "AAPL", "verdict": "bullish"}]
-        results = await research_latest_newsletter(session="close", sb_client=mock_supabase)
+        results = await research_latest_newsletter(session="close", sb_client=mock_db)
 
         assert results == [{"ticker": "AAPL", "verdict": "bullish"}]
         assert mock_targets.called
@@ -227,7 +227,7 @@ async def test_research_latest_newsletter_from_db_fallback(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_research_latest_newsletter_from_handoff(mock_supabase):
+async def test_research_latest_newsletter_from_handoff(mock_db):
     handoff_json = json.dumps(
         {
             "newsletter_id": "handoff-id-123",
@@ -243,7 +243,7 @@ async def test_research_latest_newsletter_from_handoff(mock_supabase):
         patch("tasks.research_newsletter_tickers.research_newsletter_targets", new_callable=AsyncMock) as mock_targets,
     ):
         mock_targets.return_value = [{"ticker": "NVDA", "verdict": "bullish"}]
-        results = await research_latest_newsletter(session="open", sb_client=mock_supabase)
+        results = await research_latest_newsletter(session="open", sb_client=mock_db)
 
         assert results == [{"ticker": "NVDA", "verdict": "bullish"}]
         assert mock_targets.called
@@ -261,11 +261,11 @@ def test_get_openai_json_client_uses_mode_json():
 
 
 @pytest.mark.asyncio
-async def test_research_single_target_invokes_json_client_with_reasoning(mock_supabase):
+async def test_research_single_target_invokes_json_client_with_reasoning(mock_db):
     """Verify research_single_target initializes get_openai_json_client and forwards reasoning kwargs."""
     mock_reports_query = MockTableQuery([])
     mock_mentions_query = MockTableQuery()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "company_research_reports": mock_reports_query,
         "newsletter_company_mentions": mock_mentions_query,
     }[name]
@@ -303,7 +303,7 @@ async def test_research_single_target_invokes_json_client_with_reasoning(mock_su
         res = await research_single_target(
             mention=mention,
             session="open",
-            sb_client=mock_supabase,
+            sb_client=mock_db,
             target_date="2026-11-12",
         )
         assert mock_get_client.called
@@ -316,11 +316,11 @@ async def test_research_single_target_invokes_json_client_with_reasoning(mock_su
 
 
 @pytest.mark.asyncio
-async def test_research_single_target_omits_reasoning_for_standard_models(mock_supabase):
+async def test_research_single_target_omits_reasoning_for_standard_models(mock_db):
     """Verify reasoning_effort is omitted when OPENAI_MODEL is not a reasoning model."""
     mock_reports_query = MockTableQuery([])
     mock_mentions_query = MockTableQuery()
-    mock_supabase.table.side_effect = lambda name: {
+    mock_db.table.side_effect = lambda name: {
         "company_research_reports": mock_reports_query,
         "newsletter_company_mentions": mock_mentions_query,
     }[name]
@@ -357,7 +357,7 @@ async def test_research_single_target_omits_reasoning_for_standard_models(mock_s
         await research_single_target(
             mention=mention,
             session="open",
-            sb_client=mock_supabase,
+            sb_client=mock_db,
             target_date="2026-11-12",
         )
         call_kwargs = mock_json_client.chat.completions.create.call_args.kwargs

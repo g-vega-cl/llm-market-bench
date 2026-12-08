@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 FMP_STABLE_URL = "https://financialmodelingprep.com/stable"
 DEFAULT_TIMEOUT = 12.0
@@ -134,7 +134,7 @@ async def upsert_institutional_whale_stakes(records: list[dict[str, Any]]) -> in
     if not records:
         return 0
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         res = (
             sb.table("institutional_whale_stakes")
             .upsert(

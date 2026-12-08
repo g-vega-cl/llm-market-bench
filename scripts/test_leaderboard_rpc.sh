@@ -6,13 +6,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT_DIR="$ROOT/scripts"
 MIGRATIONS=(
-    "$ROOT/supabase/migrations/20261127120100_leaderboard_up_days_rpc.sql"
-    "$ROOT/supabase/migrations/20261201130000_leaderboard_sort_rank.sql"
+    "$ROOT/db/migrations/20261127120100_leaderboard_up_days_rpc.sql"
+    "$ROOT/db/migrations/20261201130000_leaderboard_sort_rank.sql"
 )
-STUB="$ROOT/supabase/tests/010_leaderboard_stub_schema.sql"
-CONTRACTS="$ROOT/supabase/tests/011_leaderboard_sort_test.sql"
-MINT_CONTRACTS="$ROOT/supabase/tests/011_leaderboard_sort_test.sql"  # reuse same file
-LIVE_CONTRACTS="$ROOT/supabase/tests/011_leaderboard_sort_test.sql"
+STUB="$ROOT/db/tests/010_leaderboard_stub_schema.sql"
+CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"
+MINT_CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"  # reuse same file
+LIVE_CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"
 
 CID="leaderboard-rpc-test-$$"
 TMP="$(mktemp -d)"
@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ ! -f "${MIGRATIONS[0]}" ]]; then
-    echo "FAIL: migration not found under $ROOT/supabase/migrations" >&2
+    echo "FAIL: migration not found under $ROOT/db/migrations" >&2
     exit 1
 fi
 

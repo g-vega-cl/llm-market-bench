@@ -28,10 +28,10 @@ async def test_consolidated_call_counts():
         patch("instructor.from_openai") as mock_openai,
         patch("instructor.from_anthropic") as mock_anthropic,
         patch("instructor.from_genai") as mock_from_genai,
-        patch("memory.store.get_supabase_client") as mock_sb,
+        patch("memory.store.get_db_client") as mock_sb,
         patch("analysis.analyze.Portfolio") as mock_portfolio_class,
         patch("analysis.analyze.MarketDataManager") as mock_market_data_class,
-        patch("analysis.analyze.get_supabase_client") as mock_analyze_sb,
+        patch("analysis.analyze.get_db_client") as mock_analyze_sb,
         patch("autoresearch.prompt_store.get_active_prompt", AsyncMock(return_value="FAKE_PROMPT")),
     ):
         memory.embeddings._client = None

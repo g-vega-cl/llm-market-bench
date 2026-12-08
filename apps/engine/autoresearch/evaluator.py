@@ -10,7 +10,7 @@ import math
 from datetime import UTC, date, datetime
 
 from core.config import ANTHROPIC_MODEL, AUTORESEARCH_EXPERIMENT_OWNER_IDS, OPENAI_MODEL
-from core.db import get_async_supabase_client
+from core.db import get_async_db_client
 
 from .metrics import _spy_returns, compute_score, compute_wall_street_metrics, fetch_trade_rejections
 from .prompt_store import get_active_prompt, get_all_time_baseline, get_previous_variants
@@ -327,7 +327,7 @@ async def evaluate_week(
     current_prompt_mutable = await _resolve_active_prompt_mutable(track_id)
 
     # Fetch SPY returns once — benchmark for the score.
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     spy_returns = await _spy_returns(sb_client, week_start, week_end)
     spy_return_pct, spy_volatility_pct = _compute_spy_stats(spy_returns)
 

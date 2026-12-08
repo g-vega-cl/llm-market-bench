@@ -202,17 +202,17 @@ export async function fetchConcepts(options?: { forceFresh?: boolean }): Promise
         return cachedConcepts;
     }
 
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
     try {
         const [conceptsResp, radarResp] = await Promise.all([
-            supabase
+            db
                 .from('concept_metrics')
                 .select(
                     'id, concept_name, pca_x, pca_y, mention_count, velocity_score, first_mention_at, last_mention_at',
                 )
                 .not('pca_x', 'is', null)
                 .limit(1000),
-            supabase
+            db
                 .from('catalyst_radar')
                 .select(
                     'concept_id, catalyst_id, catalyst_title, target_date, impact, similarity, memory_content, related_tickers',
@@ -249,10 +249,10 @@ export async function fetchConcepts(options?: { forceFresh?: boolean }): Promise
 }
 
 export async function fetchConceptMemories(conceptId: string): Promise<ConceptMemory[]> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
 
     // 1. Fetch the concept vector
-    const { data: conceptData, error: conceptError } = await supabase
+    const { data: conceptData, error: conceptError } = await db
         .from('concept_metrics')
         .select('concept_vector')
         .eq('id', conceptId)
@@ -264,7 +264,7 @@ export async function fetchConceptMemories(conceptId: string): Promise<ConceptMe
     }
 
     // 2. Query similar memories
-    const { data: memoriesData, error: memoriesError } = await supabase.rpc('match_memories', {
+    const { data: memoriesData, error: memoriesError } = await db.rpc('match_memories', {
         query_embedding: conceptData.concept_vector,
         match_threshold: 0.3,
         match_count: 5,
@@ -281,7 +281,7 @@ export async function fetchConceptMemories(conceptId: string): Promise<ConceptMe
 
     // 3. Fetch created_at timestamps for matching memories
     const memoryIds = memoriesData.map((m: { id: string }) => m.id);
-    const { data: details } = await supabase
+    const { data: details } = await db
         .from('memories')
         .select('id, created_at')
         .in('id', memoryIds);

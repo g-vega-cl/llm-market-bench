@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.db import get_supabase_client  # noqa: E402
+from core.db import get_db_client  # noqa: E402
 from trading.market_calendar import is_us_trading_day  # noqa: E402
 
 # 5 bps model slippage on each side plus rounding headroom. A fill further than
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     since = (datetime.now(UTC) - timedelta(days=args.since_days)).isoformat()
-    trades, bars = _fetch_recent(get_supabase_client(), since)
+    trades, bars = _fetch_recent(get_db_client(), since)
     report = audit_trades(trades, bars)
     print(json.dumps({"counts": report.counts, "violations": [v.__dict__ for v in report.new_violations]}, indent=2))
     return 1 if report.new_violations else 0

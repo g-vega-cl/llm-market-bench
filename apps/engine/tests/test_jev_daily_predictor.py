@@ -129,9 +129,9 @@ async def test_run_daily_prediction_includes_jev_track():
     """Verify run_daily_prediction includes Jev model in the arena and logs prediction."""
     from tasks.daily_predictor import run_daily_prediction
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     # Mock active prompt response for models
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
         {"variant_tag": "daily-pred-tag", "prompt_content": "active content"}
     ]
     upserted_rows = []
@@ -140,7 +140,7 @@ async def test_run_daily_prediction_includes_jev_track():
         upserted_rows.append(row)
         return MagicMock(execute=MagicMock(return_value=MagicMock(data=[{"id": "test-uuid"}])))
 
-    mock_supabase.table.return_value.upsert.side_effect = mock_upsert
+    mock_db.table.return_value.upsert.side_effect = mock_upsert
 
     mock_deepseek = MagicMock()
     mock_deepseek_pred = MagicMock(
@@ -176,7 +176,7 @@ async def test_run_daily_prediction_includes_jev_track():
     mock_mdm.is_trading_day = AsyncMock(return_value=True)
 
     with (
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
         patch("tasks.daily_predictor.get_deepseek_client", return_value=mock_deepseek),
         patch("tasks.daily_predictor.MiniMaxClient", return_value=mock_minimax),
         patch("tasks.daily_predictor.predict_daily_with_jev", new_callable=AsyncMock, return_value=mock_jev_pred),

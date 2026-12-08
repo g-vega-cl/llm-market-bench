@@ -109,7 +109,7 @@ async def test_initialize_existing_portfolio():
     """Test loading a portfolio that already exists in DB."""
     p = Portfolio("existing_agent")
 
-    # Mock supabase response
+    # Mock db response
     mock_db = MagicMock()
     mock_res_portfolio = MagicMock()
     mock_res_portfolio.data = [
@@ -125,7 +125,7 @@ async def test_initialize_existing_portfolio():
         mock_res_positions,
     ]
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         await p.initialize()
 
     assert p.id == "uuid-123"
@@ -168,7 +168,7 @@ async def test_initialize_existing_portfolio_with_null_metrics_fields():
         mock_res_positions,
     ]
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         await p.initialize()
 
     assert p.id == "uuid-null-fields"
@@ -227,7 +227,7 @@ async def test_initialize_new_portfolio():
     mock_table.select.return_value.eq.return_value.execute.return_value = mock_res_empty
     mock_table.insert.return_value.execute.return_value = mock_res_insert
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         await p.initialize()
 
         # Verify insert was called with full $10k initial metrics
@@ -282,7 +282,7 @@ async def test_initialize_existing_portfolio_with_null_metrics():
     pos_mock = MagicMock(data=[])
     mock_table.select.return_value.eq.return_value.execute.side_effect = [mock_res_existing, pos_mock]
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         await p.initialize()
 
     assert p.id == "uuid-existing"
@@ -313,7 +313,7 @@ async def test_save_metrics():
     mock_table = MagicMock()
     mock_db.table.return_value = mock_table
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         await p.save_metrics()
 
         # Verify update call
@@ -503,7 +503,7 @@ async def test_execute_trade_rolls_back_positions_and_trade_when_cash_update_fai
     )
 
     with (
-        patch("execution.portfolio.get_supabase_client", return_value=db),
+        patch("execution.portfolio.get_db_client", return_value=db),
         patch("execution.alpaca_broker.AlpacaBroker") as mock_broker,
     ):
         trade_id = await p.execute_trade(
@@ -539,7 +539,7 @@ async def test_execute_trade_retries_transient_cash_update_error():
     )
 
     with (
-        patch("execution.portfolio.get_supabase_client", return_value=db),
+        patch("execution.portfolio.get_db_client", return_value=db),
         patch("core.db.asyncio.sleep", return_value=None),
     ):
         trade_id = await p.execute_trade(
@@ -575,7 +575,7 @@ async def test_execute_trade_sell_rollback_restores_deleted_position():
         rpc_errors=[RuntimeError("PostgREST write failed")],
     )
 
-    with patch("execution.portfolio.get_supabase_client", return_value=db):
+    with patch("execution.portfolio.get_db_client", return_value=db):
         trade_id = await p.execute_trade(
             ticker="SPY",
             quantity=13,
@@ -603,7 +603,7 @@ async def test_execute_trade_rejects_invalid_signal():
     p.cash_balance = 10000.0
     db = _AtomicTradeRpcDB()
 
-    with patch("execution.portfolio.get_supabase_client", return_value=db):
+    with patch("execution.portfolio.get_db_client", return_value=db):
         res = await p.execute_trade(
             ticker="SPY",
             quantity=5,
@@ -646,7 +646,7 @@ async def test_execute_trade_idempotent_replay_after_commit_timeout():
     db.rpc = commit_then_timeout
 
     with (
-        patch("execution.portfolio.get_supabase_client", return_value=db),
+        patch("execution.portfolio.get_db_client", return_value=db),
         patch("core.db.asyncio.sleep", return_value=None),
     ):
         trade_id = await p.execute_trade(
@@ -693,7 +693,7 @@ def test_backtest_sandbox_rpc_executes_locally_in_sqlite(tmp_path):
         p.cash_balance = 10000.0
         p.sma = 10000.0
 
-        with patch("execution.portfolio.get_supabase_client", return_value=sim_client):
+        with patch("execution.portfolio.get_db_client", return_value=sim_client):
             trade_id = asyncio.run(
                 p.execute_trade(
                     ticker="SPY",
@@ -745,20 +745,18 @@ def test_backtest_sandbox_rpc_executes_locally_in_sqlite(tmp_path):
 
 def test_is_transient_supabase_error_ignores_business_digits_and_p0001():
     """Business/SQL errors containing digits like 4290 or UUID 504 must fail fast, not retry."""
-    from core.db import is_transient_supabase_error
+    from core.db import is_transient_db_error
 
-    assert is_transient_supabase_error(RuntimeError("Insufficient cash balance: need 4290, available 1502")) is False
-    assert is_transient_supabase_error(RuntimeError("Price $502.34 invalid")) is False
-    assert (
-        is_transient_supabase_error(RuntimeError("Portfolio a1b2c3d4-504a-4000-8000-000000000001 not found")) is False
-    )
-    assert is_transient_supabase_error(RuntimeError("{'code': 'P0001', 'message': '503 insufficient cash'}")) is False
+    assert is_transient_db_error(RuntimeError("Insufficient cash balance: need 4290, available 1502")) is False
+    assert is_transient_db_error(RuntimeError("Price $502.34 invalid")) is False
+    assert is_transient_db_error(RuntimeError("Portfolio a1b2c3d4-504a-4000-8000-000000000001 not found")) is False
+    assert is_transient_db_error(RuntimeError("{'code': 'P0001', 'message': '503 insufficient cash'}")) is False
 
-    assert is_transient_supabase_error(Exception("502 Bad Gateway")) is True
-    assert is_transient_supabase_error(Exception("HTTP 429 Too Many Requests")) is True
+    assert is_transient_db_error(Exception("502 Bad Gateway")) is True
+    assert is_transient_db_error(Exception("HTTP 429 Too Many Requests")) is True
     err_with_status = RuntimeError("upstream error")
     err_with_status.status_code = 503
-    assert is_transient_supabase_error(err_with_status) is True
+    assert is_transient_db_error(err_with_status) is True
 
 
 @pytest.mark.asyncio
@@ -770,7 +768,7 @@ async def test_execute_trade_is_single_atomic_rpc_without_post_save_metrics():
     db = _AtomicTradeRpcDB(cash_balance=10000.0, sma=10000.0)
 
     with (
-        patch("execution.portfolio.get_supabase_client", return_value=db),
+        patch("execution.portfolio.get_db_client", return_value=db),
         patch.object(p, "save_metrics") as mock_save_metrics,
     ):
         trade_id = await p.execute_trade(
@@ -794,7 +792,7 @@ async def test_execute_trade_rejects_nan_and_infinite_prices():
     p.cash_balance = 10000.0
     db = _AtomicTradeRpcDB(cash_balance=10000.0, sma=10000.0)
 
-    with patch("execution.portfolio.get_supabase_client", return_value=db):
+    with patch("execution.portfolio.get_db_client", return_value=db):
         assert await p.execute_trade("SPY", 5, float("nan"), "BUY", skip_alpaca_mirror=True) is None
         assert await p.execute_trade("SPY", 5, float("inf"), "BUY", skip_alpaca_mirror=True) is None
 

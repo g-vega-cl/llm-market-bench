@@ -14,7 +14,7 @@ import logging
 from pydantic import BaseModel, Field
 
 from core import config
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import close_client, get_auto_go_client
 
 logging.basicConfig(level=logging.INFO)
@@ -27,7 +27,7 @@ class ImportanceRanking(BaseModel):
 
 
 async def rank_existing_memories():
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     llm_client = get_auto_go_client(purpose="rank-memories")
 
     # Fetch memories with default importance score

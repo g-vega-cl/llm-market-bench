@@ -24,7 +24,7 @@ from core.config import (
     logger,
 )
 from core.conviction_scoring import conviction_bundle, select_baseline_candidate
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import close_client, get_deepseek_client
 from core.llm.stock_picker_prompts import (
     STOCK_PICKER_CONSTRAINTS_FOOTER,
@@ -353,7 +353,7 @@ async def run_stock_picker_autoresearch(
     cold_start: bool | None = None,
 ) -> None:
     """Entry point for Sunday weekly stock picker autoresearch loop across all model tracks."""
-    client = get_supabase_client()
+    client = get_db_client()
     logger.info("=== Starting Weekly Stock Picker Autoresearch Loop ===")
     failures = 0
     for model_name in TARGET_TRACK_MODELS:

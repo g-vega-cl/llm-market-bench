@@ -122,7 +122,7 @@ async def test_upsert_gov_macro_liquidity():
     mock_sb.table.return_value = mock_table
     mock_table.upsert.return_value = mock_execute
 
-    with patch("ingest.government_fetchers.get_supabase_client", return_value=mock_sb):
+    with patch("ingest.government_fetchers.get_db_client", return_value=mock_sb):
         count = await upsert_gov_macro_liquidity([{"record_date": "2026-11-05", "tga_balance": 100.0}])
 
     assert count == 1
@@ -224,7 +224,7 @@ async def test_upsert_gov_contracts():
     mock_table.upsert.return_value = mock_upsert
     mock_sb.table.return_value = mock_table
 
-    with patch("ingest.government_fetchers.get_supabase_client", return_value=mock_sb):
+    with patch("ingest.government_fetchers.get_db_client", return_value=mock_sb):
         count = await upsert_gov_contracts(
             [
                 {

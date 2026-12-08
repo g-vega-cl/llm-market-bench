@@ -16,10 +16,10 @@ export interface CompanySummaryItem {
 }
 
 export async function fetchCompaniesList(limit: number = 60): Promise<CompanySummaryItem[]> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
 
     // Lean projected query: strictly exclude heavy markdown & text blobs (Principle 9)
-    const { data: reports, error: reportErr } = await supabase
+    const { data: reports, error: reportErr } = await db
         .from('company_research_reports')
         .select(
             'ticker, company_name, sector, is_sector_etf, entity_type, verdict, conviction_score, date, spot_price_at_report',
@@ -33,7 +33,7 @@ export async function fetchCompaniesList(limit: number = 60): Promise<CompanySum
     }
 
     // Query mention counts per ticker
-    const { data: mentions, error: mentionErr } = await supabase
+    const { data: mentions, error: mentionErr } = await db
         .from('newsletter_company_mentions')
         .select('ticker');
 

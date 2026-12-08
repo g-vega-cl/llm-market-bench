@@ -16,9 +16,9 @@ async def query_trade_postmortems(track_id: str = "track_default", limit: int = 
         Formatted summary string of recent trade decisions and verifier feedback.
     """
     try:
-        from core.db import get_async_supabase_client
+        from core.db import get_async_db_client
 
-        sb_client = await get_async_supabase_client()
+        sb_client = await get_async_db_client()
         res = (
             await sb_client.table("decisions")
             .select("ticker, signal, reasoning, status, created_at")
@@ -97,9 +97,9 @@ async def query_past_newsletters(
         Formatted summary or full text of recent newsletters.
     """
     try:
-        from core.db import get_async_supabase_client
+        from core.db import get_async_db_client
 
-        sb_client = await get_async_supabase_client()
+        sb_client = await get_async_db_client()
         cols = "title, summary, bullet_points, session, formatted_time, created_at"
         if include_full_content:
             cols += ", content"

@@ -12,7 +12,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../")))
 
 # Mocking the imports before they happen in cause_and_effect_analysis
 with (
-    patch("apps.engine.core.db.get_supabase_client") as mock_db,
+    patch("apps.engine.core.db.get_db_client") as mock_db,
     patch("apps.engine.core.llm.get_auto_go_client") as mock_gemini,
     patch("apps.engine.execution.market_data.MarketDataManager") as mock_mdm,
 ):
@@ -42,7 +42,7 @@ async def test_cause_and_effect_semantic_dedupe():
         "metadata": {},
     }
 
-    # Mock supabase response for events
+    # Mock db response for events
     mock_sb.table.return_value.select.return_value.filter.return_value.filter.return_value.execute.return_value.data = [
         event_a,
         event_b,
@@ -60,7 +60,7 @@ async def test_cause_and_effect_semantic_dedupe():
     mock_sb.table.return_value.select.return_value.filter.side_effect = mock_filter
 
     with (
-        patch("apps.engine.analysis.cause_and_effect_analysis.get_supabase_client", return_value=mock_sb),
+        patch("apps.engine.analysis.cause_and_effect_analysis.get_db_client", return_value=mock_sb),
         patch("apps.engine.analysis.cause_and_effect_analysis.get_auto_go_client", return_value=mock_gemini_client),
         patch("apps.engine.analysis.cause_and_effect_analysis.MarketDataManager") as mock_mdm_cls,
         patch("apps.engine.analysis.cause_and_effect_analysis.find_similar_memory") as mock_find,
@@ -121,7 +121,7 @@ async def test_cause_and_effect_expanded_tickers():
     mock_sb.table.return_value.select.return_value.filter.return_value.execute.return_value.data = []
 
     with (
-        patch("apps.engine.analysis.cause_and_effect_analysis.get_supabase_client", return_value=mock_sb),
+        patch("apps.engine.analysis.cause_and_effect_analysis.get_db_client", return_value=mock_sb),
         patch("apps.engine.analysis.cause_and_effect_analysis.get_auto_go_client", return_value=mock_gemini_client),
         patch("apps.engine.analysis.cause_and_effect_analysis.MarketDataManager") as mock_mdm_cls,
         patch("apps.engine.analysis.cause_and_effect_analysis.find_similar_memory", return_value=None),
@@ -184,7 +184,7 @@ async def test_cause_and_effect_includes_dates_in_market_performance():
     mock_sb.table.return_value.select.return_value.filter.return_value.execute.return_value.data = []
 
     with (
-        patch("apps.engine.analysis.cause_and_effect_analysis.get_supabase_client", return_value=mock_sb),
+        patch("apps.engine.analysis.cause_and_effect_analysis.get_db_client", return_value=mock_sb),
         patch("apps.engine.analysis.cause_and_effect_analysis.get_auto_go_client", return_value=mock_gemini_client),
         patch("apps.engine.analysis.cause_and_effect_analysis.MarketDataManager") as mock_mdm_cls,
         patch("apps.engine.analysis.cause_and_effect_analysis.find_similar_memory", return_value=None),
@@ -266,7 +266,7 @@ async def test_cause_and_effect_ticker_cleaning():
     mock_sb.table.return_value.select.return_value.filter.return_value.execute.return_value.data = []
 
     with (
-        patch("apps.engine.analysis.cause_and_effect_analysis.get_supabase_client", return_value=mock_sb),
+        patch("apps.engine.analysis.cause_and_effect_analysis.get_db_client", return_value=mock_sb),
         patch("apps.engine.analysis.cause_and_effect_analysis.get_auto_go_client", return_value=mock_gemini_client),
         patch("apps.engine.analysis.cause_and_effect_analysis.MarketDataManager") as mock_mdm_cls,
         patch("apps.engine.analysis.cause_and_effect_analysis.find_similar_memory", return_value=None),

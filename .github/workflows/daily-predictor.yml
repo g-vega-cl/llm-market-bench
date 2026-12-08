@@ -78,8 +78,8 @@ jobs:
             steps.cmd.outputs.command == 'picks-trade'
           )
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -102,8 +102,8 @@ jobs:
       - name: Run Daily TLT Bond Predictor
         if: steps.cmd.outputs.command == 'daily-predictor' && steps.cmd.outputs.skip != 'true'
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -122,8 +122,8 @@ jobs:
       - name: Run Day-1 Earnings Movement Predictor
         if: (steps.cmd.outputs.command == 'daily-predictor' || steps.cmd.outputs.command == 'earnings-predictor') && steps.cmd.outputs.skip != 'true'
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -137,8 +137,8 @@ jobs:
       - name: Run Daily Stock Picker Arena (3 Up, 3 Down)
         if: (steps.cmd.outputs.command == 'daily-predictor' || steps.cmd.outputs.command == 'stock-picker') && steps.cmd.outputs.skip != 'true'
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
@@ -151,8 +151,8 @@ jobs:
       - name: Evaluate Day-1 Earnings Predictions
         if: (steps.cmd.outputs.command == 'evaluate-daily-predictions' || steps.cmd.outputs.command == 'evaluate-earnings-predictions') && always()
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
         run: |
@@ -162,8 +162,8 @@ jobs:
       - name: Evaluate Daily Stock Picks
         if: (steps.cmd.outputs.command == 'evaluate-daily-predictions' || steps.cmd.outputs.command == 'evaluate-stock-picks') && always()
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
         run: |
@@ -173,8 +173,8 @@ jobs:
       - name: Reconcile & Report System Portfolio Health (read-only)
         if: steps.cmd.outputs.command == 'evaluate-daily-predictions' && always()
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
@@ -188,8 +188,8 @@ jobs:
       - name: Run Weekly Stock Picker Autoresearch
         if: (steps.cmd.outputs.command == 'daily-autoresearch' || steps.cmd.outputs.command == 'stock-picker-autoresearch') && always()
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           cd apps/engine
@@ -201,8 +201,8 @@ jobs:
       - name: Drain trade broadcast outbox
         if: always() && steps.cmd.outputs.command == 'picks-trade'
         env:
-          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TELEGRAM_TRADE_BOT_TOKEN: ${{ secrets.TELEGRAM_TRADE_BOT_TOKEN }}
           TELEGRAM_TRADE_CHAT_ID: ${{ secrets.TELEGRAM_TRADE_CHAT_ID }}
           DISCORD_TRADE_WEBHOOK_URL: ${{ secrets.DISCORD_TRADE_WEBHOOK_URL }}

@@ -29,7 +29,7 @@ from core.config import (
     ALPACA_SECRET_KEY_ACC0002,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.venue_side import PRIMARY, SECONDARY, account_for
 
 # Only sync orders submitted in the last 96 hours (handles weekends and cron failures)
@@ -156,10 +156,10 @@ def _fetch_batch_orders(
     return by_id, by_client_id, complete
 
 
-def _fetch_repair_candidates(supabase, repair_cutoff: str) -> list[tuple[dict, str | None]]:
+def _fetch_repair_candidates(db, repair_cutoff: str) -> list[tuple[dict, str | None]]:
     """Load recent NULL-status and unattached ERROR trades for client_order_id repair."""
     null_result = (
-        supabase.table("trades")
+        db.table("trades")
         .select("id,portfolio_id,ticker,signal,executed_at")
         .is_("alpaca_status", "null")
         .gte("executed_at", repair_cutoff)
@@ -172,7 +172,7 @@ def _fetch_repair_candidates(supabase, repair_cutoff: str) -> list[tuple[dict, s
     # Use .filter(...) instead of .eq(...) so sync_orders mocks asserting the
     # SUBMITTED query's last .eq(...) call remain unaffected while PostgREST executes eq.ERROR.
     error_result = (
-        supabase.table("trades")
+        db.table("trades")
         .select("id,portfolio_id,ticker,signal,executed_at,alpaca_note")
         .filter("alpaca_status", "eq", "ERROR")
         .is_("alpaca_order_id", "null")
@@ -228,10 +228,10 @@ def _build_repair_payload(order, prev_status: str | None, existing_note: str | N
     return payload
 
 
-def _persist_repaired_row(supabase, row_id: str, prev_status: str | None, payload: dict, counts: dict) -> bool:
+def _persist_repaired_row(db, row_id: str, prev_status: str | None, payload: dict, counts: dict) -> bool:
     """Apply compare-and-set update for a repaired trade row."""
     try:
-        update_q = supabase.table("trades").update(payload).eq("id", row_id)
+        update_q = db.table("trades").update(payload).eq("id", row_id)
         update_q = (
             update_q.is_("alpaca_status", "null") if prev_status is None else update_q.eq("alpaca_status", prev_status)
         )
@@ -248,7 +248,7 @@ def _persist_repaired_row(supabase, row_id: str, prev_status: str | None, payloa
 
 
 def _repair_missing_order_ids(
-    supabase,
+    db,
     clients: dict[str, TradingClient],
     counts: dict,
     *,
@@ -257,14 +257,14 @@ def _repair_missing_order_ids(
 ) -> int:
     """Re-attach the broker order id to trades whose row update failed or timed out."""
     repair_cutoff = (datetime.now(UTC) - timedelta(hours=REPAIR_MAX_AGE_HOURS)).isoformat()
-    candidates = _fetch_repair_candidates(supabase, repair_cutoff)
+    candidates = _fetch_repair_candidates(db, repair_cutoff)
     if not candidates:
         return 0
 
     portfolio_ids = sorted({row["portfolio_id"] for row, _ in candidates if row.get("portfolio_id")})
     if not portfolio_ids:
         return 0
-    portfolio_rows = supabase.table("portfolios").select("id,owner_id").in_("id", portfolio_ids).execute()
+    portfolio_rows = db.table("portfolios").select("id,owner_id").in_("id", portfolio_ids).execute()
     portfolios = portfolio_rows.data if isinstance(getattr(portfolio_rows, "data", None), list) else []
     owners = {p["id"]: p["owner_id"] for p in portfolios if p.get("id") and p.get("owner_id")}
 
@@ -300,7 +300,7 @@ def _repair_missing_order_ids(
             counts["skipped"] += 1
             continue
 
-        if _persist_repaired_row(supabase, row_id, prev_status, payload, counts):
+        if _persist_repaired_row(db, row_id, prev_status, payload, counts):
             repaired += 1
             logger.info(
                 f"  repair {row_id}: re-attached order {payload['alpaca_order_id']} ({payload['alpaca_status']})"
@@ -323,14 +323,14 @@ def sync_orders() -> dict:
     if not clients:
         logger.error("Alpaca API keys missing. Cannot sync orders.")
         return {"error": "missing_api_keys"}
-    supabase = get_supabase_client()
+    db = get_db_client()
 
     cutoff_dt = datetime.now(UTC) - timedelta(hours=MAX_AGE_HOURS)
     cutoff = cutoff_dt.isoformat()
 
     # Query SUBMITTED trades
     result = (
-        supabase.table("trades")
+        db.table("trades")
         .select("id", "alpaca_order_id", "alpaca_status")
         .eq("alpaca_status", "SUBMITTED")
         .not_.is_("alpaca_order_id", "null")
@@ -354,7 +354,7 @@ def sync_orders() -> dict:
 
     try:
         counts["repaired"] = _repair_missing_order_ids(
-            supabase,
+            db,
             clients,
             counts,
             orders_by_client_id=orders_by_client_id,
@@ -372,7 +372,7 @@ def sync_orders() -> dict:
         for label, venue_client in clients.items():
             key, secret = _credentials(label)
             written = refresh_attestations(
-                supabase,
+                db,
                 venue_client,
                 venue_account=_account_number(venue_client),
                 key=key,
@@ -412,7 +412,7 @@ def sync_orders() -> dict:
                     )
 
                 update_res = (
-                    supabase.table("trades")
+                    db.table("trades")
                     .update(update_payload)
                     .eq("id", trade_id)
                     .eq("alpaca_status", "SUBMITTED")

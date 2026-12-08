@@ -38,7 +38,7 @@ async def test_search_prediction_markets_tool_success():
     ]
     mock_select.execute.return_value = mock_res
 
-    with patch("core.llm.tools.get_supabase_client", return_value=mock_client):
+    with patch("core.llm.tools.get_db_client", return_value=mock_client):
         result = await execute_search_prediction_markets_tool(query="Fed cut", platform="kalshi")
 
         # Verify query flow
@@ -72,7 +72,7 @@ async def test_search_prediction_markets_tool_no_results():
     mock_res.data = []
     mock_select.execute.return_value = mock_res
 
-    with patch("core.llm.tools.get_supabase_client", return_value=mock_client):
+    with patch("core.llm.tools.get_db_client", return_value=mock_client):
         result = await execute_search_prediction_markets_tool(query="nonexistent")
         assert "No active prediction markets found matching 'nonexistent'." in result
 

@@ -98,13 +98,13 @@ def test_extract_log_summary_preserves_errors_and_metrics():
 @pytest.mark.asyncio
 async def test_analyze_recent_logs_queries_7_days_and_writes_summary(tmp_path):
     """Verify that analyze_recent_logs queries the 7-day lookback window and writes to GITHUB_STEP_SUMMARY."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_table = MagicMock()
     mock_select = MagicMock()
     mock_gte = MagicMock()
     mock_order = MagicMock()
 
-    mock_supabase.table.return_value = mock_table
+    mock_db.table.return_value = mock_table
     mock_table.select.return_value = mock_select
     mock_select.gte.return_value = mock_gte
     mock_gte.order.return_value = mock_order
@@ -141,7 +141,7 @@ async def test_analyze_recent_logs_queries_7_days_and_writes_summary(tmp_path):
         patch("core.audit.runner.analyze_log_blob", new=AsyncMock(return_value=mock_analysis_result)),
         patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}),
     ):
-        finding_count = await analyze_recent_logs(mock_supabase, "audit-20260909-120000")
+        finding_count = await analyze_recent_logs(mock_db, "audit-20260909-120000")
 
     assert finding_count == 1
 

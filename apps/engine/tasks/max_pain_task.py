@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import httpx
 
 from core.config import FMP_API_KEY, JEV_MODEL, OPENROUTER_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.max_pain_prompts import (
     MAX_PAIN_DEFAULT_CRITERIA,
     MAX_PAIN_JEV_INSTRUCTIONS,
@@ -87,7 +87,7 @@ def has_entered_today(portfolio_id: Any, ticker: str, today_et: str) -> bool:
     if not portfolio_id or str(portfolio_id).startswith("mock-"):
         return False
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         if not sb:
             return False
         res = (
@@ -445,7 +445,7 @@ def _record_history(portfolio_id: Any, session_date: str, captured_at: Any, atte
     """Best-effort audit-trail write: never raises, never blocks a trade."""
     try:
         recorded = record_max_pain_history(
-            get_supabase_client(),
+            get_db_client(),
             portfolio_id=portfolio_id,
             session_date=session_date,
             captured_at=captured_at,
@@ -590,12 +590,12 @@ async def run_max_pain_task(
             portfolio.calculate_reg_t_metrics(current_prices)
             await portfolio.save_metrics()
 
-            supabase = get_supabase_client()
-            if supabase:
+            db = get_db_client()
+            if db:
                 now = datetime.now(UTC)
                 today_str = now.strftime("%Y-%m-%d")
                 total_equity = portfolio.total_equity
-                supabase.table("portfolio_performance").upsert(
+                db.table("portfolio_performance").upsert(
                     {
                         "portfolio_id": str(portfolio.id),
                         "date": today_str,

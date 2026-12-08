@@ -18,7 +18,7 @@ def mock_get_embedding():
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     """Fixture for a mocked Supabase client."""
     client = MagicMock()
     # Mock the table().upsert().execute() chain (changed from insert to upsert)
@@ -46,7 +46,7 @@ def mock_supabase():
     return client
 
 
-def test_save_decision_success(mock_supabase):
+def test_save_decision_success(mock_db):
     """Test successful decision saving."""
     decision = DecisionObject(
         signal="BUY",
@@ -58,14 +58,14 @@ def test_save_decision_success(mock_supabase):
         model_name="gpt-4o",
     )
 
-    result = save_decision(mock_supabase, decision)
+    result = save_decision(mock_db, decision)
 
     assert result == {"id": "test-id"}
-    mock_supabase.table.assert_called_once_with("decisions")
-    mock_supabase.table().upsert.assert_called_once()
+    mock_db.table.assert_called_once_with("decisions")
+    mock_db.table().upsert.assert_called_once()
 
     # Check payload
-    args, kwargs = mock_supabase.table().upsert.call_args
+    args, kwargs = mock_db.table().upsert.call_args
     payload = args[0]
     assert payload["ticker"] == "AAPL"
     assert payload["model_provider"] == "openai"
@@ -76,7 +76,7 @@ def test_save_decision_success(mock_supabase):
     assert kwargs.get("on_conflict") == "source_id,ticker,signal,model_provider,model_name"
 
 
-def test_save_decision_with_trade_id(mock_supabase):
+def test_save_decision_with_trade_id(mock_db):
     """Test saving decision with a linked trade ID."""
     decision = DecisionObject(
         signal="BUY",
@@ -89,16 +89,16 @@ def test_save_decision_with_trade_id(mock_supabase):
     )
 
     trade_id = "550e8400-e29b-41d4-a716-446655440000"
-    save_decision(mock_supabase, decision, trade_id=trade_id)
+    save_decision(mock_db, decision, trade_id=trade_id)
 
-    args, kwargs = mock_supabase.table().upsert.call_args
+    args, kwargs = mock_db.table().upsert.call_args
     payload = args[0]
 
     assert payload["ticker"] == "NVDA"
     assert payload["trade_id"] == trade_id
 
 
-def test_save_decision_with_execution_trace(mock_supabase):
+def test_save_decision_with_execution_trace(mock_db):
     """Test that execution_trace on decision.metadata or passed metadata is preserved in database payload."""
     trace_data = {
         "active_source_ids": ["src_1", "src_2"],
@@ -117,27 +117,27 @@ def test_save_decision_with_execution_trace(mock_supabase):
         metadata={"execution_trace": trace_data},
     )
 
-    save_decision(mock_supabase, decision)
+    save_decision(mock_db, decision)
 
-    args, kwargs = mock_supabase.table().upsert.call_args
+    args, kwargs = mock_db.table().upsert.call_args
     payload = args[0]
     assert "execution_trace" in payload["metadata"]
     assert payload["metadata"]["execution_trace"] == trace_data
 
 
-def test_save_decision_error(mock_supabase):
+def test_save_decision_error(mock_db):
     """Test error handling when saving fails."""
-    mock_supabase.table().upsert().execute.side_effect = Exception("DB Error")
+    mock_db.table().upsert().execute.side_effect = Exception("DB Error")
 
     decision = DecisionObject(
         signal="SELL", confidence=50, reasoning="Market volatility", ticker="TSLA", source_id="news_456"
     )
 
     with pytest.raises(Exception, match="DB Error"):
-        save_decision(mock_supabase, decision)
+        save_decision(mock_db, decision)
 
 
-def test_save_decision_with_decision_id(mock_supabase):
+def test_save_decision_with_decision_id(mock_db):
     """Test saving decision with a specific decision_id uses update instead of upsert."""
     decision = DecisionObject(
         signal="BUY",
@@ -150,17 +150,17 @@ def test_save_decision_with_decision_id(mock_supabase):
     )
 
     decision_id = "11111111-2222-3333-4444-555555555555"
-    save_decision(mock_supabase, decision, decision_id=decision_id)
+    save_decision(mock_db, decision, decision_id=decision_id)
 
-    mock_supabase.table.assert_called_with("decisions")
-    mock_supabase.table().update.assert_called_once()
-    mock_supabase.table().upsert.assert_not_called()
-    mock_supabase.table().update().eq.assert_called_once_with("id", decision_id)
+    mock_db.table.assert_called_with("decisions")
+    mock_db.table().update.assert_called_once()
+    mock_db.table().upsert.assert_not_called()
+    mock_db.table().update().eq.assert_called_once_with("id", decision_id)
 
 
-def test_save_decision_raises_on_empty_response(mock_supabase):
+def test_save_decision_raises_on_empty_response(mock_db):
     """Test that RuntimeError is raised when upsert returns empty data."""
-    mock_supabase.table().upsert().execute.return_value.data = []
+    mock_db.table().upsert().execute.return_value.data = []
 
     decision = DecisionObject(
         signal="BUY",
@@ -173,7 +173,7 @@ def test_save_decision_raises_on_empty_response(mock_supabase):
     )
 
     with pytest.raises(RuntimeError, match="no data returned"):
-        save_decision(mock_supabase, decision)
+        save_decision(mock_db, decision)
 
 
 @pytest.mark.asyncio
@@ -271,7 +271,7 @@ async def test_get_active_ledger_xml_async_client():
     assert "<REASONING>Strong quarterly report</REASONING>" in xml
 
 
-def test_save_decision_null_embedding_when_embedding_fails(mock_supabase, mock_get_embedding):
+def test_save_decision_null_embedding_when_embedding_fails(mock_db, mock_get_embedding):
     """A failed embedding must persist NULL, never an empty vector.
 
     pgvector rejects `[]` for a `vector` column with SQLSTATE 22000
@@ -290,8 +290,8 @@ def test_save_decision_null_embedding_when_embedding_fails(mock_supabase, mock_g
         model_name="claude-haiku-5-5",
     )
 
-    save_decision(mock_supabase, decision)
+    save_decision(mock_db, decision)
 
-    args, _ = mock_supabase.table().upsert.call_args
+    args, _ = mock_db.table().upsert.call_args
     payload = args[0]
     assert payload["embedding"] is None, "empty embedding must be stored as NULL so the decision survives"

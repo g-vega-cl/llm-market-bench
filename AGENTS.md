@@ -8,7 +8,7 @@
 - `apps/web/` & `packages/ui-design-system/`: Presentation-only Voxel UI (`apps/web/AGENTS.md`).
 - `apps/free_llm_proxy/` & `docker/archive/`: MiniPC edge proxy, Nginx read-replica routing, deploy scripts.
 - `packages/config/`: Canonical `models.json` and `tools.json`.
-- `supabase/migrations/`: PostgreSQL schema, RLS, and PostgREST grants.
+- `db/migrations/`: PostgreSQL schema, RLS, and PostgREST grants.
 - `specs/`: Immutable `<= 60`-line contracts (`SPEC.md`), heavy notes (`RESEARCH.md`), optional ephemeral `PROGRESS.md`.
 - `wiki/` & `.agents/skills/`: QMD knowledge graph (`wiki/index.md`) and on-demand skills (`/grill-me`, `wayfinder`, `/implement`, `/qa`, `/verify`, `/ship`, `qmd-wiki`, `last30days`, `unslop`, `code-hotspots`).
 

@@ -36,7 +36,7 @@ WIKI_DIR = REPO_ROOT / "wiki"
 
 # Matches strings starting with key project directories inside backticks or links
 PATH_RE = re.compile(
-    r"(?:`|\[.*?\]\()(apps|packages|scripts|supabase|wiki|\.github|\.agents|\.pi|\.husky)\/([a-zA-Z0-9_\-\.\/]+)(?:`|\))"
+    r"(?:`|\[.*?\]\()(apps|packages|scripts|db|wiki|\.github|\.agents|\.pi|\.husky)\/([a-zA-Z0-9_\-\.\/]+)(?:`|\))"
 )
 
 # Files to exclude from codebase path checks (their content is schemas / guidelines containing templates/examples)

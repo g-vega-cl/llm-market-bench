@@ -92,7 +92,7 @@ def seed_open_short(store, portfolio_id: str, owner: str = OWNER, qty: int = 13,
 def _patched(store, created, getter, quote=QUOTE, submit=None, cancel=None):
     """Patch the slice's I/O boundary: DB client, portfolio loader, quote, broker."""
     return (
-        patch("execution.daily_session_orders.get_supabase_client", return_value=store),
+        patch("execution.daily_session_orders.get_db_client", return_value=store),
         patch("execution.daily_session_orders.get_or_create_system_portfolio", new=getter),
         patch(
             "execution.market_data.MarketDataManager.get_fresh_quote",
@@ -124,7 +124,7 @@ async def test_entry_waits_for_0931():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -170,7 +170,7 @@ async def test_entry_refuses_after_the_window():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -196,7 +196,7 @@ async def test_entry_is_idempotent_inside_the_window():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -229,7 +229,7 @@ async def test_entry_stamps_edt_and_est_correctly():
         with (
             patch.multiple(
                 "execution.daily_session_orders",
-                get_supabase_client=lambda s=store: s,
+                get_db_client=lambda s=store: s,
                 get_or_create_system_portfolio=getter,
             ),
             patch(
@@ -261,7 +261,7 @@ async def test_down_prediction_writes_virtual_short_and_submits_a_short_receipt(
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -294,7 +294,7 @@ async def test_entry_skips_hold_and_disallowed_models():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -327,7 +327,7 @@ async def test_exit_waits_for_1557_and_sells_the_long():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -367,7 +367,7 @@ async def test_exit_is_idempotent():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -400,7 +400,7 @@ async def test_half_day_exits_at_1257_and_never_after_the_bell():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -439,7 +439,7 @@ async def test_close_family_exits_at_1550():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -474,7 +474,7 @@ async def test_short_leg_is_covered_and_marked_realized():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -513,7 +513,7 @@ async def test_broker_failure_marks_the_row_and_keeps_the_ledger_closed():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -541,7 +541,7 @@ async def test_no_session_day_is_a_skip_without_db_traffic():
     def _forbid():
         raise AssertionError("database must not be touched on a market holiday")
 
-    with patch.object(dso, "get_supabase_client", _forbid):
+    with patch.object(dso, "get_db_client", _forbid):
         entry = await dso.execute_daily_session_entry(now_et=now_et("2026-11-26", 9, 31))
         exit_ = await dso.execute_daily_session_exit(now_et=now_et("2026-11-26", 15, 57))
 
@@ -567,7 +567,7 @@ async def test_tlt_entry_prices_the_live_quote_and_debits_cash():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -606,7 +606,7 @@ async def test_tlt_short_is_virtual_and_holds_no_position():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -636,7 +636,7 @@ async def test_tlt_exit_fires_at_1550():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -674,7 +674,7 @@ async def test_lanes_do_not_see_each_others_predictions():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -718,7 +718,7 @@ async def test_tlt_exit_leaves_spy_portfolios_alone():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(

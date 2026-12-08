@@ -80,7 +80,7 @@ async def test_portfolio_execute_trade_cash_only_deduction(monkeypatch):
     portfolio.cash_balance = 5000.00
     portfolio.positions = {}
 
-    # Mock supabase client
+    # Mock db client
     from unittest.mock import MagicMock
 
     mock_client = MagicMock()
@@ -97,7 +97,7 @@ async def test_portfolio_execute_trade_cash_only_deduction(monkeypatch):
         }
     )
 
-    monkeypatch.setattr("execution.portfolio.get_supabase_client", lambda: mock_client)
+    monkeypatch.setattr("execution.portfolio.get_db_client", lambda: mock_client)
 
     # Execute BUY for $3,000
     trade_id = await portfolio.execute_trade(

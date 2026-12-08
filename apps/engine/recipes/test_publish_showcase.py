@@ -198,7 +198,7 @@ def test_publish_showcase_dry_run_writes_nothing():
 def test_build_client_requires_explicit_archive_credentials(monkeypatch):
     monkeypatch.delenv("ARCHIVE_DB_URL", raising=False)
     monkeypatch.delenv("VITE_ARCHIVE_DB_URL", raising=False)
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "cloud-key")
+    monkeypatch.setenv("ARCHIVE_DB_SERVICE_ROLE_KEY", "cloud-key")
 
     with pytest.raises(ShowcasePublishError, match="ARCHIVE_DB_URL"):
         _build_client()

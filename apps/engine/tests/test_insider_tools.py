@@ -140,7 +140,7 @@ async def test_upsert_insider_trades_to_db():
     mock_table.upsert.return_value = mock_upsert
     mock_upsert.execute = mock_exec.execute
 
-    with patch("tools.insider_tools.get_supabase_client", return_value=mock_sb):
+    with patch("tools.insider_tools.get_db_client", return_value=mock_sb):
         count = await upsert_insider_trades_to_db(trades)
         assert count == 1
 
@@ -159,7 +159,7 @@ async def test_fetch_insider_trades_from_db():
     mock_query.limit.return_value = mock_query
     mock_query.execute.return_value = MagicMock(data=trades)
 
-    with patch("tools.insider_tools.get_supabase_client", return_value=mock_sb):
+    with patch("tools.insider_tools.get_db_client", return_value=mock_sb):
         res = await fetch_insider_trades_from_db("NVDA", days=30)
         assert len(res) == 1
         assert res[0]["symbol"] == "NVDA"

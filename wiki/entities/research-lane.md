@@ -27,7 +27,7 @@ Built 2026-12-01 in five commits (`773dba59` feature, `3c77f7f8` hardening, `972
 | `intraday_news_raw` | `(source_id_hash, content_hash)` | Identity includes the source, so two outlets sharing a URL keep separate attributions |
 | `research_runs` | `run_id` | Slot, topic, engine plan, per-lane `source_status`, counts, `status` = ok / empty / partial / failed |
 
-`intraday_market_news.metadata` was added by `supabase/migrations/20261130200000_research_ingest.sql`, which also creates the two tables with RLS (service-role only) and a `NOTIFY pgrst, 'reload schema'`.
+`intraday_market_news.metadata` was added by `db/migrations/20261130200000_research_ingest.sql`, which also creates the two tables with RLS (service-role only) and a `NOTIFY pgrst, 'reload schema'`.
 
 ## Code map
 
@@ -69,7 +69,7 @@ Without this, a claim containing a newline plus `### BREAKING HEADLINES:` forged
 | Daily line | `3b8e23d72409`, `5 17 * * 1-5`, script `~/.hermes/scripts/research_daily_line.py` |
 | Alert policy | Silent on the lane's first day; alerts after two consecutive missed slots; monitors the Reddit lane only |
 
-The watchdog reads the production PostgREST endpoint (`SUPABASE_PROJECT_URL` in `apps/engine/.env`); `RESEARCH_AUDIT_BASE_URL` overrides it for local probing.
+The watchdog reads the production PostgREST endpoint (`ARCHIVE_DB_URL` in `apps/engine/.env`); `RESEARCH_AUDIT_BASE_URL` overrides it for local probing.
 
 ## Source policy (2026-12-01)
 

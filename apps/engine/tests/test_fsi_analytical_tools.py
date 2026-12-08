@@ -150,7 +150,7 @@ async def test_track_thesis_pillars_disconfirming_evidence_workflow():
 
     from tools.thesis_tools import execute_track_thesis_pillars
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_resp_empty = MagicMock(data=[])
     mock_resp_created = MagicMock(data=[{"id": "test-id"}])
     mock_resp_existing = MagicMock(
@@ -168,10 +168,10 @@ async def test_track_thesis_pillars_disconfirming_evidence_workflow():
         ]
     )
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_resp_empty
-    mock_supabase.table.return_value.insert.return_value.execute.return_value = mock_resp_created
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_resp_empty
+    mock_db.table.return_value.insert.return_value.execute.return_value = mock_resp_created
 
-    with patch("tools.thesis_tools.get_supabase_client", return_value=mock_supabase):
+    with patch("tools.thesis_tools.get_db_client", return_value=mock_db):
         # 1. Create thesis
         created = await execute_track_thesis_pillars(
             ticker="NVDA",
@@ -186,8 +186,8 @@ async def test_track_thesis_pillars_disconfirming_evidence_workflow():
         assert created["conviction"] == "HIGH"
 
         # Mock existing thesis for disconfirmation
-        mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_resp_existing
-        mock_supabase.table.return_value.update.return_value.eq.return_value.execute.return_value = mock_resp_empty
+        mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_resp_existing
+        mock_db.table.return_value.update.return_value.eq.return_value.execute.return_value = mock_resp_empty
 
         # 2. Add Disconfirming Signal -> Transitions conviction to WEAKENED
         updated = await execute_track_thesis_pillars(

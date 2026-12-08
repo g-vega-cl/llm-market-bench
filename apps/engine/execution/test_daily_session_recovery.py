@@ -49,7 +49,7 @@ async def test_entry_settles_a_stale_leg_before_sizing_the_new_one():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -105,7 +105,7 @@ async def test_interrupted_exit_is_finished_not_repeated():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -159,7 +159,7 @@ async def test_interrupted_exit_credits_when_the_credit_never_ran():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -206,7 +206,7 @@ async def test_one_broken_portfolio_does_not_block_the_rest():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -241,7 +241,7 @@ async def test_a_skipped_owner_is_still_closed():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -275,7 +275,7 @@ async def test_dry_run_never_creates_a_portfolio():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=_forbidden,
         ),
         patch(
@@ -302,7 +302,7 @@ async def test_no_fresh_quote_means_no_trade():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch("execution.market_data.MarketDataManager.get_fresh_quote", new=AsyncMock(return_value=None)),
@@ -331,7 +331,7 @@ async def test_stale_settlement_emits_the_broker_leg():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -359,7 +359,7 @@ async def test_exit_dry_run_writes_nothing():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -390,7 +390,7 @@ async def test_all_failed_exits_report_error_not_success():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -438,7 +438,7 @@ async def test_orphan_legacy_buy_without_a_position_is_settled_at_the_next_entry
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -489,7 +489,7 @@ async def test_orphan_lane_buy_without_a_position_returns_the_proceeds():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -536,7 +536,7 @@ async def test_two_open_shorts_cover_the_oldest():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -605,7 +605,7 @@ async def test_interrupted_exit_does_not_double_credit_when_the_cash_already_lan
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -649,7 +649,7 @@ async def test_pre_marker_rows_are_treated_as_already_credited():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -696,7 +696,7 @@ async def test_orphan_whose_debit_never_ran_credits_only_the_pnl():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(

@@ -8,10 +8,10 @@ function-tool schema). Handlers translate to provider-specific formats via
 from typing import Any
 
 from core.db import (
-    get_async_supabase_client as get_async_supabase_client,
+    get_async_db_client as get_async_db_client,
 )
 from core.db import (
-    get_supabase_client as get_supabase_client,
+    get_db_client as get_db_client,
 )
 from execution.market_data import MarketDataManager as MarketDataManager
 from memory.embeddings import get_embedding as get_embedding

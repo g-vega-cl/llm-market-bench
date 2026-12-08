@@ -87,7 +87,7 @@ async def test_run_evaluation_runner():
 
     # 4. Run the evaluation
     with (
-        patch("tasks.evaluate_predictions.get_supabase_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
         patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
     ):
         await run_evaluation()
@@ -163,7 +163,7 @@ async def test_run_evaluation_runner_force():
     ]
 
     with (
-        patch("tasks.evaluate_predictions.get_supabase_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
         patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
     ):
         await run_evaluation(force=True)
@@ -224,7 +224,7 @@ async def test_run_evaluation_weekend_monday_target():
     ]
 
     with (
-        patch("tasks.evaluate_predictions.get_supabase_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
         patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
     ):
         await run_evaluation(date_anchor=sunday)

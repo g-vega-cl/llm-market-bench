@@ -50,9 +50,9 @@ export async function fetchReasoningLogs(
     cursor?: string,
     pageSize: number = PAGE_SIZE,
 ): Promise<PaginatedReasoningLogs> {
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
 
-    let query = supabase
+    let query = db
         .from('llm_reasoning_logs')
         .select('*')
         .order('created_at', { ascending: false })
@@ -100,8 +100,8 @@ export async function fetchReasoningLogs(
 }
 
 export async function fetchAllReasoningLogs(): Promise<LLMReasoningLog[]> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase
+    const db = getDbBrowserClient();
+    const { data, error } = await db
         .from('llm_reasoning_logs')
         .select('*')
         .order('created_at', { ascending: false });

@@ -8,8 +8,8 @@ from memory.store import add_memory
 
 
 @pytest.fixture
-def mock_supabase():
-    with patch("memory.store.get_supabase_client") as mock:
+def mock_db():
+    with patch("memory.store.get_db_client") as mock:
         client = MagicMock()
         mock.return_value = client
         yield client
@@ -22,13 +22,13 @@ def mock_embedding():
         yield mock
 
 
-def test_add_memory_reinforces_and_bumps_duplicate(mock_embedding, mock_supabase):
+def test_add_memory_reinforces_and_bumps_duplicate(mock_embedding, mock_db):
     # Mock find_similar_memory to find an existing duplicate
     with patch("memory.store.find_similar_memory") as mock_find:
         mock_find.return_value = "existing-uuid"
 
         # Mock the update call execution
-        mock_update_chain = mock_supabase.table.return_value.update.return_value.eq.return_value.execute
+        mock_update_chain = mock_db.table.return_value.update.return_value.eq.return_value.execute
         mock_update_chain.return_value = MagicMock(data=[{"id": "existing-uuid"}])
 
         # Attempt to add a duplicate memory with check_similarity=True
@@ -38,13 +38,13 @@ def test_add_memory_reinforces_and_bumps_duplicate(mock_embedding, mock_supabase
         assert result == "existing-uuid"
 
         # 2. It should perform an update to reset relevance_score and created_at
-        mock_supabase.table.assert_called_with("memories")
-        mock_supabase.table.return_value.update.assert_called_once()
+        mock_db.table.assert_called_with("memories")
+        mock_db.table.return_value.update.assert_called_once()
 
         # Check that the update payload resets relevance_score and updates created_at
-        update_args = mock_supabase.table.return_value.update.call_args[0][0]
+        update_args = mock_db.table.return_value.update.call_args[0][0]
         assert update_args["relevance_score"] == 1.0
         assert "created_at" in update_args
 
         # 3. It should NOT call insert
-        mock_supabase.table.return_value.insert.assert_not_called()
+        mock_db.table.return_value.insert.assert_not_called()

@@ -108,7 +108,7 @@ async def test_calendar_pipeline_uses_auto_go():
 
     with (
         patch("ingest.calendar.get_auto_go_client", return_value=mock_client) as mock_factory,
-        patch("ingest.calendar.get_supabase_client", return_value=MagicMock()),
+        patch("ingest.calendar.get_db_client", return_value=MagicMock()),
         patch("ingest.calendar.close_client", new_callable=AsyncMock) as mock_close,
     ):
         pipe = CalendarPipeline()
@@ -138,7 +138,7 @@ async def test_government_pipeline_uses_auto_go():
 
     with (
         patch("ingest.government.get_auto_go_client", return_value=mock_client) as mock_factory,
-        patch("ingest.government.get_supabase_client", return_value=MagicMock()),
+        patch("ingest.government.get_db_client", return_value=MagicMock()),
         patch("ingest.government.close_client", new_callable=AsyncMock) as mock_close,
     ):
         pipe = GovernmentPipeline()
@@ -176,7 +176,7 @@ async def test_post_analysis_uses_auto_go():
     mock_mdm.get_quote = AsyncMock(return_value=MagicMock(price=185.0))
 
     with (
-        patch("analysis.post_analysis.get_supabase_client", return_value=mock_sb),
+        patch("analysis.post_analysis.get_db_client", return_value=mock_sb),
         patch("analysis.post_analysis.get_auto_go_client", return_value=mock_client) as mock_factory,
         patch("analysis.post_analysis.MarketDataManager", return_value=mock_mdm),
         patch("analysis.post_analysis.add_memory", return_value=True),
@@ -231,7 +231,7 @@ async def test_cause_and_effect_and_earnings_ticker_tool_use_auto_go():
     )
 
     with (
-        patch("analysis.cause_and_effect_analysis.get_supabase_client", return_value=mock_sb),
+        patch("analysis.cause_and_effect_analysis.get_db_client", return_value=mock_sb),
         patch("analysis.cause_and_effect_analysis.get_auto_go_client", return_value=mock_ce_client),
         patch("analysis.cause_and_effect_analysis.MarketDataManager", return_value=mock_mdm),
         patch("analysis.cause_and_effect_analysis.find_similar_memory", return_value=None),
@@ -283,7 +283,7 @@ async def test_memory_consolidation_rank_memories_and_audit_analyzer_use_auto_go
         return_value=MagicMock(headline="Fed cut", summary="25bps", importance_score=8, memory_type="MARKET_EVENT")
     )
     with (
-        patch("memory.store.get_supabase_client", return_value=mock_sb),
+        patch("memory.store.get_db_client", return_value=mock_sb),
         patch("core.llm.get_auto_go_client", return_value=mock_cons_client) as mock_factory,
         patch("analysis.consensus.cosine_similarity", return_value=0.95),
         patch("memory.store.add_memory", return_value="m3"),
@@ -302,7 +302,7 @@ async def test_memory_consolidation_rank_memories_and_audit_analyzer_use_auto_go
         return_value=ImportanceRanking(importance_score=9, reasoning="Central bank decision")
     )
     with (
-        patch("scripts.rank_memories.get_supabase_client", return_value=mock_rank_sb),
+        patch("scripts.rank_memories.get_db_client", return_value=mock_rank_sb),
         patch("scripts.rank_memories.get_auto_go_client", return_value=mock_rank_client) as mock_rank_factory,
     ):
         await rank_existing_memories()

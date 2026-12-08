@@ -64,7 +64,7 @@ async def test_run_picks_trade_historical_session_uses_session_bar(alpaca_mirror
         for ticker in LONG_TICKERS + SHORT_TICKERS
     ]
     _, getter = portfolio_getter()
-    monkeypatch.setattr(spt, "get_supabase_client", lambda: store)
+    monkeypatch.setattr(spt, "get_db_client", lambda: store)
     monkeypatch.setattr(spt, "get_or_create_system_portfolio", getter)
 
     class FakeMarketDataManager:
@@ -454,7 +454,7 @@ def test_run_picks_trade_skips_market_holiday(monkeypatch):
     def _forbid_db():
         raise AssertionError("database must not be touched on a market holiday")
 
-    monkeypatch.setattr(spt, "get_supabase_client", _forbid_db)
+    monkeypatch.setattr(spt, "get_db_client", _forbid_db)
 
     result = asyncio.run(spt.run_picks_trade(action="entry", target_date="2026-11-26"))
 
@@ -471,7 +471,7 @@ def test_run_picks_trade_skips_weekend(monkeypatch):
     def _forbid_db():
         raise AssertionError("database must not be touched on a weekend")
 
-    monkeypatch.setattr(spt, "get_supabase_client", _forbid_db)
+    monkeypatch.setattr(spt, "get_db_client", _forbid_db)
 
     result = asyncio.run(spt.run_picks_trade(action="entry", target_date="2026-11-22"))
 

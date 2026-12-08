@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.config import ALLOWED_DAILY_SPY_MODELS, is_allowed_daily_spy_owner, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.daily_trading import (
     DEFAULT_DAILY_CLOSE_SLIPPAGE_BPS,
     INITIAL_PORTFOLIO_CASH,
@@ -30,7 +30,7 @@ async def backfill_daily_close_portfolios(
     slippage_bps: float = DEFAULT_DAILY_CLOSE_SLIPPAGE_BPS,
 ) -> dict[str, Any]:
     """Replay historical evaluated daily predictions into close-exit portfolios."""
-    client = get_supabase_client()
+    client = get_db_client()
 
     # Query evaluated SPY predictions for active SPY arena models on or after start_date
     res = (

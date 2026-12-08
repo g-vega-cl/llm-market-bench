@@ -87,9 +87,9 @@ async def test_run_daily_autoresearch_includes_jev_track():
     """Verify run_daily_autoresearch processes Jev track with OpenAI Luna client."""
     from tasks.daily_autoresearch import run_daily_autoresearch
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     # Mock predictions returned for models
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.gte.return_value.lte.return_value.execute.return_value.data = [
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.gte.return_value.lte.return_value.execute.return_value.data = [
         {
             "target_date": "2026-09-22",
             "predicted_direction": "UP",
@@ -108,7 +108,7 @@ async def test_run_daily_autoresearch_includes_jev_track():
     mock_openai = MagicMock()
 
     with (
-        patch("tasks.daily_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.daily_autoresearch.get_deepseek_client", return_value=mock_deepseek),
         patch("tasks.daily_autoresearch.get_openai_client", return_value=mock_openai),
         patch("tasks.daily_autoresearch.close_client", new_callable=AsyncMock),

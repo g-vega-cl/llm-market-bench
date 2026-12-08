@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.config import MINIMAX_API_KEY, MINIMAX_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm import MiniMaxClient
 
 f"""Market Feeling Analysis - LLM-driven market sentiment.
@@ -501,7 +501,7 @@ async def analyze_market_feeling(weekend_mode: bool = False) -> dict[str, Any] |
     mode_label = "weekend" if weekend_mode else "daily"
     logger.info(f"Starting {mode_label} market feeling analysis with MiniMax {MINIMAX_MODEL}...")
 
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
 
     # 1. Gather data
     data = await gather_today_data(sb_client, weekend_mode=weekend_mode)
@@ -630,7 +630,7 @@ async def get_latest_market_feeling() -> dict[str, Any] | None:
     Returns:
         The latest market_feeling record, or None if not found.
     """
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     res = sb_client.table("market_feeling").select("*").order("created_at", desc=True).limit(1).execute()
 
     return res.data[0] if res.data else None

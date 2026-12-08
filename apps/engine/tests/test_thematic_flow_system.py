@@ -36,7 +36,7 @@ def test_retrieve_thematic_flows_exists_and_formats():
     mock_client = MagicMock()
     mock_client.table.return_value.select.return_value.eq.return_value.in_.return_value.order.return_value.limit.return_value.execute.return_value = mock_response
 
-    with patch("memory.store.get_supabase_client", return_value=mock_client):
+    with patch("memory.store.get_db_client", return_value=mock_client):
         from memory.store import retrieve_thematic_flows
 
         result = retrieve_thematic_flows(limit=5)
@@ -47,21 +47,21 @@ def test_retrieve_thematic_flows_exists_and_formats():
 
 def test_decay_memories_applies_072_to_thematic_flow():
     """decay_memories must apply decay_factor=0.72 to THEMATIC_FLOW memories."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     memories = [
         {"id": "tf1", "memory_type": "THEMATIC_FLOW", "relevance_score": 1.0},
     ]
 
     mock_select_chain = (
-        mock_supabase.table.return_value.select.return_value.eq.return_value.lt.return_value.gt.return_value.execute
+        mock_db.table.return_value.select.return_value.eq.return_value.lt.return_value.gt.return_value.execute
     )
     mock_select_chain.return_value = MagicMock(data=memories)
 
     from memory.store import decay_memories
 
-    decay_memories(mock_supabase, decay_days=30)
+    decay_memories(mock_db, decay_days=30)
 
-    update_calls = mock_supabase.table.return_value.update.call_args_list
+    update_calls = mock_db.table.return_value.update.call_args_list
     assert len(update_calls) == 1
     assert update_calls[0][0][0] == {"relevance_score": 0.72}
 

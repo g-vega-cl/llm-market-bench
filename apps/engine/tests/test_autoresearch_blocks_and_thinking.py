@@ -82,8 +82,8 @@ async def test_autoresearcher_db_tools_execution(monkeypatch):
     async def fake_get_sb():
         return FakeSupabaseClient()
 
-    monkeypatch.setattr("core.db.get_async_supabase_client", fake_get_sb)
-    monkeypatch.setattr("autoresearch.tools.get_async_supabase_client", fake_get_sb, raising=False)
+    monkeypatch.setattr("core.db.get_async_db_client", fake_get_sb)
+    monkeypatch.setattr("autoresearch.tools.get_async_db_client", fake_get_sb, raising=False)
 
     postmortems = await query_trade_postmortems(track_id="track_default", limit=5)
     assert "NVDA" in postmortems

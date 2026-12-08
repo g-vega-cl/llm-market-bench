@@ -1,9 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type DbClient, getDbServerClient } from '~/lib/db';
 import { fetchAIPredictions, fetchPredictorExperiments } from './fetch-predictions';
 
-vi.mock('@supabase/supabase-js', () => ({
-    createClient: vi.fn(),
+vi.mock('~/lib/db', () => ({
+    getDbServerClient: vi.fn(),
 }));
 
 describe('fetch-predictions (TDD)', () => {
@@ -16,11 +16,7 @@ describe('fetch-predictions (TDD)', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        process.env.VITE_SUPABASE_URL = 'http://mock-url.supabase.co';
-        process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
-        vi.mocked(createClient).mockReturnValue(
-            mockChain as unknown as ReturnType<typeof createClient>,
-        );
+        vi.mocked(getDbServerClient).mockReturnValue(mockChain as unknown as DbClient);
     });
 
     it('fetchAIPredictions queries sector_predictions ordered by created_at desc', async () => {
@@ -29,7 +25,7 @@ describe('fetch-predictions (TDD)', () => {
 
         const result = await fetchAIPredictions();
 
-        expect(createClient).toHaveBeenCalled();
+        expect(getDbServerClient).toHaveBeenCalled();
         expect(mockChain.from).toHaveBeenCalledWith('sector_predictions');
         expect(mockChain.select).toHaveBeenCalledWith('*');
         expect(mockChain.order).toHaveBeenCalledWith('created_at', { ascending: false });
@@ -42,7 +38,7 @@ describe('fetch-predictions (TDD)', () => {
 
         const result = await fetchPredictorExperiments();
 
-        expect(createClient).toHaveBeenCalled();
+        expect(getDbServerClient).toHaveBeenCalled();
         expect(mockChain.from).toHaveBeenCalledWith('prompt_experiments');
         expect(mockChain.eq).toHaveBeenCalledWith('prompt_name', 'SECTOR_PREDICTOR_PROMPT');
         expect(mockChain.order).toHaveBeenCalledWith('created_at', { ascending: false });

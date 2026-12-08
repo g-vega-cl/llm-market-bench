@@ -7,7 +7,7 @@ category: concept
 
 Enabling a recipe's 30-minute live schedule while another recipe is already live used to be a two-call client sequence: `toggleLiveScheduleFn({ isLive: false })` on the old recipe, then `toggleLiveScheduleFn({ isLive: true })` on the new one. That sequence is not atomic — a failure between the two calls leaves the user with **zero** live bots, the UI has to optimistically patch the old row to hide the gap, and the intermediate state can trip the 3-live cap. The switch is now a single `SECURITY DEFINER` RPC, `switch_live_schedule`, invoked through `switchLiveScheduleFn` and driven by the shared `useLiveScheduleControl` hook.
 
-## The RPC (`supabase/migrations/20261124000000_switch_live_schedule_rpc.sql`)
+## The RPC (`db/migrations/20261124000000_switch_live_schedule_rpc.sql`)
 
 ```sql
 switch_live_schedule(p_user_id UUID, p_pause_recipe_id UUID, p_enable_recipe_id UUID)

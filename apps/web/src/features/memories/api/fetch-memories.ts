@@ -43,9 +43,9 @@ export async function fetchMemories(
     pageSize: number = PAGE_SIZE,
     category?: string,
 ): Promise<PaginatedMemories> {
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
 
-    let query = supabase.from('memories').select(MEMORY_SCALAR_COLUMNS);
+    let query = db.from('memories').select(MEMORY_SCALAR_COLUMNS);
 
     if (category && category !== 'all') {
         query = applyCategoryFilter(query, category);
@@ -77,8 +77,8 @@ export async function fetchMemories(
 }
 
 export async function fetchAllMemories(): Promise<Memory[]> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase
+    const db = getDbBrowserClient();
+    const { data, error } = await db
         .from('memories')
         .select(MEMORY_SCALAR_COLUMNS)
         .order('created_at', { ascending: false });
@@ -88,8 +88,8 @@ export async function fetchAllMemories(): Promise<Memory[]> {
 }
 
 export async function fetchNewMemories(since: string): Promise<Memory[]> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase
+    const db = getDbBrowserClient();
+    const { data, error } = await db
         .from('memories')
         .select(MEMORY_SCALAR_COLUMNS)
         .gt('created_at', since)
@@ -109,17 +109,17 @@ export interface CacheValidationResult {
  * Used for self-healing delta-sync checks on page mount.
  */
 export async function validateCacheState(cachedId: string): Promise<CacheValidationResult> {
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
 
     // 1. Fetch newest timestamp
-    const timestampQuery = supabase
+    const timestampQuery = db
         .from('memories')
         .select('created_at')
         .order('created_at', { ascending: false })
         .limit(1);
 
     // 2. Check if the cached ID still exists
-    const existenceQuery = supabase.from('memories').select('id').eq('id', cachedId).limit(1);
+    const existenceQuery = db.from('memories').select('id').eq('id', cachedId).limit(1);
 
     const [tsRes, existRes] = await Promise.all([timestampQuery, existenceQuery]);
 
@@ -136,8 +136,8 @@ export async function validateCacheState(cachedId: string): Promise<CacheValidat
 }
 
 export async function fetchMemoryById(memoryId: string): Promise<Memory | null> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase
+    const db = getDbBrowserClient();
+    const { data, error } = await db
         .from('memories')
         .select(MEMORY_SCALAR_COLUMNS)
         .eq('id', memoryId)
@@ -153,8 +153,8 @@ export async function fetchMemoryById(memoryId: string): Promise<Memory | null> 
 }
 
 export async function fetchMemoryChain(memoryId: string): Promise<Memory[]> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase.rpc('get_memory_chain', {
+    const db = getDbBrowserClient();
+    const { data, error } = await db.rpc('get_memory_chain', {
         target_id: memoryId,
     });
 
@@ -175,8 +175,8 @@ export async function fetchReferencedNewsletters(
 ): Promise<NewsletterSnapshot[]> {
     if (!sourceIds || sourceIds.length === 0) return [];
 
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase.rpc('get_referenced_newsletter_snapshots', {
+    const db = getDbBrowserClient();
+    const { data, error } = await db.rpc('get_referenced_newsletter_snapshots', {
         target_source_ids: sourceIds,
     });
 
@@ -185,8 +185,8 @@ export async function fetchReferencedNewsletters(
 }
 
 export async function fetchChildResolutionEvent(parentId: string): Promise<Memory | null> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase
+    const db = getDbBrowserClient();
+    const { data, error } = await db
         .from('memories')
         .select(MEMORY_SCALAR_COLUMNS)
         .eq('parent_id', parentId)
@@ -201,9 +201,9 @@ export async function searchMemories(queryText: string, limit: number = 50): Pro
     const queryClean = queryText.trim();
     if (!queryClean) return [];
 
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
 
-    const { data, error } = await supabase
+    const { data, error } = await db
         .from('memories')
         .select(MEMORY_SCALAR_COLUMNS)
         .textSearch('content', queryClean, { type: 'websearch', config: 'english' })

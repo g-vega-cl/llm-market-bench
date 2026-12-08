@@ -49,7 +49,7 @@ def test_compute_intraday_hit_metrics():
 
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_success():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Pending predictions data
     pending_data = [
@@ -64,21 +64,21 @@ async def test_evaluate_daily_predictions_success():
         }
     ]
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
+    mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_daily_predictions.fetch_intraday_prices", return_value=(450.0, 452.0, 448.0, 455.0)),
     ):
         evaluated_count = await evaluate_daily_predictions()
         assert evaluated_count == 1
-        mock_supabase.table.return_value.update.assert_called()
+        mock_db.table.return_value.update.assert_called()
 
 
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_persists_conviction_score():
     """Conviction must be materialised at evaluation time (zero frontend compute)."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     pending_data = [
         {
@@ -92,16 +92,16 @@ async def test_evaluate_daily_predictions_persists_conviction_score():
         }
     ]
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
+    mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_daily_predictions.fetch_intraday_prices", return_value=(450.0, 452.0, 448.0, 455.0)),
         patch("analysis.daily_postmortem.run_daily_postmortem", new=AsyncMock()),
     ):
         await evaluate_daily_predictions()
 
-    payload = mock_supabase.table.return_value.update.call_args_list[0][0][0]
+    payload = mock_db.table.return_value.update.call_args_list[0][0][0]
     # UP prediction, close 455 > open 450 => correct at 75%: 100 * ln(1.5)
     assert payload["conviction_score"] == pytest.approx(40.5465, abs=1e-3)
     assert payload["brier_score"] is not None
@@ -109,7 +109,7 @@ async def test_evaluate_daily_predictions_persists_conviction_score():
 
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_triggers_postmortem():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     pending_data = [
         {
             "id": "pred-uuid-1",
@@ -121,10 +121,10 @@ async def test_evaluate_daily_predictions_triggers_postmortem():
             "status": "pending",
         }
     ]
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
+    mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_daily_predictions.fetch_intraday_prices", return_value=(450.0, 452.0, 448.0, 455.0)),
         patch("analysis.daily_postmortem.run_daily_postmortem", new_callable=AsyncMock) as mock_postmortem,
     ):
@@ -163,9 +163,9 @@ async def test_fetch_intraday_prices_forces_refresh_when_missing_from_cache():
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_price_cache():
     """Verify that multiple pending predictions for the same ticker and target_date reuse cached intraday prices."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     query_mock = MagicMock()
-    mock_supabase.table.return_value.select.return_value = query_mock
+    mock_db.table.return_value.select.return_value = query_mock
     query_mock.eq.return_value = query_mock
     query_mock.execute.return_value.data = [
         {
@@ -187,7 +187,7 @@ async def test_evaluate_daily_predictions_price_cache():
     ]
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch(
             "tasks.evaluate_daily_predictions.fetch_intraday_prices",
             new_callable=AsyncMock,
@@ -286,7 +286,7 @@ async def test_fetch_regular_trading_hours_ohlc_filters_pre_and_post_market():
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_with_target_date_and_force():
     """Test evaluate_daily_predictions targeting a specific date and forcing recalculation."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     evaluated_data = [
         {
@@ -303,10 +303,10 @@ async def test_evaluate_daily_predictions_with_target_date_and_force():
     mock_query = MagicMock()
     mock_query.eq.return_value = mock_query
     mock_query.execute.return_value.data = evaluated_data
-    mock_supabase.table.return_value.select.return_value = mock_query
+    mock_db.table.return_value.select.return_value = mock_query
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch(
             "tasks.evaluate_daily_predictions.fetch_intraday_prices",
             return_value=(762.01, 764.67, 759.48, 761.78),
@@ -314,7 +314,7 @@ async def test_evaluate_daily_predictions_with_target_date_and_force():
     ):
         evaluated_count = await evaluate_daily_predictions(target_date="2026-09-01", force_recalc=True)
         assert evaluated_count == 1
-        mock_supabase.table.return_value.update.assert_called()
+        mock_db.table.return_value.update.assert_called()
 
 
 @pytest.mark.asyncio
@@ -322,7 +322,7 @@ async def test_evaluate_daily_predictions_marks_holiday_as_skipped():
     """Test that predictions recorded on non-trading days (holidays/weekends)
     are marked as 'skipped_market_closed' rather than left in 'pending' indefinitely.
     """
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     pending_data = [
         {
@@ -339,11 +339,11 @@ async def test_evaluate_daily_predictions_marks_holiday_as_skipped():
     mock_query = MagicMock()
     mock_query.eq.return_value = mock_query
     mock_query.execute.return_value.data = pending_data
-    mock_supabase.table.return_value.select.return_value = mock_query
+    mock_db.table.return_value.select.return_value = mock_query
 
     mock_delete = MagicMock()
     mock_delete.eq.return_value.execute = MagicMock()
-    mock_supabase.table.return_value.delete.return_value = mock_delete
+    mock_db.table.return_value.delete.return_value = mock_delete
 
     mock_mdm = MagicMock()
     from unittest.mock import AsyncMock
@@ -351,7 +351,7 @@ async def test_evaluate_daily_predictions_marks_holiday_as_skipped():
     mock_mdm.is_trading_day = AsyncMock(return_value=False)
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch(
             "tasks.evaluate_daily_predictions.fetch_intraday_prices",
             return_value=(None, None, None, None),
@@ -360,7 +360,7 @@ async def test_evaluate_daily_predictions_marks_holiday_as_skipped():
     ):
         evaluated_count = await evaluate_daily_predictions(target_date="2026-09-07")
         assert evaluated_count == 0
-        mock_supabase.table.return_value.delete.assert_called()
+        mock_db.table.return_value.delete.assert_called()
         mock_delete.eq.assert_called_with("id", "pred-holiday-1")
 
 
@@ -371,7 +371,7 @@ async def test_evaluate_daily_predictions_skips_active_session_before_market_clo
     from unittest.mock import AsyncMock
     from zoneinfo import ZoneInfo
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     # Freeze ET time to 10:30 AM (during active session)
     fake_now = datetime.datetime(2026, 9, 8, 10, 30, 0, tzinfo=ZoneInfo("America/New_York"))
     today_et = fake_now.date().isoformat()
@@ -391,10 +391,10 @@ async def test_evaluate_daily_predictions_skips_active_session_before_market_clo
     mock_query = MagicMock()
     mock_query.eq.return_value = mock_query
     mock_query.execute.return_value.data = pending_data
-    mock_supabase.table.return_value.select.return_value = mock_query
+    mock_db.table.return_value.select.return_value = mock_query
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_daily_predictions.get_ny_now", return_value=fake_now),
         patch(
             "tasks.evaluate_daily_predictions.fetch_intraday_prices",
@@ -405,13 +405,13 @@ async def test_evaluate_daily_predictions_skips_active_session_before_market_clo
         evaluated_count = await evaluate_daily_predictions(target_date=today_et, force_recalc=False)
         assert evaluated_count == 0
         mock_fetch.assert_not_called()
-        mock_supabase.table.return_value.update.assert_not_called()
+        mock_db.table.return_value.update.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_skips_target_trade_for_jev():
     """Verify that evaluate_daily_predictions invokes close trade for Jev but skips target-exit trade."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     pending_data = [
         {
             "id": "pred-jev-1",
@@ -424,10 +424,10 @@ async def test_evaluate_daily_predictions_skips_target_trade_for_jev():
             "status": "pending",
         }
     ]
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
+    mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_daily_predictions.fetch_intraday_prices", return_value=(450.0, 452.0, 448.0, 455.0)),
         patch("execution.daily_trading.execute_system_daily_trade", new_callable=AsyncMock) as mock_target_trade,
         patch("execution.daily_trading.execute_system_daily_close_trade", new_callable=AsyncMock) as mock_close_trade,
@@ -446,7 +446,7 @@ async def test_evaluate_daily_predictions_skips_target_trade_for_jev():
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_default_skips_trade_backfill():
     """Verify evaluate_daily_predictions does not execute retroactive trades by default."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     pending_data = [
         {
             "id": "pred-default",
@@ -459,10 +459,10 @@ async def test_evaluate_daily_predictions_default_skips_trade_backfill():
             "status": "pending",
         }
     ]
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
+    mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = pending_data
 
     with (
-        patch("tasks.evaluate_daily_predictions.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.evaluate_daily_predictions.get_db_client", return_value=mock_db),
         patch("tasks.evaluate_daily_predictions.fetch_intraday_prices", return_value=(450.0, 452.0, 448.0, 455.0)),
         patch("execution.daily_trading.execute_system_daily_trade", new_callable=AsyncMock) as mock_target_trade,
         patch("execution.daily_trading.execute_system_daily_close_trade", new_callable=AsyncMock) as mock_close_trade,

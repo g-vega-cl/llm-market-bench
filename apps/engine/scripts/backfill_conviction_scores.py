@@ -29,7 +29,7 @@ from core.conviction_backfill import (
     recompute_sector_conviction,
 )
 from core.conviction_scoring import MIN_BASELINE_SAMPLE, select_baseline_candidate
-from core.db import get_supabase_client
+from core.db import get_db_client
 from tasks.daily_autoresearch import calculate_daily_ratchet_metrics
 from tasks.predictor_autoresearch import calculate_baseline_metrics
 
@@ -120,7 +120,7 @@ def _print_report(title: str, report: list[dict]) -> None:
 
 def run_backfill(client=None, dry_run: bool = True) -> dict:
     if client is None:
-        client = get_supabase_client()
+        client = get_db_client()
 
     applied = {"daily_rows": 0, "earnings_rows": 0, "sector_rows": 0, "experiments": 0}
 

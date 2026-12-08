@@ -8,7 +8,7 @@ from analysis.momentum import analyze_momentum, calculate_velocity, update_conce
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     """Fixture for a mocked Supabase client."""
     client = MagicMock()
 
@@ -52,12 +52,12 @@ def mock_supabase():
     return client
 
 
-def test_calculate_velocity_no_mentions(mock_supabase):
+def test_calculate_velocity_no_mentions(mock_db):
     """Test velocity calculation when no mentions are found."""
     # Mock RPC to return no data for both calls
-    mock_supabase.rpc().execute.return_value.data = []
+    mock_db.rpc().execute.return_value.data = []
 
-    velocity = calculate_velocity(mock_supabase, [0.1] * 768)
+    velocity = calculate_velocity(mock_db, [0.1] * 768)
 
     # recent_count = 0
     # avg_baseline = 0.1 (floor)
@@ -65,7 +65,7 @@ def test_calculate_velocity_no_mentions(mock_supabase):
     assert velocity == 0.0
 
 
-def test_calculate_velocity_with_mentions(mock_supabase):
+def test_calculate_velocity_with_mentions(mock_db):
     """Test velocity calculation with simulated mentions."""
     # First call (recent 7 days): 14 mentions
     recent_res = MagicMock()
@@ -76,9 +76,9 @@ def test_calculate_velocity_with_mentions(mock_supabase):
     baseline_res.data = [{"id": i} for i in range(1, 45)]
 
     # Set side effect for the two sequential RPC calls
-    mock_supabase.rpc().execute.side_effect = [recent_res, baseline_res]
+    mock_db.rpc().execute.side_effect = [recent_res, baseline_res]
 
-    velocity = calculate_velocity(mock_supabase, [0.1] * 768)
+    velocity = calculate_velocity(mock_db, [0.1] * 768)
 
     # recent_count = 14 -> avg_recent = 2.0, intensity = ln(14+1)+1 approx 3.708
     # total_37d = 44
@@ -88,58 +88,58 @@ def test_calculate_velocity_with_mentions(mock_supabase):
     assert abs(velocity - 7.416) < 0.001
 
 
-def test_update_concept_metrics_new_record(mock_supabase):
+def test_update_concept_metrics_new_record(mock_db):
     """Test updating metrics for a brand new concept."""
     # RPC 1 (match_concepts): No match
     # RPC 2 (90d mentions): 0
-    mock_supabase.rpc().execute.return_value.data = []
+    mock_db.rpc().execute.return_value.data = []
 
-    update_concept_metrics(mock_supabase, "AI Boom", [0.1] * 768, 3.5)
+    update_concept_metrics(mock_db, "AI Boom", [0.1] * 768, 3.5)
 
     # Payload check
-    mock_supabase.table().insert.assert_called_once()
-    payload = mock_supabase.table().insert.call_args[0][0]
+    mock_db.table().insert.assert_called_once()
+    payload = mock_db.table().insert.call_args[0][0]
     assert payload["concept_name"] == "AI Boom"
     assert payload["velocity_score"] == 3.5
 
 
-def test_update_concept_metrics_semantic_merge(mock_supabase):
+def test_update_concept_metrics_semantic_merge(mock_db):
     """Test updating metrics with a semantic match (merging)."""
     # RPC 1 (match_concepts): Match (90d helper removed – single RPC now)
     match_res = MagicMock()
     match_res.data = [{"id": "uuid-999", "concept_name": "AI Surge", "mention_count": 5, "similarity": 0.95}]
 
-    mock_supabase.rpc.return_value.execute.return_value = match_res
+    mock_db.rpc.return_value.execute.return_value = match_res
 
-    update_concept_metrics(mock_supabase, "AI Boom", [0.1] * 768, 4.0)
+    update_concept_metrics(mock_db, "AI Boom", [0.1] * 768, 4.0)
 
     # Check update call on the table mock
-    mock_supabase.table.return_value.update.assert_called_once()
-    mock_supabase.table.return_value.update.return_value.eq.assert_called_once_with("id", "uuid-999")
+    mock_db.table.return_value.update.assert_called_once()
+    mock_db.table.return_value.update.return_value.eq.assert_called_once_with("id", "uuid-999")
 
-    payload = mock_supabase.table.return_value.update.call_args[0][0]
+    payload = mock_db.table.return_value.update.call_args[0][0]
     assert payload["mention_count"] == 6
     assert payload["velocity_score"] == 4.0
 
 
 @pytest.mark.asyncio
-async def test_analyze_momentum(mock_supabase):
+async def test_analyze_momentum(mock_db):
     """Test the high-level analyze_momentum orchestrator."""
     consensus_events = [{"event_name": "Event A", "impact": "BULLISH"}]
 
     mock_embeddings = [[0.1] * 768]
 
     # Reset mock after setup to get clean call count
-    mock_supabase.rpc.reset_mock()
+    mock_db.rpc.reset_mock()
 
     # Configure RPC to return empty data for all calls
     res = MagicMock()
     res.data = []
-    mock_supabase.rpc.return_value.execute.return_value = res
+    mock_db.rpc.return_value.execute.return_value = res
 
     with patch("analysis.momentum.get_embeddings_batch", return_value=mock_embeddings):
-        await analyze_momentum(mock_supabase, consensus_events)
+        await analyze_momentum(mock_db, consensus_events)
         # 1 concept * (2 velocity calls + 1 update call) = 3 RPC calls total
         # Velocity calls: 1 for recent 7d, 1 for baseline 37d
         # Update calls: 1 for match_concepts (90d helper removed – dead RPC)
-        assert mock_supabase.rpc.call_count == 3
+        assert mock_db.rpc.call_count == 3

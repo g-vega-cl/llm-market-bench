@@ -34,7 +34,7 @@ from core.config import (
     ALPACA_SECRET_KEY,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.alpaca_broker import AlpacaBroker
 from trading.live_intraday_agent import (
     DEFAULT_CHEAP_PROXY_URL,
@@ -55,7 +55,7 @@ def _init_clients() -> tuple[Any, Any, Any]:
 
         data_client = StockHistoricalDataClient(ALPACA_API_KEY, ALPACA_SECRET_KEY)
 
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     return data_client, AlpacaBroker(sb_client=sb_client), sb_client
 
 

@@ -70,8 +70,8 @@ def test_compute_future_forces_rebalance_orders():
 @pytest.mark.asyncio
 async def test_execute_force_invalidation_market_closed_defers():
     """Verify that when market is closed, invalidation is marked pending_liquidation without trade execution."""
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[
             {
                 "id": "force-123",
@@ -83,7 +83,7 @@ async def test_execute_force_invalidation_market_closed_defers():
     )
 
     with (
-        patch("execution.future_forces.get_supabase_client", return_value=mock_supabase),
+        patch("execution.future_forces.get_db_client", return_value=mock_db),
         patch("execution.future_forces.is_market_open_with_logging", new_callable=AsyncMock, return_value=False),
     ):
         res = await execute_force_invalidation(
@@ -96,7 +96,7 @@ async def test_execute_force_invalidation_market_closed_defers():
     assert "FRO" in res["tickers"]
 
     # Verify DB updated to pending_liquidation
-    update_calls = mock_supabase.table.return_value.update.call_args_list
+    update_calls = mock_db.table.return_value.update.call_args_list
     assert len(update_calls) == 1
     payload = update_calls[0][0][0]
     assert payload["status"] == "pending_liquidation"
@@ -106,8 +106,8 @@ async def test_execute_force_invalidation_market_closed_defers():
 @pytest.mark.asyncio
 async def test_execute_force_invalidation_market_open_executes_live():
     """Verify that when market is open, force invalidation executes live SELL mirrored to Alpaca."""
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[
             {
                 "id": "force-123",
@@ -128,7 +128,7 @@ async def test_execute_force_invalidation_market_open_executes_live():
     mock_portfolio.execute_trade = AsyncMock(return_value={"trade_id": "t-1", "ticker": "FRO", "signal": "SELL"})
 
     with (
-        patch("execution.future_forces.get_supabase_client", return_value=mock_supabase),
+        patch("execution.future_forces.get_db_client", return_value=mock_db),
         patch("execution.future_forces.is_market_open_with_logging", new_callable=AsyncMock, return_value=True),
         patch("execution.future_forces.Portfolio", return_value=mock_portfolio),
     ):
@@ -155,8 +155,8 @@ async def test_run_future_forces_task_bootstraps_portfolio():
     """Verify run_future_forces_task initializes portfolio and seeds default forces."""
     from tasks.future_forces_task import run_future_forces_task
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": "port-new-123"}])
+    mock_db = MagicMock()
+    mock_db.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": "port-new-123"}])
 
     mock_portfolio = MagicMock()
     mock_portfolio.id = None
@@ -166,7 +166,7 @@ async def test_run_future_forces_task_bootstraps_portfolio():
     mock_portfolio.total_equity = 10000.0
 
     with (
-        patch("tasks.future_forces_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.future_forces_task.get_db_client", return_value=mock_db),
         patch("tasks.future_forces_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.future_forces_task.is_market_open_with_logging", new_callable=AsyncMock, return_value=False),
         patch("tasks.future_forces_task.seed_baseline_future_forces", new_callable=AsyncMock, return_value=[]),
@@ -201,7 +201,7 @@ async def test_portfolio_execute_trade_accepts_reason_and_persists():
     p.id = "portfolio-ff-123"
     p.cash_balance = 10000.0
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         trade_id = await p.execute_trade(
             ticker="AVAV",
             quantity=6,
@@ -223,20 +223,18 @@ async def test_run_future_forces_task_live_rebalance_executes_buys_cleanly():
     """Verify run_future_forces_task rebalance executes trades with reason argument."""
     from tasks.future_forces_task import run_future_forces_task
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value = (
-        MagicMock(
-            data=[
-                {
-                    "id": "force-1",
-                    "force_title": "Autonomous Defense",
-                    "archetype": "government_agenda",
-                    "tickers": ["AVAV"],
-                    "conviction_score": 5,
-                    "status": "active",
-                }
-            ]
-        )
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "force-1",
+                "force_title": "Autonomous Defense",
+                "archetype": "government_agenda",
+                "tickers": ["AVAV"],
+                "conviction_score": 5,
+                "status": "active",
+            }
+        ]
     )
 
     mock_portfolio = MagicMock()
@@ -248,7 +246,7 @@ async def test_run_future_forces_task_live_rebalance_executes_buys_cleanly():
     mock_portfolio.execute_trade = AsyncMock(return_value="trade-123")
 
     with (
-        patch("tasks.future_forces_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.future_forces_task.get_db_client", return_value=mock_db),
         patch("tasks.future_forces_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.future_forces_task.is_market_open_with_logging", new_callable=AsyncMock, return_value=True),
         patch("tasks.future_forces_task.seed_baseline_future_forces", new_callable=AsyncMock, return_value=[]),
@@ -273,20 +271,18 @@ async def test_run_future_forces_task_with_existing_positions():
     """Reproduction test: Verify run_future_forces_task handles portfolio.positions with Position instances without AttributeError."""
     from tasks.future_forces_task import run_future_forces_task
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value = (
-        MagicMock(
-            data=[
-                {
-                    "id": "force-1",
-                    "force_title": "Autonomous Defense",
-                    "archetype": "government_agenda",
-                    "tickers": ["AVAV"],
-                    "conviction_score": 5,
-                    "status": "active",
-                }
-            ]
-        )
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "force-1",
+                "force_title": "Autonomous Defense",
+                "archetype": "government_agenda",
+                "tickers": ["AVAV"],
+                "conviction_score": 5,
+                "status": "active",
+            }
+        ]
     )
 
     mock_portfolio = MagicMock()
@@ -302,7 +298,7 @@ async def test_run_future_forces_task_with_existing_positions():
     mock_portfolio.execute_trade = AsyncMock(return_value="trade-456")
 
     with (
-        patch("tasks.future_forces_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.future_forces_task.get_db_client", return_value=mock_db),
         patch("tasks.future_forces_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.future_forces_task.is_market_open_with_logging", new_callable=AsyncMock, return_value=False),
         patch("tasks.future_forces_task.seed_baseline_future_forces", new_callable=AsyncMock, return_value=[]),

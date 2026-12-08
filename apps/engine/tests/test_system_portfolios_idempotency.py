@@ -95,7 +95,7 @@ async def test_execute_system_daily_trade_idempotent_replacement():
     mock_client.table.side_effect = mock_table
 
     with (
-        patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
+        patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch("execution.system_portfolios.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_system_daily_trade(prediction, intraday_data)
@@ -140,7 +140,7 @@ async def test_execute_system_sector_rebalance_idempotent_replacement():
     mock_client.rpc.return_value.execute.return_value = rpc_result
 
     with (
-        patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
+        patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch("execution.system_portfolios.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_system_sector_rebalance(
@@ -183,7 +183,7 @@ async def test_execute_mechanical_sector_rebalance_idempotent_replacement():
     mock_client.rpc.return_value.execute.return_value = rpc_result
 
     with (
-        patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
+        patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch("execution.system_portfolios.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_mechanical_sector_rebalance(

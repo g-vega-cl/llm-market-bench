@@ -24,9 +24,9 @@ class TestPortfolioPnL(unittest.IsolatedAsyncioTestCase):
             ticker="AAPL", quantity=100, average_cost_basis=100.0
         )
 
-        mock_supabase = MagicMock()
+        mock_db = MagicMock()
         # The portfolio now ledgers trades through the execute_portfolio_trade RPC.
-        mock_rpc = mock_supabase.rpc
+        mock_rpc = mock_db.rpc
         mock_rpc.return_value.execute.return_value.data = {
             "trade_id": str(uuid4()),
             "cash_balance": 9400.0,
@@ -35,7 +35,7 @@ class TestPortfolioPnL(unittest.IsolatedAsyncioTestCase):
         }
 
         with patch(
-            "execution.portfolio.get_supabase_client", return_value=mock_supabase
+            "execution.portfolio.get_db_client", return_value=mock_db
         ):
             # Execute a SELL trade at $120 (Profit of $20/share)
             # Sell 50 shares
@@ -61,8 +61,8 @@ class TestPortfolioPnL(unittest.IsolatedAsyncioTestCase):
         portfolio.id = uuid4()
         portfolio.cash_balance = 20000.0
 
-        mock_supabase = MagicMock()
-        mock_rpc = mock_supabase.rpc
+        mock_db = MagicMock()
+        mock_rpc = mock_db.rpc
         mock_rpc.return_value.execute.return_value.data = {
             "trade_id": str(uuid4()),
             "cash_balance": 18000.0,
@@ -71,7 +71,7 @@ class TestPortfolioPnL(unittest.IsolatedAsyncioTestCase):
         }
 
         with patch(
-            "execution.portfolio.get_supabase_client", return_value=mock_supabase
+            "execution.portfolio.get_db_client", return_value=mock_db
         ):
             # Execute a BUY trade
             trade_id = await portfolio.execute_trade("TSLA", 10, 200.0, "BUY")

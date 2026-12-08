@@ -41,7 +41,7 @@ REDLINE_EXACT_SUFFIXES = (
     ".husky/post-merge",
     ".pi/extensions/bench-gate.ts",
 )
-REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)supabase/migrations/[^/]+\.sql$")
+REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)db/migrations/[^/]+\.sql$")
 REDLINE_WORKFLOW_RE = re.compile(r"(?:^|/)\.github/workflows/[^/]+\.ya?ml$")
 SHELL_BIN_RE = re.compile(r"^(?:(?:ba|da|z|k|mk|a)?sh|ksh93|fish)$")
 SHELL_LONG_ARG_OPTS = {"--rcfile", "--init-file"}

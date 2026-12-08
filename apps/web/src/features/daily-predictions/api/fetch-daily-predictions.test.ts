@@ -1,5 +1,5 @@
-import { createClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type DbClient, getDbServerClient } from '~/lib/db';
 import {
     fetchDailyPredictions,
     fetchDailyPredictorBacktestExperiments,
@@ -8,8 +8,8 @@ import {
     fetchStockPickerExperiments,
 } from './fetch-daily-predictions';
 
-vi.mock('@supabase/supabase-js', () => ({
-    createClient: vi.fn(),
+vi.mock('~/lib/db', () => ({
+    getDbServerClient: vi.fn(),
 }));
 
 describe('fetch-daily-predictions', () => {
@@ -24,11 +24,7 @@ describe('fetch-daily-predictions', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        process.env.VITE_SUPABASE_URL = 'http://mock-url.supabase.co';
-        process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
-        vi.mocked(createClient).mockReturnValue(
-            mockChain as unknown as ReturnType<typeof createClient>,
-        );
+        vi.mocked(getDbServerClient).mockReturnValue(mockChain as unknown as DbClient);
     });
 
     it('fetchDailyPredictions excludes backtest predictions via or-filter and in-memory fallback', async () => {

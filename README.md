@@ -69,7 +69,7 @@ The project uses a scoped `.env` approach. Each service only has access to the v
 
 ```bash
 # Database (Self-Hosted PostgREST or Supabase)
-SUPABASE_PROJECT_URL=https://benchify-archive-db.clvg.uk
+ARCHIVE_DB_URL=https://benchify-archive-db.clvg.uk
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
 SUPABASE_ANON_KEY=your_anon_key
 
@@ -219,7 +219,7 @@ See [ROADMAP.md](./ROADMAP.md) for planned features and improvements.
 - [Deployment Guide](./raw/docs/web/tanstack-start-deploy-official.md)
 - [Anomaly Detector](./raw/docs/reference/anomaly-detector-design.md)
 - [Government Incentives](./raw/docs/reference/government-incentive-quick-ref.md)
-- [Type Generation](./supabase/TYPE_GENERATION.md) — Supabase type gen guide
+- [Type Generation](./db/TYPE_GENERATION.md) — Supabase type gen guide
 
 ### Utilities & Maintenance
 

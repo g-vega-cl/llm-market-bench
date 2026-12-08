@@ -7,9 +7,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MIGRATION="$ROOT/supabase/migrations/20261204190000_atomic_daily_session_legs.sql"
-STUB="$ROOT/supabase/tests/000_daily_session_stub.sql"
-CONTRACTS="$ROOT/supabase/tests/004_daily_session_legs_test.sql"
+MIGRATION="$ROOT/db/migrations/20261204190000_atomic_daily_session_legs.sql"
+STUB="$ROOT/db/tests/000_daily_session_stub.sql"
+CONTRACTS="$ROOT/db/tests/004_daily_session_legs_test.sql"
 CID="bfy-session-legs-$$"
 PASS="legs_test"
 DB="legs_test"

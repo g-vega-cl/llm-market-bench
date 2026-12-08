@@ -34,7 +34,7 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 
 ## 3. MiniPC edge & PostgREST replica parity (`PGRST205` guard)
 
-Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `supabase/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, `apps/engine/recipes/`, or `docker/archive/`:
+Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, `apps/engine/recipes/`, or `docker/archive/`:
 
 0. Fast-forward the **main checkout** first — the deploy rsyncs `REPO_ROOT`, not your worktree, so pushing from a worktree alone rebuilds the edge with the old code:
    ```bash
@@ -50,7 +50,7 @@ Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for 
    ```bash
    ./docker/archive/deploy_secondary.sh cv-minipc@minipc
    ```
-3. If `supabase/migrations/*.sql` changed, probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors.
+3. If `db/migrations/*.sql` changed, probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors.
 
 ## 4. Worktree cleanup
 

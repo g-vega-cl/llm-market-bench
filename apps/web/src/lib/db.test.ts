@@ -148,12 +148,14 @@ describe('db client (Local PostgREST Archive DB Only)', () => {
         );
     });
 
-    it('should throw when ARCHIVE_DB_SERVICE_ROLE_KEY is missing in getDbAdminClient', () => {
+    it('should throw when ARCHIVE_DB_SERVICE_ROLE_KEY is missing in getDbAdminClient (ignores legacy SUPABASE_SERVICE_ROLE_KEY)', () => {
         process.env.ARCHIVE_DB_URL = 'https://benchify-archive-db.clvg.uk';
         delete process.env.ARCHIVE_DB_SERVICE_ROLE_KEY;
-        delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+        process.env.SUPABASE_SERVICE_ROLE_KEY = 'legacy-service-jwt';
+        process.env.SUPABASE_ANON_KEY = 'legacy-anon-jwt';
 
         expect(() => getDbAdminClient()).toThrow(/Missing Archive DB service role key/);
+        expect(() => getDbServerClient()).toThrow(/Missing Archive DB credentials/);
     });
 
     it('should hydrate browser db client from runtime public config when VITE_ARCHIVE_DB_ANON_KEY is absent', () => {

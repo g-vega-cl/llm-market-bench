@@ -205,7 +205,7 @@ async def test_run_evaluation_with_worst_sector_and_sp_diff():
     mock_provider.get_history = mock_get_history
 
     with (
-        patch("tasks.evaluate_predictions.get_supabase_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
         patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
     ):
         await run_evaluation()

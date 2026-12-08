@@ -7,7 +7,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCAFFOLD_FILES = {"SCHEMA.md", "index.md"}
 
 GRAPH_PATH_RE = re.compile(
-    r"(?:`|\[.*?\]\()(?:(apps|packages|scripts|supabase|docker|\.github|\.agents|\.pi|\.husky)(?:\/([a-zA-Z0-9_\-\.\/]+))?|(AGENTS\.md|PRODUCT\.md))(?:`|\))"
+    r"(?:`|\[.*?\]\()(?:(apps|packages|scripts|db|docker|\.github|\.agents|\.pi|\.husky)(?:\/([a-zA-Z0-9_\-\.\/]+))?|(AGENTS\.md|PRODUCT\.md))(?:`|\))"
 )
 
 

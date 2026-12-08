@@ -7,14 +7,14 @@ from apps.engine.memory.store import decay_memories
 
 
 @pytest.fixture
-def mock_supabase():
-    with patch("apps.engine.memory.store.get_supabase_client") as mock:
+def mock_db():
+    with patch("apps.engine.memory.store.get_db_client") as mock:
         client = MagicMock()
         mock.return_value = client
         yield client
 
 
-def test_tiered_decay_applies_correct_rates(mock_supabase):
+def test_tiered_decay_applies_correct_rates(mock_db):
     # Mock responses representing different memory types
     memories = [
         {"id": "m1", "memory_type": "MARKET_EVENT", "relevance_score": 1.0},
@@ -27,15 +27,15 @@ def test_tiered_decay_applies_correct_rates(mock_supabase):
 
     # Setup the mock database read chain to return these memories
     mock_select_chain = (
-        mock_supabase.table.return_value.select.return_value.eq.return_value.lt.return_value.gt.return_value.execute
+        mock_db.table.return_value.select.return_value.eq.return_value.lt.return_value.gt.return_value.execute
     )
     mock_select_chain.return_value = MagicMock(data=memories)
 
     # Run decay_memories
-    decay_memories(mock_supabase, decay_days=30)
+    decay_memories(mock_db, decay_days=30)
 
     # Capture the updates made
-    update_calls = mock_supabase.table.return_value.update.call_args_list
+    update_calls = mock_db.table.return_value.update.call_args_list
 
     # LESSON_LEARNED, POST_MORTEM, ACADEMIC_PAPER → never decay (skipped)
     # UNCROWDED_TRADE → slow decay (0.72/month), now included

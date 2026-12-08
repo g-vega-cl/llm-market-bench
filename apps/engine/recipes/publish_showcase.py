@@ -193,7 +193,7 @@ def _build_client() -> Any:
             "refusing to publish the showcase somewhere the site never reads"
         )
 
-    from supabase import create_client
+    from db import create_client
 
     return create_client(url, key)
 

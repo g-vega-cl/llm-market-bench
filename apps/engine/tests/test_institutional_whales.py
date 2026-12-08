@@ -130,7 +130,7 @@ async def test_upsert_institutional_whale_stakes():
     mock_sb.table.return_value = mock_table
     mock_table.upsert.return_value = mock_execute
 
-    with patch("ingest.whale_fetchers.get_supabase_client", return_value=mock_sb):
+    with patch("ingest.whale_fetchers.get_db_client", return_value=mock_sb):
         count = await upsert_institutional_whale_stakes(
             [
                 {

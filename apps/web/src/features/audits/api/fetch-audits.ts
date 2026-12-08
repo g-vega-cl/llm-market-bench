@@ -24,9 +24,9 @@ export async function fetchAudits(
     cursor?: string,
     pageSize: number = PAGE_SIZE,
 ): Promise<PaginatedAudits> {
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
 
-    let query = supabase
+    let query = db
         .from('system_audits')
         .select('*')
         .order('created_at', { ascending: false })

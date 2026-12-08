@@ -18,7 +18,7 @@ async def test_fallback_to_last_known():
     # 3. Mock _get_last_known_price to return a value
 
     with (
-        patch("execution.market_data.get_supabase_client") as mock_sb,
+        patch("execution.market_data.get_db_client") as mock_sb,
         patch.object(MarketDataManager, "_get_from_cache", return_value=None),
         patch.object(MarketDataManager, "_fetch_with_backoff", return_value=None),
         patch.object(MarketDataManager, "_get_last_known_price") as mock_history,
@@ -42,7 +42,7 @@ async def test_fatal_failure_when_no_history():
     ticker = "TOTALLY_FAILED"
 
     with (
-        patch("execution.market_data.get_supabase_client") as mock_sb,
+        patch("execution.market_data.get_db_client") as mock_sb,
         patch.object(MarketDataManager, "_get_from_cache", return_value=None),
         patch.object(MarketDataManager, "_fetch_with_backoff", return_value=None),
         patch.object(MarketDataManager, "_get_last_known_price", return_value=None),

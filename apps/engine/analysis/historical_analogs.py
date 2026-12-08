@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from core import config
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 class HistoricalPrecedentCandidate(BaseModel):
@@ -273,7 +273,7 @@ def format_analog_markdown(
 
 async def persist_analog_memory(report: HistoricalAnalogReport, sb_client: Any | None = None) -> str | None:
     """Vector-embeds and persists the historical analog report into the Supabase memories table."""
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     content = (
         f"[HISTORICAL ANALOG] {report.precedent.title} ({report.precedent.start_date} to {report.precedent.end_date}): "
         f"{report.playbook.summary_takeaway} | Long: {report.playbook.long_expression} | Hedge: {report.playbook.hedge_fade_expression}"

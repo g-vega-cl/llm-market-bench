@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import logger
 from core.conviction_scoring import conviction_points
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 def get_ny_now() -> datetime:
@@ -331,7 +331,7 @@ async def evaluate_daily_predictions(
         backfill_trades: If True, retroactively executes and logs system daily trades.
                          Defaults to False since daily trades execute live during market hours.
     """
-    client = get_supabase_client()
+    client = get_db_client()
 
     query = client.table("daily_predictions").select("*")
     if target_date:

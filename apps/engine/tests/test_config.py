@@ -35,8 +35,8 @@ def test_model_defaults():
 
 def test_env_attributes_exist():
     """Verify environment variable attributes exist on the module."""
-    assert hasattr(core.config, "SUPABASE_URL")
-    assert hasattr(core.config, "SUPABASE_SERVICE_ROLE_KEY")
+    assert hasattr(core.config, "ARCHIVE_DB_URL")
+    assert hasattr(core.config, "ARCHIVE_DB_SERVICE_ROLE_KEY")
     assert hasattr(core.config, "OPENAI_API_KEY")
     assert hasattr(core.config, "ANTHROPIC_API_KEY")
     assert hasattr(core.config, "GEMINI_API_KEY")

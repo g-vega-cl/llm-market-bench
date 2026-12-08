@@ -379,7 +379,7 @@ export function ChatInterface({
                         <code className="text-cyan-400 bg-zinc-900 px-1.5 py-0.5 rounded-none font-mono">
                             "Should I invest in NVO?"
                         </code>{' '}
-                        grounded directly in live Supabase trading records.
+                        grounded directly in live trading records.
                     </p>
                     <div className="rounded-none border border-zinc-800 bg-zinc-900/50 p-4 flex flex-col gap-2 text-sm text-zinc-400">
                         <p className="font-bold text-zinc-200">

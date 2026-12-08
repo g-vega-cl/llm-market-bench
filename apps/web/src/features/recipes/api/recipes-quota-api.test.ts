@@ -398,7 +398,7 @@ describe('recipes-quota-api', () => {
         db.from = (table: string) => {
             const chain = origFrom(table) as Record<string, unknown>;
             if (table === 'recipe_execution_queue') {
-                // biome-ignore lint/suspicious/noThenProperty: mimics the thenable supabase-js query builder
+                // biome-ignore lint/suspicious/noThenProperty: mimics the thenable db-js query builder
                 chain.then = (onFulfilled?: (val: unknown) => unknown) => {
                     calls.push({ table, op: 'cancel_pending_live_turn' });
                     return Promise.resolve({ error: null }).then(onFulfilled);

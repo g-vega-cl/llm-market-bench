@@ -5,7 +5,7 @@ import statistics
 from unittest.mock import AsyncMock
 
 from core.config import logger
-from tools._compat import MarketDataManager, get_supabase_client
+from tools._compat import MarketDataManager, get_db_client
 from tools.market_data import compute_volume_context as compute_volume_context
 
 
@@ -123,7 +123,7 @@ async def execute_find_uncorrelated_assets_tool(
     Returns:
         Formatted list of uncorrelated pairs with returns.
     """
-    client = get_supabase_client()
+    client = get_db_client()
 
     try:
         runs = client.table("correlation_runs").select("id").order("run_date", desc=True).limit(1).execute()

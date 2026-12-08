@@ -24,7 +24,7 @@ from core.config import (
     MASSIVE_API_KEY,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from trading.community_signal import (
     recent_community_claims,
@@ -546,7 +546,7 @@ async def execute_intraday_agent_step(
     llm_timeout_seconds: float = TRADER_LLM_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
     """Execute one 5-minute autonomous trading and reasoning turn."""
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     stage_timings_ms: dict[str, int] = {}
     turn_started = time.monotonic()
 

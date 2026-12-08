@@ -11,7 +11,7 @@ from datetime import datetime
 from bs4 import BeautifulSoup
 
 from core.config import AUTO_GO_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import close_client, get_auto_go_client
 from core.models import DecisionsResponse
 from memory.store import add_memory
@@ -52,7 +52,7 @@ class CalendarPipeline:
 
     def __init__(self):
         self.client = get_auto_go_client(purpose="economic-calendar-filter")
-        self.sb_client = get_supabase_client()
+        self.sb_client = get_db_client()
         self.url = "https://tradingeconomics.com/calendar"
 
     def fetch_html(self) -> str:

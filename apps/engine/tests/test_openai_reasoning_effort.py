@@ -211,7 +211,7 @@ async def test_prompt_store_handles_missing_track_without_406():
     mock_res.data = []
     mock_query.execute = AsyncMock(return_value=mock_res)
 
-    with patch("autoresearch.prompt_store.get_async_supabase_client", return_value=mock_client):
+    with patch("autoresearch.prompt_store.get_async_db_client", return_value=mock_client):
         result = await prompt_store.get_active_prompt(
             prompt_name="CORE_ANALYSIS_SYSTEM_PROMPT",
             is_backtest=False,

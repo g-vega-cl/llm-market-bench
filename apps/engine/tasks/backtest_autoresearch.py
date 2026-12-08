@@ -16,7 +16,7 @@ from analysis.analyze import MODELS, analyze_chunks
 from autoresearch.prompt_store import get_active_prompt, save_variant
 from autoresearch.researcher import run_research
 from core.config import AUTORESEARCH_EXPERIMENT_OWNER_IDS, logger
-from core.db import get_async_supabase_client, get_supabase_client
+from core.db import get_async_db_client, get_db_client
 from core.llm.verification import verify_trading_decision
 from execution.portfolio import Portfolio
 from execution.providers.base import FinancialProvider, HistoryData, TickerData
@@ -542,30 +542,30 @@ class MockFinancialProvider(FinancialProvider):
 
 
 def _patch_module_supabase(name: str, module, mock_sync, mock_async, originals: dict) -> None:
-    if hasattr(module, "get_supabase_client"):
+    if hasattr(module, "get_db_client"):
         try:
-            orig = module.get_supabase_client
+            orig = module.get_db_client
             if not hasattr(orig, "_is_mock"):
-                originals[(name, "get_supabase_client")] = orig
+                originals[(name, "get_db_client")] = orig
 
                 def mock_func(*a, **k):
                     return mock_sync
 
                 mock_func._is_mock = True
-                module.get_supabase_client = mock_func
+                module.get_db_client = mock_func
         except Exception:
             pass
-    if hasattr(module, "get_async_supabase_client"):
+    if hasattr(module, "get_async_db_client"):
         try:
-            orig = module.get_async_supabase_client
+            orig = module.get_async_db_client
             if not hasattr(orig, "_is_mock"):
-                originals[(name, "get_async_supabase_client")] = orig
+                originals[(name, "get_async_db_client")] = orig
 
                 async def mock_async_func_inner(*a, **k):
                     return mock_async
 
                 mock_async_func_inner._is_mock = True
-                module.get_async_supabase_client = mock_async_func_inner
+                module.get_async_db_client = mock_async_func_inner
         except Exception:
             pass
 
@@ -583,10 +583,10 @@ def _restore_supabase_originals(originals: dict) -> None:
         except Exception:
             pass
 
-    if ("core.db", "get_supabase_client") in originals:
-        core.db.get_supabase_client = originals[("core.db", "get_supabase_client")]
-    if ("core.db", "get_async_supabase_client") in originals:
-        core.db.get_async_supabase_client = originals[("core.db", "get_async_supabase_client")]
+    if ("core.db", "get_db_client") in originals:
+        core.db.get_db_client = originals[("core.db", "get_db_client")]
+    if ("core.db", "get_async_db_client") in originals:
+        core.db.get_async_db_client = originals[("core.db", "get_async_db_client")]
 
 
 @contextlib.contextmanager
@@ -601,10 +601,10 @@ def global_supabase_patch(mock_sync, mock_async):
         if module is not None:
             _patch_module_supabase(name, module, mock_sync, mock_async, originals)
 
-    if not hasattr(core.db.get_supabase_client, "_is_mock"):
-        originals[("core.db", "get_supabase_client")] = core.db.get_supabase_client
-    if not hasattr(core.db.get_async_supabase_client, "_is_mock"):
-        originals[("core.db", "get_async_supabase_client")] = core.db.get_async_supabase_client
+    if not hasattr(core.db.get_db_client, "_is_mock"):
+        originals[("core.db", "get_db_client")] = core.db.get_db_client
+    if not hasattr(core.db.get_async_db_client, "_is_mock"):
+        originals[("core.db", "get_async_db_client")] = core.db.get_async_db_client
 
     def mock_sync_func(*a, **k):
         return mock_sync
@@ -616,8 +616,8 @@ def global_supabase_patch(mock_sync, mock_async):
 
     mock_async_func._is_mock = True
 
-    core.db.get_supabase_client = mock_sync_func
-    core.db.get_async_supabase_client = mock_async_func
+    core.db.get_db_client = mock_sync_func
+    core.db.get_async_db_client = mock_async_func
 
     try:
         yield
@@ -723,8 +723,8 @@ async def run_simulated_tick(t_sim: datetime, active_prompt: str):
     """Run a single simulated tick executing trades using temporal database sandboxing."""
     logger.info(f"--- Running Simulated Tick: {t_sim.isoformat()} ---")
 
-    real_sync_client = get_supabase_client()
-    real_async_client = await get_async_supabase_client()
+    real_sync_client = get_db_client()
+    real_async_client = await get_async_db_client()
 
     mock_sync = MockSimulatedSupabaseClient(real_sync_client, t_sim)
     mock_async = MockSimulatedSupabaseClient(real_async_client, t_sim)

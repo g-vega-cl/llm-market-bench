@@ -8,7 +8,7 @@ from execution.market_data import MarketDataManager
 @pytest.mark.asyncio
 async def test_market_data_manager_get_history_cache_hit():
     """Test that MarketDataManager uses local DB if enough data is found."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     import datetime
 
     today_date = datetime.datetime.now(datetime.UTC).date()
@@ -57,12 +57,12 @@ async def test_market_data_manager_get_history_cache_hit():
     ]
 
     # Supabase chaining mock
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_res
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -77,11 +77,11 @@ async def test_market_data_manager_get_history_cache_hit():
 @pytest.mark.asyncio
 async def test_market_data_manager_get_history_fallback_batch_upsert():
     """Test that MarketDataManager falls back to provider and performs batch upsert."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_res = MagicMock()
     mock_res.data = []  # No data locally
 
-    mock_query = mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit
+    mock_query = mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit
     mock_query.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
@@ -91,7 +91,7 @@ async def test_market_data_manager_get_history_fallback_batch_upsert():
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -101,7 +101,7 @@ async def test_market_data_manager_get_history_fallback_batch_upsert():
     mock_provider.get_history.assert_called_once_with("NEW_STOCK", 14)
 
     # Verify batch upsert was called
-    mock_upsert = mock_supabase.table.return_value.upsert
+    mock_upsert = mock_db.table.return_value.upsert
     mock_upsert.assert_called_once()
     args, kwargs = mock_upsert.call_args
     assert isinstance(args[0], list)
@@ -120,7 +120,7 @@ async def test_get_history_cache_hit_includes_volume():
     """
     import datetime
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     today_date = datetime.datetime.now(datetime.UTC).date()
 
     mock_rows = [
@@ -137,12 +137,12 @@ async def test_get_history_cache_hit_includes_volume():
     ]
     mock_res = MagicMock()
     mock_res.data = mock_rows
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_res
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -162,11 +162,11 @@ async def test_get_history_save_persists_volume():
     Fails before fix: the payload builder loop never adds a 'volume' key,
     so volume is silently dropped from the DB and future cache hits lack it.
     """
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_res = MagicMock()
     mock_res.data = []  # force provider fetch
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_res
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_res
 
     mock_provider = AsyncMock()
     mock_provider.provider_name = "fmp"
@@ -192,7 +192,7 @@ async def test_get_history_save_persists_volume():
     ]
 
     with (
-        patch("execution.market_data.get_supabase_client", return_value=mock_supabase),
+        patch("execution.market_data.get_db_client", return_value=mock_db),
         patch("execution.market_data.get_financial_provider", return_value=mock_provider),
     ):
         manager = MarketDataManager()
@@ -201,7 +201,7 @@ async def test_get_history_save_persists_volume():
     assert len(history) == 2
 
     # Inspect what was upserted
-    upsert_call = mock_supabase.table.return_value.upsert
+    upsert_call = mock_db.table.return_value.upsert
     upsert_call.assert_called_once()
     payloads = upsert_call.call_args[0][0]
     assert len(payloads) == 2

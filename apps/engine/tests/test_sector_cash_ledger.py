@@ -88,7 +88,7 @@ async def test_an_exit_that_landed_without_its_cash_credit_is_repaired_on_rerun(
     portfolio = MagicMock(id="p1", cash_balance=9000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-12-11", price_map={"XLK": 110.0})
@@ -138,7 +138,7 @@ async def test_a_mid_cycle_crash_keeps_the_other_legs_proceeds_on_the_next_run()
     portfolio = MagicMock(id="p1", cash_balance=8000.0)  # both entries paid, no exit credited
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-12-11", price_map={"XLV": 55.0})
@@ -176,7 +176,7 @@ async def test_a_mechanical_exit_repairs_a_landed_but_uncredited_close():
     portfolio = MagicMock(id="pm", cash_balance=6800.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         res = await execute_mechanical_sector_exit(
@@ -226,7 +226,7 @@ async def test_repairing_cash_also_clears_the_position_the_crash_left_behind():
     portfolio = MagicMock(id="p1", cash_balance=9000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-12-11", price_map={"XLK": 110.0})
@@ -260,7 +260,7 @@ async def test_a_still_open_leg_keeps_its_position_row():
     portfolio = MagicMock(id="p1", cash_balance=5000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         await execute_system_sector_exit(week_end_date="2026-12-18", price_map={})
@@ -302,7 +302,7 @@ async def test_a_capped_trade_read_does_not_overwrite_cash():
     portfolio = MagicMock(id="p1", cash_balance=8000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-12-11", price_map={})
@@ -322,7 +322,7 @@ async def test_a_failing_position_delete_does_not_abort_the_exit():
     portfolio = MagicMock(id="p1", cash_balance=9000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-12-11", price_map={"XLK": 110.0})
@@ -363,7 +363,7 @@ async def test_an_open_leg_outside_only_entry_ids_keeps_its_row():
     portfolio = MagicMock(id="p1", cash_balance=5000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=portfolio),
     ):
         await execute_system_sector_exit(week_end_date="2026-12-18", price_map={"XLV": 55.0}, only_entry_ids={"e3"})

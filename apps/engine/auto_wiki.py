@@ -599,9 +599,7 @@ def delink_missing_pages(content: str) -> str:
     return _WIKILINK.sub(replace, content)
 
 
-_CODE_REF_RE = re.compile(
-    r"(`|\()((?:apps|packages|scripts|supabase|wiki|\.github|\.agents)/[a-zA-Z0-9_\-\.\/]+)(`|\))"
-)
+_CODE_REF_RE = re.compile(r"(`|\()((?:apps|packages|scripts|db|wiki|\.github|\.agents)/[a-zA-Z0-9_\-\.\/]+)(`|\))")
 
 
 def normalize_code_references(content: str, repo_root: Path = REPO_ROOT) -> str:

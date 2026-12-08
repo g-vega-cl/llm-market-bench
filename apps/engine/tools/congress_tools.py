@@ -1,13 +1,12 @@
 """Tool handlers and database pipelines for Congress trading disclosures."""
 
-import contextlib
 import re
 from datetime import UTC, datetime, timedelta
 
 import httpx
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 FMP_STABLE_URL = "https://financialmodelingprep.com/stable"
 
@@ -162,7 +161,7 @@ async def upsert_congress_trades_to_db(trades: list[dict]) -> int:
 
     records = list(deduped.values())
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         resp = (
             sb.table("congress_trades")
             .upsert(
@@ -186,7 +185,7 @@ async def fetch_congress_trades_from_db(
 ) -> list[dict]:
     """Query recent Congress disclosures from Supabase."""
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         query = sb.table("congress_trades").select("*")
 
         cutoff = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
@@ -229,8 +228,10 @@ async def handle_get_congress_trades(
         house_trades = await fetch_congress_trades_from_fmp(chamber="house", symbol=symbol)
         combined = senate_trades + house_trades
         if combined:
-            with contextlib.suppress(Exception):
+            try:
                 await upsert_congress_trades_to_db(combined)
+            except Exception:
+                logger.exception("Failed to cache live congress trades")
 
             cutoff = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
             filtered = [t for t in combined if t.get("disclosure_date", "") >= cutoff]

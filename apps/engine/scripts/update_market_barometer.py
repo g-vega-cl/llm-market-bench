@@ -17,7 +17,7 @@ from datetime import datetime
 import httpx
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.providers.fmp import FMPProvider
 
 # Configuration
@@ -409,7 +409,7 @@ async def calculate_barometer():
 
     # 3. Store to Supabase
     try:
-        supabase = get_supabase_client()
+        db = get_db_client()
         today_str = datetime.now().strftime("%Y-%m-%d")
 
         payload = {
@@ -424,7 +424,7 @@ async def calculate_barometer():
             "updated_at": datetime.now().isoformat(),
         }
 
-        supabase.table("market_barometer_history").upsert(payload).execute()
+        db.table("market_barometer_history").upsert(payload).execute()
         logger.info(f"S&P 500 Market Health Barometer saved successfully for date {today_str}.")
     except Exception as e:
         logger.exception(f"Failed to save Market Health Barometer to Supabase: {e}")

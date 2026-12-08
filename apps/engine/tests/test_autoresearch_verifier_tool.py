@@ -63,7 +63,7 @@ async def test_inspect_verifier_rules_tool_claude_track_payload():
     chain.execute = AsyncMock(return_value=mock_res)
     mock_sb.table.return_value = chain
 
-    with patch("core.llm.tools.get_async_supabase_client", return_value=mock_sb):
+    with patch("core.llm.tools.get_async_db_client", return_value=mock_sb):
         output = await tools.execute_inspect_verifier_rules_tool(track_id="track_claude", limit=5)
 
     # 1. Contains verbatim verifier SOP
@@ -99,7 +99,7 @@ async def test_inspect_verifier_rules_tool_claude_track_zero_rejections():
     chain.execute = AsyncMock(return_value=mock_res)
     mock_sb.table.return_value = chain
 
-    with patch("core.llm.tools.get_async_supabase_client", return_value=mock_sb):
+    with patch("core.llm.tools.get_async_db_client", return_value=mock_sb):
         output = await tools.execute_inspect_verifier_rules_tool(track_id="track_claude", limit=5)
 
     # Contains SOP and nudge even with zero rejections

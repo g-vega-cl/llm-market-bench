@@ -112,7 +112,7 @@ async def test_run_sector_predictions_all_four_models():
     mock_client.table.side_effect = mock_table_routing_with_upsert
 
     with (
-        patch("tasks.sector_predictor.get_supabase_client", return_value=mock_client),
+        patch("tasks.sector_predictor.get_db_client", return_value=mock_client),
         patch("tasks.sector_predictor.get_deepseek_client", return_value=mock_inst_client),
         patch("tasks.sector_predictor.get_gemini_client", return_value=mock_inst_client),
         patch("tasks.sector_predictor.get_openai_client", return_value=mock_inst_client),
@@ -205,7 +205,7 @@ async def test_openai_reasoning_effort_none_passed():
     mock_minimax_client.close = AsyncMock()
 
     with (
-        patch("tasks.sector_predictor.get_supabase_client", return_value=mock_client),
+        patch("tasks.sector_predictor.get_db_client", return_value=mock_client),
         patch("tasks.sector_predictor.get_deepseek_client", return_value=mock_other_inst_client),
         patch("tasks.sector_predictor.get_gemini_client", return_value=mock_other_inst_client),
         patch("tasks.sector_predictor.get_openai_client", return_value=mock_openai_inst_client),
@@ -282,7 +282,7 @@ async def test_minimax_max_completion_tokens_and_conciseness_note():
     mock_minimax_client.close = AsyncMock()
 
     with (
-        patch("tasks.sector_predictor.get_supabase_client", return_value=mock_client),
+        patch("tasks.sector_predictor.get_db_client", return_value=mock_client),
         patch("tasks.sector_predictor.get_deepseek_client", return_value=mock_inst_client),
         patch("tasks.sector_predictor.get_gemini_client", return_value=mock_inst_client),
         patch("tasks.sector_predictor.get_openai_client", return_value=mock_inst_client),
@@ -339,7 +339,7 @@ async def test_sector_predictor_injects_fred_macro_and_yield_regime():
     )
 
     with (
-        patch("tasks.sector_predictor.get_supabase_client", return_value=mock_client),
+        patch("tasks.sector_predictor.get_db_client", return_value=mock_client),
         patch("tasks.sector_predictor.get_deepseek_client", return_value=mock_inst_client),
         patch("tasks.sector_predictor.get_gemini_client", return_value=mock_inst_client),
         patch("tasks.sector_predictor.get_openai_client", return_value=mock_inst_client),

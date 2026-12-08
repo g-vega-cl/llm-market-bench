@@ -15,12 +15,12 @@ async def test_market_data_ancient_price_rejection():
     mdm = MarketDataManager()
     ticker = "CSCO"
 
-    # Mock supabase client to return an ancient price (e.g., from 2024)
-    mock_supabase = MagicMock()
-    mdm.client = mock_supabase
+    # Mock db client to return an ancient price (e.g., from 2024)
+    mock_db = MagicMock()
+    mdm.client = mock_db
 
     ancient_date = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=365)).isoformat()
-    mock_supabase.table().select().eq().order().limit().execute.return_value = MagicMock(
+    mock_db.table().select().eq().order().limit().execute.return_value = MagicMock(
         data=[{"ticker": ticker, "price": 81.85, "market_cap": 300e9, "fetched_at": ancient_date}]
     )
 

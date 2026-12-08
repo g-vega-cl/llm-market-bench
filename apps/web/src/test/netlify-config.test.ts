@@ -111,7 +111,7 @@ test('netlify.toml [build] ignore skips backend/docs-only commits while preservi
             {
                 'apps/engine/main.py': 'print("v2")\n',
                 'packages/ui-design-system/src/index.ts': 'export const y = 2;\n',
-                'supabase/migrations/001.sql': 'SELECT 1;\n',
+                'db/migrations/001.sql': 'SELECT 1;\n',
             },
             'mixed engine and shared ui',
         );
@@ -128,7 +128,7 @@ test('netlify.toml [build] ignore skips backend/docs-only commits while preservi
         // 4. Web + Wiki commit must run build (exit 1)
         expect(runIgnoreCommand(ignoreCmd, repoDir, engineOnlySha, webAndWikiSha)).toBe(1);
 
-        // 5. Mixed engine + packages + supabase commit must run build (exit 1)
+        // 5. Mixed engine + packages + db commit must run build (exit 1)
         expect(runIgnoreCommand(ignoreCmd, repoDir, webAndWikiSha, mixedSha)).toBe(1);
     } finally {
         rmSync(repoDir, { recursive: true, force: true });

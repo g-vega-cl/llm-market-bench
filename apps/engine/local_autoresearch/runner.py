@@ -14,7 +14,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.daily_predictor_prompts import format_jev_curated_prompt_content
 from local_autoresearch.cache_builder import (
     DEFAULT_CACHE_DB,
@@ -690,7 +690,7 @@ def promote_baseline_to_supabase(
         logger.info(f"[DRY RUN] Would promote {best['variant_tag']} to track {track_id}: tag={tag}")
         return record
 
-    client = get_supabase_client()
+    client = get_db_client()
     # Demote only existing active records for this specific track
     client.table("prompt_experiments").update({"status": "saved"}).eq("prompt_name", "DAILY_PREDICTOR_PROMPT").eq(
         "track_id", track_id
@@ -933,7 +933,7 @@ def _handle_raw_data_and_cache(args: argparse.Namespace) -> bool:
         return True
 
     if args.init_cache:
-        client = get_supabase_client()
+        client = get_db_client()
         count = asyncio.run(build_cache_from_supabase(client, limit_days=args.limit_cache_days, db_path=args.cache_db))
         print(f"Cache initialization complete: {count} historical days cached in {args.cache_db}.")
         if not any(arg.startswith("--iterations") for arg in sys.argv):

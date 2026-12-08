@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.alpaca_broker import AlpacaBroker, _format_alpaca_error, _is_terminal_rejection
 from execution.venue_side import PRIMARY, account_for, account_for_side, venue_side
 
@@ -375,7 +375,7 @@ async def flatten_receipts(
             logger.exception("[Alpaca] Flatten: account verification failed; budgeting by label")
 
     now = now_utc or datetime.now(UTC)
-    sb_client = sb if sb is not None else get_supabase_client()
+    sb_client = sb if sb is not None else get_db_client()
     used = _flatten_attempts(sb_client, now)
     results: list[dict[str, Any]] = []
 
@@ -563,7 +563,7 @@ async def drain_pending_receipts(
     if not session_is_open(now):
         return 0
 
-    sb_client = sb if sb is not None else get_supabase_client()
+    sb_client = sb if sb is not None else get_db_client()
     columns = "client_order_id,trade_id,symbol,side,ledger_signal,status"
     try:
         parked = (
@@ -716,7 +716,7 @@ async def drain_unattested_trades(
     if not session_is_open(now):
         return 0
 
-    sb_client = sb if sb is not None else get_supabase_client()
+    sb_client = sb if sb is not None else get_db_client()
     try:
         res = (
             sb_client.table("trades")

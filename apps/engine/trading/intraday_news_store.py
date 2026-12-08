@@ -15,7 +15,7 @@ from analysis.intraday_news_aggregator import (
     is_scheduled_macro_release,
 )
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 RECENT_WINDOW_HOURS = 24
 RECENT_HEADLINE_LIMIT = 500
@@ -65,7 +65,7 @@ async def persist_intraday_news(
     if not news_items:
         return 0
 
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     if not sb:
         return 0
 

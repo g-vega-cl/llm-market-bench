@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analysis.catalyst_radar import compute_and_store_catalyst_radar
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 def main():
@@ -51,7 +51,7 @@ def main():
         args.min_similarity,
     )
 
-    sb = get_supabase_client()
+    sb = get_db_client()
     if args.dry_run:
         from analysis.catalyst_radar import fetch_catalyst_radar
 

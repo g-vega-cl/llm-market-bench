@@ -18,7 +18,7 @@ from core.config import (
     OPTIONS_CACHE_TTL_SECONDS,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 # =============================================================================
 # BLACK-SCHOLES ANALYTICAL ENGINE
@@ -545,7 +545,7 @@ class MassiveOptionsClient:
 
     def _get_supabase(self):
         """Helper to get Supabase client."""
-        return get_supabase_client()
+        return get_db_client()
 
     async def get_spot_price(self, ticker: str) -> float | None:
         """Resolve current or previous close spot price for underlying ticker via MDM or Polygon /prev endpoint."""

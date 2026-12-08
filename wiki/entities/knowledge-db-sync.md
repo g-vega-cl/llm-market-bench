@@ -53,7 +53,7 @@ External Supabase (knowledge_emails)
    - Disable with `--skip-documents` when only the email corpus is wanted.
    - `sync_knowledge_db.py` imports `fetch_and_export_documents` from this module (with a script-mode fallback import) and runs it as Step 3b, before the QMD refresh. The QMD index is refreshed when either emails or documents were written.
 
-6. **Credential Resolution (`get_supabase_client` / `_resolve_key`)**:
+6. **Credential Resolution (`get_db_client` / `_resolve_key`)**:
    - Loads **every** candidate env file (`apps/engine/.env`, `../knowledge-db/.env`, repo-root `.env`) unconditionally — `dotenv` never overrides an already-set variable — so a secret key living in `../knowledge-db/.env` is visible even when `apps/engine/.env` already supplied an anon key.
    - URL resolves from `MISC_SUPABASE_URL` → `SUPABASE_URL` → `VITE_SUPABASE_URL`; the key resolves via `_resolve_key()` (service-level key wins over anon).
 

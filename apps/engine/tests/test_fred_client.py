@@ -62,7 +62,7 @@ async def test_fetch_fred_series_cache_hit():
     mock_table.select.return_value = mock_select
     mock_sb.table.return_value = mock_table
 
-    with patch("core.fred.get_async_supabase_client", new_callable=AsyncMock) as mock_get_sb:
+    with patch("core.fred.get_async_db_client", new_callable=AsyncMock) as mock_get_sb:
         mock_get_sb.return_value = mock_sb
         with patch("httpx.AsyncClient.get") as mock_http_get:
             result = await fetch_fred_series_observations("fed_funds", lookback_periods=5)
@@ -116,7 +116,7 @@ async def test_fetch_fred_series_cache_miss_and_fetch():
     }
 
     with (
-        patch("core.fred.get_async_supabase_client", new_callable=AsyncMock) as mock_get_sb,
+        patch("core.fred.get_async_db_client", new_callable=AsyncMock) as mock_get_sb,
         patch("core.fred.FRED_API_KEY", "test_api_key"),
         patch("httpx.AsyncClient.get", new_callable=AsyncMock) as mock_http_get,
     ):

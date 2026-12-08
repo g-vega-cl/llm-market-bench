@@ -46,7 +46,7 @@ async def test_task_health_check_liquidates_zombie_and_retains_winner(mock_portf
     """In health_check mode, ZOM is liquidated while DECK is retained. No new buys are made."""
     with (
         patch("tasks.smid_compounder_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.smid_compounder_task.get_supabase_client"),
+        patch("tasks.smid_compounder_task.get_db_client"),
         patch("tasks.smid_compounder_task.fetch_current_price_and_market_cap") as mock_price_cap,
         patch("tasks.smid_compounder_task.fetch_holding_statements") as mock_stmts,
     ):
@@ -103,7 +103,7 @@ async def test_task_rebalance_mode_deploys_buys(mock_portfolio):
     """In rebalance mode, ZOM is liquidated, DECK is retained, and new candidates are bought."""
     with (
         patch("tasks.smid_compounder_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.smid_compounder_task.get_supabase_client"),
+        patch("tasks.smid_compounder_task.get_db_client"),
         patch("tasks.smid_compounder_task.fetch_current_price_and_market_cap") as mock_price_cap,
         patch("tasks.smid_compounder_task.fetch_holding_statements") as mock_stmts,
         patch("tasks.smid_compounder_task.fetch_screened_candidates") as mock_screen,
@@ -177,7 +177,7 @@ async def test_task_dry_run_executes_no_orders(mock_portfolio):
     """In dry_run mode, orders are computed but execute_trade is never called."""
     with (
         patch("tasks.smid_compounder_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.smid_compounder_task.get_supabase_client"),
+        patch("tasks.smid_compounder_task.get_db_client"),
         patch("tasks.smid_compounder_task.fetch_current_price_and_market_cap") as mock_price_cap,
         patch("tasks.smid_compounder_task.fetch_holding_statements") as mock_stmts,
         patch("tasks.smid_compounder_task.fetch_screened_candidates", return_value=[]),

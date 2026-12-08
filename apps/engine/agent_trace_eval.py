@@ -28,7 +28,7 @@ WEB_UI_SUFFIXES = (".tsx", ".css", ".html")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 READ_TOOLS = frozenset({"read_file", "read", "view_file"})
 REVIEWER_TOOLS = frozenset({"invoke_subagent", "delegate_task", "subagent", "reviewer"})
-REPO_MARKERS = ("apps/", "packages/", "specs/", "wiki/", ".agents/", ".pi/", ".scratch/", "supabase/", "scripts/")
+REPO_MARKERS = ("apps/", "packages/", "specs/", "wiki/", ".agents/", ".pi/", ".scratch/", "db/", "scripts/")
 VERIFY_CMD_RE = re.compile(
     r"\b(?:pytest|vitest|verify\.sh|ruff|biome|typecheck|wiki_lint\.py|pnpm\s+(?:test|build))\b", re.IGNORECASE
 )

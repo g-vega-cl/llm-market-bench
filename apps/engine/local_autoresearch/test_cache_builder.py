@@ -137,7 +137,7 @@ def test_extract_features_with_production_headers():
 
 @pytest.mark.asyncio
 async def test_build_cache_from_supabase_hermetic(temp_cache_db):
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_pred_data = [
         {
             "target_date": "2026-10-01",
@@ -158,10 +158,10 @@ async def test_build_cache_from_supabase_hermetic(temp_cache_db):
         }
     ]
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = mock_pred_data
-    mock_supabase.table.return_value.select.return_value.gte.return_value.lte.return_value.limit.return_value.execute.return_value.data = mock_news_data
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = mock_pred_data
+    mock_db.table.return_value.select.return_value.gte.return_value.lte.return_value.limit.return_value.execute.return_value.data = mock_news_data
 
-    count = await build_cache_from_supabase(mock_supabase, limit_days=10, db_path=temp_cache_db)
+    count = await build_cache_from_supabase(mock_db, limit_days=10, db_path=temp_cache_db)
     assert count == 1
 
     weeks = load_cached_weeks(db_path=temp_cache_db)

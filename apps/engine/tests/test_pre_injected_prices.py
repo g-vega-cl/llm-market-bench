@@ -272,7 +272,7 @@ class TestPrimaryAnalysisInjectedPricesIntegration:
         with (
             patch("analysis.analyze.Portfolio") as mock_portfolio_class,
             patch("analysis.analyze.MarketDataManager") as mock_market_data_class,
-            patch("analysis.analyze.get_supabase_client", return_value=mock_sb),
+            patch("analysis.analyze.get_db_client", return_value=mock_sb),
             patch("analysis.pre_filter.summarize_newsletters", AsyncMock(return_value={})),
             patch("core.llm.prompt_factory.PromptFactory.build_analysis_messages", build_analysis_mock),
             patch("analysis.analyze.MODELS", [{"provider": "openai", "model": "gpt-4"}]),

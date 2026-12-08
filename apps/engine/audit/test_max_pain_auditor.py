@@ -8,7 +8,7 @@ import pytest
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     """Mock Supabase client with chainable query builder methods."""
     client = MagicMock()
     table_mock = MagicMock()
@@ -21,7 +21,7 @@ def mock_supabase():
 
 
 @pytest.mark.asyncio
-async def test_audit_max_pain_live_exit_pass_preferred_over_backfill(mock_supabase):
+async def test_audit_max_pain_live_exit_pass_preferred_over_backfill(mock_db):
     """Auto-heal must try a live exit pass first and skip the modeled fallback when it clears the book."""
     from audit.max_pain_auditor import _attempt_live_max_pain_exit
 
@@ -36,21 +36,21 @@ async def test_audit_max_pain_live_exit_pass_preferred_over_backfill(mock_supaba
         )
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     async def fake_exit(**kwargs):
         remaining["open"] = False
         return {"status": "success", "sales": [{"ticker": "SPY", "shares": 10}]}
 
     with patch("tasks.max_pain_task.run_max_pain_task", side_effect=fake_exit) as mock_task:
-        ok = await _attempt_live_max_pain_exit(mock_supabase, "p-max-pain")
+        ok = await _attempt_live_max_pain_exit(mock_db, "p-max-pain")
 
     assert ok is True
     mock_task.assert_awaited_once_with(action="exit", dry_run=False)
 
 
 @pytest.mark.asyncio
-async def test_audit_max_pain_live_exit_failure_returns_false(mock_supabase):
+async def test_audit_max_pain_live_exit_failure_returns_false(mock_db):
     """When the live pass leaves positions open, the auditor must fall back to the modeled exit."""
     from audit.max_pain_auditor import _attempt_live_max_pain_exit
 
@@ -61,20 +61,20 @@ async def test_audit_max_pain_live_exit_failure_returns_false(mock_supabase):
         mock_t.execute.return_value = MagicMock(data=[{"ticker": "SPY", "quantity": 10}])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     with patch(
         "tasks.max_pain_task.run_max_pain_task",
         new_callable=AsyncMock,
         return_value={"status": "success", "sales": []},
     ):
-        ok = await _attempt_live_max_pain_exit(mock_supabase, "p-max-pain")
+        ok = await _attempt_live_max_pain_exit(mock_db, "p-max-pain")
 
     assert ok is False
 
 
 @pytest.mark.asyncio
-async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_supabase):
+async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_db):
     """A leftover position after the close is flagged; the auditor never sells it."""
     from audit.max_pain_auditor import audit_max_pain_portfolio
 
@@ -99,8 +99,8 @@ async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_supa
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
-    mock_supabase.rpc.return_value.execute.return_value = MagicMock(
+    mock_db.table.side_effect = table_router
+    mock_db.rpc.return_value.execute.return_value = MagicMock(
         data={"trade_id": "trade-1", "cash_balance": 2370.0, "total_equity": 9800.0}
     )
 
@@ -117,7 +117,7 @@ async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_supa
         ),
     ):
         anomalies, healed, flagged = await audit_max_pain_portfolio(
-            client=mock_supabase,
+            client=mock_db,
             port_by_owner={"sys-max-pain": {"id": portfolio_id, "cash_balance": 1000.0}},
             target_date="2026-10-22",
             dates_to_check=["2026-10-22"],
@@ -127,4 +127,4 @@ async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_supa
     assert [a["type"] for a in anomalies] == ["UNLIQUIDATED_MAX_PAIN_POSITION"]
     assert flagged and healed == []
     # Read-only: no trade RPC, no exit path.
-    assert not mock_supabase.rpc.called
+    assert not mock_db.rpc.called

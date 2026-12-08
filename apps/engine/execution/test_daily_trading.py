@@ -148,7 +148,7 @@ async def test_execute_system_daily_close_trade_flow():
     performance_upserts = []
     test_pid = str(uuid4())
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     def mock_table(name: str):
         table_mock = MagicMock()
@@ -181,11 +181,11 @@ async def test_execute_system_daily_close_trade_flow():
             )
         return table_mock
 
-    mock_supabase.table.side_effect = mock_table
+    mock_db.table.side_effect = mock_table
 
     with (
-        patch("execution.daily_trading.get_supabase_client", return_value=mock_supabase),
-        patch("execution.portfolio.get_supabase_client", return_value=mock_supabase),
+        patch("execution.daily_trading.get_db_client", return_value=mock_db),
+        patch("execution.portfolio.get_db_client", return_value=mock_db),
     ):
         res = await execute_system_daily_close_trade(
             prediction=pred,
@@ -263,7 +263,7 @@ async def test_execute_system_daily_close_trade_idempotency():
     mock_client.table.side_effect = mock_table
 
     with (
-        patch("execution.daily_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.daily_trading.get_db_client", return_value=mock_client),
         patch("execution.daily_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_system_daily_close_trade(pred, intraday, slippage_bps=2.0)
@@ -317,7 +317,7 @@ async def test_execute_system_daily_trade_target_flow():
     mock_client.table.side_effect = mock_table
 
     with (
-        patch("execution.daily_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.daily_trading.get_db_client", return_value=mock_client),
         patch("execution.daily_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_system_daily_trade(pred, intraday)
@@ -472,8 +472,8 @@ async def test_get_or_create_system_portfolio_blocks_unapproved_daily_spy_owners
 
     mock_client = MagicMock()
     with (
-        patch("execution.daily_trading.get_supabase_client", return_value=mock_client),
-        patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
+        patch("execution.daily_trading.get_db_client", return_value=mock_client),
+        patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch("execution.portfolio.Portfolio.initialize", new_callable=AsyncMock),
     ):
         for bad_owner in (
@@ -533,7 +533,7 @@ async def test_get_or_create_system_portfolio_still_allows_non_spy_portfolios():
     mock_client.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": uid}])
 
     with (
-        patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
+        patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch("execution.portfolio.Portfolio.initialize", new_callable=AsyncMock),
     ):
         p = await sp_get_or_create("sys-daily-tlt-close-gpt-6-luna")
@@ -562,7 +562,7 @@ async def test_portfolio_initialize_and_whitespace_guard_block_unapproved_spy_ow
 
     mock_client = MagicMock()
     mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_client):
+    with patch("execution.portfolio.get_db_client", return_value=mock_client):
         p = Portfolio("sys-daily-spy-gpt-6-luna")
         with pytest.raises(ValueError, match="daily SPY"):
             await p.initialize()

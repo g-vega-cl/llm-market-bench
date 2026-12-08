@@ -18,7 +18,7 @@ from core.config import (
     ALPACA_PAPER_ENDPOINT,
     ALPACA_SECRET_KEY,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.market_data import MarketDataManager
 
 logger = logging.getLogger("engine")
@@ -29,11 +29,11 @@ class AlpacaAuditReconciler:
 
     def __init__(
         self,
-        supabase_client=None,
+        db_client=None,
         alpaca_client: TradingClient | None = None,
         market_data_manager: MarketDataManager | None = None,
     ):
-        self.supabase = supabase_client or get_supabase_client()
+        self.supabase = db_client or get_db_client()
         self._alpaca = alpaca_client
         self._mdm = market_data_manager or MarketDataManager()
 

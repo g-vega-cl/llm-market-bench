@@ -49,7 +49,7 @@ def test_retrieve_uncrowded_trades_formats_results():
     mock_client = MagicMock()
     mock_client.table.return_value.select.return_value.eq.return_value.in_.return_value.order.return_value.limit.return_value.execute.return_value = mock_response
 
-    with patch("memory.store.get_supabase_client", return_value=mock_client):
+    with patch("memory.store.get_db_client", return_value=mock_client):
         from memory.store import retrieve_uncrowded_trades
 
         result = retrieve_uncrowded_trades(limit=5)
@@ -67,7 +67,7 @@ def test_retrieve_uncrowded_trades_returns_empty_on_no_data():
     mock_client = MagicMock()
     mock_client.table.return_value.select.return_value.eq.return_value.in_.return_value.order.return_value.limit.return_value.execute.return_value = mock_response
 
-    with patch("memory.store.get_supabase_client", return_value=mock_client):
+    with patch("memory.store.get_db_client", return_value=mock_client):
         from memory.store import retrieve_uncrowded_trades
 
         result = retrieve_uncrowded_trades(limit=5)
@@ -77,7 +77,7 @@ def test_retrieve_uncrowded_trades_returns_empty_on_no_data():
 
 def test_retrieve_uncrowded_trades_returns_empty_on_exception():
     """retrieve_uncrowded_trades must return '' gracefully on DB errors."""
-    with patch("memory.store.get_supabase_client", side_effect=Exception("DB down")):
+    with patch("memory.store.get_db_client", side_effect=Exception("DB down")):
         from memory.store import retrieve_uncrowded_trades
 
         result = retrieve_uncrowded_trades(limit=5)
@@ -104,7 +104,7 @@ async def test_analyze_trading_decisions_populates_uncrowded_context():
     fake_chunk = {"source_id": "test-src-1", "content": "AI rotation article text"}
 
     with (
-        patch("memory.store.get_supabase_client", return_value=MagicMock()),
+        patch("memory.store.get_db_client", return_value=MagicMock()),
         patch("analysis.analyze.retrieve_uncrowded_trades", return_value=fake_uncrowded),
         patch("analysis.analyze.retrieve_top_memories", return_value=""),
         patch("analysis.analyze.get_top_trending_concepts", return_value=""),

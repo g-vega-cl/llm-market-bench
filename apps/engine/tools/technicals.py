@@ -107,9 +107,9 @@ def compute_technical_snapshot(
 def _fetch_cutoff_history_from_db(ticker: str, cutoff_date: str) -> list[dict[str, Any]]:
     """Query Postgres price_history directly up to cutoff_date so >1Y historical windows never truncate."""
     try:
-        from core.db import get_supabase_client
+        from core.db import get_db_client
 
-        sb = get_supabase_client()
+        sb = get_db_client()
         res = (
             sb.table("price_history")
             .select("price, close, volume, fetched_at")

@@ -14,7 +14,7 @@ from execution.daily_reconciliation import get_daily_session_open_price
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     """Mock Supabase client for hermetic execution tests."""
     client = MagicMock()
     table_mock = MagicMock()
@@ -26,43 +26,43 @@ def mock_supabase():
 
 
 @pytest.mark.asyncio
-async def test_get_daily_session_open_price_from_predictions(mock_supabase):
+async def test_get_daily_session_open_price_from_predictions(mock_db):
     """Verify get_daily_session_open_price pulls open_price from daily_predictions."""
     table_mock = MagicMock()
     table_mock.select.return_value = table_mock
     table_mock.eq.return_value = table_mock
     table_mock.execute.return_value = MagicMock(data=[{"open_price": 770.58}])
-    mock_supabase.table.return_value = table_mock
+    mock_db.table.return_value = table_mock
 
-    open_p = await get_daily_session_open_price("TLT", "2026-10-02", client=mock_supabase)
+    open_p = await get_daily_session_open_price("TLT", "2026-10-02", client=mock_db)
     assert open_p == 770.58
 
 
 @pytest.mark.asyncio
-async def test_get_daily_session_open_price_fallback_to_intraday(mock_supabase):
+async def test_get_daily_session_open_price_fallback_to_intraday(mock_db):
     """Verify get_daily_session_open_price falls back to fetch_intraday_prices when prediction has no open."""
     table_mock = MagicMock()
     table_mock.select.return_value = table_mock
     table_mock.eq.return_value = table_mock
     table_mock.execute.return_value = MagicMock(data=[])
-    mock_supabase.table.return_value = table_mock
+    mock_db.table.return_value = table_mock
 
     with patch(
         "tasks.evaluate_daily_predictions.fetch_intraday_prices",
         new=AsyncMock(return_value=(768.42, 770.0, 765.0, 769.0)),
     ):
-        open_p = await get_daily_session_open_price("TLT", "2026-10-02", client=mock_supabase)
+        open_p = await get_daily_session_open_price("TLT", "2026-10-02", client=mock_db)
         assert open_p == 768.42
 
 
 @pytest.mark.asyncio
-async def test_get_daily_session_open_price_falls_back_to_the_quote_open(mock_supabase):
+async def test_get_daily_session_open_price_falls_back_to_the_quote_open(mock_db):
     """Tier 3: when no prediction open and no bars exist yet, use the quote's open field."""
     table_mock = MagicMock()
     table_mock.select.return_value = table_mock
     table_mock.eq.return_value = table_mock
     table_mock.execute.return_value = MagicMock(data=[])
-    mock_supabase.table.return_value = table_mock
+    mock_db.table.return_value = table_mock
 
     quote = MagicMock()
     quote.open_price = 701.25
@@ -74,18 +74,18 @@ async def test_get_daily_session_open_price_falls_back_to_the_quote_open(mock_su
         ),
         patch("execution.market_data.MarketDataManager.get_quote", new=AsyncMock(return_value=quote)),
     ):
-        open_p = await get_daily_session_open_price("TLT", "2026-10-02", client=mock_supabase)
+        open_p = await get_daily_session_open_price("TLT", "2026-10-02", client=mock_db)
         assert open_p == 701.25
 
 
 @pytest.mark.asyncio
-async def test_get_daily_session_open_price_returns_none_when_every_tier_is_empty(mock_supabase):
+async def test_get_daily_session_open_price_returns_none_when_every_tier_is_empty(mock_db):
     """No prediction open, no bars, and a quote without an open field must not invent a price."""
     table_mock = MagicMock()
     table_mock.select.return_value = table_mock
     table_mock.eq.return_value = table_mock
     table_mock.execute.return_value = MagicMock(data=[])
-    mock_supabase.table.return_value = table_mock
+    mock_db.table.return_value = table_mock
 
     quote = MagicMock()
     quote.open_price = None
@@ -97,4 +97,4 @@ async def test_get_daily_session_open_price_returns_none_when_every_tier_is_empt
         ),
         patch("execution.market_data.MarketDataManager.get_quote", new=AsyncMock(return_value=quote)),
     ):
-        assert await get_daily_session_open_price("TLT", "2026-10-02", client=mock_supabase) is None
+        assert await get_daily_session_open_price("TLT", "2026-10-02", client=mock_db) is None

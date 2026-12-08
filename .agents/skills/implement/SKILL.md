@@ -30,7 +30,7 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
    ## Permitted Paths
    - `path/to/file.py`, `path/to/test_file.py`
    ## Forbidden Red-Line Paths
-   - `supabase/migrations/*`, `apps/engine/autoresearch/evaluator.py`
+   - `db/migrations/*`, `apps/engine/autoresearch/evaluator.py`
    ## Verification Commands
    - `cd apps/engine && ./.venv/bin/python3 -m pytest path/to/test_file.py`
    ```
@@ -61,7 +61,7 @@ For each vertical behavior in the plan:
 ## 4. Red-line boundaries & stall escalation
 
 Stop early and alert the user on CLI or Telegram **only** if:
-- Completing the task requires an unapproved Red-Line edit (defined in `apps/engine/gate_policies.py`: `supabase/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, safety-gate/hook scripts, `.github/workflows/*`, or new package dependencies).
+- Completing the task requires an unapproved Red-Line edit (defined in `apps/engine/gate_policies.py`: `db/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, safety-gate/hook scripts, `.github/workflows/*`, or new package dependencies).
 - The same check stalls for **2 consecutive fix rounds**: revert the failed patch, record a 3-line negative-knowledge note under `## Failed Attempts` in `specs/<slug>/PROGRESS.md` naming what failed, and ask the user or escalate model tier.
 - When resolving a repeatable agent blind spot, lock the fix into the relevant skill or hook plus a regression test (or `apps/engine/agent_trace_eval.py` check) instead of bloating `AGENTS.md`.
 

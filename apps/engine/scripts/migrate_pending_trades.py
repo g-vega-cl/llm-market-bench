@@ -15,7 +15,7 @@ from core.config import (
     ALPACA_SECRET_KEY,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 # Terminal Alpaca statuses mapping to Supabase alpaca_status
 TERMINAL_STATUSES = {
@@ -38,11 +38,11 @@ def migrate_pending_trades() -> dict:
         paper=True,
         url_override=ALPACA_PAPER_ENDPOINT,
     )
-    supabase = get_supabase_client()
+    db = get_db_client()
 
     # Query trades in PENDING status
     result = (
-        supabase.table("trades")
+        db.table("trades")
         .select("id", "alpaca_order_id")
         .eq("alpaca_status", "PENDING")
         .not_.is_("alpaca_order_id", "null")
@@ -91,7 +91,7 @@ def migrate_pending_trades() -> dict:
                         else:
                             update_payload["alpaca_filled_at"] = str(filled_at)
 
-                supabase.table("trades").update(update_payload).eq("id", trade_id).execute()
+                db.table("trades").update(update_payload).eq("id", trade_id).execute()
                 counts[new_status.lower()] += 1
                 logger.info(f"  {order_id}: PENDING → {new_status}")
             else:

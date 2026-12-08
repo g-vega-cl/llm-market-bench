@@ -17,7 +17,7 @@ from core.config import (
     OPENROUTER_API_KEY,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.economic_releases import fetch_economic_calendar_events
 from core.llm.openrouter_calls import post_decisions
 
@@ -240,7 +240,7 @@ async def fetch_raw_intraday_events() -> list[dict[str, Any]]:
 
 async def get_recent_vetted_news(limit: int = 15, sb_client=None) -> list[dict[str, Any]]:
     """Retrieve recently vetted MARKET_MOVING news from Supabase."""
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     since_iso = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
     try:
         resp = (
@@ -269,7 +269,7 @@ async def get_recent_community_claims(
     wire fact, so it is never mixed into the MARKET_MOVING window the trader cites.
     At most one claim per run is returned, so one flood run cannot fill every slot.
     """
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     since_iso = (datetime.now(UTC) - timedelta(hours=max_age_hours)).isoformat()
     try:
         resp = (
@@ -307,7 +307,7 @@ async def get_recent_community_claims(
 
 async def sync_intraday_market_news(force: bool = False, sb_client=None) -> list[dict[str, Any]]:
     """Ingests raw intraday events, screens them with TypeSafe Jev, and persists evaluated items."""
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     recent = await get_recent_vetted_news(limit=20, sb_client=sb)
     if not force and recent:
         newest = recent[0].get("created_at")

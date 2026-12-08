@@ -171,7 +171,7 @@ async def test_execute_mechanical_sector_rebalance_execution():
     }
 
     with (
-        patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
+        patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch("execution.system_portfolios.get_or_create_system_portfolio") as mock_get_port,
     ):
         mock_port = MagicMock()
@@ -261,7 +261,7 @@ async def test_execute_all_system_mechanical_sector_rebalances():
     }
 
     with (
-        patch("execution.system_portfolios.get_supabase_client", return_value=mock_client),
+        patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch(
             "execution.system_portfolios.execute_mechanical_sector_rebalance", new_callable=AsyncMock
         ) as mock_exec_one,

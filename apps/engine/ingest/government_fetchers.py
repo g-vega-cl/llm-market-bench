@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 FISCAL_DATA_BASE_URL = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service"
 USASPENDING_AWARDS_URL = "https://api.usaspending.gov/api/v2/search/spending_by_award/"
@@ -182,7 +182,7 @@ async def upsert_gov_macro_liquidity(records: list[dict[str, Any]]) -> int:
     if not records:
         return 0
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         res = sb.table("gov_macro_liquidity").upsert(records, on_conflict="record_date").execute()
         data = getattr(res, "data", None)
         return len(data) if data else len(records)
@@ -377,7 +377,7 @@ async def upsert_gov_contracts(contracts: list[dict[str, Any]]) -> int:
     if not contracts:
         return 0
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         res = (
             sb.table("gov_contracts")
             .upsert(

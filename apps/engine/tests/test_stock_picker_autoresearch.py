@@ -57,7 +57,7 @@ def test_calculate_stock_picker_hurdle_score_clamping():
 
 @pytest.mark.asyncio
 async def test_run_stock_picker_autoresearch_mutation_deployment():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Mock past 5 baskets for deepseek-flash
     mock_baskets = [
@@ -71,17 +71,17 @@ async def test_run_stock_picker_autoresearch_mutation_deployment():
     ]
     mock_picks = [{"confidence": 65.0, "is_hit": True} for _ in range(30)]
 
-    mock_supabase.table().select().eq().eq().gte().execute.return_value = MagicMock(data=mock_baskets)
-    mock_supabase.table().select().in_().eq().execute.return_value = MagicMock(data=mock_picks)
+    mock_db.table().select().eq().eq().gte().execute.return_value = MagicMock(data=mock_baskets)
+    mock_db.table().select().in_().eq().execute.return_value = MagicMock(data=mock_picks)
 
     # Mock active prompt query
     active_prompt = STOCK_PICKER_CONSTRAINTS_HEADER + STOCK_PICKER_MUTABLE_STRATEGIES + STOCK_PICKER_CONSTRAINTS_FOOTER
-    mock_supabase.table().select().eq().eq().eq().order().limit().execute.return_value = MagicMock(
+    mock_db.table().select().eq().eq().eq().order().limit().execute.return_value = MagicMock(
         data=[{"variant_tag": "active-v1", "prompt_content": active_prompt}]
     )
 
     # Mock prompt experiments for baseline comparison
-    mock_supabase.table().select().eq().eq().execute.return_value = MagicMock(
+    mock_db.table().select().eq().eq().execute.return_value = MagicMock(
         data=[{"variant_tag": "active-v1", "status": "baseline", "metrics": {"hurdle_score": 50.0}}]
     )
 
@@ -94,7 +94,7 @@ async def test_run_stock_picker_autoresearch_mutation_deployment():
     mock_ds_client.chat.completions.create = AsyncMock(return_value=mock_meta_response)
 
     with (
-        patch("tasks.stock_picker_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.stock_picker_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.stock_picker_autoresearch.get_deepseek_client", return_value=mock_ds_client),
         patch("tasks.stock_picker_autoresearch.close_client", new_callable=AsyncMock),
         patch("tasks.stock_picker_autoresearch.TARGET_TRACK_MODELS", ["deepseek-flash"]),
@@ -102,7 +102,7 @@ async def test_run_stock_picker_autoresearch_mutation_deployment():
         await run_stock_picker_autoresearch(days=7, dry_run=False, cold_start=False)
 
         # Verify new prompt variant was inserted with status='active'
-        insert_calls = mock_supabase.table().insert.call_args_list
+        insert_calls = mock_db.table().insert.call_args_list
         assert len(insert_calls) >= 1
 
         variant_insert = insert_calls[0][0][0]
@@ -135,7 +135,7 @@ def test_sanitize_mutated_stock_strategy_strips_fences_and_preserves_header():
 
 @pytest.mark.asyncio
 async def test_run_stock_picker_autoresearch_ratchet_reversion_on_baseline_miss():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Low-performing week (hit rate 20%, alpha -2%) -> score ~ 27.0
     mock_baskets = [
@@ -149,8 +149,8 @@ async def test_run_stock_picker_autoresearch_ratchet_reversion_on_baseline_miss(
     ]
     mock_picks = [{"confidence": 80.0, "is_hit": False} for _ in range(30)]
 
-    mock_supabase.table().select().eq().eq().gte().execute.return_value = MagicMock(data=mock_baskets)
-    mock_supabase.table().select().in_().eq().execute.return_value = MagicMock(data=mock_picks)
+    mock_db.table().select().eq().eq().gte().execute.return_value = MagicMock(data=mock_baskets)
+    mock_db.table().select().in_().eq().execute.return_value = MagicMock(data=mock_picks)
 
     active_prompt = STOCK_PICKER_CONSTRAINTS_HEADER + STOCK_PICKER_MUTABLE_STRATEGIES + STOCK_PICKER_CONSTRAINTS_FOOTER
     baseline_prompt = (
@@ -158,12 +158,12 @@ async def test_run_stock_picker_autoresearch_ratchet_reversion_on_baseline_miss(
         + "=== LONG/SHORT RELATIVE SELECTION STRATEGY ===\nProven baseline strategy."
         + STOCK_PICKER_CONSTRAINTS_FOOTER
     )
-    mock_supabase.table().select().eq().eq().eq().order().limit().execute.return_value = MagicMock(
+    mock_db.table().select().eq().eq().eq().order().limit().execute.return_value = MagicMock(
         data=[{"variant_tag": "active-losing-v2", "prompt_content": active_prompt}]
     )
 
     # Distinct prior baseline with high hurdle_score (80.0) so select_baseline_candidate returns a (ceiling, variant) tuple
-    mock_supabase.table().select().eq().eq().execute.return_value = MagicMock(
+    mock_db.table().select().eq().eq().execute.return_value = MagicMock(
         data=[
             {
                 "variant_tag": "base-winner-v1",
@@ -188,14 +188,14 @@ async def test_run_stock_picker_autoresearch_ratchet_reversion_on_baseline_miss(
     mock_ds_client.chat.completions.create = AsyncMock(return_value=mock_meta_response)
 
     with (
-        patch("tasks.stock_picker_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.stock_picker_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.stock_picker_autoresearch.get_deepseek_client", return_value=mock_ds_client),
         patch("tasks.stock_picker_autoresearch.close_client", new_callable=AsyncMock),
         patch("tasks.stock_picker_autoresearch.TARGET_TRACK_MODELS", ["deepseek-flash"]),
     ):
         await run_stock_picker_autoresearch(days=7, dry_run=False, cold_start=False)
 
-        insert_calls = mock_supabase.table().insert.call_args_list
+        insert_calls = mock_db.table().insert.call_args_list
         variant_insert = insert_calls[0][0][0]
         # Reverted parent_tag to the winning baseline instead of chaining off the losing variant
         assert variant_insert["parent_tag"] == "base-winner-v1"
@@ -211,21 +211,21 @@ async def test_stock_picker_autoresearch_closes_client_with_provider():
     mutation was generated and before the insert, so the variant is silently
     discarded every run.
     """
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     mock_baskets = [
         {"id": "b-1", "target_date": "2026-11-20", "directional_hit_rate": 50.0, "ls_spread_alpha_pct": 0.5}
     ]
     mock_picks = [{"confidence": 60.0, "is_hit": True}]
 
-    mock_supabase.table().select().eq().eq().gte().execute.return_value = MagicMock(data=mock_baskets)
-    mock_supabase.table().select().in_().eq().execute.return_value = MagicMock(data=mock_picks)
+    mock_db.table().select().eq().eq().gte().execute.return_value = MagicMock(data=mock_baskets)
+    mock_db.table().select().in_().eq().execute.return_value = MagicMock(data=mock_picks)
 
     active_prompt = STOCK_PICKER_CONSTRAINTS_HEADER + STOCK_PICKER_MUTABLE_STRATEGIES + STOCK_PICKER_CONSTRAINTS_FOOTER
-    mock_supabase.table().select().eq().eq().eq().order().limit().execute.return_value = MagicMock(
+    mock_db.table().select().eq().eq().eq().order().limit().execute.return_value = MagicMock(
         data=[{"variant_tag": "active-v1", "prompt_content": active_prompt}]
     )
-    mock_supabase.table().select().eq().eq().execute.return_value = MagicMock(
+    mock_db.table().select().eq().eq().execute.return_value = MagicMock(
         data=[{"variant_tag": "active-v1", "status": "baseline", "metrics": {"hurdle_score": 40.0}}]
     )
 
@@ -238,7 +238,7 @@ async def test_stock_picker_autoresearch_closes_client_with_provider():
     mock_close = AsyncMock()
 
     with (
-        patch("tasks.stock_picker_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.stock_picker_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.stock_picker_autoresearch.get_deepseek_client", return_value=mock_ds_client),
         patch("tasks.stock_picker_autoresearch.close_client", mock_close),
         patch("tasks.stock_picker_autoresearch.TARGET_TRACK_MODELS", ["deepseek-flash"]),
@@ -256,7 +256,7 @@ async def test_stock_picker_autoresearch_raises_when_every_track_fails():
         raise RuntimeError("deepseek unavailable")
 
     with (
-        patch("tasks.stock_picker_autoresearch.get_supabase_client", return_value=MagicMock()),
+        patch("tasks.stock_picker_autoresearch.get_db_client", return_value=MagicMock()),
         patch("tasks.stock_picker_autoresearch._optimize_stock_track", _boom),
         patch("tasks.stock_picker_autoresearch.TARGET_TRACK_MODELS", ["a", "b"]),
     ):

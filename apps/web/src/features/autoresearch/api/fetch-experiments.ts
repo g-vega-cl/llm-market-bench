@@ -8,8 +8,8 @@ import { getDbServerClient } from '~/lib/db';
  * This function is intended to be used within a TanStack Start server function.
  */
 export async function fetchExperiments(): Promise<PromptExperiment[]> {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase
+    const db = getDbServerClient();
+    const { data, error } = await db
         .from('prompt_experiments')
         .select('*')
         .eq('prompt_name', 'CORE_ANALYSIS_SYSTEM_PROMPT')
@@ -31,8 +31,8 @@ export async function fetchExperiments(): Promise<PromptExperiment[]> {
  * This function is intended to be used within a TanStack Start server function.
  */
 export async function fetchBacktestExperiments(): Promise<PromptExperiment[]> {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase
+    const db = getDbServerClient();
+    const { data, error } = await db
         .from('prompt_experiments')
         .select('*')
         .eq('prompt_name', 'CORE_ANALYSIS_SYSTEM_PROMPT')

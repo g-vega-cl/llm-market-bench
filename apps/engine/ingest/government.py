@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.config import AUTO_GO_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm import get_auto_go_client
 from core.llm.clients import close_client
 from core.models import DecisionsResponse
@@ -46,7 +46,7 @@ class GovernmentPipeline:
         except Exception:
             self.client = None
         try:
-            self.sb_client = get_supabase_client()
+            self.sb_client = get_db_client()
         except Exception:
             self.sb_client = None
 

@@ -97,7 +97,7 @@ You have access to specialized read-only tools:
 - get_stock_context_and_trades: Retrieve recent agent trades, execution prices, buy/sell theses, and model decisions for a specific stock ticker.
 - get_market_sentiment_and_newsletter: Retrieve the latest daily market feeling/sentiment and morning AI briefing.
 - get_my_saved_theses: Retrieve the user’s personal saved research theses and private market notes from their chat_memories.
-- query_database_table: Execute safe read queries against any Supabase PostgreSQL table.
+- query_database_table: Execute safe read queries against any PostgreSQL table.
 
 Always use these tools to pull facts, memory theses, and trade logs from the database before delivering answers.
 Format your responses with clean Markdown, bullet points, and tables where applicable. Be concise, analytical, professional, and clear.
@@ -174,7 +174,7 @@ function extractOffTopicFlag(rawContent: string | null): {
 async function processToolCalls(
     assistantMsg: ChatMessage,
     messagesToSend: ChatMessage[],
-    supabase: unknown,
+    db: unknown,
     accumulatedTraces: ToolTrace[],
     userId?: string,
 ): Promise<void> {
@@ -188,12 +188,7 @@ async function processToolCalls(
             parsedArgs = {};
         }
 
-        const { result, trace } = await executeChatTool(
-            tc.function.name,
-            parsedArgs,
-            supabase,
-            userId,
-        );
+        const { result, trace } = await executeChatTool(tc.function.name, parsedArgs, db, userId);
         accumulatedTraces.push(trace);
 
         messagesToSend.push({

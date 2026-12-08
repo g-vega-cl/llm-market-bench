@@ -25,7 +25,7 @@ from core.config import (
     is_allowed_daily_spy_owner,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.portfolio import Portfolio
 
 DEFAULT_DAILY_SLIPPAGE_BPS = 5.0  # 5 bps = 0.05%
@@ -63,7 +63,7 @@ async def _load_or_create_system_portfolio(owner_id: str, client_getter: Callabl
 
 async def get_or_create_system_portfolio(owner_id: str) -> Portfolio:
     """Load an existing system portfolio or initialize a new one in Supabase."""
-    return await _load_or_create_system_portfolio(owner_id, get_supabase_client)
+    return await _load_or_create_system_portfolio(owner_id, get_db_client)
 
 
 def _session_utc(target_date_str: str, edge: str) -> str:
@@ -173,7 +173,7 @@ async def execute_daily_spy_trade(
     get_or_create_system_portfolio_fn: Callable | None = None,
 ) -> dict[str, Any]:
     """Execute a systematic daily SPY trade with specified owner prefix and exit mechanics."""
-    client_getter = get_supabase_client_fn or get_supabase_client
+    client_getter = get_supabase_client_fn or get_db_client
     portfolio_getter = get_or_create_system_portfolio_fn or get_or_create_system_portfolio
 
     model_name = str(prediction.get("model_name") or "unknown").strip()

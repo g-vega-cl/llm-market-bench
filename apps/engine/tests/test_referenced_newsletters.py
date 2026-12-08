@@ -8,14 +8,14 @@ import core.db
 
 
 @pytest.fixture
-def mock_supabase():
-    with patch("core.db.get_supabase_client") as mock:
+def mock_db():
+    with patch("core.db.get_db_client") as mock:
         client = MagicMock()
         mock.return_value = client
         yield client
 
 
-def test_get_referenced_newsletter_snapshots(mock_supabase):
+def test_get_referenced_newsletter_snapshots(mock_db):
     ref_src = "test_referenced_src_unique_12345"
     unref_src = "test_unreferenced_src_unique_12345"
 
@@ -31,15 +31,15 @@ def test_get_referenced_newsletter_snapshots(mock_supabase):
     ]
     mock_response = MagicMock()
     mock_response.data = mock_data
-    mock_supabase.rpc.return_value.execute.return_value = mock_response
+    mock_db.rpc.return_value.execute.return_value = mock_response
 
-    # Call the get_supabase_client via the core.db module namespace so the patch takes effect
-    client = core.db.get_supabase_client()
+    # Call the get_db_client via the core.db module namespace so the patch takes effect
+    client = core.db.get_db_client()
     response = client.rpc("get_referenced_newsletter_snapshots", {"target_source_ids": [ref_src, unref_src]}).execute()
 
     # Assertions
     # 1. Assert that the RPC function was called correctly
-    mock_supabase.rpc.assert_called_once_with(
+    mock_db.rpc.assert_called_once_with(
         "get_referenced_newsletter_snapshots", {"target_source_ids": [ref_src, unref_src]}
     )
 

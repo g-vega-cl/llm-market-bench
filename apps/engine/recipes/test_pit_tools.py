@@ -51,7 +51,7 @@ async def test_pit_stock_quote_uses_historical_bar_never_live_manager():
         }
     )
     with (
-        patch("recipes.pit_tools.get_supabase_client", return_value=sb),
+        patch("recipes.pit_tools.get_db_client", return_value=sb),
         patch("core.llm.tools.execute_stock_tool", new=AsyncMock()) as mock_live_quote,
     ):
         result = await execute_tool(
@@ -95,7 +95,7 @@ async def test_pit_news_and_memories_never_leak_post_cutoff_records():
     )
 
     with (
-        patch("recipes.pit_tools.get_supabase_client", return_value=sb),
+        patch("recipes.pit_tools.get_db_client", return_value=sb),
         patch("core.llm.tools.execute_get_ticker_news_tool", new=AsyncMock()) as mock_live_news,
         patch("core.llm.tools.execute_search_past_memories_tool", new=AsyncMock()) as mock_live_mem,
     ):
@@ -196,7 +196,7 @@ async def test_pit_fetch_newsletter_falls_back_to_news_corpus_and_enforces_cutof
             ],
         }
     )
-    with patch("recipes.pit_tools.get_supabase_client", return_value=sb):
+    with patch("recipes.pit_tools.get_db_client", return_value=sb):
         out = await execute_tool(
             "fetch_newsletter_content",
             {"source_ids": ["art-42"]},
@@ -217,7 +217,7 @@ async def test_pit_technicals_fails_closed_without_live_fallback():
     mock_mgr = MagicMock()
     mock_mgr.get_history = AsyncMock()
     with (
-        patch("core.db.get_supabase_client", return_value=empty_sb),
+        patch("core.db.get_db_client", return_value=empty_sb),
         patch("tools.technicals.MarketDataManager", return_value=mock_mgr),
     ):
         out = await execute_tool(
@@ -245,7 +245,7 @@ async def test_pit_price_history_uses_strict_prior_day_lt_filter():
 
     sb = MagicMock()
     sb.table.return_value = snap_tbl
-    with patch("recipes.pit_tools.get_supabase_client", return_value=sb):
+    with patch("recipes.pit_tools.get_db_client", return_value=sb):
         out = await execute_tool(
             "get_price_history",
             {"ticker": "NVDA", "days": 5},
@@ -281,7 +281,7 @@ async def test_pit_market_feeling_queries_existing_columns():
 
     sb = MagicMock()
     sb.table.return_value = mf_tbl
-    with patch("recipes.pit_tools.get_supabase_client", return_value=sb):
+    with patch("recipes.pit_tools.get_db_client", return_value=sb):
         out = await execute_tool(
             "get_market_feeling",
             {},

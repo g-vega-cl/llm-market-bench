@@ -146,7 +146,7 @@ async def test_alpaca_audit_reconciler_reconstructs_and_matches(mock_supabase_da
     mock_mdm.get_quote = AsyncMock(side_effect=lambda ticker: MagicMock(price=200.0 if ticker == "AAPL" else 150.0))
 
     reconciler = AlpacaAuditReconciler(
-        supabase_client=mock_sb,
+        db_client=mock_sb,
         alpaca_client=mock_alpaca_client,
         market_data_manager=mock_mdm,
     )
@@ -184,7 +184,7 @@ async def test_alpaca_audit_reconciler_missing_portfolio():
         data=None
     )
 
-    reconciler = AlpacaAuditReconciler(supabase_client=mock_sb)
+    reconciler = AlpacaAuditReconciler(db_client=mock_sb)
     with pytest.raises(ValueError, match="not found in Supabase"):
         await reconciler.audit_model_portfolio("non-existent-model")
 
@@ -214,7 +214,7 @@ async def test_alpaca_audit_reconciler_empty_trades():
         return query_mock
 
     mock_sb.table.side_effect = mock_table
-    reconciler = AlpacaAuditReconciler(supabase_client=mock_sb)
+    reconciler = AlpacaAuditReconciler(db_client=mock_sb)
 
     result = await reconciler.audit_model_portfolio("test-empty")
     assert result["total_trades"] == 0

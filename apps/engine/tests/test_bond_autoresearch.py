@@ -92,7 +92,7 @@ def test_ratchet_reverts_when_score_loses_to_baseline():
 
 @pytest.mark.asyncio
 async def test_run_bond_autoresearch_deploys_active_variant():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mutation = BondMetaPromptResponse(
         new_strategy="=== BOND MUTATION ===\nLead with the 10Y auction tail.",
         research_insight="Auction tails dominate direction on supply days.",
@@ -100,7 +100,7 @@ async def test_run_bond_autoresearch_deploys_active_variant():
     )
 
     with (
-        patch("tasks.bond_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.bond_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.bond_autoresearch.TARGET_BOND_MODELS", ["gpt-6-luna"]),
         patch(
             "tasks.bond_autoresearch._fetch_week_predictions",
@@ -126,7 +126,7 @@ async def test_run_bond_autoresearch_deploys_active_variant():
     ):
         await run_bond_autoresearch(dry_run=False, cold_start=False)
 
-    insert_calls = mock_supabase.table().insert.call_args_list
+    insert_calls = mock_db.table().insert.call_args_list
     assert insert_calls, "bond autoresearch must insert a new active variant"
     payload = insert_calls[0][0][0]
     assert payload["prompt_name"] == PROMPT_NAME
@@ -142,28 +142,28 @@ async def test_run_bond_autoresearch_deploys_active_variant():
 
 @pytest.mark.asyncio
 async def test_run_bond_autoresearch_skips_model_without_evaluated_predictions():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     with (
-        patch("tasks.bond_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.bond_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.bond_autoresearch.TARGET_BOND_MODELS", ["gpt-6-luna"]),
         patch("tasks.bond_autoresearch._fetch_week_predictions", return_value=[]),
     ):
         result = await run_bond_autoresearch(dry_run=False, cold_start=False)
 
     assert result == [{"model": "gpt-6-luna", "status": "skipped"}]
-    mock_supabase.table().insert.assert_not_called()
+    mock_db.table().insert.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_run_bond_autoresearch_dry_run_writes_nothing():
     """A dry run must not seed a baseline, demote actives, or insert a variant."""
-    mock_supabase = MagicMock()
-    mock_supabase.table().select().eq().eq().order().limit().execute.return_value = MagicMock(data=[])
-    mock_supabase.table().select().eq().eq().execute.return_value = MagicMock(data=[])
+    mock_db = MagicMock()
+    mock_db.table().select().eq().eq().order().limit().execute.return_value = MagicMock(data=[])
+    mock_db.table().select().eq().eq().execute.return_value = MagicMock(data=[])
 
     with (
-        patch("tasks.bond_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.bond_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.bond_autoresearch.TARGET_BOND_MODELS", ["gpt-6-luna"]),
         patch(
             "tasks.bond_autoresearch._fetch_week_predictions",
@@ -173,5 +173,5 @@ async def test_run_bond_autoresearch_dry_run_writes_nothing():
         result = await run_bond_autoresearch(dry_run=True, cold_start=False)
 
     assert result[0]["status"] == "dry_run"
-    mock_supabase.table().upsert.assert_not_called()
-    mock_supabase.table().insert.assert_not_called()
+    mock_db.table().upsert.assert_not_called()
+    mock_db.table().insert.assert_not_called()

@@ -458,10 +458,16 @@ def _transports(client: httpx.Client) -> dict[str, Any]:
 
 
 def _outbox() -> Outbox:
-    base = os.environ.get("SUPABASE_PROJECT_URL", "").strip()
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    base = os.environ.get("ARCHIVE_DB_URL", "").strip()
+    if not base and os.environ.get("SUPABASE_PROJECT_URL", "").strip():
+        logging.warning("SUPABASE_PROJECT_URL is deprecated; rename it to ARCHIVE_DB_URL.")
+        base = os.environ.get("SUPABASE_PROJECT_URL", "").strip()
+    key = os.environ.get("ARCHIVE_DB_SERVICE_ROLE_KEY", "").strip()
+    if not key and os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip():
+        logging.warning("SUPABASE_SERVICE_ROLE_KEY is deprecated; rename it to ARCHIVE_DB_SERVICE_ROLE_KEY.")
+        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     if not base or not key:
-        raise SystemExit("SUPABASE_PROJECT_URL and SUPABASE_SERVICE_ROLE_KEY are required")
+        raise SystemExit("ARCHIVE_DB_URL and ARCHIVE_DB_SERVICE_ROLE_KEY are required")
     return Outbox(base, key)
 
 

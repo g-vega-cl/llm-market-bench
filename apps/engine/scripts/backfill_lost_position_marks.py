@@ -51,7 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import requests
 
 from core.config import ALPACA_API_KEY, ALPACA_SECRET_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.sector_ledger import session_day_of
 
 BARS_URL = "https://data.alpaca.markets/v2/stocks/{ticker}/bars"
@@ -173,7 +173,7 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true", help="write the corrected rows")
     args = parser.parse_args()
 
-    client = get_supabase_client()
+    client = get_db_client()
     portfolio = client.table("portfolios").select("id, owner_id").eq("owner_id", args.owner).limit(1).execute()
     rows = portfolio.data or []
     if not rows:

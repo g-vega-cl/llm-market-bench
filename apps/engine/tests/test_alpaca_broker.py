@@ -321,7 +321,7 @@ class TestGetSupabasePosition:
         mock_client = MagicMock()
         mock_client.table.side_effect = table_side_effect
 
-        with patch("execution.alpaca_broker.get_supabase_client", return_value=mock_client):
+        with patch("execution.alpaca_broker.get_db_client", return_value=mock_client):
             qty = broker._get_supabase_position("JPM", "gpt-4o")
             assert qty == 15
 
@@ -340,7 +340,7 @@ class TestGetSupabasePosition:
         mock_client = MagicMock()
         mock_client.table.return_value = b
 
-        with patch("execution.alpaca_broker.get_supabase_client", return_value=mock_client):
+        with patch("execution.alpaca_broker.get_db_client", return_value=mock_client):
             qty = broker._get_supabase_position("JPM", "unknown_agent")
             assert qty == 0
 
@@ -371,7 +371,7 @@ class TestGetSupabasePosition:
         mock_client = MagicMock()
         mock_client.table.side_effect = table_side_effect
 
-        with patch("execution.alpaca_broker.get_supabase_client", return_value=mock_client):
+        with patch("execution.alpaca_broker.get_db_client", return_value=mock_client):
             qty = broker._get_supabase_position("UNKNOWN", "test_agent")
             assert qty == 0
 
@@ -382,7 +382,7 @@ class TestGetSupabasePosition:
         mock_client = MagicMock()
         mock_client.table.side_effect = RuntimeError("connection timeout")
 
-        with patch("execution.alpaca_broker.get_supabase_client", return_value=mock_client):
+        with patch("execution.alpaca_broker.get_db_client", return_value=mock_client):
             qty = broker._get_supabase_position("JPM", "test_agent")
             assert qty == 0
 
@@ -398,7 +398,7 @@ class TestUpdateTrade:
         """Supabase row is updated with string order_id and SUBMITTED status."""
         mock_table, mock_eq, mock_execute = mock_supabase_table
 
-        with patch("execution.alpaca_broker.get_supabase_client") as mock_get_client:
+        with patch("execution.alpaca_broker.get_db_client") as mock_get_client:
             mock_get_client.return_value.table.return_value = mock_table
 
             broker = AlpacaBroker()
@@ -420,7 +420,7 @@ class TestUpdateTrade:
         """Error state update omits alpaca_order_id from payload."""
         mock_table, mock_eq, mock_execute = mock_supabase_table
 
-        with patch("execution.alpaca_broker.get_supabase_client") as mock_get_client:
+        with patch("execution.alpaca_broker.get_db_client") as mock_get_client:
             mock_get_client.return_value.table.return_value = mock_table
 
             broker = AlpacaBroker()
@@ -436,7 +436,7 @@ class TestUpdateTrade:
         """DISABLED state omits alpaca_submitted_at because no order was sent to Alpaca."""
         mock_table, mock_eq, mock_execute = mock_supabase_table
 
-        with patch("execution.alpaca_broker.get_supabase_client") as mock_get_client:
+        with patch("execution.alpaca_broker.get_db_client") as mock_get_client:
             mock_get_client.return_value.table.return_value = mock_table
 
             broker = AlpacaBroker()
@@ -451,7 +451,7 @@ class TestUpdateTrade:
         mock_table, mock_eq, mock_execute = mock_supabase_table
         mock_eq.side_effect = Exception("Supabase connection timeout")
 
-        with patch("execution.alpaca_broker.get_supabase_client") as mock_get_client:
+        with patch("execution.alpaca_broker.get_db_client") as mock_get_client:
             mock_get_client.return_value.table.return_value = mock_table
 
             broker = AlpacaBroker()

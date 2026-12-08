@@ -151,7 +151,7 @@ async def test_run_sentiment_fader_task_live_execution():
         patch("tasks.sentiment_fader_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.sentiment_fader_task.fetch_ticker_price", new=AsyncMock(return_value=500.0)),
         patch("tasks.sentiment_fader_task.fetch_sentiment_snapshot", new=AsyncMock(return_value=mock_sentiment)),
-        patch("tasks.sentiment_fader_task.get_supabase_client", return_value=mock_sb),
+        patch("tasks.sentiment_fader_task.get_db_client", return_value=mock_sb),
     ):
         result = await run_sentiment_fader_task(
             dry_run=False,
@@ -194,7 +194,7 @@ async def test_run_sentiment_fader_task_blocks_same_day_reentry():
         patch("tasks.sentiment_fader_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.sentiment_fader_task.fetch_ticker_price", new=AsyncMock(return_value=500.0)),
         patch("tasks.sentiment_fader_task.fetch_sentiment_snapshot", side_effect=mock_fetch_sent),
-        patch("tasks.sentiment_fader_task.get_supabase_client", return_value=mock_sb),
+        patch("tasks.sentiment_fader_task.get_db_client", return_value=mock_sb),
     ):
         result = await run_sentiment_fader_task(
             dry_run=True,
@@ -221,7 +221,7 @@ async def test_run_sentiment_fader_task_fails_closed_when_trade_state_lookup_fai
 
     with (
         patch("tasks.sentiment_fader_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.sentiment_fader_task.get_supabase_client", return_value=mock_sb),
+        patch("tasks.sentiment_fader_task.get_db_client", return_value=mock_sb),
     ):
         result = await run_sentiment_fader_task(dry_run=False, action="evaluate", tickers=["SPY"])
 

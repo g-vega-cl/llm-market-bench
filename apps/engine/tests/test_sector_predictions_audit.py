@@ -91,7 +91,7 @@ async def test_case_insensitivity():
     mock_provider.get_history = mock_get_history
 
     with (
-        patch("tasks.evaluate_predictions.get_supabase_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
         patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
     ):
         await run_evaluation()
@@ -258,7 +258,7 @@ async def test_dynamic_reference_universe_isolation():
     mock_provider.get_history = mock_get_history
 
     with (
-        patch("tasks.evaluate_predictions.get_supabase_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
         patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
     ):
         await run_evaluation()
@@ -382,7 +382,7 @@ async def test_predictor_autoresearch_ratchet_success(mock_get_gemini):
 
     mock_client.table.side_effect = intercept_db
 
-    with patch("tasks.predictor_autoresearch.get_supabase_client", return_value=mock_client):
+    with patch("tasks.predictor_autoresearch.get_db_client", return_value=mock_client):
         await run_predictor_autoresearch(target_models=["deepseek-flash"])
 
     # Assert metrics update on active-tag
@@ -492,7 +492,7 @@ async def test_predictor_autoresearch_ratchet_revert(mock_get_gemini):
 
     mock_client.table.side_effect = intercept_db
 
-    with patch("tasks.predictor_autoresearch.get_supabase_client", return_value=mock_client):
+    with patch("tasks.predictor_autoresearch.get_db_client", return_value=mock_client):
         await run_predictor_autoresearch(target_models=["deepseek-flash"])
 
     # Assert metrics update on active-tag
@@ -600,7 +600,7 @@ async def test_predictor_autoresearch_always_inserts_active(mock_get_gemini):
 
     mock_client.table.side_effect = intercept_db
 
-    with patch("tasks.predictor_autoresearch.get_supabase_client", return_value=mock_client):
+    with patch("tasks.predictor_autoresearch.get_db_client", return_value=mock_client):
         await run_predictor_autoresearch(target_models=["deepseek-flash"])
 
     # Assert that even though the content is identical, the new active variant is still inserted

@@ -82,7 +82,7 @@ async def test_prompt_store_multi_track_saving_and_retrieval():
 
     mock_sb.table.side_effect = mock_table
 
-    with patch("autoresearch.prompt_store.get_async_supabase_client", return_value=mock_sb):
+    with patch("autoresearch.prompt_store.get_async_db_client", return_value=mock_sb):
         prompt_a = await prompt_store.get_active_prompt(track_id="track_a")
         prompt_b = await prompt_store.get_active_prompt(track_id="track_b")
 
@@ -199,7 +199,7 @@ async def test_prompt_store_baseline_metrics_and_revert_filters_by_track_id():
     """Verify get_baseline_metrics and revert_to_baseline pass track_id."""
     with (
         patch("autoresearch.prompt_store.get_all_time_baseline", new_callable=AsyncMock) as mock_baseline,
-        patch("autoresearch.prompt_store.get_async_supabase_client", new_callable=AsyncMock) as mock_sb_client,
+        patch("autoresearch.prompt_store.get_async_db_client", new_callable=AsyncMock) as mock_sb_client,
     ):
         mock_baseline.return_value = {"variant_tag": "v_base_claude", "metrics": {"score": 2.5}}
         mock_sb = MagicMock()
@@ -335,7 +335,7 @@ async def test_query_trade_postmortems_uses_decisions_table():
     )
     mock_sb.table.return_value = mock_chain
 
-    with patch("core.db.get_async_supabase_client", return_value=mock_sb):
+    with patch("core.db.get_async_db_client", return_value=mock_sb):
         res = await query_trade_postmortems(track_id="track_openai", limit=5)
         mock_sb.table.assert_called_once_with("decisions")
         assert "AAPL" in res
@@ -360,7 +360,7 @@ async def test_revert_to_previous_bootstraps_if_no_prior_variants():
     mock_sb.table.return_value = mock_chain
 
     with (
-        patch("autoresearch.prompt_store.get_async_supabase_client", return_value=mock_sb),
+        patch("autoresearch.prompt_store.get_async_db_client", return_value=mock_sb),
         patch("autoresearch.bootstrap.bootstrap", new_callable=AsyncMock) as mock_bootstrap,
     ):
         mock_bootstrap.return_value = "v_bootstrapped"

@@ -16,7 +16,7 @@ def test_save_batch_to_cache_includes_today_pct_change():
     mock_client.table.return_value = mock_table
     mock_table.upsert.return_value.execute.return_value = MagicMock()
 
-    with patch("execution.market_data.get_supabase_client", return_value=mock_client):
+    with patch("execution.market_data.get_db_client", return_value=mock_client):
         mdm = MarketDataManager()
 
     ticker_data = TickerData(

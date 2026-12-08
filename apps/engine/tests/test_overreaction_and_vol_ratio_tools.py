@@ -73,7 +73,7 @@ async def test_resolve_watchlist_universe_portfolio():
     ]
     mock_sb.table.return_value.select.return_value.execute.return_value = mock_pos_res
 
-    with patch("analytics.volatility_ratio.get_supabase_client", return_value=mock_sb):
+    with patch("analytics.volatility_ratio.get_db_client", return_value=mock_sb):
         tickers = await resolve_watchlist_universe("portfolio")
         assert "MSFT" in tickers
         assert "GOOGL" in tickers

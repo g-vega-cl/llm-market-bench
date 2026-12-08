@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from core import config
 from core.config import OPENAI_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from memory.store import add_memory
 
 
@@ -242,7 +242,7 @@ async def run_daily_postmortem(
     luna_client=None,
 ) -> list[dict]:
     """Execute post-mortem analysis for evaluated daily predictions on target_date."""
-    sb = client or get_supabase_client()
+    sb = client or get_db_client()
     luna = luna_client or get_luna_client()
 
     query = sb.table("daily_predictions").select("*").eq("status", "evaluated")

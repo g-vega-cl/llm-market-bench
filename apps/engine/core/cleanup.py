@@ -16,7 +16,7 @@ Security & Parameterization Design:
 from datetime import UTC, datetime, timedelta
 
 from .config import logger
-from .db import get_supabase_client
+from .db import get_db_client
 
 
 async def run_cleanup():
@@ -34,7 +34,7 @@ async def run_cleanup():
         Exception: Propagates any database/connection exceptions after logging a
                    traceback via logger.exception for full observability.
     """
-    sb = get_supabase_client()
+    sb = get_db_client()
     logger.info("Starting database cleanup...")
     now = datetime.now(UTC)
 

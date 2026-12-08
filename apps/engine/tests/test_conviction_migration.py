@@ -11,10 +11,10 @@ import re
 
 
 def _get_migration_dir() -> str:
-    for candidate in ["../../supabase/migrations", "supabase/migrations"]:
+    for candidate in ["../../db/migrations", "db/migrations"]:
         if os.path.exists(candidate):
             return candidate
-    raise FileNotFoundError("Could not find supabase/migrations directory")
+    raise FileNotFoundError("Could not find db/migrations directory")
 
 
 def _migration_files() -> list[tuple[str, str]]:

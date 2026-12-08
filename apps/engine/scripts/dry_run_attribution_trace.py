@@ -22,7 +22,7 @@ from attribution.trace import (
     build_execution_trace,
     extract_tool_trace_from_messages,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.models import DecisionObject
 
 
@@ -155,7 +155,7 @@ def run_dry_run():
     # STEP 4: Live Supabase Database Persistence Roundtrip
     # -------------------------------------------------------------------------
     print("\n[Step 4] Executing live database persistence roundtrip in Supabase...")
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     dry_run_source_id = f"dry_run_trace_test_{int(datetime.now(UTC).timestamp())}"
     decision.source_id = dry_run_source_id
 

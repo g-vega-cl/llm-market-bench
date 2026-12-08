@@ -8,8 +8,8 @@ let cachedLatestBarometer: MarketBarometer | null = null;
  */
 export async function fetchLatestMarketBarometer(): Promise<MarketBarometer | null> {
     try {
-        const supabase = getDbServerClient();
-        const { data, error } = await supabase
+        const db = getDbServerClient();
+        const { data, error } = await db
             .from('market_barometer_history')
             .select('*')
             .order('date', { ascending: false })
@@ -36,8 +36,8 @@ export async function fetchLatestMarketBarometer(): Promise<MarketBarometer | nu
  */
 export async function fetchMarketBarometerDates(): Promise<string[]> {
     try {
-        const supabase = getDbServerClient();
-        const { data, error } = await supabase
+        const db = getDbServerClient();
+        const { data, error } = await db
             .from('market_barometer_history')
             .select('date')
             .order('date', { ascending: false });
@@ -59,8 +59,8 @@ export async function fetchMarketBarometerDates(): Promise<string[]> {
  */
 export async function fetchMarketBarometerForDate(date: string): Promise<MarketBarometer | null> {
     try {
-        const supabase = getDbServerClient();
-        const { data, error } = await supabase
+        const db = getDbServerClient();
+        const { data, error } = await db
             .from('market_barometer_history')
             .select('*')
             .eq('date', date)

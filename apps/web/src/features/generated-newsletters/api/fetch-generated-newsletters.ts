@@ -46,12 +46,12 @@ function transformReportToSpotlight(
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: Supabase server client
-async function fetchMentionsMap(supabase: any, newsletterIds: string[]) {
+async function fetchMentionsMap(db: any, newsletterIds: string[]) {
     const mentionsByNewsletter: Record<string, CompanySpotlightSummary[]> = {};
     if (newsletterIds.length === 0) return mentionsByNewsletter;
 
     try {
-        const { data: mentions, error: mentionsErr } = await supabase
+        const { data: mentions, error: mentionsErr } = await db
             .from('newsletter_company_mentions')
             .select(`
                 newsletter_id,
@@ -99,9 +99,9 @@ export async function fetchGeneratedNewsletters(
     limit: number = 20,
     sessionFilter?: 'open' | 'close' | 'all',
 ): Promise<FormattedGeneratedNewsletter[]> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
 
-    let query = supabase
+    let query = db
         .from('generated_newsletters')
         .select('*')
         .order('created_at', { ascending: false })
@@ -124,7 +124,7 @@ export async function fetchGeneratedNewsletters(
     }
 
     const newsletterIds = newsletters.map((n) => n.id);
-    const mentionsByNewsletter = await fetchMentionsMap(supabase, newsletterIds);
+    const mentionsByNewsletter = await fetchMentionsMap(db, newsletterIds);
 
     return newsletters.map((item) => {
         const formattedDate = formatEasternDate(item.created_at);

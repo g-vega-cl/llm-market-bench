@@ -18,7 +18,7 @@ from uuid import UUID
 
 from audit.max_pain_auditor import audit_max_pain_portfolio
 from core.config import SYS_DAILY_TLT_CLOSE_OWNER_PREFIX, logger, resolve_daily_spy_owners
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.daily_trading import INITIAL_PORTFOLIO_CASH
 from execution.portfolio import Portfolio
 
@@ -424,12 +424,12 @@ async def _audit_picks_portfolios(
 async def audit_system_portfolios(
     target_date: str | None = None,
     lookback_days: int = 5,
-    supabase_client: Any = None,
+    db_client: Any = None,
 ) -> dict[str, Any]:
     """Audit systematic portfolios for missing executions, unclosed positions, and data anomalies."""
     from zoneinfo import ZoneInfo
 
-    client = supabase_client or get_supabase_client()
+    client = db_client or get_db_client()
     dates_to_check = _get_trading_dates(target_date, lookback_days)
     dates_to_check.sort()
 

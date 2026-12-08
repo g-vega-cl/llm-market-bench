@@ -18,7 +18,7 @@ from core.config import (
     OPENAI_MODEL,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.bond_predictor_prompts import BOND_PREDICTOR_CONSTRAINTS_HEADER, BOND_PREDICTOR_PROMPT_NAME
 from core.llm.clients import close_client, get_deepseek_client, get_openai_client
 from core.llm.daily_predictor_prompts import (
@@ -241,7 +241,7 @@ async def run_daily_bond_prediction(ticker: str = "TLT", force: bool = False) ->
             logger.info(f"Skipping daily bond prediction for {today_str}: Market closed.")
             return []
 
-        client = get_supabase_client()
+        client = get_db_client()
         existing = (
             client.table("daily_predictions")
             .select("id")
@@ -271,7 +271,7 @@ async def run_daily_bond_prediction(ticker: str = "TLT", force: bool = False) ->
     lean_prompt = construct_lean_bond_prompt(
         ticker=ticker, quote=pm_quote, date_str=today_str, trend_summary=trend_summary
     )
-    client = get_supabase_client()
+    client = get_db_client()
     results = []
 
     for model_cfg in BOND_PREDICTOR_MODELS:

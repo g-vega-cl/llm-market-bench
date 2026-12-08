@@ -59,7 +59,7 @@ def test_retrieve_autoresearch_memories_track_isolation():
     mock_table.limit.return_value = mock_table
     mock_table.execute.return_value = MagicMock(data=mock_data)
 
-    with patch("memory.store.get_supabase_client", return_value=mock_client):
+    with patch("memory.store.get_db_client", return_value=mock_client):
         # 1. DeepSeek Daily Predictor should only get Memory 1
         res_deepseek_daily = retrieve_autoresearch_memories(track_id="deepseek-flash", scope="daily_predictor")
         assert "High VIX requires wider targets" in res_deepseek_daily
@@ -265,7 +265,7 @@ async def test_sector_autoresearch_loops_all_4_models_and_persists_memories():
     )
 
     with (
-        patch("tasks.predictor_autoresearch.get_supabase_client", return_value=mock_client),
+        patch("tasks.predictor_autoresearch.get_db_client", return_value=mock_client),
         patch("tasks.predictor_autoresearch.get_gemini_client", return_value=mock_meta),
         patch("tasks.predictor_autoresearch.close_client", new_callable=AsyncMock),
         patch("memory.store.add_memory") as mock_add_memory,

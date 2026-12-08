@@ -229,7 +229,7 @@ async def test_daily_meta_prompt_does_not_freeze_anti_bias_mandate():
 
 @pytest.mark.asyncio
 async def test_run_daily_autoresearch_ratchet():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     eval_predictions = [
         {"is_correct": True, "brier_score": 0.04},
@@ -268,7 +268,7 @@ async def test_run_daily_autoresearch_ratchet():
             mock_chain.update = mock_table.update
         return mock_chain
 
-    mock_supabase.table.side_effect = mock_table_select
+    mock_db.table.side_effect = mock_table_select
 
     mock_llm = MagicMock()
     mock_llm.chat.completions.create.return_value = MagicMock(new_prompt="Mutated intraday strategy instructions")
@@ -283,7 +283,7 @@ async def test_run_daily_autoresearch_ratchet():
     )
 
     with (
-        patch("tasks.daily_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.daily_autoresearch.get_deepseek_client", return_value=mock_llm),
         patch("tasks.daily_autoresearch.get_openai_client", return_value=mock_openai),
         patch("tasks.daily_autoresearch.close_client", new_callable=AsyncMock),
@@ -298,7 +298,7 @@ async def test_run_daily_autoresearch_ratchet():
 def test_fetch_autoresearch_context():
     from tasks.daily_autoresearch import fetch_autoresearch_context
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_news = [
         {
             "date": "2026-08-10T12:00:00Z",
@@ -344,9 +344,9 @@ def test_fetch_autoresearch_context():
             mock_chain.execute.return_value.data = []
         return mock_chain
 
-    mock_supabase.table.side_effect = mock_table_select
+    mock_db.table.side_effect = mock_table_select
 
-    context = fetch_autoresearch_context(mock_supabase, "2026-08-08", "2026-08-12")
+    context = fetch_autoresearch_context(mock_db, "2026-08-08", "2026-08-12")
     assert "2026-08-10" in context["daily_events"]
     assert "Tech capex accelerates" in context["daily_events"]["2026-08-10"]["newsletters"][0]
     assert "Fed signals rate pause" in context["daily_events"]["2026-08-10"]["events"][0]
@@ -419,7 +419,7 @@ def test_compute_magnitude_postmortem_summary_with_luna_postmortems():
 
 @pytest.mark.asyncio
 async def test_run_daily_autoresearch_weekly_lookbacks():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_llm = MagicMock()
     mock_llm.chat.completions.create.return_value = MagicMock(new_prompt="Mutated weekly strategy")
 
@@ -464,7 +464,7 @@ async def test_run_daily_autoresearch_weekly_lookbacks():
             mock_chain.execute.return_value.data = []
         return mock_chain
 
-    mock_supabase.table.side_effect = mock_table_select
+    mock_db.table.side_effect = mock_table_select
 
     mock_openai = MagicMock()
     mock_openai.chat.completions.create = AsyncMock(
@@ -476,7 +476,7 @@ async def test_run_daily_autoresearch_weekly_lookbacks():
     )
 
     with (
-        patch("tasks.daily_autoresearch.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_autoresearch.get_db_client", return_value=mock_db),
         patch("tasks.daily_autoresearch.get_deepseek_client", return_value=mock_llm),
         patch("tasks.daily_autoresearch.get_openai_client", return_value=mock_openai),
         patch("tasks.daily_autoresearch.close_client", new_callable=AsyncMock),
@@ -513,7 +513,7 @@ async def test_run_daily_autoresearch_track_filters_out_backtest_predictions():
 
     from tasks.daily_autoresearch import run_daily_autoresearch_for_model
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     eval_predictions = [
         {
             "id": "pred-live-1",
@@ -578,7 +578,7 @@ async def test_run_daily_autoresearch_track_filters_out_backtest_predictions():
             mock_chain.execute.return_value.data = []
         return mock_chain
 
-    mock_supabase.table.side_effect = mock_table_select
+    mock_db.table.side_effect = mock_table_select
 
     mock_llm = MagicMock()
     mock_llm.chat.completions.create.return_value = MagicMock(new_prompt="Mutated strategy instructions")
@@ -595,7 +595,7 @@ async def test_run_daily_autoresearch_track_filters_out_backtest_predictions():
     ):
         await run_daily_autoresearch_for_model(
             model_name="deepseek-flash",
-            client=mock_supabase,
+            client=mock_db,
             today=today,
             seven_days_ago=seven_days_ago,
             fourteen_days_ago=fourteen_days_ago,

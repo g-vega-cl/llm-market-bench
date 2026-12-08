@@ -24,12 +24,12 @@ export async function fetchPairHistory(
     tickerA: string,
     tickerB: string,
 ): Promise<PairHistoryPoint[]> {
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
 
     // Query correlation_data joining with correlation_runs for run_date.
     // Since the database stores pairs as either order depending on the pipeline execution,
     // we query both combinations using a bidirectional OR logic.
-    const { data, error } = await supabase
+    const { data, error } = await db
         .from('correlation_data')
         .select(`
             ticker_a,

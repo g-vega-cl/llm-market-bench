@@ -23,8 +23,8 @@ export interface LedgerReceipt {
 
 /** Read pre-materialized receipts written by apps/engine/scripts/publish_ledger_receipts.py. */
 export async function fetchLedgerReceipts(): Promise<LedgerReceipt[]> {
-    const supabase = getDbBrowserClient();
-    const { data, error } = await supabase
+    const db = getDbBrowserClient();
+    const { data, error } = await db
         .from('ledger_reconciliation_receipts')
         .select('*')
         .order('audited_at', { ascending: false })

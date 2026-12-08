@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 from core.config import logger
-from tools._compat import get_async_supabase_client
+from tools._compat import get_async_db_client
 
 
 async def execute_get_verifier_rejections_tool(
@@ -13,7 +13,7 @@ async def execute_get_verifier_rejections_tool(
 ) -> str:
     """Retrieve recent trade rejection logs and verifier feedback reasons from the database."""
     try:
-        sb_client = await get_async_supabase_client()
+        sb_client = await get_async_db_client()
         query = (
             sb_client.table("decisions")
             .select("id, ticker, signal, status, reasoning, model_name, metadata, created_at")
@@ -88,7 +88,7 @@ async def execute_inspect_verifier_rules_tool(
     ]
 
     try:
-        sb_client = await get_async_supabase_client()
+        sb_client = await get_async_db_client()
         query = (
             sb_client.table("decisions")
             .select("id, ticker, signal, status, reasoning, model_name, metadata, created_at")

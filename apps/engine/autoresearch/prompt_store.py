@@ -9,7 +9,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from core.db import get_async_supabase_client
+from core.db import get_async_db_client
 
 logger = logging.getLogger("engine")
 
@@ -39,7 +39,7 @@ async def get_active_prompt(
     if not is_backtest and cached is not None and (now - cached[0]) < _CACHE_TTL_SECONDS:
         return cached[1]
 
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     query = (
         sb_client.table("prompt_experiments")
         .select("prompt_content")
@@ -78,7 +78,7 @@ async def get_active_variant(
     track_id: str = "track_default",
 ) -> dict | None:
     """Retrieve the full database row/dictionary of the currently active variant for a track."""
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     query = (
         sb_client.table("prompt_experiments")
         .select("*")
@@ -105,7 +105,7 @@ async def get_active_variant(
 
 async def update_variant_metrics(variant_tag: str, metrics: dict) -> None:
     """Update the metrics for a specific prompt variant by its variant tag."""
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     await sb_client.table("prompt_experiments").update({"metrics": metrics}).eq("variant_tag", variant_tag).execute()
     logger.info("Updated variant %s metrics in the database", variant_tag)
 
@@ -123,7 +123,7 @@ async def save_variant(
     is_backtest: bool = False,
     track_id: str = "track_default",
 ) -> str:
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
 
     now = datetime.now(UTC)
     tag = f"v{now.strftime('%Y%m%d-%H%M%S')}"
@@ -188,7 +188,7 @@ async def get_previous_variants(
     is_backtest: bool = False,
     track_id: str = "track_default",
 ) -> list[dict]:
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     query = (
         sb_client.table("prompt_experiments").select("*").eq("prompt_name", prompt_name).eq("is_backtest", is_backtest)
     )
@@ -208,7 +208,7 @@ async def get_all_time_baseline(
     track_id: str = "track_default",
 ) -> dict | None:
     """Return the prompt variant with the highest score achieved so far among pull-based variants for a track."""
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     query = (
         sb_client.table("prompt_experiments").select("*").eq("prompt_name", prompt_name).eq("is_backtest", is_backtest)
     )
@@ -264,7 +264,7 @@ async def get_baseline_metrics(
 async def revert_to_previous(
     prompt_name: str = "CORE_ANALYSIS_SYSTEM_PROMPT", is_backtest: bool = False, track_id: str = "track_default"
 ) -> str | None:
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     query = (
         sb_client.table("prompt_experiments")
         .update({"status": "crashed"})
@@ -332,7 +332,7 @@ async def revert_to_baseline(
         return None
 
     baseline_tag = baseline["variant_tag"]
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
 
     # Check if baseline is already active — nothing to do.
     active_query = (

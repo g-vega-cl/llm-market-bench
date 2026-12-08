@@ -14,7 +14,7 @@ import tqdm
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from analysis.momentum import calculate_velocity
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -23,7 +23,7 @@ logger = logging.getLogger("engine")
 
 def main():
     """Recalculate velocity for all concepts."""
-    sb = get_supabase_client()
+    sb = get_db_client()
 
     logger.info("Fetching all concepts...")
     try:

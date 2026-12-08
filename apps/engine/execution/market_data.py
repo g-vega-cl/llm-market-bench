@@ -11,7 +11,7 @@ import os
 
 import core.config as cfg
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from trading.market_calendar import (
     ET,
     get_market_calendar,
@@ -43,7 +43,7 @@ class MarketDataManager:
     _screener_cache: dict = {}
 
     def __init__(self, cache_ttl_seconds: int | None = None):
-        self._client = get_supabase_client()
+        self._client = get_db_client()
         self._cache_ttl_seconds = (
             cache_ttl_seconds if cache_ttl_seconds is not None else cfg.MARKET_DATA_CACHE_TTL_SECONDS
         )

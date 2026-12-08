@@ -13,7 +13,7 @@ import pytest
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     """Mock Supabase client with chainable query builder methods."""
     client = MagicMock()
     table_mock = MagicMock()
@@ -37,7 +37,7 @@ def mock_supabase():
 
 
 @pytest.mark.asyncio
-async def test_audit_clean_portfolio(mock_supabase):
+async def test_audit_clean_portfolio(mock_db):
     """When all system portfolios have traded as expected, status is clean."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -109,12 +109,12 @@ async def test_audit_clean_portfolio(mock_supabase):
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     report = await audit_system_portfolios(
         target_date=target_date,
         lookback_days=1,
-        supabase_client=mock_supabase,
+        db_client=mock_db,
     )
 
     assert report["status"] == "clean"
@@ -123,7 +123,7 @@ async def test_audit_clean_portfolio(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_audit_detects_missing_daily_spy_trade(mock_supabase):
+async def test_audit_detects_missing_daily_spy_trade(mock_db):
     """When daily prediction exists but portfolio has 0 trades, anomaly is detected."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -170,12 +170,12 @@ async def test_audit_detects_missing_daily_spy_trade(mock_supabase):
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     report = await audit_system_portfolios(
         target_date=target_date,
         lookback_days=1,
-        supabase_client=mock_supabase,
+        db_client=mock_db,
     )
 
     assert report["status"] == "anomalies_detected"
@@ -187,7 +187,7 @@ async def test_audit_detects_missing_daily_spy_trade(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_audit_detects_unliquidated_weekly_sector_position(mock_supabase):
+async def test_audit_detects_unliquidated_weekly_sector_position(mock_db):
     """Detects when a weekly sector portfolio holds open positions past Friday close."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -223,13 +223,13 @@ async def test_audit_detects_unliquidated_weekly_sector_position(mock_supabase):
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     # Auditing a Saturday or Monday before rebalance
     report = await audit_system_portfolios(
         target_date="2026-09-26",  # Saturday
         lookback_days=1,
-        supabase_client=mock_supabase,
+        db_client=mock_db,
     )
 
     assert report["status"] == "anomalies_detected"
@@ -237,7 +237,7 @@ async def test_audit_detects_unliquidated_weekly_sector_position(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_audit_detects_invalid_entry_price_daily_spy(mock_supabase):
+async def test_audit_detects_invalid_entry_price_daily_spy(mock_db):
     """Detects when SPY daily entry price took previous day close instead of session open."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -301,12 +301,12 @@ async def test_audit_detects_invalid_entry_price_daily_spy(mock_supabase):
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     report = await audit_system_portfolios(
         target_date=target_date,
         lookback_days=1,
-        supabase_client=mock_supabase,
+        db_client=mock_db,
     )
 
     assert report["status"] == "anomalies_detected"
@@ -427,7 +427,7 @@ class TestPicksPortfolioAudit:
 
 
 @pytest.mark.asyncio
-async def test_audit_skips_archived_and_non_spy_daily_portfolios(mock_supabase):
+async def test_audit_skips_archived_and_non_spy_daily_portfolios(mock_db):
     """Verify audit_system_portfolios never mutates archived or non-SPY sys-daily-spy* portfolios."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -489,12 +489,12 @@ async def test_audit_skips_archived_and_non_spy_daily_portfolios(mock_supabase):
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     report = await audit_system_portfolios(
         target_date=target_date,
         lookback_days=1,
-        supabase_client=mock_supabase,
+        db_client=mock_db,
     )
 
     assert report["status"] == "clean"
@@ -596,7 +596,7 @@ async def test_missing_daily_spy_trade_is_reported_and_never_reconstructed():
         }
     )
 
-    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, supabase_client=spy)
+    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, db_client=spy)
 
     assert any(a["type"] == "MISSING_DAILY_SPY_TRADE" for a in report["anomalies"])
     assert report["healed"] == []
@@ -670,7 +670,7 @@ async def test_max_pain_audit_flags_and_never_exits(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_audit_accepts_a_quote_priced_entry_after_the_session_lane_inception(mock_supabase):
+async def test_audit_accepts_a_quote_priced_entry_after_the_session_lane_inception(mock_db):
     """From 2026-12-04 the entry is the 09:31 quote, so a gap from the open is correct."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -732,19 +732,19 @@ async def test_audit_accepts_a_quote_priced_entry_after_the_session_lane_incepti
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     report = await audit_system_portfolios(
         target_date=target_date,
         lookback_days=1,
-        supabase_client=mock_supabase,
+        db_client=mock_db,
     )
 
     assert [a["type"] for a in report.get("anomalies", [])] == []
 
 
 @pytest.mark.asyncio
-async def test_audit_flags_a_quote_outside_the_session_range(mock_supabase):
+async def test_audit_flags_a_quote_outside_the_session_range(mock_db):
     """The replacement invariant for the 09:31 lane: the booked price must be in the range."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -800,13 +800,13 @@ async def test_audit_flags_a_quote_outside_the_session_range(mock_supabase):
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
-    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, supabase_client=mock_supabase)
+    mock_db.table.side_effect = table_router
+    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, db_client=mock_db)
     assert [a["type"] for a in report.get("anomalies", [])] == ["INVALID_ENTRY_PRICE_DAILY_SPY"]
 
 
 @pytest.mark.asyncio
-async def test_audit_keeps_the_open_based_check_for_the_bond_lane(mock_supabase):
+async def test_audit_keeps_the_open_based_check_for_the_bond_lane(mock_db):
     """TLT still enters pre-market off the session open, so it is not gated by the SPY inception."""
     from audit.portfolio_auditor import audit_system_portfolios
 
@@ -868,6 +868,6 @@ async def test_audit_keeps_the_open_based_check_for_the_bond_lane(mock_supabase)
             mock_t.execute.return_value = MagicMock(data=[])
         return mock_t
 
-    mock_supabase.table.side_effect = table_router
-    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, supabase_client=mock_supabase)
+    mock_db.table.side_effect = table_router
+    report = await audit_system_portfolios(target_date=target_date, lookback_days=1, db_client=mock_db)
     assert [a["type"] for a in report.get("anomalies", [])] == ["INVALID_ENTRY_PRICE_DAILY_SPY"]

@@ -297,7 +297,7 @@ async def test_research_historical_market_analog_full_flow():
     with (
         patch("analysis.historical_analogs.get_openai_client", return_value=mock_client),
         patch("analysis.historical_analogs.get_market_data_manager", return_value=mock_mdm),
-        patch("analysis.historical_analogs.get_supabase_client", return_value=mock_sb),
+        patch("analysis.historical_analogs.get_db_client", return_value=mock_sb),
         patch("analysis.historical_analogs.generate_embedding", new_callable=AsyncMock, return_value=[0.1] * 768),
     ):
         result_md = await research_historical_market_analog(

@@ -5,10 +5,10 @@
     "engines": {
         "node": ">=24"
     },
-    "description": "Shared Supabase types and schemas",
+    "description": "Shared PostgreSQL database types and schemas",
     "main": "index.ts",
     "types": "index.ts",
     "scripts": {
-        "generate:types": "supabase gen types typescript --linked > supabase-types.ts"
+        "generate:types": "supabase gen types typescript --db-url postgresql://postgres:${POSTGRES_PASSWORD}@127.0.0.1:5433/market_bench_archive > database-types.ts"
     }
 }

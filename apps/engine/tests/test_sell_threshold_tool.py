@@ -17,9 +17,9 @@ from execution.portfolio import Portfolio
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     """Setup mock Supabase client for dust cleanup tests."""
-    with patch("execution.portfolio.get_supabase_client") as mock_get_client:
+    with patch("execution.portfolio.get_db_client") as mock_get_client:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
@@ -77,7 +77,7 @@ def mock_supabase():
 
 
 @pytest.mark.asyncio
-async def test_automatic_dust_cleanup_below_threshold(mock_supabase):
+async def test_automatic_dust_cleanup_below_threshold(mock_db):
     """Verify system automatically sells positions below 10% of equity."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -99,7 +99,7 @@ async def test_automatic_dust_cleanup_below_threshold(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_no_cleanup_for_positions_above_threshold(mock_supabase):
+async def test_no_cleanup_for_positions_above_threshold(mock_db):
     """Verify positions above 10% threshold are not automatically sold."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -111,12 +111,12 @@ async def test_no_cleanup_for_positions_above_threshold(mock_supabase):
     portfolio.id = "test-portfolio-id"
 
     current_prices = {"AAPL": 150.0}
-    initial_call_count = len(mock_supabase.table.call_args_list)
+    initial_call_count = len(mock_db.table.call_args_list)
 
     await portfolio._check_and_sell_dust_positions(current_prices)
 
     # No trades should have been executed
-    new_calls = mock_supabase.table.call_args_list[initial_call_count:]
+    new_calls = mock_db.table.call_args_list[initial_call_count:]
     trade_calls = [c for c in new_calls if len(c[0]) > 0 and c[0][0] == "trades"]
     assert len(trade_calls) == 0
     # Position should still exist
@@ -124,7 +124,7 @@ async def test_no_cleanup_for_positions_above_threshold(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_handles_zero_quantity_position(mock_supabase):
+async def test_handles_zero_quantity_position(mock_db):
     """Verify zero quantity positions are ignored."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -135,17 +135,17 @@ async def test_handles_zero_quantity_position(mock_supabase):
     portfolio.id = "test-portfolio-id"
 
     current_prices = {"DEAD": 0.0}
-    initial_call_count = len(mock_supabase.table.call_args_list)
+    initial_call_count = len(mock_db.table.call_args_list)
 
     await portfolio._check_and_sell_dust_positions(current_prices)
 
-    new_calls = mock_supabase.table.call_args_list[initial_call_count:]
+    new_calls = mock_db.table.call_args_list[initial_call_count:]
     trade_calls = [c for c in new_calls if len(c[0]) > 0 and c[0][0] == "trades"]
     assert len(trade_calls) == 0
 
 
 @pytest.mark.asyncio
-async def test_handles_market_data_error_gracefully(mock_supabase):
+async def test_handles_market_data_error_gracefully(mock_db):
     """Verify positions with zero/negative value are not sold."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -157,18 +157,18 @@ async def test_handles_market_data_error_gracefully(mock_supabase):
 
     # Simulate market data error (price = 0)
     current_prices = {"AAPL": 0.0}
-    initial_call_count = len(mock_supabase.table.call_args_list)
+    initial_call_count = len(mock_db.table.call_args_list)
 
     await portfolio._check_and_sell_dust_positions(current_prices)
 
     # Should not attempt to sell a position with zero value
-    new_calls = mock_supabase.table.call_args_list[initial_call_count:]
+    new_calls = mock_db.table.call_args_list[initial_call_count:]
     trade_calls = [c for c in new_calls if len(c[0]) > 0 and c[0][0] == "trades"]
     assert len(trade_calls) == 0
 
 
 @pytest.mark.asyncio
-async def test_exact_threshold_boundary(mock_supabase):
+async def test_exact_threshold_boundary(mock_db):
     """Verify behavior when position is exactly at 10% threshold."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -180,12 +180,12 @@ async def test_exact_threshold_boundary(mock_supabase):
     portfolio.id = "test-portfolio-id"
 
     current_prices = {"AAPL": 100.0}
-    initial_call_count = len(mock_supabase.table.call_args_list)
+    initial_call_count = len(mock_db.table.call_args_list)
 
     await portfolio._check_and_sell_dust_positions(current_prices)
 
     # Position at exactly 10% should NOT be sold (condition is < threshold, not <=)
-    new_calls = mock_supabase.table.call_args_list[initial_call_count:]
+    new_calls = mock_db.table.call_args_list[initial_call_count:]
     trade_calls = [c for c in new_calls if len(c[0]) > 0 and c[0][0] == "trades"]
     assert len(trade_calls) == 0
     assert "AAPL" in portfolio.positions
@@ -195,7 +195,7 @@ async def test_exact_threshold_boundary(mock_supabase):
 @patch("analysis.analyze.MODELS", [{"provider": "openai", "model": "test-agent"}])
 @patch("main.Portfolio")
 @patch("execution.market_data.MarketDataManager")
-async def test_stage_dust_cleanup_reports_correct_cleaned_count(mock_mdm, mock_portfolio_cls, mock_supabase):
+async def test_stage_dust_cleanup_reports_correct_cleaned_count(mock_mdm, mock_portfolio_cls, mock_db):
     """Verify that _stage_dust_cleanup properly counts and logs cleaned positions."""
     from unittest.mock import AsyncMock
 
@@ -224,7 +224,7 @@ async def test_stage_dust_cleanup_reports_correct_cleaned_count(mock_mdm, mock_p
 
     # Mock logger to verify it receives the correct log message
     with patch("main.logger") as mock_logger:
-        await _stage_dust_cleanup(mock_supabase)
+        await _stage_dust_cleanup(mock_db)
 
         info_calls = [call[0][0] for call in mock_logger.info.call_args_list]
         assert any("Cleaned 1 dust positions" in msg for msg in info_calls)

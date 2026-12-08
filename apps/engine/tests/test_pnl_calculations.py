@@ -103,7 +103,7 @@ class TestAverageCostBasisBUY:
         p.positions = {}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("AAPL", 100, 150.00, "BUY", decision_id="dec-1", skip_alpaca_mirror=True)
             assert p.positions["AAPL"].quantity == 100
             assert p.positions["AAPL"].average_cost_basis == 150.00
@@ -117,7 +117,7 @@ class TestAverageCostBasisBUY:
         p.positions = {"AAPL": Position(ticker="AAPL", quantity=100, average_cost_basis=150.00)}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("AAPL", 100, 200.00, "BUY", decision_id="dec-1", skip_alpaca_mirror=True)
             assert p.positions["AAPL"].quantity == 200
             assert p.positions["AAPL"].average_cost_basis == pytest.approx(175.00)
@@ -131,7 +131,7 @@ class TestAverageCostBasisBUY:
         p.positions = {}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("MSFT", 50, 100.00, "BUY", decision_id="dec-1", skip_alpaca_mirror=True)
             assert p.positions["MSFT"].average_cost_basis == 100.00
 
@@ -155,7 +155,7 @@ class TestRealizedPnLSELL:
         p.positions = {"AAPL": Position(ticker="AAPL", quantity=100, average_cost_basis=150.00)}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("AAPL", 100, 200.00, "SELL", decision_id="dec-1", skip_alpaca_mirror=True)
 
             assert "AAPL" not in p.positions
@@ -172,7 +172,7 @@ class TestRealizedPnLSELL:
         p.positions = {"AAPL": Position(ticker="AAPL", quantity=200, average_cost_basis=175.00)}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("AAPL", 50, 200.00, "SELL", decision_id="dec-1", skip_alpaca_mirror=True)
 
             assert p.positions["AAPL"].quantity == 150
@@ -190,7 +190,7 @@ class TestRealizedPnLSELL:
         p.positions = {"TSLA": Position(ticker="TSLA", quantity=100, average_cost_basis=300.00)}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("TSLA", 40, 250.00, "SELL", decision_id="dec-1", skip_alpaca_mirror=True)
 
             trade_data = mock_db.recorded_trades[-1]
@@ -208,7 +208,7 @@ class TestRealizedPnLSELL:
         p.positions = {"NVDA": Position(ticker="NVDA", quantity=300, average_cost_basis=100.00)}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("NVDA", 100, 150.00, "SELL", decision_id="dec-1", skip_alpaca_mirror=True)
             assert mock_db.recorded_trades[-1]["realized_pnl"] == pytest.approx(5000.00)
 
@@ -234,7 +234,7 @@ class TestComplexScenarios:
         p.positions = {}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("AMD", 1000, 50.00, "BUY", decision_id="dec-1", skip_alpaca_mirror=True)
             assert p.positions["AMD"].average_cost_basis == 50.00
 
@@ -255,7 +255,7 @@ class TestComplexScenarios:
         p.positions = {}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("NVDA", 100, 100.00, "BUY", decision_id="dec-1", skip_alpaca_mirror=True)
             assert p.positions["NVDA"].average_cost_basis == 100.00
 
@@ -286,7 +286,7 @@ class TestComplexScenarios:
         p.positions = {}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             result = await p.execute_trade("AAPL", 100, 150.00, "SELL", decision_id="dec-1", skip_alpaca_mirror=True)
             assert result is None
             mock_db.rpc.assert_not_called()
@@ -300,7 +300,7 @@ class TestComplexScenarios:
         p.positions = {"GRNT": Position(ticker="GRNT", quantity=100, average_cost_basis=0.00)}
         mock_db = _make_rpc_db(p)
 
-        with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+        with patch("execution.portfolio.get_db_client", return_value=mock_db):
             await p.execute_trade("GRNT", 100, 50.00, "SELL", decision_id="dec-1", skip_alpaca_mirror=True)
             trade_data = mock_db.recorded_trades[-1]
             assert trade_data["realized_pnl"] == 5000.00

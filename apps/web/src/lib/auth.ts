@@ -7,34 +7,18 @@ export { assertValidAuthUrl, getAuthBrowserClient, type PublicAuthConfig } from 
 
 export function getPublicAuthConfig(): { url: string; anonKey: string } {
     ensureEnvLoaded();
-    const rawUrl =
-        process.env.VITE_SUPABASE_AUTH_URL ||
-        process.env.SUPABASE_AUTH_URL ||
-        process.env.VITE_SUPABASE_URL ||
-        process.env.SUPABASE_URL ||
-        '';
+    const rawUrl = process.env.VITE_SUPABASE_AUTH_URL || process.env.SUPABASE_AUTH_URL || '';
     return {
         url: rawUrl && isPublicBrowserUrl(rawUrl) ? rawUrl : '',
         anonKey:
-            process.env.VITE_SUPABASE_AUTH_ANON_KEY ||
-            process.env.SUPABASE_AUTH_ANON_KEY ||
-            process.env.VITE_SUPABASE_ANON_KEY ||
-            process.env.SUPABASE_ANON_KEY ||
-            '',
+            process.env.VITE_SUPABASE_AUTH_ANON_KEY || process.env.SUPABASE_AUTH_ANON_KEY || '',
     };
 }
 
 export function getAuthServerClient() {
-    const authUrl =
-        process.env.SUPABASE_AUTH_URL ||
-        process.env.SUPABASE_URL ||
-        process.env.VITE_SUPABASE_AUTH_URL ||
-        process.env.VITE_SUPABASE_URL;
+    const authUrl = process.env.SUPABASE_AUTH_URL || process.env.VITE_SUPABASE_AUTH_URL;
     const authAnonKey =
-        process.env.SUPABASE_AUTH_ANON_KEY ||
-        process.env.SUPABASE_ANON_KEY ||
-        process.env.VITE_SUPABASE_AUTH_ANON_KEY ||
-        process.env.VITE_SUPABASE_ANON_KEY;
+        process.env.SUPABASE_AUTH_ANON_KEY || process.env.VITE_SUPABASE_AUTH_ANON_KEY;
 
     assertValidAuthUrl(authUrl, 'SUPABASE_AUTH_URL');
     if (!authAnonKey) {

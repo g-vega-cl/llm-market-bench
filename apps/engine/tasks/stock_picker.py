@@ -19,7 +19,7 @@ from core.config import (
     OPENAI_MODEL,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.analysis_pipeline.prompt_assembly import build_provider_extraction_args
 from core.llm.clients import (
     close_client,
@@ -110,10 +110,10 @@ def extract_candidate_tickers(newsletter_text: str | None) -> list[str]:
 
 async def fetch_active_prompt(model_name: str) -> tuple[str, str]:
     """Fetch active or baseline STOCK_PICKER_PROMPT for a given model track."""
-    supabase = get_supabase_client()
+    db = get_db_client()
     try:
         res = (
-            supabase.table("prompt_experiments")
+            db.table("prompt_experiments")
             .select("variant_tag, prompt_content")
             .eq("prompt_name", "STOCK_PICKER_PROMPT")
             .eq("track_id", model_name)
@@ -126,7 +126,7 @@ async def fetch_active_prompt(model_name: str) -> tuple[str, str]:
             return res.data[0]["variant_tag"], res.data[0]["prompt_content"]
 
         base_res = (
-            supabase.table("prompt_experiments")
+            db.table("prompt_experiments")
             .select("variant_tag, prompt_content")
             .eq("prompt_name", "STOCK_PICKER_PROMPT")
             .eq("track_id", model_name)
@@ -299,7 +299,7 @@ async def persist_stock_basket(
     output: StockPickerOutput,
 ) -> str:
     """Persist parent basket and 6 child picks into Supabase."""
-    supabase = get_supabase_client()
+    db = get_db_client()
 
     # A rerun reuses the basket row, so every evaluation field is cleared
     # explicitly: a 'pending' basket must never keep stale graded metrics.
@@ -315,9 +315,7 @@ async def persist_stock_basket(
         "benchmark_spy_return_pct": None,
         "evaluated_at": None,
     }
-    basket_res = (
-        supabase.table("daily_stock_baskets").upsert(basket_row, on_conflict="target_date,model_name").execute()
-    )
+    basket_res = db.table("daily_stock_baskets").upsert(basket_row, on_conflict="target_date,model_name").execute()
     basket_id = basket_res.data[0]["id"]
 
     picks_data = []
@@ -339,9 +337,9 @@ async def persist_stock_basket(
         )
 
     # Replace the previous pick set inside a single DB transaction (see
-    # supabase/migrations/20261113130000_create_replace_daily_stock_picks_rpc.sql):
+    # db/migrations/20261113130000_create_replace_daily_stock_picks_rpc.sql):
     # two independent round-trips could leave the basket with zero picks on failure.
-    supabase.rpc(
+    db.rpc(
         "replace_daily_stock_picks",
         {"p_basket_id": basket_id, "p_picks": picks_data},
     ).execute()
@@ -374,10 +372,8 @@ async def run_daily_stock_picker(
     session_date = target_date or now_et.strftime("%Y-%m-%d")
     logger.info(f"Starting Daily Stock Picker Arena for session: {session_date}")
 
-    supabase = get_supabase_client()
-    existing_res = (
-        supabase.table("daily_stock_baskets").select("model_name,status").eq("target_date", session_date).execute()
-    )
+    db = get_db_client()
+    existing_res = db.table("daily_stock_baskets").select("model_name,status").eq("target_date", session_date).execute()
     skip_reason = session_skip_reason(cast("list[dict[str, Any]]", existing_res.data or []), force)
     if skip_reason == "already-evaluated":
         logger.warning(f"Refusing to overwrite evaluated session {session_date}; graded picks stay immutable.")
@@ -387,9 +383,7 @@ async def run_daily_stock_picker(
         return {"status": "skipped", "target_date": session_date, "reason": skip_reason}
 
     # Fetch latest morning briefing text
-    briefing_res = (
-        supabase.table("generated_newsletters").select("content").order("created_at", desc=True).limit(1).execute()
-    )
+    briefing_res = db.table("generated_newsletters").select("content").order("created_at", desc=True).limit(1).execute()
     briefing_text = briefing_res.data[0]["content"] if briefing_res.data else ""
     candidate_pool = extract_candidate_tickers(briefing_text)
     logger.info(f"Candidate pool for {session_date}: {candidate_pool}")

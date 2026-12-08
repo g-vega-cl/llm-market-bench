@@ -5,156 +5,156 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.db import (
-    SUPABASE_RETRIES,
-    get_async_supabase_client,
-    get_supabase_client,
-    is_transient_supabase_error,
+    DB_RETRIES,
+    get_async_db_client,
+    get_db_client,
+    is_transient_db_error,
     with_retry,
 )
 
 
-class TestSupabaseClients:
-    """Tests for Supabase client creation and configuration."""
+class TestDbClients:
+    """Tests for Archive DB client creation and configuration."""
 
-    def test_get_supabase_client_missing_config(self):
-        with patch("core.db.SUPABASE_URL", ""), patch("core.db.SUPABASE_SERVICE_ROLE_KEY", ""):
-            with patch("core.db._supabase_client", None):
+    def test_get_db_client_missing_config(self):
+        with patch("core.db.ARCHIVE_DB_URL", ""), patch("core.db.ARCHIVE_DB_SERVICE_ROLE_KEY", ""):
+            with patch("core.db._db_client", None):
                 with pytest.raises(ValueError) as exc_info:
-                    get_supabase_client()
-                assert "Supabase configuration missing" in str(exc_info.value)
+                    get_db_client()
+                assert "Archive DB configuration missing" in str(exc_info.value)
 
-    def test_get_supabase_client_missing_url(self):
-        with patch("core.db.SUPABASE_URL", ""), patch("core.db.SUPABASE_SERVICE_ROLE_KEY", "dummy"):
-            with patch("core.db._supabase_client", None):
+    def test_get_db_client_missing_url(self):
+        with patch("core.db.ARCHIVE_DB_URL", ""), patch("core.db.ARCHIVE_DB_SERVICE_ROLE_KEY", "dummy"):
+            with patch("core.db._db_client", None):
                 with pytest.raises(ValueError) as exc_info:
-                    get_supabase_client()
-                assert "Supabase configuration missing" in str(exc_info.value)
+                    get_db_client()
+                assert "Archive DB configuration missing" in str(exc_info.value)
 
-    def test_get_supabase_client_missing_key(self):
-        with patch("core.db.SUPABASE_URL", "dummy"), patch("core.db.SUPABASE_SERVICE_ROLE_KEY", ""):
-            with patch("core.db._supabase_client", None):
+    def test_get_db_client_missing_key(self):
+        with patch("core.db.ARCHIVE_DB_URL", "dummy"), patch("core.db.ARCHIVE_DB_SERVICE_ROLE_KEY", ""):
+            with patch("core.db._db_client", None):
                 with pytest.raises(ValueError) as exc_info:
-                    get_supabase_client()
-                assert "Supabase configuration missing" in str(exc_info.value)
+                    get_db_client()
+                assert "Archive DB configuration missing" in str(exc_info.value)
 
-    def test_get_supabase_client_success(self):
+    def test_get_db_client_success(self):
         mock_client = MagicMock()
-        with patch("core.db.SUPABASE_URL", "http://dummy"), patch("core.db.SUPABASE_SERVICE_ROLE_KEY", "dummy_key"):
-            with patch("core.db._supabase_client", None):
-                with patch("core.db.create_client", return_value=mock_client) as mock_create:
-                    client = get_supabase_client()
+        with patch("core.db.ARCHIVE_DB_URL", "http://dummy"), patch("core.db.ARCHIVE_DB_SERVICE_ROLE_KEY", "dummy_key"):
+            with patch("core.db._db_client", None):
+                with patch("core.db.create_db_client", return_value=mock_client) as mock_create:
+                    client = get_db_client()
                     assert client is mock_client
                     mock_create.assert_called_once()
                     assert mock_create.call_args[0] == ("http://dummy", "dummy_key")
 
-    def test_get_supabase_client_cached(self):
+    def test_get_db_client_cached(self):
         mock_client = MagicMock()
-        with patch("core.db._supabase_client", mock_client):
-            client = get_supabase_client()
+        with patch("core.db._db_client", mock_client):
+            client = get_db_client()
             assert client is mock_client
 
-    def test_get_supabase_client_iscoroutine(self):
+    def test_get_db_client_iscoroutine(self):
         async def dummy_coro():
             return "resolved_client"
 
-        with patch("core.db.SUPABASE_URL", "http://dummy"), patch("core.db.SUPABASE_SERVICE_ROLE_KEY", "dummy_key"):
-            with patch("core.db._supabase_client", None):
-                with patch("core.db.create_client", return_value=dummy_coro()):
+        with patch("core.db.ARCHIVE_DB_URL", "http://dummy"), patch("core.db.ARCHIVE_DB_SERVICE_ROLE_KEY", "dummy_key"):
+            with patch("core.db._db_client", None):
+                with patch("core.db.create_db_client", return_value=dummy_coro()):
                     with patch("core.db.logger.warning") as mock_logger:
-                        client = get_supabase_client()
+                        client = get_db_client()
                         assert client == "resolved_client"
                         mock_logger.assert_called_once()
                         assert "returned a coroutine" in mock_logger.call_args[0][0]
 
     @pytest.mark.asyncio
-    async def test_get_async_supabase_client_success(self):
+    async def test_get_async_db_client_success(self):
         mock_client = MagicMock()
-        with patch("core.db.SUPABASE_URL", "http://dummy"), patch("core.db.SUPABASE_SERVICE_ROLE_KEY", "dummy_key"):
-            with patch("core.db._supabase_async_client", None):
+        with patch("core.db.ARCHIVE_DB_URL", "http://dummy"), patch("core.db.ARCHIVE_DB_SERVICE_ROLE_KEY", "dummy_key"):
+            with patch("core.db._db_async_client", None):
                 with patch("core.db.create_async_client", return_value=mock_client) as mock_create:
-                    client = await get_async_supabase_client()
+                    client = await get_async_db_client()
                     assert client is mock_client
                     mock_create.assert_called_once()
                     assert mock_create.call_args[0] == ("http://dummy", "dummy_key")
 
     @pytest.mark.asyncio
-    async def test_get_async_supabase_client_cached(self):
+    async def test_get_async_db_client_cached(self):
         mock_client = MagicMock()
-        with patch("core.db._supabase_async_client", mock_client):
-            client = await get_async_supabase_client()
+        with patch("core.db._db_async_client", mock_client):
+            client = await get_async_db_client()
             assert client is mock_client
 
     @pytest.mark.asyncio
-    async def test_get_async_supabase_client_missing_config(self):
-        with patch("core.db.SUPABASE_URL", ""), patch("core.db.SUPABASE_SERVICE_ROLE_KEY", ""):
-            with patch("core.db._supabase_async_client", None):
+    async def test_get_async_db_client_missing_config(self):
+        with patch("core.db.ARCHIVE_DB_URL", ""), patch("core.db.ARCHIVE_DB_SERVICE_ROLE_KEY", ""):
+            with patch("core.db._db_async_client", None):
                 with pytest.raises(ValueError) as exc_info:
-                    await get_async_supabase_client()
-                assert "Supabase configuration missing" in str(exc_info.value)
+                    await get_async_db_client()
+                assert "Archive DB configuration missing" in str(exc_info.value)
 
 
-class TestIsTransientSupabaseError:
-    """Tests for is_transient_supabase_error function."""
+class TestIsTransientDbError:
+    """Tests for is_transient_db_error function."""
 
     def test_recognizes_502_bad_gateway(self):
         exc = Exception("502 Bad Gateway")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_503_service_unavailable(self):
         exc = Exception("503 Service Unavailable")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_504_gateway_timeout(self):
         exc = Exception("504 Gateway Timeout")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_429_too_many_requests(self):
         exc = Exception("429 Too Many Requests")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_bad_gateway_keyword(self):
         exc = Exception("Bad gateway error occurred")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_connection_error(self):
         exc = Exception("Connection error: refused")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_timeout(self):
         exc = Exception("Request timed out")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_network_error(self):
         exc = Exception("Network error occurred")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_connection_reset(self):
         exc = Exception("Connection reset by peer")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_recognizes_connection_refused(self):
         exc = Exception("Connection refused")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_rejects_non_transient_errors(self):
         exc = Exception("Invalid query syntax")
-        assert is_transient_supabase_error(exc) is False
+        assert is_transient_db_error(exc) is False
 
     def test_rejects_auth_errors(self):
         exc = Exception("401 Unauthorized")
-        assert is_transient_supabase_error(exc) is False
+        assert is_transient_db_error(exc) is False
 
     def test_rejects_not_found_errors(self):
         exc = Exception("404 Not Found")
-        assert is_transient_supabase_error(exc) is False
+        assert is_transient_db_error(exc) is False
 
     def test_case_insensitive_matching(self):
         exc = Exception("BAD GATEWAY")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
     def test_handles_postgrest_api_error(self):
         exc = Exception("{'message': 'JSON could not be generated', 'code': 502}")
-        assert is_transient_supabase_error(exc) is True
+        assert is_transient_db_error(exc) is True
 
 
 class TestWithRetry:
@@ -196,7 +196,7 @@ class TestWithRetry:
         with patch("time.sleep"), pytest.raises(Exception) as exc_info:
             with_retry(operation, "test_op")
         assert "502 Bad Gateway" in str(exc_info.value)
-        assert operation.call_count == SUPABASE_RETRIES
+        assert operation.call_count == DB_RETRIES
 
     def test_uses_correct_retry_count(self):
         operation = MagicMock(side_effect=RuntimeError("502 Bad Gateway"))

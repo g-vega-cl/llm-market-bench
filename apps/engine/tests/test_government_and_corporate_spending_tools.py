@@ -160,7 +160,7 @@ async def test_government_tools_inner_fetchers():
     mock_sb.table.return_value.select.return_value.order.return_value.limit.return_value.execute.return_value = (
         MagicMock(data=[{"record_date": "2026-11-05", "tga_balance": 922752.0}])
     )
-    with patch("tools.government_tools.get_supabase_client", return_value=mock_sb):
+    with patch("tools.government_tools.get_db_client", return_value=mock_sb):
         liq = await _get_liquidity_records(limit=5)
     assert liq[0]["tga_balance"] == 922752.0 * 1_000_000.0
 
@@ -242,7 +242,7 @@ async def test_government_tools_inner_fetchers():
 
     # 3. _get_contract_deals fallback to live fetchers
     with (
-        patch("tools.government_tools.get_supabase_client", side_effect=RuntimeError("No DB")),
+        patch("tools.government_tools.get_db_client", side_effect=RuntimeError("No DB")),
         patch(
             "tools.government_tools.fetch_usaspending_contracts",
             new_callable=AsyncMock,

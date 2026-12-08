@@ -22,9 +22,7 @@ export const exchangeCodeFn = createServerFn({ method: 'GET' })
                     const { byteaHex, GUEST_COOKIE, hashCookieValue, verifyGuestCookie } =
                         await import('~/shared/auth/guest-cookie');
                     const secret =
-                        process.env.GUEST_COOKIE_SECRET ||
-                        process.env.ARCHIVE_DB_SERVICE_ROLE_KEY ||
-                        process.env.SUPABASE_SERVICE_ROLE_KEY;
+                        process.env.GUEST_COOKIE_SECRET || process.env.ARCHIVE_DB_SERVICE_ROLE_KEY;
                     const rawGuest = getCookies()[GUEST_COOKIE];
                     if (secret && verifyGuestCookie(rawGuest, secret)) {
                         const db = getDbAdminClient();

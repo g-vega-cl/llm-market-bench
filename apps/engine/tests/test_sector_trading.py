@@ -53,7 +53,7 @@ async def test_execute_system_sector_entry_creates_trades_and_positions():
     }
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await execute_system_sector_entry(
@@ -119,7 +119,7 @@ async def test_execute_mechanical_sector_entry_and_exit_lifecycle():
 
     # 1. Entry
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res_entry = await execute_mechanical_sector_entry(
@@ -162,7 +162,7 @@ async def test_execute_mechanical_sector_entry_and_exit_lifecycle():
     mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res_exit = await execute_mechanical_sector_exit(
@@ -225,7 +225,7 @@ async def test_execute_system_sector_exit_consensus():
     exit_prices = {"XLK": 110.0, "XLE": 45.0}  # Long gained, Short dropped (both profitable)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res_exit = await execute_system_sector_exit(
@@ -286,7 +286,7 @@ async def test_a_legacy_exit_row_still_closes_its_ticker_for_the_cycle():
     )
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-09-18", price_map={"XLK": 105.0})
@@ -333,7 +333,7 @@ async def test_two_open_entries_for_one_ticker_each_get_their_own_exit():
     )
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-12-18", price_map={"XLK": 110.0})
@@ -380,7 +380,7 @@ async def test_a_failed_entry_stamp_is_repaired_from_its_exit_row():
     )
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await execute_system_sector_exit(week_end_date="2026-12-11", price_map={"XLK": 110.0})
@@ -412,7 +412,7 @@ async def test_an_unsizable_leg_does_not_keep_the_cycle_open_or_redebit_it():
 
     first, chain_first = _client([])
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=first),
+        patch("execution.sector_trading.get_db_client", return_value=first),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res_first = await execute_mechanical_sector_entry(
@@ -428,7 +428,7 @@ async def test_an_unsizable_leg_does_not_keep_the_cycle_open_or_redebit_it():
 
     second, chain_second = _client([{"ticker": "XLK", "signal": "BUY", "total_cost": 2401.2}])
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=second),
+        patch("execution.sector_trading.get_db_client", return_value=second),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res_second = await execute_mechanical_sector_entry(
@@ -457,7 +457,7 @@ async def test_an_empty_price_map_skips_without_touching_cash():
     mock_port = MagicMock(id="p1", cash_balance=10000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_system_sector_entry(
@@ -485,7 +485,7 @@ async def test_a_rerun_that_adds_a_long_leg_charges_only_that_leg():
     client.table.return_value = chain
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=client),
+        patch("execution.sector_trading.get_db_client", return_value=client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_mechanical_sector_entry(
@@ -549,7 +549,7 @@ async def test_run_sector_trade_orchestrator():
     mock_mdm.get_quotes = AsyncMock(return_value={"XLK": quote_mock, "XLE": quote_mock, "XLV": quote_mock})
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
         patch("execution.sector_trading.execute_system_sector_entry", new_callable=AsyncMock) as mock_sys_entry,
         patch("execution.sector_trading.execute_mechanical_sector_entry", new_callable=AsyncMock) as mock_mech_entry,
@@ -584,7 +584,7 @@ async def test_execute_system_sector_entry_idempotency():
     mock_port = MagicMock(id="port-123", cash_balance=10000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_system_sector_entry(
@@ -615,7 +615,7 @@ async def test_a_partially_booked_cycle_enters_only_the_missing_leg():
     mock_port = MagicMock(id="port-123", cash_balance=10000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_system_sector_entry(
@@ -649,7 +649,7 @@ async def test_execute_mechanical_sector_entry_idempotency():
     mock_port = MagicMock(id="port-mech-123", cash_balance=10000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         res = await execute_mechanical_sector_entry(
@@ -708,7 +708,7 @@ async def test_execute_system_sector_exit_dry_run():
     mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await execute_system_sector_exit(
@@ -738,7 +738,7 @@ async def test_run_sector_trade_status():
     mock_portfolio = MagicMock(id="p-1", cash_balance=10000.0, total_equity=10000.0)
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await run_sector_trade(action="status")

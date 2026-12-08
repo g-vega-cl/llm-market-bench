@@ -188,7 +188,7 @@ async def test_run_ingest_dry_run_bypasses_market_and_executes_no_trades():
 
     with (
         patch("core.utils.is_market_open_with_logging", new_callable=AsyncMock, return_value=False) as mock_market,
-        patch("main.get_supabase_client") as mock_sb,
+        patch("main.get_db_client") as mock_sb,
         patch(
             "main.ingest_newsletters",
             new_callable=AsyncMock,

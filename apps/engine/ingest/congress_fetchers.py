@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from tools.congress_tools import (
     FMP_STABLE_URL,
     normalize_fmp_congress_trade,
@@ -68,7 +68,7 @@ async def upsert_congress_trades(records: list[dict[str, Any]]) -> int:
 
     payload = list(deduped.values())
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         resp = (
             sb.table("congress_trades")
             .upsert(

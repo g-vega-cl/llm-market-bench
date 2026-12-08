@@ -43,10 +43,10 @@ async def test_fetch_newsletter_tool_success():
     mock_table = MagicMock()
     mock_table.select.return_value.in_.return_value.execute.return_value = mock_response
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value = mock_table
+    mock_db = MagicMock()
+    mock_db.table.return_value = mock_table
 
-    with patch("core.llm.tools.get_supabase_client", return_value=mock_supabase):
+    with patch("core.llm.tools.get_db_client", return_value=mock_db):
         from core.llm.tools import execute_fetch_newsletter_content_tool
 
         result = await execute_fetch_newsletter_content_tool(["news_test_1", "news_test_2"])
@@ -133,7 +133,7 @@ async def test_analyze_chunks_incorporates_summaries():
         patch(
             "core.llm.analyze_with_provider", AsyncMock(return_value=DecisionsResponse(decisions=[], macro_events=[]))
         ) as mock_analyze,
-        patch("core.db.get_supabase_client") as mock_db,
+        patch("core.db.get_db_client") as mock_db,
         patch("memory.store.retrieve_top_memories", return_value=""),
         patch("memory.store.get_top_trending_concepts", return_value=""),
         patch("execution.market_data.MarketDataManager.get_quotes", AsyncMock(return_value={})),

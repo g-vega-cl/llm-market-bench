@@ -67,12 +67,12 @@ def test_fetch_and_export_knowledge_idempotency(tmp_path):
     target_dir.mkdir(exist_ok=True)
 
     # Mock Supabase client
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_table = MagicMock()
     mock_select = MagicMock()
     mock_order = MagicMock()
 
-    mock_supabase.table.return_value = mock_table
+    mock_db.table.return_value = mock_table
     mock_table.select.return_value = mock_select
     mock_select.order.return_value = mock_order
 
@@ -103,7 +103,7 @@ def test_fetch_and_export_knowledge_idempotency(tmp_path):
 
     # Initial export
     exported, skipped = fetch_and_export_knowledge(
-        client=mock_supabase,
+        client=mock_db,
         target_dir=target_dir,
         batch_size=2,
     )
@@ -116,7 +116,7 @@ def test_fetch_and_export_knowledge_idempotency(tmp_path):
     # Second export: rows already exist on disk, should skip both
     mock_order.range.side_effect = [mock_range_1, mock_range_2]
     exported_2, skipped_2 = fetch_and_export_knowledge(
-        client=mock_supabase,
+        client=mock_db,
         target_dir=target_dir,
         batch_size=2,
     )

@@ -23,7 +23,7 @@ from core.config import (
     ALPACA_SECRET_KEY,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from execution.alpaca_broker import AlpacaBroker
 from ingest.monid_news import run_monid_stage
@@ -120,7 +120,7 @@ def _create_clients() -> tuple[Any, Any, Any]:
             except Exception:
                 logger.exception("Failed to initialize Alpaca trading client; mirror will report DISABLED")
 
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     return data_client, AlpacaBroker(client=trading_client, sb_client=sb_client), sb_client
 
 
@@ -276,7 +276,7 @@ async def synthesize_recent_news(
     Uses Tier 1 (local Strata) with fallback to Tier 2 (auto-strata free proxy).
     Updates market_feeling.news_summary with the resulting text.
     """
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     if not sb:
         return None
 
@@ -480,7 +480,7 @@ async def run_market_data_loop(
     from scripts.update_prices import fetch_benchmark_history, refresh_portfolio_marks
 
     lock = strategy_lock or asyncio.Lock()
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     mdm = MarketDataManager()
     # `None` means "never refreshed this process". Seeding with 0.0 compares the
     # interval against seconds-since-boot, so a freshly booted host (CI runner)

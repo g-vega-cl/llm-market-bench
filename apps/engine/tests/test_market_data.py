@@ -19,7 +19,7 @@ async def test_market_data_manager_cache_hit():
         "fetched_at": datetime.datetime.now(datetime.UTC).isoformat(),
     }
 
-    with patch("execution.market_data.get_supabase_client") as mock_db:
+    with patch("execution.market_data.get_db_client") as mock_db:
         mock_client = mock_db.return_value
         mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [mock_data]
 
@@ -44,7 +44,7 @@ async def test_market_data_manager_cache_stale():
 
     mock_provider_data = TickerData(ticker="TSLA", price=200.0, market_cap=600e9, exists=True)
 
-    with patch("execution.market_data.get_supabase_client") as mock_db:
+    with patch("execution.market_data.get_db_client") as mock_db:
         mock_client = mock_db.return_value
         # Cache returns stale data
         mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [
@@ -68,7 +68,7 @@ async def test_market_data_manager_cache_miss():
     """Test that manager fetches and saves if cache is empty."""
     mock_provider_data = TickerData(ticker="NVDA", price=500.0, market_cap=1.2e12, exists=True)
 
-    with patch("execution.market_data.get_supabase_client") as mock_db:
+    with patch("execution.market_data.get_db_client") as mock_db:
         mock_client = mock_db.return_value
         # Cache returns empty
         mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
@@ -120,7 +120,7 @@ class TestCacheTTL:
         fresh_time = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=290)).isoformat()
         mock_cached = {"ticker": "AAPL", "price": 150.0, "market_cap": 2.5e12, "fetched_at": fresh_time}
 
-        with patch("execution.market_data.get_supabase_client") as mock_db:
+        with patch("execution.market_data.get_db_client") as mock_db:
             mock_client = mock_db.return_value
             mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [mock_cached]
 
@@ -140,7 +140,7 @@ class TestCacheTTL:
         mock_cached = {"ticker": "META", "price": 400.0, "market_cap": 1e12, "fetched_at": stale_time}
         mock_fresh = TickerData(ticker="META", price=420.0, market_cap=1.1e12, exists=True)
 
-        with patch("execution.market_data.get_supabase_client") as mock_db:
+        with patch("execution.market_data.get_db_client") as mock_db:
             mock_client = mock_db.return_value
             mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [mock_cached]
             mock_client.table.return_value.upsert.return_value.execute = MagicMock()

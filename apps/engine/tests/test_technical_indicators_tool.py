@@ -91,7 +91,7 @@ async def test_execute_technical_indicators_uses_db_cutoff_query_for_old_windows
     tbl.execute.return_value = MagicMock(data=old_rows)
 
     with (
-        patch("core.db.get_supabase_client", return_value=mock_sb),
+        patch("core.db.get_db_client", return_value=mock_sb),
         patch("tools.technicals.MarketDataManager") as mock_cls,
     ):
         mock_cls.return_value.get_history = AsyncMock()

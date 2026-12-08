@@ -46,7 +46,7 @@ async def test_execute_fetch_daily_newsletter_tool_success(mock_supabase_newslet
     mock_query.limit.return_value = mock_query
     mock_query.execute.return_value = MagicMock(data=[mock_record])
 
-    with patch("core.llm.tools.get_supabase_client", return_value=mock_sb):
+    with patch("core.llm.tools.get_db_client", return_value=mock_sb):
         res = await execute_fetch_daily_newsletter_tool(session="open", include_full_content=True)
 
         assert "Morning Market Briefing — August 26, 2026" in res
@@ -88,7 +88,7 @@ async def test_execute_fetch_daily_newsletter_tool_fallback(mock_supabase_newsle
     mock_fallback_query.limit.return_value = mock_fallback_query
     mock_fallback_query.execute.return_value = MagicMock(data=[fallback_record])
 
-    with patch("core.llm.tools.get_supabase_client", return_value=mock_sb):
+    with patch("core.llm.tools.get_db_client", return_value=mock_sb):
         res = await execute_fetch_daily_newsletter_tool(session="open", target_date="2026-08-26")
 
         assert "Evening Market Close Briefing" in res
@@ -105,7 +105,7 @@ async def test_execute_fetch_daily_newsletter_tool_no_data(mock_supabase_newslet
     mock_query.limit.return_value = mock_query
     mock_query.execute.return_value = MagicMock(data=[])
 
-    with patch("core.llm.tools.get_supabase_client", return_value=mock_sb):
+    with patch("core.llm.tools.get_db_client", return_value=mock_sb):
         res = await execute_fetch_daily_newsletter_tool(session="open")
         assert "No generated daily newsletters found" in res
 
@@ -150,7 +150,7 @@ async def test_query_past_newsletters():
         )
     )
 
-    with patch("core.db.get_async_supabase_client", new=AsyncMock(return_value=mock_sb)):
+    with patch("core.db.get_async_db_client", new=AsyncMock(return_value=mock_sb)):
         res_summary = await query_past_newsletters(limit=1, session="open", include_full_content=False)
         assert "Briefing 1" in res_summary
         assert "Summary 1" in res_summary

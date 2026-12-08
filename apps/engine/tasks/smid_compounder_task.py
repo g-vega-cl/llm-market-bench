@@ -20,7 +20,7 @@ from analytics.smid_quality import (
     rank_and_select_candidates,
 )
 from core.config import FMP_API_KEY, MASSIVE_API_KEY, MASSIVE_BASE_URL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.portfolio import Portfolio
 from execution.smid_compounder import (
     DEFAULT_SLIPPAGE_BPS,
@@ -272,13 +272,13 @@ async def run_smid_compounder_task(
             logger.info(f"Executed BUY {shares} {ticker} @ {exec_p:.2f}")
 
         # Update performance record in DB
-        supabase = get_supabase_client()
+        db = get_db_client()
         today_str = now.strftime("%Y-%m-%d")
         total_equity = portfolio.cash_balance + sum(
             pos.quantity * current_prices.get(t, pos.average_cost_basis) for t, pos in portfolio.positions.items()
         )
 
-        supabase.table("portfolio_performance").upsert(
+        db.table("portfolio_performance").upsert(
             {
                 "portfolio_id": str(portfolio.id),
                 "date": today_str,

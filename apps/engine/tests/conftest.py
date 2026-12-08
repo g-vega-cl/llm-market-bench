@@ -13,7 +13,7 @@ import pytest
 def fully_mocked_main():
     """Complete mocking for main.py dependencies to keep entrypoint tests hermetic."""
     with (
-        patch("main.get_supabase_client") as mock_db,
+        patch("main.get_db_client") as mock_db,
         patch("main._stage_dust_cleanup", new_callable=AsyncMock) as mock_dust,
         patch("main.ingest_newsletters", new_callable=AsyncMock) as mock_ingest,
         patch("main.bulk_upsert_newsletter_snapshots"),

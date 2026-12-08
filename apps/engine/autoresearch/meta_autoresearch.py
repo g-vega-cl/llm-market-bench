@@ -271,9 +271,9 @@ def get_active_meta_directives_sync(client: Any = None, lookback_days: int = 30)
 
     if client is None:
         try:
-            from core.db import get_supabase_client
+            from core.db import get_db_client
 
-            client = get_supabase_client()
+            client = get_db_client()
         except Exception:
             logger.exception("Could not initialize Supabase client for meta directives; using default directives.")
             return DEFAULT_META_MUTATION_DIRECTIVES
@@ -314,9 +314,9 @@ async def run_monthly_meta_autoresearch(
     """Execute the monthly meta-autoresearcher ratchet over the past 30 days of weekly prompt experiments."""
     today = today or datetime.now(UTC).date()
     if client is None:
-        from core.db import get_supabase_client
+        from core.db import get_db_client
 
-        client = get_supabase_client()
+        client = get_db_client()
 
     meta_q = client.table("prompt_experiments").select("*").eq("prompt_name", META_PROMPT_NAME)
     meta_resp = meta_q.eq("track_id", META_TRACK_ID).order("created_at", desc=True).execute()

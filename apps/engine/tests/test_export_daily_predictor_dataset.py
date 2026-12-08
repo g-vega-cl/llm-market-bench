@@ -63,7 +63,7 @@ def test_format_sft_sample():
 
 
 def test_export_predictor_dataset_sft(tmp_path):
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_rows = [
         {
             "id": "pred-1",
@@ -101,20 +101,20 @@ def test_export_predictor_dataset_sft(tmp_path):
     mock_query.order.return_value = mock_query
     mock_query.execute.return_value = MagicMock(data=mock_rows)
 
-    mock_supabase.table.return_value.select.return_value.not_.is_.return_value = mock_query
+    mock_db.table.return_value.select.return_value.not_.is_.return_value = mock_query
 
     # Mock prompt experiments query
     mock_exp_query = MagicMock()
     mock_exp_query.execute.return_value = MagicMock(
         data=[{"variant_tag": "tag-1", "prompt_content": "System prompt 1"}]
     )
-    mock_supabase.table.return_value.select.return_value.execute.side_effect = [
+    mock_db.table.return_value.select.return_value.execute.side_effect = [
         mock_exp_query.execute.return_value,
     ]
 
     out_file = tmp_path / "test_sft.jsonl"
     count = export_predictor_dataset(
-        supabase_client=mock_supabase,
+        db_client=mock_db,
         output_path=str(out_file),
         dataset_format="sft",
         only_correct=True,
@@ -130,7 +130,7 @@ def test_export_predictor_dataset_sft(tmp_path):
 
 
 def test_export_predictor_dataset_dpo(tmp_path):
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_rows = [
         {
             "id": "pred-1",
@@ -168,12 +168,12 @@ def test_export_predictor_dataset_dpo(tmp_path):
     mock_query.order.return_value = mock_query
     mock_query.execute.return_value = MagicMock(data=mock_rows)
 
-    mock_supabase.table.return_value.select.return_value.not_.is_.return_value = mock_query
-    mock_supabase.table.return_value.select.return_value.execute.return_value = MagicMock(data=[])
+    mock_db.table.return_value.select.return_value.not_.is_.return_value = mock_query
+    mock_db.table.return_value.select.return_value.execute.return_value = MagicMock(data=[])
 
     out_file = tmp_path / "test_dpo.jsonl"
     count = export_predictor_dataset(
-        supabase_client=mock_supabase,
+        db_client=mock_db,
         output_path=str(out_file),
         dataset_format="dpo",
         only_correct=False,

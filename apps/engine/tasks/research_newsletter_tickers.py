@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field
 
 from core.config import OPENAI_MODEL
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import get_openai_json_client
 from execution.market_data import MarketDataManager
 from tasks.ticker_extractor import CompanyMention, extract_and_deduplicate_mentions
@@ -119,7 +119,7 @@ async def research_single_target(
     force_refresh: bool = False,
 ) -> dict[str, Any]:
     """Evaluates a single company or sector mention, applying smart TTL deduplication and OpenAI Luna with thinking."""
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     effective_date = target_date or datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
 
     # 1. Check existing reports for Smart TTL Deduplication
@@ -308,7 +308,7 @@ async def research_latest_newsletter(
     First attempts to read the handoff file written by generate_daily_newsletter (/tmp/latest_newsletter_{session}.json),
     falling back to querying the latest generated_newsletters row from Supabase.
     """
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     newsletter_id: str | None = None
     raw_mentions: list[dict[str, Any]] = []
     content: str | None = None

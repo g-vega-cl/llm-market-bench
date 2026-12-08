@@ -14,7 +14,7 @@ def mock_dependencies():
     """Setup all mocks required for run_ingest."""
     with (
         patch("main.ingest_newsletters") as mock_ingest,
-        patch("main.get_supabase_client") as mock_get_client,
+        patch("main.get_db_client") as mock_get_client,
         patch("main.bulk_upsert_newsletter_snapshots"),
         patch("main.upsert_newsletter_snapshot"),
         patch("main._stage_dust_cleanup", new_callable=AsyncMock) as mock_dust,
@@ -291,7 +291,7 @@ async def test_run_weekend_ingest_skips_analysis_and_trading():
     """Test that weekend pipeline only runs ingestion and market feeling."""
     with (
         patch("main.ingest_newsletters") as mock_ingest,
-        patch("main.get_supabase_client"),
+        patch("main.get_db_client"),
         patch("main.bulk_upsert_newsletter_snapshots"),
         patch("main.upsert_newsletter_snapshot"),
         patch("main._stage_dust_cleanup", new_callable=AsyncMock) as mock_dust,
@@ -320,7 +320,7 @@ async def test_run_ingest_handles_empty_data_log_saving():
     mock_sb = MagicMock()
     with (
         patch("core.utils.is_market_open_with_logging", new_callable=AsyncMock, return_value=True),
-        patch("main.get_supabase_client", return_value=mock_sb),
+        patch("main.get_db_client", return_value=mock_sb),
         patch("main.ingest_newsletters", new_callable=AsyncMock, return_value=[]),
         patch("main._stage_dust_cleanup", new_callable=AsyncMock),
     ):
@@ -336,7 +336,7 @@ async def test_run_weekend_ingest_handles_empty_data_log_saving():
     """Verify run_weekend_ingest handles empty ingestion data and saves log without NoneType error."""
     mock_sb = MagicMock()
     with (
-        patch("main.get_supabase_client", return_value=mock_sb),
+        patch("main.get_db_client", return_value=mock_sb),
         patch("main.ingest_newsletters", new_callable=AsyncMock, return_value=[]),
     ):
         await run_weekend_ingest()
@@ -352,7 +352,7 @@ async def test_run_ingest_executes_isolated_lin_flow(mock_dependencies):
     mock_sb = MagicMock()
     with (
         patch("core.utils.is_market_open_with_logging", new_callable=AsyncMock, return_value=True),
-        patch("main.get_supabase_client", return_value=mock_sb),
+        patch("main.get_db_client", return_value=mock_sb),
         patch("main.ingest_newsletters", new_callable=AsyncMock, return_value=[{"source_id": "test-1"}]),
         patch("main._stage_dust_cleanup", new_callable=AsyncMock),
         patch("main.bulk_upsert_newsletter_snapshots"),

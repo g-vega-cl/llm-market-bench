@@ -25,8 +25,8 @@ def test_migrate_pending_trades_no_keys():
 
 def test_migrate_pending_trades_no_records():
     """Verify migration handles the case where no PENDING records exist in Supabase."""
-    mock_supabase = MagicMock()
-    mock_table = mock_supabase.table.return_value
+    mock_db = MagicMock()
+    mock_table = mock_db.table.return_value
     mock_select = mock_table.select.return_value
     mock_eq = mock_select.eq.return_value
     mock_not = mock_eq.not_
@@ -36,7 +36,7 @@ def test_migrate_pending_trades_no_records():
     with (
         patch("scripts.migrate_pending_trades.ALPACA_API_KEY", "mock-key"),
         patch("scripts.migrate_pending_trades.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.migrate_pending_trades.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.migrate_pending_trades.get_db_client", return_value=mock_db),
         patch("scripts.migrate_pending_trades.TradingClient"),
     ):
         result = migrate_pending_trades()
@@ -54,7 +54,7 @@ def test_migrate_pending_trades_no_records():
 
 def test_migrate_pending_trades_updates_correctly():
     """Verify pending trades are resolved to their correct terminal states."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_alpaca = MagicMock()
 
     # 3 mock PENDING trades
@@ -64,7 +64,7 @@ def test_migrate_pending_trades_updates_correctly():
         {"id": "trade-3", "alpaca_order_id": "order-3"},
     ]
 
-    mock_table = mock_supabase.table.return_value
+    mock_table = mock_db.table.return_value
     mock_select = mock_table.select.return_value
     mock_eq = mock_select.eq.return_value
     mock_not = mock_eq.not_
@@ -104,7 +104,7 @@ def test_migrate_pending_trades_updates_correctly():
     with (
         patch("scripts.migrate_pending_trades.ALPACA_API_KEY", "mock-key"),
         patch("scripts.migrate_pending_trades.ALPACA_SECRET_KEY", "mock-secret"),
-        patch("scripts.migrate_pending_trades.get_supabase_client", return_value=mock_supabase),
+        patch("scripts.migrate_pending_trades.get_db_client", return_value=mock_db),
         patch("scripts.migrate_pending_trades.TradingClient", return_value=mock_alpaca),
     ):
         result = migrate_pending_trades()

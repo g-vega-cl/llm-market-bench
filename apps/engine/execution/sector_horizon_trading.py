@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.system_portfolios import (
     SYS_SECTOR_LS_30D_OWNER_ID,
     SYS_SECTOR_LS_90D_OWNER_ID,
@@ -38,7 +38,7 @@ async def execute_horizon_sector_entries(
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Execute new cycle entries for 30d and 90d portfolios if no open positions exist."""
-    client = get_supabase_client()
+    client = get_db_client()
     results = {}
 
     for cfg in HORIZON_PORTFOLIO_CONFIGS:
@@ -143,7 +143,7 @@ async def execute_horizon_sector_exits(
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Execute cycle exits for 30d and 90d portfolios if their target date has arrived."""
-    client = get_supabase_client()
+    client = get_db_client()
     today_date = date.fromisoformat(today_str)
     results = {}
 

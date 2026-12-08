@@ -2,7 +2,7 @@ import contextlib
 
 import httpx
 
-from tools._compat import get_supabase_client
+from tools._compat import get_db_client
 
 
 async def execute_search_prediction_markets_tool(query: str, platform: str | None = None) -> str:
@@ -15,7 +15,7 @@ async def execute_search_prediction_markets_tool(query: str, platform: str | Non
     Returns:
         Formatted string containing matching markets.
     """
-    client = get_supabase_client()
+    client = get_db_client()
     try:
         db_query = client.table("prediction_market_snapshots").select("*").eq("is_active", True)
         if platform:

@@ -2,6 +2,9 @@ import sys
 import os
 import asyncio
 from unittest.mock import MagicMock, patch
+import pytest
+
+pytestmark = pytest.mark.skip(reason="Legacy manual verification script superseded by apps/engine/tests/")
 
 # Mock problematic dependencies before imports
 import unittest.mock
@@ -31,7 +34,7 @@ async def test_log_reasoning_trace():
     print("Running test_log_reasoning_trace...")
     
     # Mock Supabase
-    with patch("core.llm.logger.get_supabase_client") as mock_get_client:
+    with patch("core.llm.logger.get_db_client") as mock_get_client:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
         mock_table = MagicMock()
@@ -82,7 +85,7 @@ async def test_gemini_object_handling():
             self.role = role
             self.parts = parts
 
-    with patch("core.llm.logger.get_supabase_client") as mock_get_client:
+    with patch("core.llm.logger.get_db_client") as mock_get_client:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
         mock_table = MagicMock()

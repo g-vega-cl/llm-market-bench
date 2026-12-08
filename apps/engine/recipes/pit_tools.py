@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from recipes.intraday_bars import fetch_intraday_bars_for_ticker, resolve_slot_price
 from tools._compat import MarketDataManager
 from tools.market_data import compute_volume_context
@@ -53,7 +53,7 @@ def _fetch_pit_daily_rows(sb: Any, ticker: str, cutoff_day: str, limit: int) -> 
 
 
 async def _pit_stock_quote(ticker: str, cutoff_day: str, as_of_iso: str, as_of_dt: datetime) -> str:
-    sb = get_supabase_client()
+    sb = get_db_client()
     start_day = (as_of_dt - timedelta(days=3)).date().isoformat()
     res = (
         sb.table("recipe_intraday_bars")
@@ -81,7 +81,7 @@ async def _pit_stock_quote(ticker: str, cutoff_day: str, as_of_iso: str, as_of_d
 
 
 def _pit_price_history(ticker: str, cutoff_day: str, days: int) -> str:
-    sb = get_supabase_client()
+    sb = get_db_client()
     rows = _fetch_pit_daily_rows(sb, ticker, cutoff_day, max(1, int(days)))
     if not rows:
         return f"No historical price data found for {ticker} up to {cutoff_day}."
@@ -94,7 +94,7 @@ def _pit_price_history(ticker: str, cutoff_day: str, days: int) -> str:
 
 
 def _pit_ticker_news(ticker: str, as_of_iso: str, limit: int) -> str:
-    sb = get_supabase_client()
+    sb = get_db_client()
     res = (
         sb.table("recipe_news_corpus")
         .select("article_id, title, date_published, tickers, full_text")
@@ -115,7 +115,7 @@ def _pit_ticker_news(ticker: str, as_of_iso: str, limit: int) -> str:
 
 
 def _pit_todays_news_menu(as_of_iso: str, as_of_dt: datetime) -> str:
-    sb = get_supabase_client()
+    sb = get_db_client()
     floor_iso = (as_of_dt - timedelta(hours=48)).isoformat()
     res = (
         sb.table("recipe_news_corpus")
@@ -141,7 +141,7 @@ def _pit_todays_news_menu(as_of_iso: str, as_of_dt: datetime) -> str:
 def _pit_fetch_newsletter(source_ids: list[str], as_of_iso: str) -> str:
     if not source_ids:
         return "No source IDs specified."
-    sb = get_supabase_client()
+    sb = get_db_client()
     res_nl = (
         sb.table("newsletter_snapshots")
         .select("source_id, content, sender, subject, date")
@@ -177,7 +177,7 @@ def _pit_fetch_newsletter(source_ids: list[str], as_of_iso: str) -> str:
 def _pit_search_memories(query: str, as_of_iso: str, limit: int) -> str:
     if not query.strip():
         return "No query specified."
-    sb = get_supabase_client()
+    sb = get_db_client()
     first_term = next((w.strip() for w in query.split() if len(w.strip()) >= 3), query.strip())
     res = (
         sb.table("memories")
@@ -198,7 +198,7 @@ def _pit_search_memories(query: str, as_of_iso: str, limit: int) -> str:
 
 
 def _pit_market_feeling(as_of_iso: str) -> str:
-    sb = get_supabase_client()
+    sb = get_db_client()
     res = (
         sb.table("market_feeling")
         .select(

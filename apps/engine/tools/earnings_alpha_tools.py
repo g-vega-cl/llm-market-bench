@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import httpx
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 async def fetch_pead_candidates_from_db(
@@ -16,9 +16,9 @@ async def fetch_pead_candidates_from_db(
 ) -> list[dict]:
     """Query Supabase for active PEAD candidates with top-decile SUE scores."""
     try:
-        supabase = get_supabase_client()
+        db = get_db_client()
         query = (
-            supabase.table("earnings_alpha_snapshots")
+            db.table("earnings_alpha_snapshots")
             .select("*")
             .gte("sue_score", min_sue)
             .order("snapshot_date", desc=True)
@@ -71,11 +71,11 @@ async def fetch_fmp_grades_and_targets(ticker: str) -> tuple[dict, dict, float]:
 async def fetch_sector_bellwethers_from_db(sector: str) -> dict:
     """Fetch reported bellwether signals and upcoming unannounced peers for a sector from Supabase."""
     try:
-        supabase = get_supabase_client()
+        db = get_db_client()
 
         # 1. Fetch active reported bellwethers
         active_resp = (
-            supabase.table("sector_bellwether_signals")
+            db.table("sector_bellwether_signals")
             .select("*")
             .eq("sector", sector.upper())
             .eq("is_active_bellwether_signal", True)
@@ -85,7 +85,7 @@ async def fetch_sector_bellwethers_from_db(sector: str) -> dict:
 
         # 2. Fetch unannounced peers
         peers_resp = (
-            supabase.table("sector_bellwether_signals")
+            db.table("sector_bellwether_signals")
             .select("*")
             .eq("sector", sector.upper())
             .eq("is_reported", False)

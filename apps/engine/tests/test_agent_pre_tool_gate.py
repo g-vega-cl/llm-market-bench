@@ -411,8 +411,8 @@ def test_gates_file_writes_for_dotenv_secrets_and_redline_paths(monkeypatch, cap
     assert res_missing["decision"] == "deny"
 
     for redline_payload in (
-        {"toolName": "write_file", "args": {"Path": "supabase/migrations/20261201_test.sql"}},
-        {"toolName": "write_to_file", "args": {"TargetFile": "supabase/migrations/./001.sql"}},
+        {"toolName": "write_file", "args": {"Path": "db/migrations/20261201_test.sql"}},
+        {"toolName": "write_to_file", "args": {"TargetFile": "db/migrations/./001.sql"}},
         {"toolName": "edit_file", "args": {"TargetFile": "apps/engine/autoresearch/evaluator.py"}},
         {"toolName": "replace_file_content", "args": {"TargetFile": "apps/engine/autoresearch/./evaluator.py"}},
         {
@@ -526,7 +526,7 @@ def test_hermes_pre_tool_call_dialect_and_patch_v4a_guards(monkeypatch, capsys):
         {
             "hook_event_name": "pre_tool_call",
             "tool_name": "write_file",
-            "tool_input": {"path": "supabase/migrations/20261201_test.sql", "content": "SELECT 1;"},
+            "tool_input": {"path": "db/migrations/20261201_test.sql", "content": "SELECT 1;"},
         },
         {
             "hook_event_name": "pre_tool_call",
@@ -550,7 +550,7 @@ def test_hermes_pre_tool_call_dialect_and_patch_v4a_guards(monkeypatch, capsys):
             "tool_name": "patch",
             "tool_input": {
                 "mode": "patch",
-                "patch": "*** Begin Patch\n*** Move File: apps/engine/a.py -> supabase/migrations/001.sql\n*** End Patch\n",
+                "patch": "*** Begin Patch\n*** Move File: apps/engine/a.py -> db/migrations/001.sql\n*** End Patch\n",
             },
         },
         {
@@ -622,7 +622,7 @@ def test_shell_output_redirection_and_file_cmds_gate_dotenv_and_redline():
         assert reason
 
     for asked in (
-        "echo 'SELECT 1;' > supabase/migrations/20261201_test.sql",
+        "echo 'SELECT 1;' > db/migrations/20261201_test.sql",
         "cat patch.py >> apps/engine/autoresearch/evaluator.py",
         "echo x | tee .github/workflows/ci.yml",
         "cp /tmp/x apps/engine/local_autoresearch/single_prompt_ratchet.py",
@@ -630,17 +630,17 @@ def test_shell_output_redirection_and_file_cmds_gate_dotenv_and_redline():
         "echo '{}' > .agents/hooks.json",
         "cp /tmp/gate.ts .pi/extensions/bench-gate.ts",
         "cp -t apps/engine/autoresearch /tmp/evaluator.py",
-        "cp --target-directory=supabase/migrations /tmp/001.sql",
-        "mv a.sql supabase/migrations/001.sql",
-        "mv supabase/migrations/001.sql /tmp/gone.sql",
+        "cp --target-directory=db/migrations /tmp/001.sql",
+        "mv a.sql db/migrations/001.sql",
+        "mv db/migrations/001.sql /tmp/gone.sql",
         "mv apps/engine/autoresearch/evaluator.py /tmp/gone.py",
         "sed -i 's/a/b/' apps/engine/autoresearch/evaluator.py",
         'sed -Ei "s/a/b/" apps/engine/autoresearch/evaluator.py',
         "sed -i -es/a/b/ apps/engine/autoresearch/evaluator.py",
-        "rm supabase/migrations/001.sql",
-        'bash <<< "rm supabase/migrations/001.sql"',
-        'echo "rm supabase/migrations/001.sql" | bash',
-        'bash <<"EOF"\nrm supabase/migrations/001.sql\nEOF',
+        "rm db/migrations/001.sql",
+        'bash <<< "rm db/migrations/001.sql"',
+        'echo "rm db/migrations/001.sql" | bash',
+        'bash <<"EOF"\nrm db/migrations/001.sql\nEOF',
     ):
         decision, reason = evaluate_command(asked)
         assert decision == "ask", f"Expected ask for {asked!r}, got {decision} ({reason})"

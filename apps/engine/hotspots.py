@@ -55,7 +55,7 @@ EXCLUDED_PATTERNS = [
     re.compile(r"(^|/)\.system_generated/"),
     re.compile(r"(^|/)wiki/"),
     re.compile(r"(^|/)raw/"),
-    re.compile(r"^supabase/migrations/"),
+    re.compile(r"^db/migrations/"),
 ]
 
 BUG_REGEX = re.compile(r"\b(fix|fixed|fixes|bug|bugs|broken|patch|patched|hotfix|defect)\b", re.IGNORECASE)

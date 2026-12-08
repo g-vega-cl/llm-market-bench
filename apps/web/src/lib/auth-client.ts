@@ -32,14 +32,8 @@ export function assertValidAuthUrl(
 }
 
 export function getAuthBrowserClient() {
-    const authUrl =
-        import.meta.env.VITE_SUPABASE_AUTH_URL ||
-        import.meta.env.VITE_SUPABASE_URL ||
-        runtimeAuthConfig.url;
-    const authAnonKey =
-        import.meta.env.VITE_SUPABASE_AUTH_ANON_KEY ||
-        import.meta.env.VITE_SUPABASE_ANON_KEY ||
-        runtimeAuthConfig.anonKey;
+    const authUrl = import.meta.env.VITE_SUPABASE_AUTH_URL || runtimeAuthConfig.url;
+    const authAnonKey = import.meta.env.VITE_SUPABASE_AUTH_ANON_KEY || runtimeAuthConfig.anonKey;
 
     assertValidAuthUrl(authUrl, 'VITE_SUPABASE_AUTH_URL');
     if (!authAnonKey) {

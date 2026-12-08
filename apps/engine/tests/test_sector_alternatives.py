@@ -36,7 +36,7 @@ async def test_execute_sector_alternatives_tool_hybrid():
 
     with (
         patch("core.llm.tools.MarketDataManager") as mock_mgr_class,
-        patch("core.llm.tools.get_supabase_client") as mock_sb_client,
+        patch("core.llm.tools.get_db_client") as mock_sb_client,
         patch("core.llm.tools.get_embedding") as mock_emb,
     ):
         # Mock MarketDataManager

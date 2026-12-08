@@ -13,7 +13,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.daily_predictor_prompts import DAILY_PREDICTOR_PROMPT
 
 logger = logging.getLogger("export_dataset")
@@ -73,7 +73,7 @@ def format_sft_sample(row: dict[str, Any], prompt_content: str | None = None) ->
 
 
 def export_predictor_dataset(
-    supabase_client: Any = None,
+    db_client: Any = None,
     output_path: str = "daily_predictor_train.jsonl",
     dataset_format: str = "sft",
     only_correct: bool = True,
@@ -83,7 +83,7 @@ def export_predictor_dataset(
     """Exports daily predictor dataset from Supabase to a JSONL file.
 
     Args:
-        supabase_client: Optional Supabase client instance.
+        db_client: Optional Supabase client instance.
         output_path: Destination JSONL file path.
         dataset_format: Format to output ('sft' or 'dpo').
         only_correct: If True (default for SFT), export only winning predictions.
@@ -93,10 +93,10 @@ def export_predictor_dataset(
     Returns:
         Number of samples exported.
     """
-    if supabase_client is None:
-        supabase_client = get_supabase_client()
+    if db_client is None:
+        db_client = get_db_client()
 
-    query = supabase_client.table("daily_predictions").select("*").not_.is_("market_context", "null")
+    query = db_client.table("daily_predictions").select("*").not_.is_("market_context", "null")
 
     if only_correct:
         query = query.eq("is_correct", True)
@@ -116,7 +116,7 @@ def export_predictor_dataset(
         return 0
 
     # Fetch prompt variants map if available
-    exp_res = supabase_client.table("prompt_experiments").select("variant_tag, prompt_content").execute()
+    exp_res = db_client.table("prompt_experiments").select("variant_tag, prompt_content").execute()
     prompt_map = {e["variant_tag"]: e["prompt_content"] for e in (exp_res.data or []) if e.get("variant_tag")}
 
     out_file = Path(output_path)

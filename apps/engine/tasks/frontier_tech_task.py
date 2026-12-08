@@ -21,7 +21,7 @@ from analytics.frontier_tech import (
     evaluate_supercycle_rubric,
 )
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.frontier_tech import (
     DEFAULT_SLIPPAGE_BPS,
     DEFAULT_TARGET_POSITION_WEIGHT,
@@ -185,7 +185,7 @@ def _screen_frontier_themes_and_candidates() -> tuple[list[dict[str, Any]], list
 
 
 async def _persist_frontier_rebalance(
-    supabase,
+    db,
     portfolio: Portfolio,
     qualified_themes: list[dict[str, Any]],
     plan: dict[str, Any],
@@ -194,7 +194,7 @@ async def _persist_frontier_rebalance(
 ) -> None:
     for qt in qualified_themes:
         try:
-            supabase.table("frontier_themes").upsert(
+            db.table("frontier_themes").upsert(
                 {
                     "portfolio_id": str(portfolio.id),
                     "theme_name": qt["theme_name"],
@@ -233,7 +233,7 @@ async def _persist_frontier_rebalance(
         decision_id = None
         try:
             dec_res = (
-                supabase.table("decisions")
+                db.table("decisions")
                 .insert(
                     {
                         "source_id": f"frontier-tech-{now.strftime('%Y%m%d')}-{ticker}",
@@ -269,7 +269,7 @@ async def _persist_frontier_rebalance(
     )
 
     try:
-        supabase.table("portfolio_performance").upsert(
+        db.table("portfolio_performance").upsert(
             {
                 "portfolio_id": str(portfolio.id),
                 "date": today_str,
@@ -293,7 +293,7 @@ async def run_frontier_tech_task(
 ) -> dict[str, Any]:
     """Executes the monthly Frontier Technology Supercycle portfolio task."""
     logger.info(f"Starting Frontier Tech Supercycle Task (mode={mode}, dry_run={dry_run})")
-    supabase = get_supabase_client()
+    db = get_db_client()
     now = datetime.now(UTC)
 
     portfolio = Portfolio(SYS_FRONTIER_TECH_OWNER_ID)
@@ -302,7 +302,7 @@ async def run_frontier_tech_task(
     if not portfolio.id:
         logger.info(f"Bootstrapping new portfolio record for {SYS_FRONTIER_TECH_OWNER_ID}")
         res = (
-            supabase.table("portfolios")
+            db.table("portfolios")
             .insert(
                 {
                     "owner_id": SYS_FRONTIER_TECH_OWNER_ID,
@@ -347,7 +347,7 @@ async def run_frontier_tech_task(
     )
 
     if not dry_run and portfolio.id:
-        await _persist_frontier_rebalance(supabase, portfolio, qualified_themes, plan, current_prices, now)
+        await _persist_frontier_rebalance(db, portfolio, qualified_themes, plan, current_prices, now)
 
     logger.info("Frontier Tech Supercycle Task completed successfully.")
     return {

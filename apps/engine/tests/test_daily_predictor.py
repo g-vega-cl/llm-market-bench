@@ -185,10 +185,10 @@ def test_daily_predictor_prompt_symmetry():
 
 @pytest.mark.asyncio
 async def test_run_daily_prediction_arena_success():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Mock active prompt DB query
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
         {
             "variant_tag": "daily-pred-tag1",
             "prompt_content": DAILY_PREDICTOR_PROMPT,
@@ -196,7 +196,7 @@ async def test_run_daily_prediction_arena_success():
     ]
 
     # Mock upsert
-    mock_supabase.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
+    mock_db.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
 
     mock_deepseek = MagicMock()
     mock_prediction = DailyPredictionOutput(
@@ -226,7 +226,7 @@ async def test_run_daily_prediction_arena_success():
     with (
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
         patch("tasks.daily_predictor.get_daily_market_context", new_callable=AsyncMock, return_value="Mock context"),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
         patch("tasks.daily_predictor.get_deepseek_client", return_value=mock_deepseek),
         patch("tasks.daily_predictor.MiniMaxClient", return_value=mock_minimax),
         patch("tasks.daily_predictor.close_client", new_callable=AsyncMock),
@@ -248,15 +248,15 @@ async def test_run_daily_prediction_arena_success():
 
 @pytest.mark.asyncio
 async def test_run_daily_prediction_partial_failure():
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
         {
             "variant_tag": "daily-pred-tag1",
             "prompt_content": DAILY_PREDICTOR_PROMPT,
         }
     ]
-    mock_supabase.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
+    mock_db.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
 
     mock_deepseek = MagicMock()
     mock_prediction = DailyPredictionOutput(
@@ -279,7 +279,7 @@ async def test_run_daily_prediction_partial_failure():
     with (
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
         patch("tasks.daily_predictor.get_daily_market_context", new_callable=AsyncMock, return_value="Mock context"),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
         patch("tasks.daily_predictor.get_deepseek_client", return_value=mock_deepseek),
         patch("tasks.daily_predictor.MiniMaxClient", return_value=mock_minimax),
         patch("tasks.daily_predictor.close_client", new_callable=AsyncMock),
@@ -478,14 +478,14 @@ def test_daily_predictor_prompt_footer_json_schema():
 @pytest.mark.asyncio
 async def test_minimax_daily_prediction_includes_strict_json_prompt_and_tokens():
     """Verify that MiniMax daily predictor receives explicit JSON directive and 8192 tokens."""
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
         {
             "variant_tag": "daily-pred-tag1",
             "prompt_content": DAILY_PREDICTOR_PROMPT,
         }
     ]
-    mock_supabase.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
+    mock_db.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
 
     mock_deepseek = MagicMock()
     mock_prediction = DailyPredictionOutput(
@@ -526,7 +526,7 @@ async def test_minimax_daily_prediction_includes_strict_json_prompt_and_tokens()
     with (
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
         patch("tasks.daily_predictor.get_daily_market_context", new_callable=AsyncMock, return_value="Mock context"),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
         patch("tasks.daily_predictor.get_deepseek_client", return_value=mock_deepseek),
         patch("tasks.daily_predictor.MiniMaxClient", return_value=mock_minimax),
         patch("tasks.daily_predictor.close_client", new_callable=AsyncMock),
@@ -546,14 +546,14 @@ async def test_fetch_active_daily_prompt_model_track_isolation():
     """Verify that fetch_active_daily_prompt never falls back across model tracks."""
     from tasks.daily_predictor import fetch_active_daily_prompt
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     # Mock query returning empty data for deepseek track
     query_mock = MagicMock()
     query_mock.execute.return_value.data = []
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value = query_mock
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value = query_mock
 
     with (
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
         patch(
             "tasks.daily_predictor.seed_daily_predictor_prompt",
             new_callable=AsyncMock,
@@ -670,15 +670,15 @@ async def test_run_daily_prediction_skips_when_not_trading_day():
     mock_mdm = MagicMock()
     mock_mdm.is_trading_day = AsyncMock(return_value=False)
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     with (
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
     ):
         results = await run_daily_prediction(ticker="SPY", force=False)
         assert results == []
-        mock_supabase.table.return_value.upsert.assert_not_called()
+        mock_db.table.return_value.upsert.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -686,11 +686,11 @@ async def test_run_daily_prediction_runs_when_force_flag_passed():
     mock_mdm = MagicMock()
     mock_mdm.is_trading_day = AsyncMock(return_value=False)
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
         {"variant_tag": "daily-pred-tag1", "prompt_content": DAILY_PREDICTOR_PROMPT}
     ]
-    mock_supabase.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
+    mock_db.table.return_value.upsert.return_value.execute.return_value.data = [{"id": "test-uuid"}]
 
     mock_deepseek = MagicMock()
     mock_deepseek.chat.completions.create.return_value = DailyPredictionOutput(
@@ -716,7 +716,7 @@ async def test_run_daily_prediction_runs_when_force_flag_passed():
     with (
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
         patch("tasks.daily_predictor.get_daily_market_context", new_callable=AsyncMock, return_value="Mock context"),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
         patch("tasks.daily_predictor.get_deepseek_client", return_value=mock_deepseek),
         patch("tasks.daily_predictor.MiniMaxClient", return_value=mock_minimax),
         patch("tasks.daily_predictor.close_client", new_callable=AsyncMock),
@@ -731,8 +731,8 @@ async def test_run_daily_prediction_persists_market_context():
     mock_mdm = MagicMock()
     mock_mdm.is_trading_day = AsyncMock(return_value=True)
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
         {"variant_tag": "daily-pred-tag1", "prompt_content": DAILY_PREDICTOR_PROMPT}
     ]
     upserted_rows = []
@@ -743,7 +743,7 @@ async def test_run_daily_prediction_persists_market_context():
         m.execute.return_value = MagicMock(data=[{"id": "pred-1"}])
         return m
 
-    mock_supabase.table.return_value.upsert.side_effect = capture_upsert
+    mock_db.table.return_value.upsert.side_effect = capture_upsert
 
     mock_deepseek = MagicMock()
     mock_deepseek.chat.completions.create.return_value = DailyPredictionOutput(
@@ -771,7 +771,7 @@ async def test_run_daily_prediction_persists_market_context():
     with (
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
         patch("tasks.daily_predictor.get_daily_market_context", new_callable=AsyncMock, return_value=mock_context_str),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
         patch("tasks.daily_predictor.get_deepseek_client", return_value=mock_deepseek),
         patch("tasks.daily_predictor.MiniMaxClient", return_value=mock_minimax),
         patch("tasks.daily_predictor.close_client", new_callable=AsyncMock),
@@ -799,16 +799,16 @@ async def test_run_daily_prediction_aborts_after_market_hours_without_force():
 
     mock_mdm = MagicMock()
     mock_mdm.is_trading_day = AsyncMock(return_value=True)
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     with (
         patch("tasks.daily_predictor.get_ny_now", return_value=fake_after_hours),
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
     ):
         results = await run_daily_prediction(ticker="SPY", force=False)
         assert results == []
-        mock_supabase.table.return_value.upsert.assert_not_called()
+        mock_db.table.return_value.upsert.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -823,21 +823,21 @@ async def test_run_daily_prediction_aborts_if_predictions_exist_without_force():
     mock_mdm = MagicMock()
     mock_mdm.is_trading_day = AsyncMock(return_value=True)
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     # Existing prediction exists for today
     existing_query = MagicMock()
     existing_query.eq.return_value = existing_query
     existing_query.execute.return_value = MagicMock(data=[{"id": "existing-pred-1", "ticker": "SPY"}])
-    mock_supabase.table.return_value.select.return_value = existing_query
+    mock_db.table.return_value.select.return_value = existing_query
 
     with (
         patch("tasks.daily_predictor.get_ny_now", return_value=fake_premarket),
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
-        patch("tasks.daily_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.daily_predictor.get_db_client", return_value=mock_db),
     ):
         results = await run_daily_prediction(ticker="SPY", force=False)
         assert results == []
-        mock_supabase.table.return_value.upsert.assert_not_called()
+        mock_db.table.return_value.upsert.assert_not_called()
 
 
 @pytest.mark.asyncio

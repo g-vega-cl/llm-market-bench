@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 def parse_date(date_str: str | None) -> date | None:
@@ -69,7 +69,7 @@ def fetch_upcoming_events(
 ) -> list[dict[str, Any]]:
     """Queries memories for upcoming CALENDAR_EVENT and consensus_event triggers."""
     if sb_client is None:
-        sb_client = get_supabase_client()
+        sb_client = get_db_client()
 
     try:
         resp = (
@@ -95,7 +95,7 @@ def fetch_historical_lessons(
 ) -> list[dict[str, Any]]:
     """Retrieves relevant historical memories and lessons for matched catalysts."""
     if sb_client is None:
-        sb_client = get_supabase_client()
+        sb_client = get_db_client()
 
     try:
         resp = (

@@ -12,7 +12,7 @@ from ingest.government import GovernmentPipeline
 async def test_government_pipeline_await_crash():
     """Test that GovernmentPipeline.run() works without raising a TypeError from awaiting the Gemini call."""
     mock_client = MagicMock()
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Mock Gemini client chat.completions.create return value
     # If the client is synchronous, create() returns a DecisionsResponse.
@@ -34,7 +34,7 @@ async def test_government_pipeline_await_crash():
 
     with (
         patch("ingest.government.get_auto_go_client", return_value=mock_client),
-        patch("ingest.government.get_supabase_client", return_value=mock_supabase),
+        patch("ingest.government.get_db_client", return_value=mock_db),
         patch("ingest.government.add_memory", return_value="some-uuid") as mock_add_memory,
         patch(
             "ingest.government.GovernmentPipeline.fetch_policy_grounding_context",
@@ -61,7 +61,7 @@ async def test_extract_policy_memories_skips_when_ungrounded():
     mock_client = MagicMock()
     with (
         patch("ingest.government.get_auto_go_client", return_value=mock_client),
-        patch("ingest.government.get_supabase_client", return_value=MagicMock()),
+        patch("ingest.government.get_db_client", return_value=MagicMock()),
         patch(
             "ingest.government.GovernmentPipeline.fetch_policy_grounding_context",
             new_callable=AsyncMock,
@@ -143,7 +143,7 @@ async def test_extract_policy_memories_passes_grounded_context():
 
     with (
         patch("ingest.government.get_auto_go_client", return_value=mock_client),
-        patch("ingest.government.get_supabase_client", return_value=mock_sb),
+        patch("ingest.government.get_db_client", return_value=mock_sb),
         patch("ingest.government.fetch_federal_register_documents", new_callable=AsyncMock, return_value=fr_docs),
         patch("ingest.government.add_memory", return_value="mem-uuid") as mock_add_memory,
     ):

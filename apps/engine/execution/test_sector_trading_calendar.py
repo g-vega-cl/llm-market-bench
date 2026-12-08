@@ -9,7 +9,7 @@ def test_run_sector_trade_skips_thanksgiving(monkeypatch):
     def _forbid_db():
         raise AssertionError("database must not be touched on a market holiday")
 
-    monkeypatch.setattr(sector_trading, "get_supabase_client", _forbid_db)
+    monkeypatch.setattr(sector_trading, "get_db_client", _forbid_db)
 
     result = asyncio.run(sector_trading.run_sector_trade(action="entry", target_date_str="2026-11-26"))
 
@@ -23,7 +23,7 @@ def test_run_sector_trade_skips_weekend(monkeypatch):
     def _forbid_db():
         raise AssertionError("database must not be touched on a weekend")
 
-    monkeypatch.setattr(sector_trading, "get_supabase_client", _forbid_db)
+    monkeypatch.setattr(sector_trading, "get_db_client", _forbid_db)
 
     result = asyncio.run(sector_trading.run_sector_trade(action="entry", target_date_str="2026-09-06"))
 

@@ -1,4 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+export type DbClient = SupabaseClient;
 
 export const DEFAULT_ARCHIVE_DB_URL = 'https://benchify-archive-db.clvg.uk';
 
@@ -33,8 +35,7 @@ export function getDbAdminClient() {
     ensureEnvLoaded();
     const dbUrl =
         process.env.ARCHIVE_DB_URL || process.env.VITE_ARCHIVE_DB_URL || DEFAULT_ARCHIVE_DB_URL;
-    const serviceRoleKey =
-        process.env.ARCHIVE_DB_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const serviceRoleKey = process.env.ARCHIVE_DB_SERVICE_ROLE_KEY;
 
     if (!serviceRoleKey) {
         throw new Error(
@@ -53,11 +54,7 @@ export function getDbServerClient(options?: { useServiceRole?: boolean }) {
     ensureEnvLoaded();
     const dbUrl =
         process.env.ARCHIVE_DB_URL || process.env.VITE_ARCHIVE_DB_URL || DEFAULT_ARCHIVE_DB_URL;
-    const anonKey =
-        process.env.ARCHIVE_DB_ANON_KEY ||
-        process.env.VITE_ARCHIVE_DB_ANON_KEY ||
-        process.env.SUPABASE_ANON_KEY ||
-        process.env.VITE_SUPABASE_ANON_KEY;
+    const anonKey = process.env.ARCHIVE_DB_ANON_KEY || process.env.VITE_ARCHIVE_DB_ANON_KEY;
 
     if (!dbUrl || !anonKey) {
         throw new Error('Missing Archive DB credentials (ARCHIVE_DB_ANON_KEY)');
@@ -105,12 +102,7 @@ export function getPublicArchiveDbConfig(): PublicArchiveDbConfig {
     ensureEnvLoaded();
     const rawUrl = process.env.VITE_ARCHIVE_DB_URL || process.env.ARCHIVE_DB_URL || '';
     const url = rawUrl && isPublicBrowserUrl(rawUrl) ? rawUrl : DEFAULT_ARCHIVE_DB_URL;
-    const anonKey =
-        process.env.VITE_ARCHIVE_DB_ANON_KEY ||
-        process.env.ARCHIVE_DB_ANON_KEY ||
-        process.env.VITE_SUPABASE_ANON_KEY ||
-        process.env.SUPABASE_ANON_KEY ||
-        '';
+    const anonKey = process.env.VITE_ARCHIVE_DB_ANON_KEY || process.env.ARCHIVE_DB_ANON_KEY || '';
     return { url, anonKey };
 }
 
@@ -127,10 +119,7 @@ export function getDbBrowserClient() {
     }
     const dbUrl =
         import.meta.env.VITE_ARCHIVE_DB_URL || runtimeArchiveDbConfig.url || DEFAULT_ARCHIVE_DB_URL;
-    const dbAnonKey =
-        import.meta.env.VITE_ARCHIVE_DB_ANON_KEY ||
-        import.meta.env.VITE_SUPABASE_ANON_KEY ||
-        runtimeArchiveDbConfig.anonKey;
+    const dbAnonKey = import.meta.env.VITE_ARCHIVE_DB_ANON_KEY || runtimeArchiveDbConfig.anonKey;
 
     if (!dbUrl || !dbAnonKey) {
         throw new Error('Missing Archive DB credentials (VITE_ARCHIVE_DB_ANON_KEY)');

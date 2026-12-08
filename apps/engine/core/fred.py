@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 
 from core.config import FRED_API_KEY, FRED_CACHE_TTL_HOURS
-from core.db import get_async_supabase_client
+from core.db import get_async_db_client
 
 logger = logging.getLogger("engine")
 
@@ -279,7 +279,7 @@ def _format_cached_fred_result(
 async def _fetch_cached_fred_record(resolved_id: str) -> dict[str, Any] | None:
     """Queries fred_series_cache in Supabase for a series_id."""
     try:
-        sb = await get_async_supabase_client()
+        sb = await get_async_db_client()
         res = (
             await sb.table("fred_series_cache")
             .select("series_id, title, units, frequency, latest_date, latest_value, observations, fetched_at")
@@ -330,7 +330,7 @@ async def _upsert_fred_cache(
 ) -> None:
     """Upserts fetched FRED series observations into Supabase cache."""
     try:
-        sb = await get_async_supabase_client()
+        sb = await get_async_db_client()
         await (
             sb.table("fred_series_cache")
             .upsert(

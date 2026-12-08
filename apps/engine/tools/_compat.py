@@ -7,12 +7,12 @@ import execution.market_data as _emd
 import memory.embeddings as _me
 
 
-def get_supabase_client():
+def get_db_client():
     """Retrieve Supabase client, respecting mocks applied to core.llm.tools or core.db."""
     import core.llm.tools as bt
 
-    tools_fn = getattr(bt, "get_supabase_client", None)
-    db_fn = getattr(_cdb, "get_supabase_client", None)
+    tools_fn = getattr(bt, "get_db_client", None)
+    db_fn = getattr(_cdb, "get_db_client", None)
 
     if isinstance(tools_fn, Mock):
         return tools_fn()
@@ -25,12 +25,12 @@ def get_supabase_client():
     return None
 
 
-def get_async_supabase_client():
+def get_async_db_client():
     """Retrieve async Supabase client, respecting mocks applied to core.llm.tools or core.db."""
     import core.llm.tools as bt
 
-    tools_fn = getattr(bt, "get_async_supabase_client", None)
-    db_fn = getattr(_cdb, "get_async_supabase_client", None)
+    tools_fn = getattr(bt, "get_async_db_client", None)
+    db_fn = getattr(_cdb, "get_async_db_client", None)
 
     if isinstance(tools_fn, Mock):
         return tools_fn()

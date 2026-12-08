@@ -64,7 +64,7 @@ for file in "${ALL_STAGED_FILES[@]}"; do
     AGENTS.md|GEMINI.md|PRODUCT.md|apps/engine/AGENTS.md|apps/web/AGENTS.md|.agents/*|.pi/*|.mcp.json|scripts/*)
       AGENTIC_CHANGED=true
       ;;
-    supabase/migrations/*.sql)
+    db/migrations/*.sql)
       MIGRATION_CHANGED=true
       ;;
   esac

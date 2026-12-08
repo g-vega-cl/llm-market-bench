@@ -44,7 +44,7 @@ The secondary MiniPC server (`cv-minipc@minipc`) acts as a 24/7 dedicated edge g
      - `trade-broadcast` (`market-bench-trade-broadcast`): The public trade feed's drain
        (`python3 -m notifications.relay --loop`, 2 s tick) built from `docker/archive/Dockerfile.trader`,
        `restart: unless-stopped`, 256M, `depends_on: archive-proxy`. It reads and writes through the proxy
-       (`SUPABASE_PROJECT_URL: http://archive-proxy:80`) so a claim is a POST to the primary instead of a
+       (`ARCHIVE_DB_URL: http://archive-proxy:80`) so a claim is a POST to the primary instead of a
        Cloudflare hairpin. The healthcheck inspects `/proc/1/cmdline` because the relay has no HTTP port, and
        `deploy_secondary.sh` polls `healthy` after the `archive-postgrest` restart, then runs
        `notifications.relay --dry-run` as a functional probe. See [[concepts/trade-broadcast-feed]].

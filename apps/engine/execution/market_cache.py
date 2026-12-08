@@ -11,7 +11,7 @@ import math
 from dateutil import parser as date_parser
 
 from core.config import MARKET_DATA_CACHE_TTL_SECONDS, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 from .market_transforms import validate_date_coverage
 from .providers.base import TickerData
@@ -21,7 +21,7 @@ class MarketDataCache:
     """Manages live quote snapshots and historical price bars in Supabase."""
 
     def __init__(self, client=None, cache_ttl_seconds: int | None = None):
-        self.client = client if client is not None else get_supabase_client()
+        self.client = client if client is not None else get_db_client()
         self.cache_ttl_seconds = cache_ttl_seconds if cache_ttl_seconds is not None else MARKET_DATA_CACHE_TTL_SECONDS
 
     def get_quote(self, ticker: str) -> TickerData | None:

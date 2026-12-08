@@ -16,7 +16,7 @@ category: entity
 3. **Sync database role** — `update_postgres_role_password(password)` executes `ALTER USER postgres WITH PASSWORD` in `market-bench-archive-db` via `docker exec`. Standard PostgreSQL Docker images only apply `POSTGRES_PASSWORD` when creating fresh volumes; existing volumes (`archive_pgdata`) preserve credentials, requiring an explicit SQL update so PostgREST retains connectivity.
 4. **Write env files** — `update_env_file()` rewrites or appends keys in place (regex-matched per key, preserving unrelated lines) across:
    - `docker/archive/.env` — `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PGRST_JWT_SECRET`, `PGRST_OPENAPI_SERVER_PROXY_URI`, and the replication trio `REPLICATION_USER` (`replicator`), `REPLICATION_PASSWORD`, `REPLICATION_SLOT` (`minipc_standby_slot`)
-   - `apps/engine/.env` — `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `SUPABASE_PROJECT_URL`
+   - `apps/engine/.env` — `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `ARCHIVE_DB_URL`
    - `apps/web/.env` — `ARCHIVE_DB_ANON_KEY`, `VITE_ARCHIVE_DB_ANON_KEY`, `ARCHIVE_DB_SERVICE_ROLE_KEY`, `ARCHIVE_DB_URL`, `VITE_ARCHIVE_DB_URL` (strictly decoupled from Supabase Cloud `SUPABASE_AUTH_*` credentials)
 
 Engine and web env files are only touched if they already exist. The returned dict includes `REPLICATION_PASSWORD` alongside the Postgres password, JWT secret, and minted anon/service-role tokens.

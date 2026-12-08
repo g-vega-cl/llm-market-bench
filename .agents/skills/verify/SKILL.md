@@ -16,7 +16,7 @@ Match your diff to the row below, then always finish with Tier 7 (cold reviewer)
 | Docs, skills, hooks, config only | `./.agents/skills/verify/scripts/verify.sh --fast` + cold reviewer |
 | `apps/engine/**` | `./.agents/skills/verify/scripts/verify.sh --engine` + cold reviewer |
 | `apps/web/**` or `packages/ui-design-system/**` | `./.agents/skills/verify/scripts/verify.sh --web` + `/qa` (if visual/flow changed) + cold reviewer |
-| Full-stack or `supabase/migrations/**` | `./.agents/skills/verify/scripts/verify.sh` + MiniPC replica reload check + cold reviewer |
+| Full-stack or `db/migrations/**` | `./.agents/skills/verify/scripts/verify.sh` + MiniPC replica reload check + cold reviewer |
 
 ```bash
 # Bundled runner (cap workers at 4 locally to protect host memory; never run pytest -n auto)

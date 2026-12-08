@@ -86,7 +86,7 @@ export const QUERY_DATABASE_TABLE_TOOL: ChatToolDefinition = {
     function: {
         name: 'query_database_table',
         description:
-            'Execute a safe, structured read-only query against any Supabase PostgreSQL table (e.g. trades, portfolios, sector_predictions, prompt_experiments, generated_newsletters, decisions, leaderboard, memories, cause_and_effect, market_feeling).',
+            'Execute a safe, structured read-only query against any PostgreSQL table (e.g. trades, portfolios, sector_predictions, prompt_experiments, generated_newsletters, decisions, leaderboard, memories, cause_and_effect, market_feeling).',
         parameters: {
             type: 'object',
             properties: {
@@ -184,15 +184,15 @@ const FALLBACK_SCHEMA_SUMMARY = `Available Database Tables:
 - trades: id, ticker, action, quantity, price, model_name, thesis, reasoning, created_at
 ${SHARED_STATIC_TABLES_SUMMARY}`;
 
-export async function getDatabaseSchemaSummary(supabaseClient: unknown): Promise<string> {
+export async function getDatabaseSchemaSummary(dbClient: unknown): Promise<string> {
     const now = Date.now();
     if (cachedSchemaSummary && now - cachedSchemaTimestamp < CACHE_TTL_MS) {
         return cachedSchemaSummary;
     }
 
     try {
-        if (supabaseClient && typeof supabaseClient === 'object' && 'from' in supabaseClient) {
-            const client = supabaseClient as {
+        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
+            const client = dbClient as {
                 from: (table: string) => {
                     select: (cols: string) => {
                         limit: (n: number) => Promise<{ data: Record<string, unknown>[] | null }>;
@@ -234,16 +234,16 @@ interface QueryParams {
     limitCount: number;
 }
 
-interface SupabaseGenericQuery {
-    eq: (col: string, val: unknown) => SupabaseGenericQuery;
-    ilike: (col: string, pattern: string) => SupabaseGenericQuery;
-    contains: (col: string, val: unknown) => SupabaseGenericQuery;
-    order: (col: string, opts?: { ascending?: boolean }) => SupabaseGenericQuery;
+interface DbGenericQuery {
+    eq: (col: string, val: unknown) => DbGenericQuery;
+    ilike: (col: string, pattern: string) => DbGenericQuery;
+    contains: (col: string, val: unknown) => DbGenericQuery;
+    order: (col: string, opts?: { ascending?: boolean }) => DbGenericQuery;
     limit: (n: number) => Promise<{ data: Record<string, unknown>[] | null; error?: unknown }>;
 }
 
-async function performSupabaseSelect(
-    client: { from: (table: string) => { select: (cols: string) => SupabaseGenericQuery } },
+async function performDbSelect(
+    client: { from: (table: string) => { select: (cols: string) => DbGenericQuery } },
     params: QueryParams,
 ): Promise<{ data: Record<string, unknown>[] | null; error?: unknown }> {
     let query = client.from(params.tableName).select(params.selectCols);
@@ -280,7 +280,7 @@ function stripVectorFields(rows: Record<string, unknown>[]): Record<string, unkn
 
 export async function executeDatabaseQueryTool(
     args: Record<string, unknown>,
-    supabaseClient: unknown,
+    dbClient: unknown,
 ): Promise<{ result: string; trace: ToolTrace }> {
     const tableName = String(args.table_name || '')
         .trim()
@@ -304,11 +304,11 @@ export async function executeDatabaseQueryTool(
     };
 
     try {
-        if (supabaseClient && typeof supabaseClient === 'object' && 'from' in supabaseClient) {
-            const client = supabaseClient as {
-                from: (table: string) => { select: (cols: string) => SupabaseGenericQuery };
+        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
+            const client = dbClient as {
+                from: (table: string) => { select: (cols: string) => DbGenericQuery };
             };
-            const res = await performSupabaseSelect(client, queryParams);
+            const res = await performDbSelect(client, queryParams);
 
             if (res.error) {
                 return {
@@ -358,7 +358,7 @@ export async function executeDatabaseQueryTool(
 }
 
 async function fetchMemoriesAndCausal(
-    client: { from: (table: string) => { select: (cols: string) => SupabaseGenericQuery } },
+    client: { from: (table: string) => { select: (cols: string) => DbGenericQuery } },
     ticker: string | null,
     query: string | null,
     limit: number,
@@ -411,16 +411,16 @@ async function fetchMemoriesAndCausal(
 
 export async function executeSearchMemoriesTool(
     args: Record<string, unknown>,
-    supabaseClient: unknown,
+    dbClient: unknown,
 ): Promise<{ result: string; trace: ToolTrace }> {
     const ticker = args.ticker ? String(args.ticker).trim().toUpperCase() : null;
     const query = args.query ? String(args.query).trim() : null;
     const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 20);
 
     try {
-        if (supabaseClient && typeof supabaseClient === 'object' && 'from' in supabaseClient) {
-            const client = supabaseClient as {
-                from: (table: string) => { select: (cols: string) => SupabaseGenericQuery };
+        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
+            const client = dbClient as {
+                from: (table: string) => { select: (cols: string) => DbGenericQuery };
             };
             const { memories, causalRecords } = await fetchMemoriesAndCausal(
                 client,
@@ -472,7 +472,7 @@ export async function executeSearchMemoriesTool(
 
 export async function executeStockContextTool(
     args: Record<string, unknown>,
-    supabaseClient: unknown,
+    dbClient: unknown,
 ): Promise<{ result: string; trace: ToolTrace }> {
     const ticker = String(args.ticker || '')
         .trim()
@@ -486,9 +486,9 @@ export async function executeStockContextTool(
     const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 30);
 
     try {
-        if (supabaseClient && typeof supabaseClient === 'object' && 'from' in supabaseClient) {
-            const client = supabaseClient as {
-                from: (table: string) => { select: (cols: string) => SupabaseGenericQuery };
+        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
+            const client = dbClient as {
+                from: (table: string) => { select: (cols: string) => DbGenericQuery };
             };
 
             const tradesRes = await client
@@ -551,14 +551,14 @@ export async function executeStockContextTool(
 
 export async function executeMarketSentimentTool(
     args: Record<string, unknown>,
-    supabaseClient: unknown,
+    dbClient: unknown,
 ): Promise<{ result: string; trace: ToolTrace }> {
     const limit = Math.min(Math.max(Number(args.limit) || 1, 1), 5);
 
     try {
-        if (supabaseClient && typeof supabaseClient === 'object' && 'from' in supabaseClient) {
-            const client = supabaseClient as {
-                from: (table: string) => { select: (cols: string) => SupabaseGenericQuery };
+        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
+            const client = dbClient as {
+                from: (table: string) => { select: (cols: string) => DbGenericQuery };
             };
 
             const sentimentRes = await client
@@ -611,7 +611,7 @@ export async function executeMarketSentimentTool(
 }
 
 async function fetchChatMemoriesFromDb(
-    client: { from: (table: string) => { select: (cols: string) => SupabaseGenericQuery } },
+    client: { from: (table: string) => { select: (cols: string) => DbGenericQuery } },
     userId: string | undefined,
     ticker: string | null,
     limit: number,
@@ -634,16 +634,16 @@ async function fetchChatMemoriesFromDb(
 
 export async function executeGetMySavedThesesTool(
     args: Record<string, unknown>,
-    supabaseClient: unknown,
+    dbClient: unknown,
     userId?: string,
 ): Promise<{ result: string; trace: ToolTrace }> {
     const ticker = args.ticker ? String(args.ticker).trim().toUpperCase() : null;
     const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 20);
 
     try {
-        if (supabaseClient && typeof supabaseClient === 'object' && 'from' in supabaseClient) {
-            const client = supabaseClient as {
-                from: (table: string) => { select: (cols: string) => SupabaseGenericQuery };
+        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
+            const client = dbClient as {
+                from: (table: string) => { select: (cols: string) => DbGenericQuery };
             };
             const data = await fetchChatMemoriesFromDb(client, userId, ticker, limit);
 
@@ -681,7 +681,7 @@ export async function executeGetMySavedThesesTool(
 
 type ToolExecutor = (
     args: Record<string, unknown>,
-    supabaseClient: unknown,
+    dbClient: unknown,
     userId?: string,
 ) => Promise<{ result: string; trace: ToolTrace }>;
 
@@ -696,12 +696,12 @@ const TOOL_EXECUTORS: Record<string, ToolExecutor> = {
 export async function executeChatTool(
     toolName: string,
     args: Record<string, unknown>,
-    supabaseClient: unknown,
+    dbClient: unknown,
     userId?: string,
 ): Promise<{ result: string; trace: ToolTrace }> {
     const executor = TOOL_EXECUTORS[toolName];
     if (executor) {
-        return await executor(args, supabaseClient, userId);
+        return await executor(args, dbClient, userId);
     }
-    return await executeDatabaseQueryTool(args, supabaseClient);
+    return await executeDatabaseQueryTool(args, dbClient);
 }

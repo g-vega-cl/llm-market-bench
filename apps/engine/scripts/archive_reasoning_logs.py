@@ -17,7 +17,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.db import get_supabase_client, with_retry
+from core.db import get_db_client, with_retry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("archive_reasoning_logs")
@@ -26,7 +26,7 @@ DEFAULT_ARCHIVE_URL = os.getenv("ARCHIVE_DB_URL", "http://127.0.0.1:3001")
 
 
 def archive_llm_reasoning_logs(
-    supabase_client: Any = None,
+    db_client: Any = None,
     archive_http_client: httpx.Client | None = None,
     archive_base_url: str = DEFAULT_ARCHIVE_URL,
     cutoff_days: int = 14,
@@ -34,8 +34,8 @@ def archive_llm_reasoning_logs(
     vacuum: bool = True,
 ) -> dict[str, Any]:
     """Archive LLM reasoning logs older than `cutoff_days` to local archive database."""
-    if supabase_client is None:
-        supabase_client = get_supabase_client()
+    if db_client is None:
+        db_client = get_db_client()
 
     close_http = False
     if archive_http_client is None:
@@ -59,7 +59,7 @@ def archive_llm_reasoning_logs(
             # 1. Fetch next batch from Supabase
             response = with_retry(
                 lambda: (
-                    supabase_client.table("llm_reasoning_logs")
+                    db_client.table("llm_reasoning_logs")
                     .select("*")
                     .lt("created_at", cutoff_date)
                     .order("created_at", desc=False)
@@ -89,7 +89,7 @@ def archive_llm_reasoning_logs(
             # 3. Delete migrated records from Supabase by ID
             batch_ids = [row["id"] for row in batch]
             del_res = with_retry(
-                lambda b=batch_ids: supabase_client.table("llm_reasoning_logs").delete().in_("id", b).execute(),
+                lambda b=batch_ids: db_client.table("llm_reasoning_logs").delete().in_("id", b).execute(),
                 "delete_supabase_reasoning_logs",
             )
             deleted_count += len(del_res.data) if del_res.data else batch_len
@@ -99,9 +99,7 @@ def archive_llm_reasoning_logs(
         if vacuum and deleted_count > 0:
             logger.info("Running VACUUM FULL on Supabase to reclaim disk space...")
             try:
-                supabase_client.rpc(
-                    "exec_sql", {"query": "VACUUM (FULL, ANALYZE) public.llm_reasoning_logs;"}
-                ).execute()
+                db_client.rpc("exec_sql", {"query": "VACUUM (FULL, ANALYZE) public.llm_reasoning_logs;"}).execute()
                 logger.info("VACUUM FULL completed successfully.")
             except Exception as e:
                 logger.warning(

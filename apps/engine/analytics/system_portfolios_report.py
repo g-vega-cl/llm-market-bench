@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 logger = logging.getLogger("engine")
 
@@ -241,7 +241,7 @@ async def execute_get_system_portfolios_tool(
         Formatted markdown summary of system portfolios, current positions, and quantitative signals.
     """
     try:
-        client = get_supabase_client()
+        client = get_db_client()
 
         # 1. Fetch system portfolios
         p_res = (

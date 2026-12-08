@@ -41,10 +41,10 @@ export interface MarketOverviewData {
 }
 
 export async function fetchMarketOverviewData(limit?: number): Promise<MarketOverviewData> {
-    const supabase = getDbBrowserClient();
+    const db = getDbBrowserClient();
 
     // Fetch latest correlation run
-    const { data: runs, error: runsError } = await supabase
+    const { data: runs, error: runsError } = await db
         .from('correlation_runs')
         .select('*')
         .order('run_date', { ascending: false })
@@ -57,7 +57,7 @@ export async function fetchMarketOverviewData(limit?: number): Promise<MarketOve
     // Fetch correlation data for the latest run
     let correlationData: CorrelationData[] = [];
     if (correlationRun) {
-        let query = supabase.from('correlation_data').select('*').eq('run_id', correlationRun.id);
+        let query = db.from('correlation_data').select('*').eq('run_id', correlationRun.id);
 
         if (limit) {
             query = query.limit(limit);
@@ -70,7 +70,7 @@ export async function fetchMarketOverviewData(limit?: number): Promise<MarketOve
     }
 
     // Fetch latest market feeling
-    const { data: feelings, error: feelingsError } = await supabase
+    const { data: feelings, error: feelingsError } = await db
         .from('market_feeling')
         .select('*')
         .order('created_at', { ascending: false })

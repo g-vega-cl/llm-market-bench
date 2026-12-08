@@ -10,7 +10,7 @@ from core.conviction_backfill import (
     recompute_experiment_metrics,
     summarize_tracks,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from tasks.predictor_autoresearch import calculate_baseline_metrics
 
 SECTOR_PROMPT = "SECTOR_PREDICTOR_PROMPT"
@@ -26,7 +26,7 @@ def realign_predictor_baselines(client=None, dry_run: bool = True) -> dict:
     cannot set another model's baseline.
     """
     if client is None:
-        client = get_supabase_client()
+        client = get_db_client()
 
     predictions = client.table("sector_predictions").select("*").eq("status", "evaluated").execute().data or []
     experiments = (

@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import logger
 from core.conviction_scoring import mean_conviction_points
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.time_utils import EASTERN_TZ
 from execution.providers.factory import get_financial_provider
 
@@ -358,7 +358,7 @@ async def run_evaluation(force: bool = False, date_anchor: date | None = None):
 
     If force is True, re-evaluates all predictions whose target_date <= max_eval_date regardless of status.
     """
-    client = get_supabase_client()
+    client = get_db_client()
     today = date_anchor or datetime.now(EASTERN_TZ).date()
 
     if today.weekday() == 6:

@@ -52,8 +52,8 @@ export interface SectorBellwetherSignal {
  */
 export async function fetchEarningsAlphaSnapshots(): Promise<EarningsAlphaSnapshot[]> {
     try {
-        const supabase = getDbServerClient();
-        const { data, error } = await supabase
+        const db = getDbServerClient();
+        const { data, error } = await db
             .from('earnings_alpha_snapshots')
             .select('*')
             .order('sue_score', { ascending: false });
@@ -75,8 +75,8 @@ export async function fetchEarningsAlphaSnapshots(): Promise<EarningsAlphaSnapsh
  */
 export async function fetchSectorBellwethers(): Promise<SectorBellwetherSignal[]> {
     try {
-        const supabase = getDbServerClient();
-        const { data, error } = await supabase
+        const db = getDbServerClient();
+        const { data, error } = await db
             .from('sector_bellwether_signals')
             .select('*')
             .order('sector', { ascending: true })

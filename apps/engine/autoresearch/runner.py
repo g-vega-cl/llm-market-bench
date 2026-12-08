@@ -16,7 +16,7 @@ import random
 from datetime import date
 
 from core.config import AUTORESEARCH_EXPERIMENT_OWNER_IDS
-from core.db import get_async_supabase_client
+from core.db import get_async_db_client
 
 from .evaluator import evaluate_week
 from .prompt_store import (
@@ -87,7 +87,7 @@ async def _check_safety(
 
     Returns (is_crash, reason).
     """
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     if owner_list is None:
         if track_id:
             from core.config import AUTORESEARCH_TRACKS

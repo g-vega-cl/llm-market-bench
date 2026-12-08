@@ -1,12 +1,11 @@
 """Tool handlers and database pipelines for Corporate Insider trading disclosures (SEC Form 4)."""
 
-import contextlib
 from datetime import UTC, datetime, timedelta
 
 import httpx
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 FMP_STABLE_URL = "https://financialmodelingprep.com/stable"
 
@@ -151,7 +150,7 @@ async def upsert_insider_trades_to_db(trades: list[dict]) -> int:
 
     records = list(deduped.values())
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         resp = (
             sb.table("insider_trades")
             .upsert(
@@ -174,7 +173,7 @@ async def fetch_insider_trades_from_db(
 ) -> list[dict]:
     """Query recent insider disclosures from Supabase."""
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         query = sb.table("insider_trades").select("*").eq("symbol", symbol.upper())
 
         cutoff = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
@@ -211,8 +210,10 @@ async def handle_get_insider_trades(
     if not trades:
         live_trades = await fetch_insider_trades_from_fmp(symbol=sym_clean, limit=50)
         if live_trades:
-            with contextlib.suppress(Exception):
+            try:
                 await upsert_insider_trades_to_db(live_trades)
+            except Exception:
+                logger.exception("Failed to cache live insider trades")
 
             cutoff = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
             filtered = [t for t in live_trades if t.get("filing_date", "") >= cutoff]

@@ -22,7 +22,7 @@ class TestAsyncSleepOptimization:
 
     @pytest.mark.asyncio
     @patch("scripts.update_prices.asyncio.sleep", new_callable=AsyncMock)
-    @patch("scripts.update_prices.is_transient_supabase_error", return_value=True)
+    @patch("scripts.update_prices.is_transient_db_error", return_value=True)
     async def test_initialize_with_retry_uses_async_sleep(self, mock_is_transient, mock_sleep):
         """Should await asyncio.sleep on failure before retrying."""
         from execution.portfolio import Portfolio
@@ -39,12 +39,12 @@ class TestAsyncSleepOptimization:
 
     @pytest.mark.asyncio
     @patch("scripts.update_prices.asyncio.sleep", new_callable=AsyncMock)
-    @patch("scripts.update_prices.is_transient_supabase_error", return_value=True)
+    @patch("scripts.update_prices.is_transient_db_error", return_value=True)
     async def test_update_prices_fetch_portfolios_uses_async_sleep(self, mock_is_transient, mock_sleep):
         """Should await asyncio.sleep if fetching portfolios fails."""
         mock_morning = datetime(2026, 9, 23, 10, 0, 0, tzinfo=ZoneInfo("America/New_York"))
         with (
-            patch("scripts.update_prices.get_supabase_client") as mock_get_client,
+            patch("scripts.update_prices.get_db_client") as mock_get_client,
             patch("scripts.update_prices.MarketDataManager") as mock_mdm_cls,
             patch("scripts.update_prices.datetime") as mock_dt,
             patch("execution.sector_trading.run_sector_trade", new_callable=AsyncMock),

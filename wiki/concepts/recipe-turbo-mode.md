@@ -14,7 +14,7 @@ Turbo is a one-hour, 5-minute-cadence boost for a single live Push v2 recipe. A 
 - **Preconditions** — the caller must own the recipe, the recipe must be `is_live = true`, must not be archived, and the owner must not have consumed the day's allowance.
 - **Side effect** — the activation immediately enqueues a `live_turn` job (`priority = 1`, provider `free-llm-proxy`, model `auto-go`) unless the recipe already holds a `pending`/`processing` `live_turn` job, in which case that job id is returned and nothing new is inserted.
 
-## Database State (`supabase/migrations/20261120000000_add_recipe_turbo_mode.sql`)
+## Database State (`db/migrations/20261120000000_add_recipe_turbo_mode.sql`)
 
 | Object | Purpose |
 | :--- | :--- |

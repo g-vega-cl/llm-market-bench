@@ -21,7 +21,7 @@ import pytest
 ENGINE_DIR = Path(__file__).resolve().parent.parent
 
 # ---------------------------------------------------------------------------
-# Helpers — a fluent supabase mock that records every chained call.
+# Helpers — a fluent db mock that records every chained call.
 # ---------------------------------------------------------------------------
 
 
@@ -151,7 +151,7 @@ class TestPromptStore:
         async def fake_client():
             return client
 
-        monkeypatch.setattr("autoresearch.prompt_store.get_async_supabase_client", fake_client)
+        monkeypatch.setattr("autoresearch.prompt_store.get_async_db_client", fake_client)
 
         await prompt_store.revert_to_previous(prompt_name="CORE_ANALYSIS_SYSTEM_PROMPT")
 
@@ -193,7 +193,7 @@ class TestPromptStore:
             client.table.return_value = AsyncQuery(single_data={"prompt_content": "PROMPT_TEXT"})
             return client
 
-        monkeypatch.setattr("autoresearch.prompt_store.get_async_supabase_client", fake_client)
+        monkeypatch.setattr("autoresearch.prompt_store.get_async_db_client", fake_client)
         # ensure no leftover cache from a prior test
         prompt_store.clear_active_prompt_cache()
 
@@ -233,7 +233,7 @@ class TestPromptStore:
             client.table.return_value = AsyncQuery()
             return client
 
-        monkeypatch.setattr("autoresearch.prompt_store.get_async_supabase_client", fake_client)
+        monkeypatch.setattr("autoresearch.prompt_store.get_async_db_client", fake_client)
         prompt_store.clear_active_prompt_cache()
 
         first = await prompt_store.get_active_prompt("CORE_ANALYSIS_SYSTEM_PROMPT")
@@ -305,7 +305,7 @@ class TestEvaluator:
         monkeypatch.setattr(evaluator, "get_previous_variants", fake_get_previous_variants)
         monkeypatch.setattr(evaluator, "get_all_time_baseline", fake_get_all_time_baseline)
 
-        # New evaluate_week doesn't need get_async_supabase_client directly
+        # New evaluate_week doesn't need get_async_db_client directly
         # — it passes it to internal functions
 
         result = await evaluator.evaluate_week()
@@ -363,7 +363,7 @@ class TestQuerySyntax:
         async def _fake_m():
             return client
 
-        monkeypatch.setattr(metrics, "get_async_supabase_client", _fake_m)
+        monkeypatch.setattr(metrics, "get_async_db_client", _fake_m)
 
         asyncio.run(metrics.compute_wall_street_metrics(frozenset({"m1", "m2"}), date(2026, 5, 1), date(2026, 5, 7)))
 
@@ -385,7 +385,7 @@ class TestQuerySyntax:
         async def _fake_m():
             return client
 
-        monkeypatch.setattr(metrics, "get_async_supabase_client", _fake_m)
+        monkeypatch.setattr(metrics, "get_async_db_client", _fake_m)
 
         asyncio.run(metrics._spy_returns(client, date(2026, 5, 1), date(2026, 5, 7)))
 
@@ -859,7 +859,7 @@ class TestDoNothingReturn:
 
 class TestMigration:
     def test_research_output_is_jsonb(self):
-        path = ENGINE_DIR.parent.parent / "supabase" / "migrations" / "20260510000000_create_prompt_experiments.sql"
+        path = ENGINE_DIR.parent.parent / "db" / "migrations" / "20260510000000_create_prompt_experiments.sql"
         sql = path.read_text()
         assert "research_output JSONB" in sql, (
             "research_output must be JSONB (a Python dict is written into this column)"
@@ -1055,7 +1055,7 @@ class TestSafetyCheckUsesTrades:
         async def _fake_async_sb_safety():
             return client
 
-        monkeypatch.setattr(runner, "get_async_supabase_client", _fake_async_sb_safety)
+        monkeypatch.setattr(runner, "get_async_db_client", _fake_async_sb_safety)
 
         is_crash, reason = asyncio.run(runner._check_safety(date(2026, 5, 1), date(2026, 5, 7)))
         assert "table:trades" in query_log, (
@@ -1130,7 +1130,7 @@ class TestBootstrap:
 # ==============================================================================
 
 # ---------------------------------------------------------------------------
-# Helpers — async variant of _QueryRecorder for async supabase client tests.
+# Helpers — async variant of _QueryRecorder for async db client tests.
 # ---------------------------------------------------------------------------
 
 
@@ -1220,7 +1220,7 @@ class TestSaveVariantAtomicity:
         async def fake_async_client():
             return client
 
-        monkeypatch.setattr(prompt_store, "get_async_supabase_client", fake_async_client)
+        monkeypatch.setattr(prompt_store, "get_async_db_client", fake_async_client)
         prompt_store.clear_active_prompt_cache()
 
         await prompt_store.save_variant(
@@ -1551,13 +1551,13 @@ class TestBaselineMetricsOrdering:
         ]
 
         client, recorder = _make_async_client(data=variants)
-        monkeypatch.setattr(prompt_store, "get_async_supabase_client", lambda: asyncio.Future())
+        monkeypatch.setattr(prompt_store, "get_async_db_client", lambda: asyncio.Future())
 
         # Manually override the client return to avoid real network call
         async def fake_client():
             return client
 
-        monkeypatch.setattr(prompt_store, "get_async_supabase_client", fake_client)
+        monkeypatch.setattr(prompt_store, "get_async_db_client", fake_client)
 
         result = await prompt_store.get_all_time_baseline()
         assert result["variant_tag"] == "v2"
@@ -1576,12 +1576,12 @@ class TestBaselineMetricsOrdering:
         ]
 
         client, recorder = _make_async_client(data=variants)
-        monkeypatch.setattr(prompt_store, "get_async_supabase_client", lambda: asyncio.Future())
+        monkeypatch.setattr(prompt_store, "get_async_db_client", lambda: asyncio.Future())
 
         async def fake_client():
             return client
 
-        monkeypatch.setattr(prompt_store, "get_async_supabase_client", fake_client)
+        monkeypatch.setattr(prompt_store, "get_async_db_client", fake_client)
 
         result = await prompt_store.get_all_time_baseline()
         assert result is not None
@@ -2172,7 +2172,7 @@ class TestPullBaselineIsolation:
 
         client, recorder = _make_async_client(data=rows)
 
-        with patch("autoresearch.prompt_store.get_async_supabase_client", return_value=client):
+        with patch("autoresearch.prompt_store.get_async_db_client", return_value=client):
             baseline = await prompt_store.get_all_time_baseline("CORE_ANALYSIS_SYSTEM_PROMPT")
 
         assert baseline is not None
@@ -2202,7 +2202,7 @@ class TestTradeRejectionAnalysis:
         ]
 
         client, _ = _make_async_client(data=rows)
-        with patch("core.llm.tools.get_async_supabase_client", return_value=client):
+        with patch("core.llm.tools.get_async_db_client", return_value=client):
             output = await tools.execute_get_verifier_rejections_tool(ticker="AAPL", limit=5, model_name="gpt-4o")
 
         assert "REJECTED_VERIFICATION" in output
@@ -2250,7 +2250,7 @@ class TestTradeRejectionAnalysis:
         ]
 
         client, _ = _make_async_client(data=rows)
-        with patch("autoresearch.metrics.get_async_supabase_client", return_value=client):
+        with patch("autoresearch.metrics.get_async_db_client", return_value=client):
             stats = await fetch_trade_rejections(
                 client,
                 week_start=date(2026, 8, 1),
@@ -2328,8 +2328,8 @@ class TestTradeRejectionAnalysis:
 
         from unittest.mock import AsyncMock
 
-        monkeypatch.setattr(evaluator, "get_async_supabase_client", AsyncMock(return_value=_make_async_client()[0]))
-        monkeypatch.setattr(metrics, "get_async_supabase_client", AsyncMock(return_value=_make_async_client()[0]))
+        monkeypatch.setattr(evaluator, "get_async_db_client", AsyncMock(return_value=_make_async_client()[0]))
+        monkeypatch.setattr(metrics, "get_async_db_client", AsyncMock(return_value=_make_async_client()[0]))
         monkeypatch.setattr(evaluator, "_fetch_actual_bond_yield", mock_bond_yield)
         monkeypatch.setattr(evaluator, "_fetch_dollar_index_return", mock_dollar_return)
 
@@ -2382,7 +2382,7 @@ class TestFlatWeekSafety:
         async def fake_client():
             return client
 
-        monkeypatch.setattr(runner, "get_async_supabase_client", fake_client)
+        monkeypatch.setattr(runner, "get_async_db_client", fake_client)
 
         is_crash, reason = asyncio.run(
             runner._check_safety(date(2026, 11, 16), date(2026, 11, 22), track_id="track_openai")
@@ -2397,7 +2397,7 @@ class TestFlatWeekSafety:
         async def fake_client():
             return client
 
-        monkeypatch.setattr(runner, "get_async_supabase_client", fake_client)
+        monkeypatch.setattr(runner, "get_async_db_client", fake_client)
 
         is_crash, reason = asyncio.run(
             runner._check_safety(date(2026, 11, 16), date(2026, 11, 22), track_id="track_openai")

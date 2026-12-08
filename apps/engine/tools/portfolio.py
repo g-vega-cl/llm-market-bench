@@ -1,12 +1,12 @@
 """Portfolio management tools for ledger XML, position PnL, buy/sell calculations, and system portfolios."""
 
 from core.config import logger
-from tools._compat import MarketDataManager, get_supabase_client
+from tools._compat import MarketDataManager, get_db_client
 
 
 async def execute_position_pnl_tool(ticker: str, owner_id: str) -> str:
     """Fetches current position P&L for the specific owner."""
-    client = get_supabase_client()
+    client = get_db_client()
     try:
         ticker = ticker.upper()
         res = client.table("position_pnl").select("*").eq("ticker", ticker).eq("owner_id", owner_id).execute()
@@ -97,7 +97,7 @@ async def execute_sell_quantity_tool(ticker: str, owner_id: str, percentage: int
     """Calculates sell quantity with 10% equity 'dust' check."""
     from execution.portfolio import Portfolio
 
-    client = get_supabase_client()
+    client = get_db_client()
 
     ticker = ticker.upper()
     portfolio = Portfolio(owner_id)
@@ -155,7 +155,7 @@ async def execute_sell_quantity_tool(ticker: str, owner_id: str, percentage: int
 async def execute_get_portfolio_ledger_tool(owner_id: str) -> str:
     """Retrieves current cash, total equity, buying power (SMA), active positions, and recent trade thesis history."""
     try:
-        client = get_supabase_client()
+        client = get_db_client()
 
         # 1. Fetch general portfolio details
         p_res = client.table("portfolios").select("*").eq("owner_id", owner_id).execute()

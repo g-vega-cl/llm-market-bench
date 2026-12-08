@@ -225,7 +225,7 @@ async def test_lin_renko_flow_execution_mocked():
     mock_portfolio.execute_trade = AsyncMock(return_value=uuid4())
 
     with (
-        patch("execution.portfolio.get_supabase_client", return_value=mock_sb),
+        patch("execution.portfolio.get_db_client", return_value=mock_sb),
         patch("tasks.lin_renko_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.lin_renko_task.FMPProvider") as mock_fmp_cls,
         patch("tasks.lin_renko_task.LinAgent") as mock_agent_cls,

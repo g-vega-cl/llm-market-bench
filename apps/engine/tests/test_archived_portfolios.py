@@ -76,14 +76,14 @@ async def test_price_update_skips_archived_owners():
         def table(self, _name):
             return _Query()
 
-    with patch("scripts.update_prices.get_supabase_client", return_value=_Client()):
+    with patch("scripts.update_prices.get_db_client", return_value=_Client()):
         owners = await _fetch_portfolio_owners(_Client())
 
     assert owners == ["sys-pead-drift", "gpt-6-luna"]
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-BOARD_MIGRATION_DIR = REPO_ROOT / "supabase" / "migrations"
+BOARD_MIGRATION_DIR = REPO_ROOT / "db" / "migrations"
 
 
 def _board_view_excluded_owners() -> set[str]:

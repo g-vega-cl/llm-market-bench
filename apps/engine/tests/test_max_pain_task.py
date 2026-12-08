@@ -197,14 +197,14 @@ async def test_run_max_pain_task_dry_run():
 @pytest.mark.asyncio
 async def test_run_max_pain_task_live_execution():
     """Verify live execution executes trades via portfolio and upserts performance."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_table = MagicMock()
     mock_upsert = MagicMock()
     mock_exec = MagicMock()
 
     mock_upsert.execute.return_value = mock_exec
     mock_table.upsert.return_value = mock_upsert
-    mock_supabase.table.return_value = mock_table
+    mock_db.table.return_value = mock_table
 
     mock_portfolio = MagicMock()
     mock_portfolio.positions = {}
@@ -226,7 +226,7 @@ async def test_run_max_pain_task_live_execution():
 
     with (
         patch("tasks.max_pain_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.max_pain_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.max_pain_task.get_db_client", return_value=mock_db),
         patch("tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=mock_metrics),
         patch("tasks.max_pain_task.evaluate_candidate_with_jev", new_callable=AsyncMock, return_value=mock_jev),
         patch("tasks.max_pain_task.fetch_current_price", return_value=555.0),
@@ -237,7 +237,7 @@ async def test_run_max_pain_task_live_execution():
         assert len(res["buys"]) == 1
         mock_portfolio.execute_trade.assert_called_once()
         mock_portfolio.save_metrics.assert_called_once()
-        mock_supabase.table.assert_called_with("portfolio_performance")
+        mock_db.table.assert_called_with("portfolio_performance")
 
 
 @pytest.mark.asyncio
@@ -383,7 +383,7 @@ def test_fetch_quote_snapshot_and_has_entered_today():
     mock_sb.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.gte.return_value.limit.return_value.execute.return_value = MagicMock(
         data=[{"id": "t-1"}]
     )
-    with patch("tasks.max_pain_task.get_supabase_client", return_value=mock_sb):
+    with patch("tasks.max_pain_task.get_db_client", return_value=mock_sb):
         assert has_entered_today("real-uuid-123", "SPY", "2026-10-23") is True
 
 
@@ -546,14 +546,14 @@ async def test_dry_run_never_writes_history():
 
 @pytest.mark.asyncio
 async def test_live_run_writes_history_once_before_the_performance_upsert():
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.upsert.return_value.execute.return_value = MagicMock()
+    mock_db = MagicMock()
+    mock_db.table.return_value.upsert.return_value.execute.return_value = MagicMock()
     mock_portfolio = _portfolio_mock()
     mock_portfolio.execute_trade = AsyncMock(return_value="11111111-1111-1111-1111-111111111111")
 
     with (
         patch("tasks.max_pain_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.max_pain_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.max_pain_task.get_db_client", return_value=mock_db),
         patch("tasks.max_pain_task.record_max_pain_history", return_value=1) as record,
         patch(
             "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
@@ -574,14 +574,14 @@ async def test_live_run_writes_history_once_before_the_performance_upsert():
     assert [a["outcome"] for a in kwargs["attempts"]] == ["entered"]
     assert kwargs["attempts"][0]["trade_id"] == "11111111-1111-1111-1111-111111111111"
     # The performance upsert must remain the last table write of the tick.
-    assert mock_supabase.table.call_args.args[0] == "portfolio_performance"
+    assert mock_db.table.call_args.args[0] == "portfolio_performance"
 
 
 @pytest.mark.asyncio
 async def test_history_failure_does_not_break_the_run():
     with (
         patch("tasks.max_pain_task.Portfolio", return_value=_portfolio_mock()),
-        patch("tasks.max_pain_task.get_supabase_client", return_value=MagicMock()),
+        patch("tasks.max_pain_task.get_db_client", return_value=MagicMock()),
         patch("tasks.max_pain_task.record_max_pain_history", side_effect=RuntimeError("audit table missing")),
         patch(
             "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS
@@ -726,7 +726,7 @@ async def test_entry_without_a_ledger_trade_is_recorded_as_entry_failed():
 
     with (
         patch("tasks.max_pain_task.Portfolio", return_value=mock_portfolio),
-        patch("tasks.max_pain_task.get_supabase_client", return_value=MagicMock()),
+        patch("tasks.max_pain_task.get_db_client", return_value=MagicMock()),
         patch("tasks.max_pain_task.record_max_pain_history", side_effect=_record),
         patch(
             "tasks.max_pain_task.fetch_max_pain_snapshot", new_callable=AsyncMock, return_value=MAX_PAIN_HISTORY_METRICS

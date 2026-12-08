@@ -24,7 +24,7 @@ from core.config import (
     ALPACA_SECRET_KEY_ACC0002,
     SECONDARY_ACCOUNT_ENABLED,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.venue_side import PRIMARY, SECONDARY, account_for, account_for_side, venue_side
 
 logger = logging.getLogger("engine")
@@ -349,7 +349,7 @@ class AlpacaBroker:
     ) -> bool:
         """Update the trades row with Alpaca metadata. Returns True when persisted."""
         try:
-            supabase = self._sb or get_supabase_client()
+            db = self._sb or get_db_client()
             payload: dict = {"alpaca_status": status}
             if status != "DISABLED":
                 payload["alpaca_submitted_at"] = datetime.now(UTC).isoformat()
@@ -358,7 +358,7 @@ class AlpacaBroker:
             if note:
                 payload["alpaca_note"] = note
 
-            await asyncio.to_thread(lambda: supabase.table("trades").update(payload).eq("id", str(trade_id)).execute())
+            await asyncio.to_thread(lambda: db.table("trades").update(payload).eq("id", str(trade_id)).execute())
             return True
         except Exception as exc:
             logger.error(f"[Alpaca] Failed to update trade {trade_id} status: {exc}")
@@ -431,14 +431,14 @@ class AlpacaBroker:
         the position quantity for the given ticker.
         """
         try:
-            supabase = get_supabase_client()
-            portfolio_res = supabase.table("portfolios").select("id").eq("owner_id", agent_id).execute()
+            db = get_db_client()
+            portfolio_res = db.table("portfolios").select("id").eq("owner_id", agent_id).execute()
             if not portfolio_res.data:
                 logger.debug(f"[Alpaca] No portfolio found for agent '{agent_id}'")
                 return 0
             portfolio_id = portfolio_res.data[0]["id"]
             pos_res = (
-                supabase.table("portfolio_positions")
+                db.table("portfolio_positions")
                 .select("quantity")
                 .eq("portfolio_id", portfolio_id)
                 .eq("ticker", ticker)

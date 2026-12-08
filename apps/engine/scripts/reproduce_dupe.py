@@ -3,7 +3,7 @@ import logging
 import sys
 
 sys.path.insert(0, "..")
-from core.db import get_supabase_client
+from core.db import get_db_client
 from memory.store import add_memory
 
 # Configure logging
@@ -48,7 +48,7 @@ async def reproduce():
     # logger.info(f"detected dupe: {is_dupe is None}")
 
     # Cleanup
-    client = get_supabase_client()
+    client = get_db_client()
     if base_id:
         client.table("memories").delete().eq("id", base_id).execute()
     if dupe_id:

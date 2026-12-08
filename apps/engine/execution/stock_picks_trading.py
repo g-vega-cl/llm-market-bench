@@ -25,7 +25,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.session_prices import resolve_entry_prices
 from execution.system_portfolios import DEFAULT_SLIPPAGE_BPS, INITIAL_PORTFOLIO_CASH, get_or_create_system_portfolio
 from trading.market_calendar import is_us_trading_day
@@ -252,7 +252,7 @@ async def execute_picks_entries(
     if not price_map:
         return {"status": "skipped", "reason": "No session open prices"}
 
-    client = (get_supabase_client_fn or get_supabase_client)()
+    client = (get_supabase_client_fn or get_db_client)()
     portfolio_getter = get_or_create_system_portfolio_fn or get_or_create_system_portfolio
 
     baskets = (
@@ -382,7 +382,7 @@ async def execute_picks_exits(
     if session_date < SYS_PICKS_START_DATE:
         return {"status": "skipped", "reason": f"Before start date {SYS_PICKS_START_DATE}"}
 
-    client = (get_supabase_client_fn or get_supabase_client)()
+    client = (get_supabase_client_fn or get_db_client)()
     portfolio_getter = get_or_create_system_portfolio_fn or get_or_create_system_portfolio
     exit_ts = trade_timestamp(session_date, SESSION_CLOSE_ET)
     slip = slippage_bps / 10000.0
@@ -544,7 +544,7 @@ async def execute_picks_exits(
 
 async def get_picks_portfolios_status() -> dict[str, Any]:
     """Current legs, cash and equity for every sys-picks-* portfolio."""
-    client = get_supabase_client()
+    client = get_db_client()
     summary: dict[str, Any] = {}
 
     for model_name in PICKS_MODEL_TRACKS:
@@ -669,7 +669,7 @@ async def run_picks_trade(
 
     from execution.market_data import MarketDataManager
 
-    client = get_supabase_client()
+    client = get_db_client()
     mdm = MarketDataManager()
 
     if action in ("entry", "open"):

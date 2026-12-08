@@ -9,7 +9,7 @@ from datetime import date
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 QuoteFetcher = Callable[[list[str]], Awaitable[dict[str, Any]]]
 
@@ -35,7 +35,7 @@ async def historical_open_prices(tickers: list[str], session_date: str, client: 
     """Read session bars from price_history, keyed by the audit's fetched_at date."""
     if not tickers:
         return {}
-    sb = client or get_supabase_client()
+    sb = client or get_db_client()
     session_date = session_date[:10]
     rows = (
         sb.table("price_history")

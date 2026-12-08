@@ -13,7 +13,7 @@ from typing import Any, Literal
 import httpx
 
 from core.config import FREE_LLM_PROXY_URL, FREE_PROXY_MASTER_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from recipes.push_runner import run_push_backtest, run_push_live
 from recipes.push_schema import PushStrategy
 
@@ -456,7 +456,7 @@ async def async_process_next_recipe_job(
         "CANCELLED" when cancelled mid-flight,
         "FAILED" when the popped job raises or uses an unsupported payload/mode.
     """
-    sb = client or get_supabase_client()
+    sb = client or get_db_client()
     job: dict[str, Any] = {}
 
     try:

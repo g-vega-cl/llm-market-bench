@@ -20,7 +20,7 @@ The government ingestion subsystem (`apps/engine/ingest/government.py`, `apps/en
 
 `run()` returns the number of policy memories created. The module-level entry point `run_government_pipeline()` returns a summary dict `{"status": "success", "memories_created": N}` for CLI and scheduled workflow callers.
 
-Both `get_gemini_client()` and `get_supabase_client()` are constructed defensively in `__init__` — a missing credential leaves the attribute `None` rather than raising, and `extract_policy_memories()` short-circuits to `0` when no Gemini client is available.
+Both `get_gemini_client()` and `get_db_client()` are constructed defensively in `__init__` — a missing credential leaves the attribute `None` rather than raising, and `extract_policy_memories()` short-circuits to `0` when no Gemini client is available.
 
 ## Treasury Liquidity & Debt (`fetch_us_treasury_liquidity`)
 

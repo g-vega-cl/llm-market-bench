@@ -86,7 +86,7 @@ class TestInsertAudit:
         """Verify insert_audit constructs the audit object correctly."""
         from core.audit.runner import insert_audit
 
-        mock_supabase = MagicMock()
+        mock_db = MagicMock()
         mock_check = {
             "id": "orphan_trade_refs",
             "title": "Orphaned Trade References",
@@ -98,17 +98,17 @@ class TestInsertAudit:
         mock_metadata = {"id": "abc-123"}
 
         insert_audit(
-            supabase=mock_supabase,
+            db=mock_db,
             audit_run_id="audit-20260409-120000",
             check=mock_check,
             source_id="abc-123",
             metadata=mock_metadata,
         )
 
-        mock_supabase.table.assert_called_with("system_audits")
-        mock_supabase.table.return_value.insert.assert_called_once()
+        mock_db.table.assert_called_with("system_audits")
+        mock_db.table.return_value.insert.assert_called_once()
 
-        call_args = mock_supabase.table.return_value.insert.call_args[0][0]
+        call_args = mock_db.table.return_value.insert.call_args[0][0]
 
         assert call_args["audit_type"] == "DB_ANOMALY"
         assert call_args["severity"] == "HIGH"
@@ -128,19 +128,19 @@ class TestInsertLogAudit:
         """Verify insert_log_audit constructs the audit object correctly."""
         from core.audit.runner import insert_log_audit
 
-        mock_supabase = MagicMock()
+        mock_db = MagicMock()
 
         insert_log_audit(
-            supabase=mock_supabase,
+            db=mock_db,
             audit_run_id="audit-20260409-120000",
             description="Analyzed 6 log files",
             suggestions="[]",
         )
 
-        mock_supabase.table.assert_called_with("system_audits")
-        mock_supabase.table.return_value.insert.assert_called_once()
+        mock_db.table.assert_called_with("system_audits")
+        mock_db.table.return_value.insert.assert_called_once()
 
-        call_args = mock_supabase.table.return_value.insert.call_args[0][0]
+        call_args = mock_db.table.return_value.insert.call_args[0][0]
 
         assert call_args["audit_type"] == "SYSTEM_LOG"
         assert call_args["severity"] == "MEDIUM"
@@ -162,8 +162,8 @@ class TestConfigure:
 
         from core.audit import runner
 
-        assert runner.SUPABASE_URL == "https://example.supabase.co"
-        assert runner.SUPABASE_SERVICE_ROLE_KEY == "test-key-123"
+        assert runner.ARCHIVE_DB_URL == "https://example.supabase.co"
+        assert runner.ARCHIVE_DB_SERVICE_ROLE_KEY == "test-key-123"
 
 
 class TestAuditChecks:

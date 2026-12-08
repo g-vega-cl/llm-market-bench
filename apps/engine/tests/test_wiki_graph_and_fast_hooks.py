@@ -559,7 +559,7 @@ def test_redline_ssot_agents_reset_verify_testo_and_pins():
             str(REPO_ROOT / "apps" / "engine" / "gate_policies.py"),
             "--check-files",
         ],
-        input="apps/engine/main.py\n.husky/pre-commit\n.agents/skills/verify/scripts/verify.sh\nsupabase/migrations/001.sql\n",
+        input="apps/engine/main.py\n.husky/pre-commit\n.agents/skills/verify/scripts/verify.sh\ndb/migrations/001.sql\n",
         capture_output=True,
         text=True,
         check=False,
@@ -569,7 +569,7 @@ def test_redline_ssot_agents_reset_verify_testo_and_pins():
     assert matched == [
         ".husky/pre-commit",
         ".agents/skills/verify/scripts/verify.sh",
-        "supabase/migrations/001.sql",
+        "db/migrations/001.sql",
     ]
 
     agents_md = (REPO_ROOT / "AGENTS.md").read_text()

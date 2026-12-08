@@ -51,12 +51,12 @@ The out-of-range threshold is 0.6% of the session close, which covers 5 bps slip
 
 ## Annotation Schema
 
-Migration `supabase/migrations/20261127180000_annotate_trade_audit_flags.sql` adds two nullable columns to `trades`:
+Migration `db/migrations/20261127180000_annotate_trade_audit_flags.sql` adds two nullable columns to `trades`:
 
 - `audit_flag` — constrained to `NON_TRADING_DAY` or `PRICE_OUTSIDE_DAY_RANGE`; `NULL` means the row passed the audit.
 - `audit_note` — the evidence: execution date, recorded price, and the OHLC range that was violated.
 
-The migration backfills exactly 103 rows (98 + 5). Generated types in `packages/database/supabase-types.ts` expose both fields; `fetchTrades` uses `select('*')`, so no explicit projection needed updating.
+The migration backfills exactly 103 rows (98 + 5). Generated types in `packages/database/database-types.ts` expose both fields; `fetchTrades` uses `select('*')`, so no explicit projection needed updating.
 
 ## Display
 

@@ -8,8 +8,8 @@ export type FormattedIntradayNews = IntradayMarketNews & {
 };
 
 export async function fetchIntradayNews(limit = 50): Promise<FormattedIntradayNews[]> {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase
+    const db = getDbServerClient();
+    const { data, error } = await db
         .from('intraday_market_news')
         .select('*')
         .order('event_timestamp', { ascending: false })

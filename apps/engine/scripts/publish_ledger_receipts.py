@@ -18,7 +18,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.config import logger  # noqa: E402
-from core.db import get_supabase_client  # noqa: E402
+from core.db import get_db_client  # noqa: E402
 from scripts.reconcile_ledger_oracle import (  # noqa: E402
     reconcile_live_recipe_paper,
     reconcile_recipe_backtest,
@@ -167,7 +167,7 @@ def run_publisher(sb: Any, *, audited_at: str | None = None) -> int:
 
 def main() -> int:
     try:
-        written = run_publisher(get_supabase_client())
+        written = run_publisher(get_db_client())
     except Exception:
         logger.exception("Ledger receipt publisher failed")
         return 1

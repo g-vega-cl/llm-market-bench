@@ -67,7 +67,7 @@ REALISTIC_TE_HTML = """
 def pipeline():
     with (
         patch("ingest.calendar.get_auto_go_client") as mock_get_client,
-        patch("ingest.calendar.get_supabase_client") as mock_get_sb,
+        patch("ingest.calendar.get_db_client") as mock_get_sb,
     ):
         mock_get_client.return_value = MagicMock()
         mock_get_sb.return_value = MagicMock()

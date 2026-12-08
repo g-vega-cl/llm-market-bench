@@ -15,7 +15,7 @@ from typing import Any
 
 from analytics.options_surface import get_options_vol_surface_report
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 # Default liquid mega-cap and high-beta market movers (top 10 bellwethers)
 DEFAULT_MEGA_MID_TICKERS: tuple[str, ...] = (
@@ -71,7 +71,7 @@ async def resolve_watchlist_universe(universe: str = "mega_mid", custom_tickers:
 
     if scope in ("portfolio", "all"):
         try:
-            sb = get_supabase_client()
+            sb = get_db_client()
             if sb:
                 pos_res = sb.table("position_pnl").select("ticker, quantity").execute()
                 if pos_res.data:

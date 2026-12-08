@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from core.config import logger
 from core.conviction_scoring import conviction_points
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import close_client, get_deepseek_client
 from core.llm.daily_predictor_prompts import (
     DAILY_PREDICTOR_CONSTRAINTS_FOOTER,
@@ -34,7 +34,7 @@ DB_PATH = ".backtest_daily.db"
 def sync_to_supabase(table_name: str, record: dict):
     """Safely upsert record to Supabase if available."""
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         client.table(table_name).upsert(record).execute()
     except Exception as e:
         logger.warning(f"Could not sync {table_name} to Supabase: {e}")

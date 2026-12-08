@@ -95,7 +95,7 @@ To generate a briefing and dispatch research on its spotlighted companies in one
 
 ## Migration
 
-`supabase/migrations/20261110120000_create_company_research_reports.sql` creates both tables, indexes (`ticker`, `date DESC`, `verdict`, `newsletter_id`), RLS policies, and grants. See [[entities/database]].
+`db/migrations/20261110120000_create_company_research_reports.sql` creates both tables, indexes (`ticker`, `date DESC`, `verdict`, `newsletter_id`), RLS policies, and grants. See [[entities/database]].
 
 ## Related
 

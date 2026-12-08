@@ -7,15 +7,14 @@ creating an audit trail that links decisions to source newsletters.
 import inspect
 from typing import Any
 
-from supabase import Client
-
 from core.config import logger
+from core.db import DbClient
 from core.models import DecisionObject
 from memory.embeddings import get_embedding
 
 
 def save_decision(
-    client: Client,
+    client: DbClient,
     decision: DecisionObject,
     status: str = "CREATED",
     metadata: dict[str, Any] | None = None,
@@ -93,7 +92,7 @@ def save_decision(
         raise
 
 
-async def get_active_ledger_xml(sb_client: Client, owner_id: str) -> str:
+async def get_active_ledger_xml(sb_client: DbClient, owner_id: str) -> str:
     """Fetches the trade history and thesis for currently held positions and formats as XML.
 
     This provides the agent with context on why positions were originally bought

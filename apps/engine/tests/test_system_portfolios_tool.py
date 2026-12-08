@@ -99,7 +99,7 @@ async def test_execute_get_system_portfolios_tool_all():
     }
     mock_sb.table.side_effect = lambda name: table_map.get(name, MagicMock())
 
-    with patch("analytics.system_portfolios_report.get_supabase_client", return_value=mock_sb):
+    with patch("analytics.system_portfolios_report.get_db_client", return_value=mock_sb):
         res = await execute_get_system_portfolios_tool(category="all", include_positions=True)
 
     assert "SYSTEM PORTFOLIOS & MECHANICAL BENCHMARKS" in res
@@ -145,7 +145,7 @@ async def test_execute_get_system_portfolios_tool_mean_reversion_filter():
     }
     mock_sb.table.side_effect = lambda name: table_map.get(name, MagicMock())
 
-    with patch("analytics.system_portfolios_report.get_supabase_client", return_value=mock_sb):
+    with patch("analytics.system_portfolios_report.get_db_client", return_value=mock_sb):
         res = await execute_get_system_portfolios_tool(category="mean_reversion", include_positions=False)
 
     assert "sys-sector-mean-reversion" in res
@@ -159,7 +159,7 @@ async def test_execute_get_system_portfolios_tool_empty():
     mock_sb = MagicMock()
     mock_sb.table.return_value.select.return_value.like.return_value.execute.return_value = MagicMock(data=[])
 
-    with patch("analytics.system_portfolios_report.get_supabase_client", return_value=mock_sb):
+    with patch("analytics.system_portfolios_report.get_db_client", return_value=mock_sb):
         res = await execute_get_system_portfolios_tool()
 
     assert "No system portfolios found" in res
@@ -259,7 +259,7 @@ async def test_execute_get_system_portfolios_tool_with_open_shorts():
     }
     mock_sb.table.side_effect = lambda name: table_map.get(name, MagicMock())
 
-    with patch("analytics.system_portfolios_report.get_supabase_client", return_value=mock_sb):
+    with patch("analytics.system_portfolios_report.get_db_client", return_value=mock_sb):
         res = await execute_get_system_portfolios_tool(category="sector_ls", include_positions=True)
 
     assert "sys-sector-ls-30d" in res
@@ -327,7 +327,7 @@ async def test_execute_get_system_portfolios_tool_ignores_covered_shorts():
     }
     mock_sb.table.side_effect = lambda name: table_map.get(name, MagicMock())
 
-    with patch("analytics.system_portfolios_report.get_supabase_client", return_value=mock_sb):
+    with patch("analytics.system_portfolios_report.get_db_client", return_value=mock_sb):
         res = await execute_get_system_portfolios_tool(category="daily_spy", include_positions=True)
 
     assert "sys-daily-spy-close-~typesafe/jev-latest" in res

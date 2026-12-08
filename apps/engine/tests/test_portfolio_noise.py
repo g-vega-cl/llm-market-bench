@@ -20,8 +20,8 @@ async def test_execute_trade_price_persistence():
     portfolio.cash_balance = 10000.0
 
     # Mock Supabase atomic RPC
-    mock_supabase = MagicMock()
-    mock_supabase.rpc.return_value.execute.return_value = MagicMock(
+    mock_db = MagicMock()
+    mock_db.rpc.return_value.execute.return_value = MagicMock(
         data={
             "trade_id": "trade-id",
             "cash_balance": 10320.0,
@@ -35,7 +35,7 @@ async def test_execute_trade_price_persistence():
     )
 
     with (
-        patch("execution.portfolio.get_supabase_client", return_value=mock_supabase),
+        patch("execution.portfolio.get_db_client", return_value=mock_db),
         patch.object(portfolio, "calculate_reg_t_metrics") as mock_calc,
         patch.object(portfolio, "save_metrics"),
     ):

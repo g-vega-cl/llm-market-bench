@@ -91,7 +91,7 @@ async def test_evaluate_candidate_with_jev_disqualified():
 @pytest.mark.asyncio
 async def test_run_pead_drift_task_dry_run():
     """Verify dry_run=True computes plan and does not execute database trades."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_candidates = [
         {
             "ticker": "NVDA",
@@ -118,7 +118,7 @@ async def test_run_pead_drift_task_dry_run():
     }
 
     with (
-        patch("tasks.pead_drift_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.pead_drift_task.get_db_client", return_value=mock_db),
         patch("tasks.pead_drift_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.pead_drift_task.fetch_pead_candidates_for_evaluation", return_value=mock_candidates),
         patch("tasks.pead_drift_task.evaluate_candidate_with_jev", new_callable=AsyncMock, return_value=mock_jev_eval),
@@ -138,12 +138,12 @@ def test_fetch_pead_candidates_for_evaluation():
     """Verify fetch_pead_candidates_for_evaluation calls Supabase with correct filters."""
     from tasks.pead_drift_task import fetch_pead_candidates_for_evaluation
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.gte.return_value.lte.return_value.order.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mock_db = MagicMock()
+    mock_db.table.return_value.select.return_value.gte.return_value.lte.return_value.order.return_value.order.return_value.limit.return_value.execute.return_value.data = [
         {"ticker": "NVDA", "sue_score": 5.2}
     ]
 
-    res = fetch_pead_candidates_for_evaluation(mock_supabase, min_sue=2.0, max_days_since_report=5, limit=10)
+    res = fetch_pead_candidates_for_evaluation(mock_db, min_sue=2.0, max_days_since_report=5, limit=10)
     assert len(res) == 1
     assert res[0]["ticker"] == "NVDA"
 
@@ -151,7 +151,7 @@ def test_fetch_pead_candidates_for_evaluation():
 @pytest.mark.asyncio
 async def test_run_pead_drift_task_live_execution():
     """Verify live mode executes trades and updates performance."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_candidates = [
         {
             "ticker": "AAPL",
@@ -179,7 +179,7 @@ async def test_run_pead_drift_task_live_execution():
     }
 
     with (
-        patch("tasks.pead_drift_task.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.pead_drift_task.get_db_client", return_value=mock_db),
         patch("tasks.pead_drift_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.pead_drift_task.fetch_pead_candidates_for_evaluation", return_value=mock_candidates),
         patch("tasks.pead_drift_task.evaluate_candidate_with_jev", new_callable=AsyncMock, return_value=mock_jev_eval),
@@ -194,4 +194,4 @@ async def test_run_pead_drift_task_live_execution():
         # Verify execute_trade was called on portfolio
         mock_portfolio.execute_trade.assert_called_once()
         mock_portfolio.save_metrics.assert_called_once()
-        assert mock_supabase.table.return_value.upsert.called
+        assert mock_db.table.return_value.upsert.called

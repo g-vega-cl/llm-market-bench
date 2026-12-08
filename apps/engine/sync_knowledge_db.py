@@ -144,12 +144,11 @@ def _resolve_key() -> str | None:
         os.getenv("SUPABASE_SECRET_KEY")
         or os.getenv("MISC_SUPABASE_KEY")
         or os.getenv("SUPABASE_KEY")
-        or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
         or os.getenv("VITE_SUPABASE_ANON_KEY")
     )
 
 
-def get_supabase_client(
+def get_db_client(
     url: str | None = None,
     key: str | None = None,
     env_file: Path | str | None = None,
@@ -314,7 +313,7 @@ def main() -> None:
 
     # Step 2: Connect to Supabase
     print("[knowledge-sync] Connecting to Supabase...", flush=True)
-    client = get_supabase_client(url=args.url, key=args.key)
+    client = get_db_client(url=args.url, key=args.key)
 
     # Step 3: Fetch and export
     exported, skipped = fetch_and_export_knowledge(

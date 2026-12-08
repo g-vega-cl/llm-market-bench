@@ -7,7 +7,7 @@ Computes portfolio return and max drawdown from portfolio_performance data.
 import logging
 from datetime import date
 
-from core.db import get_async_supabase_client
+from core.db import get_async_db_client
 
 logger = logging.getLogger("engine")
 
@@ -380,7 +380,7 @@ async def compute_wall_street_metrics(
     """
     import math
 
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
     returns = await _daily_returns(sb_client, owner_ids, week_start, week_end)
 
     total_return_pct = 0.0

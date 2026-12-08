@@ -9,7 +9,7 @@ from analysis.cause_and_effect_analysis import perform_cause_and_effect_analysis
 from analysis.market_feeling import analyze_market_feeling
 from analysis.post_analysis import perform_post_analysis
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from pipeline.decision_processor import _stage_decision_processing
 from pipeline.resolver import resolve_dep
 from pipeline.stages import (
@@ -103,7 +103,7 @@ async def run_ingest(force: bool = False, dry_run: bool = False):
     decision_processing_fn = resolve_dep("_stage_decision_processing", _stage_decision_processing)
     snapshots_pca_fn = resolve_dep("_stage_snapshots_and_pca", _stage_snapshots_and_pca)
     market_feeling_fn = resolve_dep("analyze_market_feeling", analyze_market_feeling)
-    get_client_fn = resolve_dep("get_supabase_client", get_supabase_client)
+    get_client_fn = resolve_dep("get_db_client", get_db_client)
     log = resolve_dep("logger", logger)
 
     try:
@@ -200,7 +200,7 @@ async def run_weekend_ingest():
     run_date = now.date()
 
     log_blob = ""
-    get_client_fn = resolve_dep("get_supabase_client", get_supabase_client)
+    get_client_fn = resolve_dep("get_db_client", get_db_client)
     ingest_snapshot_fn = resolve_dep("_stage_ingest_and_snapshot", _stage_ingest_and_snapshot)
     market_feeling_fn = resolve_dep("analyze_market_feeling", analyze_market_feeling)
     log = resolve_dep("logger", logger)

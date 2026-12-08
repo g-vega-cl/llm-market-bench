@@ -136,7 +136,7 @@ async def test_upsert_congress_trades():
         }
     ]
 
-    with patch("ingest.congress_fetchers.get_supabase_client", return_value=mock_sb):
+    with patch("ingest.congress_fetchers.get_db_client", return_value=mock_sb):
         upserted = await upsert_congress_trades(records)
         assert upserted == 2
         mock_sb.table.assert_called_with("congress_trades")
@@ -210,7 +210,7 @@ async def test_upsert_insider_trades():
         }
     ]
 
-    with patch("ingest.insider_fetchers.get_supabase_client", return_value=mock_sb):
+    with patch("ingest.insider_fetchers.get_db_client", return_value=mock_sb):
         upserted = await upsert_insider_trades(records)
         assert upserted == 1
         mock_sb.table.assert_called_with("insider_trades")

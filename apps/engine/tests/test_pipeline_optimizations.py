@@ -16,7 +16,7 @@ from main import _stage_decision_processing
 
 @pytest.mark.asyncio
 async def test_get_quotes_uses_batched_cache_query():
-    with patch("execution.market_data.get_supabase_client") as mock_get:
+    with patch("execution.market_data.get_db_client") as mock_get:
         mock_client = MagicMock()
         mock_get.return_value = mock_client
 

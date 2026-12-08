@@ -20,7 +20,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 def calibrate_importance_score(
@@ -78,7 +78,7 @@ def resolve_model_name_for_trade(
 
 def run_backfill(client=None, apply: bool = False) -> dict[str, int]:
     """Execute the postmortem attribution and importance backfill."""
-    sb = client or get_supabase_client()
+    sb = client or get_db_client()
 
     logger.info("Fetching POST_MORTEM memories...")
     mem_res = (

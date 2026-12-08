@@ -25,9 +25,24 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger("engine")
 
-# --- Supabase Configuration ---
-SUPABASE_URL = os.getenv("SUPABASE_PROJECT_URL")
-SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+
+# --- Archive Database Configuration ---
+def _resolve_archive_db_env(primary_key: str, legacy_key: str) -> str | None:
+    value = os.getenv(primary_key)
+    if value:
+        return value
+    legacy_value = os.getenv(legacy_key)
+    if legacy_value:
+        logger.warning(
+            "Environment variable %s is deprecated; rename it to %s.",
+            legacy_key,
+            primary_key,
+        )
+    return legacy_value
+
+
+ARCHIVE_DB_URL = _resolve_archive_db_env("ARCHIVE_DB_URL", "SUPABASE_PROJECT_URL")
+ARCHIVE_DB_SERVICE_ROLE_KEY = _resolve_archive_db_env("ARCHIVE_DB_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_ROLE_KEY")
 
 # --- LLM API Keys ---
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")

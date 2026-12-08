@@ -6,9 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from supabase import Client
-
-from core.db import get_supabase_client
+from core.db import DbClient, get_db_client
 
 from .embeddings import get_embedding, get_embeddings_batch
 
@@ -83,7 +81,7 @@ def retrieve_top_memories(limit: int = 5, min_importance: int = 7) -> str:
     Returns a formatted string suitable for injection into analysis prompts.
     """
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         response = (
             client.table("memories")
             .select("content, importance_score, memory_type")
@@ -130,7 +128,7 @@ def retrieve_thematic_flows(limit: int = 5) -> str:
         A formatted string of active thematic flows & macro capital rotations.
     """
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         response = (
             client.table("memories")
             .select("content, importance_score, memory_type")
@@ -176,7 +174,7 @@ def retrieve_autoresearch_memories(track_id: str, scope: str | None = None, limi
     try:
         import json
 
-        client = get_supabase_client()
+        client = get_db_client()
         response = (
             client.table("memories")
             .select("content, importance_score, metadata, created_at")
@@ -253,7 +251,7 @@ def retrieve_for_decision(
         if not embedding:
             return ""
 
-        client = get_supabase_client()
+        client = get_db_client()
 
         mem_response = client.rpc(
             "match_memories",
@@ -352,7 +350,7 @@ def retrieve_context_batch(
         if not embeddings:
             return ["" for _ in queries]
 
-        client = get_supabase_client()
+        client = get_db_client()
         results = []
 
         # 2. Query Supabase for each embedding (DB calls are generally safe/fast,
@@ -431,7 +429,7 @@ def find_potential_ancestors(query_text: str, limit: int = 5, threshold: float =
         if not embedding:
             return []
 
-        client = get_supabase_client()
+        client = get_db_client()
         response = client.rpc(
             "match_memories",
             {
@@ -520,7 +518,7 @@ def find_similar_vector(
         if not embedding:
             return None
 
-        client = get_supabase_client()
+        client = get_db_client()
         cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
 
         query = client.table(table_name).select("*").filter("created_at", "gte", cutoff)
@@ -570,7 +568,7 @@ def update_memory_status(memory_id: str, status: str) -> bool:
         True if successful, False otherwise.
     """
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         client.table("memories").update({"status": status}).eq("id", memory_id).execute()
         return True
     except Exception as e:
@@ -620,13 +618,13 @@ def add_memory(
                 logger.info(
                     f"Reinforcing memory: Semantic duplicate of {similar_id}. Boosting relevance and bumping timestamp."
                 )
-                client = get_supabase_client()
+                client = get_db_client()
                 client.table("memories").update(
                     {"relevance_score": 1.0, "created_at": datetime.now(UTC).isoformat()}
                 ).eq("id", similar_id).execute()
                 return similar_id
 
-        client = get_supabase_client()
+        client = get_db_client()
         payload = {
             "content": content,
             "embedding": embedding,
@@ -668,7 +666,7 @@ def add_memory(
         return None
 
 
-def decay_memories(sb_client: Client, decay_days: int = None):
+def decay_memories(sb_client: DbClient, decay_days: int = None):
     """Apply time-based decay to relevance scores of memories not updated recently.
 
     Memories that haven't been mentioned in `decay_days` have their relevance
@@ -746,7 +744,7 @@ def get_top_trending_concepts(limit: int = 5) -> str:
         A formatted string of trending concepts for LLM context.
     """
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         # Fetch concepts ordered by velocity_score descending
         response = (
             client.table("concept_metrics")
@@ -871,7 +869,7 @@ async def consolidate_overlapping_memories(similarity_threshold: float = 0.85):
         from core.llm import get_auto_go_client
         from core.llm.clients import close_client
 
-        client = get_supabase_client()
+        client = get_db_client()
         response = (
             client.table("memories")
             .select("id", "content", "embedding", "importance_score", "memory_type")

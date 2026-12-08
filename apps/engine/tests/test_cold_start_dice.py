@@ -28,7 +28,7 @@ async def test_evaluate_week_cold_start_omits_prior_strategy_text():
     mock_sb = MagicMock()
 
     with (
-        patch("core.db.get_async_supabase_client", return_value=mock_sb),
+        patch("core.db.get_async_db_client", return_value=mock_sb),
         patch("autoresearch.evaluator.compute_wall_street_metrics", new_callable=AsyncMock) as mock_metrics,
         patch("autoresearch.evaluator._spy_returns", new_callable=AsyncMock) as mock_spy,
         patch("autoresearch.evaluator._fetch_actual_bond_yield", new_callable=AsyncMock) as mock_bond,
@@ -171,7 +171,7 @@ async def test_runner_run_all_independent_dice_roll_per_track():
 async def test_daily_and_sector_autoresearch_independent_dice_rolls():
     """Verify daily and sector autoresearch roll dice independently per model track."""
     with (
-        patch("tasks.daily_autoresearch.get_supabase_client"),
+        patch("tasks.daily_autoresearch.get_db_client"),
         patch("tasks.daily_autoresearch.get_deepseek_client"),
         patch("tasks.daily_autoresearch.get_openai_client"),
         patch("tasks.daily_autoresearch.run_daily_autoresearch_for_model", new_callable=AsyncMock) as mock_daily,
@@ -185,7 +185,7 @@ async def test_daily_and_sector_autoresearch_independent_dice_rolls():
         assert daily_calls[2].kwargs.get("cold_start") is True
 
     with (
-        patch("tasks.predictor_autoresearch.get_supabase_client"),
+        patch("tasks.predictor_autoresearch.get_db_client"),
         patch("tasks.predictor_autoresearch.get_gemini_client"),
         patch("tasks.predictor_autoresearch.run_predictor_autoresearch_for_model", new_callable=AsyncMock) as mock_sec,
         patch("autoresearch.runner.roll_cold_start_dice", side_effect=[False, True, False, True]),

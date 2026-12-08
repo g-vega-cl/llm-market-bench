@@ -1,6 +1,6 @@
-# Type Generation from Supabase Database
+# Type Generation from PostgreSQL Database
 
-This document explains how to generate TypeScript types from the Supabase database schema and keep them synchronized with the frontend.
+This document explains how to generate TypeScript types from the local `market_bench_archive` PostgreSQL schema and keep them synchronized with the frontend.
 
 ## Why Generate Types from the Database?
 
@@ -17,11 +17,11 @@ This document explains how to generate TypeScript types from the Supabase databa
 ## Architecture
 
 ```
-Supabase Database (Remote)
+PostgreSQL Database (market_bench_archive)
         │
-        │ supabase gen types typescript --linked
+        │ supabase gen types typescript --db-url postgresql://postgres:${POSTGRES_PASSWORD}@127.0.0.1:5433/market_bench_archive
         ▼
-packages/database/supabase-types.ts  (Generated - committed to repo)
+packages/database/database-types.ts  (Generated - committed to repo)
         │
         │ Re-exports with exclusions
         ▼
@@ -60,25 +60,12 @@ Additional types are exported for frontend-specific combinations:
 
 ### Prerequisites
 
-1. Install Supabase CLI:
+1. Install the Supabase CLI (used solely as a Postgres schema-to-TypeScript generator):
    ```bash
    brew install supabase/tap/supabase
    ```
 
-2. Login to Supabase CLI:
-   ```bash
-   supabase login
-   ```
-
-3. Initialize Supabase in the project (if not already done):
-   ```bash
-   supabase init
-   ```
-
-4. Link to the remote project:
-   ```bash
-   supabase link --project-ref <project-ref>
-   ```
+2. Ensure the local `market-bench-archive-db` container is running on port `5433` and `POSTGRES_PASSWORD` is exported in your shell.
 
 ### Generate Types
 
@@ -89,11 +76,11 @@ cd packages/database
 pnpm generate:types
 ```
 
-This runs `supabase gen types typescript --linked > supabase-types.ts`.
+This runs `supabase gen types typescript --db-url postgresql://postgres:${POSTGRES_PASSWORD}@127.0.0.1:5433/market_bench_archive > database-types.ts`.
 
 ### After Generating
 
-1. Review the generated `supabase-types.ts` file to ensure it looks correct
+1. Review the generated `database-types.ts` file to ensure it looks correct
 2. The `packages/database/index.ts` re-exports are already configured to use the generated types
 3. Update the frontend imports if needed
 

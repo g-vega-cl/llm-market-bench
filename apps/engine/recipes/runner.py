@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.time_utils import EASTERN_TZ
 from recipes import receipt_flatten, starter_templates
 from recipes.intraday_bars import snapshot_live_intraday_bars
@@ -771,7 +771,7 @@ def main() -> int:
     parser.add_argument("--sync-news-only", action="store_true", help="Sync live news into recipe_news_corpus")
     args = parser.parse_args()
 
-    sb = get_supabase_client()
+    sb = get_db_client()
     if args.seed_only:
         count = seed_starter_recipes(sb)
         logger.info("Seeded %d starter templates.", count)

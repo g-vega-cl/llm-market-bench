@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from core.config import AUTO_GO_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm import get_auto_go_client
 from core.llm.clients import close_client
 from core.llm.prompt_factory import PromptFactory
@@ -76,7 +76,7 @@ async def perform_post_analysis(windows: list[int] = None):
     if windows is None:
         windows = [5, 14, 30]
     logger.info(f"Starting Post-Analysis for windows: {windows} days ago...")
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     mdm = MarketDataManager()
 
     # Route post-analysis evaluation through free-llm-proxy (auto-go)

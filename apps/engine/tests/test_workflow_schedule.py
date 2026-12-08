@@ -123,7 +123,7 @@ def test_daily_predictor_workflow_env_keys():
         "Could not find 'Reconcile & Report System Portfolio Health (read-only)' step in daily-predictor.yml"
     )
     heal_env = heal_step.get("env", {})
-    assert "SUPABASE_PROJECT_URL" in heal_env
+    assert "ARCHIVE_DB_URL" in heal_env
     # Read-only by construction: the auditor must never reconstruct a trade.
     assert "audit-portfolios --lookback-days 5" in heal_step.get("run", "")
     assert "--fix" not in heal_step.get("run", "")
@@ -328,8 +328,8 @@ def test_sector_trade_workflow_schedule_and_env():
 
     step_env = run_step.get("env", {})
     assert "FMP_API_KEY" in step_env
-    assert "SUPABASE_PROJECT_URL" in step_env
-    assert "SUPABASE_SERVICE_ROLE_KEY" in step_env
+    assert "ARCHIVE_DB_URL" in step_env
+    assert "ARCHIVE_DB_SERVICE_ROLE_KEY" in step_env
     assert "ALPACA_API_KEY" in step_env
     assert "ALPACA_SECRET_KEY" in step_env
 

@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 DEFAULT_LIVE_SESSIONS_DB = ".live_production_sessions.db"
 
@@ -87,7 +87,7 @@ def init_live_sessions_db(db_path: str = DEFAULT_LIVE_SESSIONS_DB) -> None:
 
 def fetch_all_open_newsletters(page_size: int = 15) -> list[dict[str, Any]]:
     """Fetch all production morning newsletters (session='open') with pagination."""
-    sb = get_supabase_client()
+    sb = get_db_client()
     news_items: list[dict[str, Any]] = []
     offset = 0
 
@@ -123,7 +123,7 @@ def fetch_all_open_newsletters(page_size: int = 15) -> list[dict[str, Any]]:
 
 def fetch_all_spy_predictions(page_size: int = 25) -> dict[str, dict[str, Any]]:
     """Fetch all historical SPY daily_predictions with ground-truth prices."""
-    sb = get_supabase_client()
+    sb = get_db_client()
     preds_by_date: dict[str, dict[str, Any]] = {}
     offset = 0
 

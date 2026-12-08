@@ -36,9 +36,9 @@ export interface CompanyDossierData {
 
 export async function fetchCompanyDossier(rawTicker: string): Promise<CompanyDossierData> {
     const ticker = rawTicker.trim().toUpperCase();
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
 
-    const { data: reports, error } = await supabase
+    const { data: reports, error } = await db
         .from('company_research_reports')
         .select('*')
         .eq('ticker', ticker)
@@ -55,7 +55,7 @@ export async function fetchCompanyDossier(rawTicker: string): Promise<CompanyDos
         };
     }
 
-    const { count } = await supabase
+    const { count } = await db
         .from('newsletter_company_mentions')
         .select('*', { count: 'exact', head: true })
         .eq('ticker', ticker);

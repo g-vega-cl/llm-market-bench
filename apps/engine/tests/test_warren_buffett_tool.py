@@ -26,7 +26,7 @@ async def test_execute_call_warren_buffett_macro_mode():
     mock_fred_data = {"latest_value": 4.25, "observations": [{"value": 4.25}]}
 
     with (
-        patch("core.db.get_supabase_client") as mock_db,
+        patch("core.db.get_db_client") as mock_db,
         patch("core.fred.fetch_fred_series_observations", new_callable=AsyncMock, return_value=mock_fred_data),
     ):
         mock_client = MagicMock()

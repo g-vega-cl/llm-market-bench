@@ -3,7 +3,7 @@
 from typing import Any
 
 from core.config import logger
-from tools._compat import MarketDataManager, get_supabase_client
+from tools._compat import MarketDataManager, get_db_client
 from tools.news_memories import (
     execute_add_thematic_flow_tool as execute_add_thematic_flow_tool,
 )
@@ -84,7 +84,7 @@ async def _fetch_10y_yield() -> float | None:
 
 async def _audit_macro_buffett() -> str:
     """Perform macro valuation and asset allocation check under Buffett principles."""
-    client = get_supabase_client()
+    client = get_db_client()
     res = client.table("market_barometer_history").select("*").order("date", desc=True).limit(1).execute()
     latest_row = res.data[0] if res.data else None
     m, fwd_pe_num = _format_barometer_metrics(latest_row)

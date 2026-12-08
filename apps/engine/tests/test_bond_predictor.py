@@ -73,9 +73,9 @@ async def test_compile_jev_bond_context():
 @pytest.mark.asyncio
 async def test_run_daily_bond_prediction_success():
     """Verify run_daily_bond_prediction executes across models and upserts with prediction_date into Supabase."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_table = MagicMock()
-    mock_supabase.table.return_value = mock_table
+    mock_db.table.return_value = mock_table
 
     # Existing predictions check returns empty
     mock_select = MagicMock()
@@ -91,7 +91,7 @@ async def test_run_daily_bond_prediction_success():
     mock_quote = {"price": 92.45, "change": -0.35, "change_pct": -0.38, "previous_close": 92.80}
 
     with (
-        patch("tasks.bond_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.bond_predictor.get_db_client", return_value=mock_db),
         patch(
             "execution.market_data.MarketDataManager.get_premarket_quote",
             new_callable=AsyncMock,
@@ -205,9 +205,9 @@ def test_resolve_bond_system_prompt_falls_back_to_frozen_prompt():
 @pytest.mark.asyncio
 async def test_run_daily_bond_prediction_passes_resolved_system_prompt():
     """The tool-loop models must receive the resolved per-model prompt."""
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     mock_table = MagicMock()
-    mock_supabase.table.return_value = mock_table
+    mock_db.table.return_value = mock_table
     mock_select = MagicMock()
     mock_select.eq.return_value = mock_select
     mock_select.execute.return_value = MagicMock(data=[])
@@ -217,7 +217,7 @@ async def test_run_daily_bond_prediction_passes_resolved_system_prompt():
     mock_quote = {"price": 92.45, "change": -0.35, "change_pct": -0.38, "previous_close": 92.80}
 
     with (
-        patch("tasks.bond_predictor.get_supabase_client", return_value=mock_supabase),
+        patch("tasks.bond_predictor.get_db_client", return_value=mock_db),
         patch("tasks.bond_predictor.resolve_bond_system_prompt", return_value="RESOLVED BOND PROMPT"),
         patch(
             "execution.market_data.MarketDataManager.get_premarket_quote",

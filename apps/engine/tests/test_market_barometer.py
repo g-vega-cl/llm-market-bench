@@ -91,11 +91,11 @@ async def test_calculate_barometer():
         mock_get_const.return_value = mock_constituents
 
         with patch("scripts.update_market_barometer.fetch_constituent_data", mock_fetch_data):
-            with patch("scripts.update_market_barometer.get_supabase_client", return_value=mock_db):
+            with patch("scripts.update_market_barometer.get_db_client", return_value=mock_db):
                 with patch("scripts.update_market_barometer.FMP_API_KEY", "dummy_key"):
                     await calculate_barometer()
 
-    # Assert supabase was called with correct arguments
+    # Assert db was called with correct arguments
     mock_db.table.assert_called_once_with("market_barometer_history")
 
     args, kwargs = mock_table.upsert.call_args

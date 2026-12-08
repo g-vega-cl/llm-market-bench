@@ -142,13 +142,13 @@ async def test_execute_get_portfolio_ledger_tool_success():
             return mock_table_pos
         return MagicMock()
 
-    mock_supabase = MagicMock()
-    mock_supabase.table.side_effect = table_router
+    mock_db = MagicMock()
+    mock_db.table.side_effect = table_router
 
     mock_ledger_xml = "<CURRENT_PORTFOLIO_LEDGER>Thesis data</CURRENT_PORTFOLIO_LEDGER>"
 
     with (
-        patch("core.llm.tools.get_supabase_client", return_value=mock_supabase),
+        patch("core.llm.tools.get_db_client", return_value=mock_db),
         patch("attribution.service.get_active_ledger_xml", return_value=mock_ledger_xml),
     ):
         result = await execute_get_portfolio_ledger_tool("experiment-agent")

@@ -87,6 +87,13 @@ describe('auth client (Supabase Cloud Only)', () => {
         );
     });
 
+    it('should ignore generic SUPABASE_URL and SUPABASE_ANON_KEY in getAuthServerClient', () => {
+        process.env.SUPABASE_URL = 'https://mock-auth-project.supabase.co';
+        process.env.SUPABASE_ANON_KEY = 'generic-anon-key';
+
+        expect(() => getAuthServerClient()).toThrow(/Missing Supabase Auth URL/);
+    });
+
     it('should create browser auth client using VITE_SUPABASE_AUTH_URL', () => {
         vi.stubEnv('VITE_SUPABASE_AUTH_URL', 'https://mock-auth-project.supabase.co');
         vi.stubEnv('VITE_SUPABASE_AUTH_ANON_KEY', 'cloud-anon-key');

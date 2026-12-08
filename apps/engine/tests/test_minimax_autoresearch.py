@@ -30,7 +30,7 @@ async def test_minimax_autoresearch_active_prompt_loading():
             new_callable=AsyncMock,
             return_value="",
         ),
-        patch("core.db.get_async_supabase_client", new_callable=AsyncMock),
+        patch("core.db.get_async_db_client", new_callable=AsyncMock),
     ):
         messages = await PromptFactory.build_analysis_messages(
             provider="minimax",

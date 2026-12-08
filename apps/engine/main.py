@@ -21,7 +21,7 @@ from analysis.pca_utils import update_pca_coordinates
 from attribution.service import save_decision
 from cli import run_cli
 from core.config import logger
-from core.db import bulk_upsert_newsletter_snapshots, get_supabase_client, upsert_newsletter_snapshot
+from core.db import bulk_upsert_newsletter_snapshots, get_db_client, upsert_newsletter_snapshot
 from core.llm.verification import verify_trading_decision
 from execution.portfolio import Portfolio
 from execution.validation import validate_decision, validate_semantic_overlap
@@ -53,7 +53,7 @@ __all__ = [
     "_process_single_decision",
     "_stage_snapshots_and_pca",
     "ingest_newsletters",
-    "get_supabase_client",
+    "get_db_client",
     "bulk_upsert_newsletter_snapshots",
     "upsert_newsletter_snapshot",
     "analyze_chunks",

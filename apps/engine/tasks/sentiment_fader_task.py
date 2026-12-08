@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import logger
-from core.db import async_with_retry, get_supabase_client
+from core.db import async_with_retry, get_db_client
 from execution.market_data import MarketDataManager
 from execution.portfolio import Portfolio
 from execution.providers.massive import (
@@ -84,7 +84,7 @@ async def _load_recent_trade_state(portfolio_id: str) -> tuple[dict[str, int], s
     if not portfolio_id:
         return {}, set()
 
-    sb = get_supabase_client()
+    sb = get_db_client()
     now_utc = datetime.now(UTC)
     now_et = now_utc.astimezone(ZoneInfo("America/New_York"))
     start_of_day_utc = datetime.combine(now_et.date(), time.min, tzinfo=ZoneInfo("America/New_York")).astimezone(UTC)

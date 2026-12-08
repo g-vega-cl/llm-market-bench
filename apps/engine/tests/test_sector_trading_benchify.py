@@ -37,7 +37,7 @@ async def test_sector_prediction_single_cycle_scoping():
     mock_client.table.return_value = mock_chain
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.market_data.MarketDataManager.get_quotes", new_callable=AsyncMock) as mock_quotes,
         patch("execution.sector_trading.execute_system_sector_entry", new_callable=AsyncMock) as mock_sys_entry,
         patch("execution.sector_trading.execute_mechanical_sector_entry", new_callable=AsyncMock),
@@ -71,7 +71,7 @@ async def test_sector_live_entry_uses_open_price_field():
     mock_client.table.return_value = mock_chain
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.is_us_trading_day", return_value=True),
         patch("execution.market_data.MarketDataManager.get_quotes", new_callable=AsyncMock) as mock_quotes,
         patch("execution.sector_trading.execute_system_sector_entry", new_callable=AsyncMock) as mock_sys_entry,
@@ -114,7 +114,7 @@ async def test_sector_historical_entry_uses_session_bar_not_live_quote():
     mock_client.table.side_effect = _table
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.market_data.MarketDataManager.get_quotes", new_callable=AsyncMock) as mock_quotes,
         patch("execution.sector_trading.execute_system_sector_entry", new_callable=AsyncMock) as mock_sys_entry,
         patch("execution.sector_trading.execute_mechanical_sector_entry", new_callable=AsyncMock),
@@ -155,7 +155,7 @@ async def test_mechanical_entry_deducts_cash_and_books_no_mirror_legs():
     entry_prices = {"XLK": 100.0, "XLV": 50.0}
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
         patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_alpaca_order,
     ):
@@ -226,7 +226,7 @@ async def test_mechanical_exit_credits_cash_and_books_no_mirror_exit():
     exit_prices = {"XLK": 110.0}  # Proceeds: 50 * 109.945 = 5497.25
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
         patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_alpaca_order,
     ):
@@ -273,7 +273,7 @@ async def test_system_sector_entry_deducts_cash_and_books_no_mirror_legs():
     price_map = {"XLK": 100.0, "XLE": 50.0}
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
         patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_alpaca_order,
     ):
@@ -351,7 +351,7 @@ async def test_evaluate_predictions_zero_backfill():
     )
 
     with (
-        patch("tasks.evaluate_predictions.get_supabase_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
         patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
     ):
         await run_evaluation()
@@ -410,7 +410,7 @@ async def test_mechanical_exit_books_the_row_before_clearing_the_position():
     )[1]
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
         patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_submit,
     ):
@@ -470,7 +470,7 @@ async def test_system_sector_exit_books_the_row_before_clearing_the_position():
     )[1]
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
         patch("execution.alpaca_broker.AlpacaBroker.submit_limit_order", new_callable=AsyncMock) as mock_submit,
     ):
@@ -526,7 +526,7 @@ async def test_friday_exit_hook_in_main_ingest():
     mock_client.table.return_value = mock_chain
 
     with (
-        patch("main.get_supabase_client", return_value=mock_client),
+        patch("main.get_db_client", return_value=mock_client),
         patch("main.datetime") as mock_dt,
         patch("main._stage_dust_cleanup", new_callable=AsyncMock),
         patch("main._stage_ingest_and_snapshot", new_callable=AsyncMock, return_value=({"test": "data"}, mock_client)),

@@ -93,7 +93,7 @@ def test_documents_export_is_dry_runnable(tmp_path):
 
 
 def test_secret_key_is_preferred_for_documents():
-    from apps.engine.sync_knowledge_db import get_supabase_client
+    from apps.engine.sync_knowledge_db import get_db_client
 
     env = {
         "MISC_SUPABASE_URL": "https://x.supabase.co",
@@ -103,5 +103,5 @@ def test_secret_key_is_preferred_for_documents():
         "SUPABASE_KEY": "legacy-anon-jwt",
     }
     with patch("apps.engine.sync_knowledge_db.create_client") as create, patch.dict("os.environ", env, clear=False):
-        get_supabase_client()
+        get_db_client()
         create.assert_called_once_with("https://x.supabase.co", "sb_secret_new")

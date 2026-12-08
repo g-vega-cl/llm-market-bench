@@ -185,7 +185,7 @@ class TestStageIngestFallback:
 
         with (
             patch("main.ingest_newsletters", new_callable=AsyncMock) as mock_ingest,
-            patch("main.get_supabase_client") as mock_get_client,
+            patch("main.get_db_client") as mock_get_client,
             patch("main.bulk_upsert_newsletter_snapshots") as mock_bulk,
             patch("main.upsert_newsletter_snapshot") as mock_single,
         ):
@@ -223,7 +223,7 @@ class TestStageIngestFallback:
 
         with (
             patch("main.ingest_newsletters", new_callable=AsyncMock) as mock_ingest,
-            patch("main.get_supabase_client") as mock_get_client,
+            patch("main.get_db_client") as mock_get_client,
             patch("main.bulk_upsert_newsletter_snapshots") as mock_bulk,
             patch("main.upsert_newsletter_snapshot") as mock_single,
             patch("main.logger") as mock_logger,
@@ -266,7 +266,7 @@ class TestStageIngestFallback:
 
         with (
             patch("main.ingest_newsletters", new_callable=AsyncMock) as mock_ingest,
-            patch("main.get_supabase_client") as mock_get_client,
+            patch("main.get_db_client") as mock_get_client,
             patch("main.bulk_upsert_newsletter_snapshots") as mock_bulk,
             patch("main.upsert_newsletter_snapshot") as mock_single,
             patch("main.logger") as mock_logger,

@@ -28,7 +28,7 @@ async def test_record_performance_snapshot():
     mock_res.data = [{"id": "snapshot-123"}]
     mock_table.upsert.return_value.execute.return_value = mock_res
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         await p.record_performance_snapshot(current_prices)
 
         # Verify upsert call
@@ -60,7 +60,7 @@ async def test_record_performance_snapshot_idempotency():
     mock_table = MagicMock()
     mock_db.table.return_value = mock_table
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         await p.record_performance_snapshot({})
 
         # Upsert should be called once
@@ -102,7 +102,7 @@ async def test_stage_snapshots_skips_portfolios_without_positions():
     )
 
     with (
-        patch("main.get_supabase_client", return_value=mock_db),
+        patch("main.get_db_client", return_value=mock_db),
         patch("main.Portfolio", side_effect=[p1, p2]),
         patch("execution.market_data.MarketDataManager") as MockMDM,
         patch("main.update_pca_coordinates"),
@@ -144,7 +144,7 @@ async def test_stage_snapshots_uses_batch_get_quotes():
     mock_db.table.return_value.select.return_value.execute.return_value = MagicMock(data=[{"owner_id": "trader"}])
 
     with (
-        patch("main.get_supabase_client", return_value=mock_db),
+        patch("main.get_db_client", return_value=mock_db),
         patch("main.Portfolio", return_value=p),
         patch("execution.market_data.MarketDataManager") as MockMDM,
         patch("main.update_pca_coordinates"),

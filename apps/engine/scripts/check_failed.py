@@ -5,15 +5,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import asyncio
 
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 
 async def check_failed_decisions():
-    supabase = get_supabase_client()
+    db = get_db_client()
     model_name = "gpt-5.4-nano"
 
     print(f"--- Decisions for {model_name} ---")
-    res = supabase.table("decisions").select("*").eq("model_name", model_name).execute()
+    res = db.table("decisions").select("*").eq("model_name", model_name).execute()
 
     if res.data:
         for d in res.data:

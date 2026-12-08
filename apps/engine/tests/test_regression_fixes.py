@@ -131,7 +131,7 @@ async def test_market_data_fallback_logic_regression():
     Verifies the configured provider is used and cached successfully.
     This avoids hitting real APIs in CI while verifying the structural fix.
     """
-    with patch("execution.market_data.get_supabase_client") as mock_get_db:
+    with patch("execution.market_data.get_db_client") as mock_get_db:
         # Mock Supabase
         mock_db = MagicMock()
         mock_get_db.return_value = mock_db

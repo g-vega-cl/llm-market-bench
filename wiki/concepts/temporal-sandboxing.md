@@ -22,7 +22,7 @@ graph TD
 ```
 
 ### 1. Dynamic Namespace Attribute Patching
-Standard module-level mock patches fail when target files import functions (like `get_supabase_client`) at import time using `from core.db import get_supabase_client`. To prevent queries from bypassing the mock, `global_supabase_patch(mock_sync, mock_async)` dynamically inspects all modules loaded in `sys.modules` at runtime and overwrites the bindings to the mock client, ensuring complete, leakproof query redirection.
+Standard module-level mock patches fail when target files import functions (like `get_db_client`) at import time using `from core.db import get_db_client`. To prevent queries from bypassing the mock, `global_supabase_patch(mock_sync, mock_async)` dynamically inspects all modules loaded in `sys.modules` at runtime and overwrites the bindings to the mock client, ensuring complete, leakproof query redirection.
 
 ### 2. Unified SQLite Mock Query Builder
 Local portfolio operations, trades ledging, and decision audits are redirected to a local SQLite database (`.backtest_portfolios.db`). The mock query builder (`SQLiteQueryBuilder`) provides a unified, chainable interface supporting `SELECT`, `UPDATE`, and `DELETE` actions, alongside standard postgrest-py operators:

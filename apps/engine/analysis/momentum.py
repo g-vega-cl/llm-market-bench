@@ -7,15 +7,14 @@ and velocity of market concepts identified during consensus.
 import logging
 from datetime import UTC, datetime, timedelta
 
-from supabase import Client
-
 from core import config
+from core.db import DbClient
 from memory.embeddings import get_embeddings_batch
 
 logger = logging.getLogger("engine")
 
 
-async def decay_stale_concepts(sb_client: Client, decay_days: int = None):
+async def decay_stale_concepts(sb_client: DbClient, decay_days: int = None):
     """Apply time-based decay to velocity scores of concepts not updated recently.
 
     Concepts that haven't been mentioned in `decay_days` have their velocity
@@ -54,7 +53,7 @@ async def decay_stale_concepts(sb_client: Client, decay_days: int = None):
         logger.error(f"Error decaying stale concepts: {e}")
 
 
-async def analyze_momentum(sb_client: Client, consensus_events: list[dict]):
+async def analyze_momentum(sb_client: DbClient, consensus_events: list[dict]):
     """Orchestrates momentum analysis for all new consensus events.
 
     Args:
@@ -83,7 +82,7 @@ async def analyze_momentum(sb_client: Client, consensus_events: list[dict]):
             logger.error(f"Failed to process momentum for '{event['event_name']}': {e}")
 
 
-def calculate_velocity(sb_client: Client, embedding: list[float]) -> float:
+def calculate_velocity(sb_client: DbClient, embedding: list[float]) -> float:
     """Calculates a momentum score based on intensity and growth.
 
     Formula: Momentum = (Intensity) * (Growth)
@@ -149,7 +148,7 @@ def calculate_velocity(sb_client: Client, embedding: list[float]) -> float:
         return 0.0
 
 
-def update_concept_metrics(sb_client: Client, concept_name: str, embedding: list[float], velocity: float):
+def update_concept_metrics(sb_client: DbClient, concept_name: str, embedding: list[float], velocity: float):
     """Upserts metrics for a concept into the concept_metrics table with semantic merging."""
     try:
         # 1. Semantic Search: Find the most similar existing concept

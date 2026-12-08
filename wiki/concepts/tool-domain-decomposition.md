@@ -39,7 +39,7 @@ Each module owns one coherent family of tools:
 
 ## Compatibility Bridge for Mock Interception
 
-Because handlers moved out of `core.llm.tools`, a naive `patch("core.llm.tools.get_supabase_client")` would no longer intercept calls made inside a domain module. `tools/_compat.py` solves this with proxy helpers (`get_supabase_client`, `get_async_supabase_client`, `get_embedding`, and a `MarketDataManager` proxy class) that resolve at call time to whichever of the barrel (`core.llm.tools`) or the upstream module (`core.db`, `memory.embeddings`, `execution.market_data`) is currently a `Mock`, falling back to the real implementation otherwise. Domain modules import these proxies instead of the concrete functions, so hermetic tests that patch the barrel keep working.
+Because handlers moved out of `core.llm.tools`, a naive `patch("core.llm.tools.get_db_client")` would no longer intercept calls made inside a domain module. `tools/_compat.py` solves this with proxy helpers (`get_db_client`, `get_async_db_client`, `get_embedding`, and a `MarketDataManager` proxy class) that resolve at call time to whichever of the barrel (`core.llm.tools`) or the upstream module (`core.db`, `memory.embeddings`, `execution.market_data`) is currently a `Mock`, falling back to the real implementation otherwise. Domain modules import these proxies instead of the concrete functions, so hermetic tests that patch the barrel keep working.
 
 ## Verification
 

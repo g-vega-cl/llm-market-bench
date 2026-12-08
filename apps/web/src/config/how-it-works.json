@@ -5,7 +5,7 @@
         "badge": "3x Daily Trigger: US Market Hours (45m Workflow Timeout)",
         "description": "Cloudflare Worker edge dispatcher fires the pipeline during US market hours (3 times daily: 9:35 AM ET, 11:35 AM ET, and 3:30 PM ET) to parse newsletter inputs. GitHub Actions workflow runs with a 45-minute timeout window to accommodate heavy multi-model options chains and consensus synthesis.",
         "bullets": [
-            "Newsletter Ingestion: Scrapes newsletters from Gmail via SSL IMAP using a Google App Password (preferred) or OAuth 2.0 REST API (fallback), parsing email content and retrying transient errors. When running in `--dry-run` mode outside live delivery windows, falls back to recent Supabase newsletter snapshots to drive offline simulations.",
+            "Newsletter Ingestion: Scrapes newsletters from Gmail via SSL IMAP using a Google App Password (preferred) or OAuth 2.0 REST API (fallback), parsing email content and retrying transient errors. When running in `--dry-run` mode outside live delivery windows, falls back to recent archive database newsletter snapshots to drive offline simulations.",
             "De-Advertisement: Gemini Flash filters out ads, noise, and sponsor blocks from incoming text."
         ],
         "tags": ["FMP Cache", "Gmail Ingestion", "Ingestion", "Dry Run"],

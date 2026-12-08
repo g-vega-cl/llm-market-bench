@@ -56,7 +56,7 @@ async def test_interrupted_cover_is_paid_even_though_the_short_is_already_stampe
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -115,7 +115,7 @@ async def test_interrupted_orphan_settlement_is_completed():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -163,7 +163,7 @@ async def test_a_position_sold_on_an_earlier_session_is_cleared_not_resold():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -211,7 +211,7 @@ async def test_interrupted_entry_is_completed_on_the_next_tick():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -246,7 +246,7 @@ async def test_entry_leaves_equity_carrying_the_position():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -302,7 +302,7 @@ async def test_cover_paid_but_short_unstamped_is_not_covered_twice():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -362,7 +362,7 @@ async def test_a_losing_cover_that_never_paid_still_posts_its_loss():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -410,7 +410,7 @@ async def test_an_unrelated_credit_does_not_re_debit_a_healthy_entry():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -488,7 +488,7 @@ async def test_sweep_stamps_the_short_the_marker_names():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -536,7 +536,7 @@ async def test_a_losing_cover_larger_than_cash_books_a_negative_balance():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(
@@ -582,7 +582,7 @@ async def test_a_refused_orphan_stops_the_entry_instead_of_trading_over_it():
     with (
         patch.multiple(
             "execution.daily_session_orders",
-            get_supabase_client=lambda: store,
+            get_db_client=lambda: store,
             get_or_create_system_portfolio=getter,
         ),
         patch(

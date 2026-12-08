@@ -9,9 +9,9 @@ def handle_audit(args: argparse.Namespace) -> None:
     from core.audit import run_audit
     from core.audit.analyzer import configure as configure_analyzer
     from core.audit.runner import configure as configure_audit
-    from core.config import FREE_PROXY_MASTER_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
+    from core.config import ARCHIVE_DB_SERVICE_ROLE_KEY, ARCHIVE_DB_URL, FREE_PROXY_MASTER_KEY
 
-    configure_audit(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    configure_audit(ARCHIVE_DB_URL, ARCHIVE_DB_SERVICE_ROLE_KEY)
     configure_analyzer(FREE_PROXY_MASTER_KEY)
     asyncio.run(run_audit(dry_run=args.dry_run))
 

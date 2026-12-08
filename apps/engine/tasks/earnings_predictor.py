@@ -17,7 +17,7 @@ from core.config import (
     OPENROUTER_API_KEY,
     logger,
 )
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm.clients import get_deepseek_client, get_openai_client
 from core.llm.earnings_predictor_prompts import (
     EARNINGS_JEV_DEFAULT_CRITERIA,
@@ -244,7 +244,7 @@ async def discover_earnings_candidates(
     """Query recent snapshots from earnings_alpha_snapshots and earnings calendar for reporting companies."""
     # If ticker is provided and is not SPY (since SPY is an ETF without earnings), target that specific stock
     explicit_ticker = ticker.upper() if ticker and ticker.upper() != "SPY" else None
-    client = get_supabase_client()
+    client = get_db_client()
     seen_tickers: set[str] = set()
     candidates: list[dict[str, Any]] = []
 
@@ -388,7 +388,7 @@ async def run_earnings_prediction(
         logger.info("No earnings candidates found to predict.")
         return []
 
-    client = get_supabase_client()
+    client = get_db_client()
     saved_records = []
 
     for cand in candidates:

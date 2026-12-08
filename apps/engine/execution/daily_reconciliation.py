@@ -18,7 +18,7 @@ def _get_client(client: Any | None = None) -> Any:
         return client
     import execution.daily_trading as dt
 
-    return dt.get_supabase_client()
+    return dt.get_db_client()
 
 
 async def get_daily_session_open_price(

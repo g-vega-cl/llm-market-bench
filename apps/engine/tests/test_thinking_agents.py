@@ -45,7 +45,7 @@ async def test_daily_predictor_enables_thinking_for_deepseek():
         patch(
             "tasks.daily_predictor.fetch_active_daily_prompt", new_callable=AsyncMock, return_value=("tag-1", "Prompt")
         ),
-        patch("tasks.daily_predictor.get_supabase_client") as mock_sb,
+        patch("tasks.daily_predictor.get_db_client") as mock_sb,
         patch("tasks.daily_predictor.MiniMaxClient") as mock_minimax_cls,
     ):
         mock_minimax = MagicMock()
@@ -168,7 +168,7 @@ async def test_sector_predictor_enables_thinking_for_deepseek():
         patch("tasks.sector_predictor.get_openai_client", return_value=MagicMock()),
         patch("tasks.sector_predictor.get_gemini_client", return_value=mock_gemini_client),
         patch("tasks.sector_predictor.MiniMaxClient", return_value=mock_minimax),
-        patch("tasks.sector_predictor.get_supabase_client") as mock_sb,
+        patch("tasks.sector_predictor.get_db_client") as mock_sb,
         patch("tasks.sector_predictor.fetch_active_prompt", new_callable=AsyncMock, return_value=("tag", "prompt")),
         patch("tasks.sector_predictor.get_predictor_data", new_callable=AsyncMock, return_value="Data block"),
         patch("core.llm.tools.execute_get_calendar_scenario_analysis_tool", new_callable=AsyncMock, return_value="Cal"),

@@ -4,21 +4,21 @@ import os
 import random
 from datetime import UTC, datetime, timedelta
 
-from supabase import create_client
+from core.db import create_db_client
 
 from .analyzer import analyze_log_blob
 from .checks import AUDIT_CHECKS
 
 logger = logging.getLogger("engine")
 
-SUPABASE_URL = None
-SUPABASE_SERVICE_ROLE_KEY = None
+ARCHIVE_DB_URL = None
+ARCHIVE_DB_SERVICE_ROLE_KEY = None
 
 
 def configure(url: str, service_role_key: str):
-    global SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
-    SUPABASE_URL = url
-    SUPABASE_SERVICE_ROLE_KEY = service_role_key
+    global ARCHIVE_DB_URL, ARCHIVE_DB_SERVICE_ROLE_KEY
+    ARCHIVE_DB_URL = url
+    ARCHIVE_DB_SERVICE_ROLE_KEY = service_role_key
 
 
 def generate_audit_run_id() -> str:
@@ -26,11 +26,11 @@ def generate_audit_run_id() -> str:
 
 
 async def run_audit(dry_run: bool = False):
-    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+    if not ARCHIVE_DB_URL or not ARCHIVE_DB_SERVICE_ROLE_KEY:
         logger.error("Supabase not configured for audit")
         return
 
-    supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    db = create_db_client(ARCHIVE_DB_URL, ARCHIVE_DB_SERVICE_ROLE_KEY)
     audit_run_id = generate_audit_run_id()
 
     prefix = "[DRY RUN] " if dry_run else ""
@@ -39,13 +39,13 @@ async def run_audit(dry_run: bool = False):
     sql_finding_count = 0
     for check in AUDIT_CHECKS:
         try:
-            result = supabase.rpc("exec_sql", {"query": check["query"].strip()}).execute()
+            result = db.rpc("exec_sql", {"query": check["query"].strip()}).execute()
 
             if result.data:
                 for row in result.data:
                     row_data = row.get("result", row)
                     insert_audit(
-                        supabase,
+                        db,
                         audit_run_id=audit_run_id,
                         check=check,
                         source_id=row_data.get("id"),
@@ -62,13 +62,13 @@ async def run_audit(dry_run: bool = False):
 
     logger.info(f"SQL checks complete: {sql_finding_count} findings")
 
-    log_finding_count = await analyze_recent_logs(supabase, audit_run_id, dry_run=dry_run)
+    log_finding_count = await analyze_recent_logs(db, audit_run_id, dry_run=dry_run)
     logger.info(f"Log analysis complete: {log_finding_count} findings")
 
     logger.info(f"{prefix}Audit run {audit_run_id} complete")
 
 
-def insert_audit(supabase, audit_run_id: str, check: dict, source_id, metadata: dict, dry_run: bool = False):
+def insert_audit(db, audit_run_id: str, check: dict, source_id, metadata: dict, dry_run: bool = False):
     audit = {
         "audit_type": categorize_audit_type(check["id"]),
         "severity": check["severity"],
@@ -87,7 +87,7 @@ def insert_audit(supabase, audit_run_id: str, check: dict, source_id, metadata: 
         logger.info(f"[DRY RUN] Would insert SQL check audit: {audit['title']} ({audit['severity']})")
         return
 
-    supabase.table("system_audits").insert(audit).execute()
+    db.table("system_audits").insert(audit).execute()
 
 
 def categorize_audit_type(check_id: str) -> str:
@@ -264,16 +264,12 @@ def _write_step_summary(selected_runs: list[dict], findings: list[dict]) -> None
         logger.warning(f"Failed to write to GITHUB_STEP_SUMMARY: {e}")
 
 
-async def analyze_recent_logs(supabase, audit_run_id: str, dry_run: bool = False):
+async def analyze_recent_logs(db, audit_run_id: str, dry_run: bool = False):
     cutoff = datetime.now(UTC) - timedelta(days=7)
     cutoff_str = cutoff.isoformat()
 
     result = (
-        supabase.table("ingestion_logs")
-        .select("*")
-        .gte("created_at", cutoff_str)
-        .order("created_at", desc=True)
-        .execute()
+        db.table("ingestion_logs").select("*").gte("created_at", cutoff_str).order("created_at", desc=True).execute()
     )
 
     if not result.data:
@@ -307,7 +303,7 @@ async def analyze_recent_logs(supabase, audit_run_id: str, dry_run: bool = False
             findings = [{"title": "Log Analysis Finding", "severity": "MEDIUM", "suggestion": suggestions[:500]}]
 
         insert_log_audit(
-            supabase,
+            db,
             audit_run_id=audit_run_id,
             description=(
                 f"Audited {len(selected_runs)} sampled runs ({[r.get('run_id') for r in selected_runs]}) "
@@ -323,7 +319,7 @@ async def analyze_recent_logs(supabase, audit_run_id: str, dry_run: bool = False
     return 0
 
 
-def insert_log_audit(supabase, audit_run_id: str, description: str, suggestions: str, dry_run: bool = False):
+def insert_log_audit(db, audit_run_id: str, description: str, suggestions: str, dry_run: bool = False):
     audit = {
         "audit_type": "SYSTEM_LOG",
         "severity": "MEDIUM",
@@ -340,4 +336,4 @@ def insert_log_audit(supabase, audit_run_id: str, description: str, suggestions:
         logger.info(f"[DRY RUN] Would insert log audit: {audit['title']} ({description})")
         return
 
-    supabase.table("system_audits").insert(audit).execute()
+    db.table("system_audits").insert(audit).execute()

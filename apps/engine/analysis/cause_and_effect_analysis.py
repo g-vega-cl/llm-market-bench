@@ -8,7 +8,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 from core.config import AUTO_GO_MODEL, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from core.llm import get_auto_go_client
 from core.llm.clients import close_client
 from core.llm.prompt_factory import PromptFactory
@@ -44,7 +44,7 @@ TICKER_BLACKLIST = {"EVENT", "AI", "US", "A", "THE", "AND", "MARKET", "GDP", "CP
 async def perform_cause_and_effect_analysis():
     """Analyzes recent market events and their impact."""
     logger.info("Starting Cause & Effect Analysis...")
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     mdm = MarketDataManager()
     client = get_auto_go_client(purpose="cause-and-effect-analysis")
 

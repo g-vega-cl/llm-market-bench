@@ -33,10 +33,7 @@ export interface EnsureGuestOptions {
  * unsigned cookie.
  */
 function cookieSecret(): string {
-    const secret =
-        process.env.GUEST_COOKIE_SECRET ||
-        process.env.ARCHIVE_DB_SERVICE_ROLE_KEY ||
-        process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const secret = process.env.GUEST_COOKIE_SECRET || process.env.ARCHIVE_DB_SERVICE_ROLE_KEY;
     if (!secret) throw new Error('Missing guest cookie secret');
     return secret;
 }

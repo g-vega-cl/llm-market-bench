@@ -9,16 +9,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Every token migration, in order. Keep this list in sync when adding one:
 # the harness is the only place these RPCs get executed before production.
 MIGRATIONS=(
-    "$ROOT/supabase/migrations/20261127190000_token_architecture.sql"
-    "$ROOT/supabase/migrations/20261127191000_guest_mint.sql"
-    "$ROOT/supabase/migrations/20261127192000_live_week_funding.sql"
-    "$ROOT/supabase/migrations/20261127193000_refill_this_week.sql"
-    "$ROOT/supabase/migrations/20261127210000_refill_all_accounts.sql"
+    "$ROOT/db/migrations/20261127190000_token_architecture.sql"
+    "$ROOT/db/migrations/20261127191000_guest_mint.sql"
+    "$ROOT/db/migrations/20261127192000_live_week_funding.sql"
+    "$ROOT/db/migrations/20261127193000_refill_this_week.sql"
+    "$ROOT/db/migrations/20261127210000_refill_all_accounts.sql"
 )
-STUB="$ROOT/supabase/tests/000_stub_schema.sql"
-CONTRACTS="$ROOT/supabase/tests/000_token_rpc_test.sql"
-MINT_CONTRACTS="$ROOT/supabase/tests/001_guest_mint_test.sql"
-LIVE_CONTRACTS="$ROOT/supabase/tests/002_live_week_test.sql"
+STUB="$ROOT/db/tests/000_stub_schema.sql"
+CONTRACTS="$ROOT/db/tests/000_token_rpc_test.sql"
+MINT_CONTRACTS="$ROOT/db/tests/001_guest_mint_test.sql"
+LIVE_CONTRACTS="$ROOT/db/tests/002_live_week_test.sql"
 CID="bfy-token-test-$$"
 TMP="$(mktemp -d)"
 PASS="token_test"
@@ -30,7 +30,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ ! -f "${MIGRATIONS[0]}" ]]; then
-    echo "FAIL: migration not found under $ROOT/supabase/migrations" >&2
+    echo "FAIL: migration not found under $ROOT/db/migrations" >&2
     exit 1
 fi
 for m in "${MIGRATIONS[@]}"; do

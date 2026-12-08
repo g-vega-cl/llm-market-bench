@@ -21,7 +21,7 @@ async def test_atomic_trade_failure_reversal():
     mock_db = MagicMock()
     mock_db.rpc.return_value.execute.side_effect = RuntimeError("DB Insert Error")
 
-    with patch("execution.portfolio.get_supabase_client", return_value=mock_db):
+    with patch("execution.portfolio.get_db_client", return_value=mock_db):
         # The trade should fail and return None
         trade_id = await p.execute_trade("AAPL", 10, 150.0, "BUY", skip_alpaca_mirror=True)
 

@@ -360,7 +360,7 @@ class TestGatherTodayData:
         mock_sb.table.return_value.select.return_value.gte.return_value.execute.return_value.data = []
         mock_sb.table.return_value.select.return_value.execute.return_value.data = []
 
-        with patch("analysis.market_feeling.get_supabase_client", return_value=mock_sb):
+        with patch("analysis.market_feeling.get_db_client", return_value=mock_sb):
             result = await gather_today_data(mock_sb)
 
             assert "trades" in result
@@ -447,7 +447,7 @@ class TestAnalyzeMarketFeeling:
         """Test that analysis skips when there's no data."""
         from analysis.market_feeling import analyze_market_feeling
 
-        # Create a mock supabase client that returns empty data for all queries
+        # Create a mock db client that returns empty data for all queries
         mock_sb = MagicMock()
 
         # Setup mock chain for all table queries
@@ -459,7 +459,7 @@ class TestAnalyzeMarketFeeling:
         mock_sb.table.return_value.select.return_value.gte.return_value.execute.return_value.data = []
         mock_sb.table.return_value.select.return_value.execute.return_value.data = []
 
-        with patch("analysis.market_feeling.get_supabase_client", return_value=mock_sb):
+        with patch("analysis.market_feeling.get_db_client", return_value=mock_sb):
             result = await analyze_market_feeling()
 
             assert result is None
@@ -469,7 +469,7 @@ class TestAnalyzeMarketFeeling:
         """Test that analysis handles missing API key gracefully."""
         from analysis.market_feeling import analyze_market_feeling
 
-        # Create mock supabase client
+        # Create mock db client
         mock_sb = MagicMock()
         mock_sb.table.return_value.select.return_value.gte.return_value.execute.return_value.data = [
             {"id": "t1", "ticker": "AAPL", "signal": "BUY", "total_cost": 1500.00}
@@ -477,7 +477,7 @@ class TestAnalyzeMarketFeeling:
         mock_sb.table.return_value.select.return_value.execute.return_value.data = []
 
         with (
-            patch("analysis.market_feeling.get_supabase_client", return_value=mock_sb),
+            patch("analysis.market_feeling.get_db_client", return_value=mock_sb),
             patch("analysis.market_feeling.MINIMAX_API_KEY", None),
         ):
             result = await analyze_market_feeling()
@@ -490,7 +490,7 @@ class TestAnalyzeMarketFeeling:
         """Test that MiniMax API failures are handled without crashing."""
         from analysis.market_feeling import analyze_market_feeling
 
-        # Create mock supabase client with some data
+        # Create mock db client with some data
         mock_sb = MagicMock()
         mock_sb.table.return_value.select.return_value.gte.return_value.execute.return_value.data = [
             {"id": "t1", "ticker": "AAPL", "signal": "BUY", "total_cost": 1500.00}
@@ -498,7 +498,7 @@ class TestAnalyzeMarketFeeling:
         mock_sb.table.return_value.select.return_value.execute.return_value.data = []
 
         with (
-            patch("analysis.market_feeling.get_supabase_client", return_value=mock_sb),
+            patch("analysis.market_feeling.get_db_client", return_value=mock_sb),
             patch("analysis.market_feeling.MINIMAX_API_KEY", "fake-key"),
             patch("analysis.market_feeling.MiniMaxClient") as MockClient,
         ):
@@ -517,7 +517,7 @@ class TestAnalyzeMarketFeeling:
         """Test that news_summary is parsed and saved on successful analysis."""
         from analysis.market_feeling import analyze_market_feeling
 
-        # Create mock supabase client
+        # Create mock db client
         mock_sb = MagicMock()
         mock_sb.table.return_value.select.return_value.gte.return_value.execute.return_value.data = [
             {"id": "t1", "ticker": "AAPL", "signal": "BUY", "total_cost": 1500.00}
@@ -551,7 +551,7 @@ class TestAnalyzeMarketFeeling:
         }
 
         with (
-            patch("analysis.market_feeling.get_supabase_client", return_value=mock_sb),
+            patch("analysis.market_feeling.get_db_client", return_value=mock_sb),
             patch("analysis.market_feeling.MINIMAX_API_KEY", "fake-key"),
             patch("analysis.market_feeling.MiniMaxClient") as MockClient,
         ):

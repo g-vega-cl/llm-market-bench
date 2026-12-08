@@ -8,9 +8,9 @@ from execution.portfolio import Portfolio
 
 
 @pytest.fixture
-def mock_supabase():
+def mock_db():
     """Setup mock Supabase client."""
-    with patch("execution.portfolio.get_supabase_client") as mock_get_client:
+    with patch("execution.portfolio.get_db_client") as mock_get_client:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
@@ -76,7 +76,7 @@ def mock_supabase():
 
 
 @pytest.mark.asyncio
-async def test_dust_position_cleanup_after_partial_sell(mock_supabase):
+async def test_dust_position_cleanup_after_partial_sell(mock_db):
     """Verify that positions below 10% of equity are automatically sold after a SELL trade."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -98,14 +98,14 @@ async def test_dust_position_cleanup_after_partial_sell(mock_supabase):
     await portfolio._check_and_sell_dust_positions(current_prices)
 
     # Verify both dust positions triggered the atomic execute_portfolio_trade RPC
-    rpc_calls = [call for call in mock_supabase.rpc.call_args_list if call[0][0] == "execute_portfolio_trade"]
+    rpc_calls = [call for call in mock_db.rpc.call_args_list if call[0][0] == "execute_portfolio_trade"]
     assert len(rpc_calls) == 2
     sold_tickers = {call[0][1]["p_ticker"] for call in rpc_calls}
     assert sold_tickers == {"AAPL", "XYZ"}
 
 
 @pytest.mark.asyncio
-async def test_no_cleanup_for_positions_above_threshold(mock_supabase):
+async def test_no_cleanup_for_positions_above_threshold(mock_db):
     """Verify that positions above 10% threshold are not sold."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -121,13 +121,13 @@ async def test_no_cleanup_for_positions_above_threshold(mock_supabase):
     current_prices = {"AAPL": 150.0}
 
     # Track table calls before running
-    initial_call_count = len(mock_supabase.table.call_args_list)
+    initial_call_count = len(mock_db.table.call_args_list)
 
     # Run dust cleanup
     await portfolio._check_and_sell_dust_positions(current_prices)
 
     # No new table calls for trades or deletes should have been made
-    new_calls = mock_supabase.table.call_args_list[initial_call_count:]
+    new_calls = mock_db.table.call_args_list[initial_call_count:]
     trade_calls = [call for call in new_calls if len(call[0]) > 0 and call[0][0] == "trades"]
     assert len(trade_calls) == 0
 
@@ -136,7 +136,7 @@ async def test_no_cleanup_for_positions_above_threshold(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_dust_cleanup_with_zero_value_position(mock_supabase):
+async def test_dust_cleanup_with_zero_value_position(mock_db):
     """Verify that positions with zero or negative value are ignored."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -152,19 +152,19 @@ async def test_dust_cleanup_with_zero_value_position(mock_supabase):
     current_prices = {"DEAD": 0.0}
 
     # Track table calls before running
-    initial_call_count = len(mock_supabase.table.call_args_list)
+    initial_call_count = len(mock_db.table.call_args_list)
 
     # Run dust cleanup
     await portfolio._check_and_sell_dust_positions(current_prices)
 
     # No new table calls for trades or deletes should have been made
-    new_calls = mock_supabase.table.call_args_list[initial_call_count:]
+    new_calls = mock_db.table.call_args_list[initial_call_count:]
     trade_calls = [call for call in new_calls if len(call[0]) > 0 and call[0][0] == "trades"]
     assert len(trade_calls) == 0
 
 
 @pytest.mark.asyncio
-async def test_dust_cleanup_updates_portfolio_metrics(mock_supabase):
+async def test_dust_cleanup_updates_portfolio_metrics(mock_db):
     """Verify that dust cleanup properly updates portfolio metrics after selling."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -189,7 +189,7 @@ async def test_dust_cleanup_updates_portfolio_metrics(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_dust_cleanup_handles_exceptions_gracefully(mock_supabase):
+async def test_dust_cleanup_handles_exceptions_gracefully(mock_db):
     """Verify that exceptions during dust cleanup are logged but don't crash."""
     portfolio = Portfolio(owner_id="test-agent")
     await portfolio.initialize()
@@ -203,7 +203,7 @@ async def test_dust_cleanup_handles_exceptions_gracefully(mock_supabase):
     current_prices = {"ERROR": 100.0}
 
     # Mock RPC to raise an exception
-    mock_supabase.rpc.side_effect = RuntimeError("DB Error")
+    mock_db.rpc.side_effect = RuntimeError("DB Error")
 
     # Run dust cleanup - should not crash
     await portfolio._check_and_sell_dust_positions(current_prices)
@@ -214,7 +214,7 @@ async def test_dust_cleanup_handles_exceptions_gracefully(mock_supabase):
 
 
 @pytest.mark.asyncio
-async def test_dust_cleanup_recalculates_metrics_with_current_prices(mock_supabase):
+async def test_dust_cleanup_recalculates_metrics_with_current_prices(mock_db):
     """Verify that after dust cleanup, metrics are calculated using actual current prices
     for the remaining positions rather than their cost basis."""
     portfolio = Portfolio(owner_id="test-agent")

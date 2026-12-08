@@ -56,7 +56,7 @@ When accessed via HTTP, the Worker accepts query parameters:
 
 Every GitHub Actions workflow YAML targeted by the dispatcher (`.github/workflows/*.yml`) executing python commands must explicitly declare all required runtime environment variables and secrets in its step `env:` block. For example:
 - Financial & Macro Data: `FMP_API_KEY`, `FRED_API_KEY`
-- Database: `SUPABASE_PROJECT_URL`, `SUPABASE_SERVICE_ROLE_KEY`
+- Database: `ARCHIVE_DB_URL`, `SUPABASE_SERVICE_ROLE_KEY`
 - LLM Providers: `DEEPSEEK_API_KEY`, `MINIMAX_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`
 
 Omitting API keys like `FMP_API_KEY` in workflow YAMLs causes live pre-market price quotes, gap analysis, and market data queries to fail silently on CI runners.

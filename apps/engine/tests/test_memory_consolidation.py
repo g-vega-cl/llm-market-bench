@@ -8,8 +8,8 @@ from memory.store import consolidate_overlapping_memories
 
 
 @pytest.fixture
-def mock_supabase():
-    with patch("memory.store.get_supabase_client") as mock:
+def mock_db():
+    with patch("memory.store.get_db_client") as mock:
         client = MagicMock()
         mock.return_value = client
         yield client
@@ -44,7 +44,7 @@ def mock_add_memory():
 
 
 @pytest.mark.asyncio
-async def test_consolidate_overlapping_memories(mock_supabase, mock_deepseek, mock_cosine, mock_add_memory):
+async def test_consolidate_overlapping_memories(mock_db, mock_deepseek, mock_cosine, mock_add_memory):
     # Setup mock active memories
     memories = [
         {
@@ -64,7 +64,7 @@ async def test_consolidate_overlapping_memories(mock_supabase, mock_deepseek, mo
     ]
 
     # Mock active memory select query chain
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = memories
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = memories
 
     # High similarity between the two memories
     mock_cosine.return_value = 0.95
@@ -85,14 +85,14 @@ async def test_consolidate_overlapping_memories(mock_supabase, mock_deepseek, mo
     mock_deepseek.chat.completions.create = mock_create
 
     # Mock inserting the new synthesized memory and updating old ones
-    mock_supabase.table.return_value.insert.return_value.execute.return_value.data = [{"id": "uuid-consolidated"}]
+    mock_db.table.return_value.insert.return_value.execute.return_value.data = [{"id": "uuid-consolidated"}]
 
     # Run consolidation
     await consolidate_overlapping_memories()
 
     # Verifications:
     # 1. It should update older memories to SUPERSEDED
-    update_calls = mock_supabase.table.return_value.update.call_args_list
+    update_calls = mock_db.table.return_value.update.call_args_list
     assert len(update_calls) >= 2
 
     statuses_updated = [call[0][0]["status"] for call in update_calls]

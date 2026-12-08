@@ -13,14 +13,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from autoresearch.metrics import _spy_returns, compute_score
-from core.db import get_async_supabase_client
+from core.db import get_async_db_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("backfill_normalized_scores")
 
 
 async def backfill_scores(dry_run: bool = True, track_id: str | None = None) -> None:
-    sb_client = await get_async_supabase_client()
+    sb_client = await get_async_db_client()
 
     query = (
         sb_client.table("prompt_experiments")

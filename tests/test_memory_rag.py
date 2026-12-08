@@ -12,7 +12,7 @@ class TestMemoryRAG(unittest.IsolatedAsyncioTestCase):
     async def test_retrieve_context_batch_combined(self):
         print("\n--- Testing retrieve_context_batch (Combined Memories & Decisions) ---")
         
-        mock_supabase = MagicMock()
+        mock_db = MagicMock()
         
         # Mock embeddings
         mock_embeddings = [[0.1] * 768]
@@ -35,9 +35,9 @@ class TestMemoryRAG(unittest.IsolatedAsyncioTestCase):
                 rpc_mock.execute.return_value.data = mock_dec_data
             return rpc_mock
 
-        mock_supabase.rpc.side_effect = rpc_side_effect
+        mock_db.rpc.side_effect = rpc_side_effect
         
-        with patch('memory.store.get_supabase_client', return_value=mock_supabase), \
+        with patch('memory.store.get_db_client', return_value=mock_db), \
              patch('memory.store.get_embeddings_batch', return_value=mock_embeddings):
             
             results = retrieve_context_batch(["Test query"], model_name="test_model", limit=3)

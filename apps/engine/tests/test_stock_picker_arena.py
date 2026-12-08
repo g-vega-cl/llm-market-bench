@@ -144,42 +144,42 @@ async def test_client_is_closed_even_when_inference_fails():
 def _supabase_for_persist(basket_id: str = "basket-1") -> MagicMock:
     table_mock = MagicMock()
     table_mock.upsert.return_value.execute.return_value = MagicMock(data=[{"id": basket_id}])
-    supabase_mock = MagicMock()
-    supabase_mock.table.return_value = table_mock
-    return supabase_mock
+    db_mock = MagicMock()
+    db_mock.table.return_value = table_mock
+    return db_mock
 
 
 @pytest.mark.asyncio
 async def test_persist_replaces_picks_atomically_via_rpc():
     """Delete + insert must be one DB transaction, not two round-trips."""
-    supabase_mock = _supabase_for_persist()
+    db_mock = _supabase_for_persist()
 
-    with patch.object(arena, "get_supabase_client", return_value=supabase_mock):
+    with patch.object(arena, "get_db_client", return_value=db_mock):
         basket_id = await arena.persist_stock_basket("2026-11-13", "consensus", _output())
 
     assert basket_id == "basket-1"
-    supabase_mock.rpc.assert_called_once()
-    rpc_name, rpc_args = supabase_mock.rpc.call_args.args
+    db_mock.rpc.assert_called_once()
+    rpc_name, rpc_args = db_mock.rpc.call_args.args
     assert rpc_name == "replace_daily_stock_picks"
     assert rpc_args["p_basket_id"] == "basket-1"
     assert len(rpc_args["p_picks"]) == 6
     assert {p["ticker"] for p in rpc_args["p_picks"]} == set(CANDIDATES)
     assert all(p["basket_id"] == "basket-1" for p in rpc_args["p_picks"])
     # No second write path may exist outside the transaction.
-    assert not supabase_mock.table.return_value.delete.called
+    assert not db_mock.table.return_value.delete.called
 
 
 @pytest.mark.asyncio
 async def test_persist_resets_basket_metrics_when_rerunning():
     """A 'pending' basket must never keep stale graded metrics."""
-    supabase_mock = _supabase_for_persist()
+    db_mock = _supabase_for_persist()
 
-    with patch.object(arena, "get_supabase_client", return_value=supabase_mock):
+    with patch.object(arena, "get_db_client", return_value=db_mock):
         await arena.persist_stock_basket("2026-11-13", "consensus", _output())
 
-    (table_name,) = supabase_mock.table.call_args.args
+    (table_name,) = db_mock.table.call_args.args
     assert table_name == "daily_stock_baskets"
-    basket_row = supabase_mock.table.return_value.upsert.call_args.args[0]
+    basket_row = db_mock.table.return_value.upsert.call_args.args[0]
     assert basket_row["status"] == "pending"
     for metric in (
         "directional_hit_rate",

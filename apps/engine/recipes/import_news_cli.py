@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.config import logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from recipes.news_corpus import import_stock_news_corpus
 
 
@@ -84,7 +84,7 @@ def main() -> int:
         logger.info(f"[DRY-RUN] Complete. Total valid records: {total_imported}")
         return 0
 
-    sb_client = get_supabase_client()
+    sb_client = get_db_client()
     for f in files:
         logger.info(f"Importing {f.name}...")
         try:

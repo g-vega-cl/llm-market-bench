@@ -33,7 +33,7 @@ def test_future_date_extraction():
 def test_memory_status_filtering():
     """Test that resolved memories are not retrieved."""
     # Mock Supabase client
-    with patch("memory.store.get_supabase_client") as mock_client:
+    with patch("memory.store.get_db_client") as mock_client:
         mock_sb = MagicMock()
         mock_client.return_value = mock_sb
 

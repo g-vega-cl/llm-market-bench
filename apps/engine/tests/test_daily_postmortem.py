@@ -116,7 +116,7 @@ async def test_diagnose_daily_prediction_unforeseen_shock(sample_prediction, sam
 async def test_run_daily_postmortem_updates_db_and_memories(
     sample_prediction, sample_rth_bars, sample_close_newsletter
 ):
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Predictions query mock
     pred_query = MagicMock()
@@ -153,7 +153,7 @@ async def test_run_daily_postmortem_updates_db_and_memories(
             return mock_table
         return MagicMock()
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     mock_diagnosis = DailyPredictionDiagnosis(
         category=PostMortemCategory.CATALYST_INVERSION,
@@ -167,7 +167,7 @@ async def test_run_daily_postmortem_updates_db_and_memories(
     mock_luna.chat.completions.create = AsyncMock(return_value=mock_diagnosis)
 
     with (
-        patch("analysis.daily_postmortem.get_supabase_client", return_value=mock_supabase),
+        patch("analysis.daily_postmortem.get_db_client", return_value=mock_db),
         patch("analysis.daily_postmortem.get_luna_client", return_value=mock_luna),
         patch(
             "analysis.daily_postmortem.fetch_rth_bars_for_date", new_callable=AsyncMock, return_value=sample_rth_bars
@@ -177,7 +177,7 @@ async def test_run_daily_postmortem_updates_db_and_memories(
         results = await run_daily_postmortem(
             target_date="2026-09-24",
             force=False,
-            client=mock_supabase,
+            client=mock_db,
             luna_client=mock_luna,
         )
 
@@ -206,7 +206,7 @@ async def test_run_daily_postmortem_updates_db_and_memories(
 async def test_run_daily_postmortem_skips_already_evaluated_unless_forced(
     sample_prediction, sample_rth_bars, sample_close_newsletter
 ):
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     # Prediction is already evaluated with post-mortem
     already_evaluated = dict(sample_prediction)
@@ -221,13 +221,13 @@ async def test_run_daily_postmortem_skips_already_evaluated_unless_forced(
 
     mock_table = MagicMock()
     mock_table.select.return_value = pred_query
-    mock_supabase.table.return_value = mock_table
+    mock_db.table.return_value = mock_table
 
     mock_luna = MagicMock()
     mock_luna.chat.completions.create = AsyncMock()
 
     with (
-        patch("analysis.daily_postmortem.get_supabase_client", return_value=mock_supabase),
+        patch("analysis.daily_postmortem.get_db_client", return_value=mock_db),
         patch("analysis.daily_postmortem.get_luna_client", return_value=mock_luna),
         patch(
             "analysis.daily_postmortem.fetch_rth_bars_for_date", new_callable=AsyncMock, return_value=sample_rth_bars
@@ -237,7 +237,7 @@ async def test_run_daily_postmortem_skips_already_evaluated_unless_forced(
         results = await run_daily_postmortem(
             target_date="2026-09-24",
             force=False,
-            client=mock_supabase,
+            client=mock_db,
             luna_client=mock_luna,
         )
 
@@ -249,7 +249,7 @@ async def test_run_daily_postmortem_skips_already_evaluated_unless_forced(
 
 @pytest.mark.asyncio
 async def test_run_daily_postmortem_missing_newsletter_fallback(sample_prediction, sample_rth_bars):
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
 
     pred_query = MagicMock()
     pred_query.eq.return_value = pred_query
@@ -282,7 +282,7 @@ async def test_run_daily_postmortem_missing_newsletter_fallback(sample_predictio
             return mock_table
         return MagicMock()
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     mock_diagnosis = DailyPredictionDiagnosis(
         category=PostMortemCategory.RANGEBOUND_CHOP,
@@ -296,7 +296,7 @@ async def test_run_daily_postmortem_missing_newsletter_fallback(sample_predictio
     mock_luna.chat.completions.create = AsyncMock(return_value=mock_diagnosis)
 
     with (
-        patch("analysis.daily_postmortem.get_supabase_client", return_value=mock_supabase),
+        patch("analysis.daily_postmortem.get_db_client", return_value=mock_db),
         patch("analysis.daily_postmortem.get_luna_client", return_value=mock_luna),
         patch(
             "analysis.daily_postmortem.fetch_rth_bars_for_date", new_callable=AsyncMock, return_value=sample_rth_bars
@@ -306,7 +306,7 @@ async def test_run_daily_postmortem_missing_newsletter_fallback(sample_predictio
         results = await run_daily_postmortem(
             target_date="2026-09-24",
             force=True,
-            client=mock_supabase,
+            client=mock_db,
             luna_client=mock_luna,
         )
 
@@ -331,7 +331,7 @@ async def test_run_daily_postmortem_fetches_rth_bars_per_ticker_in_mixed_batch(
     tlt_pred["ticker"] = "TLT"
     tlt_pred["model_name"] = "gpt-6-luna"
 
-    mock_supabase = MagicMock()
+    mock_db = MagicMock()
     pred_query = MagicMock()
     pred_query.eq.return_value = pred_query
     pred_query.order.return_value = pred_query
@@ -362,7 +362,7 @@ async def test_run_daily_postmortem_fetches_rth_bars_per_ticker_in_mixed_batch(
             return mock_table
         return MagicMock()
 
-    mock_supabase.table.side_effect = table_router
+    mock_db.table.side_effect = table_router
 
     mock_diagnosis = DailyPredictionDiagnosis(
         category=PostMortemCategory.ACCURATE_CAPTURE,
@@ -384,7 +384,7 @@ async def test_run_daily_postmortem_fetches_rth_bars_per_ticker_in_mixed_batch(
         return spy_bars
 
     with (
-        patch("analysis.daily_postmortem.get_supabase_client", return_value=mock_supabase),
+        patch("analysis.daily_postmortem.get_db_client", return_value=mock_db),
         patch("analysis.daily_postmortem.get_luna_client", return_value=mock_luna),
         patch("analysis.daily_postmortem.fetch_rth_bars_for_date", side_effect=mock_fetch_bars) as mock_fetch,
         patch("analysis.daily_postmortem.add_memory"),
@@ -392,7 +392,7 @@ async def test_run_daily_postmortem_fetches_rth_bars_per_ticker_in_mixed_batch(
         results = await run_daily_postmortem(
             target_date="2026-09-24",
             force=True,
-            client=mock_supabase,
+            client=mock_db,
             luna_client=mock_luna,
         )
 

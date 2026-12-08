@@ -129,3 +129,23 @@ def test_rotate_all_writes_decoupled_archive_db_keys_to_web_env(tmp_path):
     assert "ARCHIVE_DB_SERVICE_ROLE_KEY=" in updated
     assert "SUPABASE_AUTH_URL=https://mock-auth-project.supabase.co" in updated
     assert "SUPABASE_URL=https://benchify-archive-db.clvg.uk" not in updated
+
+
+def test_rotate_all_writes_archive_db_keys_to_engine_env(tmp_path):
+    """Verify rotate_all writes ARCHIVE_DB_* keys to apps/engine/.env."""
+    from docker.archive.rotate_secrets import rotate_all
+
+    engine_env_dir = tmp_path / "apps" / "engine"
+    engine_env_dir.mkdir(parents=True)
+    engine_env_file = engine_env_dir / ".env"
+    engine_env_file.write_text("", encoding="utf-8")
+
+    with patch("docker.archive.rotate_secrets.REPO_ROOT", tmp_path):
+        rotate_all(sync_db=False)
+
+    updated = engine_env_file.read_text(encoding="utf-8")
+    assert "ARCHIVE_DB_URL=https://benchify-archive-db.clvg.uk" in updated
+    assert "ARCHIVE_DB_ANON_KEY=" in updated
+    assert "ARCHIVE_DB_SERVICE_ROLE_KEY=" in updated
+    assert "SUPABASE_PROJECT_URL=" not in updated
+    assert "SUPABASE_SERVICE_ROLE_KEY=" not in updated

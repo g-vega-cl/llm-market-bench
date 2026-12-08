@@ -27,7 +27,7 @@ async def test_sterilization():
     prompt = [{"role": "user", "content": "Hello"}, msg]
 
     # Mock Supabase
-    with patch("core.llm.logger.get_supabase_client") as mock_get_client:
+    with patch("core.llm.logger.get_db_client") as mock_get_client:
         mock_table = MagicMock()
         mock_get_client.return_value.table.return_value = mock_table
 

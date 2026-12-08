@@ -122,9 +122,9 @@ def rotate_all(sync_db: bool = True) -> dict[str, str]:
     engine_env = REPO_ROOT / "apps" / "engine" / ".env"
     if engine_env.exists():
         engine_updates = {
-            "SUPABASE_SERVICE_ROLE_KEY": service_jwt,
-            "SUPABASE_ANON_KEY": anon_jwt,
-            "SUPABASE_PROJECT_URL": "https://benchify-archive-db.clvg.uk",
+            "ARCHIVE_DB_SERVICE_ROLE_KEY": service_jwt,
+            "ARCHIVE_DB_ANON_KEY": anon_jwt,
+            "ARCHIVE_DB_URL": "https://benchify-archive-db.clvg.uk",
         }
         update_env_file(engine_env, engine_updates)
 
@@ -146,8 +146,6 @@ def rotate_all(sync_db: bool = True) -> dict[str, str]:
         "REPLICATION_PASSWORD": new_repl_password,
         "ARCHIVE_DB_ANON_KEY": anon_jwt,
         "ARCHIVE_DB_SERVICE_ROLE_KEY": service_jwt,
-        "SUPABASE_ANON_KEY": anon_jwt,
-        "SUPABASE_SERVICE_ROLE_KEY": service_jwt,
     }
 
 
@@ -155,7 +153,7 @@ if __name__ == "__main__":
     creds = rotate_all()
     print("Secrets rotated successfully.")
     print("\n--- DEPLOYMENT CHECKLIST ---")
-    print("1. Netlify (Site Settings -> Environment Variables):")
+    print("1. Local Web Build / Self-Hosted Docker (.env):")
     print("   # Local PostgREST Archive DB (Data API):")
     print("   ARCHIVE_DB_URL              = https://benchify-archive-db.clvg.uk")
     print("   VITE_ARCHIVE_DB_URL         = https://benchify-archive-db.clvg.uk")
@@ -169,11 +167,10 @@ if __name__ == "__main__":
     print("   VITE_SUPABASE_AUTH_URL      = https://<project-ref>.supabase.co")
     print("   SUPABASE_AUTH_ANON_KEY      = <cloud-supabase-anon-key>")
     print("   VITE_SUPABASE_AUTH_ANON_KEY = <cloud-supabase-anon-key>")
-    print("   (Then trigger 'Clear cache and deploy site')")
     print("\n2. GitHub Actions Secrets (Repository Settings -> Secrets -> Actions):")
-    print("   SUPABASE_SERVICE_ROLE_KEY = <SUPABASE_SERVICE_ROLE_KEY>")
-    print("   SUPABASE_ANON_KEY         = <SUPABASE_ANON_KEY>")
-    print("   SUPABASE_PROJECT_URL      = https://benchify-archive-db.clvg.uk")
+    print("   ARCHIVE_DB_SERVICE_ROLE_KEY = <ARCHIVE_DB_SERVICE_ROLE_KEY>")
+    print("   ARCHIVE_DB_ANON_KEY         = <ARCHIVE_DB_ANON_KEY>")
+    print("   ARCHIVE_DB_URL              = https://benchify-archive-db.clvg.uk")
     print("\n3. Restart local Docker archive stack:")
     print(
         "   docker compose -f docker/archive/docker-compose.yml up -d --force-recreate"

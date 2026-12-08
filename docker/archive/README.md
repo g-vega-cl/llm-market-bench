@@ -96,10 +96,10 @@ Cloudflare Anycast automatically load-balances and routes incoming traffic to th
 
 - Public Archive DB API: `https://benchify-archive-db.clvg.uk`
 - Public Free LLM Proxy: `https://llm.clvg.uk`
-- Client SDKs connect seamlessly using standard Supabase configuration:
-  - `SUPABASE_PROJECT_URL=https://benchify-archive-db.clvg.uk`
-  - `SUPABASE_SERVICE_ROLE_KEY=<HS256 JWT with role "service_role">`
-  - `SUPABASE_ANON_KEY=<HS256 JWT with role "anon">`
+- Client SDKs connect seamlessly using standard configuration:
+  - `ARCHIVE_DB_URL=https://benchify-archive-db.clvg.uk`
+  - `ARCHIVE_DB_SERVICE_ROLE_KEY=<HS256 JWT with role "service_role">`
+  - `ARCHIVE_DB_ANON_KEY=<HS256 JWT with role "anon">`
 
 ## Secret Rotation & Security
 
@@ -117,6 +117,6 @@ docker compose -f docker/archive/docker-compose.yml up -d --force-recreate
 
 2. **Frontend Security Boundary (web build vs backend)**:
    - **Production is local Docker, not Netlify.** `docker/archive/deploy_web.sh` builds `docker/archive/Dockerfile.web` and serves the site from the `market-bench-web-app` container; `apps/web/netlify.toml` exists only for the `@netlify/vite-plugin-tanstack-start` dev plugin and is **not** the production deploy path.
-   - **Client bundle**: `VITE_SUPABASE_ANON_KEY` and `SUPABASE_ANON_KEY` **must only receive the `anon` JWT**. Vite bakes all `VITE_*` environment variables directly into client-side JavaScript bundles served to public browsers.
-   - **GitHub Actions Secrets & Engine**: `SUPABASE_SERVICE_ROLE_KEY` receives the `service_role` JWT (which bypasses RLS for background ingestion and analysis jobs). Never expose `service_role` in public frontend configurations.
+   - **Client bundle**: `VITE_ARCHIVE_DB_ANON_KEY` and `ARCHIVE_DB_ANON_KEY` **must only receive the `anon` JWT**. Vite bakes all `VITE_*` environment variables directly into client-side JavaScript bundles served to public browsers.
+   - **GitHub Actions Secrets & Engine**: `ARCHIVE_DB_SERVICE_ROLE_KEY` receives the `service_role` JWT (which bypasses RLS for background ingestion and analysis jobs). Never expose `service_role` in public frontend configurations.
 

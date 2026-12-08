@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from analytics.market_reference import get_newsletter_reference_context
 from core.config import DEEPSEEK_FLASH_MODEL
-from core.db import bulk_upsert_newsletter_snapshots, get_supabase_client
+from core.db import bulk_upsert_newsletter_snapshots, get_db_client
 from core.fred import get_curated_macro_dashboard
 from core.llm import clients
 from ingest.newsletter import ingest_newsletters
@@ -341,7 +341,7 @@ async def generate_daily_newsletter(
     Returns:
         The newly inserted record dict from Supabase.
     """
-    sb = sb_client or get_supabase_client()
+    sb = sb_client or get_db_client()
     if target_date:
         target_d = date.fromisoformat(target_date)
         hour = 9 if session == "open" else 17

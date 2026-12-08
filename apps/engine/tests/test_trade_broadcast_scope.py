@@ -15,7 +15,7 @@ from pathlib import Path
 from core.config import ARCHIVED_PORTFOLIO_OWNER_IDS
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-MIGRATION = REPO_ROOT / "supabase" / "migrations" / "20261205120000_create_trade_broadcast_outbox.sql"
+MIGRATION = REPO_ROOT / "db" / "migrations" / "20261205120000_create_trade_broadcast_outbox.sql"
 
 
 def sql() -> str:
@@ -30,9 +30,9 @@ def test_migrations_exist_and_sort_last():
         "20261207235716_create_monid_ingest_tables.sql",
         "20261208050000_monid_lane_health.sql",
     ]
-    paths = [REPO_ROOT / "supabase" / "migrations" / name for name in expected]
+    paths = [REPO_ROOT / "db" / "migrations" / name for name in expected]
     assert MIGRATION.is_file() and all(path.is_file() for path in paths[1:])
-    migrations = sorted(p.name for p in (REPO_ROOT / "supabase" / "migrations").glob("*.sql"))
+    migrations = sorted(p.name for p in (REPO_ROOT / "db" / "migrations").glob("*.sql"))
     assert migrations[-len(expected) :] == expected, migrations[-len(expected) - 1 :]
 
 

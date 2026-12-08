@@ -176,7 +176,7 @@ services:
     environment:
       # Claims are POSTs, and archive-proxy routes writes to the primary. The public
       # hostname would hairpin every claim out through Cloudflare and back.
-      SUPABASE_PROJECT_URL: http://archive-proxy:80
+      ARCHIVE_DB_URL: http://archive-proxy:80
     healthcheck:
       # No HTTP listener in this container: prove the relay is the live PID 1 process.
       test: ["CMD", "python3", "-c", "import pathlib,sys; sys.exit(0 if b'notifications.relay' in pathlib.Path('/proc/1/cmdline').read_bytes() else 1)"]

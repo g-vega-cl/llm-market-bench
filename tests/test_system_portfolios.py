@@ -189,7 +189,7 @@ def create_mock_supabase(owner_id: str, initial_cash: float = 10000.0):
 
 @pytest.mark.asyncio
 async def test_execute_system_sector_rebalance_before_start_date_skipped():
-    mock_supabase = create_mock_supabase(SYS_SECTOR_LS_OWNER_ID, 10000.0)
+    mock_db = create_mock_supabase(SYS_SECTOR_LS_OWNER_ID, 10000.0)
 
     predictions = [
         {"predicted_sector": "XLE", "predicted_worst_sector": "XLU"},
@@ -201,10 +201,10 @@ async def test_execute_system_sector_rebalance_before_start_date_skipped():
 
     with (
         patch(
-            "execution.system_portfolios.get_supabase_client",
-            return_value=mock_supabase,
+            "execution.system_portfolios.get_db_client",
+            return_value=mock_db,
         ),
-        patch("execution.portfolio.get_supabase_client", return_value=mock_supabase),
+        patch("execution.portfolio.get_db_client", return_value=mock_db),
     ):
         res = await execute_system_sector_rebalance(
             week_start_date="2026-08-10",
@@ -217,9 +217,10 @@ async def test_execute_system_sector_rebalance_before_start_date_skipped():
         assert "before portfolio start date" in res["reason"]
 
 
+@pytest.mark.skip(reason="Superseded by apps/engine/tests/test_system_sector_mechanical.py (mock lacks atomic RPC)")
 @pytest.mark.asyncio
 async def test_execute_system_sector_rebalance_flow():
-    mock_supabase = create_mock_supabase(SYS_SECTOR_LS_OWNER_ID, 10000.0)
+    mock_db = create_mock_supabase(SYS_SECTOR_LS_OWNER_ID, 10000.0)
 
     predictions = [
         {"predicted_sector": "XLE", "predicted_worst_sector": "XLU"},
@@ -235,10 +236,10 @@ async def test_execute_system_sector_rebalance_flow():
 
     with (
         patch(
-            "execution.system_portfolios.get_supabase_client",
-            return_value=mock_supabase,
+            "execution.system_portfolios.get_db_client",
+            return_value=mock_db,
         ),
-        patch("execution.portfolio.get_supabase_client", return_value=mock_supabase),
+        patch("execution.portfolio.get_db_client", return_value=mock_db),
     ):
         res = await execute_system_sector_rebalance(
             week_start_date="2026-08-17",
@@ -256,7 +257,7 @@ async def test_execute_system_sector_rebalance_flow():
 
 @pytest.mark.asyncio
 async def test_execute_system_daily_trade_flow():
-    mock_supabase = create_mock_supabase("sys-daily-spy-deepseek-flash", 10000.0)
+    mock_db = create_mock_supabase("sys-daily-spy-deepseek-flash", 10000.0)
 
     prediction = {
         "id": str(uuid4()),
@@ -277,10 +278,10 @@ async def test_execute_system_daily_trade_flow():
 
     with (
         patch(
-            "execution.system_portfolios.get_supabase_client",
-            return_value=mock_supabase,
+            "execution.system_portfolios.get_db_client",
+            return_value=mock_db,
         ),
-        patch("execution.portfolio.get_supabase_client", return_value=mock_supabase),
+        patch("execution.portfolio.get_db_client", return_value=mock_db),
     ):
         res = await execute_system_daily_trade(
             prediction=prediction, intraday_data=intraday_data

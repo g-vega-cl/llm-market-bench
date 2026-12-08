@@ -78,7 +78,7 @@ async def test_calendar_ingestion_uses_flash():
 
     with (
         patch("ingest.calendar.get_auto_go_client") as mock_get_client,
-        patch("ingest.calendar.get_supabase_client"),
+        patch("ingest.calendar.get_db_client"),
     ):
         mock_client = MagicMock()
         mock_completions = MagicMock()
@@ -163,7 +163,7 @@ async def test_memory_consolidation_uses_flash():
     )
 
     with (
-        patch("memory.store.get_supabase_client") as mock_sb,
+        patch("memory.store.get_db_client") as mock_sb,
         patch("core.llm.get_auto_go_client") as mock_get_ds,
         patch("analysis.consensus.cosine_similarity", return_value=0.95),
         patch("memory.store.add_memory", return_value="new-mem-id"),

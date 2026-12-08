@@ -44,7 +44,7 @@ function createMockDb(
                     calls.push(call);
                     return Promise.resolve(resolve());
                 },
-                // biome-ignore lint/suspicious/noThenProperty: the mock mimics the thenable supabase-js query builder
+                // biome-ignore lint/suspicious/noThenProperty: the mock mimics the thenable db-js query builder
                 then(
                     onFulfilled?: (value: unknown) => unknown,
                     onRejected?: (reason: unknown) => unknown,

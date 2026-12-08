@@ -202,5 +202,5 @@ def test_retired_id_allowlist_is_display_only():
     text = aliases.read_text()
     for retired in ("gpt-5.6-luna", "deepseek-v4-flash", "minimax-m3"):
         assert retired in text.lower(), f"alias map lost {retired}: historical rows would render raw"
-    assert "fetch(" not in text and "supabase" not in text, "alias map must not perform I/O"
+    assert "fetch(" not in text and "db" not in text, "alias map must not perform I/O"
     assert "from '~/config/models'" not in text, "alias map must not import the live registry"

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// Define the interface for mocked supabase chains
+// Define the interface for mocked db chains
 interface MockSupabaseChain {
     or: ReturnType<typeof vi.fn>;
     select: ReturnType<typeof vi.fn>;

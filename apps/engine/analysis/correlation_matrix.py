@@ -21,7 +21,7 @@ import numpy as np
 from scipy import stats
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from execution.providers.fmp import FMPProvider
 
 # =============================================================================
@@ -469,7 +469,7 @@ async def main():
 
     # Initialize Supabase client
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         logger.info("Connected to Supabase")
     except Exception as e:
         logger.error(f"Failed to connect to Supabase: {e}")

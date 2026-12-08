@@ -91,7 +91,7 @@ async def test_30d_sector_entry_and_alpaca_mirror():
     price_map = {"XLV": 100.0, "XLI": 50.0}
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await execute_system_sector_entry(
@@ -147,7 +147,7 @@ async def test_90d_sector_exit_and_alpaca_mirror():
     mock_client.table.return_value = mock_chain
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_portfolio),
     ):
         res = await execute_system_sector_exit(
@@ -182,7 +182,7 @@ async def test_get_sector_portfolios_status_includes_30d_and_90d():
     mock_port.total_equity = 10000.0
 
     with (
-        patch("execution.sector_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_trading.get_or_create_system_portfolio", return_value=mock_port),
     ):
         status = await get_sector_portfolios_status()
@@ -223,7 +223,7 @@ async def test_execute_horizon_sector_entries_skips_when_open_and_enters_when_em
     ]
 
     with (
-        patch("execution.sector_horizon_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_horizon_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_horizon_trading.get_or_create_system_portfolio", return_value=mock_port),
         patch("execution.sector_trading.execute_system_sector_entry", new_callable=AsyncMock) as mock_entry,
     ):
@@ -266,7 +266,7 @@ async def test_execute_horizon_sector_exits_holds_until_maturity():
     open_trades = [{"id": "t1", "executed_at": "2026-08-17T13:30:00Z", "ticker": "XLK", "signal": "BUY"}]
 
     with (
-        patch("execution.sector_horizon_trading.get_supabase_client", return_value=mock_client),
+        patch("execution.sector_horizon_trading.get_db_client", return_value=mock_client),
         patch("execution.sector_horizon_trading.get_or_create_system_portfolio", return_value=mock_port),
         patch("execution.sector_trading.execute_system_sector_exit", new_callable=AsyncMock) as mock_exit,
     ):

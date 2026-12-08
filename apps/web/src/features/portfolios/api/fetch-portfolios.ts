@@ -11,8 +11,8 @@ import { isActiveOwnerId, isAutoresearchPortfolio, isSystemPortfolio } from '../
 export async function fetchPortfolios(): Promise<
     (Portfolio & { is_active: boolean; is_autoresearch: boolean; is_system: boolean })[]
 > {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase
+    const db = getDbServerClient();
+    const { data, error } = await db
         .from('portfolios')
         .select('*')
         .order('total_equity', { ascending: false });
@@ -33,8 +33,8 @@ export async function fetchPortfolios(): Promise<
 export async function fetchPortfolioById(
     id: string,
 ): Promise<Portfolio & { is_autoresearch: boolean }> {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase.from('portfolios').select('*').eq('id', id).single();
+    const db = getDbServerClient();
+    const { data, error } = await db.from('portfolios').select('*').eq('id', id).single();
 
     if (error) throw error;
     return {
@@ -46,8 +46,8 @@ export async function fetchPortfolioById(
 export async function fetchPortfolioByOwnerId(
     ownerId: string,
 ): Promise<(Portfolio & { is_autoresearch: boolean }) | null> {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase
+    const db = getDbServerClient();
+    const { data, error } = await db
         .from('portfolios')
         .select('*')
         .eq('owner_id', ownerId)
@@ -62,15 +62,15 @@ export async function fetchPortfolioByOwnerId(
 }
 
 export async function fetchPositions(portfolioId: string): Promise<PositionWithReasoning[]> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
 
     const [posRes, tradesRes] = await Promise.all([
-        supabase
+        db
             .from('position_pnl')
             .select('*')
             .eq('portfolio_id', portfolioId)
             .order('ticker', { ascending: true }),
-        supabase
+        db
             .from('trades')
             .select('*')
             .eq('portfolio_id', portfolioId)
@@ -143,7 +143,7 @@ export async function fetchPositions(portfolioId: string): Promise<PositionWithR
     let shortPositions: PositionWithReasoning[] = [];
     if (openShorts.length > 0) {
         const shortTickers = Array.from(new Set(openShorts.map((s) => s.ticker)));
-        const { data: cacheData, error: cacheError } = await supabase
+        const { data: cacheData, error: cacheError } = await db
             .from('market_data_cache')
             .select('ticker, price, fetched_at')
             .in('ticker', shortTickers);
@@ -196,7 +196,7 @@ export async function fetchPositions(portfolioId: string): Promise<PositionWithR
 
     const reasoningMap = new Map<string, string>();
     if (allTickers.length > 0) {
-        const { data: decisions, error: decError } = await supabase
+        const { data: decisions, error: decError } = await db
             .from('decisions')
             .select('ticker, reasoning, signal, created_at, trade_id')
             .in('ticker', allTickers)
@@ -229,13 +229,13 @@ export const TRADE_PAGE_SIZE = 500;
 type FetchedTrade = Omit<TradeWithReasoning, 'executed_at'> & { executed_at: string };
 
 export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoning[]> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
 
     // Page the whole ledger server-side: a row cap would hide audit flags on older trades.
     const trades: FetchedTrade[] = [];
     let from = 0;
     while (true) {
-        const { data: page, error: pageError } = await supabase
+        const { data: page, error: pageError } = await db
             .from('trades')
             .select('*')
             .eq('portfolio_id', portfolioId)
@@ -254,7 +254,7 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
     if (trades.length === 0) return [];
 
     const tickers = Array.from(new Set(trades.map((t) => t.ticker)));
-    const { data: decisions, error: decError } = await supabase
+    const { data: decisions, error: decError } = await db
         .from('decisions')
         .select('id, ticker, signal, reasoning, trade_id, created_at, metadata')
         .in('ticker', tickers)
@@ -336,8 +336,8 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
 export async function fetchPerformanceHistory(
     portfolioId: string,
 ): Promise<PortfolioPerformance[]> {
-    const supabase = getDbServerClient();
-    const { data, error } = await supabase
+    const db = getDbServerClient();
+    const { data, error } = await db
         .from('portfolio_performance')
         .select('*')
         .eq('portfolio_id', portfolioId)
@@ -418,9 +418,9 @@ export async function fetchAllActivePortfolioPerformance(maxDays: number = 90): 
     startDate: string;
     endDate: string;
 }> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
 
-    const { data: portfolios, error: portfoliosError } = await supabase
+    const { data: portfolios, error: portfoliosError } = await db
         .from('portfolios')
         .select('*')
         .order('total_equity', { ascending: false });
@@ -435,7 +435,7 @@ export async function fetchAllActivePortfolioPerformance(maxDays: number = 90): 
 
     const portfolioIds = activePortfolios.map((p) => p.id);
 
-    const { data: allPerformance, error: perfError } = await supabase
+    const { data: allPerformance, error: perfError } = await db
         .from('portfolio_performance')
         .select('*')
         .in('portfolio_id', portfolioIds)
@@ -541,8 +541,8 @@ export async function fetchLatestBenchmarkQuote(
     ticker = 'SPY',
 ): Promise<LiveBenchmarkQuote | null> {
     try {
-        const supabase = getDbServerClient();
-        const { data: cacheRow } = await supabase
+        const db = getDbServerClient();
+        const { data: cacheRow } = await db
             .from('market_data_cache')
             .select('price, fetched_at')
             .eq('ticker', ticker)
@@ -568,7 +568,7 @@ export async function fetchBenchmarkHistory(
 ): Promise<Record<string, BenchmarkDataPoint[]>> {
     if (tickers.length === 0) return {};
 
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
     const allData: { ticker: string; price: number; fetched_at: string }[] = [];
     const limit = 1000;
     let from = 0;
@@ -577,7 +577,7 @@ export async function fetchBenchmarkHistory(
         endDate && !endDate.includes('T') ? `${endDate}T23:59:59.999Z` : endDate;
 
     while (true) {
-        let query = supabase
+        let query = db
             .from('price_history')
             .select('ticker, price, fetched_at')
             .in('ticker', tickers);
@@ -641,9 +641,9 @@ export interface FrontierTheme {
 }
 
 export async function fetchFrontierThemes(portfolioId: string): Promise<FrontierTheme[]> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
     try {
-        const { data, error } = await supabase
+        const { data, error } = await db
             .from('frontier_themes')
             .select('*')
             .eq('portfolio_id', portfolioId)
@@ -680,9 +680,9 @@ export interface FutureForce {
 }
 
 export async function fetchFutureForces(portfolioId?: string): Promise<FutureForce[]> {
-    const supabase = getDbServerClient();
+    const db = getDbServerClient();
     try {
-        let query = supabase
+        let query = db
             .from('future_forces')
             .select('*')
             .in('status', ['active', 'pending_liquidation']);

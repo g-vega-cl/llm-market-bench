@@ -44,7 +44,7 @@ To avoid buying the top of retail hype cycles and ensure speculative pure plays 
 - **Analytics (`apps/engine/analytics/frontier_tech.py`)**: Implements `evaluate_supercycle_rubric`, `evaluate_stock_guardrails`, and `evaluate_thesis_death`.
 - **Execution (`apps/engine/execution/frontier_tech.py`)**: Computes rebalance orders, retentions, and liquidations for `sys-frontier-tech`.
 - **Scheduled Task (`apps/engine/tasks/frontier_tech_task.py`)**: Runs monthly via GitHub Actions (`.github/workflows/frontier-tech.yml`) on the 1st of every month at 14:00 UTC. Also exposes CLI flags (`--mode`, `--dry-run`, `--target-weight`).
-- **Database Schema (`supabase/migrations/20260910140000_create_frontier_themes.sql`)**: Stores active themes, pure-play tickers, and rubric scores in `frontier_themes`.
+- **Database Schema (`db/migrations/20260910140000_create_frontier_themes.sql`)**: Stores active themes, pure-play tickers, and rubric scores in `frontier_themes`.
 - **Web Interface (`apps/web`)** :
   - `FrontierThemeCards.tsx`: Renders visual theme cards detailing thesis, catalysts, constituent tickers, and weight.
   - `PositionsTable.tsx`: Displays theme tag chips next to constituent holdings.

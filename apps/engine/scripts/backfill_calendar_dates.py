@@ -10,18 +10,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dotenv import load_dotenv
-from supabase import create_client
+
+from core.db import create_db_client
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env"))
 
-url = os.environ.get("SUPABASE_PROJECT_URL")
-key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+url = os.environ.get("ARCHIVE_DB_URL")
+key = os.environ.get("ARCHIVE_DB_SERVICE_ROLE_KEY")
 
 if not url or not key:
-    print("Error: SUPABASE_PROJECT_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
+    print("Error: ARCHIVE_DB_URL and ARCHIVE_DB_SERVICE_ROLE_KEY are required.")
     sys.exit(1)
 
-supabase = create_client(url, key)
+db = create_db_client(url, key)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("backfill_calendar")
 
@@ -62,7 +63,7 @@ def backfill_calendar_events():
     """Queries all calendar events missing target_date and backfills them."""
     logger.info("Querying CALENDAR_EVENT memories with missing target_date...")
     res = (
-        supabase.table("memories")
+        db.table("memories")
         .select("id, content, target_date, importance_score, metadata")
         .eq("memory_type", "CALENDAR_EVENT")
         .is_("target_date", "null")
@@ -102,7 +103,7 @@ def backfill_calendar_events():
             "content": new_content,
         }
 
-        supabase.table("memories").update(update_payload).eq("id", row_id).execute()
+        db.table("memories").update(update_payload).eq("id", row_id).execute()
         updated_count += 1
         logger.info(f"Updated Memory {row_id} -> target_date: {date_found}, is_future_catalyst: {is_future}")
 

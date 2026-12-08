@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import asyncio
 import logging
 
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("clear_db")
@@ -13,7 +13,7 @@ logger = logging.getLogger("clear_db")
 
 async def clear_database():
     """Clear all tables except price_history and market_data_cache."""
-    supabase = get_supabase_client()
+    db = get_db_client()
 
     # Order matters due to foreign key constraints:
     # 1. decisions depends on trades
@@ -38,7 +38,7 @@ async def clear_database():
             logger.info(f"Clearing table: {table}...")
             # Using a filter that matches everything to bypass "delete without filters" protection
             # if applicable, or using the same pattern as reset_state.py
-            supabase.table(table).delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+            db.table(table).delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
             logger.info(f"Successfully cleared {table}")
         except Exception as e:
             logger.error(f"Failed to clear table {table}: {e}")

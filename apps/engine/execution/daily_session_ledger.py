@@ -114,7 +114,7 @@ def _call_rpc(client: Any, name: str, params: dict[str, Any]) -> dict[str, Any]:
         if "PGRST202" in text or "42883" in text or "does not exist" in text:
             raise RuntimeError(
                 f"{name} is not installed on this database: apply "
-                "supabase/migrations/20261204190000_atomic_daily_session_legs.sql"
+                "db/migrations/20261204190000_atomic_daily_session_legs.sql"
             ) from exc
         raise
 

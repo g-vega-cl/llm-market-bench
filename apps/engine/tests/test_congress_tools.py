@@ -164,7 +164,7 @@ async def test_upsert_congress_trades_to_db():
         }
     ]
 
-    with patch("tools.congress_tools.get_supabase_client", return_value=mock_sb):
+    with patch("tools.congress_tools.get_db_client", return_value=mock_sb):
         count = await upsert_congress_trades_to_db(sample_trades)
         assert count == 2
         mock_table.upsert.assert_called_once()
@@ -198,7 +198,7 @@ async def test_fetch_congress_trades_from_db():
     mock_query.limit.return_value = mock_query
     mock_query.execute.return_value = mock_execute
 
-    with patch("tools.congress_tools.get_supabase_client", return_value=mock_sb):
+    with patch("tools.congress_tools.get_db_client", return_value=mock_sb):
         results = await fetch_congress_trades_from_db(symbol="NVDA", chamber="senate", days=30)
         assert len(results) == 1
         assert results[0]["representative_name"] == "Mark Kelly"

@@ -189,7 +189,7 @@ async def test_execute_get_calendar_scenario_analysis_flow():
     mock_client.table.return_value = mock_query
 
     with (
-        patch("analysis.calendar_scenarios.get_supabase_client", return_value=mock_client),
+        patch("analysis.calendar_scenarios.get_db_client", return_value=mock_client),
         patch("core.time_utils.datetime") as mock_dt,
     ):
         mock_dt.now.return_value = datetime(2026, 9, 10, 9, 30, 0, tzinfo=ZoneInfo("America/New_York"))

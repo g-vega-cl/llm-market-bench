@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 from tools.insider_tools import (
     FMP_STABLE_URL,
     normalize_fmp_insider_trade,
@@ -144,7 +144,7 @@ async def upsert_insider_trades(records: list[dict[str, Any]]) -> int:
 
     payload = list(deduped.values())
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         resp = (
             sb.table("insider_trades")
             .upsert(

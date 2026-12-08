@@ -171,7 +171,7 @@ def test_create_clients_handles_missing_keys():
         # the broker falls back to its own constants when handed no client, so pin both
         patch("execution.alpaca_broker.ALPACA_API_KEY", ""),
         patch("execution.alpaca_broker.ALPACA_SECRET_KEY", ""),
-        patch("trading.runner.get_supabase_client", return_value=MagicMock()),
+        patch("trading.runner.get_db_client", return_value=MagicMock()),
     ):
         data, broker, sb = _create_clients()
         assert data is None
@@ -184,7 +184,7 @@ def test_create_clients_initializes_when_keys_present():
     with (
         patch("trading.runner.ALPACA_API_KEY", "test_key"),
         patch("trading.runner.ALPACA_SECRET_KEY", "test_secret"),
-        patch("trading.runner.get_supabase_client", return_value=MagicMock()),
+        patch("trading.runner.get_db_client", return_value=MagicMock()),
         patch("alpaca.data.historical.StockHistoricalDataClient") as mock_data_cls,
         patch("alpaca.trading.client.TradingClient") as mock_trade_cls,
     ):
@@ -206,7 +206,7 @@ def test_create_clients_honours_the_alpaca_kill_switch():
         patch("trading.runner.ALPACA_SECRET_KEY", "test_secret"),
         patch("trading.runner.ALPACA_ENABLED", False),
         patch("execution.alpaca_broker.ALPACA_ENABLED", False),
-        patch("trading.runner.get_supabase_client", return_value=MagicMock()),
+        patch("trading.runner.get_db_client", return_value=MagicMock()),
         patch("alpaca.data.historical.StockHistoricalDataClient") as mock_data_cls,
         patch("alpaca.trading.client.TradingClient") as mock_trade_cls,
     ):

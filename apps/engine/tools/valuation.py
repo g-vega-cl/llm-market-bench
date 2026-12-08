@@ -4,7 +4,7 @@ import contextlib
 from typing import Any
 
 from core.config import logger
-from tools._compat import MarketDataManager, get_supabase_client
+from tools._compat import MarketDataManager, get_db_client
 from tools.corporate_spending_tools import (
     execute_get_corporate_spending_tool as execute_get_corporate_spending_tool,
 )
@@ -164,7 +164,7 @@ async def execute_key_metrics_tool(ticker: str, period: str = "annual", limit: i
 async def execute_market_health_barometer_tool(limit: int = 5) -> str:
     """Fetches S&P 500 aggregate valuation and earnings metrics from Supabase with historical variation & ERP."""
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         # Query up to 30 snapshots for historical context and distribution statistics
         fetch_limit = max(limit, 30)
         res = client.table("market_barometer_history").select("*").order("date", desc=True).limit(fetch_limit).execute()
@@ -453,7 +453,7 @@ def _accumulate_sector_constituent(c: dict[str, Any], sectors: dict[str, dict]) 
 async def execute_sector_fundamentals_tool(limit: int = 11) -> str:
     """Aggregates S&P 500 constituents by GICS Sector ETF to compute sector P/E, Forward P/E, and beat rates."""
     try:
-        client = get_supabase_client()
+        client = get_db_client()
         res = (
             client.table("market_barometer_history")
             .select("date, pe_ratio, forward_pe, constituents_data")
@@ -514,15 +514,19 @@ def _determine_forecast_growth(
 ) -> float:
     forecast_growth = None
     if estimates and len(estimates) >= 2:
-        with contextlib.suppress(Exception):
+        try:
             rev_y1 = float(estimates[0].get("estimatedRevenueAvg") or 0)
             rev_y2 = float(estimates[1].get("estimatedRevenueAvg") or 0)
             if rev_y1 > 0 and rev_y2 > 0:
                 forecast_growth = (rev_y2 / rev_y1) - 1.0
+        except (TypeError, ValueError):
+            forecast_growth = None
 
     if forecast_growth is None and growth_history and len(growth_history) >= 1:
-        with contextlib.suppress(Exception):
+        try:
             forecast_growth = float(growth_history[0].get("revenueGrowth") or 0.08)
+        except (TypeError, ValueError):
+            forecast_growth = None
 
     if forecast_growth is None:
         forecast_growth = 0.08
@@ -622,9 +626,9 @@ def _fetch_barometer_pe_pfcf() -> tuple[float, float]:
     barometer_pe = 22.5
     barometer_pfcf = 20.0
     try:
-        from tools._compat import get_supabase_client
+        from tools._compat import get_db_client
 
-        client_db = get_supabase_client()
+        client_db = get_db_client()
         res = (
             client_db.table("market_barometer_history")
             .select("pe_ratio, pfcf_ratio")

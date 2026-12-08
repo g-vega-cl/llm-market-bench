@@ -7,7 +7,7 @@ import httpx
 
 from analysis.sec_13f_client import DEFAULT_THEMATIC_FUNDS, get_fund_holdings
 from core.config import FMP_API_KEY, logger
-from core.db import get_supabase_client
+from core.db import get_db_client
 
 FMP_STABLE_URL = "https://financialmodelingprep.com/stable"
 
@@ -30,7 +30,7 @@ async def fetch_whale_stakes_from_db(symbol: str, limit: int = 15, days: int = 1
     """Query cached Schedule 13D/13G stakes for a symbol from institutional_whale_stakes."""
     cutoff_date = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
     try:
-        sb = get_supabase_client()
+        sb = get_db_client()
         res = (
             sb.table("institutional_whale_stakes")
             .select(

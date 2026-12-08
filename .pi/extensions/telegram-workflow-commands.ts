@@ -2,15 +2,18 @@
  * Registers /verify and /ship in @llblab/pi-telegram's native Telegram "/" menu.
  *
  * Pi exposes .pi/skills/* as /skill:<name>, which Telegram Bot API rejects because
- * colons are invalid in BotCommand names. This extension bridges /verify and /ship
- * into Pi's skill invocations via @llblab/pi-telegram's public command registry.
+ * colons are invalid in BotCommand names, and @llblab/pi-telegram enqueues prompts
+ * with a "[telegram] " prefix that bypasses Pi's /skill: expansion. This extension
+ * reads .pi/skills/<skill>/SKILL.md at invocation time and enqueues Pi's canonical
+ * <skill> prompt block so both /verify and manual-only /ship execute reliably.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DISPOSERS_KEY = '__piTelegramWorkflowCommandsDisposers';
+const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 
 interface TelegramCommandContext {
     readonly name: string;
@@ -54,6 +57,35 @@ const WORKFLOW_COMMANDS: readonly WorkflowCommandSpec[] = [
         order: 20,
     },
 ];
+
+function stripFrontmatter(content: string): string {
+    const normalized = content.replace(/\r\n/g, '\n');
+    if (!normalized.startsWith('---\n')) {
+        return normalized;
+    }
+    const endIdx = normalized.indexOf('\n---', 4);
+    if (endIdx === -1) {
+        return normalized;
+    }
+    const afterClosing = endIdx + 4;
+    if (afterClosing < normalized.length && normalized[afterClosing] !== '\n') {
+        return normalized;
+    }
+    return normalized.slice(afterClosing);
+}
+
+function buildExpandedSkillPrompt(skillName: string, rawArgs: string): string | null {
+    const skillLinkPath = resolve(EXTENSION_DIR, '..', 'skills', skillName, 'SKILL.md');
+    if (!existsSync(skillLinkPath)) {
+        return null;
+    }
+    const skillFilePath = realpathSync(skillLinkPath);
+    const baseDir = dirname(skillFilePath);
+    const body = stripFrontmatter(readFileSync(skillFilePath, 'utf-8')).trim();
+    const skillBlock = `<skill name="${skillName}" location="${skillFilePath}">\nReferences are relative to ${baseDir}.\n\n${body}\n</skill>`;
+    const trimmedArgs = rawArgs.trim();
+    return trimmedArgs ? `${skillBlock}\n\n${trimmedArgs}` : skillBlock;
+}
 
 function resolveTelegramCommandsApiPath(): string | null {
     const agentDir = process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent');
@@ -120,11 +152,14 @@ export default async function registerTelegramWorkflowCommands(_pi: unknown): Pr
                     emoji: spec.emoji,
                     order: spec.order,
                     handler: async (ctx) => {
-                        const trimmed = ctx.args.trim();
-                        const prompt = trimmed
-                            ? `/skill:${spec.skill} ${trimmed}`
-                            : `/skill:${spec.skill}`;
-                        await ctx.enqueuePrompt(prompt);
+                        const expanded = buildExpandedSkillPrompt(spec.skill, ctx.args);
+                        if (!expanded) {
+                            await ctx.reply(
+                                `Skill "${spec.skill}" not found at .pi/skills/${spec.skill}/SKILL.md.`,
+                            );
+                            return;
+                        }
+                        await ctx.enqueuePrompt(expanded);
                     },
                 });
                 disposers.push(dispose);

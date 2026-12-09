@@ -13,10 +13,9 @@ const FORK_PREFIX = 'Copy of ';
  *
  * Forking is the cheapest path from "that looks interesting" to "this is mine":
  * the visitor lands in the studio with a working five-block graph and changes
- * one thing. The copy never inherits live scheduling or live expiration, but it
- * does inherit the source's `is_public` flag: forking a public bot yields a
- * public copy, which is also what keeps a private source from being republished
- * under a new name.
+ * one thing. The copy never inherits live scheduling or live expiration. Every
+ * bot is public, so the copy is public too; a non-owner still cannot fork a row
+ * that a stale replica has not yet backfilled (the read gate below).
  */
 export async function forkRecipe(recipeId: string, userId: string) {
     const db = getDbAdminClient();
@@ -66,9 +65,8 @@ export async function forkRecipe(recipeId: string, userId: string) {
             description: row.description || '',
             cadence: row.cadence || '3h',
             graph_json: row.graph_json,
-            // A fork inherits its source's visibility: copying a bot the owner
-            // kept private must not publish that strategy under a new name.
-            is_public: Boolean(row.is_public),
+            // Every bot is public; the database rejects a false value.
+            is_public: true,
             is_template: false,
             is_live: false,
             concurrency_config: {

@@ -99,11 +99,11 @@ All owner actions route through `useBotHeaderActions` (`apps/web/src/features/re
 - **Starter prefill**: `/build?starter=<exact template name>` looks up `STARTER_RECIPES` and opens `CompiledBotWorkspace` with that deterministic strategy (no LLM re-compilation); an unknown name falls back to the describe flow. `beforeLoad` redirects anonymous visitors with `starter` to `/login?redirect=...` so shared links cannot reach an anonymous studio.
 - **Step 1 (Describe)**: `BuilderChatPanel` + `BuilderDescribeStep` + `BuilderStatusStrip` + `BuilderCompilePipeline` + `BuilderActivePrompt` + `BuilderMessageHistory` + `BuilderStepper` inside `SceneStage` (`CedarRidgeBackdrop` + `.scene-scrim .voxel-card`). No visible headline block — an `sr-only` `<h1>` carries the page name. The stage passes `viewport` (`min-h-svh`) and `padding="compact"` (`px-6 pt-4 pb-6`) on `SceneStage` so the ridge band stays on screen below the card on a phone. **Phone fold, measured at 390×664 (2026-11-25)**: document 1,270 px (606 px of scroll); "Continue to Alignment" sits at 374–414 px, well above the 664 px fold; the only element crossing the fold inside the card is the stage's "Sky: Daylight / Pause motion" strip at 745–781 px. Nothing is truncated, so no phone-fit pass is planned — scroll into the 477 px footer is expected.
 - **Step 2 (Align)**: `status: 'align'` renders `BuilderAlignmentCard` with 1 round of 3–5 tailored multiple-choice questions before compiling the final bot (`status: 'ok'`). Trading ideas with offline limits compile to `ok` with a `warning`; non-trading inputs stay `declined`.
-- **Step 3 (Backtest & Go Live)**: `CompiledBotWorkspace` inside `PageLayout` over `GlobalBackground`. Its first block is `BuilderBotLiveStatus` for any saved bot, followed by `BuilderStatusStrip` (work axis), an in-flow `compiled-bot-live-warning` banner, `CompiledBotSummaryCard` (with the `bot-visibility-notice` public/private disclosure, a recessed `compiled-bot-next-action` trough highlighting the primary CTA), and `BuilderStepper` (Step 3 active). **Save-then-navigate**: `handleSaveRecipe` persists an unsaved bot and then `navigate({ to: '/recipes/$recipeId', params: { recipeId: saved.id } })`; an already-saved bot stays put. Enabling live navigates to `/recipes/live/$recipeId/runs`. Empty-prompt guard disables Save/Backtest/live.
+- **Step 3 (Backtest & Go Live)**: `CompiledBotWorkspace` inside `PageLayout` over `GlobalBackground`. Its first block is `BuilderBotLiveStatus` for any saved bot, followed by `BuilderStatusStrip` (work axis), an in-flow `compiled-bot-live-warning` banner, `CompiledBotSummaryCard` (with the `bot-visibility-notice` public disclosure, a recessed `compiled-bot-next-action` trough highlighting the primary CTA), and `BuilderStepper` (Step 3 active). **Save-then-navigate**: `handleSaveRecipe` persists an unsaved bot and then `navigate({ to: '/recipes/$recipeId', params: { recipeId: saved.id } })`; an already-saved bot stays put. Enabling live navigates to `/recipes/live/$recipeId/runs`. Empty-prompt guard disables Save/Backtest/live.
 - Calm lower workspace (`CompiledBotBlueprintSection`) with a WAI-ARIA segmented tab bar (`Blocks & Tools` | `Prompt Preview`).
 
 #### `/recipes` — My Bots Dashboard (`RecipeDashboardPage`)
-- **Bot cards** (`BotCard`, fluid grid): the name link targets `/recipes/$recipeId` (Bot Overview) with an always-visible chevron; the live badge links to `/recipes/live/$recipeId/runs`; owner actions (Enable/Pause Live, Remove, **Public/Private visibility toggle**) plus a `+ Build New Bot` CTA to `/build`.
+- **Bot cards** (`BotCard`, fluid grid): the name link targets `/recipes/$recipeId` (Bot Overview) with an always-visible chevron; the live badge links to `/recipes/live/$recipeId/runs`; owner actions (Enable/Pause Live, Remove) plus a `+ Build New Bot` CTA to `/build`.
 - **In-flight state**: the card derives the pending destination from the router via `pendingRecipeTarget(state.status, state.location)`, which now reports `workspace` for `/recipes/<id>` and `/recipes/<id>/edit` and `live` for `/recipes/live/<id>`. See [[concepts/state-machines]] §2.12.
 - **Quota strip**, **Recent backtests strip**, **Alerts inbox**, **Waitlist pledge modal**.
 
@@ -154,50 +154,32 @@ The studio discloses this before a backtest is spent: `apps/web/src/features/rec
 
 `fetchLivePortfolioAndRuns` and `fetchRecipeOverview` accept a nullable `userId`. Non-owner reads of public/template recipes are served from bounded 30-second in-memory caches (`publicLiveCache`, `publicOverviewCache`, max 50 entries, oldest-evicted); owner reads are never cached. `clearPublicRecipeReadCaches()` clears both (test/ops hook), and `invalidatePublicRecipeCache(recipeId)` drops a single recipe's entries on every save, archive, live toggle, live switch, and Turbo activation.
 
-**Cached-read guard**: `isStillPubliclyReadable(db, recipeId)` performs a lightweight indexed read (`select('id, is_public, is_template, archived_at')`) before serving any cached payload. If the bot has been made private or archived since the cache was populated, the guard returns `false` and the full fetch path runs, which enforces the read gate and returns `Unauthorized`. This prevents a stale public cache from outliving the owner's visibility change.
+**Cached-read guard**: `isStillPubliclyReadable(db, recipeId)` performs a lightweight indexed read (`select('id, is_public, is_template, archived_at')`) before serving any cached payload. If the bot has been archived, or a stale replica still reports it non-public, since the cache was populated, the guard returns `false` and the full fetch path runs, which enforces the read gate and returns `Unauthorized`. This prevents a stale public cache from outliving an archive.
 
 `assertReadableRecipeRow` enforces that a non-owner can only read `is_public`/`is_template` rows and never an archived one, and `fetchRecipeOverview` strips the row `id` from the returned `strategy` for non-owners so the owner's `user_id` is never leaked.
 
-## 8. Owner-Controlled Visibility (`is_public`)
+## 8. Bots Are Always Public (`is_public`)
 
-Each recipe carries an `is_public` boolean column (`NOT NULL DEFAULT TRUE`) that controls:
-- Whether strangers can read the bot's overview, performance, behaviour, and run-trace pages
-- Whether the bot is eligible for the leaderboard (`get_llm_leaderboard_metrics` filters user bots to `is_public = TRUE`)
-- Whether the bot appears in the public Recipe Gallery
+`strategy_recipes.is_public` is a constant-true flag (`NOT NULL DEFAULT TRUE`, migration `20261209200000_bots_are_always_public.sql`). There is no privacy switch: the migration backfills every existing row and adds `CONSTRAINT strategy_recipes_public_only CHECK (is_public)`, so an insert or update that tries to store FALSE fails at the database. RLS and the leaderboard RPCs still read the column, which is why it was kept as a flag rather than dropped.
 
-**Server function**: `setRecipeVisibilityFn` (`apps/web/src/features/recipes/api/set-recipe-visibility.ts`) — a `POST` server function that:
-- Verifies ownership against the stored row (not trusted from the caller)
-- Rejects starter templates (`is_template = TRUE`), which are public by definition
-- Rejects archived/removed bots (`archived_at IS NOT NULL`), which have their own `restore` flow
-- Updates only `is_public`, deliberately leaving `updated_at` untouched (visibility is not a content edit; bumping it would trip the showcase publisher's graph-drift guard)
-- Logs the transition (`console.info`) for audit trail
-- Calls `invalidatePublicRecipeCache(recipeId)` to immediately drop stale public reads
+What the flag still means:
+- Strangers can read the bot's overview, performance, behaviour, and run-trace pages
+- The bot is eligible for the leaderboard (`get_llm_leaderboard_metrics` filters user bots to `is_public = TRUE`)
+- The bot appears in the public Recipe Gallery and prompts library
 
-**Client hook**: `useRecipeVisibility` (`apps/web/src/features/recipes/utils/use-recipe-visibility.ts`) — a confirmed (non-optimistic) toggle:
-- Calls `setRecipeVisibilityFn` with the opposite of the current `is_public`
-- Only updates the local list via `onChanged` **after** the server confirms
-- A failure leaves the row untouched and surfaces the error message in-flow
-- Uses a ref latch (`inFlight`) to prevent double-submits in the same tick
+Every write path stores TRUE: `saveRecipe` sets it only on insert and never writes it on update; `forkRecipe` inserts TRUE instead of inheriting the source row; `publish_showcase` and `starter_templates` already write TRUE. The owner-facing toggle (`BotVisibilityToggle`), its server function (`setRecipeVisibilityFn`) and client hook (`useRecipeVisibility`) were deleted with the migration; a cached client calling the removed endpoint gets no route, and the CHECK rejects the write even if it reached PostgREST.
 
-**UI component**: `BotVisibilityToggle` (`apps/web/src/features/recipes/components/BotVisibilityToggle.tsx`) — a quiet outline button rendered through the design-system `Button` primitive:
-- Label reads the current state: "Public" / "Private"
-- `aria-pressed` carries the state; `aria-label` names the flip ("Bot visibility for {name}") so screen readers never infer from the visible word
-- Disabled while the mutation is in flight (`isTogglingVisibility`)
-- Deliberately low-emphasis: this is an opt-out, not a primary action
+Archived rows (`archived_at IS NOT NULL`) stay out of the gallery, prompts library and leaderboard through their existing filters, and the migration tightens the anon `SELECT` policy to `(is_public = TRUE AND archived_at IS NULL) OR is_template = TRUE`. The one legacy two-stage system row was archived (`archived_at`, `is_live = FALSE`, `turbo_expires_at = NULL`) because a `NOT VALID` single-stage check still rejects an UPDATE of that row; the check was dropped and re-added `NOT VALID` around the backfill.
 
-**Default-on disclosure at birth**: because the default is public, a freshly compiled bot is listed in the gallery and on the leaderboard the moment it is saved. `CompiledBotSummaryCard` therefore renders a `bot-visibility-notice` line (`data-testid="bot-visibility-notice"`) directly under the identity row: a public bot reads "Public bot — it appears in the gallery and on the leaderboard. Switch it to Private any time from My Bots.", while a bot the owner already took private reads "Private bot — only you can see it. Publish it from My Bots to enter the leaderboard." `CompiledBotWorkspace` feeds the card `isPublic={currentSavedRecord?.is_public ?? true}`, so an unsaved draft is described as public (the state it will get on save) and a saved private bot never claims publication. `CompiledBotSummaryCard.test.tsx` pins both branches.
+**Disclosure at birth**: `CompiledBotSummaryCard` renders a static `bot-visibility-notice` line (`data-testid="bot-visibility-notice"`) under the identity row: "Public bot — every bot appears in the gallery and on the leaderboard." `CompiledBotSummaryCard.test.tsx` pins the copy and the absence of a private branch.
 
-`fetchUserRecipes` (`apps/web/src/features/recipes/api/recipes-quota-api.ts`) maps the column through `Boolean(row.is_public)` explicitly rather than spreading the raw database value, so the summary type never carries a raw value and a future default change cannot silently publish a row the read gate would hide.
-
-**Deliberate non-goals** (decided 2026-11-25):
-- **Privacy stays free.** It is not an entitlement and must never read a tier flag. `user_quotas.tier` (`beta_starter`) only gates live slots (`max_live_recipes`), concurrency and daily limits, and no billing integration exists in the codebase, so a private-bot paywall would have no payment rail. Revisit only if one lands — do not add a "ready for later" flag.
-- **No visibility-flip audit table.** The `console.info` line in `setRecipeVisibility` is the record. `system_audits` is not a substitute: `anon`/`authenticated` hold SELECT on every row (the public audits page reads it) and engine cleanup deletes RESOLVED/IGNORED rows after 30 days, so a flip log there would both publish which user hid which bot and silently expire. Add a dedicated table when a support or moderation flow needs per-flip history.
+`fetchUserRecipes` (`apps/web/src/features/recipes/api/recipes-quota-api.ts`) still maps the column through `Boolean(row.is_public)`; the value is always true now, but the summary type keeps an explicit boolean rather than spreading a raw database value.
 
 ## 9. Fork (Copy Into Your Account)
 - `forkRecipe` (`apps/web/src/features/recipes/api/fork-recipe.ts`) copies a public/template/own recipe → new row owned by the caller
 - Strips live scheduling, publication, and the Turbo window (`is_live: false`, `is_template: false`)
 - Resets the paper ledger to $10,000 cash
-- **A fork inherits its source's visibility** — `is_public: Boolean(row.is_public)`. Forking a starter template (public by definition) yields a public bot; forking a bot the owner hid yields a private copy, because republishing a private strategy under a new name would leak it. `fork-recipe.test.ts` pins both branches ("keeps the fork of a private bot private" and the public template copy) alongside the unchanged `is_live: false` / `paper_cash: 10000` assertions.
+- **A fork is always public** — `is_public: true`. Every bot is public, so a copy cannot be born private; the non-owner read gate still refuses a stale-replica row that is not public.
 
 ## 10. Draft & Explicit Save (`useRecipeDraft`)
 - `RecipeSaveState`: `idle` → `saving` → `saved` | `error`

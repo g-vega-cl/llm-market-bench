@@ -44,6 +44,7 @@ def test_migrations_exist_and_sort_last():
         "20261207235716_create_monid_ingest_tables.sql",
         "20261208050000_monid_lane_health.sql",
         "20261209190000_archive_three_superseded_agent_books.sql",
+        "20261209200000_bots_are_always_public.sql",
     ]
     paths = [MIGRATIONS_DIR / name for name in expected]
     assert MIGRATION.is_file() and all(path.is_file() for path in paths[1:])

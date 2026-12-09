@@ -41,12 +41,6 @@ export async function fetchPublicRecipes(): Promise<StrategyRecipeRecord[]> {
     return (data || []) as StrategyRecipeRecord[];
 }
 
-/**
- * Publication intent, resolved once below. `'preserve'` is the studio's default:
- * an ordinary save must never change whether a recipe is publicly visible.
- */
-export type RecipePublication = 'preserve' | 'publish' | 'unpublish';
-
 export interface SaveRecipeOptions {
     /**
      * Explicitly bring a removed strategy back into My Strategies. Only the
@@ -60,7 +54,6 @@ export interface SaveRecipeOptions {
 export async function saveRecipe(
     recipe: PushStrategy,
     userId: string,
-    publication: RecipePublication = 'preserve',
     { restore = false }: SaveRecipeOptions = {},
 ): Promise<StrategyRecipeRecord> {
     assertSingleLlmStage(recipe);
@@ -95,13 +88,12 @@ export async function saveRecipe(
         updated_at: new Date().toISOString(),
     };
 
-    // Only an explicit decision may change publication state, so a published
-    // showcase recipe is never silently unpublished by editing it in the studio.
-    // Restoring a removed strategy is equally explicit: it is opt-in, never a
-    // side effect of the persist that precedes Run Live or Backtest.
+    // Restoring a removed strategy is explicit: it is opt-in, never a side
+    // effect of the persist that precedes Run Live or Backtest. Visibility is
+    // not part of an edit — every bot is public and the column is guarded by a
+    // CHECK constraint, so a save never writes it.
     const writePayload = {
         ...basePayload,
-        ...(publication === 'preserve' ? {} : { is_public: publication === 'publish' }),
         ...(restore ? { archived_at: null } : {}),
     };
 
@@ -139,7 +131,7 @@ export async function saveRecipe(
         .from('strategy_recipes')
         .insert({
             ...writePayload,
-            is_public: publication !== 'unpublish',
+            is_public: true,
             concurrency_config: {
                 max_open_trades: 4,
                 max_equity_pct_per_trade: 25.0,
@@ -178,7 +170,7 @@ export const saveRecipeFn = createServerFn({ method: 'POST' })
             }
         }
 
-        return saveRecipe(recipe, ownerId, 'preserve', { restore });
+        return saveRecipe(recipe, ownerId, { restore });
     });
 
 export async function fetchRecipeById(

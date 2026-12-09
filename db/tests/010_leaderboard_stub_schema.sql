@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS public.strategy_recipes (
     user_id UUID NOT NULL DEFAULT gen_random_uuid(),
     name TEXT NOT NULL DEFAULT 'stub',
     is_live BOOLEAN NOT NULL DEFAULT FALSE,
-    is_public BOOLEAN NOT NULL DEFAULT TRUE,
+    is_public BOOLEAN NOT NULL DEFAULT TRUE CHECK (is_public),
     is_template BOOLEAN NOT NULL DEFAULT FALSE,
     archived_at TIMESTAMPTZ,
     graph_json JSONB NOT NULL DEFAULT '{"stages": []}'::JSONB,

@@ -332,7 +332,7 @@ describe('saveRecipe', () => {
         expect(update?.payload).not.toHaveProperty('is_public');
     });
 
-    it('applies an explicit publication decision while new recipes default to public', async () => {
+    it('creates new recipes public and never writes visibility on update', async () => {
         const { db, calls } = createMockDb({
             'select:strategy_recipes': { data: { user_id: 'user-1' } },
             'update:strategy_recipes': { data: recipeRow({ is_public: true }) },
@@ -340,13 +340,11 @@ describe('saveRecipe', () => {
         });
         mockAdminDb = db;
 
-        await saveRecipe({ ...STARTER_RECIPES[0], id: 'rec-1' }, 'user-1', 'publish');
-        await saveRecipe({ ...STARTER_RECIPES[0], id: 'rec-1' }, 'user-1', 'unpublish');
+        await saveRecipe({ ...STARTER_RECIPES[0], id: 'rec-1' }, 'user-1');
         await saveRecipe({ ...STARTER_RECIPES[0] }, 'user-1');
 
-        const updates = calls.filter((call) => call.op === 'update');
-        expect(updates[0]?.payload).toMatchObject({ is_public: true });
-        expect(updates[1]?.payload).toMatchObject({ is_public: false });
+        const update = calls.find((call) => call.op === 'update');
+        expect(update?.payload).not.toHaveProperty('is_public');
         const insert = calls.find((call) => call.op === 'insert');
         expect(insert?.payload).toMatchObject({ is_public: true });
     });
@@ -373,7 +371,7 @@ describe('saveRecipe', () => {
         });
         mockAdminDb = db;
 
-        await saveRecipe({ ...STARTER_RECIPES[0], id: 'rec-1' }, 'user-1', 'preserve', {
+        await saveRecipe({ ...STARTER_RECIPES[0], id: 'rec-1' }, 'user-1', {
             restore: true,
         });
 

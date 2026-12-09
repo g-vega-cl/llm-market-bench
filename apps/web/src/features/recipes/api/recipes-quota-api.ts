@@ -384,9 +384,8 @@ export async function fetchUserRecipes(userId: string): Promise<RecipeSummaryIte
         .limit(20);
 
     if (error) throw new Error(error.message);
-    // `is_public` is NOT NULL DEFAULT TRUE, but map it explicitly so the summary
-    // type never carries a raw database value and a future default change cannot
-    // silently publish a row the read gate would hide.
+    // `is_public` is a constant TRUE enforced by a CHECK constraint; map it
+    // explicitly so the summary type never carries a raw database value.
     return ((data || []) as RecipeSummaryItem[]).map((row) => ({
         ...row,
         is_public: Boolean(row.is_public),

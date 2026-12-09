@@ -25,7 +25,7 @@ const strategy: PushStrategy = {
     ],
 };
 
-function renderCard(overrides: { isPublic?: boolean } = {}) {
+function renderCard() {
     return render(
         <CompiledBotSummaryCard
             strategy={strategy}
@@ -41,24 +41,16 @@ function renderCard(overrides: { isPublic?: boolean } = {}) {
             onSave={vi.fn()}
             onBacktest={vi.fn()}
             onToggleLive={vi.fn()}
-            {...overrides}
         />,
     );
 }
 
 describe('CompiledBotSummaryCard visibility notice', () => {
-    it('tells the owner a freshly compiled bot is public', () => {
+    it('tells the owner every bot is public', () => {
         renderCard();
         const notice = screen.getByTestId('bot-visibility-notice');
         expect(notice.textContent).toMatch(/Public bot/i);
         expect(notice.textContent).toMatch(/gallery/i);
-        expect(notice.textContent).toMatch(/My Bots/i);
-    });
-
-    it('says a private bot is private instead of claiming publication', () => {
-        renderCard({ isPublic: false });
-        const notice = screen.getByTestId('bot-visibility-notice');
-        expect(notice.textContent).toMatch(/Private bot/i);
-        expect(notice.textContent).not.toMatch(/Public bot/i);
+        expect(notice.textContent).not.toMatch(/Private/i);
     });
 });

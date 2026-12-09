@@ -49,7 +49,9 @@ The handler reads the JSONB result and refreshes its local variables from the au
 - Derives cash-only Reg-T metrics and `total_equity` from locked post-trade state (`buying_power = sma`, `excess_liquidity = sma`, `maintenance_margin = 0`, `realized = cash + positions_cost`).
 - Returns the JSONB payload described above.
 
-The migration adds the `p_reasoning_trace TEXT DEFAULT NULL` parameter (dropping the prior 10- and 11-arg signatures first) so the intraday live-spy-trader path has parity with the reasoning trace stored on `trades`.
+The migration adds the `p_reasoning_trace TEXT DEFAULT NULL` parameter, dropping the previous ten-argument signature and its own eleven-argument one first so a re-apply is idempotent and no overload survives. Because the parameter is optional, the ten-argument `Portfolio.execute_trade` call still resolves against the same function.
+
+The file first shipped with the parameter appended to `VALUES` but not to the `INSERT` column list (14 values, 13 columns) and with its `REVOKE`/`GRANT`/`COMMENT` naming the ten-argument signature the file had just dropped, so it could not be applied. It was never run: until 2026-12-09 the database still carried the ten-argument function, so any intraday `BUY`/`SELL` would have answered `PGRST202`. `live-spy-trader` wrote no trade between 2026-11-25 and the fix while its turns logged `HOLD` throughout, which is why nothing surfaced. `apps/engine/tests/test_migration_sql_contracts.py` now fails a migration whose `INSERT` column and value counts disagree, or whose grants name a signature the same file does not create.
 
 ## Related
 

@@ -184,7 +184,8 @@ BEGIN
         realized_pnl,
         realized_pnl_pct,
         idempotency_key,
-        alpaca_status
+        alpaca_status,
+        reasoning_trace
     )
     VALUES (
         p_portfolio_id,
@@ -253,15 +254,15 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.execute_portfolio_trade(
-    UUID, TEXT, TEXT, INTEGER, NUMERIC, UUID, TEXT, UUID, JSONB, TEXT
+    UUID, TEXT, TEXT, INTEGER, NUMERIC, UUID, TEXT, UUID, JSONB, TEXT, TEXT
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.execute_portfolio_trade(
-    UUID, TEXT, TEXT, INTEGER, NUMERIC, UUID, TEXT, UUID, JSONB, TEXT
+    UUID, TEXT, TEXT, INTEGER, NUMERIC, UUID, TEXT, UUID, JSONB, TEXT, TEXT
 ) TO service_role;
 
 COMMENT ON FUNCTION public.execute_portfolio_trade(
-    UUID, TEXT, TEXT, INTEGER, NUMERIC, UUID, TEXT, UUID, JSONB, TEXT
+    UUID, TEXT, TEXT, INTEGER, NUMERIC, UUID, TEXT, UUID, JSONB, TEXT, TEXT
 ) IS 'Atomically executes a BUY/SELL trade across portfolio_positions, trades, and portfolios with row locking, SQL-derived Reg-T/equity metrics, idempotency_key deduplication, and optional alpaca_status.';
 
 NOTIFY pgrst, 'reload schema';

@@ -188,6 +188,9 @@ FRED_CACHE_TTL_HOURS = int(os.getenv("FRED_CACHE_TTL_HOURS", 12))
 # enforced in code (see ingest/monid_news.py).
 MONID_API_KEY = os.getenv("MONID_API_KEY", "")
 
+# --- Self-hosted Firecrawl (workstation) ---
+FIRECRAWL_BASE_URL = os.getenv("FIRECRAWL_BASE_URL", "").rstrip("/")
+
 MASSIVE_API_KEY = os.getenv("MASSIVE_API_KEY") or os.getenv("POLYGON_API_KEY", "")
 MASSIVE_BASE_URL = os.getenv("MASSIVE_BASE_URL", "https://api.polygon.io").rstrip("/")
 OPTIONS_CACHE_TTL_SECONDS = int(os.getenv("OPTIONS_CACHE_TTL_SECONDS", 3600))  # 1 hour default

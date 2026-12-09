@@ -100,6 +100,11 @@ The wire above answers "what happened"; the research lane answers "what the crow
 - **Health.** Reported under its own `news_monid` key, so a lane failure cannot mark the `news` synthesis healthy; a per-URL `bot_blocked` is data, not a loop failure. The entry reads `LanePaused:<lanes>`, `LaneHalted` (the spend guard firing — previously indistinguishable from green), `LaneProviderDown` (every query failed), or `ok`.
 - **Configuration.** One environment variable, `MONID_API_KEY` — the lane runs whenever it is non-empty. See [[concepts/env-vars-for-secrets-only]].
 
+## Workstation Firecrawl & Agent-Reach Lanes
+
+- **Self-hosted Firecrawl (`docker/firecrawl/`)**: Runs `api`, `playwright-service`, `redis`, `rabbitmq`, `nuq-postgres`, and `searxng` (JSON enabled) on the primary workstation (`127.0.0.1:3002`), gated by `FIRECRAWL_BASE_URL` in `core/config.py`. `execute_web_search_tool` (`tools/news_memories.py`) tries Firecrawl `/v2/search` first and falls back to DuckDuckGo HTML / FMP. `apps/engine/ingest/firecrawl_news.py` (`--once`) filters junk/stale URLs and persists `MARKET_MOVING` items via `persist_intraday_news`.
+- **Agent-Reach (`apps/engine/ingest/agent_reach_ingest.py`)**: Wraps the workstation `agent-reach` CLI (`rss.feed`, `youtube.transcript`) with zero-cookie channels and persists structured `RESEARCH_CLAIM` + `intraday_news_raw` receipts through `analysis/research_ingest.py`.
+
 ## Related
 
 - [[concepts/jev-news-sieve]]

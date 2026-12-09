@@ -2,7 +2,8 @@
 
 import contextvars
 
-from core.config import logger
+from core.config import FIRECRAWL_BASE_URL, logger
+from ingest.firecrawl_client import firecrawl_search
 from tools._compat import get_db_client
 
 # Context variables for pull-based newsletter workflows
@@ -321,8 +322,24 @@ async def execute_web_search_tool(query: str, max_results: int = 5) -> str:
     query_str = query.strip()
     logger.info(f"Executing web_search tool for query: '{query_str}'")
 
-    # 1. Primary: DuckDuckGo HTML search
-    results = await _search_duckduckgo_html(query_str, max_results)
+    # 1. Primary: Self-hosted Firecrawl search when configured
+    results: list[dict[str, str]] = []
+    if FIRECRAWL_BASE_URL:
+        fc_hits = await firecrawl_search(
+            query_str, base_url=FIRECRAWL_BASE_URL, limit=max_results, scrape_markdown=False
+        )
+        results = [
+            {
+                "title": h["title"],
+                "snippet": h.get("snippet") or h.get("markdown", "")[:250],
+                "url": h["url"],
+            }
+            for h in fc_hits
+        ]
+
+    # 2. Fallback: DuckDuckGo HTML search
+    if not results:
+        results = await _search_duckduckgo_html(query_str, max_results)
 
     # 2. Fallback: FMP Stock News Search if ticker is present in query or general search had no hits
     if not results:

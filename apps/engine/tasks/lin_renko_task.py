@@ -44,40 +44,66 @@ async def execute_lin_trade_decision(
         return None
 
     if action in ("BUY_LONG", "BUY"):
-        # Position sizing: rebalance toward target_position_pct (capped at 25% max) based on total equity
+        # Rebalance toward target_position_pct (capped at 25%) in whole shares
+        # based on total equity.
         held_pos = portfolio.positions.get("LIN")
         held_qty = held_pos.quantity if held_pos else 0
         total_equity = portfolio.cash_balance + (held_qty * current_price)
 
         alloc_pct = min(target_pos_pct, 0.25)
         target_val = total_equity * alloc_pct
-        target_shares = int(target_val / current_price)
-        shares_to_buy = target_shares - held_qty
+        # Nearest whole share, never floor: a 15% target on this book is 2.886
+        # shares, and `int(2.886) - 2 == 0` reads as "target already met" on
+        # every tick, so the lane could never top up or trim.
+        # Rounding up must not breach the cap, though: a 25% ask rounds to 5
+        # shares (26.0%) and 4 shares at $700 (28.0%), so clamp to the largest
+        # whole-share count the 25% limit allows.
+        max_by_cap = int((0.25 * total_equity) / current_price)
+        target_shares = min(int(target_val / current_price + 0.5), max_by_cap)
+        gap = target_shares - held_qty
 
-        if shares_to_buy <= 0:
+        if gap > 0:
+            # Ensure we do not exceed available cash balance
+            max_affordable = int(portfolio.cash_balance / current_price)
+            quantity = min(gap, max_affordable)
+
+            if quantity >= 1 and portfolio.cash_balance >= (quantity * current_price):
+                logger.info(f"Executing BUY for {quantity} LIN shares (${quantity * current_price:,.2f})...")
+                return await portfolio.execute_trade(
+                    ticker="LIN",
+                    quantity=quantity,
+                    price=current_price,
+                    signal="BUY",
+                    skip_alpaca_mirror=True,
+                )
             logger.info(
-                f"LIN position already meets or exceeds target allocation ({held_qty}/{target_shares} shares, target_pct: {alloc_pct:.1%}). Holding."
+                f"Insufficient cash for BUY {gap} LIN shares @ ${current_price:.2f} "
+                f"(cash: ${portfolio.cash_balance:,.2f})."
             )
             return None
 
-        # Ensure we do not exceed available cash balance
-        max_affordable = int(portfolio.cash_balance / current_price)
-        quantity = min(shares_to_buy, max_affordable)
-
-        if quantity >= 1 and portfolio.cash_balance >= (quantity * current_price):
-            logger.info(f"Executing BUY for {quantity} LIN shares (${quantity * current_price:,.2f})...")
-            return await portfolio.execute_trade(
-                ticker="LIN",
-                quantity=quantity,
-                price=current_price,
-                signal="BUY",
-                skip_alpaca_mirror=True,
-            )
-        else:
-            logger.info(
-                f"Insufficient cash for BUY {shares_to_buy} LIN shares @ ${current_price:.2f} (cash: ${portfolio.cash_balance:,.2f})."
-            )
+        if gap < 0:
+            # The model's own target is below the carried exposure: trim to it.
+            quantity = min(-gap, held_qty)
+            if quantity >= 1:
+                logger.info(
+                    f"Executing SELL for {quantity} LIN shares @ ${current_price:.2f} "
+                    f"to reach {alloc_pct:.1%} target (held {held_qty})."
+                )
+                return await portfolio.execute_trade(
+                    ticker="LIN",
+                    quantity=quantity,
+                    price=current_price,
+                    signal="SELL",
+                    skip_alpaca_mirror=True,
+                )
             return None
+
+        logger.info(
+            f"LIN position already meets target allocation ({held_qty}/{target_shares} shares, "
+            f"target_pct: {alloc_pct:.1%}). Holding."
+        )
+        return None
 
     elif action in ("EXIT_LONG", "SELL", "SHORT"):
         # Sell entire held position of LIN

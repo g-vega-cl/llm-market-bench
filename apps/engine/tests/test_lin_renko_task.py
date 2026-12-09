@@ -215,6 +215,165 @@ async def test_execute_lin_trade_decision_strict_single_ticker_guard():
 
 
 @pytest.mark.asyncio
+async def test_execute_lin_trade_decision_fractional_target_tops_up():
+    """A 15% target is 2.886 shares on the live book; it must round to 3, not floor to 2.
+
+    Flooring made `int(2.886) - 2 == 0` read as "target already met" on every
+    tick, which is how the lane sat at 2 shares from 2026-11-24 onward.
+    """
+    mock_portfolio = AsyncMock()
+    mock_portfolio.owner_id = "lin-renko-agent-deepseek-flash"
+    mock_portfolio.cash_balance = 8947.33
+    mock_portfolio.positions = {"LIN": Position(ticker="LIN", quantity=2, average_cost_basis=515.03)}
+    mock_trade_id = uuid4()
+    mock_portfolio.execute_trade = AsyncMock(return_value=mock_trade_id)
+
+    decision = {
+        "decision": "BUY_LONG",
+        "confidence": 0.75,
+        "target_position_pct": 0.15,
+        "reasoning": "Renko continuation",
+    }
+
+    # Equity = 8,947.33 + 2 * 518.99 = 9,985.31; 15% = 1,497.80 = 2.886 shares.
+    trade_id = await execute_lin_trade_decision(mock_portfolio, decision, current_price=518.99)
+
+    assert trade_id == mock_trade_id
+    mock_portfolio.execute_trade.assert_awaited_once_with(
+        ticker="LIN",
+        quantity=1,
+        price=518.99,
+        signal="BUY",
+        skip_alpaca_mirror=True,
+    )
+
+
+@pytest.mark.asyncio
+async def test_execute_lin_trade_decision_fractional_target_trims():
+    """A lower fractional target must sell the excess, not report "already met"."""
+    mock_portfolio = AsyncMock()
+    mock_portfolio.owner_id = "lin-renko-agent-deepseek-flash"
+    mock_portfolio.cash_balance = 7428.00
+    mock_portfolio.positions = {"LIN": Position(ticker="LIN", quantity=3, average_cost_basis=511.20)}
+    mock_trade_id = uuid4()
+    mock_portfolio.execute_trade = AsyncMock(return_value=mock_trade_id)
+
+    decision = {
+        "decision": "BUY_LONG",
+        "confidence": 0.55,
+        "target_position_pct": 0.10,
+        "reasoning": "Trend weakening, cutting exposure",
+    }
+
+    # Equity = 7,428.00 + 3 * 518.99 = 8,984.97; 10% = 898.50 = 1.731 shares -> 2.
+    trade_id = await execute_lin_trade_decision(mock_portfolio, decision, current_price=518.99)
+
+    assert trade_id == mock_trade_id
+    mock_portfolio.execute_trade.assert_awaited_once_with(
+        ticker="LIN",
+        quantity=1,
+        price=518.99,
+        signal="SELL",
+        skip_alpaca_mirror=True,
+    )
+
+
+@pytest.mark.asyncio
+async def test_execute_lin_trade_decision_fractional_target_is_idempotent():
+    """Once the rounded target is held, the same signal must not trade again."""
+    mock_portfolio = AsyncMock()
+    mock_portfolio.owner_id = "lin-renko-agent-deepseek-flash"
+    mock_portfolio.cash_balance = 8428.34
+    mock_portfolio.positions = {"LIN": Position(ticker="LIN", quantity=3, average_cost_basis=515.03)}
+    mock_portfolio.execute_trade = AsyncMock()
+
+    decision = {
+        "decision": "BUY_LONG",
+        "confidence": 0.80,
+        "target_position_pct": 0.15,
+        "reasoning": "Holding the line",
+    }
+
+    # Same equity as the top-up case, but 3 shares held: 2.886 rounds to 3, gap 0.
+    trade_id = await execute_lin_trade_decision(mock_portfolio, decision, current_price=518.99)
+
+    assert trade_id is None
+    mock_portfolio.execute_trade.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_execute_lin_trade_decision_zero_target_flattens():
+    """BUY_LONG with a 0% target means flat; a negative target cannot invert the side."""
+    for target_pct in (0.0, -0.10):
+        mock_portfolio = AsyncMock()
+        mock_portfolio.owner_id = "lin-renko-agent-deepseek-flash"
+        mock_portfolio.cash_balance = 8947.33
+        mock_portfolio.positions = {"LIN": Position(ticker="LIN", quantity=2, average_cost_basis=515.03)}
+        mock_trade_id = uuid4()
+        mock_portfolio.execute_trade = AsyncMock(return_value=mock_trade_id)
+
+        decision = {
+            "decision": "BUY_LONG",
+            "confidence": 0.30,
+            "target_position_pct": target_pct,
+            "reasoning": "No conviction",
+        }
+
+        trade_id = await execute_lin_trade_decision(mock_portfolio, decision, current_price=518.99)
+
+        assert trade_id == mock_trade_id, f"target {target_pct} should flatten"
+        mock_portfolio.execute_trade.assert_awaited_once_with(
+            ticker="LIN",
+            quantity=2,
+            price=518.99,
+            signal="SELL",
+            skip_alpaca_mirror=True,
+        )
+
+
+@pytest.mark.asyncio
+async def test_execute_lin_trade_decision_never_breaches_the_equity_cap():
+    """A 25% ask must land on the largest whole-share count that stays under the cap."""
+    for price, expected_qty in ((518.99, 4), (700.0, 3)):
+        mock_portfolio = AsyncMock()
+        mock_portfolio.owner_id = "lin-renko-agent-deepseek-flash"
+        mock_portfolio.cash_balance = 9985.31
+        mock_portfolio.positions = {}
+        mock_portfolio.execute_trade = AsyncMock(return_value=uuid4())
+
+        decision = {
+            "decision": "BUY_LONG",
+            "confidence": 0.99,
+            "target_position_pct": 0.25,
+            "reasoning": "Maximum conviction",
+        }
+
+        # Nearest-share would say 5 @ 518.99 (26.0%) and 4 @ 700 (28.0%).
+        await execute_lin_trade_decision(mock_portfolio, decision, current_price=price)
+
+        kwargs = mock_portfolio.execute_trade.await_args.kwargs
+        assert kwargs["quantity"] == expected_qty
+        assert expected_qty * price <= 0.25 * 9985.31, f"{expected_qty} @ {price} breaches the cap"
+
+
+@pytest.mark.asyncio
+async def test_execute_lin_trade_decision_trim_never_exceeds_holding():
+    """A 0% target on a flat book must not emit a zero or negative SELL."""
+    mock_portfolio = AsyncMock()
+    mock_portfolio.owner_id = "lin-renko-agent-deepseek-flash"
+    mock_portfolio.cash_balance = 10000.0
+    mock_portfolio.positions = {}
+    mock_portfolio.execute_trade = AsyncMock()
+
+    decision = {"decision": "BUY_LONG", "confidence": 0.1, "target_position_pct": 0.0}
+
+    trade_id = await execute_lin_trade_decision(mock_portfolio, decision, current_price=518.99)
+
+    assert trade_id is None
+    mock_portfolio.execute_trade.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_lin_renko_flow_execution_mocked():
     """Verify full LIN Renko dedicated flow runs and executes trade on isolated portfolio."""
     mock_sb = MagicMock()

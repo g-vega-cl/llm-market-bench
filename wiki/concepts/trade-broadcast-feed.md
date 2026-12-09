@@ -112,7 +112,8 @@ Drain code lives in `apps/engine/notifications/` (`relay.py`, `message.py`,
 
 Recipe and user bots persist to `strategy_recipes.paper_trades` / `paper_positions`
 JSONB and never write `public.trades`, so they are excluded for free. `test_model`
-and the eight archived owners are filtered out in the trigger.
+and the eleven archived owners (eight `sys-*` lanes and three superseded agent
+books) are filtered out in the trigger.
 
 ## Related
 

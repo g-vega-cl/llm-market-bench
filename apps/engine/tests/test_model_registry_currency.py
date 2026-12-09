@@ -173,7 +173,13 @@ def test_no_retired_model_ids_in_production_paths():
 
 
 def test_archived_portfolio_ids_are_retired_models_only():
-    """The archive list must only ever contain ids that are genuinely retired."""
+    """The archive list must only ever contain ids that are genuinely retired.
+
+    Archived ids name a lane, not a model: a mechanical `sys-*` owner may be
+    retired, and so may an agent book whose model was replaced. The safety
+    property is the same for both — a configured model must never be archived,
+    or a live lane would stop being marked while it keeps trading.
+    """
     registry = _registry()
     archived = set(registry.get("ARCHIVED_PORTFOLIO_OWNER_IDS", []))
     assert archived, "ARCHIVED_PORTFOLIO_OWNER_IDS must not be empty while retired portfolios exist"
@@ -187,13 +193,18 @@ def test_archived_portfolio_ids_are_retired_models_only():
         "jev-local-autoresearched",
     }
     for owner_id in archived:
-        assert owner_id.startswith("sys-"), f"archived owner must be a system portfolio: {owner_id}"
         assert any(fragment in owner_id for fragment in retired_fragments), (
             f"archived owner references a live model id: {owner_id}"
         )
-        assert not any(live in owner_id for live in configured if live != "MiniMax-M3.1-Flash"), (
-            f"archived owner references a configured model: {owner_id}"
-        )
+        if owner_id.startswith("sys-"):
+            # A retired lane may carry a live model id in its name — the lane is
+            # what is retired, and the model keeps trading under its bare id.
+            continue
+        # A bare owner id *is* the model: archiving it would stop its marks
+        # while it keeps trading. Exact membership, not substring matching —
+        # `MiniMax-M3` must stay archiveable while `MiniMax-M3.1-Flash` must not
+        # be, and neither may be excused by the other's presence in the list.
+        assert owner_id not in configured, f"archived owner is a configured model: {owner_id}"
 
 
 def test_retired_id_allowlist_is_display_only():

@@ -48,7 +48,10 @@
     "sys-daily-tlt-close-deepseek-v4-flash",
     "sys-daily-tlt-close-gpt-5.6-luna",
     "sys-daily-spy-close-jev-local-autoresearched",
-    "sys-daily-spy-close-jev-four-regime-champion"
+    "sys-daily-spy-close-jev-four-regime-champion",
+    "gpt-5.6-luna",
+    "MiniMax-M3",
+    "deepseek-v4-flash"
   ]
 }
 

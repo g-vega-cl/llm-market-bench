@@ -27,6 +27,10 @@ RETIRED_OWNER_IDS = {
     "sys-daily-tlt-close-gpt-5.6-luna",
     "sys-daily-spy-close-jev-local-autoresearched",
     "sys-daily-spy-close-jev-four-regime-champion",
+    # Superseded agent books, liquidated to flat cash then retired (2026-12-09).
+    "gpt-5.6-luna",
+    "MiniMax-M3",
+    "deepseek-v4-flash",
 }
 
 

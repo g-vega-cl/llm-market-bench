@@ -15,11 +15,25 @@ from pathlib import Path
 from core.config import ARCHIVED_PORTFOLIO_OWNER_IDS
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-MIGRATION = REPO_ROOT / "db" / "migrations" / "20261205120000_create_trade_broadcast_outbox.sql"
+MIGRATIONS_DIR = REPO_ROOT / "db" / "migrations"
+MIGRATION = MIGRATIONS_DIR / "20261205120000_create_trade_broadcast_outbox.sql"
 
 
 def sql() -> str:
     return MIGRATION.read_text()
+
+
+def archived_array_sql() -> str:
+    """The newest migration that defines the enqueue guard.
+
+    Each revision of `enqueue_trade_broadcasts` carries the archived-owner array
+    inline, and only the last one runs, so parity must be checked against the
+    newest definition — not the original outbox migration, which keeps its own
+    (now historical) copy.
+    """
+    defining = sorted(p for p in MIGRATIONS_DIR.glob("*.sql") if "archived_owner_ids_begin" in p.read_text())
+    assert defining, "no migration inlines the archived-owner guard"
+    return defining[-1].read_text()
 
 
 def test_migrations_exist_and_sort_last():
@@ -29,15 +43,16 @@ def test_migrations_exist_and_sort_last():
         "20261205150000_trade_broadcast_live_window.sql",
         "20261207235716_create_monid_ingest_tables.sql",
         "20261208050000_monid_lane_health.sql",
+        "20261209190000_archive_three_superseded_agent_books.sql",
     ]
-    paths = [REPO_ROOT / "db" / "migrations" / name for name in expected]
+    paths = [MIGRATIONS_DIR / name for name in expected]
     assert MIGRATION.is_file() and all(path.is_file() for path in paths[1:])
-    migrations = sorted(p.name for p in (REPO_ROOT / "db" / "migrations").glob("*.sql"))
+    migrations = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
     assert migrations[-len(expected) :] == expected, migrations[-len(expected) - 1 :]
 
 
 def test_inlined_archive_list_matches_config():
-    body = sql()
+    body = archived_array_sql()
     start = body.index("archived_owner_ids_begin")
     end = body.index("archived_owner_ids_end")
     inlined = set(re.findall(r"'([^']+)'", body[start:end]))

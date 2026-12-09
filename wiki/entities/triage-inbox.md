@@ -29,6 +29,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 
 - [ ] [UNVERIFIED] `apps/engine/tests/test_no_local_supabase_drift.py`:52 — the drift scan covers only `apps/engine/` and `tests/`, so `specs/**/*.py` can hard-index retired `SUPABASE_*` names and pass every gate until the script is actually run; ruff/biome/pre-commit also skip `specs/` (noticed 2026-12-08 during `fix/specs-archive-db-env`; guardrail widening was considered and declined, not measured).
 - [ ] [UNVERIFIED] `specs/daily-spy-session/verify_close.py`:141 — both scripts in that directory fail `ruff format --check` on `main` (long f-string splits), a pre-existing condition outside the region that branch edited (noticed 2026-12-08 during `fix/specs-archive-db-env`; reproduced with `ruff format --check`, left untouched to keep the diff scoped).
+- [ ] [UNVERIFIED] `apps/engine/audit/portfolio_auditor.py`:359 — `wiki/entities/portfolio-auditor.md` and `wiki/concepts/system-portfolios.md` say `audit-portfolios --fix` liquidates stale picks legs, but `_audit_picks_portfolios` only appends to `flagged` and the CLI has no `--fix` (noticed 2026-12-09 during `fix/picks-prior-leg-settlement`; read from the code while fixing the freeze that page describes, not reproduced — the lane now heals on its own entry/exit path instead).
 
 ## Related
 

@@ -29,16 +29,24 @@ def handle_sector_trade(args: argparse.Namespace) -> None:
 
 
 def handle_picks_trade(args: argparse.Namespace) -> None:
-    """Execute daily stock pick portfolio entry, exit, or status check."""
+    """Execute daily stock pick portfolio entry, exit, or status check.
+
+    An entry that refused an owner exits non-zero, like ``handle_sector_trade``: a lane
+    blocked by a stranded leg otherwise reports success to the caller, and neither the
+    scheduled hook nor a manual run can tell "all four books traded" from "one refused".
+    """
     from execution.stock_picks_trading import run_picks_trade
 
-    asyncio.run(
+    result = asyncio.run(
         run_picks_trade(
             action=args.action,
             target_date=args.target_date,
             dry_run=args.dry_run,
         )
     )
+    blocked = (result or {}).get("settlement_blocked") if isinstance(result, dict) else None
+    if blocked or (isinstance(result, dict) and result.get("status") == "error"):
+        raise SystemExit(f"picks-trade {args.action} blocked for {blocked or 'an owner'}: {result}")
 
 
 def handle_daily_trade(args: argparse.Namespace) -> None:

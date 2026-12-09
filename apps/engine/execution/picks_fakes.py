@@ -33,11 +33,16 @@ class _Query:
         self.action = "select"
         self.payload = None
         self.conflict = None
-        self._order = None
+        self._order: list[tuple[str, bool]] = []
         self._limit = None
+        self._range = None
 
-    def select(self, *_args, **_kwargs):
+    def select(self, *args, **_kwargs):
         self.action = "select"
+        # Recorded, not applied: a fake that ignores the projection hides the
+        # "selected a column the caller never asked for" / "forgot a column it needs"
+        # class of defect, which is precisely how the void verifier shipped blind.
+        self.store.selections.append((self.table, args[0] if args else None))
         return self
 
     def insert(self, payload):
@@ -91,11 +96,17 @@ class _Query:
 
     def order(self, column, desc=False, **_kwargs):
         # Applied at execute() so a test can tell an ordered query from an unordered one.
-        self._order = (column, bool(desc))
+        # Chained calls are honoured in call order (successive stable sorts).
+        self._order.append((column, bool(desc)))
         return self
 
     def limit(self, count, **_kwargs):
         self._limit = int(count)
+        return self
+
+    def range(self, start, end, **_kwargs):
+        # PostgREST paging: applied after order() so a paged read can be tested for gaps.
+        self._range = (int(start), int(end))
         return self
 
     def _matches(self, row):
@@ -121,9 +132,11 @@ class _Query:
         rows = self.store.rows.setdefault(self.table, [])
         if self.action == "select":
             selected = [dict(r) for r in rows if self._matches(r)]
-            if self._order is not None:
-                column, desc = self._order
-                selected.sort(key=lambda r: str(r.get(column) or ""), reverse=desc)
+            for column, desc in reversed(self._order):
+                selected.sort(key=lambda r, c=column: str(r.get(c) or ""), reverse=desc)
+            if self._range is not None:
+                start, end = self._range
+                selected = selected[start : end + 1]
             if self._limit is not None:
                 selected = selected[: self._limit]
             return _Response(selected)
@@ -168,6 +181,7 @@ class _Query:
 class FakeSupabase:
     def __init__(self, rows=None):
         self.rows = {name: [dict(r) for r in data] for name, data in (rows or {}).items()}
+        self.selections: list[tuple[str, str | None]] = []
 
     def table(self, name):
         return _Query(self, name)

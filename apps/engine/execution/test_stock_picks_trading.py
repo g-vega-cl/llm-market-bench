@@ -344,51 +344,9 @@ async def test_picks_exit_without_open_legs_is_skipped():
     assert store.count("trades") == 0
 
 
-@pytest.mark.asyncio
-async def test_picks_entries_skip_when_prior_session_has_unclosed_legs():
-    store = seed_session(FakeSupabase(), session="2026-11-19")
-    portfolios, getter = stored_portfolio_getter(store)
-
-    first = await execute_picks_entries(
-        "2026-11-19",
-        price_map=open_price_map(),
-        get_supabase_client_fn=lambda: store,
-        get_or_create_system_portfolio_fn=getter,
-    )
-    assert first["status"] == "success"
-    cash_after_first = {pid: p.cash_balance for pid, p in portfolios.items()}
-
-    # Seed 2026-11-20 with distinct basket IDs so picks_by_basket stays isolated from 2026-11-19.
-    for index, model in enumerate(PICKS_MODEL_TRACKS):
-        bid = f"basket-next-{index}"
-        store.rows["daily_stock_baskets"].append(
-            {"id": bid, "target_date": "2026-11-20", "model_name": model, "status": "pending"}
-        )
-        store.rows["daily_stock_picks"].append(
-            {
-                "id": f"pick-next-{index}",
-                "basket_id": bid,
-                "target_date": "2026-11-20",
-                "model_name": model,
-                "ticker": "AAA",
-                "direction": "UP",
-                "rank": 1,
-                "confidence": 70.0,
-                "status": "pending",
-            }
-        )
-
-    second = await execute_picks_entries(
-        "2026-11-20",
-        price_map=open_price_map(),
-        get_supabase_client_fn=lambda: store,
-        get_or_create_system_portfolio_fn=getter,
-    )
-    assert second["status"] == "skipped"
-    assert all("unclosed prior legs (2026-11-19)" in reason for reason in second["skipped"].values())
-    assert store.count("trades") == 24
-    for pid, p in portfolios.items():
-        assert p.cash_balance == pytest.approx(cash_after_first[pid])
+# The prior-legs guard no longer latches the lane: `execute_picks_entries` settles a
+# prior session's stranded legs first and only refuses the owners it could not clear.
+# That contract is pinned by `test_picks_settlement.py`.
 
 
 @pytest.mark.asyncio

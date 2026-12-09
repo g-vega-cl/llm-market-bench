@@ -26,8 +26,15 @@ from zoneinfo import ZoneInfo
 
 from core.config import logger
 from core.db import get_db_client
+from execution.picks_close import (
+    is_trading_stamp,
+    pair_orphaned_entries,
+    persist_close,
+    reconcile_flat_cash,
+)
+from execution.picks_settlement import settle_before_entries
 from execution.session_prices import resolve_entry_prices
-from execution.system_portfolios import DEFAULT_SLIPPAGE_BPS, INITIAL_PORTFOLIO_CASH, get_or_create_system_portfolio
+from execution.system_portfolios import DEFAULT_SLIPPAGE_BPS, get_or_create_system_portfolio
 from trading.market_calendar import is_us_trading_day
 
 SYS_PICKS_OWNER_PREFIX = "sys-picks-"
@@ -81,40 +88,6 @@ def _prior_open_dates(client: Any, portfolio_id: str, session_date: str) -> list
             if t.get("signal") in ("BUY", "SHORT") and str(t.get("executed_at", ""))[:10] < session_date
         }
     )
-
-
-def _picks_equity_snapshots(
-    client: Any,
-    portfolio_id: str,
-    session_date: str,
-    new_cash: float,
-) -> tuple[float, float, float]:
-    """Compute (session_equity, total_realized, current_equity) decoupled from later open sessions."""
-    all_trades = (
-        client.table("trades")
-        .select("signal, total_cost, realized_pnl, executed_at")
-        .eq("portfolio_id", portfolio_id)
-        .execute()
-        .data
-        or []
-    )
-    exits = [t for t in all_trades if t.get("signal") in ("SELL", "COVER") and t.get("realized_pnl") is not None]
-    if exits:
-        session_equity = INITIAL_PORTFOLIO_CASH + sum(
-            float(t["realized_pnl"]) for t in exits if str(t.get("executed_at", ""))[:10] <= session_date
-        )
-        total_realized = INITIAL_PORTFOLIO_CASH + sum(float(t["realized_pnl"]) for t in exits)
-    else:
-        session_equity = new_cash
-        total_realized = new_cash
-
-    open_long_cost = sum(
-        float(t.get("total_cost") or 0.0)
-        for t in all_trades
-        if t.get("signal") == "BUY" and t.get("realized_pnl") is None
-    )
-    current_equity = max(0.0, new_cash + open_long_cost)
-    return session_equity, total_realized, current_equity
 
 
 def _split_legs(picks: list[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
@@ -245,15 +218,29 @@ async def execute_picks_entries(
     dry_run: bool = False,
     get_supabase_client_fn: Callable | None = None,
     get_or_create_system_portfolio_fn: Callable | None = None,
+    live_date: str | None = None,
 ) -> dict[str, Any]:
     """Open the 3 long / 3 short legs of every basket for one session."""
     if session_date < SYS_PICKS_START_DATE:
         return {"status": "skipped", "reason": f"Before start date {SYS_PICKS_START_DATE}"}
-    if not price_map:
-        return {"status": "skipped", "reason": "No session open prices"}
 
     client = (get_supabase_client_fn or get_db_client)()
     portfolio_getter = get_or_create_system_portfolio_fn or get_or_create_system_portfolio
+    live = live_date or datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+
+    # Settlement runs before any basket check: a day with no quote or no basket still
+    # has to settle (or refuse and alert) a book a missed close left open, or the block
+    # silently waits for the next morning that happens to have a basket.
+    blocked = await settle_before_entries(
+        client,
+        session_date,
+        live,
+        price_map,
+        dry_run=dry_run,
+        get_or_create_system_portfolio_fn=portfolio_getter,
+    )
+    if not price_map:
+        return {"status": "skipped", "reason": "No session open prices", "settlement_blocked": sorted(blocked)}
 
     baskets = (
         client.table("daily_stock_baskets")
@@ -265,7 +252,11 @@ async def execute_picks_entries(
         or []
     )
     if not baskets:
-        return {"status": "skipped", "reason": f"No baskets for {session_date}"}
+        return {
+            "status": "skipped",
+            "reason": f"No baskets for {session_date}",
+            "settlement_blocked": sorted(blocked),
+        }
 
     picks = (
         client.table("daily_stock_picks").select("*").in_("basket_id", [b["id"] for b in baskets]).execute().data or []
@@ -293,11 +284,15 @@ async def execute_picks_entries(
             skipped[owner_id] = "portfolio unavailable"
             continue
 
+        # Entry signals only: a same-session settlement writes SELL/COVER rows at the
+        # 09:30 print too, and treating those as "already entered" would refuse a
+        # session the lane just cleared for.
         existing = (
             client.table("trades")
             .select("id, ticker, signal")
             .eq("portfolio_id", portfolio_id)
             .eq("executed_at", entry_ts)
+            .in_("signal", ["BUY", "SHORT"])
             .execute()
             .data
             or []
@@ -307,14 +302,27 @@ async def execute_picks_entries(
             continue
 
         prior_dates = _prior_open_dates(client, portfolio_id, session_date)
-        if prior_dates:
-            skipped[owner_id] = f"unclosed prior legs ({', '.join(prior_dates)})"
-            logger.warning(
-                f"[{owner_id}] Skipping {session_date} entry: unclosed prior legs on {', '.join(prior_dates)}"
-            )
+        # The settlement's own verdict outranks the ledger look: an exit that wrote its
+        # close rows and then raised on the cash write leaves nothing open, so the guard
+        # below cannot see the lane that is under-capitalised and must not trade.
+        if owner_id in blocked:
+            reason = f"prior legs unsettled ({', '.join(prior_dates)})" if prior_dates else "settlement failed"
+            skipped[owner_id] = reason
+            logger.error(f"[{owner_id}] Skipping {session_date} entry: {reason}")
             continue
 
-        equity = float(portfolio.cash_balance)
+        if prior_dates:
+            skipped[owner_id] = f"unclosed prior legs ({', '.join(prior_dates)})"
+            logger.error(f"[{owner_id}] Skipping {session_date} entry: unclosed prior legs on {prior_dates}")
+            continue
+
+        # Size off the row, never a cached object: the settlement credited cash on the
+        # portfolio row (and may have repaired it), while the getter can hand back an
+        # object created before that write.
+        cash_rows = (
+            client.table("portfolios").select("cash_balance").eq("id", portfolio_id).limit(1).execute().data or []
+        )
+        equity = float(cash_rows[0]["cash_balance"]) if cash_rows else float(portfolio.cash_balance)
         long_budget, short_budget = _budgets(equity, longs, shorts)
         per_long = long_budget / len(longs) if longs else 0.0
         per_short = short_budget / len(shorts) if shorts else 0.0
@@ -367,7 +375,72 @@ async def execute_picks_entries(
         "dry_run": dry_run,
         "portfolios": entered,
         "skipped": skipped,
+        "settlement_blocked": sorted(blocked),
     }
+
+
+def _write_close_legs(
+    client: Any,
+    portfolio_id: str,
+    entries: list[dict[str, Any]],
+    price_map: dict[str, float],
+    slip: float,
+    exit_ts: str,
+    dry_run: bool,
+) -> tuple[list[dict[str, Any]], float, float, float]:
+    """Write one session's close rows (and stamps) and return the cash components."""
+    long_proceeds = 0.0
+    short_pnl_total = 0.0
+    realized_pnl_total = 0.0
+    legs: list[dict[str, Any]] = []
+
+    for entry in entries:
+        price = _price(price_map, entry["ticker"])
+        shares = int(entry["quantity"])
+        entry_price = float(entry["price"])
+        is_long = entry["signal"] == "BUY"
+        exit_price = price * (1.0 - slip) if is_long else price * (1.0 + slip)
+        pnl = (exit_price - entry_price) * shares if is_long else (entry_price - exit_price) * shares
+        pnl_pct = (
+            ((exit_price / entry_price) - 1.0) * 100.0
+            if is_long
+            else ((entry_price - exit_price) / entry_price) * 100.0
+        )
+        exit_signal = "SELL" if is_long else "COVER"
+
+        if is_long:
+            long_proceeds += shares * exit_price
+        else:
+            short_pnl_total += pnl
+        realized_pnl_total += pnl
+
+        if not dry_run:
+            client.table("trades").insert(
+                {
+                    "portfolio_id": portfolio_id,
+                    "ticker": entry["ticker"],
+                    "signal": exit_signal,
+                    "quantity": shares,
+                    "price": exit_price,
+                    "total_cost": shares * exit_price,
+                    "realized_pnl": pnl,
+                    "realized_pnl_pct": pnl_pct,
+                    "alpaca_status": "NO_MIRROR",
+                    "executed_at": exit_ts,
+                    "decision_id": entry.get("decision_id"),
+                }
+            ).execute()
+            client.table("trades").update({"realized_pnl": pnl, "realized_pnl_pct": pnl_pct}).eq(
+                "id", entry["id"]
+            ).execute()
+            if is_long:
+                client.table("portfolio_positions").delete().match(
+                    {"portfolio_id": portfolio_id, "ticker": entry["ticker"]}
+                ).execute()
+
+        legs.append({"ticker": entry["ticker"], "side": exit_signal, "quantity": shares, "pnl": round(pnl, 4)})
+
+    return legs, long_proceeds, short_pnl_total, realized_pnl_total
 
 
 async def execute_picks_exits(
@@ -377,14 +450,23 @@ async def execute_picks_exits(
     dry_run: bool = False,
     get_supabase_client_fn: Callable | None = None,
     get_or_create_system_portfolio_fn: Callable | None = None,
+    only_entry_ids: set[str] | None = None,
+    at: time = SESSION_CLOSE_ET,
 ) -> dict[str, Any]:
-    """Close every leg opened for one session at the official close print."""
+    """Close every leg stamped on or before ``session_date`` at this session's print.
+
+    The scope is deliberately ``<=`` and not the session's own legs: a missed close
+    window (daemon down, one unpriced leg, a holiday fill from an older build) used to
+    make the leftover legs invisible to every later run, which then reported "flat"
+    while the entry refused the book forever. ``only_entry_ids`` narrows the run to the
+    legs a settlement identified so a recovery never round-trips another session's lot.
+    """
     if session_date < SYS_PICKS_START_DATE:
         return {"status": "skipped", "reason": f"Before start date {SYS_PICKS_START_DATE}"}
 
     client = (get_supabase_client_fn or get_db_client)()
     portfolio_getter = get_or_create_system_portfolio_fn or get_or_create_system_portfolio
-    exit_ts = trade_timestamp(session_date, SESSION_CLOSE_ET)
+    exit_ts = trade_timestamp(session_date, at)
     slip = slippage_bps / 10000.0
     closed: dict[str, Any] = {}
     skipped: dict[str, str] = {}
@@ -397,6 +479,10 @@ async def execute_picks_exits(
             skipped[owner_id] = "portfolio unavailable"
             continue
 
+        # A close that wrote its SELL/COVER row and died before stamping the entry leaves
+        # the leg looking open; the `<=` scope below would then sell it a second time.
+        paired = pair_orphaned_entries(client, portfolio_id, owner_id, dry_run)
+
         open_trades = (
             client.table("trades")
             .select("*")
@@ -406,13 +492,39 @@ async def execute_picks_exits(
             .data
             or []
         )
+        entries = [t for t in open_trades if t.get("signal") in ("BUY", "SHORT")]
+        # A leg stamped on a session that never traded has no legitimate print: closing it
+        # here would book a fabricated round trip and destroy the void repair's evidence.
+        phantom = [t for t in entries if not is_trading_stamp(t.get("executed_at"))]
         open_entries = [
             t
-            for t in open_trades
-            if t.get("signal") in ("BUY", "SHORT") and str(t.get("executed_at", "")).startswith(session_date)
+            for t in entries
+            if is_trading_stamp(t.get("executed_at")) and str(t.get("executed_at", ""))[:10] <= session_date[:10]
         ]
+        if only_entry_ids is not None:
+            open_entries = [t for t in open_entries if str(t.get("id")) in only_entry_ids]
         if not open_entries:
-            skipped[owner_id] = "flat"
+            if paired and not dry_run:
+                # The rows were already closed; only the balance and the snapshot are owed.
+                state = persist_close(client, portfolio, portfolio_id, session_date, dry_run, 0.0, 0.0)
+                closed[owner_id] = {
+                    "portfolio_id": portfolio_id,
+                    "legs": [],
+                    "paired": paired,
+                    "realized_pnl": 0.0,
+                    "equity": round(state["session_equity"], 2),
+                }
+                logger.error(f"[{owner_id}] Reconciled {paired} unstamped close(s) on {session_date}.")
+            elif phantom:
+                dates = sorted({str(t.get("executed_at", ""))[:10] for t in phantom})
+                skipped[owner_id] = f"phantom legs require void ({','.join(dates)})"
+                logger.error(f"[{owner_id}] Leaving phantom leg(s) on {dates} for the void repair.")
+            else:
+                # A close that stamped every row and died before the balance write lands
+                # here: nothing is open, so this is the only run that can repair it.
+                if not dry_run:
+                    reconcile_flat_cash(client, portfolio, portfolio_id, owner_id, session_date)
+                skipped[owner_id] = "flat"
             continue
 
         existing_exits = (
@@ -438,100 +550,23 @@ async def execute_picks_exits(
             logger.warning(f"[{owner_id}] Leaving {session_date} open: no close price for {', '.join(unpriced)}")
             continue
 
-        cash = float(portfolio.cash_balance)
-        long_proceeds = 0.0
-        short_pnl_total = 0.0
-        realized_pnl_total = 0.0
-        legs: list[dict[str, Any]] = []
-
-        for entry in remaining:
-            price = _price(price_map, entry["ticker"])
-            shares = int(entry["quantity"])
-            entry_price = float(entry["price"])
-            is_long = entry["signal"] == "BUY"
-            exit_price = price * (1.0 - slip) if is_long else price * (1.0 + slip)
-            pnl = (exit_price - entry_price) * shares if is_long else (entry_price - exit_price) * shares
-            pnl_pct = (
-                ((exit_price / entry_price) - 1.0) * 100.0
-                if is_long
-                else ((entry_price - exit_price) / entry_price) * 100.0
-            )
-            exit_signal = "SELL" if is_long else "COVER"
-
-            if is_long:
-                long_proceeds += shares * exit_price
-            else:
-                short_pnl_total += pnl
-            realized_pnl_total += pnl
-
-            if not dry_run:
-                client.table("trades").insert(
-                    {
-                        "portfolio_id": portfolio_id,
-                        "ticker": entry["ticker"],
-                        "signal": exit_signal,
-                        "quantity": shares,
-                        "price": exit_price,
-                        "total_cost": shares * exit_price,
-                        "realized_pnl": pnl,
-                        "realized_pnl_pct": pnl_pct,
-                        "alpaca_status": "NO_MIRROR",
-                        "executed_at": exit_ts,
-                        "decision_id": entry.get("decision_id"),
-                    }
-                ).execute()
-                client.table("trades").update({"realized_pnl": pnl, "realized_pnl_pct": pnl_pct}).eq(
-                    "id", entry["id"]
-                ).execute()
-                if is_long:
-                    client.table("portfolio_positions").delete().match(
-                        {"portfolio_id": portfolio_id, "ticker": entry["ticker"]}
-                    ).execute()
-
-            legs.append({"ticker": entry["ticker"], "side": exit_signal, "quantity": shares, "pnl": round(pnl, 4)})
-
+        legs, long_proceeds, short_pnl_total, realized_pnl_total = _write_close_legs(
+            client, portfolio_id, remaining, price_map, slip, exit_ts, dry_run
+        )
         if not legs:
             skipped[owner_id] = "no close prices"
             continue
 
-        new_cash = max(0.0, cash + long_proceeds + short_pnl_total)
-        session_equity, total_realized, current_equity = _picks_equity_snapshots(
-            client, portfolio_id, session_date, new_cash
-        )
-        if not dry_run:
-            client.table("portfolios").update(
-                {
-                    "cash_balance": new_cash,
-                    "total_equity": current_equity,
-                    "realized": total_realized,
-                    "buying_power": current_equity,
-                    "excess_liquidity": current_equity,
-                    "last_updated_at": datetime.now(UTC).isoformat(),
-                }
-            ).eq("id", portfolio_id).execute()
-            client.table("portfolio_performance").upsert(
-                {
-                    "portfolio_id": portfolio_id,
-                    "date": session_date,
-                    "total_equity": session_equity,
-                    "cash_balance": session_equity,
-                    "buying_power": session_equity,
-                    "sma": 0.0,
-                    "realized": session_equity,
-                },
-                on_conflict="portfolio_id,date",
-            ).execute()
-            # `Portfolio.total_equity` is a derived property (metrics → cash), so the
-            # in-memory object is never told its equity; the row written above is truth.
-            portfolio.cash_balance = new_cash
-
+        state = persist_close(client, portfolio, portfolio_id, session_date, dry_run, long_proceeds, short_pnl_total)
         closed[owner_id] = {
             "portfolio_id": portfolio_id,
             "legs": legs,
             "realized_pnl": round(realized_pnl_total, 4),
-            "equity": round(session_equity, 2),
+            "equity": round(state["session_equity"], 2),
         }
-        logger.info(f"[{owner_id}] Picks exit {session_date} (dry_run={dry_run}): equity ${session_equity:,.2f}")
+        logger.info(
+            f"[{owner_id}] Picks exit {session_date} (dry_run={dry_run}): equity ${state['session_equity']:,.2f}"
+        )
 
     return {
         "status": "success" if closed else "skipped",
@@ -675,13 +710,22 @@ async def run_picks_trade(
     if action in ("entry", "open"):
         if session_date == now_et.date().isoformat() and not within_entry_window(now_et):
             return {"status": "skipped", "reason": "Outside the 09:31-10:00 ET entry window"}
-        tickers = await _picks_entry_tickers(client, session_date)
+        # A stranded leg can hold any ticker, so its price is part of the same book the
+        # entry needs to settle before sizing.
+        tickers = sorted(
+            set(await _picks_entry_tickers(client, session_date)) | set(await _picks_open_leg_tickers(client))
+        )
         if not tickers:
             return {"status": "skipped", "reason": f"No picks to trade for {session_date}"}
         price_map, _unpriced = await resolve_entry_prices(
             tickers, session_date, client=client, today=now_et.date().isoformat()
         )
-        return await execute_picks_entries(session_date, price_map, dry_run=dry_run)
+        return await execute_picks_entries(
+            session_date,
+            price_map,
+            dry_run=dry_run,
+            live_date=now_et.date().isoformat(),
+        )
 
     if action in ("exit", "close"):
         tickers = await _picks_open_leg_tickers(client)

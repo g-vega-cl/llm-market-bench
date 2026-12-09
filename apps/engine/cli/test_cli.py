@@ -398,6 +398,21 @@ def test_parser_accepts_picks_trade():
     assert args.dry_run is True
 
 
+def test_picks_trade_exits_non_zero_when_a_lane_is_blocked(monkeypatch):
+    """A blocked lane must not report success to the scheduler or a manual run."""
+    import pytest as _pytest
+
+    from cli.trading import handle_picks_trade
+
+    async def _blocked(*_args, **_kwargs):
+        return {"status": "success", "settlement_blocked": ["sys-picks-consensus"], "skipped": {}}
+
+    monkeypatch.setattr("execution.stock_picks_trading.run_picks_trade", _blocked)
+    args = argparse.Namespace(action="entry", target_date=None, dry_run=False)
+    with _pytest.raises(SystemExit):
+        handle_picks_trade(args)
+
+
 def test_handle_picks_trade_dispatches():
     """handle_picks_trade forwards action, date, and dry-run to the runner."""
     from cli.trading import handle_picks_trade

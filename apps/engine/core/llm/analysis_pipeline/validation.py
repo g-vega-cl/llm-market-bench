@@ -2,11 +2,57 @@
 
 import json
 import logging
+import re
 from typing import Any
 
 from core.llm.analysis_pipeline.prompt_assembly import extract_held_tickers
 
 logger = logging.getLogger("engine")
+
+# "BUY CALCULATION COMPLETE for XLB: ... Recommended BUY Quantity: 20 shares ..."
+_TOOL_QUANTITY_RE = re.compile(
+    r"(BUY|SELL) CALCULATION COMPLETE for ([A-Z][A-Z0-9.\-]*):.*?Recommended \1 Quantity:\s*(\d+)",
+    re.S,
+)
+
+
+def _iter_message_text(messages: list) -> list[str]:
+    """Yield every string in a provider message history (str content, text blocks, tool results).
+
+    Providers nest tool output differently: OpenAI/DeepSeek use ``{"role": "tool", "content": str}``,
+    Anthropic ``{"type": "tool_result", "content": str}``, Gemini ``{"function_response": {...}}``.
+    Walking all string leaves covers each shape with one rule.
+    """
+    texts: list[str] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, str):
+            texts.append(value)
+        elif isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list | tuple):
+            for item in value:
+                walk(item)
+
+    for message in messages:
+        walk(message)
+    return texts
+
+
+def extract_tool_recommended_quantity(messages: list, ticker: str, signal: str) -> int | None:
+    """Return the share count the quantity tool last recommended for ``ticker`` and ``signal``.
+
+    Tool results are not persisted as rows, but they are in the conversation history the model saw.
+    """
+    ticker = ticker.strip().upper()
+    signal = signal.strip().upper()
+    found = None
+    for text in _iter_message_text(messages):
+        for side, call_ticker, quantity in _TOOL_QUANTITY_RE.findall(text):
+            if side == signal and call_ticker == ticker:
+                found = int(quantity)
+    return found
 
 
 def _extract_dict_tool_calls(tool_calls: list) -> list[tuple[Any, Any]]:
@@ -248,6 +294,12 @@ def enforce_tool_call_history(
                         len(unflattened_messages),
                         calls_found,
                     )
+
+            # Capture what the tool actually recommended so execution can size from it and
+            # report any diff against the fill (tool results live only in message history).
+            decision._tool_quantity = extract_tool_recommended_quantity(
+                unflattened_messages, decision.ticker, decision.signal
+            )
 
 
 def validate_portfolio_holdings(

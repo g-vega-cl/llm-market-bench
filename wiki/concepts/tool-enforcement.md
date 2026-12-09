@@ -45,6 +45,27 @@ system computes price, quantity, limit price server-side.
 
 - **Adjusted Allocation Failsafe**: When the verifier returns `ADJUSTED_ALLOCATION`, the engine requires a valid, positive integer in `adjusted_quantity`. If `adjusted_quantity` is missing, `None`, or $\le 0$ due to LLM extraction or parsing errors, the JIT engine rejects the trade entirely via status `REJECTED_VERIFICATION` to prevent executing the full unadjusted trade size (failing safe).
 
+## Layer 3b: Sizing Parity & Position Cap
+
+`pipeline/decision_processor.py` sizes BUYs from the quantity the tool returned, not from
+`allocation_percentage × buying_power`:
+
+- **Tool quantity wins**: `extract_tool_recommended_quantity` reads the `calculate_*` result out
+  of the unflattened history (OpenAI/DeepSeek `role: tool`, Anthropic `tool_result`, Gemini
+  `function_response`) and `_calculate_standard_buy_quantity` uses it when present. The
+  allocation math remains the fallback for decisions with no captured tool quantity.
+- **Weight ceiling**: held + bought is clamped to `MAX_POSITION_WEIGHT_PCT` (default 22, env
+  override, `0` disables) of total equity. A BUY with no room left under the ceiling — the
+  position is at or above it, or a single whole share no longer fits — is rejected as
+  `REJECTED_POSITION_CAP` instead of silently buying one share; a book with no buying power
+  still falls through to `REJECTED_MARGIN`.
+- **Verifier re-clamp**: an `ADJUSTED_ALLOCATION` quantity is re-clamped before execution.
+- **Divergence is recorded**: when the fill differs from the tool's number, both values land in
+  the decision metadata (`tool_quantity`, `filled_quantity`) and a `SIZING DIVERGENCE` warning
+  is logged. Presence-only enforcement (Layer 3) never compared these two numbers; that gap is
+  what produced the 2026-12-07 XLB overshoot (tool said 20 shares, engine filled 43 = 34% of
+  equity against a prompt-only 22% cap).
+
 
 ## Price Hallucination Prevention
 

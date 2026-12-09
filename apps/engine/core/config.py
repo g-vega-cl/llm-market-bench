@@ -203,6 +203,9 @@ FINANCIAL_PROVIDER = os.getenv("FINANCIAL_PROVIDER", "fmp")
 MIN_MARKET_CAP_BILLIONS = 2.0
 MAX_PRICE_DEVIATION_PCT = 5.0
 MIN_TRADE_VALUE = 1000.0  # Minimum purchase/sell value for LLM-driven trades
+# Per-position weight ceiling applied to LLM BUY sizing, percent of total equity.
+# The 22% cap used to live only in prompts; 0 disables the clamp.
+MAX_POSITION_WEIGHT_PCT = float(os.getenv("MAX_POSITION_WEIGHT_PCT", "22"))
 FINANCIAL_API_THROTTLE_SECONDS = 0.2
 MARKET_DATA_CACHE_TTL_SECONDS = int(
     os.getenv("MARKET_DATA_CACHE_TTL_SECONDS", 300)

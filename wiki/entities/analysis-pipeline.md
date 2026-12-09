@@ -55,8 +55,10 @@ monolithic patch surface.
    decisions lacking their mandatory quantity tool call; `build_tool_correction_message`
    injects a correction prompt and the tool loop is re-run once before re-extraction.
 6. **Hard enforcement** — `validation.enforce_tool_call_history` overrides self-reported
-   `buy_tool_called` / `sell_tool_called` flags based on actual history (see
-   [[concepts/tool-enforcement]]).
+   `buy_tool_called` / `sell_tool_called` flags based on actual history and captures the
+   quantity the tool recommended (`extract_tool_recommended_quantity`, private
+   `_tool_quantity` on the decision, never part of the extraction schema) so execution can
+   size from it (see [[concepts/tool-enforcement]]).
 7. **Portfolio ownership validation** — `validation.validate_portfolio_holdings`
    converts SELL signals for non-held tickers to HOLD, preserving the audit trail
    with a `REJECTED_OWNERSHIP` reasoning.

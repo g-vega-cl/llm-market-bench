@@ -6,7 +6,7 @@ LLM responses, ensuring type safety throughout the pipeline.
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
 
 class DecisionObject(BaseModel):
@@ -79,6 +79,9 @@ class DecisionObject(BaseModel):
         None, description="Stable sequence number preserving the model's original reasoning order"
     )
     metadata: dict[str, Any] | None = Field(default=None, description="System metadata and execution trace")
+    # Share count returned by calculate_buy_quantity/calculate_sell_quantity, captured from the
+    # tool result in message history. Private: never part of the extraction schema the LLM fills.
+    _tool_quantity: int | None = PrivateAttr(default=None)
 
     @field_validator("ticker")
     @classmethod

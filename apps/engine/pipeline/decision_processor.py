@@ -56,20 +56,9 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
     portfolio.calculate_reg_t_metrics(fresh_p_map)
 
     if d.signal.upper() == "BUY":
-        bp = portfolio.metrics.buying_power if portfolio.metrics else 0
-        total_equity = portfolio.metrics.total_equity if portfolio.metrics else 0
-        from core.config import MIN_TRADE_VALUE
-
-        alloc_pct = d.allocation_percentage if d.allocation_percentage is not None else 20
-        min_buy_threshold = max(MIN_TRADE_VALUE, 0.10 * total_equity)
-        usd_to_spend = (alloc_pct / 100.0) * bp
-
-        if usd_to_spend < min_buy_threshold and bp >= min_buy_threshold:
-            usd_to_spend = min_buy_threshold
-
-        qty = int(usd_to_spend / exec_price)
-        if qty * exec_price < min_buy_threshold and (qty + 1) * exec_price <= bp:
-            qty += 1
+        qty, cap_blocked = _size_buy_quantity(d, portfolio, exec_price)
+        if cap_blocked:
+            return await _reject_position_cap(d, sb_client, record_fn, counters, log, label="MiniMax")
     else:
         if d.ticker not in portfolio.positions:
             record_fn(
@@ -156,6 +145,9 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
         else:
             status = "ERROR_EXECUTION"
             meta = {"info": "MiniMax execution failed"}
+
+    if d.signal.upper() == "BUY":
+        _record_sizing_parity(d, qty, meta, log)
 
     record_fn(
         sb_client,
@@ -269,11 +261,123 @@ async def _refresh_quote_and_check_drift(
     return exec_price, True
 
 
+def _held_shares(portfolio, ticker: str) -> int:
+    """Shares already held in ``ticker`` (0 when the position is new)."""
+    position = (portfolio.positions or {}).get(ticker)
+    return int(getattr(position, "quantity", 0) or 0)
+
+
+def _position_cap_pct() -> float:
+    """Read the ceiling at call time so config/env overrides apply without a restart."""
+    from core.config import MAX_POSITION_WEIGHT_PCT
+
+    return MAX_POSITION_WEIGHT_PCT
+
+
+def _clamp_to_position_cap(qty: int, held_qty: int, exec_price: float, total_equity: float) -> int:
+    """Trim ``qty`` so held + bought stays inside MAX_POSITION_WEIGHT_PCT of total equity."""
+    cap_pct = _position_cap_pct()
+    if cap_pct <= 0 or total_equity <= 0 or exec_price <= 0:
+        return qty
+    allowed_value = total_equity * (cap_pct / 100.0) - held_qty * exec_price
+    if allowed_value <= 0:
+        return 0
+    return min(qty, int(allowed_value / exec_price))
+
+
+def _cap_buy_quantity(d, portfolio, qty: int, exec_price: float) -> int:
+    """Apply the position ceiling to an already-computed BUY quantity."""
+    total_equity = portfolio.metrics.total_equity if portfolio.metrics else 0
+    return _clamp_to_position_cap(qty, _held_shares(portfolio, d.ticker), exec_price, total_equity)
+
+
+async def _reject_position_cap(d, sb_client, record_fn, counters, log, label: str = "") -> bool:
+    """Record a BUY rejected because the held position already fills the weight cap."""
+    reason = f"Position in {d.ticker} already at or above the {_position_cap_pct():g}% weight cap; no shares added."
+    tag = f"[{label}]" if label else ""
+    log.warning(f"{tag}[{d.ticker}] REJECTED (Position Cap): {reason}")
+    record_fn(sb_client, d, status="REJECTED_POSITION_CAP", metadata={"reason": reason})
+    async with counters["lock"]:
+        counters["rejected"] += 1
+    return False
+
+
+def _apply_cap_after_adjust(d, portfolio, qty: int, exec_price: float, log) -> int:
+    """Re-clamp a BUY quantity after the verifier may have raised it via ADJUSTED_ALLOCATION."""
+    if qty <= 0 or d.signal.upper() != "BUY":
+        return qty
+    capped_qty = _cap_buy_quantity(d, portfolio, qty, exec_price)
+    if capped_qty != qty:
+        log.info(f"[{d.ticker}] Position cap trimmed {qty} -> {capped_qty} shares.")
+    return capped_qty
+
+
+def _record_sizing_parity(d, qty: int, meta: dict, log) -> None:
+    """Store the quantity tool's answer next to the fill and log any divergence."""
+    tool_qty = getattr(d, "_tool_quantity", None)
+    if not tool_qty:
+        return
+    meta["tool_quantity"] = tool_qty
+    meta["filled_quantity"] = qty
+    if qty != tool_qty:
+        log.warning(f"[{d.ticker}] SIZING DIVERGENCE: quantity tool recommended {tool_qty} shares, filling {qty}.")
+
+
+def _size_buy_quantity(d, portfolio, exec_price: float) -> tuple[int, bool]:
+    """Final BUY quantity plus whether the weight ceiling blocked the order outright.
+
+    Applies the legacy one-share fallback for a starved book, then re-clamps, so a quantity
+    bumped back up after the ceiling trimmed it cannot slip past the cap.
+    """
+    qty = _calculate_standard_buy_quantity(d, portfolio, exec_price)
+    if qty > 0:
+        return qty, False
+    fallback = getattr(d, "quantity", 0) or 1
+    fallback = _cap_buy_quantity(d, portfolio, fallback, exec_price)
+    return fallback, fallback <= 0
+
+
+async def _resolve_execution_quantity(
+    d, portfolio, verification, exec_price: float, meta: dict, sb_client, record_fn, counters, log
+) -> int | None:
+    """Size an order end-to-end: tool quantity, verifier adjustment, weight cap. None means reject."""
+    if d.signal.upper() == "BUY":
+        qty, cap_blocked = _size_buy_quantity(d, portfolio, exec_price)
+        if cap_blocked:
+            await _reject_position_cap(d, sb_client, record_fn, counters, log)
+            return None
+    else:
+        qty, sell_ok = await _resolve_standard_sell_qty(d, portfolio, sb_client, record_fn, counters)
+        if not sell_ok:
+            return None
+
+    if qty <= 0:
+        qty = getattr(d, "quantity", 0) or 1
+
+    qty, adj_ok = await _apply_adjusted_allocation(
+        d, verification, qty, portfolio, exec_price, sb_client, record_fn, counters, log
+    )
+    if not adj_ok:
+        return None
+
+    qty = _apply_cap_after_adjust(d, portfolio, qty, exec_price, log)
+    _record_sizing_parity(d, qty, meta, log)
+
+    if qty <= 0:
+        async with counters["lock"]:
+            counters["rejected"] += 1
+        return None
+    return qty
+
+
 def _calculate_standard_buy_quantity(d, portfolio, exec_price: float) -> int:
-    """Compute share quantity for a standard BUY order."""
+    """Compute share quantity for a standard BUY order, preferring the quantity tool's answer."""
     bp = portfolio.metrics.buying_power if portfolio.metrics else 0
     total_equity = portfolio.metrics.total_equity if portfolio.metrics else 0
     from core.config import MIN_TRADE_VALUE
+
+    if getattr(d, "_tool_quantity", None):
+        return _cap_buy_quantity(d, portfolio, d._tool_quantity, exec_price)
 
     alloc_pct = d.allocation_percentage if d.allocation_percentage is not None else 20
     min_buy_threshold = max(MIN_TRADE_VALUE, 0.10 * total_equity)
@@ -285,7 +389,7 @@ def _calculate_standard_buy_quantity(d, portfolio, exec_price: float) -> int:
     qty = int(usd_to_spend / exec_price)
     if qty * exec_price < min_buy_threshold and (qty + 1) * exec_price <= bp:
         qty += 1
-    return qty
+    return _cap_buy_quantity(d, portfolio, qty, exec_price)
 
 
 async def _apply_adjusted_allocation(
@@ -443,7 +547,7 @@ async def _execute_standard_order(
         return False
 
     verification = None
-    meta = {"info": "Validation Passed (No Trade)"}
+    meta: dict[str, object] = {"info": "Validation Passed (No Trade)"}
     qty = 0
 
     if d.signal.upper() == "BUY":
@@ -479,25 +583,10 @@ async def _execute_standard_order(
     fresh_p_map = {t: data.price for t, data in fresh_quotes.items()}
     portfolio.calculate_reg_t_metrics(fresh_p_map)
 
-    if d.signal.upper() == "BUY":
-        qty = _calculate_standard_buy_quantity(d, portfolio, exec_price)
-    elif d.signal.upper() == "SELL":
-        qty, sell_ok = await _resolve_standard_sell_qty(d, portfolio, sb_client, record_fn, counters)
-        if not sell_ok:
-            return False
-
-    if qty <= 0:
-        qty = getattr(d, "quantity", 0) or 1
-
-    qty, adj_ok = await _apply_adjusted_allocation(
-        d, verification, qty, portfolio, exec_price, sb_client, record_fn, counters, log
+    qty = await _resolve_execution_quantity(
+        d, portfolio, verification, exec_price, meta, sb_client, record_fn, counters, log
     )
-    if not adj_ok:
-        return False
-
-    if qty <= 0:
-        async with counters["lock"]:
-            counters["rejected"] += 1
+    if qty is None:
         return False
 
     validation_res = portfolio.validate_trade(

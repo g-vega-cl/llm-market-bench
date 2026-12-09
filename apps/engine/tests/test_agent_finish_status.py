@@ -419,3 +419,23 @@ console.log('OK');
     res = subprocess.run(["node", str(harness)], capture_output=True, text=True, check=False, env=_clean_git_env())
     assert res.returncode == 0, f"Node extension test failed:\nSTDOUT: {res.stdout}\nSTDERR: {res.stderr}"
     assert "OK" in res.stdout
+
+
+def test_verified_dirty_branch_may_report_ready_to_ship():
+    """Green gates plus uncommitted work IS READY_TO_SHIP; only approval is missing.
+
+    The veto is for work nobody has verified since the last edit. Pushing that case to
+    `VERIFYING` misreports it: nothing is running, and the branch is done.
+    """
+    sys.path.insert(0, str(REPO_ROOT / "apps" / "engine"))
+    import agent_finish_status as afs
+
+    dirty = afs.GitState(in_git_repo=True, branch="fix/demo", dirty_count=2, uses_worktree_workflow=True)
+    text = "State: READY_TO_SHIP\nNext: Reply ship to commit."
+
+    unverified = afs.evaluate_turn(dirty, text, edited=True, verify_passed=False, require_verify_on_ready=True)
+    assert unverified.ok is False
+    assert "uncommitted" in unverified.nudge_reason
+
+    verified = afs.evaluate_turn(dirty, text, edited=True, verify_passed=True, require_verify_on_ready=True)
+    assert verified.ok is True, verified.nudge_reason

@@ -121,11 +121,11 @@ function fallbackGitCheck(
         const hasNext = nextMatches.length > 0 && nextMatches[nextMatches.length - 1][1].trim().length > 0;
         const claimsReady = validState === 'READY_TO_SHIP' || /Ready\s+to\s+\/ship\s*:\s*YES\b/i.test(text);
 
-        if (claimsReady && dirtyCount > 0) {
+        if (claimsReady && dirtyCount > 0 && !verifyPassed) {
             return {
                 ok: false,
                 status_line: statusLine,
-                nudge_reason: `Cannot report READY_TO_SHIP: git branch \`${branch}\` has ${dirtyCount} uncommitted file(s). Commit and verify first, or report \`State: CODING\` with a concrete \`Next:\` step.`,
+                nudge_reason: `Cannot report READY_TO_SHIP: git branch \`${branch}\` has ${dirtyCount} uncommitted file(s) and no passing verification after the edits. Run verification, or report \`State: CODING\` / \`State: VERIFYING\` while a check is running.`,
             };
         }
         if ((edited || claimsReady) && (!validState || !hasNext)) {

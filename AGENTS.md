@@ -19,7 +19,7 @@
 3. **Layer 3 (Review: cold critique & multimodal QA)**: Run `/verify` + diff-scoped cold reviewer (1 default, max 2 high-stakes) and `/qa` screenshot review on UI changes. Fix `BLOCKING` only; cap at 2 rounds and escalate on Round 2 `FAIL` or 2-strike stall (redesign, stronger model, or fresh session). Hold until explicit `/ship` (`Ready to /ship: YES / NO`); `/ship` logs `OUT-OF-SCOPE` to `wiki/entities/triage-inbox.md`.
 4. **Layer 4 (Score: behavioral trace evals)**: Score session traces with `apps/engine/agent_trace_eval.py` when editing prompts, skills, hooks, or models.
 
-**Turn Footer (Always On)**: End planning, coding, review, or deploy replies with `State: <ALIGNING|PLAN_READY|CODING|VERIFYING|BLOCKED|READY_TO_SHIP|SHIPPED>` and `Next: <exact action>` (omit on pure Q&A). Enforced via `.pi/extensions/finish-gate.ts` and `apps/engine/agent_finish_status.py`.
+**Turn Footer (Always On)**: End planning, coding, review, or deploy replies with `State: <ALIGNING|PLAN_READY|CODING|VERIFYING|BLOCKED|READY_TO_SHIP|SHIPPED>` and `Next: <exact action>` (omit on pure Q&A). `VERIFYING` only while a check runs; green gates with only the user's go-ahead left is `READY_TO_SHIP`, even uncommitted (no commits without asking). Enforced via `.pi/extensions/finish-gate.ts` and `apps/engine/agent_finish_status.py`.
 
 ## Commands
 

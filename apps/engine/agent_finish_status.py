@@ -132,11 +132,15 @@ def _ready_to_ship_blocker(
     verify_passed: bool,
     require_verify_on_ready: bool,
 ) -> str | None:
-    if git_state.dirty_count > 0:
+    if git_state.dirty_count > 0 and not verify_passed:
+        # A verified-but-uncommitted branch is READY_TO_SHIP: the remaining step is the
+        # user's go-ahead (this repo commits only when asked). The veto is for work that
+        # has not been verified since the last edit — saying VERIFYING there is a lie in
+        # the other direction, because nothing is running.
         return (
             f"Cannot report READY_TO_SHIP: git branch `{git_state.branch}` has "
-            f"{git_state.dirty_count} uncommitted file(s). Commit and run verification first, "
-            "or end with `State: CODING` and a concrete `Next:` step."
+            f"{git_state.dirty_count} uncommitted file(s) and no passing verification after the edits. "
+            "Run verification, or end with `State: CODING` / `State: VERIFYING` while a check is in flight."
         )
     if git_state.uses_worktree_workflow and git_state.is_main_branch:
         return (

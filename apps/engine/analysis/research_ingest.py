@@ -314,6 +314,52 @@ def _write(
     return inserted, failed
 
 
+def persist_raw_articles(
+    run_id: str,
+    topic: str,
+    items: list[dict[str, Any]],
+    sb_client: Any = None,
+) -> int:
+    """Archive full-text source items into intraday_news_raw under a research_runs receipt."""
+    if not items:
+        return 0
+    sb = sb_client or get_db_client()
+    if not sb:
+        return 0
+    now = datetime.now(UTC)
+    clean_run_id = _flatten(run_id, 80) or f"raw-{now.strftime('%Y%m%dT%H%M%SZ')}"
+    run_row = {
+        "run_id": clean_run_id,
+        "slot": now.strftime("%H:%M"),
+        "topic": _flatten(topic, 1000),
+        "status": "ok",
+        "started_at": now.isoformat(),
+        "finished_at": now.isoformat(),
+        "claim_count": 0,
+        "duplicate_suppressed": 0,
+        "raw_count": 0,
+        "source_status": {"firecrawl": "ok"},
+        "plan": {},
+    }
+    _, run_failed = _write(sb, "research_runs", [run_row], "run_id")
+    if run_failed:
+        return 0
+    raw_rows = _raw_rows({"run_id": clean_run_id, "items": items}, now)
+    raw_stored, _ = _write(
+        sb,
+        "intraday_news_raw",
+        raw_rows,
+        "source_id_hash,content_hash",
+        chunk=RAW_UPSERT_CHUNK,
+        count_representation=True,
+        ignore_duplicates=True,
+        default_to_null=False,
+    )
+    if raw_stored:
+        _write(sb, "research_runs", [{"run_id": clean_run_id, "raw_count": raw_stored}], "run_id")
+    return raw_stored
+
+
 def ingest_research_payload(payload: dict[str, Any], sb_client: Any = None) -> dict[str, Any]:
     """Store one research run: brief, claims, raw receipts and the run row itself."""
     now = datetime.now(UTC)

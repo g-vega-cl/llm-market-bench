@@ -214,6 +214,47 @@ async def test_firecrawl_news_filters_junk_stale_and_caps_summary():
 
 
 @pytest.mark.asyncio
+async def test_firecrawl_news_archives_full_markdown_to_intraday_news_raw():
+    from ingest.firecrawl_news import ingest_firecrawl_news
+
+    now = datetime(2026, 12, 9, 18, 0, 0, tzinfo=UTC)
+    fresh_ts = (now - timedelta(hours=1)).isoformat()
+    long_md = "Full article paragraph. " * 250  # 6,000 chars (> 2,000 summary cap)
+    search_hits = [
+        {
+            "title": "Treasury Auction Demand Surges",
+            "url": "https://www.reuters.com/markets/treasury-auction",
+            "snippet": "Short snippet",
+            "markdown": long_md,
+            "published_at": fresh_ts,
+        }
+    ]
+
+    captured_raw = {}
+
+    def fake_raw_archive(run_id, topic, items, sb_client=None):
+        captured_raw["run_id"] = run_id
+        captured_raw["items"] = items
+        return len(items)
+
+    with (
+        patch("ingest.firecrawl_news.firecrawl_search", new_callable=AsyncMock, return_value=search_hits),
+        patch("ingest.firecrawl_news.persist_intraday_news", new_callable=AsyncMock, return_value=1),
+        patch("ingest.firecrawl_news.persist_raw_articles", side_effect=fake_raw_archive),
+    ):
+        stats = await ingest_firecrawl_news(
+            base_url="http://localhost:3002",
+            queries=("Treasury yields",),
+            sb_client=MagicMock(),
+            now=now,
+        )
+
+    assert stats["raw_stored"] == 1
+    assert len(captured_raw["items"]) == 1
+    assert len(captured_raw["items"][0]["body"]) == len(long_md.strip())
+
+
+@pytest.mark.asyncio
 async def test_firecrawl_news_skips_when_unconfigured():
     from ingest.firecrawl_news import ingest_firecrawl_news
 

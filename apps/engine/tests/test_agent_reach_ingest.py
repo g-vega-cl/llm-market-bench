@@ -147,3 +147,52 @@ def test_ingest_agent_reach_dry_run_skips_db_write():
     assert result["status"] == "dry-run"
     assert result["items_count"] == 1
     assert result["claims_count"] == 1
+
+
+def test_agent_reach_enriches_rss_items_with_firecrawl_scrape():
+    from unittest.mock import AsyncMock
+
+    from ingest.agent_reach_ingest import SourceTarget, ingest_agent_reach_sources
+
+    now = datetime(2026, 12, 9, 18, 0, 0, tzinfo=UTC)
+    targets = [
+        SourceTarget(channel="rss.feed", query="https://www.federalreserve.gov/feeds/press_all.xml", label="Fed RSS")
+    ]
+    fake_res = {
+        "ok": True,
+        "error": None,
+        "items": [
+            {
+                "source": "rss",
+                "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+                "title": "FOMC Statement",
+                "author": "Fed",
+                "published_at": "2026-12-09T14:00:00Z",
+                "text": "Short RSS blurb.",
+            }
+        ],
+    }
+    full_doc = {
+        "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+        "title": "FOMC Statement",
+        "markdown": "Complete Federal Reserve press release body with full policy details.",
+        "published_at": "2026-12-09T14:00:00Z",
+    }
+    captured = {}
+
+    def fake_ingest(payload, sb_client=None):
+        captured["payload"] = payload
+        return {"status": "ok", "claims_stored": 1, "duplicates": 0, "raw_stored": 1}
+
+    with (
+        patch("ingest.agent_reach_ingest.FIRECRAWL_BASE_URL", "http://localhost:3002"),
+        patch("ingest.agent_reach_ingest.run_agent_reach_command", return_value=fake_res),
+        patch(
+            "ingest.agent_reach_ingest.firecrawl_scrape", new_callable=AsyncMock, return_value=full_doc
+        ) as mock_scrape,
+        patch("ingest.agent_reach_ingest.ingest_research_payload", side_effect=fake_ingest),
+    ):
+        ingest_agent_reach_sources(targets=targets, dry_run=False, now=now)
+
+    mock_scrape.assert_awaited_once()
+    assert "Complete Federal Reserve press release body" in captured["payload"]["items"][0]["body"]

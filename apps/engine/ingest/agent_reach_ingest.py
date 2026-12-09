@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import re
 import subprocess
@@ -11,7 +12,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from analysis.research_ingest import ingest_research_payload
-from core.config import logger
+from core.config import FIRECRAWL_BASE_URL, logger
+from ingest.firecrawl_client import firecrawl_scrape
 
 DEFAULT_TIMEOUT_S = 45
 DEFAULT_LIMIT = 5
@@ -91,6 +93,24 @@ def _extract_tickers(text: str) -> list[str]:
     return found or ["SPY"]
 
 
+async def _enrich_items_full_text(items: list[dict[str, Any]], base_url: str) -> None:
+    """Fetch full article Markdown via Firecrawl /v2/scrape for RSS items when configured."""
+    if not base_url or not items:
+        return
+    sem = asyncio.Semaphore(3)
+
+    async def _fetch_one(item: dict[str, Any]) -> None:
+        url = (item.get("url") or "").strip()
+        if not url:
+            return
+        async with sem:
+            doc = await firecrawl_scrape(url, base_url=base_url)
+        if doc and doc.get("markdown"):
+            item["body"] = doc["markdown"]
+
+    await asyncio.gather(*[_fetch_one(it) for it in items], return_exceptions=True)
+
+
 def ingest_agent_reach_sources(
     *,
     targets: tuple[SourceTarget, ...] | list[SourceTarget] = DEFAULT_TARGETS,
@@ -148,6 +168,9 @@ def ingest_agent_reach_sources(
             "items_count": len(items),
             "claims_count": len(claims),
         }
+
+    if FIRECRAWL_BASE_URL and items:
+        asyncio.run(_enrich_items_full_text(items, FIRECRAWL_BASE_URL))
 
     status = "ok" if items else ("failed" if all(v == "error" for v in source_status.values()) else "empty")
     payload = {

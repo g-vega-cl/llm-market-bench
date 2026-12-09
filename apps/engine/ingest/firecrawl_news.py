@@ -9,7 +9,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from analysis.research_ingest import canonical_url
+from analysis.research_ingest import canonical_url, persist_raw_articles
 from core.config import FIRECRAWL_BASE_URL, logger
 from ingest.firecrawl_client import firecrawl_search
 from ingest.monid_url_shape import url_junk_reason
@@ -74,6 +74,7 @@ async def ingest_firecrawl_news(
         "dropped_stale": 0,
         "kept": 0,
         "stored": 0,
+        "raw_stored": 0,
         "skipped_unconfigured": 0,
     }
     if not resolved:
@@ -83,6 +84,7 @@ async def ingest_firecrawl_news(
     moment = now or datetime.now(UTC)
     seen_urls: set[str] = set()
     to_persist: list[dict[str, Any]] = []
+    raw_items: list[dict[str, Any]] = []
 
     for query in queries:
         stats["searched"] += 1
@@ -103,17 +105,29 @@ async def ingest_firecrawl_news(
                 stats["dropped_stale"] += 1
                 continue
 
-            body = (hit.get("markdown") or hit.get("snippet") or "").strip()[:MAX_SUMMARY_CHARS]
+            full_body = (hit.get("markdown") or hit.get("snippet") or "").strip()
+            source = _source_label(raw_url)
             to_persist.append(
                 {
                     "headline": hit["title"],
-                    "summary": body,
-                    "source": _source_label(raw_url),
+                    "summary": full_body[:MAX_SUMMARY_CHARS],
+                    "source": source,
                     "url": raw_url,
                     "tickers": [],
                     "published_at": published_at,
                 }
             )
+            if full_body:
+                raw_items.append(
+                    {
+                        "source": source,
+                        "url": raw_url,
+                        "author": "",
+                        "title": hit["title"],
+                        "body": full_body,
+                        "published_at": published_at,
+                    }
+                )
 
     stats["kept"] = len(to_persist)
     if not dry_run and to_persist:
@@ -122,6 +136,13 @@ async def ingest_firecrawl_news(
             sb_client=sb_client,
             only_choices=("MARKET_MOVING",),
         )
+        if raw_items:
+            stats["raw_stored"] = persist_raw_articles(
+                f"{moment.strftime('%Y-%m-%dT%H:%MZ')}-firecrawl",
+                "Firecrawl macro & market news full-text archive",
+                raw_items,
+                sb_client=sb_client,
+            )
     logger.info("Firecrawl news lane: %s", stats)
     return stats
 

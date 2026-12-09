@@ -125,6 +125,10 @@ Full detail and commands in [[entities/open-operations-followups]].
 
 ## 🎨 Horizon 5: Creative Labs & Experiments (Moonshots)
 
+### Career & Interview Prep
+
+- [ ] - **Download the Hello Interview corpus — behavioral first.** Articles: `hellointerview.com/learn/courses/behavioral` and `/learn/behavioral/...` (one markdown file per lesson, same shape as the greatfrontend fixtures), plus the *Hello Interview* YouTube channel's videos (`yt-dlp` audio → transcript). Ingest as `source=hellointerview` into the knowledge-db `documents` table so Jarvis can answer from it — behaviorals first, then system design and coding.
+
 - [ ] - Duolingo but with crypto? Take an app that already exists but "crypto"
 - [ ] - Other: build my own job applier/aggregator.
 - [ ] - General: Make a "my style" coder that is AI-detection proof.

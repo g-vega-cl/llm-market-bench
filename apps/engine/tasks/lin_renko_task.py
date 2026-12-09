@@ -75,6 +75,7 @@ async def execute_lin_trade_decision(
                     price=current_price,
                     signal="BUY",
                     skip_alpaca_mirror=True,
+                    reason=decision.get("reasoning"),
                 )
             logger.info(
                 f"Insufficient cash for BUY {gap} LIN shares @ ${current_price:.2f} "
@@ -96,6 +97,7 @@ async def execute_lin_trade_decision(
                     price=current_price,
                     signal="SELL",
                     skip_alpaca_mirror=True,
+                    reason=decision.get("reasoning"),
                 )
             return None
 
@@ -117,6 +119,7 @@ async def execute_lin_trade_decision(
                 price=current_price,
                 signal="SELL",
                 skip_alpaca_mirror=True,
+                reason=decision.get("reasoning"),
             )
         else:
             logger.info("No LIN position currently held to exit.")
@@ -154,16 +157,26 @@ async def run_lin_renko_flow() -> dict[str, Any]:
     for p, ts in zip(prices, timestamps, strict=False):
         engine.process_price(p, timestamp=ts)
 
-    # 3. Query specialized LIN fundamental metrics via FMP tools
+    # 3. Resolve the execution price and the book equity the sizing grid is built from
+    current_price = prices[-1] if prices else engine.state.last_brick_price
+    if current_price <= 0:
+        current_price = 490.61
+    held_pos = portfolio.positions.get("LIN")
+    held_qty = held_pos.quantity if held_pos else 0
+    equity = portfolio.cash_balance + (held_qty * current_price)
+
+    # 4. Query specialized LIN fundamental metrics via FMP tools
     agent = LinAgent(model_name="deepseek-flash")
     lin_metrics = await agent.fetch_lin_fundamentals(fmp)
 
-    # 4. Construct context and execute analysis
+    # 5. Construct context and execute analysis
     context = LinAgentContext(
         fab_gas_demand="HIGH",
         industrial_pmi=51.2,
         take_or_pay_backlog_billions=4.2,
         recent_news_summary=f"LIN ROIC: {lin_metrics.get('roic', 0.15) * 100:.1f}%, FCF Yield: {lin_metrics.get('freeCashFlowYield', 0.04) * 100:.1f}%, EPS Surprise: +{lin_metrics.get('earnings_surprise_pct', 2.0)}%.",
+        equity=equity,
+        price=current_price,
     )
 
     decision_res = await agent.analyze(engine.state, context)
@@ -172,10 +185,6 @@ async def run_lin_renko_flow() -> dict[str, Any]:
     )
 
     # 5. Execute trade on isolated portfolio
-    current_price = prices[-1] if prices else engine.state.last_brick_price
-    if current_price <= 0:
-        current_price = 490.61
-
     trade_id = await execute_lin_trade_decision(
         portfolio=portfolio,
         decision=decision_res,

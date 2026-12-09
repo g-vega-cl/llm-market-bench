@@ -24,6 +24,8 @@ class LinAgentContext:
     industrial_pmi: float = 50.0
     take_or_pay_backlog_billions: float = 4.0
     recent_news_summary: str = "No major catalysts reported."
+    equity: float = 0.0
+    price: float = 0.0
 
 
 class LinAgent:
@@ -59,8 +61,30 @@ class LinAgent:
 
         return metrics
 
+    def reachable_targets(self, context: LinAgentContext) -> list[float]:
+        """Whole-share weights this book can actually express, 0% through the 25% cap."""
+        if context.equity <= 0 or context.price <= 0:
+            return []
+        cap_shares = int((0.25 * context.equity) / context.price)
+        return [n * context.price / context.equity for n in range(cap_shares + 1)]
+
     def build_prompt(self, renko_state: RenkoState, context: LinAgentContext) -> str:
         """Constructs a hyper-focused prompt combining Renko state and ChemEng domain context."""
+        targets = self.reachable_targets(context)
+        if targets:
+            grid = ", ".join(f"{t:.3f}" for t in targets)
+            pct = ", ".join(f"{t * 100:.1f}%" for t in targets)
+            sizing_lines = (
+                f"- One share is {context.price / context.equity:.1%} of book equity "
+                f"(${context.equity:,.0f} at ${context.price:.2f}).\n"
+                f"- Only these weights are reachable: {pct} ({grid}).\n"
+                "- Anything between rungs rounds to the nearer one; a target below half a share buys nothing."
+            )
+            target_field = "<one of the reachable weights above; 0.0 means flat>"
+        else:
+            sizing_lines = "- target_position_pct: 0.0 to 0.25 (hard equity cap)."
+            target_field = "0.0 to 0.25"
+
         return f"""You are a specialized single-stock quantitative analyst for Linde plc (LIN), focusing on Industrial Gases, Process Engineering, and Renko Technicals.
 
 [ RENKO CHART STATE ]
@@ -80,11 +104,12 @@ class LinAgent:
 [ STRATEGY MANDATE ]
 Evaluate if the current Renko brick trend is supported by underlying industrial gas backlog & fab demand.
 Determine position sizing and action: BUY_LONG, HOLD_LONG, EXIT_LONG, or SHORT.
+{sizing_lines}
 Respond in valid JSON:
 {{
   "decision": "BUY_LONG" | "HOLD_LONG" | "EXIT_LONG" | "SHORT",
   "confidence": 0.0 to 1.0,
-  "target_position_pct": 0.0 to 0.25,
+  "target_position_pct": {target_field},
   "reasoning": "Brief technical & fundamental synthesis"
 }}
 """

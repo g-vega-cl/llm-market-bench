@@ -117,6 +117,7 @@ async def test_execute_lin_trade_decision_buy():
         price=500.0,
         signal="BUY",
         skip_alpaca_mirror=True,
+        reason="Renko continuation",
     )
 
 
@@ -172,6 +173,7 @@ async def test_execute_lin_trade_decision_buy_incremental_upsize():
         price=500.0,
         signal="BUY",
         skip_alpaca_mirror=True,
+        reason="Strong catalyst, increasing target allocation to 25%",
     )
 
 
@@ -201,6 +203,7 @@ async def test_execute_lin_trade_decision_sell():
         price=475.0,
         signal="SELL",
         skip_alpaca_mirror=True,
+        reason="2-brick downward reversal triggered",
     )
 
 
@@ -245,6 +248,7 @@ async def test_execute_lin_trade_decision_fractional_target_tops_up():
         price=518.99,
         signal="BUY",
         skip_alpaca_mirror=True,
+        reason="Renko continuation",
     )
 
 
@@ -275,6 +279,7 @@ async def test_execute_lin_trade_decision_fractional_target_trims():
         price=518.99,
         signal="SELL",
         skip_alpaca_mirror=True,
+        reason="Trend weakening, cutting exposure",
     )
 
 
@@ -328,6 +333,7 @@ async def test_execute_lin_trade_decision_zero_target_flattens():
             price=518.99,
             signal="SELL",
             skip_alpaca_mirror=True,
+            reason="No conviction",
         )
 
 
@@ -417,3 +423,53 @@ async def test_lin_renko_flow_execution_mocked():
         assert result["portfolio_owner"] == "lin-renko-agent-deepseek-flash"
         assert "decision" in result
         assert result["trade_executed"] is True
+
+
+def test_reachable_targets_are_whole_shares_under_the_cap():
+    """The grid is one rung per whole share, 0% through the 25% cap."""
+    agent = LinAgent(model_name="deepseek-flash")
+    context = LinAgentContext(equity=9985.31, price=518.99)
+
+    targets = agent.reachable_targets(context)
+
+    # 0.25 * 9,985.31 / 518.99 = 4.81, so 4 shares is the largest count under the cap.
+    assert len(targets) == 5
+    assert targets[0] == 0.0
+    assert all(t * 9985.31 <= 0.25 * 9985.31 for t in targets)
+    assert targets[-1] == pytest.approx(4 * 518.99 / 9985.31)
+
+
+def test_prompt_offers_only_reachable_weights():
+    """The prompt must list the rungs the book can hold, not a continuous 0-25%."""
+    agent = LinAgent(model_name="deepseek-flash")
+    state = RenkoState(
+        trend_direction="BULLISH",
+        last_brick_price=518.99,
+        reversal_threshold=505.0,
+        consecutive_bricks=2,
+        brick_size=4.87,
+    )
+
+    prompt = agent.build_prompt(state, LinAgentContext(equity=9985.31, price=518.99))
+
+    assert "20.8%" in prompt and "0.208" in prompt
+    assert "26.0%" not in prompt  # above the cap, so not offered
+    assert "0.0 to 0.25" not in prompt
+    assert "Anything between rungs rounds to the nearer one" in prompt
+
+
+def test_prompt_falls_back_without_book_context():
+    """A caller that passes no book still gets a usable prompt, not a crash."""
+    agent = LinAgent(model_name="deepseek-flash")
+    state = RenkoState(
+        trend_direction="BEARISH",
+        last_brick_price=490.0,
+        reversal_threshold=500.0,
+        consecutive_bricks=1,
+        brick_size=4.87,
+    )
+
+    prompt = agent.build_prompt(state, LinAgentContext())
+
+    assert "0.0 to 0.25" in prompt
+    assert "reachable weights" not in prompt

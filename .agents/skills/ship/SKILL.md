@@ -14,11 +14,29 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 
    **A worktree is not a runnable environment.** It has no `apps/engine/.env`, no `apps/engine/.venv`, and no `node_modules` (all gitignored), so `verify.sh` dies at its first real dependency — typically `pnpm biome check` → `biome: command not found`, a failure its own `| tail` hides unless you check `PIPESTATUS`. Run what the worktree can support: `wiki_lint.py` and pytest with the **main checkout's** interpreter, `ruff check --config apps/engine/ruff.toml <files>`, and the branch's acceptance script through `scripts/run_spec_in_worktree.py` (below). Then state in the ship report exactly which gates did not run and why; never present that as a green suite.
 
+   **A diff touching a red-line path aborts the gate before any tier runs.** `verify.sh` exits with `ERROR [RED-LINE PROTECTED PATH]` for `db/migrations/**` and the other protected paths, and `.husky/pre-commit` enforces the same check. Do not work around it: re-run with `ALLOW_REDLINE_EDIT=1` only after the user has signed off on that specific path in this conversation, and say in the ship report that the flag was set and why. The failure arrives at the top of the log, before wiki/lint/pytest, so a run that "failed instantly" is usually this, not a broken suite.
+
+   **Run the skipped tier for real in the main checkout after the fast-forward**, where `node_modules/.bin/biome` exists — a worktree `--web` failure is missing dependencies, not a regression, and deferring it silently is how a config change lands without a web build.
+
    **Never `ln -s` or copy the engine env file into the worktree.** The secret-protection gate refuses writes into `.env` paths, and a second copy of credentials is what the gate exists to prevent. Inject the values into the child process instead — `scripts/run_spec_in_worktree.py` does it, prints nothing, and returns the child's exit code.
+
+   **Two moves that work when that helper is absent.** For the engine suite (which reads no secrets), put the main checkout's interpreter on `PATH` and run the gate in the worktree — it finds `python3`/`ruff` and never needs `.env`:
+   ```bash
+   cd .worktrees/<slug> && PATH="$PWD/../../apps/engine/.venv/bin:$PATH" .agents/skills/verify/scripts/verify.sh --engine
+   ```
+   For a probe that must reach the archive DB, load the main checkout's env **in-process** before importing the engine, and point `sys.path` at the worktree — never a second file on disk:
+   ```python
+   load_dotenv("/home/cv/Documents/Code/llm-market-bench/apps/engine/.env")
+   sys.path.insert(0, "/home/cv/Documents/Code/llm-market-bench/.worktrees/<slug>/apps/engine")
+   ```
+   `core.config` resolves `ARCHIVE_DB_URL` / `ARCHIVE_DB_SERVICE_ROLE_KEY` (the `SUPABASE_*` names are legacy fallbacks), so a probe built on `config.SUPABASE_URL` raises `AttributeError` before it queries anything. Run the final acceptance a second time in the main checkout, where the real `.env` lives.
+   **Agent-facing docs are gated by their own tests, and the byte ceilings are not the ones the docs quote.** `AGENTS.md` has a hard **5,000-byte** cap enforced by `tests/test_agentic_context_layout.py` (the file itself only warns about the 20,000-byte `wiki_lint.py` limit for root/rule `.md`), and that same test pins the exact footer state list and page inventory — so a terse one-line rule addition can turn the engine suite red on a file nobody thinks of as code. Measure before committing (`wc -c AGENTS.md`), tighten the wording rather than deleting the rule, and re-run that test plus `wiki_lint.py` after touching `AGENTS.md`, `.agents/rules/*`, or the State/Next vocabulary.
 2. **Quarantine `OUT-OF-SCOPE` items**: If the Finish Gate reported sanity-checked `OUT-OF-SCOPE` items (max 3), append each as one `[UNVERIFIED]` bullet to `wiki/entities/triage-inbox.md` (`- [ ] [UNVERIFIED] path:line — <1-sentence claim> (noticed <YYYY-MM-DD> during <branch>; not yet reproduced)`). Keep `ROADMAP.md` product-focused; do not dump unverified reviewer remarks there.
-3. **Compound**: When this branch uncovered an agent blind spot, update the relevant skill or hook and lock in a regression test (or Layer 4 check in `apps/engine/agent_trace_eval.py`) instead of bloating `AGENTS.md`. Fold durable architectural lessons, invariants, or negative-knowledge findings from `specs/<slug>/PROGRESS.md` into `wiki/` (and run `wiki_lint.py`) before landing.
+3. **Compound**: When this branch uncovered an agent blind spot, update the relevant skill or hook and lock in a regression test (or Layer 4 check in `apps/engine/agent_trace_eval.py`) instead of bloating `AGENTS.md`. Fold durable architectural lessons, invariants, or negative-knowledge findings from `specs/<slug>/PROGRESS.md` into `wiki/` (and run `apps/engine/wiki_lint.py` — it is not under `scripts/`) before landing.
+   **If `skill_manage` refuses the patch because the skill's SKILL.md is at its character ceiling, stop editing SKILL.md.** Put the lesson in the `references/` file that already covers the topic, add nothing to the umbrella, and say in the ship report that SKILL.md needs a split — trimming a rule to fit is how a skill loses the sentence that mattered.
 4. Remove ephemeral `specs/<slug>/PROGRESS.md` and `.scratch/qa/` artifacts after compounding, then run `git status --short` inside the worktree and confirm zero uncommitted edits or stray scratch files (`specs/<slug>/SPEC.md` stays committed with the branch).
 5. Inspect `git log main..HEAD --oneline` and `git diff --stat main...HEAD` to confirm commit messages pass `apps/engine/commit_msg_lint.py` and touch only intended files.
+   **A worktree's `git diff main` is only your work while `main` has not moved.** In this repo parallel sessions land on `main` mid-task, and their added files show up in your diff as *deletions*, inflating it several-fold and handing the cold reviewer a phantom revert to audit. Before cutting the diff you hand to a reviewer (and before landing), run `git fetch origin main && git log --oneline <base>..origin/main`; if it shows anything, commit your work, `git rebase origin/main`, re-run the gate on the new base, and re-cut the diff. Rebase, never `git diff main` against a base you branched from hours ago.
 
 ## 2. Land onto `main` or open a PR
 
@@ -32,6 +50,7 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
   Note: Pushing to `origin/main` triggers `docker/archive/watch_web_deploy.sh` when web/package paths changed.
 - **Landing proof**: after `git pull --ff-only origin main` in the main checkout, re-run the branch's acceptance command **verbatim** there, where the real `.env` and `.venv` live, and quote its output and exit code. A command that only passed inside the worktree through the child-env shim proves "the shim works", not "the code is fixed" — this second run is what separates the two.
 - **The main checkout can be dirty from writers that are not you**: background curators and parallel sessions edit `.agents/skills/`, `wiki/`, and scratch files there. Check `git status --short` before and after the fast-forward, and never stage or commit an edit you did not author — surface the paths and ask. The zero-uncommitted-edits rule in step 1.4 binds the worktree being landed, not unrelated drift in main.
+- **`git pull --ff-only` aborts when a parallel session has *committed* in the main checkout without pushing.** Local `main` is then 1 ahead / 1 behind (`git rev-list --left-right --count origin/main...HEAD` returns `1 1`) and the pull fails with `fatal: Not possible to fast-forward, aborting` — after your push already succeeded, so the repo looks half-landed. Do not rebase, reset, stash or force that checkout: the extra commit is not yours and its author may still be working on it. Report the sha and the divergence, and still produce the landing proof — run the acceptance from the landed commit (the branch worktree is sitting on it) with the main checkout's interpreter, and run any DB/REST probe from the main checkout so it reads the real `.env` — then state in the report that the checkout is behind `origin/main` rather than implying the fast-forward happened. Publishing their commit by rebasing it onto yours is the one thing not to do.
 - **Landing edits you did not author**: read every file end to end before committing — curator drafts can be wrong exactly where it matters (a helper whose argv order contradicted its own usage line, a doc path the reference lint rejects). Copy the files into a fresh worktree, fix what is broken there, run the agentic suite and `./.husky/pre-commit` by hand, then commit and push as usual; afterwards discard the main checkout's copies (`git checkout -- <paths>` plus any untracked directories) and `git pull --ff-only`. Preserve the author's intent and structure — the job is to make the text true, not to rewrite it.
 - **Pull request path (when requested or for Red-Line review)**:
   ```bash
@@ -42,6 +61,8 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 ## 3. MiniPC edge & PostgREST replica parity (`PGRST205` guard)
 
 Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, `apps/engine/recipes/`, or `docker/archive/`. If none appear (a `specs/`, wiki, or docs-only landing), say so explicitly and skip the deploy — do not deploy "to be thorough". Otherwise:
+
+**The trigger is a prompt to check, not an order to deploy.** A migration-only diff whose DDL you already applied by hand, whose signature/object already answers on every endpoint (`pg_proc`, then one compressed probe per endpoint), and that ships no engine code, has nothing left for `deploy_secondary.sh` to deliver — one recreate of the trader container buys nothing and costs an in-flight turn, which the same script causes inside the session window (14:30–21:00 UTC). Quote the per-endpoint probe in the report, name the skip, and give the reason; "it touched db/migrations so I deployed" restarts a live trading loop to prove a container can start.
 
 0. Fast-forward the **main checkout** first — the deploy rsyncs `REPO_ROOT`, not your worktree, so pushing from a worktree alone rebuilds the edge with the old code:
    ```bash
@@ -57,7 +78,15 @@ Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for 
    ```bash
    ./docker/archive/deploy_secondary.sh cv-minipc@minipc
    ```
-3. If `db/migrations/*.sql` changed, probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors.
+   Then confirm the daemon actually runs the landed code — a restart alone is not proof. The engine container mounts the repo at `/app`, so the module path is `/app/apps/engine/...` and it usually has no `APP_COMMIT`, so asking for one returns nothing and proves nothing:
+   ```bash
+   ssh -o BatchMode=yes cv-minipc@minipc 'docker ps --filter name=<container> --format "{{.Status}} {{.CreatedAt}}"
+   docker exec <container> python3 -c "import execution.<new_module> as m; print(m.__file__)"'
+   ```
+   A container whose code is rsynced rather than baked into an image also picks the change up only on restart — verify the `Up <n> seconds` timestamp moved, and that a symbol you added is present in the mounted file.
+3.   If `db/migrations/*.sql` changed, probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors.
+   A `200` proves the schema cache is fresh, not that your DDL ran. No migration runner turns up in `scripts/` or `docker/archive/`, so the primary's SQL is applied explicitly — confirm the object itself (`select proname from pg_proc where proname = '<fn>'`, or a probe of the view you changed) before reporting the migration landed, and state plainly if the deploy only reloaded the edge.
+   **A reviewer claim about runtime behaviour is a hypothesis about the live object, not about the repo file — test both before it gates the ship.** `select pg_get_functiondef('public.<fn>'::regproc);` answers "is the running definition the broken one?" and the answer can be *no* while the file is still broken: a migration that was never applied leaves the previous signature installed, which is why the system keeps working while the repo carries a body that would raise on first call. Report which of the two you verified, quarantine the repo-side defect in `wiki/entities/triage-inbox.md` (a red-line migration is its own branch, not a drive-by fix), and never let a reviewer's "this cannot work" reach the user as a live outage without that query behind it. Note that `CREATE OR REPLACE FUNCTION` validates a plpgsql body at *call* time, not at creation, so a file with mismatched INSERT columns applies cleanly and fails on the first trade.
 
 ## 4. Worktree cleanup
 

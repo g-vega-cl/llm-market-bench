@@ -1,4 +1,5 @@
 import { Badge, Button } from '@llm-market-bench/ui-design-system';
+import { Link } from '@tanstack/react-router';
 import type * as React from 'react';
 
 export interface PortfolioOption {
@@ -122,61 +123,71 @@ export function PortfolioComparisonSelector({
                         const pct = values?.[portfolioId];
 
                         return (
-                            <div
+                            <Link
                                 key={portfolioId}
-                                data-testid="portfolio-selector-chip"
-                                className="w-full min-w-0 h-9 px-2.5 flex items-center justify-between gap-2 rounded-none text-sm font-bold bg-voxel-surface border border-voxel-bevel-hi transition-colors"
+                                to="/portfolios/$portfolioId"
+                                params={{ portfolioId }}
+                                className="block"
                             >
-                                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                    <span
-                                        className="w-2 h-2 rounded-none shrink-0"
-                                        style={{ backgroundColor: color }}
-                                        aria-hidden="true"
-                                    />
-                                    <span
-                                        data-testid="portfolio-chip-name"
-                                        className="capitalize text-voxel-ink min-w-0 flex-1 truncate"
-                                    >
-                                        {ownerName}
-                                    </span>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    {pct !== undefined && (
+                                <div
+                                    data-testid="portfolio-selector-chip"
+                                    className="w-full min-w-0 h-9 px-2.5 flex items-center justify-between gap-2 rounded-none text-sm font-bold bg-voxel-surface border border-voxel-bevel-hi transition-colors"
+                                >
+                                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                         <span
-                                            className={`font-bold font-mono tabular-nums whitespace-nowrap ${
-                                                pct >= 0 ? 'text-success' : 'text-danger'
-                                            }`}
-                                        >
-                                            {pct >= 0 ? '+' : ''}
-                                            {pct.toFixed(2)}%
-                                        </span>
-                                    )}
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        colorScheme="neutral"
-                                        size="sm"
-                                        onClick={() => onRemove(portfolioId)}
-                                        aria-label={`Remove ${ownerName} from comparison`}
-                                        className="p-0.5 shrink-0"
-                                    >
-                                        <svg
-                                            className="w-3 h-3"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            viewBox="0 0 24 24"
+                                            className="w-2 h-2 rounded-none shrink-0"
+                                            style={{ backgroundColor: color }}
                                             aria-hidden="true"
+                                        />
+                                        <span
+                                            data-testid="portfolio-chip-name"
+                                            className="capitalize text-voxel-ink min-w-0 flex-1 truncate"
                                         >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth="2"
-                                                d="M6 18L18 6M6 6l12 12"
-                                            />
-                                        </svg>
-                                    </Button>
+                                            {ownerName}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        {pct !== undefined && (
+                                            <span
+                                                className={`font-bold font-mono tabular-nums whitespace-nowrap ${
+                                                    pct >= 0 ? 'text-success' : 'text-danger'
+                                                }`}
+                                            >
+                                                {pct >= 0 ? '+' : ''}
+                                                {pct.toFixed(2)}%
+                                            </span>
+                                        )}
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            colorScheme="neutral"
+                                            size="sm"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                onRemove(portfolioId);
+                                            }}
+                                            aria-label={`Remove ${ownerName} from comparison`}
+                                            className="p-0.5 shrink-0"
+                                        >
+                                            <svg
+                                                className="w-3 h-3"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                viewBox="0 0 24 24"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    strokeWidth="2"
+                                                    d="M6 18L18 6M6 6l12 12"
+                                                />
+                                            </svg>
+                                        </Button>
+                                    </div>
                                 </div>
-                            </div>
+                            </Link>
                         );
                     })}
                 </div>

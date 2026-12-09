@@ -1,6 +1,54 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+    createMemoryHistory,
+    createRootRoute,
+    createRoute,
+    createRouter,
+    Outlet,
+    RouterProvider,
+} from '@tanstack/react-router';
+import { act, fireEvent, render as renderRaw, screen, waitFor } from '@testing-library/react';
+import type * as React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { PortfolioComparisonSelector } from './PortfolioComparisonSelector';
+
+async function render(ui: React.ReactNode, initialEntries: string[] = ['/']) {
+    const history = createMemoryHistory({ initialEntries });
+
+    const testRootRoute = createRootRoute({
+        component: () => (
+            <>
+                <Outlet />
+                {ui}
+            </>
+        ),
+    });
+
+    const detailRoute = createRoute({
+        getParentRoute: () => testRootRoute,
+        path: '/portfolios/$portfolioId',
+        component: () => {
+            const { portfolioId } = detailRoute.useParams();
+            return <div data-testid="portfolio-detail-page">{String(portfolioId)}</div>;
+        },
+    });
+
+    testRootRoute.addChildren([detailRoute]);
+
+    const router = createRouter({ routeTree: testRootRoute, history });
+
+    const renderResult = renderRaw(<RouterProvider router={router} />);
+
+    // Flush the router's initial pending transition so the route tree is committed
+    await act(async () => {
+        // intentionally empty
+    });
+
+    return {
+        ...renderResult,
+        router,
+        history,
+    };
+}
 
 describe('PortfolioComparisonSelector', () => {
     const mockAvailable = [
@@ -21,11 +69,11 @@ describe('PortfolioComparisonSelector', () => {
         'p-6': '#f59e0b',
     };
 
-    it('renders selected portfolios as chips with their remove buttons', () => {
+    it('renders selected portfolios as chips with their remove buttons', async () => {
         const onRemove = vi.fn();
         const onAdd = vi.fn();
 
-        render(
+        await render(
             <PortfolioComparisonSelector
                 availablePortfolios={mockAvailable}
                 selectedIds={['p-1', 'p-2', 'p-3']}
@@ -48,8 +96,8 @@ describe('PortfolioComparisonSelector', () => {
         expect(onRemove).toHaveBeenCalledWith('p-1');
     });
 
-    it('renders signed percentage values inside chips when provided', () => {
-        render(
+    it('renders signed percentage values inside chips when provided', async () => {
+        await render(
             <PortfolioComparisonSelector
                 availablePortfolios={mockAvailable}
                 selectedIds={['p-1', 'p-2']}
@@ -64,11 +112,11 @@ describe('PortfolioComparisonSelector', () => {
         expect(screen.getByText('-1.50%')).toBeInTheDocument();
     });
 
-    it('allows user to select and add an unselected portfolio when count is less than 5', () => {
+    it('allows user to select and add an unselected portfolio when count is less than 5', async () => {
         const onAdd = vi.fn();
         const onRemove = vi.fn();
 
-        render(
+        await render(
             <PortfolioComparisonSelector
                 availablePortfolios={mockAvailable}
                 selectedIds={['p-1', 'p-2']}
@@ -87,11 +135,11 @@ describe('PortfolioComparisonSelector', () => {
         expect(onAdd).toHaveBeenCalledWith('p-3');
     });
 
-    it('disables the add selector when max limit of 5 is reached', () => {
+    it('disables the add selector when max limit of 5 is reached', async () => {
         const onAdd = vi.fn();
         const onRemove = vi.fn();
 
-        render(
+        await render(
             <PortfolioComparisonSelector
                 availablePortfolios={mockAvailable}
                 selectedIds={['p-1', 'p-2', 'p-3', 'p-4', 'p-5']}
@@ -109,8 +157,8 @@ describe('PortfolioComparisonSelector', () => {
         expect(screen.getByText('+ Add Agent (Max 5)')).toBeInTheDocument();
     });
 
-    it('supports showing fewer than 5 portfolios, including 0 portfolios', () => {
-        render(
+    it('supports showing fewer than 5 portfolios, including 0 portfolios', async () => {
+        await render(
             <PortfolioComparisonSelector
                 availablePortfolios={mockAvailable}
                 selectedIds={[]}
@@ -124,10 +172,10 @@ describe('PortfolioComparisonSelector', () => {
         expect(screen.getByText(/no agents selected/i)).toBeInTheDocument();
     });
 
-    it('calls onReset when Reset to Top 5 button is clicked', () => {
+    it('calls onReset when Reset to Top 5 button is clicked', async () => {
         const onReset = vi.fn();
 
-        render(
+        await render(
             <PortfolioComparisonSelector
                 availablePortfolios={mockAvailable}
                 selectedIds={['p-1']}
@@ -143,7 +191,7 @@ describe('PortfolioComparisonSelector', () => {
         expect(onReset).toHaveBeenCalledTimes(1);
     });
 
-    it('renders all portfolio chips in an equal-sized CSS grid with ellipsis truncation and Voxel tokens (zero dark: classes)', () => {
+    it('renders all portfolio chips in an equal-sized CSS grid with ellipsis truncation and Voxel tokens (zero dark: classes)', async () => {
         const variedPortfolios = [
             { portfolioId: 'p-short', ownerId: 'ai' },
             {
@@ -155,7 +203,7 @@ describe('PortfolioComparisonSelector', () => {
             { portfolioId: 'p-5', ownerId: 'gemini-3-5-pro' },
         ];
 
-        const { container } = render(
+        const { container } = await render(
             <PortfolioComparisonSelector
                 availablePortfolios={variedPortfolios}
                 selectedIds={['p-short', 'p-long', 'p-3', 'p-4', 'p-5']}
@@ -187,5 +235,63 @@ describe('PortfolioComparisonSelector', () => {
         }
 
         expect(container.innerHTML).not.toContain('dark:');
+    });
+
+    it('wraps each performer chip in a link to its portfolio page', async () => {
+        await render(
+            <PortfolioComparisonSelector
+                availablePortfolios={mockAvailable}
+                selectedIds={['p-1', 'p-2']}
+                portfolioColors={mockColors}
+                onAdd={vi.fn()}
+                onRemove={vi.fn()}
+            />,
+        );
+
+        const chips = screen.getAllByTestId('portfolio-selector-chip');
+        expect(chips).toHaveLength(2);
+
+        expect(chips[0].closest('a')?.getAttribute('href')).toBe('/portfolios/p-1');
+        expect(chips[1].closest('a')?.getAttribute('href')).toBe('/portfolios/p-2');
+    });
+
+    it('navigates to the portfolio page when a performer chip is pressed', async () => {
+        const { router } = await render(
+            <PortfolioComparisonSelector
+                availablePortfolios={mockAvailable}
+                selectedIds={['p-1']}
+                portfolioColors={mockColors}
+                onAdd={vi.fn()}
+                onRemove={vi.fn()}
+            />,
+        );
+
+        expect(screen.queryByTestId('portfolio-detail-page')).toBeNull();
+
+        fireEvent.click(screen.getByText('agent alpha'));
+        await waitFor(() => expect(router.latestLocation.pathname).toBe('/portfolios/p-1'));
+        expect(screen.getByTestId('portfolio-detail-page')).toHaveTextContent('p-1');
+    });
+
+    it('removes the performer from comparison when its X button is pressed, without navigating', async () => {
+        const onRemove = vi.fn();
+        const { router } = await render(
+            <PortfolioComparisonSelector
+                availablePortfolios={mockAvailable}
+                selectedIds={['p-1']}
+                portfolioColors={mockColors}
+                onAdd={vi.fn()}
+                onRemove={onRemove}
+            />,
+        );
+
+        const removeButton = screen.getByRole('button', {
+            name: /remove agent alpha from comparison/i,
+        });
+        fireEvent.click(removeButton);
+
+        expect(onRemove).toHaveBeenCalledWith('p-1');
+        expect(screen.queryByTestId('portfolio-detail-page')).toBeNull();
+        await waitFor(() => expect(router.latestLocation.pathname).toBe('/'));
     });
 });

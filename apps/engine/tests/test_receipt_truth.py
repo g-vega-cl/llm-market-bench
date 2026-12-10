@@ -12,11 +12,12 @@ from execution import attestation as att
 
 
 class FakeQuery:
-    def __init__(self, store, mode="select", payload=None, table=None):
+    def __init__(self, store, mode="select", payload=None, table=None, fail=False):
         self.store = store
         self.mode = mode
         self.payload = payload
         self.table = table
+        self.fail = fail
         self.filters = []
 
     def select(self, *_a, **_k):
@@ -41,7 +42,8 @@ class FakeQuery:
     def or_(self, *_a, **_k):
         return self
 
-    def is_(self, *_a, **_k):
+    def is_(self, column=None, value=None, **_k):
+        self.filters.append((column, "is", value))
         return self
 
     def order(self, *_a, **_k):
@@ -58,6 +60,8 @@ class FakeQuery:
 
     def execute(self):
         if self.mode == "select":
+            if self.fail:
+                raise RuntimeError("postgrest blip")
             source = "receipts" if self.table == "order_attestations" else "select_rows"
             rows = list(self.store.get(source, []))
             for column, kind, value in self.filters:
@@ -69,6 +73,8 @@ class FakeQuery:
                     rows = [r for r in rows if str(r.get(column) or "") >= value]
                 elif kind == "lte":
                     rows = [r for r in rows if str(r.get(column) or "") <= value]
+                elif kind == "is":
+                    rows = [r for r in rows if (r.get(column) is None) == (value == "null")]
             return SimpleNamespace(data=rows)
         if self.mode == "upsert":
             self.store.setdefault("upserts", []).append(self.payload)
@@ -78,12 +84,13 @@ class FakeQuery:
 
 
 class FakeSB:
-    def __init__(self, select_rows=None):
+    def __init__(self, select_rows=None, fail_tables=None):
         self.store = {"select_rows": select_rows or []}
+        self.fail_tables = set(fail_tables or ())
 
     def table(self, name):
         self.store.setdefault("tables", []).append(name)
-        return FakeQuery(self.store, table=name)
+        return FakeQuery(self.store, table=name, fail=name in self.fail_tables)
 
 
 def _receipt(**kw):
@@ -237,6 +244,115 @@ async def test_a_week_old_unmirrored_leg_is_not_retro_attested(monkeypatch):
     )
 
     assert await att.drain_unattested_trades(sb=sb, broker=SimpleNamespace(client=client)) == 0
+    assert client.requests == []
+
+
+@pytest.mark.asyncio
+async def test_a_null_status_leg_outside_the_grace_is_claimed(monkeypatch):
+    """A lane that inserts with no status at all is invisible to a NO_MIRROR-only selector."""
+    now = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    monkeypatch.setattr(att, "trading_day_start_utc_iso", lambda *a, **k: "2026-12-10T05:00:00+00:00")
+    client = FakeClientForSweep()
+    sb = FakeSB(
+        [
+            {
+                "id": "t-null",
+                "portfolio_id": "sys-max-pain",
+                "ticker": "SPY",
+                "signal": "BUY",
+                "alpaca_status": None,
+                "executed_at": "2026-12-10T14:30:00+00:00",
+            },
+        ]
+    )
+
+    sent = await att.drain_unattested_trades(sb=sb, broker=SimpleNamespace(client=client), now_utc=now)
+
+    assert sent == 1
+    assert client.requests[0].symbol == "SPY"
+
+
+@pytest.mark.asyncio
+async def test_a_null_status_leg_inside_the_grace_is_not_claimed(monkeypatch):
+    """The double-order guard: a row inside the grace may still be mid-submit in its own lane."""
+    now = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    monkeypatch.setattr(att, "trading_day_start_utc_iso", lambda *a, **k: "2026-12-10T05:00:00+00:00")
+    client = FakeClientForSweep()
+    sb = FakeSB(
+        [
+            {
+                "id": "t-fresh",
+                "portfolio_id": "sys-max-pain",
+                "ticker": "SPY",
+                "signal": "BUY",
+                "alpaca_status": None,
+                "executed_at": "2026-12-10T14:59:30+00:00",  # 30 s old, inside the 60 s grace
+            },
+        ]
+    )
+
+    sent = await att.drain_unattested_trades(sb=sb, broker=SimpleNamespace(client=client), now_utc=now)
+
+    assert sent == 0
+    assert client.requests == []
+
+
+@pytest.mark.asyncio
+async def test_a_close_band_leg_is_claimable_before_the_bell(monkeypatch):
+    """A 15:57 exit must be attested at 15:59 — the session gate closes at 16:00.
+
+    The grace is spent inside the session, so a grace longer than the gap between the last
+    exit and the bell makes that band permanently unattestable.
+    """
+    now = datetime(2026, 12, 10, 20, 59, tzinfo=UTC)  # 15:59 ET
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    monkeypatch.setattr(att, "trading_day_start_utc_iso", lambda *a, **k: "2026-12-10T05:00:00+00:00")
+    client = FakeClientForSweep()
+    sb = FakeSB(
+        [
+            {
+                "id": "t-close",
+                "portfolio_id": "sys-picks-consensus",
+                "ticker": "DHI",
+                "signal": "SELL",
+                "alpaca_status": "NO_MIRROR",
+                "executed_at": "2026-12-10T20:57:00+00:00",  # 15:57 ET
+            },
+        ]
+    )
+
+    sent = await att.drain_unattested_trades(sb=sb, broker=SimpleNamespace(client=client), now_utc=now)
+
+    assert sent == 1
+    assert client.requests[0].symbol == "DHI"
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_receipt_book_blocks_a_second_order(monkeypatch):
+    """A receipt the sweep cannot read is not a receipt that does not exist."""
+    now = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
+    monkeypatch.setattr(att, "session_is_open", lambda *a, **k: True)
+    monkeypatch.setattr(att, "trading_day_start_utc_iso", lambda *a, **k: "2026-12-10T05:00:00+00:00")
+    client = FakeClientForSweep()
+    sb = FakeSB(
+        [
+            {
+                "id": "t-blind",
+                "portfolio_id": "p1",
+                "ticker": "TLT",
+                "signal": "SHORT",
+                "alpaca_status": "NO_MIRROR",
+                "executed_at": "2026-12-10T14:30:00+00:00",
+            },
+        ],
+        fail_tables={"order_attestations"},
+    )
+
+    sent = await att.drain_unattested_trades(sb=sb, broker=SimpleNamespace(client=client), now_utc=now)
+
+    assert sent == 0
     assert client.requests == []
 
 

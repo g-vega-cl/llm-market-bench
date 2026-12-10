@@ -1,0 +1,432 @@
+#!/usr/bin/env python3
+"""Read-only check that live trades are being completed properly (merged watcher).
+
+Run from apps/engine with the engine venv::
+
+    cd apps/engine && ./.venv/bin/python3 scripts/trade_watch.py
+
+Prints one compact block and, when something drifts, an ALERTS line. Never writes to the
+database, never restarts anything. State (counters from the previous run) is kept in a small
+JSON file so a *new* duplicate or a *new* stuck job is visible, not just the total.
+
+Two rules were rewritten after the 2026-12-10 09:40 open check cried wolf on a healthy stack:
+
+* A status count is bounded to the current trading day *and* to legs older than
+  ``ALERT_AGE_FLOOR_SECONDS``. An unbounded count reports months of history as today's
+  failure (190 rows from August, 33 legs from three December closes), and a zero-age count
+  reports the legs the receipt sweep is about to convert seconds later.
+* A worker-log exception is a fault only when it is not egress weather, and a chained
+  traceback counts once per root cause per timestamp-second: one DNS blip printed three root
+  lines and was reported as three exceptions beside the one caught startup ``TypeError``.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+
+sys.path.insert(0, ".")
+from execution.attestation import trading_day_start_utc_iso  # noqa: E402
+
+BASE = "https://benchify-archive-db.clvg.uk"
+ET = ZoneInfo("America/New_York")
+MINI = "cv-minipc@192.168.88.7"
+STATE = Path("/home/cv/.hermes/cache/scratch/trade_watch_state.json")
+
+LOCAL_CONTAINERS = ["market-bench-archive-db", "market-bench-archive-postgrest", "market-bench-web-app"]
+REMOTE_CONTAINERS = [
+    "market-bench-recipe-worker",
+    "market-bench-live-spy-trader",
+    "market-bench-archive-postgrest-replica",
+    "free-llm-proxy-secondary",
+]
+# A leg this young may belong to a lane that is still submitting its own mirror, and the
+# receipt sweep waits `UNATTESTED_GRACE_SECONDS` (60 s) before claiming it. Ten minutes also
+# covers the reconciler's stamp pass (~6 min), which is what turns a filled receipt back into
+# a trade-row status — so this never reports a leg that is merely mid-propagation. Ten, not
+# fifteen, because the 09:40 open check must be able to see the 09:30 entries at all.
+ALERT_AGE_FLOOR_SECONDS = 600
+
+_ROOT_ERROR = re.compile(r"^(?P<cls>[A-Za-z_][\w.]*(?:Error|Exception|Interrupt)):\s*(?P<msg>.*)$")
+_STAMP = re.compile(r"^(?P<stamp>\d{4}-\d\d-\d\dT[\d:.]+Z)\s+(?P<rest>.*)$")
+# Egress weather: a DNS or timeout failure the next cycle recovers from is not a degraded
+# system. Deliberately narrow — `NewConnectionError` ("connection refused") and cert failures
+# are real faults, and `requests.ConnectionError` only counts when its message carries a DNS
+# cause, because the bare class also wraps a dead database. A sustained run of these (>3
+# distinct seconds) is promoted to an alert by `weather_alert`.
+_WEATHER_CLASSES = frozenset(
+    {
+        "ReadTimeout",
+        "WriteTimeout",
+        "ConnectTimeout",
+        "ConnectTimeoutError",
+        "Timeout",
+        "TimeoutException",
+        "NameResolutionError",
+        "MaxRetryError",
+        "ProtocolError",
+        "RemoteProtocolError",
+    }
+)
+_WEATHER_MESSAGES = (
+    "Failed to resolve",
+    "Name or service not known",
+    "Temporary failure in name resolution",
+)
+WEATHER_ALERT_SECONDS = 3
+
+
+@dataclass(frozen=True)
+class LogScan:
+    """Worker-log verdicts: distinct faults, and distinct weather events."""
+
+    faults: tuple[str, ...] = ()
+    weather: int = 0
+
+
+def _is_weather(exc_class: str, message: str) -> bool:
+    short = exc_class.rsplit(".", 1)[-1]
+    return short in _WEATHER_CLASSES or any(marker in message for marker in _WEATHER_MESSAGES)
+
+
+def scan_worker_log(log: str) -> LogScan:
+    """Count root causes, not lines: one chained traceback is one entry.
+
+    A chained exception prints every layer under one timestamp, and the wrapper's own message
+    often omits the cause (`ConnectionError` around a `NameResolutionError`). So a second that
+    contains any weather line is one weather event, and the rest of that second's root lines
+    fold into it — otherwise a single DNS blip reports one weather note *and* two faults. A
+    failure at its own timestamp is still a fault, which is what keeps a dead database from
+    being waived.
+    """
+    entries: list[tuple[str, str, str]] = []
+    for line in log.splitlines():
+        stamped = _STAMP.match(line)
+        stamp, rest = (stamped.group("stamp"), stamped.group("rest")) if stamped else ("", line)
+        match = _ROOT_ERROR.match(rest.strip())
+        if match:
+            entries.append((stamp[:19], match.group("cls"), match.group("msg")))
+
+    weather_seconds = {second for second, exc_class, message in entries if second and _is_weather(exc_class, message)}
+    faults: dict[tuple[str, str], str] = {}
+    for second, exc_class, message in entries:
+        if second and second in weather_seconds:
+            continue
+        if _is_weather(exc_class, message):
+            weather_seconds.add(second or f"unstamped:{message[:40]}")
+            continue
+        faults.setdefault((second, f"{exc_class}: {message[:70]}"), f"{exc_class}: {message[:90]}")
+    return LogScan(faults=tuple(faults.values()), weather=len(weather_seconds))
+
+
+def weather_alert(scan: LogScan) -> str | None:
+    """A one-second egress blip is a note; a sustained run of them is an incident."""
+    if scan.weather > WEATHER_ALERT_SECONDS:
+        return f"{scan.weather} network failure(s) in the worker log (sustained egress trouble)"
+    return None
+
+
+def status_window(now_utc: datetime) -> tuple[str, str]:
+    """(oldest, newest) for a status-gap count: today's trading day, past the grace."""
+    oldest = trading_day_start_utc_iso(now_utc)
+    newest = (now_utc - timedelta(seconds=ALERT_AGE_FLOOR_SECONDS)).isoformat()
+    return oldest, newest
+
+
+def status_gap_params(status: str, now_utc: datetime) -> list[tuple[str, str]]:
+    """PostgREST filters for `status` within today, older than the grace."""
+    oldest, newest = status_window(now_utc)
+    return [("alpaca_status", status), ("executed_at", f"gte.{oldest}"), ("executed_at", f"lte.{newest}")]
+
+
+def sh(cmd: str, timeout: int = 30) -> tuple[int, str]:
+    try:
+        # shell=True is the point: the command is a docker/ssh pipeline, built from constants.
+        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)  # noqa: S602
+        return p.returncode, (p.stdout or p.stderr).strip()
+    except Exception as exc:  # noqa: BLE001 - a monitor reports, never raises
+        return 255, f"{type(exc).__name__}: {exc}"
+
+
+def q(path: str, **params: str | int) -> list[dict] | None:
+    try:
+        r = requests.get(f"{BASE}/rest/v1/{path}", params=params, timeout=20)
+        r.raise_for_status()
+        return r.json()
+    except Exception:
+        return None
+
+
+def count(path: str, params: list[tuple[str, str]] | None = None, column: str = "id") -> int | None:
+    """Exact count for a filter list; repeated keys are ANDed by PostgREST."""
+    try:
+        r = requests.head(
+            f"{BASE}/rest/v1/{path}",
+            params=[("select", column), ("limit", "1"), *(params or [])],
+            headers={"Prefer": "count=exact"},
+            timeout=20,
+        )
+        tail = r.headers.get("content-range", "").split("/")[-1]
+        return int(tail) if tail.isdigit() else None
+    except Exception:
+        return None
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text())
+    except Exception:
+        return {}
+
+
+def main() -> None:  # noqa: C901 - a linear report of independent checks, not nested logic
+    now = datetime.now(UTC)
+    now_et = now.astimezone(ET)
+    today = now_et.date().isoformat()
+    session_open = now_et.weekday() < 5 and 9 <= now_et.hour < 16
+    alerts: list[str] = []
+    notes: list[str] = []
+    state = load_state()
+
+    # 1. containers -------------------------------------------------------------
+    _, local = sh(f"docker ps --format '{{{{.Names}}}}' | grep -cE '^({'|'.join(LOCAL_CONTAINERS)})$'")
+    local_n = int(local or 0)
+    if local_n < len(LOCAL_CONTAINERS):
+        alerts.append(f"local containers {local_n}/{len(LOCAL_CONTAINERS)}")
+
+    pattern = "|".join(REMOTE_CONTAINERS)
+    remote_cmd = "docker ps --format '{{.Names}}' | grep -cE '^(" + pattern + ")$'"
+    rc, remote = sh(f'ssh -o BatchMode=yes -o ConnectTimeout=6 {MINI} "{remote_cmd}"')
+    remote_n = int(remote or 0) if rc == 0 else 0
+    if rc != 0:
+        alerts.append(f"minipc unreachable (rc={rc})")
+    elif remote_n < len(REMOTE_CONTAINERS):
+        alerts.append(f"minipc containers {remote_n}/{len(REMOTE_CONTAINERS)}")
+
+    # 2. worker log since the previous check -------------------------------------
+    since = state.get("checked_at")
+    window = f"--since {since} " if since else "--since 35m "
+    rc2, log = sh(
+        f'ssh -o BatchMode=yes -o ConnectTimeout=6 {MINI} "docker logs -t {window}market-bench-recipe-worker 2>&1"',
+        timeout=45,
+    )
+    scan = LogScan()
+    rejections = persists = denied = fk = 0
+    if rc2 == 0:
+        scan = scan_worker_log(log)
+        rejections = log.count("Invalid alpaca_status transition") + log.count("Could not stamp trade")
+        persists = log.count("Failed to persist attestation")
+        if scan.faults:
+            alerts.append(f"worker exceptions={len(scan.faults)}: {scan.faults[0]}")
+        sustained = weather_alert(scan)
+        if sustained:
+            alerts.append(sustained)
+        elif scan.weather:
+            notes.append(f"{scan.weather} transient network failure(s) in the worker log (egress blip)")
+        if rejections:
+            alerts.append(f"stamp/transition failures={rejections}")
+        if persists:
+            alerts.append(f"trade-evidence write failures={persists}")
+        denied = log.count("permission denied")
+        fk = log.count("foreign key constraint")
+        if denied:
+            alerts.append(f"worker permission-denied lines={denied}")
+        if fk:
+            alerts.append(f"worker FK violations={fk}")
+    else:
+        alerts.append("worker log unreadable")
+
+    # 3. coverage, and today's status gaps ---------------------------------------
+    cov = "n/a"
+    rows = q(
+        "attestation_coverage_daily",
+        select="trades,verified,not_sent,unattested,pending_venue,verified_pct",
+        day=f"eq.{today}",
+    )
+    if rows:
+        r = rows[0]
+        cov = (
+            f"trades={r['trades']} verified={r['verified']} pending={r['pending_venue']} "
+            f"not_sent={r['not_sent']} unattested={r['unattested']} pct={r['verified_pct']}"
+        )
+    else:
+        alerts.append("coverage view returned no row for today")
+
+    # Both counts are bounded to today and to legs past the sweep's grace. The unbounded
+    # versions reported 190 rows from August and 33 legs from three earlier closes as if they
+    # were this morning's failures. A count that cannot be read alerts: a 400 on the filter
+    # must not read as "zero bad rows".
+    gaps = [
+        (count("trades", status_gap_params(status, now)), label)
+        for status, label in (
+            ("in.(NO_MIRROR)", "leg(s) written NO_MIRROR today and still unattested"),
+            ("is.null", "trade(s) with no broker status today"),
+        )
+    ]
+    for gap, label in gaps:
+        if gap:
+            alerts.append(f"{gap} {label} after 10m")
+    if any(gap is None for gap, _ in gaps):
+        alerts.append("status-gap counts unreadable")
+
+    # 4. a parked receipt must never sit at the bell ------------------------------
+    pending = q(
+        "order_attestations",
+        select="client_order_id,submitted_at",
+        status="eq.PENDING_OPEN",
+        order="submitted_at.asc",
+        limit=20,
+    )
+    if pending is None:
+        alerts.append("receipt book unreadable")
+    elif pending:
+        if session_open:
+            alerts.append(f"{len(pending)} receipt(s) parked while the session is open")
+        else:
+            notes.append(f"{len(pending)} parked for the next open")
+
+    # 4b. receipts must keep up with trading — not with the clock ------------------
+    # A quiet afternoon is not a fault: on 2026-12-02 the lanes placed nothing between
+    # 11:57 and 15:30 ET, so an absolute "no receipt in 90m" rule alerts on a healthy
+    # system. What matters is whether evidence lags the trades that do exist.
+    newest_age = None
+    newest = q("order_attestations", select="submitted_at", order="submitted_at.desc", limit=1)
+    newest_receipt = None
+    if newest:
+        try:
+            newest_receipt = datetime.fromisoformat(newest[0]["submitted_at"])
+            newest_age = int((now - newest_receipt).total_seconds() // 60)
+        except Exception:
+            newest_receipt = None
+    last_trade = q("trades", select="executed_at,ticker,signal", order="executed_at.desc", limit=1)
+    last_trade_at = None
+    last = last_trade[0] if last_trade else None
+    if last:
+        try:
+            last_trade_at = datetime.fromisoformat(last["executed_at"])
+        except Exception:
+            last_trade_at = None
+    if session_open and last_trade_at and newest_receipt:
+        lag = int((last_trade_at - newest_receipt).total_seconds() // 60)
+        if lag > 10:
+            alerts.append(f"latest trade is {lag}m newer than the latest receipt")
+    if last_trade_at and last:
+        idle_minutes = int((now - last_trade_at).total_seconds() // 60)
+        if session_open and idle_minutes > 120:
+            notes.append(
+                f"lanes idle {idle_minutes}m (last trade {last['signal']} "
+                f"{last['ticker']} at {last_trade_at.astimezone(ET).strftime('%H:%M')} ET)"
+            )
+
+    # 5. duplicate fills must not grow --------------------------------------------
+    dups = count("order_attestations", [("duplicate_of", "not.is.null")]) or 0
+    prev_dups = state.get("duplicates")
+    if prev_dups is not None and dups > prev_dups:
+        alerts.append(f"new duplicate fills: {prev_dups} -> {dups}")
+
+    # 6. stuck queue jobs ----------------------------------------------------------
+    stuck = q(
+        "recipe_execution_queue",
+        select="id,recipe_id,status,started_at",
+        status="eq.processing",
+        started_at=f"lt.{(now - timedelta(minutes=25)).isoformat()}",
+        limit=10,
+    )
+    if stuck:
+        alerts.append(f"{len(stuck)} queue job(s) processing >25m")
+
+    # 7. agents are actually trading ------------------------------------------------
+    recent = q(
+        "trades",
+        select="id,portfolio_id,ticker,signal,executed_at,alpaca_status",
+        executed_at=f"gte.{(now - timedelta(minutes=35)).isoformat()}",
+        order="executed_at.desc",
+        limit=25,
+    )
+    recent_n = len(recent) if recent is not None else 0
+    if recent is None:
+        alerts.append("trades unreadable")
+    lanes = {t.get("portfolio_id") for t in (recent or [])}
+
+    # 8. venue ----------------------------------------------------------------------
+    venue = "not checked"
+    try:
+        engine = str(Path(__file__).resolve().parents[1])
+        code = (
+            "import sys;sys.path.insert(0,'" + engine + "');"
+            "import requests;from core.config import ALPACA_API_KEY as K,ALPACA_SECRET_KEY as S,ALPACA_PAPER_ENDPOINT as E;"
+            "h={'APCA-API-KEY-ID':K,'APCA-API-SECRET-KEY':S};"
+            "a=requests.get(E+'/v2/account',headers=h,timeout=15).json();"
+            "print(0, 'AUTH_FAILED', str(a.get('message') or 'no account fields')[:40]) if 'status' not in a else None;"
+            "raise SystemExit(0) if 'status' not in a else None;"
+            "p=requests.get(E+'/v2/positions',headers=h,timeout=15).json();"
+            "print(len(p), a.get('status'), a.get('cash'))"
+        )
+        rc3, out = sh(f'cd {engine} && {sys.executable} -c "{code}"', timeout=60)
+        if rc3 == 0 and out:
+            parts = out.split()
+            venue = f"positions={parts[0]} status={parts[1]} cash={parts[2] if len(parts) > 2 else '?'}"
+            if parts[1] != "ACTIVE":
+                alerts.append(f"alpaca account status={parts[1]}")
+        else:
+            alerts.append("alpaca account probe failed")
+    except Exception:
+        alerts.append("alpaca account probe failed")
+
+    # 8b. the flatten sweep must have run once the session is over --------------------
+    flatten = "pre-window"
+    if now_et.weekday() < 5 and now_et.hour >= 16:
+        n_flat = count("attestation_feed", [("kind", "eq.flatten"), ("day", f"eq.{today}")], column="client_order_id")
+        flatten = f"rows_today={n_flat if n_flat is not None else '?'}"
+        if not n_flat:
+            alerts.append("no flatten rows after the close today")
+    elif session_open:
+        flatten = "pending (runs 15:50-16:00 ET)"
+
+    # 9. web --------------------------------------------------------------------------
+    try:
+        web = requests.get("https://benchify.dev/", timeout=20).status_code
+    except Exception:
+        web = 0
+    if web != 200:
+        alerts.append(f"web {web}")
+
+    STATE.write_text(
+        json.dumps(
+            {"checked_at": now.isoformat(), "duplicates": dups, "coverage": cov, "recent_trades": recent_n},
+            indent=1,
+        )
+    )
+
+    print(f"trade-watch {now.strftime('%Y-%m-%dT%H:%MZ')} (ET {now_et.strftime('%H:%M %a')})")
+    print(f"containers: local={local_n}/{len(LOCAL_CONTAINERS)} mini={remote_n}/{len(REMOTE_CONTAINERS)}")
+    print(
+        f"worker[{(since or '35m')[:16]}]: exceptions={len(scan.faults)} weather={scan.weather} "
+        f"stamp_failures={rejections} "
+        f"persist_failures={persists} permission_denied={denied} fk={fk}"
+    )
+    print(f"coverage[today]: {cov}")
+    print(
+        f"receipts: newest={newest_age if newest_age is not None else '?'}m "
+        f"parked={len(pending) if pending is not None else '?'} duplicates_total={dups}"
+    )
+    print(f"queue: stuck>25m={len(stuck) if stuck else 0}")
+    print(f"trades[35m]: {recent_n} across {len(lanes)} lane(s)")
+    print(f"flatten[today]: {flatten}")
+    print(f"venue: {venue}")
+    print(f"web: {web}")
+    if notes:
+        print("NOTES: " + "; ".join(notes))
+    print("ALERTS: " + ("; ".join(alerts) if alerts else "none"))
+
+
+if __name__ == "__main__":
+    main()

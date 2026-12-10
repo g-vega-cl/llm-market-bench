@@ -42,6 +42,15 @@ FLATTEN_MAX_ATTEMPTS = 3
 # puts the first flatten tick at 15:57:30, clear of those market orders' ~2 s life, while
 # still leaving two and a half minutes before the bell.
 FLATTEN_LEAD_SECONDS = 150
+# A leg younger than this may belong to a lane that is still submitting its own mirror: the
+# ledger row is visible the instant it is inserted, so attesting it inside this window puts a
+# second order on the venue for one trade (measured insert -> submit: 1.2 s typical, 10 s
+# worst). 60 s is 6x the worst case and still short enough that a leg stamped at the 15:57
+# picks close is claimable at 15:58 with two 30 s drain ticks left before the bell. A longer
+# grace is not free: the session gate closes at 16:00, so every second of grace is a second
+# of the close window the sweep can never claim.
+UNATTESTED_GRACE_SECONDS = 60
+RECEIPT_UNKNOWN = "UNKNOWN"
 
 
 def client_order_id(lane: str, ticker: str, signal: str, trade_id: Any) -> str:
@@ -139,8 +148,11 @@ def existing_receipt(sb: Any, trade_id: Any) -> dict[str, Any] | None:
             .execute()
         )
     except Exception:
+        # Fail closed: a receipt we could not read is not a receipt that does not exist. The
+        # caller refuses to submit on UNKNOWN, because a PostgREST blip must not become a
+        # second venue order for one ledger trade.
         logger.exception("[Alpaca] Could not check for an existing receipt on trade %s", trade_id)
-        return None
+        return {"client_order_id": None, "status": RECEIPT_UNKNOWN, "order_id": None, "attest_qty": None}
     rows = getattr(res, "data", None) or []
     if not rows:
         return None
@@ -215,6 +227,15 @@ async def attest_trade(
     stamp = now.isoformat()
 
     already = existing_receipt(sb, trade_id)
+    if already is not None and already.get("status") == RECEIPT_UNKNOWN:
+        logger.warning("[Alpaca] Receipt for trade %s unreadable; refusing to send another", trade_id)
+        return {
+            "status": RECEIPT_UNKNOWN,
+            "order_id": None,
+            "client_order_id": cid,
+            "side": side,
+            "skipped": "receipt_unreadable",
+        }
     if already is not None and already.get("status") != "ERROR":
         logger.info(
             "[Alpaca] Trade %s already has receipt %s (%s); not sending another",
@@ -705,32 +726,24 @@ async def drain_unattested_trades(
     now_utc: datetime | None = None,
     limit: int = 25,
 ) -> int:
-    """Attest today's legs that were written as NO_MIRROR, one receipt each.
+    """Attest today's legs written as NO_MIRROR, or with no broker status at all.
 
     Every lane now attests — SHORT and COVER included — but five writers still stamp
     `NO_MIRROR` at insert time (bonds, picks, sector, shorts, cash sweep). Converting
     those rows here keeps one code path instead of five, and the session bound means a
     2026-11-19 row is never retro-attested at today's price.
+
+    `NULL` status is the second pass, and it is not cosmetic: a lane that inserts without
+    any status is invisible to a `NO_MIRROR`-only selector, so the row stayed `NULL` for
+    the life of the trade (SPY BUY, 2026-12-04). The upper bound on both passes is the
+    double-order guard in `UNATTESTED_GRACE_SECONDS`.
     """
     now = now_utc or datetime.now(UTC)
     if not session_is_open(now):
         return 0
 
     sb_client = sb if sb is not None else get_db_client()
-    try:
-        res = (
-            sb_client.table("trades")
-            .select("id,portfolio_id,ticker,signal,executed_at")
-            .eq("alpaca_status", NO_VENUE_EVIDENCE)
-            .gte("executed_at", trading_day_start_utc_iso(now))
-            .lte("executed_at", now.isoformat())
-            .limit(limit)
-            .execute()
-        )
-        rows = getattr(res, "data", None) or []
-    except Exception:
-        logger.exception("[Alpaca] Could not read unattested trades")
-        return 0
+    rows = _unattested_rows(sb_client, now, limit)
 
     attested = 0
     for trade in rows:
@@ -746,8 +759,38 @@ async def drain_unattested_trades(
             sb=sb_client,
             submitted_at=now,
         )
-        if result.get("status") not in (None, NO_VENUE_EVIDENCE):
+        if result.get("status") not in (None, NO_VENUE_EVIDENCE, RECEIPT_UNKNOWN):
             attested += 1
     if attested:
         logger.info("[Alpaca] Attested %d previously unmirrored leg(s)", attested)
     return attested
+
+
+def _unattested_rows(sb_client: Any, now: datetime, limit: int) -> list[dict[str, Any]]:
+    """Rows this sweep may claim: today's, older than the grace, `NO_MIRROR` or `NULL`.
+
+    Two passes rather than one `or=()` filter: each status has its own index path, and a
+    fake that narrows on `eq` still proves the selector in tests. Each pass gets the full
+    `limit`, so a 25-leg NO_MIRROR day cannot starve the NULL class this sweep was widened
+    to catch.
+    """
+    oldest = trading_day_start_utc_iso(now)
+    newest = (now - timedelta(seconds=UNATTESTED_GRACE_SECONDS)).isoformat()
+    rows: list[dict[str, Any]] = []
+    for status in (NO_VENUE_EVIDENCE, None):
+        try:
+            query = (
+                sb_client.table("trades")
+                .select("id,portfolio_id,ticker,signal,executed_at")
+                .gte("executed_at", oldest)
+                .lte("executed_at", newest)
+                .order("executed_at", desc=False)
+                .limit(limit)
+            )
+            query = query.eq("alpaca_status", status) if status else query.is_("alpaca_status", "null")
+            res = query.execute()
+        except Exception:
+            logger.exception("[Alpaca] Could not read unattested trades")
+            continue
+        rows.extend(getattr(res, "data", None) or [])
+    return rows

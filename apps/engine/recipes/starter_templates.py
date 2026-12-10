@@ -36,7 +36,7 @@ def seed_starter_recipes(sb_client: Any) -> int:
         sb_client.table("strategy_recipes")
         .select("id, name, description, cadence, graph_json")
         .eq("is_template", True)
-        .order("name", ascending=True)
+        .order("name", desc=False)
         .limit(100)
         .execute()
     )

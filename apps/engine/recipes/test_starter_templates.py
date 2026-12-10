@@ -1,5 +1,8 @@
 """Hermetic tests for the starter recipe catalogue and its idempotent seeder."""
 
+from __future__ import annotations
+
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from recipes.push_schema import PushStrategy
@@ -104,6 +107,61 @@ def test_seed_starter_recipes_treats_jsonb_round_trip_as_unchanged():
 
     assert seed_starter_recipes(sb) == 0
     tbl.update.assert_not_called()
+
+
+def test_the_seeder_uses_the_installed_postgrest_order_signature():
+    """The fake builder must carry the real signature, or the call drifts unnoticed.
+
+    `MagicMock.order` accepts any keyword, which is how `.order("name", ascending=True)`
+    passed seven tests while every worker start raised
+    `TypeError: BaseSelectRequestBuilder.order() got an unexpected keyword argument 'ascending'`.
+    """
+    builder = _StrictBuilder(rows=[])
+    sb = MagicMock()
+    sb.table.return_value = builder
+
+    count = seed_starter_recipes(sb)
+
+    assert count == len(load_starter_recipes())
+    assert builder.order_calls == [{"column": "name", "desc": False, "nullsfirst": None, "foreign_table": None}]
+
+
+class _StrictBuilder:
+    """Select/insert builder exposing postgrest 2.x's real `order()` signature."""
+
+    def __init__(self, rows: list[dict[str, object]]) -> None:
+        self._rows = rows
+        self.order_calls: list[dict[str, object]] = []
+        self.inserted: list[dict[str, object]] = []
+
+    def select(self, *_args: object, **_kwargs: object) -> _StrictBuilder:
+        return self
+
+    def eq(self, *_args: object, **_kwargs: object) -> _StrictBuilder:
+        return self
+
+    def order(
+        self,
+        column: str,
+        *,
+        desc: bool = False,
+        nullsfirst: bool | None = None,
+        foreign_table: str | None = None,
+    ) -> _StrictBuilder:
+        self.order_calls.append(
+            {"column": column, "desc": desc, "nullsfirst": nullsfirst, "foreign_table": foreign_table}
+        )
+        return self
+
+    def limit(self, *_args: object, **_kwargs: object) -> _StrictBuilder:
+        return self
+
+    def insert(self, payload: dict[str, object], **_kwargs: object) -> _StrictBuilder:
+        self.inserted.append(payload)
+        return self
+
+    def execute(self) -> SimpleNamespace:
+        return SimpleNamespace(data=list(self._rows))
 
 
 def _floatify(value: object) -> object:

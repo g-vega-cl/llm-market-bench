@@ -1,5 +1,6 @@
 """TDD Unit Tests for LIN Hyper-Focused Dedicated Flow."""
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -85,7 +86,9 @@ async def test_lin_agent_query_llm_with_deepseek_and_tools():
 
         res = await agent.analyze(state, context)
         assert res["decision"] == "BUY_LONG"
-        assert res["confidence"] == 0.92
+        # `confidence` is no longer part of the contract: nothing consulted it, and a null value
+        # crashed the flow. The model may still emit it; the parser drops it.
+        assert "confidence" not in res
         assert res["target_position_pct"] == 0.20
         mock_loop.assert_awaited_once()
 
@@ -473,3 +476,98 @@ def test_prompt_falls_back_without_book_context():
 
     assert "0.0 to 0.25" in prompt
     assert "reachable weights" not in prompt
+
+
+class _Recorder:
+    """A portfolio stand-in that records what the executor asks for, never reaching a venue."""
+
+    def __init__(self, cash: float, held: int, price: float) -> None:
+        self.cash_balance = cash
+        self.positions = {"LIN": SimpleNamespace(quantity=held, average_cost_basis=price)} if held else {}
+        self.orders: list[dict] = []
+
+    async def execute_trade(self, **kwargs):
+        self.orders.append(kwargs)
+        return uuid4()
+
+
+@pytest.mark.asyncio
+async def test_rung_matches_executor():
+    """Each weight the prompt offers must produce the share move that weight implies.
+
+    With 8 shares of a $9,000 book (44.4%) the grid tops out at 4 shares (22.2%), so answering at
+    the top rung has to trim 4 shares — otherwise the prompt promises a rung the executor cannot honour.
+    """
+    agent = LinAgent(model_name="deepseek-flash")
+    context = LinAgentContext(equity=9_000.0, price=500.0, held_qty=8)
+    rungs = agent.reachable_targets(context)
+
+    assert rungs, "a held book must still expose rungs"
+    assert max(rungs) <= 0.25
+
+    for rung in rungs:
+        recorder = _Recorder(cash=5_000.0, held=8, price=500.0)
+        await execute_lin_trade_decision(
+            portfolio=recorder,
+            decision={"decision": "BUY_LONG", "target_position_pct": rung},
+            current_price=500.0,
+        )
+        expected_shares = round(rung * 9_000.0 / 500.0)
+        expected_gap = expected_shares - 8
+        got = [(o.get("signal"), o.get("quantity")) for o in recorder.orders]
+        if expected_gap == 0:
+            assert got == []
+        elif expected_gap > 0:
+            assert got == [("BUY", expected_gap)]
+        else:
+            assert got == [("SELL", -expected_gap)]
+
+
+@pytest.mark.asyncio
+async def test_confidence_absent_or_invalid_does_not_change_the_decision():
+    """A missing, null or garbled `confidence` must not crash the lane or move the order."""
+    baseline = _Recorder(cash=5_000.0, held=0, price=500.0)
+    await execute_lin_trade_decision(
+        portfolio=baseline,
+        decision={"decision": "BUY_LONG", "target_position_pct": 0.15, "confidence": 0.62},
+        current_price=500.0,
+    )
+
+    for variant in (
+        {"decision": "BUY_LONG", "target_position_pct": 0.15},
+        {"decision": "BUY_LONG", "target_position_pct": 0.15, "confidence": None},
+        {"decision": "BUY_LONG", "target_position_pct": 0.15, "confidence": "high"},
+    ):
+        recorder = _Recorder(cash=5_000.0, held=0, price=500.0)
+        await execute_lin_trade_decision(portfolio=recorder, decision=variant, current_price=500.0)
+        assert [(o.get("signal"), o.get("quantity")) for o in recorder.orders] == [
+            (o.get("signal"), o.get("quantity")) for o in baseline.orders
+        ]
+
+
+def test_context_helper_carries_the_holding():
+    """The flow must hand the agent the holding it already computes (wiring, not the constructor)."""
+    from tasks.lin_renko_task import _build_lin_context
+
+    portfolio = _Recorder(cash=5_000.0, held=8, price=500.0)
+    context = _build_lin_context(portfolio, current_price=500.0, lin_metrics={"roic": 0.15})
+
+    assert context.held_qty == 8
+    assert context.equity == pytest.approx(5_000.0 + 8 * 500.0)
+    assert context.price == 500.0
+
+
+def test_context_helper_logs_the_holding_and_rungs(caplog):
+    """One INFO line is the only production observable the prompt change has."""
+    import logging
+
+    from tasks.lin_renko_task import _build_lin_context
+
+    portfolio = _Recorder(cash=5_000.0, held=8, price=500.0)
+    with caplog.at_level(logging.INFO, logger="engine"):
+        context = _build_lin_context(portfolio, current_price=500.0, lin_metrics={})
+
+    line = " ".join(caplog.messages).lower()
+    assert "held 8" in line
+    assert "44.4%" in line
+    assert context.held_qty == 8

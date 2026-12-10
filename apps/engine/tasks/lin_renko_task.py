@@ -32,12 +32,9 @@ async def execute_lin_trade_decision(
         raise ValueError(f"Strict single-stock isolation violation: {symbol} attempted on LIN portfolio (LIN only).")
 
     action = decision.get("decision", "HOLD_LONG").upper()
-    confidence = float(decision.get("confidence", 0.0))
     target_pos_pct = float(decision.get("target_position_pct", 0.15))
 
-    logger.info(
-        f"Processing LIN trade decision: {action} (confidence: {confidence:.2f}, target_pct: {target_pos_pct:.1%}) @ ${current_price:.2f}"
-    )
+    logger.info(f"Processing LIN trade decision: {action} (target_pct: {target_pos_pct:.1%}) @ ${current_price:.2f}")
 
     if current_price <= 0:
         logger.warning(f"Invalid current price for LIN trade execution: ${current_price:.2f}")
@@ -132,6 +129,35 @@ async def execute_lin_trade_decision(
     return None
 
 
+def _build_lin_context(portfolio: Portfolio, current_price: float, lin_metrics: dict[str, Any]) -> LinAgentContext:
+    """Build the agent's context from the live book, and log the one line that proves it.
+
+    ``held_qty`` is the field the prompt needs: without it the model cannot tell a flat book from an
+    over-cap one, and the sizing grid's top rung (the 25% cap) sits below the held weight.
+    """
+    held_pos = portfolio.positions.get("LIN")
+    held_qty = held_pos.quantity if held_pos else 0
+    equity = portfolio.cash_balance + (held_qty * current_price)
+    weight = (held_qty * current_price / equity) if equity > 0 else 0.0
+    rungs = int((0.25 * equity) / current_price) + 1 if equity > 0 and current_price > 0 else 0
+    logger.info(
+        f"LIN context: cash ${portfolio.cash_balance:,.2f}, held {held_qty} shares = {weight:.1%}, {rungs} rungs"
+    )
+    return LinAgentContext(
+        fab_gas_demand="HIGH",
+        industrial_pmi=51.2,
+        take_or_pay_backlog_billions=4.2,
+        recent_news_summary=(
+            f"LIN ROIC: {lin_metrics.get('roic', 0.15) * 100:.1f}%, "
+            f"FCF Yield: {lin_metrics.get('freeCashFlowYield', 0.04) * 100:.1f}%, "
+            f"EPS Surprise: +{lin_metrics.get('earnings_surprise_pct', 2.0)}%."
+        ),
+        equity=equity,
+        price=current_price,
+        held_qty=held_qty,
+    )
+
+
 async def run_lin_renko_flow() -> dict[str, Any]:
     """Executes the full LIN Renko hyper-focused trading flow."""
     logger.info(f"Starting LIN Renko Hyper-Focused Flow for {PORTFOLIO_OWNER_ID}...")
@@ -157,31 +183,22 @@ async def run_lin_renko_flow() -> dict[str, Any]:
     for p, ts in zip(prices, timestamps, strict=False):
         engine.process_price(p, timestamp=ts)
 
-    # 3. Resolve the execution price and the book equity the sizing grid is built from
+    # 3. Resolve the execution price
     current_price = prices[-1] if prices else engine.state.last_brick_price
     if current_price <= 0:
         current_price = 490.61
-    held_pos = portfolio.positions.get("LIN")
-    held_qty = held_pos.quantity if held_pos else 0
-    equity = portfolio.cash_balance + (held_qty * current_price)
 
     # 4. Query specialized LIN fundamental metrics via FMP tools
     agent = LinAgent(model_name="deepseek-flash")
     lin_metrics = await agent.fetch_lin_fundamentals(fmp)
 
     # 5. Construct context and execute analysis
-    context = LinAgentContext(
-        fab_gas_demand="HIGH",
-        industrial_pmi=51.2,
-        take_or_pay_backlog_billions=4.2,
-        recent_news_summary=f"LIN ROIC: {lin_metrics.get('roic', 0.15) * 100:.1f}%, FCF Yield: {lin_metrics.get('freeCashFlowYield', 0.04) * 100:.1f}%, EPS Surprise: +{lin_metrics.get('earnings_surprise_pct', 2.0)}%.",
-        equity=equity,
-        price=current_price,
-    )
+    context = _build_lin_context(portfolio, current_price, lin_metrics)
 
     decision_res = await agent.analyze(engine.state, context)
     logger.info(
-        f"LIN Renko Decision ({agent.model_name}): {decision_res['decision']} (Confidence: {decision_res['confidence']})"
+        f"LIN Renko Decision ({agent.model_name}): {decision_res['decision']} "
+        f"(target {decision_res.get('target_position_pct', 0.0):.1%})"
     )
 
     # 5. Execute trade on isolated portfolio

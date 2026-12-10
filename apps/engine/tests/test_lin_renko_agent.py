@@ -121,3 +121,49 @@ async def test_lin_agent_execution_mocked():
         res = await agent.analyze(renko_state, context)
         assert res["decision"] == "HOLD_LONG"
         assert res["confidence"] == 0.88
+
+
+def _holding_state() -> RenkoState:
+    return RenkoState(
+        trend_direction="BULLISH",
+        last_brick_price=500.0,
+        reversal_threshold=490.0,
+        consecutive_bricks=3,
+        brick_size=5.0,
+    )
+
+
+def test_prompt_states_held_quantity_and_effect():
+    """A prompt for a held book must name the holding, its weight, the cap breach, and what a target does.
+
+    Without these the model cannot tell a flat book from a 44%-held one, and the grid's top rung
+    (the 25% cap) is below its actual weight, so it has no way to answer "trim".
+    """
+    agent = LinAgent(model_name="deepseek-flash")
+    context = LinAgentContext(equity=9_000.0, price=500.0, held_qty=8)
+
+    prompt = agent.build_prompt(_holding_state(), context).lower()
+    weight = f"{8 * 500.0 / 9_000.0:.1%}"  # 44.4%
+
+    assert "held" in prompt
+    assert "8 share" in prompt
+    assert weight in prompt
+    assert "above the 25% cap" in prompt
+    assert "sells the difference" in prompt
+
+
+def test_prompt_omits_the_cap_warning_for_a_flat_book():
+    """The over-cap sentence must be conditional, not boilerplate."""
+    agent = LinAgent(model_name="deepseek-flash")
+    flat = agent.build_prompt(_holding_state(), LinAgentContext(equity=9_000.0, price=500.0)).lower()
+
+    assert "above the 25% cap" not in flat
+    assert "sells the difference" not in flat
+
+
+def test_prompt_does_not_request_confidence():
+    """`confidence` gates nothing (23 decisions, median 0.62, sd 0.028), so the prompt stops asking."""
+    agent = LinAgent(model_name="deepseek-flash")
+    prompt = agent.build_prompt(_holding_state(), LinAgentContext(equity=9_000.0, price=500.0))
+
+    assert '"confidence"' not in prompt

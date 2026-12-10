@@ -26,6 +26,7 @@ class LinAgentContext:
     recent_news_summary: str = "No major catalysts reported."
     equity: float = 0.0
     price: float = 0.0
+    held_qty: int = 0
 
 
 class LinAgent:
@@ -85,6 +86,21 @@ class LinAgent:
             sizing_lines = "- target_position_pct: 0.0 to 0.25 (hard equity cap)."
             target_field = "0.0 to 0.25"
 
+        # The model cannot size a book it cannot see: without this block a flat book and an
+        # over-cap one produced byte-identical prompts, and the grid's top rung (the cap) sits
+        # below the held weight, so "trim" had no expressible answer.
+        position_lines = ""
+        if context.held_qty > 0 and context.equity > 0:
+            weight = context.held_qty * context.price / context.equity
+            position_lines = (
+                f"\n[ CURRENT POSITION ]\n- Held: {context.held_qty} shares of LIN = {weight:.1%} of book equity.\n"
+            )
+            if weight > 0.25:
+                position_lines += (
+                    "- The book is above the 25% cap: a target below the held weight sells the difference, "
+                    "and HOLD_LONG changes nothing.\n"
+                )
+
         return f"""You are a specialized single-stock quantitative analyst for Linde plc (LIN), focusing on Industrial Gases, Process Engineering, and Renko Technicals.
 
 [ RENKO CHART STATE ]
@@ -100,7 +116,7 @@ class LinAgent:
 - Industrial PMI (Manufacturing): {context.industrial_pmi:.1f}
 - Take-or-Pay Contract Backlog: ${context.take_or_pay_backlog_billions:.2f}B
 - Company News & Catalysts: {context.recent_news_summary}
-
+{position_lines}
 [ STRATEGY MANDATE ]
 Evaluate if the current Renko brick trend is supported by underlying industrial gas backlog & fab demand.
 Determine position sizing and action: BUY_LONG, HOLD_LONG, EXIT_LONG, or SHORT.
@@ -108,7 +124,6 @@ Determine position sizing and action: BUY_LONG, HOLD_LONG, EXIT_LONG, or SHORT.
 Respond in valid JSON:
 {{
   "decision": "BUY_LONG" | "HOLD_LONG" | "EXIT_LONG" | "SHORT",
-  "confidence": 0.0 to 1.0,
   "target_position_pct": {target_field},
   "reasoning": "Brief technical & fundamental synthesis"
 }}
@@ -119,7 +134,6 @@ Respond in valid JSON:
         logger.info(f"Querying {self.model_name} for LIN analysis...")
         fallback_result = {
             "decision": "HOLD_LONG",
-            "confidence": 0.50,
             "target_position_pct": 0.10,
             "reasoning": "Fallback response due to LLM parsing or connectivity issue.",
         }
@@ -160,7 +174,6 @@ Respond in valid JSON:
             parsed = json.loads(content)
             return {
                 "decision": parsed.get("decision", "HOLD_LONG"),
-                "confidence": float(parsed.get("confidence", 0.85)),
                 "target_position_pct": float(parsed.get("target_position_pct", 0.15)),
                 "reasoning": str(parsed.get("reasoning", "Renko and fundamentals support position.")),
             }

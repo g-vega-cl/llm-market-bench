@@ -70,7 +70,9 @@ docker run -d --name "$CID" -p "127.0.0.1::5432" \
 # pg_isready reports ready against that temporary server, so require three
 # consecutive successful queries instead.
 ready=0
-for _ in $(seq 1 120); do
+# Generous: initdb runs a temporary server, stops it, then starts the real one.
+# On a loaded disk that handover has taken over three minutes here.
+for _ in $(seq 1 300); do
     if docker exec "$CID" psql -U postgres -d "$DB_NAME" -tAc 'select 1' >/dev/null 2>&1; then
         ready=$((ready + 1))
         [ "$ready" -ge 3 ] && break
@@ -123,7 +125,18 @@ for f in $(ls "$ROOT"/db/migrations/*.sql | sort); do
 done
 echo "[drift] applied $applied migrations"
 
-if ! npx --yes "supabase@${SUPABASE_CLI_VERSION}" gen types typescript \
+if ! npm install --silent --no-audit --no-fund --prefix "$TMP_DIR/cli" \
+        "supabase@${SUPABASE_CLI_VERSION}" >"$TMP_DIR/npm.err" 2>&1; then
+    echo "FATAL: could not install supabase@${SUPABASE_CLI_VERSION}" >&2
+    tail -5 "$TMP_DIR/npm.err" >&2
+    exit 2
+fi
+SUPABASE_BIN="$TMP_DIR/cli/node_modules/.bin/supabase"
+[ -x "$SUPABASE_BIN" ] || { echo "FATAL: supabase CLI not found after install" >&2; exit 2; }
+
+# Called directly rather than through `npx`: on a cold cache npx prints its
+# install notice on stdout, which lands inside the generated TypeScript.
+if ! "$SUPABASE_BIN" gen types typescript \
         --db-url "postgresql://postgres:${DB_PASS}@127.0.0.1:${HOST_PORT}/${DB_NAME}" \
         > "$TMP_DIR/raw.ts" 2>"$TMP_DIR/gen.err"; then
     echo "FATAL: supabase gen types failed" >&2
@@ -131,10 +144,14 @@ if ! npx --yes "supabase@${SUPABASE_CLI_VERSION}" gen types typescript \
     exit 2
 fi
 
-if [ ! -s "$TMP_DIR/raw.ts" ]; then
-    echo "FATAL: supabase gen types produced no output" >&2
+if [ ! -s "$TMP_DIR/raw.ts" ] || ! grep -q '^export type Json' "$TMP_DIR/raw.ts"; then
+    echo "FATAL: supabase gen types produced unexpected output; first lines:" >&2
+    head -3 "$TMP_DIR/raw.ts" >&2
     exit 2
 fi
+
+# The CLI emits a leading blank line; drop it so the comparison is stable.
+sed -i '/./,$!d' "$TMP_DIR/raw.ts"
 
 # Format with the repo's own biome so the comparison is about content, not layout.
 GENERATED="$TMP_DIR/generated.ts"

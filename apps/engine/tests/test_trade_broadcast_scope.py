@@ -37,6 +37,13 @@ def archived_array_sql() -> str:
 
 
 def test_migrations_exist_and_sort_last():
+    """The trade-broadcast migrations must apply after everything that shipped
+    before them, in this order and without anything interleaved.
+
+    They need not be the newest files on disk: migrations added later (the
+    leaderboard rewrite, for one) legitimately sort after them. Pinning the tail
+    of the directory made every subsequent migration fail this check.
+    """
     expected = [
         "20261205130000_trade_broadcast_delivery_fixes.sql",
         "20261205140000_trade_broadcast_send_intent.sql",
@@ -50,7 +57,9 @@ def test_migrations_exist_and_sort_last():
     paths = [MIGRATIONS_DIR / name for name in expected]
     assert MIGRATION.is_file() and all(path.is_file() for path in paths[1:])
     migrations = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
-    assert migrations[-len(expected) :] == expected, migrations[-len(expected) - 1 :]
+    start = migrations.index(expected[0])
+    end = start + len(expected)
+    assert migrations[start:end] == expected, migrations[max(0, start - 1) : end + 2]
 
 
 def test_inlined_archive_list_matches_config():

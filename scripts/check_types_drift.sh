@@ -151,8 +151,11 @@ if [ ! -s "$TMP_DIR/raw.ts" ] || ! grep -q '^export type Json' "$TMP_DIR/raw.ts"
     exit 2
 fi
 
-# The CLI emits a leading blank line; drop it so the comparison is stable.
-sed -i '/./,$!d' "$TMP_DIR/raw.ts"
+# The CLI prints advisories on stdout — a TLS warning box, and a blank line — so
+# keep only the generated TypeScript and drop whatever precedes it. Piping its
+# stdout straight into TypeScript is what made biome report a parse error.
+sed -n '/^export type Json/,$p' "$TMP_DIR/raw.ts" > "$TMP_DIR/clean.ts"
+mv "$TMP_DIR/clean.ts" "$TMP_DIR/raw.ts"
 
 # Format with the repo's own biome so the comparison is about content, not layout.
 GENERATED="$TMP_DIR/generated.ts"

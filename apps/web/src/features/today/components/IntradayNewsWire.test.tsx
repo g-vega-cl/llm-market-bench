@@ -17,6 +17,7 @@ const makeNewsItem = (overrides: Partial<FormattedIntradayNews> = {}): Formatted
     created_at: '2026-10-05T14:02:00Z',
     formattedTime: '10:00 AM',
     formattedDate: 'October 5, 2026',
+    metadata: {},
     ...overrides,
 });
 

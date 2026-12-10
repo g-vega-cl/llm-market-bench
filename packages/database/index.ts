@@ -103,7 +103,13 @@ export type PositionPnl = Database['public']['Views']['position_pnl']['Row'];
 export type PortfolioPosition = Database['public']['Tables']['portfolio_positions']['Row'];
 
 // Combined / View Model Types
-export type PositionWithReasoning = PositionPnl & {
+/**
+ * `position_pnl.owner_id` is nullable in the database, and a position derived
+ * from an open SHORT lot has no owning portfolio row at all, so the field is
+ * widened rather than forced to a string the writer cannot supply.
+ */
+export type PositionWithReasoning = Omit<PositionPnl, 'owner_id'> & {
+    owner_id: string | null;
     reasoning?: string;
     side?: 'LONG' | 'SHORT';
 };

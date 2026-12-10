@@ -359,27 +359,26 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     # 8. venue ----------------------------------------------------------------------
     venue = "not checked"
     try:
-        engine = str(Path(__file__).resolve().parents[1])
-        code = (
-            "import sys;sys.path.insert(0,'" + engine + "');"
-            "import requests;from core.config import ALPACA_API_KEY as K,ALPACA_SECRET_KEY as S,ALPACA_PAPER_ENDPOINT as E;"
-            "h={'APCA-API-KEY-ID':K,'APCA-API-SECRET-KEY':S};"
-            "a=requests.get(E+'/v2/account',headers=h,timeout=15).json();"
-            "print(0, 'AUTH_FAILED', str(a.get('message') or 'no account fields')[:40]) if 'status' not in a else None;"
-            "raise SystemExit(0) if 'status' not in a else None;"
-            "p=requests.get(E+'/v2/positions',headers=h,timeout=15).json();"
-            "print(len(p), a.get('status'), a.get('cash'))"
-        )
-        rc3, out = sh(f'cd {engine} && {sys.executable} -c "{code}"', timeout=60)
-        if rc3 == 0 and out:
-            parts = out.split()
-            venue = f"positions={parts[0]} status={parts[1]} cash={parts[2] if len(parts) > 2 else '?'}"
-            if parts[1] != "ACTIVE":
-                alerts.append(f"alpaca account status={parts[1]}")
+        from core.config import ALPACA_API_KEY, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY
+
+        headers = {
+            "APCA-API-KEY-ID": ALPACA_API_KEY or "",
+            "APCA-API-SECRET-KEY": ALPACA_SECRET_KEY or "",
+        }
+        account = requests.get(f"{ALPACA_PAPER_ENDPOINT}/v2/account", headers=headers, timeout=15).json()
+        if "status" not in account:
+            # A 401 body is a dict, so `len()` on the positions reply would read as one
+            # position beside status=None. Name the failure instead.
+            venue = f"auth failed: {str(account.get('message') or 'no account fields')[:40]}"
+            alerts.append(f"alpaca account {venue}")
         else:
-            alerts.append("alpaca account probe failed")
-    except Exception:
-        alerts.append("alpaca account probe failed")
+            positions = requests.get(f"{ALPACA_PAPER_ENDPOINT}/v2/positions", headers=headers, timeout=15).json()
+            held = len(positions) if isinstance(positions, list) else "?"
+            venue = f"positions={held} status={account.get('status')} cash={account.get('cash')}"
+            if account.get("status") != "ACTIVE":
+                alerts.append(f"alpaca account status={account.get('status')}")
+    except Exception as exc:  # noqa: BLE001 - a monitor reports, never raises
+        alerts.append(f"alpaca account probe failed: {type(exc).__name__}")
 
     # 8b. the flatten sweep must have run once the session is over --------------------
     flatten = "pre-window"

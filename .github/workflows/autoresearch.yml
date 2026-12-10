@@ -47,3 +47,15 @@ jobs:
           cd apps/engine
           ./venv/bin/python3 main.py autoresearch
 
+      - name: Send Weekly X Digest Draft to Telegram
+        if: always()
+        continue-on-error: true
+        env:
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_OPERATOR_BOT_TOKEN: ${{ secrets.TELEGRAM_OPERATOR_BOT_TOKEN }}
+          TELEGRAM_OPERATOR_CHAT_ID: ${{ secrets.TELEGRAM_OPERATOR_CHAT_ID }}
+        run: |
+          cd apps/engine
+          PYTHONPATH=. ./venv/bin/python3 -m marketing.cli --event weekly_digest
+

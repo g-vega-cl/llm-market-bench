@@ -20,3 +20,4 @@ scikit-learn
 alpaca-py
 ruff==0.15.13
 hypothesis>=6.100.0
+pillow>=10.1.0

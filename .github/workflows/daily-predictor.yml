@@ -119,6 +119,18 @@ jobs:
           cd apps/engine
           PYTHONPATH=. ./venv/bin/python3 main.py daily-predictor --ticker TLT
 
+      - name: Send Pre-Market X Draft to Telegram
+        if: steps.cmd.outputs.command == 'daily-predictor' && steps.cmd.outputs.skip != 'true'
+        continue-on-error: true
+        env:
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_OPERATOR_BOT_TOKEN: ${{ secrets.TELEGRAM_OPERATOR_BOT_TOKEN }}
+          TELEGRAM_OPERATOR_CHAT_ID: ${{ secrets.TELEGRAM_OPERATOR_CHAT_ID }}
+        run: |
+          cd apps/engine
+          PYTHONPATH=. ./venv/bin/python3 -m marketing.cli --event daily_premarket
+
       - name: Run Day-1 Earnings Movement Predictor
         if: (steps.cmd.outputs.command == 'daily-predictor' || steps.cmd.outputs.command == 'earnings-predictor') && steps.cmd.outputs.skip != 'true'
         env:
@@ -209,3 +221,15 @@ jobs:
         run: |
           cd apps/engine
           ./venv/bin/python3 -m notifications.relay --drain
+
+      - name: Send Post-Close X Draft to Telegram
+        if: always() && steps.cmd.outputs.command == 'evaluate-daily-predictions'
+        continue-on-error: true
+        env:
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_OPERATOR_BOT_TOKEN: ${{ secrets.TELEGRAM_OPERATOR_BOT_TOKEN }}
+          TELEGRAM_OPERATOR_CHAT_ID: ${{ secrets.TELEGRAM_OPERATOR_CHAT_ID }}
+        run: |
+          cd apps/engine
+          PYTHONPATH=. ./venv/bin/python3 -m marketing.cli --event daily_postclose

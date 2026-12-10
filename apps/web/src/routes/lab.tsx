@@ -138,16 +138,10 @@ export const LAB_CATEGORIES: LabCategory[] = [
                     '24/7 autonomous SPY tape, active agent portfolios, and the S&P 500 benchmark.',
             },
             {
-                to: '/portfolios',
-                label: 'Portfolios',
-                description:
-                    'Every active agent portfolio, its equity curve, holdings, and benchmark comparison.',
-            },
-            {
                 to: '/leaderboard',
                 label: 'Leaderboard',
                 description:
-                    'Full comparative rankings across Sharpe, drawdown, and win-rate metrics.',
+                    'Ranked return, win rate and realized P&L for every bot, with equity curves against a benchmark. The old /portfolios index redirects here.',
             },
             {
                 to: '/market-overview',

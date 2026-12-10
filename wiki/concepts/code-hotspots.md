@@ -17,7 +17,6 @@ Files with high churn and high bug fix density represent code where changes freq
 | `apps/engine/recipes/test_worker.py` | 22 | 9 | 40.9% | 634 | 198 | **CRITICAL** |
 | `apps/engine/recipes/worker.py` | 19 | 9 | 47.4% | 420 | 171 | **CRITICAL** |
 | `apps/web/src/routes/-__root.test.tsx` | 17 | 10 | 58.8% | 649 | 170 | **CRITICAL** |
-| `apps/web/src/features/portfolios/pages/PortfoliosPage.tsx` | 19 | 8 | 42.1% | 331 | 152 | **CRITICAL** |
 | `apps/web/src/features/recipes/builder/BuilderChatPanel.tsx` | 20 | 7 | 35.0% | 227 | 140 | **CRITICAL** |
 | `apps/free_llm_proxy/server.py` | 21 | 6 | 28.6% | 725 | 126 | **CRITICAL** |
 | `apps/engine/trading/runner.py` | 21 | 6 | 28.6% | 601 | 126 | **CRITICAL** |

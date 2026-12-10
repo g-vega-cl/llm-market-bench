@@ -31,7 +31,7 @@ import { HeroPredictionCard } from '~/features/daily-predictions/components/Hero
 import { DailyPredictionsBacktestPage } from '~/features/daily-predictions/pages/DailyPredictionsBacktestPage';
 import { LiveAgentConsole } from '~/features/home/components/LiveAgentConsole';
 import { HomePage, type HomePageData } from '~/features/home/pages/HomePage';
-import { LeaderboardPodium } from '~/features/leaderboard/components/LeaderboardPodium';
+import { LeaderboardTable } from '~/features/leaderboard/components/LeaderboardTable';
 import { LabDirectoryView } from '~/routes/lab';
 
 vi.mock('@tanstack/react-router', async () => {
@@ -299,63 +299,63 @@ describe('Design Standardization: Typography & Box Sizing', () => {
             expect(header?.className).not.toMatch(/\bmb-[0-9]+/);
         });
 
-        it('LeaderboardPodium enforces equal-height stretched cards without arbitrary min-h variations', () => {
-            const mockModels = [
-                {
-                    model_name: 'anthropic/claude-3.5-sonnet',
-                    composite_score: 85.5,
-                    total_trades: 120,
-                    win_rate: 65,
-                    daily_excess_return: 0.12,
-                    sharpe_ratio: 1.8,
-                    max_drawdown: 0.05,
-                    return_pct: 15.2,
-                    consistency_score: 85.0,
-                    up_days: 10,
-                    active_days: 10,
-                },
-                {
-                    model_name: 'openai/gpt-4o',
-                    composite_score: 82.1,
-                    total_trades: 110,
-                    win_rate: 62,
-                    daily_excess_return: 0.1,
-                    sharpe_ratio: 1.6,
-                    max_drawdown: 0.06,
-                    return_pct: 11.4,
-                    consistency_score: 82.0,
-                    up_days: 9,
-                    active_days: 10,
-                },
-                {
-                    model_name: 'deepseek/deepseek-chat',
-                    composite_score: 79.4,
-                    total_trades: 95,
-                    win_rate: 58,
-                    daily_excess_return: 0.08,
-                    sharpe_ratio: 1.4,
-                    max_drawdown: 0.07,
-                    return_pct: 8.7,
-                    consistency_score: 79.0,
-                    up_days: 9,
-                    active_days: 10,
-                },
-            ];
+        it('LeaderboardTable keeps three numeric columns and leaves idle rows unranked', () => {
+            const row = (over: Record<string, unknown>) => ({
+                model_name: 'sys-test',
+                entity_type: 'system',
+                total_equity: 10000,
+                return_pct: 0,
+                realized_pnl: 0,
+                win_rate: 50,
+                total_trades: 0,
+                average_confidence: null,
+                conviction_score: null,
+                api_success_rate: 100,
+                trading_activity_rate: 0,
+                trading_performance_score: 0,
+                reasoning_quality_score: null,
+                consistency_score: 50,
+                up_days: 0,
+                active_days: 0,
+                composite_score: 0,
+                ...over,
+            });
             const { container } = render(
-                <LeaderboardPodium
+                <LeaderboardTable
                     models={
-                        mockModels as unknown as Parameters<typeof LeaderboardPodium>[0]['models']
+                        [
+                            row({
+                                model_name: 'sys-active',
+                                portfolio_id: 'p-active',
+                                rank: 1,
+                                is_active: true,
+                                return_pct: 4.03,
+                                win_rate: 50,
+                                realized_pnl: 0,
+                            }),
+                            row({
+                                model_name: 'sys-idle',
+                                portfolio_id: 'p-idle',
+                                rank: undefined,
+                                is_active: false,
+                            }),
+                        ] as never
                     }
+                    selectedPortfolioIds={[]}
+                    currentPage={1}
+                    totalCount={2}
+                    sortField="return_pct"
+                    sortOrder="desc"
+                    onSortChange={() => undefined}
+                    onPageChange={() => undefined}
+                    onToggleSelect={() => undefined}
                 />,
             );
-            const podiumContainer = container.firstChild as HTMLElement;
-            expect(podiumContainer.className).toContain('items-stretch');
-            expect(podiumContainer.className).not.toContain('items-end');
-
-            // Must not contain hardcoded unequal height classes
-            expect(container.innerHTML).not.toContain('min-h-[400px]');
-            expect(container.innerHTML).not.toContain('min-h-[350px]');
-            expect(container.innerHTML).not.toContain('min-h-[320px]');
+            expect(container.textContent).toContain('#1');
+            expect(container.textContent).toContain('No trades this window');
+            expect(container.textContent).toContain('Realized P&L');
+            expect(container.textContent).not.toContain('Up Days');
+            expect(container.innerHTML).not.toMatch(/min-h-\[/);
         });
 
         it('DailyMetricsOverview enforces equal-sized items-stretch grid without text-2xl', () => {

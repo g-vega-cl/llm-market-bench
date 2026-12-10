@@ -12,13 +12,14 @@ import {
 } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import type { LeaderboardSortDir, LeaderboardSortField } from '../api/fetch-leaderboard';
-import { formatUpDays, formatWinRate, getLeaderboardDisplayInfo } from '../lib/model-helper';
+import { formatWinRate, getLeaderboardDisplayInfo } from '../lib/model-helper';
 
 export const LEADERBOARD_PAGE_SIZE = 10;
+export const MAX_PLOTTED_SERIES = 5;
 
 interface LeaderboardTableProps {
     models: LLMLeaderboardRow[];
-    selectedModels: string[];
+    selectedPortfolioIds: string[];
     currentPage: number;
     pageSize?: number;
     totalCount: number;
@@ -27,12 +28,31 @@ interface LeaderboardTableProps {
     isFetching?: boolean;
     onSortChange: (field: LeaderboardSortField) => void;
     onPageChange: (page: number) => void;
-    onToggleSelectModel: (modelName: string) => void;
+    onToggleSelect: (portfolioId: string) => void;
 }
 
+export function formatRealizedPnl(pnl: number | null | undefined): string {
+    if (pnl === null || pnl === undefined || !Number.isFinite(pnl)) return '—';
+    const sign = pnl >= 0 ? '+' : '−';
+    return `${sign}$${Math.abs(pnl).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
+function formatReturn(value: number | null | undefined): string {
+    if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+    return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+}
+
+/**
+ * One ranked row per competitor. Active rows carry a rank and three numbers;
+ * rows idle for the whole window are pinned below them, unranked and labelled,
+ * so a 0.00% bot can never look better than one that actually lost money.
+ */
 export function LeaderboardTable({
     models,
-    selectedModels,
+    selectedPortfolioIds,
     currentPage,
     pageSize = LEADERBOARD_PAGE_SIZE,
     totalCount,
@@ -41,12 +61,13 @@ export function LeaderboardTable({
     isFetching = false,
     onSortChange,
     onPageChange,
-    onToggleSelectModel,
+    onToggleSelect,
 }: LeaderboardTableProps) {
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     const safePage = Math.min(Math.max(currentPage, 1), totalPages);
     const startIdx = (safePage - 1) * pageSize;
     const endIdx = Math.min(startIdx + models.length, totalCount);
+    const selectionMaxed = selectedPortfolioIds.length >= MAX_PLOTTED_SERIES;
 
     const renderSortIndicator = (field: LeaderboardSortField) => {
         if (sortField !== field) return <span className="text-voxel-muted pl-1">↕</span>;
@@ -57,71 +78,64 @@ export function LeaderboardTable({
         );
     };
 
+    const sortableHead = (field: LeaderboardSortField, label: string) => (
+        <TableHead align="right">
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                colorScheme="neutral"
+                onClick={() => onSortChange(field)}
+                aria-label={`Sort by ${label}`}
+            >
+                {label} {renderSortIndicator(field)}
+            </Button>
+        </TableHead>
+    );
+
     return (
         <Card variant="default" padding="md" className="scene-scrim flex flex-col gap-4 min-w-0">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-                <h2 className="text-sm font-bold text-voxel-ink uppercase tracking-wider">
-                    Standings{' '}
-                    {isFetching ? (
-                        <span className="text-xs font-normal text-voxel-muted font-mono">
-                            (updating...)
-                        </span>
-                    ) : null}
-                </h2>
+            <div className="flex flex-wrap justify-between items-center gap-2 min-w-0">
+                <h2 className="text-sm font-bold text-voxel-ink">Standings</h2>
+                <span className="text-xs font-normal text-voxel-muted font-mono">
+                    {totalCount} competitors
+                    {isFetching ? ' · updating…' : ''}
+                </span>
             </div>
+
             <Table containerClassName="border-voxel-bevel-hi bg-voxel-trough">
                 <TableHeader className="bg-voxel-surface border-b border-voxel-bevel-hi">
                     <TableRow isHoverable={false}>
-                        <TableHead className="w-12 text-center">Compare</TableHead>
+                        <TableHead className="w-12 text-center">Plot</TableHead>
                         <TableHead className="w-16">Rank</TableHead>
                         <TableHead>Competitor</TableHead>
-                        <TableHead
-                            align="right"
-                            className="cursor-pointer select-none hover:text-voxel-ink"
-                            onClick={() => onSortChange('composite_score')}
-                        >
-                            Score {renderSortIndicator('composite_score')}
-                        </TableHead>
-                        <TableHead
-                            align="right"
-                            className="cursor-pointer select-none hover:text-voxel-ink"
-                            onClick={() => onSortChange('return_pct')}
-                        >
-                            Return {renderSortIndicator('return_pct')}
-                        </TableHead>
-                        <TableHead
-                            align="right"
-                            className="cursor-pointer select-none hover:text-voxel-ink"
-                            onClick={() => onSortChange('win_rate')}
-                        >
-                            Win Rate {renderSortIndicator('win_rate')}
-                        </TableHead>
-                        <TableHead
-                            align="right"
-                            className="cursor-pointer select-none hover:text-voxel-ink"
-                            onClick={() => onSortChange('consistency_score')}
-                        >
-                            Up Days {renderSortIndicator('consistency_score')}
-                        </TableHead>
+                        {sortableHead('return_pct', 'Return')}
+                        {sortableHead('win_rate', 'Win Rate')}
+                        {sortableHead('realized_pnl', 'Realized P&L')}
                     </TableRow>
                 </TableHeader>
                 <TableBody className="divide-white/5">
-                    {models.map((model, idx) => {
-                        const isSelected = selectedModels.includes(model.model_name);
-                        const isSelectionMaxed = selectedModels.length >= 2 && !isSelected;
-                        const displayRank = model.rank ?? startIdx + idx + 1;
-
-                        return (
+                    {models.length === 0 ? (
+                        <TableRow isHoverable={false}>
+                            <TableCell colSpan={6} align="center" tone="muted">
+                                No competitors match this filter.
+                            </TableCell>
+                        </TableRow>
+                    ) : (
+                        models.map((model) => (
                             <LeaderboardTableRow
                                 key={model.model_name}
                                 model={model}
-                                originalRank={displayRank}
-                                isSelected={isSelected}
-                                isSelectionMaxed={isSelectionMaxed}
-                                onToggleSelectModel={onToggleSelectModel}
+                                isPlotted={
+                                    !!model.portfolio_id &&
+                                    selectedPortfolioIds.includes(model.portfolio_id)
+                                }
+                                canPlot={!!model.portfolio_id}
+                                selectionBlocked={selectionMaxed}
+                                onToggleSelect={onToggleSelect}
                             />
-                        );
-                    })}
+                        ))
+                    )}
                 </TableBody>
             </Table>
 
@@ -170,31 +184,20 @@ export function LeaderboardTable({
                     </nav>
                 ) : null}
 
-                {selectedModels.length < 2 ? (
-                    <p className="text-xs font-normal text-voxel-muted font-mono italic ml-auto">
-                        Select up to 2 competitors to run side-by-side diagnostics.
-                    </p>
-                ) : null}
+                <p className="text-xs font-normal text-voxel-muted ml-auto">
+                    {selectedPortfolioIds.length}/{MAX_PLOTTED_SERIES} plotted · check a row to plot
+                    its curve.{' '}
+                    <Link to="/how-it-works" className="text-accent hover:underline">
+                        How the numbers work →
+                    </Link>
+                </p>
             </div>
         </Card>
     );
 }
 
-interface LeaderboardTableRowProps {
-    model: LLMLeaderboardRow;
-    originalRank: number;
-    isSelected: boolean;
-    isSelectionMaxed: boolean;
-    onToggleSelectModel: (modelName: string) => void;
-}
-
-function CompetitorCell({
-    model,
-    info,
-}: {
-    model: LLMLeaderboardRow;
-    info: ReturnType<typeof getLeaderboardDisplayInfo>;
-}) {
+function CompetitorCell({ model }: { model: LLMLeaderboardRow }) {
+    const info = getLeaderboardDisplayInfo(model);
     const titleNode = model.recipe_id ? (
         <Link
             to="/recipes/$recipeId"
@@ -223,71 +226,101 @@ function CompetitorCell({
                 </Badge>
                 {titleNode}
             </div>
-            <div className="text-xs font-normal text-voxel-muted font-mono tracking-wider truncate">
-                {info.subtitle}
+            <div className="text-xs font-normal text-voxel-muted truncate">
+                {model.is_active === false ? 'No trades this window' : info.subtitle}
             </div>
         </div>
     );
 }
 
+function RankBadge({ rank }: { rank?: number | null }) {
+    if (!rank) return <span className="text-voxel-muted">—</span>;
+    const colorScheme =
+        rank === 1 ? 'success' : rank === 2 ? 'accent' : rank === 3 ? 'warning' : 'neutral';
+    return (
+        <Badge colorScheme={colorScheme} variant="soft" size="xs">
+            #{rank}
+        </Badge>
+    );
+}
+
 function LeaderboardTableRow({
     model,
-    originalRank,
-    isSelected,
-    isSelectionMaxed,
-    onToggleSelectModel,
-}: LeaderboardTableRowProps) {
+    isPlotted,
+    canPlot,
+    selectionBlocked,
+    onToggleSelect,
+}: {
+    model: LLMLeaderboardRow;
+    isPlotted: boolean;
+    canPlot: boolean;
+    selectionBlocked: boolean;
+    onToggleSelect: (portfolioId: string) => void;
+}) {
     const info = getLeaderboardDisplayInfo(model);
-    const badgeColor =
-        originalRank === 1
-            ? 'success'
-            : originalRank === 2
-              ? 'accent'
-              : originalRank === 3
-                ? 'warning'
-                : 'neutral';
+    const isActive = model.is_active !== false;
+    const returnTone = model.return_pct >= 0 ? 'positive' : 'negative';
 
     return (
         <TableRow
-            className={`transition-colors border-b border-voxel-bevel-lo ${isSelected ? 'bg-voxel-elevated' : ''}`}
+            isInactive={!isActive}
+            className={`transition-colors border-b border-voxel-bevel-lo ${isPlotted ? 'bg-voxel-elevated' : ''}`}
         >
             <TableCell align="center">
                 <input
                     type="checkbox"
-                    aria-label={`Select ${info.name} for comparison`}
-                    checked={isSelected}
-                    disabled={isSelectionMaxed}
-                    onChange={() => onToggleSelectModel(model.model_name)}
-                    className="h-4.5 w-4.5 rounded-none border-zinc-700 bg-zinc-800 text-accent focus:ring-accent accent-accent-hover disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    aria-label={`Plot ${info.name} on the chart`}
+                    checked={isPlotted}
+                    disabled={!canPlot || (selectionBlocked && !isPlotted)}
+                    onChange={() => {
+                        if (model.portfolio_id) onToggleSelect(model.portfolio_id);
+                    }}
+                    className="h-4 w-4 rounded-none border-voxel-bevel-hi bg-voxel-trough accent-accent cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 />
             </TableCell>
             <TableCell className="font-mono tabular-nums">
-                <Badge colorScheme={badgeColor} variant="soft" size="xs">
-                    #{originalRank}
-                </Badge>
+                <RankBadge rank={isActive ? model.rank : undefined} />
             </TableCell>
             <TableCell className="min-w-0">
-                <CompetitorCell model={model} info={info} />
+                <CompetitorCell model={model} />
             </TableCell>
-            <TableCell align="right" className="font-mono tabular-nums">
-                {model.composite_score.toFixed(1)}%
-            </TableCell>
-            <TableCell align="right" className="font-mono tabular-nums">
-                <span className={model.return_pct >= 0 ? 'text-success' : 'text-danger'}>
-                    {model.return_pct >= 0 ? '+' : ''}
-                    {model.return_pct.toFixed(2)}%
-                </span>
-            </TableCell>
-            <TableCell align="right" tone="muted" className="font-mono tabular-nums">
-                {formatWinRate(model.win_rate)}
-            </TableCell>
-            <TableCell
-                align="right"
-                tone="muted"
-                className="font-mono tabular-nums whitespace-nowrap"
-            >
-                {formatUpDays(model.up_days, model.active_days, model.consistency_score)}
-            </TableCell>
+            {isActive ? (
+                <>
+                    <TableCell
+                        align="right"
+                        tone={returnTone}
+                        className="font-mono tabular-nums whitespace-nowrap"
+                    >
+                        {formatReturn(model.return_pct)}
+                    </TableCell>
+                    <TableCell
+                        align="right"
+                        tone="muted"
+                        className="font-mono tabular-nums whitespace-nowrap"
+                    >
+                        {formatWinRate(model.win_rate)}
+                    </TableCell>
+                    <TableCell
+                        align="right"
+                        tone="muted"
+                        className="font-mono tabular-nums whitespace-nowrap"
+                    >
+                        {formatRealizedPnl(model.realized_pnl)}
+                    </TableCell>
+                </>
+            ) : (
+                <>
+                    <TableCell align="right" tone="muted">
+                        —
+                    </TableCell>
+                    <TableCell align="right" tone="muted">
+                        —
+                    </TableCell>
+                    <TableCell align="right" tone="muted">
+                        —
+                    </TableCell>
+                </>
+            )}
         </TableRow>
     );
 }

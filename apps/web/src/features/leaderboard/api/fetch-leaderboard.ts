@@ -6,11 +6,7 @@ import type {
 import { getDbServerClient } from '~/lib/db';
 
 export type LeaderboardCategory = 'all' | LeaderboardEntityType;
-export type LeaderboardSortField =
-    | 'composite_score'
-    | 'return_pct'
-    | 'win_rate'
-    | 'consistency_score';
+export type LeaderboardSortField = 'return_pct' | 'win_rate' | 'realized_pnl';
 export type LeaderboardSortDir = 'asc' | 'desc';
 
 export interface FetchLeaderboardPageParams {
@@ -23,7 +19,8 @@ export interface FetchLeaderboardPageParams {
 }
 
 interface RawLeaderboardPageRow extends LLMLeaderboardRow {
-    rank: number;
+    /** NULL for rows idle for the whole window. */
+    rank: number | null;
     score_rank: number;
     total_count: number;
     all_count: number;
@@ -83,7 +80,7 @@ export async function fetchLeaderboard(
 export async function fetchLeaderboardPage({
     timeWindowDays,
     category = 'all',
-    sortBy = 'composite_score',
+    sortBy = 'return_pct',
     sortDir = 'desc',
     page = 1,
     pageSize = 10,

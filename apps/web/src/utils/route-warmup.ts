@@ -3,7 +3,6 @@ import type { FileRoutesByTo } from '~/routeTree.gen';
 
 export const PRELOAD_WARMUP_ROUTES = [
     '/',
-    '/portfolios',
     '/lab',
     '/recipes-demo',
     '/recipes',

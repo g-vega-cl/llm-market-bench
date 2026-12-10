@@ -8,6 +8,7 @@ SCRIPT_DIR="$ROOT/scripts"
 MIGRATIONS=(
     "$ROOT/db/migrations/20261127120100_leaderboard_up_days_rpc.sql"
     "$ROOT/db/migrations/20261201130000_leaderboard_sort_rank.sql"
+    "$ROOT/db/migrations/20261210120000_leaderboard_active_first_rank.sql"
 )
 STUB="$ROOT/db/tests/010_leaderboard_stub_schema.sql"
 CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"

@@ -30,9 +30,9 @@ Within the TTL the cached object is returned by reference — consumers must tre
 
 ### Route loader
 
-`apps/web/src/routes/portfolios/index.tsx` builds the loader data from a parallel pair — `getPortfolios()` and `getComparisonData()` in a `Promise.all` — and returns `{ portfolios, comparisonData }`. The route component forwards `comparisonData` as `initialComparisonData` and tolerates the legacy array-shaped loader payload (`Array.isArray(loaderData)`) so an in-flight deploy cannot break the page.
+`apps/web/src/routes/leaderboard/index.tsx` builds the loader data from a parallel pair — `getLeaderboardData()` and `getComparisonData()` in a `Promise.all` — and returns `{ initialData, initialAtmosphere, comparisonData }`. The route component forwards `comparisonData` as `initialComparisonData`. `/portfolios` is a 301 to `/leaderboard` since the two indices merged.
 
-`PortfoliosPage` seeds the comparison query with `initialData: initialComparisonData`, so the chart mounts on the first render of the hydrated HTML — the `Loading performance comparison…` placeholder never appears on a normal navigation.
+`LeaderboardPage` seeds the comparison query with `initialData: initialComparisonData`, so the chart mounts on the first render of the hydrated HTML — no loading placeholder appears on a normal navigation.
 
 ## Timeframe precompute (`comparison-timeframes.ts`)
 
@@ -68,7 +68,7 @@ Benchmark series are filtered by the same cutoff, so the benchmark line can neve
 
 - `apps/web/src/features/portfolios/api/fetch-portfolios.test.ts` — TTL hit returns the same object reference without re-querying `portfolios`, and an expired-TTL fetch failure returns the previous payload.
 - `apps/web/src/features/portfolios/lib/comparison-timeframes.test.ts` — empty-payload slices, 7D vs ALL leader inversion, cutoff derived from `endDate` when `now` is omitted.
-- `apps/web/src/features/portfolios/pages/PortfoliosPage.test.tsx` — the chart mounts from `initialComparisonData` with no loading placeholder, and a `7D` click renders the 7-day leader without a refetch.
+- `apps/web/src/test/hydration.test.tsx` — `LeaderboardPage` renders symmetrically from `initialComparisonData` (no hydration mismatch, no client-only mount). The `PortfoliosPage` test that asserted the `7D`-click slice replay was deleted with the page.
 - `apps/web/src/features/portfolios/components/PortfolioComparisonSelector.test.tsx` — chip grid classes, truncation, and zero `dark:` utility escapes.
 
 ## Related

@@ -3,16 +3,22 @@ import {
     type AtmospherePhase,
     Button,
     Card,
+    Label,
     PageLayout,
     SceneStage,
+    Select,
     Skeleton,
 } from '@llm-market-bench/ui-design-system';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createServerFn } from '@tanstack/react-start';
-import { useRef, useState } from 'react';
+import * as React from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
 import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
 import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
+import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
+import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSelector';
+import { PortfolioComparisonChart } from '~/features/portfolios/components/PortfolioComparisonChart';
+import { precomputeAllTimeframes } from '~/features/portfolios/lib/comparison-timeframes';
 import {
     type FetchLeaderboardPageParams,
     fetchLeaderboardPage,
@@ -20,9 +26,11 @@ import {
     type LeaderboardSortDir,
     type LeaderboardSortField,
 } from '../api/fetch-leaderboard';
-import { LeaderboardPodium } from '../components/LeaderboardPodium';
-import { LEADERBOARD_PAGE_SIZE, LeaderboardTable } from '../components/LeaderboardTable';
-import { ModelComparison } from '../components/ModelComparison';
+import {
+    LEADERBOARD_PAGE_SIZE,
+    LeaderboardTable,
+    MAX_PLOTTED_SERIES,
+} from '../components/LeaderboardTable';
 
 const getLeaderboardPageFn = createServerFn({ method: 'GET' })
     .validator((d: FetchLeaderboardPageParams) => d)
@@ -33,6 +41,36 @@ const getLeaderboardPageFn = createServerFn({ method: 'GET' })
 interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
     initialAtmosphere?: AtmospherePhase;
+    initialComparisonData?: ComparisonPayload;
+    comparisonFetchFn?: () => Promise<ComparisonPayload>;
+}
+
+const EMPTY_LEADERBOARD_PAGE: LeaderboardPagePayload = {
+    rows: [],
+    podium: [],
+    totalCount: 0,
+    counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
+};
+
+const WINDOWS: { label: string; value: number | null }[] = [
+    { label: '7D', value: 7 },
+    { label: '30D', value: 30 },
+    { label: '90D', value: 90 },
+    { label: 'ALL', value: null },
+];
+
+const COHORTS: { id: LeaderboardCategory; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'llm', label: 'LLMs' },
+    { id: 'system', label: 'System' },
+    { id: 'user_bot', label: 'User Bots' },
+];
+
+function timeframeKey(days: number | null): '7d' | '30d' | '90d' | 'all' {
+    if (days === 7) return '7d';
+    if (days === 90) return '90d';
+    if (days === null) return 'all';
+    return '30d';
 }
 
 // Window/category switches replay no previous rows; page/sort changes do.
@@ -40,18 +78,20 @@ function placeholderFor(keepPrevious: boolean) {
     return keepPrevious ? keepPreviousData : undefined;
 }
 
-export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardPageProps) {
-    const [timeframe, setTimeframe] = useState<number | null>(30);
-    const [category, setCategory] = useState<LeaderboardCategory>('all');
-    const [sortField, setSortField] = useState<LeaderboardSortField>('composite_score');
-    const [sortOrder, setSortOrder] = useState<LeaderboardSortDir>('desc');
-    const [currentPage, setCurrentPage] = useState<number>(1);
-    const [selectedEntries, setSelectedEntries] = useState<LLMLeaderboardRow[]>([]);
-    // `keepPreviousData` smooths page/sort changes, but replaying the previous
-    // time window under a new sort indicator is what made the ranking look
-    // broken. Window/category switches drop the placeholder and show the
-    // skeleton instead.
-    const keepPreviousRef = useRef(true);
+export function LeaderboardPage({
+    initialData,
+    initialAtmosphere,
+    initialComparisonData,
+    comparisonFetchFn,
+}: LeaderboardPageProps) {
+    const [timeframe, setTimeframe] = React.useState<number | null>(30);
+    const [category, setCategory] = React.useState<LeaderboardCategory>('all');
+    const [sortField, setSortField] = React.useState<LeaderboardSortField>('return_pct');
+    const [sortOrder, setSortOrder] = React.useState<LeaderboardSortDir>('desc');
+    const [currentPage, setCurrentPage] = React.useState<number>(1);
+    const [plottedIds, setPlottedIds] = React.useState<string[]>([]);
+    const [benchmark, setBenchmark] = React.useState<string>('SPY');
+    const keepPreviousRef = React.useRef(true);
 
     const { atmosphere, motion, cycleAtmosphere, toggleMotion } =
         useDioramaStage(initialAtmosphere);
@@ -59,16 +99,9 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
     const isDefaultQuery =
         timeframe === 30 &&
         category === 'all' &&
-        sortField === 'composite_score' &&
+        sortField === 'return_pct' &&
         sortOrder === 'desc' &&
         currentPage === 1;
-
-    const EMPTY_LEADERBOARD_PAGE: LeaderboardPagePayload = {
-        rows: [],
-        podium: [],
-        totalCount: 0,
-        counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
-    };
 
     const { data, isLoading, isFetching } = useQuery<LeaderboardPagePayload>({
         queryKey: ['leaderboard', timeframe, category, sortField, sortOrder, currentPage],
@@ -83,9 +116,6 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
                     pageSize: LEADERBOARD_PAGE_SIZE,
                 },
             });
-            // TanStack Query throws "<queryHash> data is undefined" when a queryFn
-            // resolves to undefined. Always hand back a defined payload so the query
-            // can never reach that state for the leaderboard key.
             return result ?? EMPTY_LEADERBOARD_PAGE;
         },
         initialData: isDefaultQuery ? initialData : undefined,
@@ -94,32 +124,25 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
         placeholderData: placeholderFor(keepPreviousRef.current),
     });
 
-    const pageData = data ?? (isDefaultQuery ? initialData : undefined) ?? EMPTY_LEADERBOARD_PAGE;
+    const comparisonQuery = useQuery<ComparisonPayload>({
+        queryKey: ['leaderboard-comparison'],
+        queryFn: () => {
+            if (!comparisonFetchFn) throw new Error('comparison fetch is not wired');
+            return comparisonFetchFn();
+        },
+        initialData: initialComparisonData,
+        staleTime: 4 * 60 * 60 * 1000,
+        refetchOnWindowFocus: false,
+    });
+
+    const pageData = data ?? EMPTY_LEADERBOARD_PAGE;
     const rows = pageData.rows;
-    const podium = pageData.podium;
     const counts = pageData.counts;
-    const totalCount = pageData.totalCount;
 
-    const selectedIds = selectedEntries.map((m) => m.model_name);
-
-    const handleToggleSelectModel = (modelName: string) => {
-        setSelectedEntries((prev) => {
-            if (prev.some((m) => m.model_name === modelName)) {
-                return prev.filter((m) => m.model_name !== modelName);
-            }
-            if (prev.length >= 2) {
-                return prev;
-            }
-            const match =
-                rows.find((m) => m.model_name === modelName) ??
-                podium.find((m) => m.model_name === modelName);
-            return match ? [...prev, match] : prev;
-        });
-    };
-
-    const handleClearComparison = () => {
-        setSelectedEntries([]);
-    };
+    const slice = React.useMemo(
+        () => precomputeAllTimeframes(comparisonQuery.data)[timeframeKey(timeframe)],
+        [comparisonQuery.data, timeframe],
+    );
 
     const handleSortChange = (field: LeaderboardSortField) => {
         keepPreviousRef.current = true;
@@ -132,44 +155,41 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
         setCurrentPage(1);
     };
 
-    const handleTimeframeChange = (nextTimeframe: number | null) => {
+    const handleWindowChange = (next: number | null) => {
         keepPreviousRef.current = false;
-        setTimeframe(nextTimeframe);
-        setCurrentPage(1);
-        setSelectedEntries([]);
-    };
-
-    const handleCategoryChange = (nextCategory: LeaderboardCategory) => {
-        keepPreviousRef.current = false;
-        setCategory(nextCategory);
+        setTimeframe(next);
         setCurrentPage(1);
     };
 
-    const handlePageChange = (nextPage: number) => {
+    const handlePageChange = (next: number) => {
         keepPreviousRef.current = true;
-        setCurrentPage(nextPage);
+        setCurrentPage(next);
     };
 
-    const categoryTabs: { id: LeaderboardCategory; label: string; count: number }[] = [
-        { id: 'all', label: 'All', count: counts.all },
-        { id: 'llm', label: 'LLMs', count: counts.llm },
-        { id: 'system', label: 'System', count: counts.system },
-        { id: 'user_bot', label: 'User Bots', count: counts.user_bot },
-    ];
+    const handleCategoryChange = (next: LeaderboardCategory) => {
+        keepPreviousRef.current = false;
+        setCategory(next);
+        setCurrentPage(1);
+    };
 
-    const modelA = selectedEntries[0]
-        ? (rows.find((m) => m.model_name === selectedEntries[0].model_name) ?? selectedEntries[0])
-        : undefined;
-    const modelB = selectedEntries[1]
-        ? (rows.find((m) => m.model_name === selectedEntries[1].model_name) ?? selectedEntries[1])
-        : undefined;
+    const handleToggleSelect = (portfolioId: string) => {
+        setPlottedIds((prev) => {
+            if (prev.includes(portfolioId)) return prev.filter((id) => id !== portfolioId);
+            if (prev.length >= MAX_PLOTTED_SERIES) return prev;
+            return [...prev, portfolioId];
+        });
+    };
 
-    const timeframes = [
-        { label: '7 Days', value: 7 },
-        { label: '30 Days', value: 30 },
-        { label: '90 Days', value: 90 },
-        { label: 'All-Time', value: null },
-    ];
+    const handlePlotTop = () => {
+        // The top of the standings currently on screen; under any other sort
+        // "Top 5" would be a claim about a ranking the reader cannot see.
+        setPlottedIds(
+            rows
+                .filter((r: LLMLeaderboardRow) => r.is_active !== false && r.portfolio_id)
+                .slice(0, MAX_PLOTTED_SERIES)
+                .map((r) => r.portfolio_id as string),
+        );
+    };
 
     return (
         <div className="min-h-svh bg-voxel-canvas text-voxel-ink flex flex-col">
@@ -192,17 +212,11 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
                         <div className="flex flex-col gap-1 min-w-0 flex-1 basis-72">
                             <h1 className="text-lg font-bold text-voxel-ink">Leaderboard</h1>
                             <p className="text-xs font-normal text-voxel-muted leading-relaxed">
-                                Unified rankings across LLMs, systematic portfolios, and public user
-                                bots — scored on return, win rate, and daily return consistency.
-                            </p>
-                            <p className="text-xs font-normal text-voxel-muted leading-relaxed">
-                                Up Days counts sessions where closing equity rose, out of sessions
-                                where it moved at all — flat days are dropped. The rate is smoothed
-                                (+2 up, +4 sessions), so thin samples sit near 50%. It weighs 20% of
-                                an LLM's score and 30% of a System or User Bot's.
+                                Return, win rate and realized P&amp;L across LLMs, systematic
+                                strategies and public bots — the table and the curve always share
+                                one window.
                             </p>
                         </div>
-
                         <div className="flex flex-wrap items-center gap-2">
                             <SceneHudControls
                                 atmosphere={atmosphere}
@@ -214,9 +228,8 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-voxel-bevel-hi">
-                        {/* Category Filter Tabs */}
-                        <div className="voxel-trough flex flex-wrap items-center gap-1 p-1 rounded-none">
-                            {categoryTabs.map((tab) => (
+                        <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                            {COHORTS.map((tab) => (
                                 <Button
                                     key={tab.id}
                                     type="button"
@@ -225,24 +238,23 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
                                     colorScheme={category === tab.id ? 'accent' : 'neutral'}
                                     onClick={() => handleCategoryChange(tab.id)}
                                 >
-                                    {tab.label} ({tab.count})
+                                    {tab.label} ({counts[tab.id]})
                                 </Button>
                             ))}
                         </div>
 
-                        {/* Timeframe selector */}
-                        <div className="voxel-trough flex flex-wrap items-center gap-1 p-1 rounded-none">
-                            {timeframes.map((tf) => (
+                        <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                            {WINDOWS.map((w) => (
                                 <Button
-                                    key={tf.label}
+                                    key={w.label}
                                     type="button"
                                     size="sm"
-                                    variant={timeframe === tf.value ? 'solid' : 'outline'}
-                                    colorScheme={timeframe === tf.value ? 'accent' : 'neutral'}
-                                    onClick={() => handleTimeframeChange(tf.value)}
+                                    variant={timeframe === w.value ? 'solid' : 'outline'}
+                                    colorScheme={timeframe === w.value ? 'accent' : 'neutral'}
+                                    onClick={() => handleWindowChange(w.value)}
                                     className="font-mono"
                                 >
-                                    {tf.label}
+                                    {w.label}
                                 </Button>
                             ))}
                         </div>
@@ -251,44 +263,74 @@ export function LeaderboardPage({ initialData, initialAtmosphere }: LeaderboardP
             </SceneStage>
 
             <PageLayout
-                maxWidth="lg"
+                maxWidth="xl"
                 withPadding={false}
                 className="relative z-10 flex flex-col gap-6 px-6 pb-8"
             >
                 {isLoading && rows.length === 0 ? (
-                    <div className="flex flex-col gap-6" aria-busy="true">
-                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 items-stretch">
-                            <Skeleton variant="card" lines={4} />
-                            <Skeleton variant="card" lines={4} />
-                            <Skeleton variant="card" lines={4} />
-                        </div>
-                        <Skeleton variant="block" className="h-48" />
-                    </div>
+                    <Skeleton variant="block" className="h-96" />
                 ) : (
                     <>
-                        {podium.length > 0 ? <LeaderboardPodium models={podium} /> : null}
+                        <div className="flex flex-wrap items-center justify-between gap-4 min-w-0">
+                            <div className="flex flex-wrap items-end gap-2 ml-auto">
+                                <div className="flex flex-col gap-1 min-w-0">
+                                    <Label htmlFor="benchmark-select">Benchmark</Label>
+                                    <Select
+                                        id="benchmark-select"
+                                        aria-label="Benchmark"
+                                        value={benchmark}
+                                        onChange={(e) => setBenchmark(e.target.value)}
+                                        options={BENCHMARK_OPTIONS.map((opt) => ({
+                                            label: `${opt.label} (${opt.ticker})`,
+                                            value: opt.ticker,
+                                        }))}
+                                    />
+                                </div>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    colorScheme="neutral"
+                                    onClick={handlePlotTop}
+                                >
+                                    Plot Top {MAX_PLOTTED_SERIES}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    colorScheme="neutral"
+                                    onClick={() => setPlottedIds([])}
+                                >
+                                    Clear
+                                </Button>
+                            </div>
+                        </div>
+
+                        <PortfolioComparisonChart
+                            data={slice.portfolios}
+                            benchmarkData={slice.benchmarkData}
+                            selectedBenchmark={benchmark}
+                            timeframe={timeframeKey(timeframe)}
+                            hideSelector
+                            selectedIds={plottedIds}
+                            onSelectionChange={setPlottedIds}
+                            maxSelected={MAX_PLOTTED_SERIES}
+                        />
 
                         <LeaderboardTable
                             models={rows}
-                            selectedModels={selectedIds}
+                            selectedPortfolioIds={plottedIds}
                             currentPage={currentPage}
                             pageSize={LEADERBOARD_PAGE_SIZE}
-                            totalCount={totalCount}
+                            totalCount={pageData.totalCount}
                             sortField={sortField}
                             sortOrder={sortOrder}
                             isFetching={isFetching}
                             onSortChange={handleSortChange}
                             onPageChange={handlePageChange}
-                            onToggleSelectModel={handleToggleSelectModel}
+                            onToggleSelect={handleToggleSelect}
                         />
-
-                        {modelA && modelB ? (
-                            <ModelComparison
-                                modelA={modelA}
-                                modelB={modelB}
-                                onClear={handleClearComparison}
-                            />
-                        ) : null}
                     </>
                 )}
             </PageLayout>

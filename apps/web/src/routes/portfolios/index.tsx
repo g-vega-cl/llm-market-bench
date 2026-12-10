@@ -1,45 +1,16 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn, useServerFn } from '@tanstack/react-start';
-import {
-    fetchCachedComparisonData,
-    fetchPortfolios,
-} from '~/features/portfolios/api/fetch-portfolios';
-import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSelector';
-import { PortfoliosPage } from '~/features/portfolios/pages/PortfoliosPage';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-const getPortfolios = createServerFn({ method: 'GET' }).handler(async () => {
-    return fetchPortfolios();
-});
-
-const getComparisonData = createServerFn({ method: 'GET' }).handler(async () => {
-    const benchmarks = BENCHMARK_OPTIONS.map((opt) => opt.ticker);
-    return fetchCachedComparisonData(benchmarks, 36500);
-});
+/**
+ * The portfolios index merged into the leaderboard: it was a card grid over the
+ * same population, with no rank, no curve and no SEO head of its own.
+ * `/portfolios/$portfolioId` (holdings, trades, cash) is untouched.
+ */
+export function redirectPortfoliosIndex() {
+    throw redirect({ to: '/leaderboard', statusCode: 301 });
+}
 
 export const Route = createFileRoute('/portfolios/')({
-    loader: async () => {
-        const [portfolios, comparisonData] = await Promise.all([
-            getPortfolios(),
-            getComparisonData(),
-        ]);
-        return { portfolios, comparisonData };
+    beforeLoad: () => {
+        redirectPortfoliosIndex();
     },
-    component: RouteComponent,
 });
-
-function RouteComponent() {
-    const loaderData = Route.useLoaderData();
-    const initialData = Array.isArray(loaderData) ? loaderData : loaderData.portfolios;
-    const initialComparisonData = Array.isArray(loaderData) ? undefined : loaderData.comparisonData;
-    const getPortfoliosFn = useServerFn(getPortfolios);
-    const getComparisonDataFn = useServerFn(getComparisonData);
-
-    return (
-        <PortfoliosPage
-            initialData={initialData}
-            initialComparisonData={initialComparisonData}
-            fetchFn={() => getPortfoliosFn()}
-            comparisonFetchFn={() => getComparisonDataFn()}
-        />
-    );
-}

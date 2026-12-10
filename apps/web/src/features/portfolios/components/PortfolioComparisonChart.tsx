@@ -38,6 +38,11 @@ interface PortfolioComparisonChartProps {
     onReset?: () => void;
     maxSelected?: number;
     isSettled?: boolean;
+    /** Controlled series selection; when provided the internal picker is bypassed. */
+    selectedIds?: string[];
+    onSelectionChange?: (ids: string[]) => void;
+    /** Hide the built-in agent picker (the standings table owns selection). */
+    hideSelector?: boolean;
 }
 
 export function PortfolioComparisonChart({
@@ -48,7 +53,11 @@ export function PortfolioComparisonChart({
     onReset,
     maxSelected = 5,
     isSettled = true,
+    selectedIds,
+    onSelectionChange,
+    hideSelector = false,
 }: PortfolioComparisonChartProps) {
+    const isControlled = selectedIds !== undefined;
     const data = React.useMemo(() => {
         return rawData.map((portfolio) => {
             const cleanedPerformance = portfolio.performance
@@ -154,33 +163,46 @@ export function PortfolioComparisonChart({
         return customSelectedIds.filter((id) => data.some((p) => p.portfolioId === id));
     }, [customSelectedIds, data]);
 
-    const selectedPortfolioIds = validCustomSelectedIds ?? defaultSelectedIds;
+    const selectedPortfolioIds = React.useMemo(
+        () =>
+            isControlled
+                ? (selectedIds ?? []).filter((id) => data.some((p) => p.portfolioId === id))
+                : (validCustomSelectedIds ?? defaultSelectedIds),
+        [isControlled, selectedIds, data, validCustomSelectedIds, defaultSelectedIds],
+    );
+
+    const currentSelection = React.useMemo(
+        () =>
+            userSelection.timeframe === timeframe && userSelection.ids !== null
+                ? userSelection.ids
+                : defaultSelectedIds,
+        [userSelection, timeframe, defaultSelectedIds],
+    );
 
     const handleAddPortfolio = React.useCallback(
         (portfolioId: string) => {
-            setUserSelection((prev) => {
-                const current =
-                    prev.timeframe === timeframe && prev.ids !== null
-                        ? prev.ids
-                        : defaultSelectedIds;
-                if (current.includes(portfolioId) || current.length >= maxSelected) return prev;
-                return { timeframe, ids: [...current, portfolioId] };
-            });
+            const base = isControlled ? (selectedIds ?? []) : currentSelection;
+            if (base.includes(portfolioId) || base.length >= maxSelected) return;
+            if (isControlled) {
+                onSelectionChange?.([...base, portfolioId]);
+                return;
+            }
+            setUserSelection({ timeframe, ids: [...base, portfolioId] });
         },
-        [timeframe, defaultSelectedIds, maxSelected],
+        [isControlled, selectedIds, onSelectionChange, currentSelection, timeframe, maxSelected],
     );
 
     const handleRemovePortfolio = React.useCallback(
         (portfolioId: string) => {
-            setUserSelection((prev) => {
-                const current =
-                    prev.timeframe === timeframe && prev.ids !== null
-                        ? prev.ids
-                        : defaultSelectedIds;
-                return { timeframe, ids: current.filter((id) => id !== portfolioId) };
-            });
+            const base = isControlled ? (selectedIds ?? []) : currentSelection;
+            const next = base.filter((id) => id !== portfolioId);
+            if (isControlled) {
+                onSelectionChange?.(next);
+                return;
+            }
+            setUserSelection({ timeframe, ids: next });
         },
-        [timeframe, defaultSelectedIds],
+        [isControlled, selectedIds, onSelectionChange, currentSelection, timeframe],
     );
 
     const handleResetSelection = React.useCallback(() => {
@@ -380,7 +402,7 @@ export function PortfolioComparisonChart({
                 .attr('text-anchor', 'middle')
                 .attr('fill', '#94a3b8')
                 .attr('font-size', '13px')
-                .text('No agents selected. Select up to 5 agents above to compare.');
+                .text('No agents selected. Check up to 5 rows in the standings table.');
             return;
         }
 
@@ -705,7 +727,7 @@ export function PortfolioComparisonChart({
                 </div>
             </div>
 
-            {data.length > 0 && (
+            {!hideSelector && data.length > 0 && (
                 <PortfolioComparisonSelector
                     availablePortfolios={data.map((p) => ({
                         portfolioId: p.portfolioId,

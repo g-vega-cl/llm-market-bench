@@ -13,7 +13,7 @@ A systematic, rule-based portfolio that exploits retail crowd sentiment exhausti
 - `apps/engine/tasks/sentiment_fader_task.py`: Scheduled daily task orchestrator (`fetch_sentiment_snapshot`, `run_sentiment_fader_task`).
 - `apps/engine/scripts/update_prices.py`: Clock-driven systematic hook executing intraday during regular trading hours (see [[concepts/systematic-strategy-hooks]]).
 - `apps/web/src/features/portfolios/components/StrategyExplainer.tsx`: Explainer card for `sys-sentiment-fader`.
-- `apps/web/src/features/portfolios/pages/PortfoliosPage.tsx`: Dashboard subtitle mapping.
+- `apps/web/src/features/leaderboard/components/LeaderboardTable.tsx`: standings row subtitle via `getLeaderboardDisplayInfo`.
 
 ## Pipeline & Signal Generation
 

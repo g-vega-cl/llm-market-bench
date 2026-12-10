@@ -5,11 +5,11 @@ import ReactDOMServer from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { HomeCtaPage } from '~/features/home/pages/HomeCtaPage';
 import { HomePage, type HomePageData } from '~/features/home/pages/HomePage';
+import { LeaderboardPage } from '~/features/leaderboard/pages/LeaderboardPage';
 import { MarketOverviewPage } from '~/features/market-overview/pages/MarketOverviewPage';
 import { EventChainPage } from '~/features/memories/pages/EventChainPage';
 import { MemoriesPage } from '~/features/memories/pages/MemoriesPage';
 import { PersonalityQuizPage } from '~/features/personality/PersonalityQuizPage';
-import { PortfoliosPage } from '~/features/portfolios/pages/PortfoliosPage';
 import { ReasoningPage } from '~/features/reasoning/pages/ReasoningPage';
 import { FutureCatalysts } from '~/features/today/components/FutureCatalysts';
 import { MarketStatusHero } from '~/features/today/components/MarketStatusHero';
@@ -197,18 +197,6 @@ const mockReasoningLogs = {
     ],
     nextCursor: null,
 };
-
-const mockPortfolios = [
-    {
-        id: 'p1',
-        name: 'OpenAI Aggressive',
-        owner_id: 'user1',
-        created_at: '2026-05-30T12:00:00Z',
-        updated_at: '2026-05-30T12:00:00Z',
-        is_active: true,
-        is_autoresearch: false,
-    },
-];
 
 const mockComparisonData = {
     portfolios: [],
@@ -569,26 +557,28 @@ describe('SSR Hydration Symmetry Regression Suite', () => {
             expect(errors).toEqual([]);
         });
 
-        it('5. Portfolios Page: hydrates flawlessly', () => {
+        it('5. Leaderboard Page: hydrates flawlessly', () => {
+            const emptyBoard = {
+                rows: [],
+                podium: [],
+                totalCount: 0,
+                counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
+            };
             const errors = assertHydrationSymmetry(
                 <QueryClientProvider client={createTestQueryClient()}>
                     <Suspense fallback={<div>Loading...</div>}>
-                        <PortfoliosPage
+                        <LeaderboardPage
                             initialData={
-                                mockPortfolios as unknown as ComponentProps<
-                                    typeof PortfoliosPage
+                                emptyBoard as unknown as ComponentProps<
+                                    typeof LeaderboardPage
                                 >['initialData']
                             }
-                            fetchFn={
-                                (async () => mockPortfolios) as unknown as ComponentProps<
-                                    typeof PortfoliosPage
-                                >['fetchFn']
+                            initialComparisonData={
+                                mockComparisonData as unknown as ComponentProps<
+                                    typeof LeaderboardPage
+                                >['initialComparisonData']
                             }
-                            comparisonFetchFn={
-                                (async () => mockComparisonData) as unknown as ComponentProps<
-                                    typeof PortfoliosPage
-                                >['comparisonFetchFn']
-                            }
+                            comparisonFetchFn={async () => mockComparisonData}
                         />
                     </Suspense>
                 </QueryClientProvider>,

@@ -138,7 +138,10 @@ export interface LLMLeaderboardRow {
     up_days: number;
     active_days: number;
     composite_score: number;
-    rank?: number;
+    /** NULL/absent when the row is idle for the whole window. */
+    rank?: number | null;
+    /** Activity inside the selected window; idle rows carry no rank. */
+    is_active?: boolean;
 }
 
 export interface LeaderboardCategoryCounts {

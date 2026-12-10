@@ -58,7 +58,9 @@ INSERT INTO public.decisions (model_name, confidence, status, created_at) VALUES
 -- Public, non-archived, single-stage user bots with pre-materialized stats.
 INSERT INTO public.strategy_recipes (id, user_id, name, graph_json, paper_cash) VALUES
     ('b0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 'Alpha Bot', '{"stages": [{}]}'::JSONB, 10000.00),
-    ('b0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000002', 'Beta Bot', '{"stages": [{}]}'::JSONB, 10000.00);
+    ('b0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000002', 'Beta Bot', '{"stages": [{}]}'::JSONB, 10000.00),
+    -- Idle bot: published and public, but never traded in any window.
+    ('b0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000003', 'Idle Bot', '{"stages": [{}]}'::JSONB, 10000.00);
 
 INSERT INTO public.user_bot_leaderboard_stats
     (recipe_id, time_window_days, total_equity, return_pct, realized_pnl, win_rate, total_trades, consistency_score, trading_activity_rate, up_days, active_days, has_activity)
@@ -70,7 +72,11 @@ VALUES
     ('b0000000-0000-4000-8000-000000000002', 7, 10050.00, 0.50, 50.00, NULL, 3, 52.00, 40.00, 3, 6, TRUE),
     ('b0000000-0000-4000-8000-000000000002', 30, 10200.00, 2.00, 200.00, NULL, 8, 54.00, 45.00, 4, 8, TRUE),
     ('b0000000-0000-4000-8000-000000000002', 90, 10250.00, 2.50, 250.00, NULL, 15, 53.00, 42.00, 5, 9, TRUE),
-    ('b0000000-0000-4000-8000-000000000002', 0, 10300.00, 3.00, 300.00, NULL, 25, 51.00, 38.00, 6, 11, TRUE);
+    ('b0000000-0000-4000-8000-000000000002', 0, 10300.00, 3.00, 300.00, NULL, 25, 51.00, 38.00, 6, 11, TRUE),
+    ('b0000000-0000-4000-8000-000000000003', 7, 10000.00, 0.00, 0.00, NULL, 0, 50.00, 0.00, 0, 0, FALSE),
+    ('b0000000-0000-4000-8000-000000000003', 30, 10000.00, 0.00, 0.00, NULL, 0, 50.00, 0.00, 0, 0, FALSE),
+    ('b0000000-0000-4000-8000-000000000003', 90, 10000.00, 0.00, 0.00, NULL, 0, 50.00, 0.00, 0, 0, FALSE),
+    ('b0000000-0000-4000-8000-000000000003', 0, 10000.00, 0.00, 0.00, NULL, 0, 50.00, 0.00, 0, 0, FALSE);
 
 -- 2. Rank is the position under the active sort ------------------------------
 DO $$
@@ -83,7 +89,7 @@ BEGIN
     FOR r IN
         SELECT lb.rank, lb.return_pct
         FROM public.get_leaderboard_page(30, 'all', 'return_pct', 'desc', 50, 0) lb
-        WHERE lb.is_page_row
+        WHERE lb.is_page_row AND lb.is_active
         ORDER BY lb.rank
     LOOP
         IF r.rank <> prev_rank + 1 THEN
@@ -113,7 +119,7 @@ BEGIN
     FOR r IN
         SELECT lb.rank, lb.win_rate
         FROM public.get_leaderboard_page(30, 'all', 'win_rate', 'desc', 50, 0) lb
-        WHERE lb.is_page_row
+        WHERE lb.is_page_row AND lb.is_active
         ORDER BY lb.rank
     LOOP
         IF r.rank <> prev_rank + 1 THEN
@@ -197,7 +203,7 @@ BEGIN
     FOR r IN
         SELECT lb.rank
         FROM public.get_leaderboard_page(90, 'all', 'return_pct', 'asc', 50, 0) lb
-        WHERE lb.is_page_row
+        WHERE lb.is_page_row AND lb.is_active
         ORDER BY lb.rank
     LOOP
         IF r.rank <> prev_rank + 1 THEN
@@ -216,7 +222,7 @@ BEGIN
     FOR r IN
         SELECT lb.rank, lb.score_rank
         FROM public.get_leaderboard_page(30, 'all', 'return_pct', 'desc', 50, 0) lb
-        WHERE lb.is_page_row
+        WHERE lb.is_page_row AND lb.is_active
         ORDER BY lb.rank
     LOOP
         IF r.score_rank IS NULL THEN
@@ -230,3 +236,51 @@ BEGIN
 END $$;
 
 \echo 'leaderboard RPC contracts passed'
+-- 7. Idle rows never take a rank, and never outrank an active row ------------
+-- The unified page ranks by a measured number, so a bot with no fills in the
+-- window (0.00% return) must not sit above a bot that actually lost money.
+DO $$
+DECLARE
+    r RECORD;
+    prev_rank INT := 0;
+    seen_idle BOOLEAN := FALSE;
+    idle_rows INT := 0;
+    active_rows INT := 0;
+BEGIN
+    FOR r IN
+        SELECT lb.rank, lb.is_active, lb.return_pct
+        FROM public.get_leaderboard_page(30, 'all', 'return_pct', 'desc', 50, 0) lb
+        ORDER BY lb.rank ASC NULLS LAST
+    LOOP
+        IF r.is_active IS NULL THEN
+            RAISE EXCEPTION 'is_active must never be NULL (rank %)', r.rank;
+        END IF;
+
+        IF r.is_active THEN
+            IF seen_idle THEN
+                RAISE EXCEPTION 'active row ranked % appears after an idle row', r.rank;
+            END IF;
+            IF r.rank IS NULL THEN
+                RAISE EXCEPTION 'active row is missing a rank';
+            END IF;
+            IF r.rank <> prev_rank + 1 THEN
+                RAISE EXCEPTION 'rank % follows % among active rows (expected sequential from 1)', r.rank, prev_rank;
+            END IF;
+            prev_rank := r.rank;
+            active_rows := active_rows + 1;
+        ELSE
+            seen_idle := TRUE;
+            idle_rows := idle_rows + 1;
+            IF r.rank IS NOT NULL THEN
+                RAISE EXCEPTION 'idle row received rank % (must be NULL)', r.rank;
+            END IF;
+        END IF;
+    END LOOP;
+
+    IF active_rows = 0 THEN
+        RAISE EXCEPTION 'no active rows returned';
+    END IF;
+    IF idle_rows = 0 THEN
+        RAISE EXCEPTION 'fixture idle bot is missing from the page (is_active predicate not wired)';
+    END IF;
+END $$;

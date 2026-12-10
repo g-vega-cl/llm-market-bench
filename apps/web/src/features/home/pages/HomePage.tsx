@@ -159,10 +159,10 @@ function PortfoliosBlock({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-voxel-bevel-hi">
                 <SectionHeading className="text-lg">Active Agent Portfolios</SectionHeading>
                 <Link
-                    to="/portfolios"
+                    to="/leaderboard"
                     className="voxel-btn bg-voxel-elevated text-voxel-ink hover:text-accent px-3 py-1 text-sm font-bold uppercase tracking-wider"
                 >
-                    All Portfolios →
+                    Full Leaderboard →
                 </Link>
             </div>
 

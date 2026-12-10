@@ -16,7 +16,7 @@ A systematic, daily intraday portfolio that captures options dealer gamma pinnin
 - `apps/engine/audit/max_pain_auditor.py`: leftover detection and live-first auto-heal island used by [[entities/portfolio-auditor]] (colocated `apps/engine/audit/test_max_pain_auditor.py`)
 - `apps/engine/core/llm/max_pain_prompts.py`: Jev question contract and default qualification criteria
 - `apps/web/src/features/portfolios/components/StrategyExplainer.tsx`: the `sys-max-pain` explainer card
-- `apps/web/src/features/portfolios/pages/PortfoliosPage.tsx`: portfolio dashboard subtitle mapping
+- `apps/web/src/features/leaderboard/components/LeaderboardTable.tsx`: standings row subtitle via `getLeaderboardDisplayInfo`
 
 ## Pipeline
 

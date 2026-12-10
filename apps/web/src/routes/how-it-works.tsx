@@ -285,13 +285,13 @@ function HowItWorks() {
                         See the Results
                     </h2>
                     <p className="text-xs font-normal text-slate-400 max-w-md">
-                        Explore the live portfolios and performance metrics of each agent.
+                        Explore the live leaderboard and performance metrics of each agent.
                     </p>
                     <a
-                        href="/portfolios"
+                        href="/leaderboard"
                         className="inline-block px-6 py-2.5 rounded-none bg-accent hover:bg-accent/90 text-voxel-trough text-sm font-bold transition-colors shadow-sm"
                     >
-                        View Portfolios
+                        View the Leaderboard
                     </a>
                 </div>
             </div>

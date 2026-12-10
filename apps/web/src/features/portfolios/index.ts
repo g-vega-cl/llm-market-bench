@@ -22,6 +22,5 @@ export { TradesTable } from './components/TradesTable';
 export { usePortfolioBenchmark } from './hooks/usePortfolioBenchmark';
 export { getActiveOwnerIds, normalizeOwnerId } from './lib/config';
 export { PortfolioDetailPage } from './pages/PortfolioDetailPage';
-export { PortfoliosPage } from './pages/PortfoliosPage';
 export { portfolioQueryKeys } from './queries/keys';
 export { portfolioQueries } from './queries/options';

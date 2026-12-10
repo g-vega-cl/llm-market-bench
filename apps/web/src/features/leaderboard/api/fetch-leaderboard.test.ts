@@ -82,7 +82,7 @@ test('fetchLeaderboardPage calls STABLE GET get_leaderboard_page RPC and parses 
     const result = await fetchLeaderboardPage({
         timeWindowDays: 30,
         category: 'all',
-        sortBy: 'composite_score',
+        sortBy: 'realized_pnl',
         sortDir: 'desc',
         page: 1,
         pageSize: 10,
@@ -93,7 +93,7 @@ test('fetchLeaderboardPage calls STABLE GET get_leaderboard_page RPC and parses 
         {
             p_time_window_days: 30,
             p_category: 'all',
-            p_sort_by: 'composite_score',
+            p_sort_by: 'realized_pnl',
             p_sort_dir: 'desc',
             p_limit: 10,
             p_offset: 0,

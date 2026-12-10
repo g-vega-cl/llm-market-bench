@@ -61,7 +61,7 @@ If running a long uninterrupted suite on Fedora, wrap heavy commands with `./scr
 
 For each vertical behavior in the plan:
 
-1. **Red**: Write a minimal, hermetic reproduction test (`< 100ms`, zero network sockets, zero artificial sleep) in the colocated test file (`foo.py` -> `test_foo.py`, `Foo.tsx` -> `Foo.test.tsx`). Run it and confirm it fails for the expected reason.
+1. **Red**: Write a minimal, hermetic reproduction test (`< 100ms`, zero network sockets, zero artificial sleep) in the colocated test file (`foo.py` -> `test_foo.py`, `Foo.tsx` -> `Foo.test.tsx`). Run it and confirm it fails for the expected reason. **Prove a regression test is red by mutation, and never while a gate is running:** remove the guard, watch the test fail, restore, and only then start the hook or verify run. A mutation overlapping an in-flight `pre-commit` makes the gate grade the mutated tree — the failure looks like a real regression in a file you already fixed, and the next run contradicts it. Restore the file, re-read it, and confirm `git diff` shows the index matches disk before re-running anything.
 2. **Green**: Climb the Ponytail Minimal-Code Ladder (`AGENTS.md`):
    - Delete dead code or collapse boolean flag sprawl first (`[[concepts/state-machines]]`).
    - Prefer config, SQL/PostgREST, or stdlib/existing repo helpers over new code.

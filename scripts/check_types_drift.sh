@@ -133,6 +133,7 @@ if ! npm install --silent --no-audit --no-fund --prefix "$TMP_DIR/cli" \
 fi
 SUPABASE_BIN="$TMP_DIR/cli/node_modules/.bin/supabase"
 [ -x "$SUPABASE_BIN" ] || { echo "FATAL: supabase CLI not found after install" >&2; exit 2; }
+echo "[drift] cli: $("$SUPABASE_BIN" --version 2>&1 | tr -d '\n')  biome: $("$ROOT/node_modules/.bin/biome" --version)"
 
 # Called directly rather than through `npx`: on a cold cache npx prints its
 # install notice on stdout, which lands inside the generated TypeScript.
@@ -160,7 +161,11 @@ cp "$TMP_DIR/raw.ts" "$GENERATED"
     < "$GENERATED" > "$TMP_DIR/formatted.ts" 2>"$TMP_DIR/biome.err"
 if [ ! -s "$TMP_DIR/formatted.ts" ]; then
     echo "FATAL: biome could not format the generated types" >&2
-    tail -5 "$TMP_DIR/biome.err" >&2
+    head -20 "$TMP_DIR/biome.err" >&2
+    echo "--- generated output: $(wc -c < "$TMP_DIR/raw.ts") bytes, first 3 lines ---" >&2
+    head -3 "$TMP_DIR/raw.ts" >&2
+    echo "--- tail 3 lines ---" >&2
+    tail -3 "$TMP_DIR/raw.ts" >&2
     exit 2
 fi
 

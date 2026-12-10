@@ -120,7 +120,9 @@ async def test_market_data_loop_skips_outside_window():
 
 
 def test_hooks_window_reaches_closing_print():
-    """The hooks loop must tick once after 16:00 so close-print exits can run."""
+    """The hooks loop must tick once after 16:00 so closing marks and the daily-session
+    lane still settle on the official print (the picks close itself is written before
+    the bell, at 15:57-16:00)."""
     from trading.runner import _is_hooks_window
 
     assert _is_hooks_window(datetime(2026, 11, 19, 9, 29, tzinfo=ET)) is False

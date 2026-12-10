@@ -108,23 +108,27 @@ async def initialize_with_retry(owner: str) -> Portfolio:
 
 
 async def _run_picks_portfolio_hook(now_et: datetime, dry_run: bool = False) -> None:
-    """Open daily stock pick legs at the open and close them on the closing print.
+    """Open daily stock pick legs at the open and close them before the bell.
 
-    Entry window 09:31-10:00 ET; exit window 16:00-16:05 ET (the hooks loop reaches
-    16:05 via ``trading.runner._is_hooks_window``). A late basket is never filled on
-    a stale open print: past 10:00 the session is skipped.
+    Entry window 09:31-10:00 ET; exit window 15:57-16:00 ET. The exit is deliberately
+    *before* the close: its legs are written with `alpaca_status='NO_MIRROR'` and only
+    `drain_unattested_trades` sends their one-share receipts, and that sweep runs only
+    while the session is open. A close written at 16:03 is a leg the venue never sees.
+    A late basket is never filled on a stale open print: past 10:00 the session is skipped.
     """
-    from execution.stock_picks_trading import run_picks_trade
+    from execution.stock_picks_trading import PICKS_EXIT_ET, SESSION_CLOSE_ET, run_picks_trade
 
     if now_et.weekday() >= 5:
         return
 
     minutes_et = now_et.hour * 60 + now_et.minute
+    exit_minutes = PICKS_EXIT_ET.hour * 60 + PICKS_EXIT_ET.minute
+    close_minutes = SESSION_CLOSE_ET.hour * 60 + SESSION_CLOSE_ET.minute
     if 571 <= minutes_et <= 600:
         logger.info("Picks entry window (09:31-10:00 ET) — opening daily stock pick legs...")
         await run_picks_trade(action="entry", dry_run=dry_run)
-    elif 960 <= minutes_et <= 965:
-        logger.info("Picks close-print window (16:00-16:05 ET) — closing daily stock pick legs...")
+    elif exit_minutes <= minutes_et < close_minutes:
+        logger.info("Picks pre-close window (15:57-16:00 ET) — closing daily stock pick legs...")
         await run_picks_trade(action="exit", dry_run=dry_run)
 
 

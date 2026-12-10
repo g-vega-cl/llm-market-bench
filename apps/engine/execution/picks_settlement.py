@@ -1,6 +1,6 @@
 """Settle daily stock-picker legs a missed close left open, before a new session sizes.
 
-The 16:00-16:05 ET exit window can miss — the daemon can be restarting, one leg can
+The 15:57-16:00 ET exit window can miss — the daemon can be restarting, one leg can
 be unpriced, or a build without the exchange-calendar gate can fill on a holiday. A
 leg stamped on an earlier session is then invisible to ``execute_picks_exits`` (it
 selected ``executed_at startswith(session_date)``), while ``execute_picks_entries``

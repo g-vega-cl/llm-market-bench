@@ -42,6 +42,25 @@ PICKS_MODEL_TRACKS = ("deepseek-flash", "MiniMax-M3.1-Flash", "gpt-6-luna", "con
 SYS_PICKS_START_DATE = "2026-11-19"
 SESSION_OPEN_ET = time(9, 30)
 SESSION_CLOSE_ET = time(16, 0)
+# The close runs from here to the bell. It has to be written while the session is still
+# open, because its one-share venue receipt is sent by a sweep that stops at the close.
+PICKS_EXIT_ET = time(15, 57)
+
+
+def exit_stamp_time(now_et: datetime, session_date: str) -> time:
+    """The ET instant to stamp an exit with: when it ran, for the live session.
+
+    The close is written before the bell (15:57-16:00 ET), not after it, because the
+    venue receipt is submitted by `drain_unattested_trades` — which only reads rows
+    already stamped in the past and only runs while the session is open. A stamp at
+    16:00 written at 16:03 is a leg no sweep can ever attest. A backdated run has no
+    live instant of its own, so it keeps the session close stamp.
+    """
+    if session_date[:10] == now_et.date().isoformat():
+        return now_et.time().replace(microsecond=0)
+    return SESSION_CLOSE_ET
+
+
 LONG_BUDGET_FRACTION = 0.5
 
 
@@ -733,6 +752,8 @@ async def run_picks_trade(
             return {"status": "skipped", "reason": "No open picks legs to close"}
         quotes = await mdm.get_quotes(tickers, force_refresh=True)
         price_map = {t: float(q.price) for t, q in quotes.items() if q.price and q.price > 0}
-        return await execute_picks_exits(session_date, price_map, dry_run=dry_run)
+        return await execute_picks_exits(
+            session_date, price_map, dry_run=dry_run, at=exit_stamp_time(now_et, session_date)
+        )
 
     return {"status": "error", "message": f"Unsupported action: {action}"}

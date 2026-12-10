@@ -37,7 +37,7 @@ from trading.live_intraday_agent import (
     query_multi_tier_llm,
     set_latest_news_synthesis,
 )
-from trading.market_calendar import configure_market_calendar, get_market_calendar, session_bounds
+from trading.market_calendar import configure_market_calendar, get_market_calendar, hooks_tick_seconds, session_bounds
 from trading.tape_stream import (
     TapeBroadcaster,
     seed_broadcaster_from_db,
@@ -418,10 +418,9 @@ def _is_hooks_window(now_dt: datetime | None = None) -> bool:
 
     Derived from the exchange calendar rather than the clock: strategies need
     "is today a session day and when does it close", which /v2/clock cannot
-    answer after the bell (is_open is already False at 16:01 while the daily
-    picks legs still exit on the official closing print at 16:00-16:05).
-    Holidays return no session, so no hook runs; half days end at 13:00 and the
-    tail moves with them.
+    answer after the bell (is_open is already False at 16:01 while closing marks
+    still settle on the official print). Holidays return no session, so no hook
+    runs; half days end at 13:00 and the tail moves with them.
     """
     now_dt = now_dt or datetime.now(ZoneInfo("America/New_York"))
     if now_dt.tzinfo is None:
@@ -449,8 +448,8 @@ async def run_systematic_hooks_loop(
     lock = strategy_lock or asyncio.Lock()
     logger.info(f"Starting systematic strategy hooks loop (interval={interval_seconds}s)")
     while True:
+        now_et = datetime.now(ZoneInfo("America/New_York"))
         try:
-            now_et = datetime.now(ZoneInfo("America/New_York"))
             if await asyncio.to_thread(_is_hooks_window, now_et):
                 async with lock:
                     await run_systematic_strategy_hooks(now_et)
@@ -460,7 +459,7 @@ async def run_systematic_hooks_loop(
             logger.exception("Systematic strategy hooks loop failed")
             if broadcaster:
                 broadcaster.record_loop_error("hooks", type(exc).__name__, interval_seconds)
-        await asyncio.sleep(float(interval_seconds))
+        await asyncio.sleep(hooks_tick_seconds(interval=interval_seconds))
 
 
 async def run_market_data_loop(

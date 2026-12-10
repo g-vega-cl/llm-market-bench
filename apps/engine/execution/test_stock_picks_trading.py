@@ -7,7 +7,7 @@ import pytest
 
 sys.path.append(os.path.join(os.getcwd(), "apps", "engine"))
 
-from datetime import datetime
+from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from execution.picks_fakes import (
@@ -435,3 +435,84 @@ def test_run_picks_trade_skips_weekend(monkeypatch):
 
     assert result["status"] == "skipped"
     assert "trading day" in result["reason"].lower()
+
+
+@pytest.mark.asyncio
+async def test_picks_exit_stamps_the_instant_it_ran():
+    """A live exit is stamped when it ran, not at a fixed bell.
+
+    The one-share receipt is attested by `drain_unattested_trades`, which only reads rows
+    whose `executed_at` is already in the past and only runs while the session is open.
+    """
+    from datetime import time
+
+    store = seed_session(FakeSupabase())
+    _, getter = stored_portfolio_getter(store)
+    await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+
+    await execute_picks_exits(
+        SESSION,
+        price_map=open_price_map(price=101.0),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+        at=time(15, 57, 20),
+    )
+
+    exit_trades = [t for t in store.rows["trades"] if t["signal"] in ("SELL", "COVER")]
+    assert len(exit_trades) == 24
+    assert all(t["executed_at"] == "2026-11-19T20:57:20Z" for t in exit_trades)
+
+
+def test_exit_stamp_is_the_run_instant_for_the_live_session():
+    from execution.stock_picks_trading import SESSION_CLOSE_ET, exit_stamp_time
+
+    live = datetime(2026, 11, 19, 15, 57, 20, 123456, tzinfo=ZoneInfo("America/New_York"))
+    assert exit_stamp_time(live, "2026-11-19") == time(15, 57, 20)
+    # A backdated run has no live instant of its own: keep the session's close stamp.
+    assert exit_stamp_time(live, "2026-11-18") == SESSION_CLOSE_ET
+
+
+@pytest.mark.asyncio
+async def test_a_live_exit_hands_its_own_instant_to_the_close(alpaca_mirror, monkeypatch):
+    """The wiring, not just the helper: the lane must pass the stamp down itself."""
+    from types import SimpleNamespace
+
+    from execution import stock_picks_trading as spt
+
+    store = seed_session(FakeSupabase())
+    _, getter = stored_portfolio_getter(store)
+    await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+    monkeypatch.setattr(spt, "get_db_client", lambda: store)
+    monkeypatch.setattr(spt, "get_or_create_system_portfolio", getter)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 19, 15, 57, 20, tzinfo=ZoneInfo("America/New_York"))
+
+    class FakeMarketDataManager:
+        async def get_quotes(self, tickers, force_refresh=False):
+            return {ticker: SimpleNamespace(price=101.0) for ticker in tickers}
+
+    captured = {}
+
+    async def fake_exits(session_date, price_map, dry_run=False, at=None):
+        captured["at"] = at
+        return {"status": "success"}
+
+    monkeypatch.setattr(spt, "datetime", FrozenDateTime)
+    monkeypatch.setattr(spt, "execute_picks_exits", fake_exits)
+    monkeypatch.setattr("execution.market_data.MarketDataManager", FakeMarketDataManager)
+
+    assert await spt.run_picks_trade(action="exit") == {"status": "success"}
+    assert captured["at"] == time(15, 57, 20)

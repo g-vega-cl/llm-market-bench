@@ -436,6 +436,38 @@ def session_bounds(day: date) -> tuple[datetime, datetime] | None:
     return (_at(day, time(9, 30)), _at(day, _local_close_time(day)))
 
 
+# The daily picks close is a three-minute window before the bell and a 300 s hooks sleep
+# steps straight over it, so the loop shortens its tick inside the last minutes.
+HOOKS_CLOSING_MINUTES = 5
+HOOKS_CLOSING_TICK_SECONDS = 60
+
+
+def hooks_tick_seconds(now_et: datetime | None = None, interval: float = 300.0) -> float:
+    """How long a strategy-hooks loop may sleep after a tick at `now_et`.
+
+    The daily picks close is written at 15:57-16:00 ET and its one-share venue receipt
+    only fills while the session is open, so the window is narrow and time-critical. The
+    sleep is chosen so the *next* tick cannot jump over it: a full interval landing at or
+    past the start of the session's last minutes becomes a one-minute tick. Judging that
+    from the tick just finished is not enough — a tick at 15:54:59 would sleep 300 s and
+    wake one second before the bell, too late to write and attest the exit. The close
+    comes from the exchange calendar, so a half day moves the short tick with it; the
+    picks window itself is fixed to the regular session, so a 13:00 close never reaches
+    it and the settlement path closes those legs at the next open.
+    """
+    now_et = now_et or datetime.now(ET)
+    if now_et.tzinfo is None:
+        now_et = now_et.replace(tzinfo=ET)
+    session = session_bounds(now_et.date())
+    if session is None:
+        return float(interval)
+    close_at = session[1]
+    closing_from = close_at - timedelta(minutes=HOOKS_CLOSING_MINUTES)
+    if now_et < close_at and now_et + timedelta(seconds=interval) >= closing_from:
+        return float(min(interval, HOOKS_CLOSING_TICK_SECONDS))
+    return float(interval)
+
+
 def session_offset_utc(target_date: str | date | datetime, *, after_open: int = 0, before_close: int = 0) -> str:
     """UTC ISO stamp `after_open` minutes from the open, or `before_close` from the close.
 

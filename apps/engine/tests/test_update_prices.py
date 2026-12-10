@@ -402,11 +402,12 @@ class TestSystematicStrategyHooks:
             mock_picks.assert_awaited_once_with(action="entry", dry_run=False)
 
     @pytest.mark.asyncio
-    async def test_hooks_run_picks_exit_in_close_print_window(self):
-        """Daily stock pick portfolios close at 16:00-16:05 ET, after the closing print."""
+    async def test_hooks_run_picks_exit_in_pre_close_window(self):
+        """Daily stock pick portfolios close at 15:57-16:00 ET: the exit has to be written
+        while the session is still open, or its one-share venue receipt never fills."""
         from scripts.update_prices import run_systematic_strategy_hooks
 
-        exit_time = datetime(2026, 11, 19, 16, 2, 0, tzinfo=ZoneInfo("America/New_York"))
+        exit_time = datetime(2026, 11, 19, 15, 58, 0, tzinfo=ZoneInfo("America/New_York"))
         with (
             patch("tasks.max_pain_task.run_max_pain_task", new_callable=AsyncMock),
             patch("execution.sector_horizon_trading.execute_horizon_sector_exits", new_callable=AsyncMock),
@@ -414,6 +415,20 @@ class TestSystematicStrategyHooks:
         ):
             await run_systematic_strategy_hooks(exit_time)
             mock_picks.assert_awaited_once_with(action="exit", dry_run=False)
+
+    @pytest.mark.asyncio
+    async def test_hooks_do_not_close_picks_after_the_bell(self):
+        """A 16:02 exit parks a receipt the session-gated sweep can never attest."""
+        from scripts.update_prices import run_systematic_strategy_hooks
+
+        after_bell = datetime(2026, 11, 19, 16, 2, 0, tzinfo=ZoneInfo("America/New_York"))
+        with (
+            patch("tasks.max_pain_task.run_max_pain_task", new_callable=AsyncMock),
+            patch("execution.sector_horizon_trading.execute_horizon_sector_exits", new_callable=AsyncMock),
+            patch("execution.stock_picks_trading.run_picks_trade", new_callable=AsyncMock) as mock_picks,
+        ):
+            await run_systematic_strategy_hooks(after_bell)
+            mock_picks.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_hooks_skip_picks_outside_windows(self):

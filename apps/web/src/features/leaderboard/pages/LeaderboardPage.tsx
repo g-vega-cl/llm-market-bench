@@ -17,7 +17,11 @@ import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
 import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
 import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSelector';
-import { PortfolioComparisonChart } from '~/features/portfolios/components/PortfolioComparisonChart';
+import {
+    assignPortfolioColors,
+    PORTFOLIO_COLORS,
+    PortfolioComparisonChart,
+} from '~/features/portfolios/components/PortfolioComparisonChart';
 import { precomputeAllTimeframes } from '~/features/portfolios/lib/comparison-timeframes';
 import {
     type FetchLeaderboardPageParams,
@@ -26,17 +30,39 @@ import {
     type LeaderboardSortDir,
     type LeaderboardSortField,
 } from '../api/fetch-leaderboard';
+import { fetchLeaderboardTopPlots } from '../api/fetch-top-plots';
+import { LeaderboardCards } from '../components/LeaderboardCards';
+import { LeaderboardPlotLegend, type PlotLegendSeries } from '../components/LeaderboardPlotLegend';
 import {
+    DEFAULT_PLOTTED_SERIES,
     LEADERBOARD_PAGE_SIZE,
-    LeaderboardTable,
     MAX_PLOTTED_SERIES,
-} from '../components/LeaderboardTable';
+    pickDefaultPlots,
+} from '../lib/constants';
+import { getLeaderboardDisplayInfo } from '../lib/model-helper';
 
 const getLeaderboardPageFn = createServerFn({ method: 'GET' })
     .validator((d: FetchLeaderboardPageParams) => d)
     .handler(async ({ data }: { data: FetchLeaderboardPageParams }) => {
         return fetchLeaderboardPage(data);
     });
+
+/**
+ * The chart's opening set: the window+category leaders by return. Separate
+ * from the standings read because that one follows the reader's sort, and
+ * sorting must not move the curves.
+ */
+const getLeaderboardTopPlotsFn = createServerFn({ method: 'GET' })
+    .validator((d: { timeWindowDays: number | null; category: LeaderboardCategory }) => d)
+    .handler(
+        async ({
+            data,
+        }: {
+            data: { timeWindowDays: number | null; category: LeaderboardCategory };
+        }) => {
+            return fetchLeaderboardTopPlots(data);
+        },
+    );
 
 interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
@@ -51,6 +77,15 @@ const EMPTY_LEADERBOARD_PAGE: LeaderboardPagePayload = {
     totalCount: 0,
     counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
 };
+
+/** Swatches in the chart's colour order, so a chip can never borrow a series' hue. */
+const SWATCH_CLASSES = [
+    'bg-sky-500',
+    'bg-emerald-500',
+    'bg-violet-500',
+    'bg-pink-500',
+    'bg-cyan-500',
+];
 
 const WINDOWS: { label: string; value: number | null }[] = [
     { label: '7D', value: 7 },
@@ -78,6 +113,15 @@ function placeholderFor(keepPrevious: boolean) {
     return keepPrevious ? keepPreviousData : undefined;
 }
 
+/** Percent change across the window slice, the same anchor the cards read. */
+function benchmarkReturn(points: { price: number }[] | undefined): number | null {
+    if (!points || points.length < 2) return null;
+    const first = points[0].price;
+    const last = points[points.length - 1].price;
+    if (!Number.isFinite(first) || !Number.isFinite(last) || first === 0) return null;
+    return ((last - first) / first) * 100;
+}
+
 export function LeaderboardPage({
     initialData,
     initialAtmosphere,
@@ -89,7 +133,10 @@ export function LeaderboardPage({
     const [sortField, setSortField] = React.useState<LeaderboardSortField>('return_pct');
     const [sortOrder, setSortOrder] = React.useState<LeaderboardSortDir>('desc');
     const [currentPage, setCurrentPage] = React.useState<number>(1);
-    const [plottedIds, setPlottedIds] = React.useState<string[]>([]);
+    const [manualSelection, setManualSelection] = React.useState<{
+        key: string;
+        ids: string[];
+    } | null>(null);
     const [benchmark, setBenchmark] = React.useState<string>('SPY');
     const keepPreviousRef = React.useRef(true);
 
@@ -124,6 +171,19 @@ export function LeaderboardPage({
         placeholderData: placeholderFor(keepPreviousRef.current),
     });
 
+    const plotDefaultsQuery = useQuery<LLMLeaderboardRow[]>({
+        queryKey: ['leaderboard-top-plots', timeframe, category],
+        queryFn: async () => {
+            const topRows = await getLeaderboardTopPlotsFn({
+                data: { timeWindowDays: timeframe, category },
+            });
+            return topRows ?? [];
+        },
+        initialData: isDefaultQuery ? (initialData?.rows ?? []) : undefined,
+        staleTime: 60_000,
+        refetchOnWindowFocus: false,
+    });
+
     const comparisonQuery = useQuery<ComparisonPayload>({
         queryKey: ['leaderboard-comparison'],
         queryFn: () => {
@@ -138,11 +198,76 @@ export function LeaderboardPage({
     const pageData = data ?? EMPTY_LEADERBOARD_PAGE;
     const rows = pageData.rows;
     const counts = pageData.counts;
+    const topRows = plotDefaultsQuery.data ?? [];
 
     const slice = React.useMemo(
         () => precomputeAllTimeframes(comparisonQuery.data)[timeframeKey(timeframe)],
         [comparisonQuery.data, timeframe],
     );
+
+    // Window and category own the plotted set; a manual pick survives paging
+    // and sorting, but not a window or category it was not made in.
+    const selectionKey = `${timeframe ?? 'all'}|${category}`;
+
+    // Keep each window's derived set after it has loaded once, so returning to
+    // 30D re-plots 30D's top 3 on the first paint instead of a benchmark-only
+    // chart while the read is in flight.
+    const defaultsCacheRef = React.useRef<Record<string, string[]>>({});
+    React.useEffect(() => {
+        if (plotDefaultsQuery.data) {
+            defaultsCacheRef.current[selectionKey] = pickDefaultPlots(plotDefaultsQuery.data);
+        }
+    }, [plotDefaultsQuery.data, selectionKey]);
+
+    const defaultPlottedIds =
+        defaultsCacheRef.current[selectionKey] ??
+        (plotDefaultsQuery.data ? pickDefaultPlots(plotDefaultsQuery.data) : []);
+
+    const plottedIds =
+        manualSelection && manualSelection.key === selectionKey
+            ? manualSelection.ids
+            : defaultPlottedIds;
+
+    // Rows the page has rendered, so a chip keeps its standings number after
+    // the reader pages away from the card it came from.
+    const seenRowsRef = React.useRef<Record<string, LLMLeaderboardRow>>({});
+    React.useEffect(() => {
+        for (const row of [...rows, ...topRows]) {
+            if (row.portfolio_id) seenRowsRef.current[row.portfolio_id] = row;
+        }
+    }, [rows, topRows]);
+
+    const rowByPortfolioId = React.useMemo(() => {
+        const lookup: Record<string, LLMLeaderboardRow> = { ...seenRowsRef.current };
+        for (const row of [...rows, ...topRows]) {
+            if (row.portfolio_id) lookup[row.portfolio_id] = row;
+        }
+        return lookup;
+    }, [rows, topRows]);
+
+    const benchmarkLabel =
+        BENCHMARK_OPTIONS.find((option) => option.ticker === benchmark)?.label ?? benchmark;
+    const benchmarkReturnPct = React.useMemo(
+        () => benchmarkReturn(slice.benchmarkData?.[benchmark]),
+        [slice, benchmark],
+    );
+
+    const legendSeries = React.useMemo<PlotLegendSeries[]>(() => {
+        const active = slice.portfolios.filter((portfolio) =>
+            plottedIds.includes(portfolio.portfolioId),
+        );
+        const colors = assignPortfolioColors(active.map((portfolio) => portfolio.portfolioId));
+        return active.map((portfolio) => {
+            const swatchIndex = PORTFOLIO_COLORS.indexOf(colors[portfolio.portfolioId]);
+            const row = rowByPortfolioId[portfolio.portfolioId];
+            return {
+                portfolioId: portfolio.portfolioId,
+                name: row ? getLeaderboardDisplayInfo(row).name : portfolio.portfolioId.slice(0, 8),
+                returnPct: row ? row.return_pct : null,
+                colorClass: SWATCH_CLASSES[swatchIndex] ?? SWATCH_CLASSES[0],
+            };
+        });
+    }, [slice, plottedIds, rowByPortfolioId]);
 
     const handleSortChange = (field: LeaderboardSortField) => {
         keepPreviousRef.current = true;
@@ -156,7 +281,9 @@ export function LeaderboardPage({
     };
 
     const handleWindowChange = (next: number | null) => {
+        if (next === timeframe) return;
         keepPreviousRef.current = false;
+        setManualSelection(null);
         setTimeframe(next);
         setCurrentPage(1);
     };
@@ -167,28 +294,41 @@ export function LeaderboardPage({
     };
 
     const handleCategoryChange = (next: LeaderboardCategory) => {
+        if (next === category) return;
         keepPreviousRef.current = false;
+        setManualSelection(null);
         setCategory(next);
         setCurrentPage(1);
     };
 
-    const handleToggleSelect = (portfolioId: string) => {
-        setPlottedIds((prev) => {
-            if (prev.includes(portfolioId)) return prev.filter((id) => id !== portfolioId);
-            if (prev.length >= MAX_PLOTTED_SERIES) return prev;
-            return [...prev, portfolioId];
-        });
+    const handleTogglePlot = (portfolioId: string) => {
+        const current = plottedIds;
+        if (current.includes(portfolioId)) {
+            setManualSelection({
+                key: selectionKey,
+                ids: current.filter((id) => id !== portfolioId),
+            });
+            return;
+        }
+        if (current.length >= MAX_PLOTTED_SERIES) return;
+        const row = rowByPortfolioId[portfolioId];
+        if (row) seenRowsRef.current[portfolioId] = row;
+        setManualSelection({ key: selectionKey, ids: [...current, portfolioId] });
     };
 
     const handlePlotTop = () => {
-        // The top of the standings currently on screen; under any other sort
-        // "Top 5" would be a claim about a ranking the reader cannot see.
-        setPlottedIds(
-            rows
-                .filter((r: LLMLeaderboardRow) => r.is_active !== false && r.portfolio_id)
-                .slice(0, MAX_PLOTTED_SERIES)
-                .map((r) => r.portfolio_id as string),
-        );
+        // While the derived set is still loading — or when this cohort ranks
+        // nothing with a portfolio — do not pin an empty manual set: it would
+        // suppress the top three that lands a moment later.
+        if (defaultPlottedIds.length === 0) {
+            setManualSelection(null);
+            return;
+        }
+        setManualSelection({ key: selectionKey, ids: defaultPlottedIds });
+    };
+
+    const handleClearPlot = () => {
+        setManualSelection({ key: selectionKey, ids: [] });
     };
 
     return (
@@ -212,8 +352,8 @@ export function LeaderboardPage({
                         <div className="flex flex-col gap-1 min-w-0 flex-1 basis-72">
                             <h1 className="text-lg font-bold text-voxel-ink">Leaderboard</h1>
                             <p className="text-xs font-normal text-voxel-muted leading-relaxed">
-                                Return, win rate and realized P&amp;L across LLMs, systematic
-                                strategies and public bots — the table and the curve always share
+                                Return, benchmark delta and realized P&amp;L across LLMs, systematic
+                                strategies and public bots — the cards and the curve always share
                                 one window.
                             </p>
                         </div>
@@ -236,6 +376,7 @@ export function LeaderboardPage({
                                     size="sm"
                                     variant={category === tab.id ? 'solid' : 'outline'}
                                     colorScheme={category === tab.id ? 'accent' : 'neutral'}
+                                    aria-pressed={category === tab.id}
                                     onClick={() => handleCategoryChange(tab.id)}
                                 >
                                     {tab.label} ({counts[tab.id]})
@@ -251,6 +392,7 @@ export function LeaderboardPage({
                                     size="sm"
                                     variant={timeframe === w.value ? 'solid' : 'outline'}
                                     colorScheme={timeframe === w.value ? 'accent' : 'neutral'}
+                                    aria-pressed={timeframe === w.value}
                                     onClick={() => handleWindowChange(w.value)}
                                     className="font-mono"
                                 >
@@ -293,14 +435,14 @@ export function LeaderboardPage({
                                     colorScheme="neutral"
                                     onClick={handlePlotTop}
                                 >
-                                    Plot Top {MAX_PLOTTED_SERIES}
+                                    Top {DEFAULT_PLOTTED_SERIES}
                                 </Button>
                                 <Button
                                     type="button"
                                     size="sm"
                                     variant="outline"
                                     colorScheme="neutral"
-                                    onClick={() => setPlottedIds([])}
+                                    onClick={handleClearPlot}
                                 >
                                     Clear
                                 </Button>
@@ -314,13 +456,27 @@ export function LeaderboardPage({
                             timeframe={timeframeKey(timeframe)}
                             hideSelector
                             selectedIds={plottedIds}
-                            onSelectionChange={setPlottedIds}
+                            onSelectionChange={(ids) =>
+                                setManualSelection({ key: selectionKey, ids })
+                            }
                             maxSelected={MAX_PLOTTED_SERIES}
+                            legend={
+                                <LeaderboardPlotLegend
+                                    series={legendSeries}
+                                    benchmarkTicker={benchmark}
+                                    benchmarkLabel={benchmarkLabel}
+                                    benchmarkReturnPct={benchmarkReturnPct}
+                                    hasPlottableRows={rows.some((row) => !!row.portfolio_id)}
+                                    onToggle={handleTogglePlot}
+                                />
+                            }
                         />
 
-                        <LeaderboardTable
-                            models={rows}
-                            selectedPortfolioIds={plottedIds}
+                        <LeaderboardCards
+                            rows={rows}
+                            plottedIds={plottedIds}
+                            benchmarkTicker={benchmark}
+                            benchmarkReturnPct={benchmarkReturnPct}
                             currentPage={currentPage}
                             pageSize={LEADERBOARD_PAGE_SIZE}
                             totalCount={pageData.totalCount}
@@ -329,7 +485,7 @@ export function LeaderboardPage({
                             isFetching={isFetching}
                             onSortChange={handleSortChange}
                             onPageChange={handlePageChange}
-                            onToggleSelect={handleToggleSelect}
+                            onTogglePlot={handleTogglePlot}
                         />
                     </>
                 )}

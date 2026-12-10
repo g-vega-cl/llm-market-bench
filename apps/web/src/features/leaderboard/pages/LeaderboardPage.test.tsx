@@ -7,6 +7,128 @@ import { LeaderboardPage } from './LeaderboardPage';
 const capturedKeys: unknown[][] = [];
 const capturedInitial: boolean[] = [];
 
+const makeRow = (over: Partial<LLMLeaderboardRow>): LLMLeaderboardRow =>
+    ({
+        model_name: 'sys-test',
+        display_name: 'Sys Test',
+        entity_type: 'system',
+        portfolio_id: 'p-test',
+        recipe_id: null,
+        is_live: true,
+        total_equity: 10000,
+        return_pct: 0,
+        realized_pnl: 0,
+        win_rate: 50,
+        total_trades: 0,
+        average_confidence: null,
+        conviction_score: null,
+        api_success_rate: 100,
+        trading_activity_rate: 0,
+        trading_performance_score: 0,
+        reasoning_quality_score: null,
+        consistency_score: 50,
+        up_days: 0,
+        active_days: 0,
+        composite_score: 0,
+        rank: null,
+        is_active: true,
+        ...over,
+    }) as LLMLeaderboardRow;
+
+const rankOne = makeRow({
+    model_name: 'sys-one',
+    display_name: 'Jev Latest',
+    portfolio_id: 'p-1',
+    return_pct: 5.84,
+    realized_pnl: 543.51,
+    rank: 1,
+});
+const rankTwo = makeRow({
+    model_name: 'sys-two',
+    display_name: 'Sys Daily Spy Deepseek',
+    portfolio_id: 'p-2',
+    return_pct: 3.65,
+    realized_pnl: 365.05,
+    win_rate: 43.8,
+    rank: 2,
+});
+const rankThree = makeRow({
+    model_name: 'sys-three',
+    display_name: 'Sys Max Pain',
+    portfolio_id: 'p-3',
+    return_pct: 3.56,
+    realized_pnl: 358.59,
+    win_rate: 73.7,
+    rank: 3,
+});
+const rankFour = makeRow({
+    model_name: 'sys-four',
+    display_name: 'Sys Future Forces',
+    portfolio_id: 'p-4',
+    return_pct: 3.25,
+    realized_pnl: 0,
+    rank: 4,
+});
+const unplottableUserBot = makeRow({
+    model_name: 'user-bot-live',
+    display_name: 'Cedar Quality Momentum',
+    entity_type: 'user_bot',
+    portfolio_id: null,
+    recipe_id: 'r-live',
+    return_pct: 1.1,
+    rank: 5,
+});
+const idleUserBot = makeRow({
+    model_name: 'user-bot-idle',
+    display_name: 'Cedar Idle Draft',
+    entity_type: 'user_bot',
+    portfolio_id: null,
+    recipe_id: 'r-idle',
+    return_pct: 0,
+    realized_pnl: 0,
+    win_rate: 50,
+    total_trades: 0,
+    active_days: 0,
+    composite_score: 0,
+    rank: null,
+    is_active: false,
+});
+
+// A different window ranks different books; the page has to re-plot them.
+const sevenDayRows = [
+    makeRow({
+        model_name: 'sys-7d',
+        display_name: 'Seven Day Leader',
+        portfolio_id: 'p-7d',
+        rank: 1,
+    }),
+];
+
+// The LLM cohort has its own leaders, and they are not the 30D system books.
+const llmRows = [
+    makeRow({
+        model_name: 'llm-alpha',
+        display_name: 'LLM Alpha',
+        entity_type: 'llm',
+        portfolio_id: 'p-llm',
+        rank: 1,
+    }),
+];
+
+const payload = {
+    rows: [rankOne, rankTwo, rankThree, rankFour, unplottableUserBot, idleUserBot],
+    podium: [],
+    totalCount: 6,
+    counts: { all: 6, llm: 0, system: 4, user_bot: 2 },
+};
+
+const comparison = {
+    portfolios: [],
+    benchmarkData: {},
+    startDate: '',
+    endDate: '',
+};
+
 beforeEach(() => {
     capturedKeys.length = 0;
     capturedInitial.length = 0;
@@ -69,11 +191,21 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
             .mockImplementation((options: { queryKey: unknown[]; initialData?: unknown }) => {
                 capturedKeys.push(options.queryKey);
                 capturedInitial.push(options.initialData !== undefined);
-                return {
-                    data: options.initialData,
-                    isLoading: false,
-                    isFetching: false,
-                };
+                // The read behaves like the real cache: a seeded query answers
+                // with SSR data, an unseen key with that key's own rows (as the
+                // server fn would), and the sort never re-seeds the plot set.
+                const [key, window, category] = options.queryKey as [string, number | null, string];
+                let data: unknown = options.initialData;
+                if (key === 'leaderboard-top-plots') {
+                    data =
+                        window === 7 ? sevenDayRows : category === 'llm' ? llmRows : payload.rows;
+                } else if (key === 'leaderboard' && options.initialData === undefined) {
+                    data =
+                        window === 7
+                            ? { ...payload, rows: sevenDayRows, totalCount: 1 }
+                            : undefined;
+                }
+                return { data, isLoading: false, isFetching: false };
             }),
     };
 });
@@ -93,84 +225,29 @@ vi.mock('~/features/home/backdrop/useDioramaStage', () => ({
     }),
 }));
 vi.mock('~/features/portfolios/components/PortfolioComparisonChart', () => ({
+    assignPortfolioColors: () => ({}),
+    PORTFOLIO_COLORS: [],
     PortfolioComparisonChart: ({ selectedIds }: { selectedIds?: string[] }) => (
         <div data-testid="comparison-chart">{selectedIds?.join(',') ?? ''}</div>
     ),
 }));
 
-const activeRow: LLMLeaderboardRow = {
-    model_name: 'sys-max-pain',
-    display_name: 'Sys Max Pain',
-    entity_type: 'system',
-    portfolio_id: 'p-max-pain',
-    recipe_id: null,
-    is_live: true,
-    total_equity: 10433.25,
-    return_pct: 4.33,
-    realized_pnl: 358.59,
-    win_rate: 73.7,
-    total_trades: 12,
-    average_confidence: null,
-    conviction_score: null,
-    api_success_rate: 100,
-    trading_activity_rate: 80,
-    trading_performance_score: 60,
-    reasoning_quality_score: null,
-    consistency_score: 62.5,
-    up_days: 8,
-    active_days: 12,
-    composite_score: 64.5,
-    rank: 1,
-    is_active: true,
-};
-
-const idleRow: LLMLeaderboardRow = {
-    ...activeRow,
-    model_name: 'user-bot-idle',
-    display_name: 'Cedar Quality Momentum',
-    entity_type: 'user_bot',
-    portfolio_id: null,
-    recipe_id: 'r-idle',
-    total_equity: 10000,
-    return_pct: 0,
-    realized_pnl: 0,
-    win_rate: 50,
-    total_trades: 0,
-    active_days: 0,
-    composite_score: 0,
-    rank: undefined,
-    is_active: false,
-};
-
-const payload = {
-    rows: [activeRow, idleRow],
-    podium: [],
-    totalCount: 2,
-    counts: { all: 2, llm: 0, system: 1, user_bot: 1 },
-};
-
-function renderPage() {
+function renderPage(initialData: typeof payload = payload) {
     return render(
         <LeaderboardPage
-            initialData={payload}
-            initialComparisonData={{
-                portfolios: [],
-                benchmarkData: {},
-                startDate: '',
-                endDate: '',
-            }}
-            comparisonFetchFn={async () => ({
-                portfolios: [],
-                benchmarkData: {},
-                startDate: '',
-                endDate: '',
-            })}
+            initialData={initialData}
+            initialComparisonData={comparison}
+            comparisonFetchFn={async () => comparison}
         />,
     );
 }
 
+function chartIds(): string {
+    return screen.getByTestId('comparison-chart').textContent ?? '';
+}
+
 describe('LeaderboardPage', () => {
-    it('renders one heading, the three-stat standings and no composite score column', () => {
+    it('renders one heading, the three card numbers and no win-rate column', () => {
         renderPage();
 
         expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
@@ -178,83 +255,102 @@ describe('LeaderboardPage', () => {
         expect(screen.getByText('Standings')).toBeTruthy();
         expect(screen.getByTestId('comparison-chart')).toBeTruthy();
 
-        expect(screen.getByText('Realized P&L')).toBeTruthy();
-        expect(screen.getByText('Win Rate')).toBeTruthy();
-        expect(screen.queryByText(/^Score/)).toBeNull();
+        expect(screen.getAllByText(/^Realized/).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(/^vs SPY/).length).toBeGreaterThan(0);
+        expect(screen.queryByText('Win Rate')).toBeNull();
         expect(screen.queryByText('Up Days')).toBeNull();
     });
 
-    it('ranks only active rows and pins idle bots below with a label', () => {
+    it('opens with the window top three already plotted', () => {
         renderPage();
 
-        const rows = screen.getAllByRole('row');
-        // header + 2 data rows
-        expect(rows).toHaveLength(3);
-        const activeCells = within(rows[1]).getAllByRole('cell');
-        const idleCells = within(rows[2]).getAllByRole('cell');
-
-        expect(activeCells[1].textContent).toContain('#1');
-        expect(activeCells[3].textContent).toContain('+4.33%');
-        expect(activeCells[4].textContent).toContain('73.7%');
-        expect(activeCells[5].textContent).toContain('$358.59');
-
-        expect(idleCells[1].textContent).not.toContain('#');
-        expect(within(rows[2]).getByText('No trades this window')).toBeTruthy();
-        expect(idleCells[3].textContent).toBe('—');
+        expect(chartIds()).toBe('p-1,p-2,p-3');
     });
 
-    it('re-queries under the new window when a window tab is clicked', () => {
+    it('keeps idle bots unranked, labelled and below the ranked rows', () => {
+        renderPage();
+
+        expect(screen.getByText('#1')).toBeTruthy();
+        expect(screen.getByText('No trades this window')).toBeTruthy();
+
+        const idleCard = screen.getByText('Cedar Idle Draft').closest('li') as HTMLElement;
+        expect(within(idleCard).queryByText(/#\d/)).toBeNull();
+        expect(idleCard.textContent).toContain('—');
+    });
+
+    it('re-plots the new window top three and clears a manual pick', () => {
+        renderPage();
+
+        fireEvent.click(screen.getByRole('button', { name: /Plot Sys Four/ }));
+        expect(chartIds()).toContain('p-4');
+
+        fireEvent.click(screen.getByRole('button', { name: '7D' }));
+
+        expect(chartIds()).toBe('p-7d');
+    });
+
+    it('keeps the plotted set when the sort changes', () => {
+        renderPage();
+        const before = chartIds();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sort by Win' }));
+
+        expect(chartIds()).toBe(before);
+    });
+
+    it('toggles a card off the chart and offers nothing for rows it cannot plot', () => {
+        renderPage();
+
+        fireEvent.click(screen.getByRole('button', { name: /Remove Sys One/ }));
+        expect(chartIds()).toBe('p-2,p-3');
+
+        expect(screen.queryByRole('button', { name: /Plot Cedar Quality Momentum/ })).toBeNull();
+        expect(screen.getAllByText('Not plottable').length).toBe(2);
+    });
+
+    it('restores the derived set with Top 3 and empties the chart with Clear', () => {
+        renderPage();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        expect(chartIds()).toBe('');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Top 3' }));
+        expect(chartIds()).toBe('p-1,p-2,p-3');
+    });
+
+    it('re-queries the standings under the new window', () => {
         renderPage();
         capturedKeys.length = 0;
         capturedInitial.length = 0;
 
         fireEvent.click(screen.getByRole('button', { name: '7D' }));
 
-        expect(capturedKeys[0]?.[1]).toBe(7);
+        const boardKeys = capturedKeys.filter((key) => key[0] === 'leaderboard');
+        expect(boardKeys[0]?.[1]).toBe(7);
     });
 
-    it('re-queries instead of replaying the SSR payload when the default sort flips to ascending', () => {
+    it('drops the SSR payload when the category leaves the default query', () => {
         renderPage();
         capturedKeys.length = 0;
         capturedInitial.length = 0;
 
-        // "Return" is the default sort field, so this click only flips the direction.
-        fireEvent.click(screen.getByRole('button', { name: 'Sort by Return' }));
+        fireEvent.click(screen.getByRole('button', { name: /^LLMs/ }));
 
         const boardCalls = capturedKeys
             .map((key, index) => ({ key, hasInitialData: capturedInitial[index] }))
             .filter((call) => call.key[0] === 'leaderboard');
         const lastCall = boardCalls[boardCalls.length - 1];
 
-        expect(lastCall?.key[4]).toBe('asc');
+        expect(lastCall?.key[2]).toBe('llm');
         expect(lastCall?.hasInitialData).toBe(false);
     });
 
-    it.each([
-        ['7D', 1, 7],
-        ['LLMs', 2, 'llm'],
-    ])('drops the SSR payload when %s leaves the default query', (label, keyIndex, expected) => {
+    it('re-queries when the P&L sort is used', () => {
         renderPage();
         capturedKeys.length = 0;
         capturedInitial.length = 0;
 
-        fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }));
-
-        const boardCalls = capturedKeys
-            .map((key, index) => ({ key, hasInitialData: capturedInitial[index] }))
-            .filter((call) => call.key[0] === 'leaderboard');
-        const lastCall = boardCalls[boardCalls.length - 1];
-
-        expect(lastCall?.key[keyIndex]).toBe(expected);
-        expect(lastCall?.hasInitialData).toBe(false);
-    });
-
-    it('re-queries when the realized P&L header is used to sort', () => {
-        renderPage();
-        capturedKeys.length = 0;
-        capturedInitial.length = 0;
-
-        fireEvent.click(screen.getByRole('button', { name: 'Sort by Realized P&L' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Sort by P&L' }));
 
         const boardCalls = capturedKeys
             .map((key, index) => ({ key, hasInitialData: capturedInitial[index] }))
@@ -262,33 +358,78 @@ describe('LeaderboardPage', () => {
         const lastCall = boardCalls[boardCalls.length - 1];
 
         expect(lastCall?.key[3]).toBe('realized_pnl');
-        expect(lastCall?.hasInitialData).toBe(false);
     });
 
-    it('plots a row on the chart when its checkbox is checked', () => {
+    it('re-plots the category top three and drops a pick made in another cohort', () => {
         renderPage();
 
-        const plotBoxes = screen.getAllByRole('checkbox');
-        fireEvent.click(plotBoxes[0]);
+        fireEvent.click(screen.getByRole('button', { name: /Plot Sys Four/ }));
+        expect(chartIds()).toContain('p-4');
 
-        expect(screen.getByTestId('comparison-chart').textContent).toContain('p-max-pain');
+        fireEvent.click(screen.getByRole('button', { name: /^LLMs/ }));
+
+        expect(chartIds()).toBe('p-llm');
     });
 
-    it('cannot plot a row that has no portfolio to sample', () => {
+    it('keeps a manual pick when only the sort changes', () => {
         renderPage();
 
-        const plotBoxes = screen.getAllByRole('checkbox');
-        // Row 1 is a system portfolio; row 2 is a user bot, which has no portfolio_id.
-        expect((plotBoxes[1] as HTMLInputElement).disabled).toBe(true);
-        fireEvent.click(plotBoxes[1]);
-        expect(screen.getByTestId('comparison-chart').textContent).toBe('');
+        fireEvent.click(screen.getByRole('button', { name: /Remove Sys One/ }));
+        expect(chartIds()).toBe('p-2,p-3');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sort by Win' }));
+
+        expect(chartIds()).toBe('p-2,p-3');
+    });
+
+    it('restores a window top three after a round trip through another window', () => {
+        renderPage();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(screen.getByRole('button', { name: '7D' }));
+        expect(chartIds()).toBe('p-7d');
+
+        fireEvent.click(screen.getByRole('button', { name: '30D' }));
+
+        expect(chartIds()).toBe('p-1,p-2,p-3');
+    });
+
+    it('pages the standings and asks the server for the next page', () => {
+        renderPage({ ...payload, totalCount: 25 });
+        capturedKeys.length = 0;
+
+        expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Next →' }));
+
+        const boardKeys = capturedKeys.filter((key) => key[0] === 'leaderboard');
+        expect(boardKeys[boardKeys.length - 1]?.[5]).toBe(2);
+    });
+
+    it('keeps a fresh pick when the already-active window is clicked again', () => {
+        renderPage();
+
+        fireEvent.click(screen.getByRole('button', { name: /Plot Sys Four/ }));
+        expect(chartIds()).toContain('p-4');
+
+        // 30D is already the active window; the pill must not reset the chart.
+        fireEvent.click(screen.getByRole('button', { name: '30D' }));
+
+        expect(chartIds()).toBe('p-1,p-2,p-3,p-4');
+    });
+
+    it('names the selected benchmark in the card delta', () => {
+        renderPage();
+
+        fireEvent.change(screen.getByLabelText('Benchmark'), { target: { value: 'QQQ' } });
+
+        expect(screen.getAllByText(/^vs QQQ/).length).toBeGreaterThan(0);
     });
 
     it('shows the cohort counts returned by the server, not hardcoded ones', () => {
         renderPage();
 
-        expect(screen.getByRole('button', { name: 'All (2)' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'System (1)' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'User Bots (1)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'All (6)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'System (4)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'User Bots (2)' })).toBeTruthy();
     });
 });

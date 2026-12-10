@@ -31,7 +31,7 @@ import { HeroPredictionCard } from '~/features/daily-predictions/components/Hero
 import { DailyPredictionsBacktestPage } from '~/features/daily-predictions/pages/DailyPredictionsBacktestPage';
 import { LiveAgentConsole } from '~/features/home/components/LiveAgentConsole';
 import { HomePage, type HomePageData } from '~/features/home/pages/HomePage';
-import { LeaderboardTable } from '~/features/leaderboard/components/LeaderboardTable';
+import { LeaderboardCards } from '~/features/leaderboard/components/LeaderboardCards';
 import { LabDirectoryView } from '~/routes/lab';
 
 vi.mock('@tanstack/react-router', async () => {
@@ -299,7 +299,7 @@ describe('Design Standardization: Typography & Box Sizing', () => {
             expect(header?.className).not.toMatch(/\bmb-[0-9]+/);
         });
 
-        it('LeaderboardTable keeps three numeric columns and leaves idle rows unranked', () => {
+        it('LeaderboardCards keeps the three card numbers and leaves idle rows unranked', () => {
             const row = (over: Record<string, unknown>) => ({
                 model_name: 'sys-test',
                 entity_type: 'system',
@@ -321,8 +321,8 @@ describe('Design Standardization: Typography & Box Sizing', () => {
                 ...over,
             });
             const { container } = render(
-                <LeaderboardTable
-                    models={
+                <LeaderboardCards
+                    rows={
                         [
                             row({
                                 model_name: 'sys-active',
@@ -341,19 +341,24 @@ describe('Design Standardization: Typography & Box Sizing', () => {
                             }),
                         ] as never
                     }
-                    selectedPortfolioIds={[]}
+                    plottedIds={[]}
+                    benchmarkTicker="SPY"
+                    benchmarkReturnPct={-6.18}
                     currentPage={1}
+                    pageSize={10}
                     totalCount={2}
                     sortField="return_pct"
                     sortOrder="desc"
                     onSortChange={() => undefined}
                     onPageChange={() => undefined}
-                    onToggleSelect={() => undefined}
+                    onTogglePlot={() => undefined}
                 />,
             );
             expect(container.textContent).toContain('#1');
             expect(container.textContent).toContain('No trades this window');
-            expect(container.textContent).toContain('Realized P&L');
+            expect(container.textContent).toContain('Realized');
+            expect(container.textContent).toContain('vs SPY');
+            expect(container.textContent).not.toContain('Win Rate');
             expect(container.textContent).not.toContain('Up Days');
             expect(container.innerHTML).not.toMatch(/min-h-\[/);
         });

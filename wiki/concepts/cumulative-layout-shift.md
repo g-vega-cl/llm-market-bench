@@ -91,7 +91,7 @@ const { data, isLoading } = useQuery({
         <Skeleton variant="block" className="h-48" />
     </div>
 ) : (
-    <LeaderboardTable models={models} />
+    <LeaderboardCards rows={models} />
 )}
 ```
 

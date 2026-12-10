@@ -54,7 +54,7 @@ The leaderboard system ranks active LLM models, systematic portfolios (`sys-*`),
 
 #### Types (`packages/database/index.ts`)
 * `LeaderboardEntityType = 'llm' | 'system' | 'user_bot'`
-* `LLMLeaderboardRow` — adds `display_name`, `entity_type`, `portfolio_id`, `recipe_id`, `is_live`, `rank` (nullable: idle rows carry none) and `is_active`; makes `win_rate`, `average_confidence`, `conviction_score`, `reasoning_quality_score` nullable.
+* `LLMLeaderboardRow` — adds `display_name`, `entity_type`, `portfolio_id`, `recipe_id`, `is_live`, `rank` (nullable: idle rows carry none) and `is_active`; makes `win_rate`, `average_confidence`, `conviction_score`, `reasoning_quality_score` nullable. `display_name` is **NULL for every system row** (the RPC fills it only for user bots), so any surface that needs the human name must go through `getLeaderboardDisplayInfo` — reading `display_name || model_name` prints slugs like `sys-daily-spy-deepseek-flash`.
 * `LeaderboardCategoryCounts` — `{ all, llm, system, user_bot }`
 * `LeaderboardPagePayload` — `{ rows, podium, totalCount, counts }`; `podium` is still produced by the RPC but the page no longer renders it.
 
@@ -63,14 +63,17 @@ The leaderboard system ranks active LLM models, systematic portfolios (`sys-*`),
 * `fetchLeaderboard` — calls STABLE `get_llm_leaderboard_metrics` via `{ get: true }` for backward compatibility (homepage barometer).
 
 #### Route (`apps/web/src/routes/leaderboard/index.tsx`)
-* Prehydrates page 1 (`pageSize = 10`, `sortBy = 'return_pct'`) plus `resolveAtmospherePhase(new Date(), 'market-et')` via `Promise.all`, and the 4-hour-cached comparison payload in the same loader so the chart and the table paint together.
+* Prehydrates page 1 (`pageSize = 10`, `sortBy = 'return_pct'`) plus `resolveAtmospherePhase(new Date(), 'market-et')` via `Promise.all`, and the 4-hour-cached comparison payload in the same loader so the chart and the cards paint together.
 
 #### Page (`apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx`)
 * Renders inside `SceneStage` (`backdropMode="page"`) with `CedarRidgeBackdrop`, `SceneHudControls`.
 * Category filter tabs: **All**, **LLMs**, **System**, **User Bots** (with counts from RPC).
-* Timeframe switcher: 7d, 30d, 90d, All — one control drives both the standings' return column and the chart, which re-query together (`keepPreviousData` smooths sort/page changes only).
-* Equity-curve chart (`PortfolioComparisonChart`, 16 `BENCHMARK_OPTIONS`) is mounted in controlled mode (`selectedIds` / `onSelectionChange` / `hideSelector`): the only picker is the standings row checkbox, capped at 5 series, and inspection is an in-flow `.voxel-trough` readout rather than a tooltip.
-* Server-paginated standing table (`LeaderboardTable`) — max 10 per page, three numeric columns (Return, Win Rate, Realized P&L) plus Rank, name link and type badge. `equity`, `cash`, `buying power` and `up_days` left the index; they live on the detail pages.
+* Timeframe switcher: 7d, 30d, 90d, All — one control drives both the standings and the chart, which re-query together (`keepPreviousData` smooths sort/page changes only).
+* Equity-curve chart (`PortfolioComparisonChart`, 16 `BENCHMARK_OPTIONS`) is mounted in controlled mode (`selectedIds` / `onSelectionChange` / `hideSelector`): it opens **pre-plotted with the window+category's top 3 by return**, which come from a dedicated `getLeaderboardTopPlotsFn` server read (a second `get_leaderboard_page` call ranked by return, full page wide so unplottable rows cannot shrink the set) — a change of sort never moves the curves. The reader adds series from the cards' Plot buttons and removes them from either the cards or the legend chips (cap 5), and inspection is an in-flow `.voxel-trough` readout rather than a tooltip.
+* `LeaderboardPlotLegend` renders **inside the chart card** under the plot: it names each plotted series with its **standings** return and the benchmark's whole-window return; one caveat line states that every curve normalizes at its own first data point, so a bot that started mid-window can end its line away from its chip.
+* Server-paginated standings **cards** (`LeaderboardCards`) — max 10 per page, three numbers per card (Return, vs-benchmark delta, Realized P&L) plus rank badge, name link and type badge; sorting moves to a Return / Win / P&L trough (each toggling asc/desc). A plotted card carries `.voxel-card.is-plotted` for its raised background. The table was deleted because at 360 px it hid 638 px of its own columns behind a horizontal scroll box. `equity`, `cash`, `buying power`, `win_rate` and `up_days` are not printed on the index; they live on the detail pages.
+* **Full-page top-plots read**: `fetchLeaderboardTopPlots` asks for `LEADERBOARD_PAGE_SIZE` rows even though only three are plotted, because `pickDefaultPlots` drops rows without a `portfolio_id`; a three-row read would leave a cohort with two curves. A cohort that publishes no portfolio-backed row (User Bots) plots the benchmark only and says so in the legend instead of inviting a click.
+* **Not plottable**: rows without a `portfolio_id` (user bots) render no plot control and are labelled, never offered as a curve.
 * **Idle rows**: a row with no fill and no return day in the window is pinned below every ranked row with a blank rank and the label "No trades this window", so a 0.00% idle bot cannot outrank a bot that lost money. `db/tests/011_leaderboard_sort_test.sql` §7 asserts it.
 * `/portfolios` is a 301 to `/leaderboard`; the card grid, `LeaderboardPodium` and `ModelComparison` were deleted when the two indices merged.
 * Living backdrop with atmosphere/motion HUD controls.

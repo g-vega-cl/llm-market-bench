@@ -186,6 +186,13 @@
         box-shadow: 4px 4px 0px var(--color-voxel-bevel-lo);
     }
 
+    /* A card that is currently selected (e.g. plotted on the chart). Declared
+       after .voxel-card on purpose: both live in this layer, so the later
+       selector is the one that paints. */
+    .voxel-card.is-plotted {
+        background-color: var(--color-voxel-elevated);
+    }
+
     .voxel-trough {
         background-color: var(--color-voxel-trough);
         border-top: 2px solid var(--color-voxel-bevel-lo);

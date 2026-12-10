@@ -2,7 +2,7 @@ import { resolveAtmospherePhase } from '@llm-market-bench/ui-design-system';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn, useServerFn } from '@tanstack/react-start';
 import { fetchLeaderboardPage } from '~/features/leaderboard/api/fetch-leaderboard';
-import { LEADERBOARD_PAGE_SIZE } from '~/features/leaderboard/components/LeaderboardTable';
+import { LEADERBOARD_PAGE_SIZE } from '~/features/leaderboard/lib/constants';
 import { LeaderboardPage } from '~/features/leaderboard/pages/LeaderboardPage';
 import {
     type ComparisonPayload,

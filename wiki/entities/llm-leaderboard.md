@@ -75,7 +75,7 @@ User-bot window metrics (`7`, `30`, `90`, `0` for All-Time) are pre-materialized
 * Category filter tabs: **All**, **LLMs**, **System**, **User Bots** (with counts from RPC).
 * Timeframe switcher: 7d, 30d, 60d, 90d, All.
 * Top 3 podium (`LeaderboardPodium`) rendered in rank order (#1, #2, #3) so the single-column mobile grid stacks correctly; no viewport breakpoints.
-* Server-paginated table (`LeaderboardTable`) — max 10 per page, sortable columns (Score, Return, Win Rate, Up Days), category-aware pagination; the Up Days cell renders `up/active · smoothed %`.
+* Server-paginated standings cards (`LeaderboardCards`) — max 10 per page, Return / vs-benchmark / Realized P&L per card, sort via the Return / Win / P&L trough; the chart pre-plots the window's top 3 by return.
 * Side-by-side comparison (`ModelComparison`) for up to 2 selected competitors.
 * Living backdrop with atmosphere/motion HUD controls.
 

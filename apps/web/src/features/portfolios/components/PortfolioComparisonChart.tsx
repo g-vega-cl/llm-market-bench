@@ -5,7 +5,20 @@ import type { BenchmarkDataPoint } from '../api/fetch-portfolios';
 import { BENCHMARK_OPTIONS } from './BenchmarkSelector';
 import { PortfolioComparisonSelector } from './PortfolioComparisonSelector';
 
-const PORTFOLIO_COLORS = ['#0ea5e9', '#10b981', '#8b5cf6', '#ec4899', '#06b6d4'];
+export const PORTFOLIO_COLORS = ['#0ea5e9', '#10b981', '#8b5cf6', '#ec4899', '#06b6d4'];
+
+/**
+ * Series colour is positional: the chart paints `activeData` in its own order
+ * (curve return, not selection order), so a legend that names a colour has to
+ * ask for the same mapping instead of assuming the order the reader picked in.
+ */
+export function assignPortfolioColors(portfolioIds: string[]): Record<string, string> {
+    const colors: Record<string, string> = {};
+    portfolioIds.forEach((portfolioId, index) => {
+        colors[portfolioId] = PORTFOLIO_COLORS[index % PORTFOLIO_COLORS.length];
+    });
+    return colors;
+}
 
 interface PortfolioSeries {
     portfolioId: string;
@@ -43,6 +56,8 @@ interface PortfolioComparisonChartProps {
     onSelectionChange?: (ids: string[]) => void;
     /** Hide the built-in agent picker (the standings table owns selection). */
     hideSelector?: boolean;
+    /** Rendered at the bottom of the card, under the chart (legend chips). */
+    legend?: React.ReactNode;
 }
 
 export function PortfolioComparisonChart({
@@ -56,6 +71,7 @@ export function PortfolioComparisonChart({
     selectedIds,
     onSelectionChange,
     hideSelector = false,
+    legend,
 }: PortfolioComparisonChartProps) {
     const isControlled = selectedIds !== undefined;
     const data = React.useMemo(() => {
@@ -220,13 +236,10 @@ export function PortfolioComparisonChart({
         return data.filter((p) => selectedPortfolioIds.includes(p.portfolioId));
     }, [data, selectedPortfolioIds]);
 
-    const portfolioColors = React.useMemo(() => {
-        const colors: Record<string, string> = {};
-        activeData.forEach((portfolio, index) => {
-            colors[portfolio.portfolioId] = PORTFOLIO_COLORS[index % PORTFOLIO_COLORS.length];
-        });
-        return colors;
-    }, [activeData]);
+    const portfolioColors = React.useMemo(
+        () => assignPortfolioColors(activeData.map((portfolio) => portfolio.portfolioId)),
+        [activeData],
+    );
 
     const dateRange = React.useMemo(() => {
         if (activeData.length === 0) {
@@ -402,7 +415,7 @@ export function PortfolioComparisonChart({
                 .attr('text-anchor', 'middle')
                 .attr('fill', '#94a3b8')
                 .attr('font-size', '13px')
-                .text('No agents selected. Check up to 5 rows in the standings table.');
+                .text('No agents selected. Check up to 5 cards in the standings.');
             return;
         }
 
@@ -777,6 +790,7 @@ export function PortfolioComparisonChart({
                     preserveAspectRatio="xMidYMid meet"
                 />
             </div>
+            {legend ? <div className="min-w-0">{legend}</div> : null}
             <div className="text-xs text-voxel-muted text-center">
                 Click on chart to see performance at a specific date · Press Esc to reset
             </div>

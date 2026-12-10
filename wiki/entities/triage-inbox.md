@@ -47,6 +47,9 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `wiki/concepts/state-machines.md`:116-117 — pre-existing §2.3 still documents `entry_trade_id` and `exit_trade_id` on `daily_predictions`, contradicting the §3 pruned-rows note that those columns do not exist on `daily_predictions` (noticed 2026-12-10 during `feat/implicit-state-audit`; verified against the file and migrations).
 - [ ] `public.strategy_recipes` — a public user bot ranks on the leaderboard but owns no `portfolios` row and no `portfolio_performance` history, so 11 of 41 ranked entities have no equity curve and cannot be plotted on the merged comparison chart; the intent recorded in the merge design is that bots get their own books (decided 2026-12-10 during the leaderboard/portfolios merge design; measured with `get_llm_leaderboard_metrics(90)` — `llm` 5 + `system` 25 carry `portfolio_id`, all 11 `user_bot` rows carry `recipe_id` only).
 
+- [ ] `wiki/entities/llm-leaderboard.md`:77-79 — the page description still lists a 60-day window, `LeaderboardPodium` and `ModelComparison`, none of which exist under `apps/web/src` today; pre-existing drift, not removed by this branch (noticed 2026-12-10 during `feat/leaderboard-cards`; grep over `apps/web/src`).
+- [ ] `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx` — a manually plotted id that is missing from the 4-hour comparison payload still counts toward the 5-series cap while drawing no line and showing no chip, so one slot can be silently spent until the cache refreshes (noticed 2026-12-10 during `feat/leaderboard-cards`; read from the code, not reproduced — needs a bot published between cache warmings).
+
 ## Related
 
 - [[entities/verify-skill]]

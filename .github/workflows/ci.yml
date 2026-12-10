@@ -122,3 +122,37 @@ jobs:
 
       - name: Build web
         run: pnpm build:web
+
+  types-drift:
+    name: Database Types Drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Replays db/migrations into a throwaway Postgres and regenerates
+      # packages/database/database-types.ts from it, so a migration merged
+      # without a regeneration fails here instead of rotting silently.
+      - name: Check generated types match the migrations
+        run: bash scripts/check_types_drift.sh
+
+      - name: Show the regeneration command on failure
+        if: failure()
+        run: |
+          echo "Types have drifted. Regenerate with:"
+          echo "  scripts/check_types_drift.sh --write"
+

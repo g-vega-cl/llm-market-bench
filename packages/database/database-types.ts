@@ -1370,152 +1370,6 @@ export type Database = {
                 };
                 Relationships: [];
             };
-            historical_eod_bars: {
-                Row: {
-                    close: number;
-                    date: string;
-                    high: number;
-                    low: number;
-                    open: number;
-                    ticker: string;
-                    volume: number;
-                    vwap: number | null;
-                };
-                ComputedFields: never;
-                Insert: {
-                    close: number;
-                    date: string;
-                    high: number;
-                    low: number;
-                    open: number;
-                    ticker: string;
-                    volume: number;
-                    vwap?: number | null;
-                };
-                Update: {
-                    close?: number;
-                    date?: string;
-                    high?: number;
-                    low?: number;
-                    open?: number;
-                    ticker?: string;
-                    volume?: number;
-                    vwap?: number | null;
-                };
-                Relationships: [];
-            };
-            historical_macro_series: {
-                Row: {
-                    date: string;
-                    series_id: string;
-                    value: number;
-                };
-                ComputedFields: never;
-                Insert: {
-                    date: string;
-                    series_id: string;
-                    value: number;
-                };
-                Update: {
-                    date?: string;
-                    series_id?: string;
-                    value?: number;
-                };
-                Relationships: [];
-            };
-            historical_market_news: {
-                Row: {
-                    description: string | null;
-                    id: string;
-                    keywords: string | null;
-                    published_utc: string;
-                    publisher: string | null;
-                    ticker: string | null;
-                    title: string;
-                };
-                ComputedFields: never;
-                Insert: {
-                    description?: string | null;
-                    id: string;
-                    keywords?: string | null;
-                    published_utc: string;
-                    publisher?: string | null;
-                    ticker?: string | null;
-                    title: string;
-                };
-                Update: {
-                    description?: string | null;
-                    id?: string;
-                    keywords?: string | null;
-                    published_utc?: string;
-                    publisher?: string | null;
-                    ticker?: string | null;
-                    title?: string;
-                };
-                Relationships: [];
-            };
-            historical_premarket_bars: {
-                Row: {
-                    bar_time_utc: string;
-                    close: number;
-                    high: number;
-                    low: number;
-                    open: number;
-                    ticker: string;
-                    volume: number;
-                    vwap: number | null;
-                };
-                ComputedFields: never;
-                Insert: {
-                    bar_time_utc: string;
-                    close: number;
-                    high: number;
-                    low: number;
-                    open: number;
-                    ticker: string;
-                    volume: number;
-                    vwap?: number | null;
-                };
-                Update: {
-                    bar_time_utc?: string;
-                    close?: number;
-                    high?: number;
-                    low?: number;
-                    open?: number;
-                    ticker?: string;
-                    volume?: number;
-                    vwap?: number | null;
-                };
-                Relationships: [];
-            };
-            historical_raw_newsletters: {
-                Row: {
-                    content: string;
-                    date_utc: string;
-                    ingested_at: string;
-                    sender: string;
-                    source_id: string;
-                    subject: string;
-                };
-                ComputedFields: never;
-                Insert: {
-                    content: string;
-                    date_utc: string;
-                    ingested_at: string;
-                    sender: string;
-                    source_id: string;
-                    subject: string;
-                };
-                Update: {
-                    content?: string;
-                    date_utc?: string;
-                    ingested_at?: string;
-                    sender?: string;
-                    source_id?: string;
-                    subject?: string;
-                };
-                Relationships: [];
-            };
             ingestion_logs: {
                 Row: {
                     created_at: string | null;
@@ -1741,6 +1595,55 @@ export type Database = {
                         referencedColumns: ['run_id'];
                     },
                 ];
+            };
+            ledger_reconciliation_receipts: {
+                Row: {
+                    audited_at: string;
+                    dataset_source: string;
+                    date_window: string;
+                    hold_handling: string;
+                    id: string;
+                    metrics: NonNullable<Json>;
+                    oracle_engine: string;
+                    passed: boolean | null;
+                    return_basis: string;
+                    sample_size: number;
+                    slippage_bps: number | null;
+                    subject_key: string;
+                    subject_label: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    audited_at?: string;
+                    dataset_source: string;
+                    date_window?: string;
+                    hold_handling?: string;
+                    id?: string;
+                    metrics?: NonNullable<Json>;
+                    oracle_engine: string;
+                    passed?: boolean | null;
+                    return_basis?: string;
+                    sample_size?: number;
+                    slippage_bps?: number | null;
+                    subject_key: string;
+                    subject_label?: string;
+                };
+                Update: {
+                    audited_at?: string;
+                    dataset_source?: string;
+                    date_window?: string;
+                    hold_handling?: string;
+                    id?: string;
+                    metrics?: NonNullable<Json>;
+                    oracle_engine?: string;
+                    passed?: boolean | null;
+                    return_basis?: string;
+                    sample_size?: number;
+                    slippage_bps?: number | null;
+                    subject_key?: string;
+                    subject_label?: string;
+                };
+                Relationships: [];
             };
             llm_abuse_strikes: {
                 Row: {
@@ -3546,43 +3449,6 @@ export type Database = {
                     owner_key?: string;
                     reason?: string;
                     ref_id?: string | null;
-                };
-                Relationships: [];
-            };
-            tool_execution_logs: {
-                Row: {
-                    created_at: string | null;
-                    duration_ms: number | null;
-                    id: string;
-                    metadata: Json | null;
-                    model_name: string | null;
-                    status: string | null;
-                    tool_args: NonNullable<Json>;
-                    tool_name: string;
-                    tool_result: string | null;
-                };
-                ComputedFields: never;
-                Insert: {
-                    created_at?: string | null;
-                    duration_ms?: number | null;
-                    id?: string;
-                    metadata?: Json | null;
-                    model_name?: string | null;
-                    status?: string | null;
-                    tool_args?: NonNullable<Json>;
-                    tool_name: string;
-                    tool_result?: string | null;
-                };
-                Update: {
-                    created_at?: string | null;
-                    duration_ms?: number | null;
-                    id?: string;
-                    metadata?: Json | null;
-                    model_name?: string | null;
-                    status?: string | null;
-                    tool_args?: NonNullable<Json>;
-                    tool_name?: string;
-                    tool_result?: string | null;
                 };
                 Relationships: [];
             };

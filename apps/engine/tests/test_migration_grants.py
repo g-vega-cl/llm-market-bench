@@ -1,12 +1,13 @@
 import os
 import re
+from pathlib import Path
 
 
 def _get_migration_dir() -> str:
-    for candidate in ["../../db/migrations", "db/migrations"]:
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError("Could not find db/migrations directory")
+    candidate = Path(__file__).resolve().parents[3] / "db" / "migrations"
+    if candidate.is_dir():
+        return str(candidate)
+    raise FileNotFoundError(f"Could not find db/migrations directory at {candidate}")
 
 
 def _get_migration_sql_files() -> list[tuple[str, str]]:
@@ -277,3 +278,68 @@ def test_execute_sector_rebalance_revoked_from_public_anon_authenticated():
         "No migration REVOKEs EXECUTE on execute_sector_rebalance from PUBLIC, anon, "
         "authenticated. SECURITY DEFINER writes must be service_role-only."
     )
+
+
+def test_find_unconstrained_status_columns_parser():
+    """Verify the migration status-column ratchet catches missing CHECKs and ignores RPC params."""
+    from sql_state_scan import find_unconstrained_status_columns
+
+    assert find_unconstrained_status_columns(
+        "CREATE TABLE public.jobs (id uuid, status TEXT NOT NULL DEFAULT 'pending');"
+    ) == ["jobs.status"]
+    assert (
+        find_unconstrained_status_columns(
+            "CREATE TABLE public.jobs (id uuid, status TEXT NOT NULL CHECK (status IN ('pending', 'done')));"
+        )
+        == []
+    )
+    assert (
+        find_unconstrained_status_columns(
+            "CREATE TABLE public.jobs (id uuid, delivery_status TEXT NOT NULL, "
+            "CONSTRAINT chk_delivery CHECK (delivery_status IN ('queued', 'sent')));"
+        )
+        == []
+    )
+    # Multi-table migration: table A's CHECK must not mask table B's missing CHECK
+    assert find_unconstrained_status_columns(
+        "CREATE TABLE public.a (status TEXT CHECK (status IN ('x')));\nCREATE TABLE public.b (status TEXT NOT NULL);"
+    ) == ["b.status"]
+    assert find_unconstrained_status_columns(
+        "ALTER TABLE public.trades ADD COLUMN IF NOT EXISTS sync_status TEXT;"
+    ) == ["trades.sync_status"]
+    assert find_unconstrained_status_columns(
+        "ALTER TABLE public.trades ADD COLUMN alpaca_order_id TEXT DEFAULT NULL, "
+        "ADD COLUMN alpaca_status TEXT DEFAULT NULL;"
+    ) == ["trades.alpaca_status"]
+    assert find_unconstrained_status_columns("ALTER TABLE IF EXISTS public.trades ADD COLUMN sync_status TEXT") == [
+        "trades.sync_status"
+    ]
+    assert (
+        find_unconstrained_status_columns(
+            "ALTER TABLE public.trades ADD COLUMN sync_status TEXT;\n"
+            "ALTER TABLE public.trades ADD CONSTRAINT chk_sync CHECK (sync_status IN ('ok', 'err'));"
+        )
+        == []
+    )
+    assert (
+        find_unconstrained_status_columns(
+            "CREATE OR REPLACE FUNCTION public.foo(p_alpaca_status TEXT DEFAULT NULL) RETURNS void AS $$ BEGIN END; $$ LANGUAGE plpgsql;"
+        )
+        == []
+    )
+
+
+def test_new_status_text_columns_have_check_constraints():
+    """Any migration after 20261210 adding a *status TEXT column must declare a CHECK constraint."""
+    from sql_state_scan import find_unconstrained_status_columns
+
+    cutoff_date_str = "20261210"
+    for filename, content in _get_migration_sql_files():
+        date_prefix = filename[:8]
+        if not date_prefix.isdigit() or date_prefix <= cutoff_date_str:
+            continue
+        unconstrained = find_unconstrained_status_columns(content)
+        assert not unconstrained, (
+            f"Migration {filename} adds unconstrained *status TEXT column(s) {unconstrained}. "
+            "Add an explicit CHECK constraint enumerating valid states (see wiki/concepts/state-machines.md)."
+        )

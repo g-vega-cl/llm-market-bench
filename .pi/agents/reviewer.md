@@ -24,12 +24,13 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 
 <audit_checklist>
 1. Correctness & Edge Cases: Can any input crash, misroute, corrupt state, or break financial invariants in this diff?
-2. Test Quality: Do new tests verify real behavior rather than mocked internals? Any `< 100ms` / zero-network / zero-sleep violations?
-3. Contracts & Coupling: Do direct callers, schemas, wiki pages for changed behavior, and PostgREST/MiniPC parity stay in sync?
-4. Complexity & Smells: Any modified function exceeding `C901 <= 10` (15 hard cap), `>400/800` LOC, or `>10`-file shotgun surgery?
-5. Performance & Leaks: Any new N+1 loops, unindexed queries, unstripped embeddings, or unbounded scans?
-6. Subtraction & Topology: Can diff code be deleted instead, and does primary PostgreSQL <-> MiniPC PostgREST replica parity hold?
-7. Multimodal UI Check (when `.scratch/qa/*.png` paths are provided): Inspect the screenshots via `read` for clipped/off-screen elements, broken Voxel bevels, overlapping text, or contrast defects against `.agents/rules/design-spec.md`.
+2. State Space & Implicit Lifecycles: Did the diff add correlated booleans/nullable-column sentinels (`2^N` states), an unguarded status transition, or a ref/async latch that can strand on error or abort? Cross-check `wiki/concepts/state-machines.md`.
+3. Test Quality: Do new tests verify real behavior rather than mocked internals? Any `< 100ms` / zero-network / zero-sleep violations?
+4. Contracts & Coupling: Do direct callers, schemas, wiki pages for changed behavior, and PostgREST/MiniPC parity stay in sync?
+5. Complexity & Smells: Any modified function exceeding `C901 <= 10` (15 hard cap), `>400/800` LOC, or `>10`-file shotgun surgery?
+6. Performance & Leaks: Any new N+1 loops, unindexed queries, unstripped embeddings, or unbounded scans?
+7. Subtraction & Topology: Can diff code be deleted instead, and does primary PostgreSQL <-> MiniPC PostgREST replica parity hold?
+8. Multimodal UI Check (when `.scratch/qa/*.png` paths are provided): Inspect the screenshots via `read` for clipped/off-screen elements, broken Voxel bevels, overlapping text, or contrast defects against `.agents/rules/design-spec.md`.
 </audit_checklist>
 
 <output_format>

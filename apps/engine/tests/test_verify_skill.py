@@ -298,3 +298,13 @@ def test_verify_skill_stays_compact_and_free_of_retired_principle_numbers():
     text = VERIFY_SKILL_MD.read_text()
     stale_refs = re.findall(r"\bPrinciple\s+\d+\b", text)
     assert not stale_refs, f"SKILL.md cites retired Principle numbers: {stale_refs}"
+
+
+def test_cold_reviewer_checks_state_space_and_implicit_lifecycles():
+    """Cold reviewer prompt (.pi/agents/reviewer.md) must audit implicit state machines."""
+    reviewer_md = REPO_ROOT / ".pi" / "agents" / "reviewer.md"
+    assert reviewer_md.is_file(), ".pi/agents/reviewer.md must exist"
+    content = reviewer_md.read_text().lower()
+    assert "wiki/concepts/state-machines.md" in content
+    assert "implicit" in content and ("boolean" in content or "nullable" in content)
+    assert "state" in content and "transition" in content

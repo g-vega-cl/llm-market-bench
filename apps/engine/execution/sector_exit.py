@@ -11,6 +11,7 @@ Two decisions live here so the consensus and mechanical exits cannot drift apart
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -23,6 +24,82 @@ from execution.sector_ledger import (
     ledger_cash,
     session_day_of,
 )
+
+# The read is paged because a single response can be capped, and a cap below the page
+# size returns a short first page that is indistinguishable from the last one.
+SECTOR_PAGE_SIZE = 1000
+SECTOR_READ_CAP = 20000
+
+_COMPLETE = "complete"
+_TRUNCATED = "truncated"
+_UNVERIFIED = "unverified"
+_BOUNDED = "bounded"
+
+_OPEN_ENTRY_COLUMNS = "id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct"
+_PLAN_COLUMNS = "id, ticker, signal, quantity, price, total_cost, executed_at, realized_pnl, realized_pnl_pct"
+
+
+class SectorReadIncomplete(RuntimeError):
+    """The ledger read could not be shown to be whole."""
+
+    def __init__(self, portfolio_id: Any, collected: int, expected: int | None, status: str) -> None:
+        self.portfolio_id = portfolio_id
+        self.collected = collected
+        self.expected = expected
+        self.status = status
+        super().__init__(
+            f"trades read for portfolio {portfolio_id} returned {collected} of "
+            f"{expected if expected is not None else '?'} rows ({status})"
+        )
+
+
+def strict_reads() -> bool:
+    """Whether an incomplete ledger read fails closed; read per call so a restart is enough."""
+    return os.getenv("SECTOR_READ_STRICT", "").strip().lower() in {"1", "true", "yes"}
+
+
+def read_trades(client: Any, portfolio_id: Any, columns: str) -> tuple[list[dict[str, Any]], str]:
+    """Every trade row for one book, paged until the data is exhausted.
+
+    Ordering is ``executed_at`` then ``id``: a cycle's legs share one decision stamp, and
+    offset paging over a tied key can repeat or skip a row. The loop stops on an empty page
+    or a satisfied exact count -- never on a short page, because a server cap below
+    ``SECTOR_PAGE_SIZE`` returns a short first page that looks exactly like the end.
+    """
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    expected: int | None = None
+    while True:
+        res = (
+            client.table("trades")
+            .select(columns, count="exact")
+            .eq("portfolio_id", str(portfolio_id))
+            .order("executed_at")
+            .order("id")
+            .range(offset, offset + SECTOR_PAGE_SIZE - 1)
+            .execute()
+        )
+        raw = getattr(res, "data", None)
+        # A client double whose response is a MagicMock would otherwise iterate forever.
+        page = raw if isinstance(raw, list) else []
+        reported = getattr(res, "count", None)
+        if isinstance(reported, int):
+            expected = reported
+        rows.extend(page)
+        if not page:
+            break
+        offset += len(page)
+        if expected is not None and len(rows) >= expected:
+            break
+        if expected is None and len(page) < SECTOR_PAGE_SIZE:
+            break
+        if len(rows) >= SECTOR_READ_CAP:
+            logger.error(f"Trade read for portfolio {portfolio_id} hit the {SECTOR_READ_CAP}-row bound.")
+            return rows, _BOUNDED
+    if expected is None:
+        logger.error(f"Trade read for portfolio {portfolio_id} returned no count; completeness unverified.")
+        return rows, _UNVERIFIED
+    return (rows, _COMPLETE) if len(rows) == expected else (rows, _TRUNCATED)
 
 
 @dataclass(frozen=True)
@@ -76,21 +153,34 @@ def plan_exits(
     )
 
 
+def _open_entries_status(
+    client: Any,
+    portfolio_id: Any,
+    session_day: str,
+    entry_signals: tuple[str, ...],
+) -> tuple[list[dict[str, Any]], str, int]:
+    """Open entries, the read's completeness, and how many rows it collected."""
+    rows, status = read_trades(client, portfolio_id, _OPEN_ENTRY_COLUMNS)
+    if status != _COMPLETE:
+        logger.error(f"Open-leg read for portfolio {portfolio_id} is {status} ({len(rows)} row(s)).")
+    return plan_exits(rows, portfolio_id, session_day, entry_signals).open_entries, status, len(rows)
+
+
 def _open_entries(
     client: Any,
     portfolio_id: Any,
     session_day: str,
     entry_signals: tuple[str, ...],
 ) -> list[dict[str, Any]]:
-    """Every entry row no exit row closes yet; callers choose the session scope."""
-    res = (
-        client.table("trades")
-        .select("id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct")
-        .eq("portfolio_id", str(portfolio_id))
-        .order("executed_at", desc=True)
-        .execute()
-    )
-    return plan_exits(res.data or [], portfolio_id, session_day, entry_signals).open_entries
+    """Every entry row no exit row closes yet; callers choose the session scope.
+
+    Raises ``SectorReadIncomplete`` when the read cannot be shown to be whole and strict
+    mode is on. Log-only mode returns the rows it has and names the shortfall.
+    """
+    entries, status, collected = _open_entries_status(client, portfolio_id, session_day, entry_signals)
+    if status != _COMPLETE and strict_reads():
+        raise SectorReadIncomplete(portfolio_id, collected, None, status)
+    return entries
 
 
 def open_entries_for(
@@ -108,9 +198,10 @@ def open_entries_for(
     (``--target-date``) must never hand those to an exit, which closes every open
     entry it is given regardless of date.
 
-    The read is the same shape the exit path uses (full history, newest first); it
-    is bounded by PostgREST's max-rows cap, which is ~1000 rows versus the ~110 this
-    portfolio carries.
+    The read is paged to exhaustion and count-checked (``read_trades``), so it does not
+    depend on a response cap existing. Measured 2026-12-09: no ``PGRST_DB_MAX_ROWS`` is
+    configured, a plain unbounded GET returns 1942 rows, and the largest sector book holds
+    113 rows with at most 5 open legs.
     """
     return [
         e
@@ -136,6 +227,17 @@ def refusal_for_open_legs(
     The caller settles the earlier cycles first; this is the guard that stops the
     write when settlement could not price a leg.
     """
+    entries, status, collected = _open_entries_status(client, portfolio_id, session_day, entry_signals)
+    if status != _COMPLETE and strict_reads():
+        logger.error(
+            f"{owner_id}: ledger read is {status} ({collected} row(s)); refusing the {session_day} entry "
+            "rather than writing a position over legs this run cannot see."
+        )
+        return {
+            "status": "skipped",
+            "reason": f"Ledger read {status}; open legs unknown",
+            "open_legs": [],
+        }
     legs = [
         {
             "ticker": e.get("ticker"),
@@ -143,7 +245,7 @@ def refusal_for_open_legs(
             "quantity": e.get("quantity"),
             "session": session_day_of(e.get("executed_at")),
         }
-        for e in _open_entries(client, portfolio_id, session_day, entry_signals)
+        for e in entries
         if session_day_of(e.get("executed_at")) != str(session_day)[:10]
     ]
     if not legs:
@@ -270,24 +372,27 @@ def load_exit_plan(
     only_entry_ids: set[str] | None,
     *,
     write: bool,
-) -> tuple[list[dict[str, Any]], ExitPlan]:
+) -> tuple[list[dict[str, Any]], ExitPlan, str]:
     """Read the portfolio ledger, plan the exits, and repair the legs that landed.
 
     One read serves both the plan and the cash derivation, so a rerun decides from
-    the same snapshot it credits from.
+    the same snapshot it credits from. The returned status is the read's completeness:
+    in strict mode an incomplete read raises before ``if write:`` so no exit row lands
+    without the cash credit that belongs to it.
     """
-    rows = (
-        client.table("trades")
-        .select("id, ticker, signal, quantity, price, total_cost, executed_at, realized_pnl, realized_pnl_pct")
-        .eq("portfolio_id", str(portfolio.id))
-        .order("executed_at", desc=True)
-        .execute()
-    ).data or []
+    rows, status = read_trades(client, portfolio.id, _PLAN_COLUMNS)
+    if status != _COMPLETE:
+        if strict_reads():
+            raise SectorReadIncomplete(portfolio.id, len(rows), None, status)
+        logger.error(
+            f"Exit plan read for portfolio {portfolio.id} is {status} ({len(rows)} row(s)); "
+            "cash will fall back to the stored figure."
+        )
     plan = plan_exits(rows, portfolio.id, week_end_date, entry_signals, only_entry_ids=only_entry_ids)
     if write:
         repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
         clear_closed_positions(client, portfolio.id, plan)
-    return rows, plan
+    return rows, plan, status
 
 
 def apply_cash(
@@ -298,20 +403,30 @@ def apply_cash(
     initial_cash: float,
     *,
     write: bool,
+    status: str | None = None,
 ) -> float:
     """Cash implied by the ledger after this run's exits, repaired when the read is whole.
 
-    A PostgREST read can be capped; a truncated ledger is the one input that must
-    never overwrite the balance, so past the ceiling this falls back to adding the
-    planned movement onto the stored figure — the pre-derivation behaviour.
+    ``status`` is the read's completeness from ``load_exit_plan``. Only a complete read may
+    be published as a balance: a prefix of the ledger is the one input that must never
+    overwrite the stored figure, so anything else falls back to adding the planned movement
+    onto it. ``status=None`` keeps the old length heuristic for callers that pass ``[]``.
     """
-    if len(rows) < LEDGER_ROW_CEILING:
+    if status == _COMPLETE:
+        whole = True
+    elif status is not None and strict_reads():
+        whole = False
+    else:
+        # Log-only mode (and callers that pass no status) keep the pre-fix rule, so the first
+        # production cycle behaves byte-for-byte as it does today.
+        whole = len(rows) < LEDGER_ROW_CEILING
+    if whole:
         expected = max(0.0, ledger_cash([*rows, *planned_exits], initial_cash))
         if write:
             reconcile_cash(client, portfolio, expected)
         return expected
     logger.error(
-        f"Trade read returned {len(rows)} rows (ceiling {LEDGER_ROW_CEILING}); "
-        "not deriving cash from a possibly capped ledger"
+        f"Trade read for portfolio {getattr(portfolio, 'id', '?')} is {status or 'over the row ceiling'} "
+        f"({len(rows)} row(s)); not deriving cash from a possibly partial ledger"
     )
     return max(0.0, ledger_cash(planned_exits, float(getattr(portfolio, "cash_balance", 0.0) or 0.0)))

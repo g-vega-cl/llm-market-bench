@@ -47,18 +47,29 @@ def _portfolio_row(client: Any, owner_id: str) -> dict[str, Any] | None:
     return rows[0] if rows and rows[0].get("id") else None
 
 
-def open_legs_by_owner(client: Any, session_day: str) -> dict[str, list[dict[str, Any]]]:
-    """Weekly sector portfolios still holding entries that no exit row closes."""
+def open_legs_by_owner(client: Any, session_day: str) -> tuple[dict[str, list[dict[str, Any]]], set[str]]:
+    """Weekly sector portfolios still holding entries that no exit row closes.
+
+    Returns the legs per owner **and** the owners whose ledger could not be read whole.
+    A read failure has to travel: silently skipping the owner is how a lane enters on top
+    of the stranded legs this scan exists to find.
+    """
     found: dict[str, list[dict[str, Any]]] = {}
+    unreadable: set[str] = set()
     for owner_id in WEEKLY_SECTOR_OWNERS:
-        portfolio = _portfolio_row(client, owner_id)
-        if not portfolio:
-            continue
         signals = ENTRY_SIGNALS if owner_id == SYS_SECTOR_LS_OWNER_ID else ("BUY",)
-        legs = open_entries_for(client, portfolio["id"], session_day, signals)
+        try:
+            portfolio = _portfolio_row(client, owner_id)
+            if not portfolio:
+                continue
+            legs = open_entries_for(client, portfolio["id"], session_day, signals)
+        except Exception as exc:  # one unreadable lane must not freeze the other four
+            logger.exception(f"Could not read open legs for {owner_id} on {session_day}: {exc}")
+            unreadable.add(owner_id)
+            continue
         if legs:
             found[owner_id] = legs
-    return found
+    return found, unreadable
 
 
 async def settle_stranded_sector_cycles(
@@ -119,8 +130,18 @@ async def settle_stranded_sector_cycles(
             settled[owner_id] = {"status": "error", "reason": str(exc)}
             failed.add(owner_id)
 
-    still_open = {} if dry_run else open_legs_by_owner(client, session_day)
+    if dry_run:
+        still_open: dict[str, list[dict[str, Any]]] = {}
+        unreadable_after: set[str] = set()
+    else:
+        try:
+            still_open, unreadable_after = open_legs_by_owner(client, session_day)
+        except Exception as exc:  # the exits already wrote; never raise past this point
+            logger.exception(f"Post-condition re-read failed on {session_day}: {exc}")
+            still_open, unreadable_after = {}, set()
     remaining = sum(len(legs) for legs in still_open.values())
+    if unreadable_after:
+        logger.error(f"Sector ledger unreadable after settlement for {sorted(unreadable_after)} on {session_day}.")
     if remaining:
         logger.error(f"{remaining} sector leg(s) are still open after settlement on {session_day}.")
     return {
@@ -129,8 +150,9 @@ async def settle_stranded_sector_cycles(
         "remaining_open": remaining,
         # An exit that closed its legs and then raised on the cash write leaves the
         # ledger flat, so the open-leg re-read cannot see it: the owner's status can.
-        "failed": sorted(failed),
+        "failed": sorted(failed | unreadable_after),
         "still_open": sorted(still_open),
+        "unreadable": sorted(unreadable_after),
         "dry_run": dry_run,
     }
 
@@ -143,9 +165,14 @@ async def settle_before_new_cycle(client: Any, mdm: Any, session_day: str, dry_r
     means the book is flat and the entry may proceed. Blocking is per owner — an
     unpriced leg on one lane is not a reason to freeze the other four.
     """
-    stranded = open_legs_by_owner(client, session_day)
+    stranded, unreadable = open_legs_by_owner(client, session_day)
+    # An owner whose ledger could not be read is blocked *before* the empty check: if it is
+    # the only lane holding legs and the other four are flat, `stranded` is empty and the
+    # early return would let it enter on top of them.
     if not stranded:
-        return set()
+        return set(unreadable)
+    if unreadable:
+        logger.error(f"Sector ledger unreadable for {sorted(unreadable)}; those lanes will not enter.")
 
     tickers = sorted({str(leg["ticker"]).upper() for legs in stranded.values() for leg in legs if leg.get("ticker")})
     quotes = await mdm.get_quotes(tickers, force_refresh=True)
@@ -154,7 +181,7 @@ async def settle_before_new_cycle(client: Any, mdm: Any, session_day: str, dry_r
     logger.warning(f"Settling stranded sector legs before the {session_day} entry ({counts}).")
 
     settlement = await settle_stranded_sector_cycles(client, session_day, price_map, stranded, dry_run=dry_run)
-    blocked = set(settlement["failed"]) | set(settlement["still_open"])
+    blocked = set(settlement["failed"]) | set(settlement["still_open"]) | unreadable
     if blocked:
         logger.error(
             f"Sector entry blocked for {sorted(blocked)} on {session_day}: "

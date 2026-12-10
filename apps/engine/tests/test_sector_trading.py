@@ -29,6 +29,7 @@ async def test_execute_system_sector_entry_creates_trades_and_positions():
     mock_chain.delete.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.in_.return_value = mock_chain
     mock_chain.gte.return_value = mock_chain
     mock_chain.lte.return_value = mock_chain
@@ -102,6 +103,7 @@ async def test_execute_mechanical_sector_entry_and_exit_lifecycle():
     mock_chain.delete.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.in_.return_value = mock_chain
     mock_chain.gte.return_value = mock_chain
@@ -159,7 +161,7 @@ async def test_execute_mechanical_sector_entry_and_exit_lifecycle():
         },
     ]
 
-    mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
+    mock_chain.execute.return_value = MagicMock(data=mock_open_trades, count=len(mock_open_trades))
 
     with (
         patch("execution.sector_trading.get_db_client", return_value=mock_client),
@@ -187,6 +189,7 @@ async def test_execute_system_sector_exit_consensus():
     mock_chain.delete.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.upsert.return_value = mock_chain
 
@@ -220,7 +223,7 @@ async def test_execute_system_sector_exit_consensus():
             "realized_pnl": None,
         },
     ]
-    mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
+    mock_chain.execute.return_value = MagicMock(data=mock_open_trades, count=len(mock_open_trades))
 
     exit_prices = {"XLK": 110.0, "XLE": 45.0}  # Long gained, Short dropped (both profitable)
 
@@ -257,7 +260,7 @@ async def test_a_legacy_exit_row_still_closes_its_ticker_for_the_cycle():
     """An exit stamped with the old 20:00:00Z literal must not be repeated."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "insert", "update", "delete", "match", "order", "eq", "upsert"):
+    for method in ("select", "insert", "update", "delete", "match", "order", "range", "eq", "upsert"):
         getattr(mock_chain, method).return_value = mock_chain
     mock_client.table.return_value = mock_chain
     mock_portfolio = MagicMock(id="port-sector-ls-123", cash_balance=10000.0)
@@ -304,7 +307,7 @@ async def test_two_open_entries_for_one_ticker_each_get_their_own_exit():
     """
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "insert", "update", "delete", "match", "order", "eq", "upsert"):
+    for method in ("select", "insert", "update", "delete", "match", "order", "range", "eq", "upsert"):
         getattr(mock_chain, method).return_value = mock_chain
     mock_client.table.return_value = mock_chain
     mock_portfolio = MagicMock(id="port-1", cash_balance=5000.0)
@@ -350,7 +353,7 @@ async def test_a_failed_entry_stamp_is_repaired_from_its_exit_row():
     """An exit row that landed but whose entry UPDATE raised must not leave it open forever."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "insert", "update", "delete", "match", "order", "eq", "upsert"):
+    for method in ("select", "insert", "update", "delete", "match", "order", "range", "eq", "upsert"):
         getattr(mock_chain, method).return_value = mock_chain
     mock_client.table.return_value = mock_chain
     mock_portfolio = MagicMock(id="port-1", cash_balance=5000.0)
@@ -402,9 +405,9 @@ async def test_an_unsizable_leg_does_not_keep_the_cycle_open_or_redebit_it():
     def _client(rows):
         client = MagicMock()
         chain = MagicMock()
-        for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt"):
+        for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt", "range"):
             getattr(chain, method).return_value = chain
-        chain.execute.return_value = MagicMock(data=rows)
+        chain.execute.return_value = MagicMock(data=rows, count=len(rows))
         client.table.return_value = chain
         return client, chain
 
@@ -450,7 +453,7 @@ async def test_an_empty_price_map_skips_without_touching_cash():
     """A provider outage returns a partial/empty map; that is not a trade cycle."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt"):
+    for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt", "range"):
         getattr(mock_chain, method).return_value = mock_chain
     mock_chain.execute.return_value = MagicMock(data=[])
     mock_client.table.return_value = mock_chain
@@ -479,7 +482,7 @@ async def test_a_rerun_that_adds_a_long_leg_charges_only_that_leg():
 
     client = MagicMock()
     chain = MagicMock()
-    for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt"):
+    for method in ("select", "insert", "upsert", "update", "eq", "in_", "gte", "lt", "range"):
         getattr(chain, method).return_value = chain
     chain.execute.return_value = MagicMock(data=[{"ticker": "XLK", "signal": "BUY"}])
     client.table.return_value = chain
@@ -510,6 +513,7 @@ async def test_run_sector_trade_orchestrator():
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.limit.return_value = mock_chain
     mock_chain.lte.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
@@ -527,15 +531,16 @@ async def test_run_sector_trade_orchestrator():
         c = MagicMock()
         c.select.return_value = c
         c.order.return_value = c
+        c.range.return_value = c
         c.limit.return_value = c
         c.lte.return_value = c
         c.eq.return_value = c
         if table_name == "sector_predictions":
-            c.execute.return_value = MagicMock(data=mock_preds)
+            c.execute.return_value = MagicMock(data=mock_preds, count=len(mock_preds))
         elif table_name == "correlation_runs":
-            c.execute.return_value = MagicMock(data=mock_corr_run)
+            c.execute.return_value = MagicMock(data=mock_corr_run, count=len(mock_corr_run))
         elif table_name == "correlation_data":
-            c.execute.return_value = MagicMock(data=mock_corr_data)
+            c.execute.return_value = MagicMock(data=mock_corr_data, count=len(mock_corr_data))
         else:
             c.execute.return_value = MagicMock(data=[])
         return c
@@ -570,7 +575,7 @@ async def test_execute_system_sector_entry_idempotency():
     """Verify that a fully booked cycle skips re-entry."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "eq", "in_", "gte", "lt"):
+    for method in ("select", "eq", "in_", "gte", "lt", "range"):
         getattr(mock_chain, method).return_value = mock_chain
     # Both legs of the cycle are already in the ledger for this session day.
     mock_chain.execute.return_value = MagicMock(
@@ -607,7 +612,7 @@ async def test_a_partially_booked_cycle_enters_only_the_missing_leg():
     """
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "eq", "in_", "gte", "lt", "insert", "upsert", "update"):
+    for method in ("select", "eq", "in_", "gte", "lt", "insert", "upsert", "update", "range"):
         getattr(mock_chain, method).return_value = mock_chain
     mock_chain.execute.return_value = MagicMock(data=[{"ticker": "XLK", "signal": "BUY", "total_cost": 4902.45}])
     mock_client.table.return_value = mock_chain
@@ -639,7 +644,7 @@ async def test_execute_mechanical_sector_entry_idempotency():
     """Verify that a fully booked mechanical cycle skips re-entry."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "eq", "in_", "gte", "lt"):
+    for method in ("select", "eq", "in_", "gte", "lt", "range"):
         getattr(mock_chain, method).return_value = mock_chain
     mock_chain.execute.return_value = MagicMock(
         data=[{"ticker": "XLK", "signal": "BUY"}, {"ticker": "XLV", "signal": "BUY"}]
@@ -686,6 +691,7 @@ async def test_execute_system_sector_exit_dry_run():
     mock_chain.delete.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.upsert.return_value = mock_chain
 
@@ -705,7 +711,7 @@ async def test_execute_system_sector_exit_dry_run():
             "realized_pnl": None,
         },
     ]
-    mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
+    mock_chain.execute.return_value = MagicMock(data=mock_open_trades, count=len(mock_open_trades))
 
     with (
         patch("execution.sector_trading.get_db_client", return_value=mock_client),

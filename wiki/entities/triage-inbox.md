@@ -22,7 +22,6 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 
 ## Pending observations
 
-- [ ] [UNVERIFIED] `apps/engine/execution/sector_exit.py`:86 — the settlement `_open_entries` read has no row-ceiling guard, so a capped PostgREST read there would silently under-report stranded legs (noticed 2026-12-07 during `fix/sector-cash-credit`; same class as the exit-path guard, not reproduced — measured 1866 rows in one response today).
 - [ ] `apps/engine/execution/system_portfolios.py`:235 — `execute_system_sector_rebalance` has no production caller outside tests; the fixed `T13:30:00Z`/`T20:00:00Z` literals are gone (RPC delegation), so only the dead-wrapper half stands (noticed 2026-12-07 during `fix/sector-lane-record`; re-checked by grep).
 - [ ] [UNVERIFIED] `apps/engine/ingest/monid_news.py`:249 — `run_endpoint` raises for any non-`COMPLETED` status before `assert_free`, so a FAILED/BLOCKED body that was billed never reaches the price check; the ordering is deliberate (a 429 body carries no price) but the billed-failure gap is unmeasured (noticed 2026-12-08 during `feat/monid-yield`; pre-existing, not reproduced).
 - [ ] [UNVERIFIED] `apps/engine/ingest/monid_news.py`:663 — a spend halt returns before `prune()`, so an uncleared halt also stops the 90-day `monid_fetch_ledger` prune; the side effect is undocumented (noticed 2026-12-08 during `feat/monid-yield`; read from the code, not observed).

@@ -123,6 +123,7 @@ async def test_90d_sector_exit_and_alpaca_mirror():
     mock_chain.delete.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.upsert.return_value = mock_chain
 
@@ -143,7 +144,7 @@ async def test_90d_sector_exit_and_alpaca_mirror():
             "realized_pnl": None,
         }
     ]
-    mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
+    mock_chain.execute.return_value = MagicMock(data=mock_open_trades, count=len(mock_open_trades))
     mock_client.table.return_value = mock_chain
 
     with (
@@ -204,6 +205,7 @@ async def test_execute_horizon_sector_entries_skips_when_open_and_enters_when_em
     mock_chain.eq.return_value = mock_chain
     mock_chain.lte.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.limit.return_value = mock_chain
     mock_chain.is_.return_value = mock_chain
     mock_chain.execute.return_value = MagicMock(data=[])
@@ -230,7 +232,7 @@ async def test_execute_horizon_sector_entries_skips_when_open_and_enters_when_em
         mock_chain.execute.side_effect = [
             MagicMock(data=[]),  # pos_res for 30d
             MagicMock(data=[]),  # open_trades_res for 30d
-            MagicMock(data=mock_preds),  # preds_res for 30d
+            MagicMock(data=mock_preds, count=len(mock_preds)),  # preds_res for 30d
             MagicMock(data=[{"ticker": "XLF"}]),  # pos_res for 90d (already has position)
             MagicMock(data=[]),  # open_trades_res for 90d
         ]
@@ -270,7 +272,7 @@ async def test_execute_horizon_sector_exits_holds_until_maturity():
         patch("execution.sector_horizon_trading.get_or_create_system_portfolio", return_value=mock_port),
         patch("execution.sector_trading.execute_system_sector_exit", new_callable=AsyncMock) as mock_exit,
     ):
-        mock_chain.execute.return_value = MagicMock(data=open_trades)
+        mock_chain.execute.return_value = MagicMock(data=open_trades, count=len(open_trades))
 
         # 1. On 2026-08-25 (only 8 days in), should hold, not exit
         res_early = await execute_horizon_sector_exits(

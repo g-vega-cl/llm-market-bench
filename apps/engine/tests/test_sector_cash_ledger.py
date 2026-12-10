@@ -16,13 +16,17 @@ from execution.sector_trading import execute_mechanical_sector_exit, execute_sys
 from execution.system_portfolios import DEFAULT_SLIPPAGE_BPS, INITIAL_PORTFOLIO_CASH, SYS_SECTOR_UNCORR_20D_OWNER_ID
 
 
-def _static_client(rows):
-    """One chain for every table, plus the position-delete payloads it records."""
+def _static_client(rows, count=None):
+    """One chain for every table, plus the position-delete payloads it records.
+
+    ``count`` models a server-side cap: the response carries fewer rows than the table
+    holds, which is the state the pager has to notice.
+    """
     client = MagicMock()
     chain = MagicMock()
-    for method in ("select", "insert", "update", "upsert", "match", "order", "eq", "in_", "gte", "lt"):
+    for method in ("select", "insert", "update", "upsert", "match", "order", "range", "eq", "in_", "gte", "lt"):
         getattr(chain, method).return_value = chain
-    chain.execute.return_value = MagicMock(data=rows)
+    chain.execute.return_value = MagicMock(data=rows, count=len(rows) if count is None else count)
     deletes: list[dict] = []
 
     def _delete():
@@ -298,7 +302,8 @@ async def test_a_capped_trade_read_does_not_overwrite_cash():
         }
         for i in range(LEDGER_ROW_CEILING)
     ]
-    client, chain, _ = _static_client(rows)
+    # The server holds more rows than it returned: this is the capped read the pager must notice.
+    client, chain, _ = _static_client(rows, count=LEDGER_ROW_CEILING + 66)
     portfolio = MagicMock(id="p1", cash_balance=8000.0)
 
     with (

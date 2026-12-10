@@ -24,6 +24,7 @@ class _Query:
         self.op = "select"
         self.payload = None
         self.filters: dict[str, str] = {}
+        self.window: tuple[int, int] | None = None
 
     def select(self, *args, **kwargs):
         return self
@@ -42,6 +43,12 @@ class _Query:
         return self
 
     def order(self, *args, **kwargs):
+        return self
+
+    def range(self, start, end):
+        # PostgREST is inclusive on both ends; the fake must slice the same way or a
+        # paging test would pass on a client that never pages.
+        self.window = (start, end)
         return self
 
     def limit(self, *args):
@@ -73,7 +80,11 @@ class _Query:
         rows = self.client.rows.get(self.table, [])
         for column, value in self.filters.items():
             rows = [r for r in rows if str(r.get(column)) == str(value)]
-        return SimpleNamespace(data=[dict(r) for r in rows])
+        total = len(rows)
+        if self.window is not None:
+            start, end = self.window
+            rows = rows[start : end + 1]
+        return SimpleNamespace(data=[dict(r) for r in rows], count=total)
 
 
 class _FakeClient:
@@ -203,7 +214,7 @@ def test_settlement_closes_every_owner_that_left_a_leg_open(monkeypatch):
             _portfolio(MECHANICAL_SECTOR_OWNER_IDS[1], "pid-3"),
         ],
     )
-    stranded = open_legs_by_owner(client, "2026-11-30")
+    stranded, _ = open_legs_by_owner(client, "2026-11-30")
     assert sorted(stranded) == sorted([SYS_SECTOR_LS_OWNER_ID, MECHANICAL_SECTOR_OWNER_IDS[1]])
 
     calls: list[tuple[str, dict]] = []
@@ -240,7 +251,7 @@ def test_settlement_reports_legs_it_could_not_price(monkeypatch):
         trades=[_open_buy("pid-1", "XLV")],
         portfolios=[_portfolio(SYS_SECTOR_LS_OWNER_ID, "pid-1")],
     )
-    stranded = open_legs_by_owner(client, "2026-11-30")
+    stranded, _ = open_legs_by_owner(client, "2026-11-30")
 
     async def _no_op_exit(**kwargs):
         return {"status": "skipped", "reason": "missing price"}
@@ -258,7 +269,7 @@ def test_open_legs_are_read_without_creating_a_portfolio():
 
     client = _FakeClient(trades=[], portfolios=[])
 
-    assert open_legs_by_owner(client, "2026-11-30") == {}
+    assert open_legs_by_owner(client, "2026-11-30") == ({}, set())
     assert client.writes == []
 
 
@@ -325,9 +336,9 @@ def test_a_later_session_leg_is_the_live_cycle_not_a_stranding():
         portfolios=[_portfolio(SYS_SECTOR_LS_OWNER_ID, "pid-1")],
     )
 
-    assert open_legs_by_owner(client, "2026-11-30") == {}
-    assert open_legs_by_owner(client, "2026-12-07") == {}
-    assert list(open_legs_by_owner(client, "2026-12-14")) == [SYS_SECTOR_LS_OWNER_ID]
+    assert open_legs_by_owner(client, "2026-11-30") == ({}, set())
+    assert open_legs_by_owner(client, "2026-12-07") == ({}, set())
+    assert list(open_legs_by_owner(client, "2026-12-14")[0]) == [SYS_SECTOR_LS_OWNER_ID]
 
 
 def test_a_backdated_or_off_cycle_run_does_not_settle():
@@ -366,7 +377,7 @@ def test_a_close_that_raised_before_crediting_cash_blocks_that_entry(monkeypatch
 
     blocked = asyncio.run(settle_before_new_cycle(client, _FakeMDM({"XLV": 184.0}), "2026-11-30"))
 
-    assert open_legs_by_owner(client, "2026-11-30") == {}
+    assert open_legs_by_owner(client, "2026-11-30") == ({}, set())
     assert blocked == {SYS_SECTOR_LS_OWNER_ID}
 
 
@@ -451,7 +462,7 @@ def test_settlement_closes_only_the_legs_it_identified(monkeypatch):
     todays["id"] = "monday-partial"
     client = _FakeClient(trades=[friday, todays], portfolios=[_portfolio(SYS_SECTOR_LS_OWNER_ID, "pid-1")])
 
-    stranded = open_legs_by_owner(client, "2026-12-07")
+    stranded, _ = open_legs_by_owner(client, "2026-12-07")
     assert [leg["id"] for leg in stranded[SYS_SECTOR_LS_OWNER_ID]] == ["friday-leg"]
 
     seen: dict = {}
@@ -488,7 +499,7 @@ def test_an_unpriced_owner_is_not_partially_closed(monkeypatch):
     blocked = asyncio.run(settle_before_new_cycle(client, _FakeMDM({"XLV": 184.0}), "2026-11-30"))
 
     assert blocked == {SYS_SECTOR_LS_OWNER_ID}
-    assert len(open_legs_by_owner(client, "2026-11-30")[SYS_SECTOR_LS_OWNER_ID]) == 2
+    assert len(open_legs_by_owner(client, "2026-11-30")[0][SYS_SECTOR_LS_OWNER_ID]) == 2
 
 
 def test_one_stranded_lane_does_not_block_the_other_four(monkeypatch):

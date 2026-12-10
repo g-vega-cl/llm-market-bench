@@ -24,6 +24,7 @@ async def test_sector_prediction_single_cycle_scoping():
     mock_chain.eq.return_value = mock_chain
     mock_chain.lte.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.limit.return_value = mock_chain
 
     # Mock 3 different dates in the returned sector_predictions
@@ -33,7 +34,7 @@ async def test_sector_prediction_single_cycle_scoping():
         {"prediction_date": "2026-09-13", "predicted_sector": "XLF", "predicted_worst_sector": "XLI"},
         {"prediction_date": "2026-09-06", "predicted_sector": "XME", "predicted_worst_sector": "XLU"},
     ]
-    mock_chain.execute.return_value = MagicMock(data=mock_predictions)
+    mock_chain.execute.return_value = MagicMock(data=mock_predictions, count=len(mock_predictions))
     mock_client.table.return_value = mock_chain
 
     with (
@@ -63,7 +64,7 @@ async def test_sector_live_entry_uses_open_price_field():
 
     mock_client = MagicMock()
     mock_chain = MagicMock()
-    for method in ("select", "eq", "lte", "order", "limit"):
+    for method in ("select", "eq", "lte", "order", "range", "limit"):
         getattr(mock_chain, method).return_value = mock_chain
     mock_chain.execute.return_value = MagicMock(
         data=[{"prediction_date": date.today().isoformat(), "predicted_sector": "XLF", "predicted_worst_sector": None}]
@@ -92,9 +93,9 @@ async def test_sector_historical_entry_uses_session_bar_not_live_quote():
 
     def _query(data):
         chain = MagicMock()
-        for method in ("select", "eq", "lte", "order", "limit", "in_", "gte"):
+        for method in ("select", "eq", "lte", "order", "range", "limit", "in_", "gte"):
             getattr(chain, method).return_value = chain
-        chain.execute.return_value = MagicMock(data=data)
+        chain.execute.return_value = MagicMock(data=data, count=len(data))
         return chain
 
     predictions = [{"prediction_date": "2026-09-20", "predicted_sector": "XLF", "predicted_worst_sector": "XLU"}]
@@ -198,6 +199,7 @@ async def test_mechanical_exit_credits_cash_and_books_no_mirror_exit():
     mock_chain.delete.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.upsert.return_value = mock_chain
 
@@ -215,7 +217,7 @@ async def test_mechanical_exit_credits_cash_and_books_no_mirror_exit():
             "realized_pnl": None,
         },
     ]
-    mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
+    mock_chain.execute.return_value = MagicMock(data=mock_open_trades, count=len(mock_open_trades))
     mock_client.table.return_value = mock_chain
 
     # Portfolio cash after entry was 5000.0
@@ -312,6 +314,7 @@ async def test_evaluate_predictions_zero_backfill():
     mock_chain.eq.return_value = mock_chain
     mock_chain.lte.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.execute.return_value = MagicMock(data=[])
     mock_pending = [
         {
@@ -333,9 +336,10 @@ async def test_evaluate_predictions_zero_backfill():
         c.eq.return_value = c
         c.lte.return_value = c
         c.order.return_value = c
+        c.range.return_value = c
         c.update.return_value = c
         if table_name == "sector_predictions":
-            c.execute.return_value = MagicMock(data=mock_pending)
+            c.execute.return_value = MagicMock(data=mock_pending, count=len(mock_pending))
         else:
             c.execute.return_value = MagicMock(data=[])
         return c
@@ -377,6 +381,7 @@ async def test_mechanical_exit_books_the_row_before_clearing_the_position():
     mock_chain.update.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.upsert.return_value = mock_chain
 
@@ -393,7 +398,7 @@ async def test_mechanical_exit_books_the_row_before_clearing_the_position():
             "realized_pnl": None,
         }
     ]
-    mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
+    mock_chain.execute.return_value = MagicMock(data=mock_open_trades, count=len(mock_open_trades))
     mock_client.table.return_value = mock_chain
 
     mock_portfolio = MagicMock()
@@ -437,6 +442,7 @@ async def test_system_sector_exit_books_the_row_before_clearing_the_position():
     mock_chain.update.return_value = mock_chain
     mock_chain.match.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
+    mock_chain.range.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
     mock_chain.upsert.return_value = mock_chain
 
@@ -453,7 +459,7 @@ async def test_system_sector_exit_books_the_row_before_clearing_the_position():
             "realized_pnl": None,
         }
     ]
-    mock_chain.execute.return_value = MagicMock(data=mock_open_trades)
+    mock_chain.execute.return_value = MagicMock(data=mock_open_trades, count=len(mock_open_trades))
     mock_client.table.return_value = mock_chain
 
     mock_portfolio = MagicMock()

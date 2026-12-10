@@ -282,14 +282,14 @@ async def execute_system_sector_exit(
 
     stamp = decision_stamp(now)
 
-    all_trades, plan = load_exit_plan(
+    all_trades, plan, read_status = load_exit_plan(
         client, portfolio, week_end_date, ENTRY_SIGNALS, only_entry_ids, write=not dry_run
     )
     open_entries = plan.open_entries
 
     if not open_entries:
         logger.info(f"No open entries to exit for {owner_id} on {week_end_date}.")
-        apply_cash(client, portfolio, all_trades, [], INITIAL_PORTFOLIO_CASH, write=not dry_run)
+        apply_cash(client, portfolio, all_trades, [], INITIAL_PORTFOLIO_CASH, write=not dry_run, status=read_status)
         return {"status": "skipped", "reason": "No open positions to exit"}
 
     total_realized_pnl = 0.0
@@ -356,7 +356,9 @@ async def execute_system_sector_exit(
 
         exited_trades.append({"ticker": ticker, "side": exit_sig, "pnl": pnl, "pnl_pct": pnl_pct})
 
-    new_cash = apply_cash(client, portfolio, all_trades, planned_exits, INITIAL_PORTFOLIO_CASH, write=not dry_run)
+    new_cash = apply_cash(
+        client, portfolio, all_trades, planned_exits, INITIAL_PORTFOLIO_CASH, write=not dry_run, status=read_status
+    )
     if not dry_run:
         client.table("portfolios").update(
             {
@@ -411,12 +413,14 @@ async def execute_mechanical_sector_exit(
 
     stamp = decision_stamp(now)
 
-    all_trades, plan = load_exit_plan(client, portfolio, week_end_date, ("BUY",), only_entry_ids, write=not dry_run)
+    all_trades, plan, read_status = load_exit_plan(
+        client, portfolio, week_end_date, ("BUY",), only_entry_ids, write=not dry_run
+    )
     open_entries = plan.open_entries
 
     if not open_entries:
         logger.info(f"No open entries to exit for {owner_id} on {week_end_date}.")
-        apply_cash(client, portfolio, all_trades, [], INITIAL_PORTFOLIO_CASH, write=not dry_run)
+        apply_cash(client, portfolio, all_trades, [], INITIAL_PORTFOLIO_CASH, write=not dry_run, status=read_status)
         return {"status": "skipped", "reason": "No open positions to exit"}
 
     total_realized_pnl = 0.0
@@ -469,7 +473,9 @@ async def execute_mechanical_sector_exit(
 
         exited_trades.append({"ticker": ticker, "pnl": pnl, "pnl_pct": pnl_pct})
 
-    new_cash = apply_cash(client, portfolio, all_trades, planned_exits, INITIAL_PORTFOLIO_CASH, write=not dry_run)
+    new_cash = apply_cash(
+        client, portfolio, all_trades, planned_exits, INITIAL_PORTFOLIO_CASH, write=not dry_run, status=read_status
+    )
     if not dry_run:
         client.table("portfolios").update(
             {
@@ -702,20 +708,29 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
 
         quotes = await mdm.get_quotes(list(tickers_to_close), force_refresh=True)
         price_map = {t: float(q.price) for t, q in quotes.items() if q.price > 0}
-        res_consensus = await execute_system_sector_exit(
-            week_end_date=today_str,
-            price_map=price_map,
-            dry_run=dry_run,
-        )
-        mech_results = {}
-        for owner_id in MECHANICAL_SECTOR_OWNER_IDS:
-            res_mech = await execute_mechanical_sector_exit(
-                owner_id=owner_id,
+        # One unreadable lane must not stop the other four from exiting before the weekend:
+        # their legs would otherwise carry into Monday's settlement at Monday's quote.
+        try:
+            res_consensus = await execute_system_sector_exit(
                 week_end_date=today_str,
                 price_map=price_map,
                 dry_run=dry_run,
             )
-            mech_results[owner_id] = res_mech
+        except Exception as exc:
+            logger.exception(f"Consensus sector exit failed on {today_str}: {exc}")
+            res_consensus = {"status": "error", "reason": str(exc)}
+        mech_results = {}
+        for owner_id in MECHANICAL_SECTOR_OWNER_IDS:
+            try:
+                mech_results[owner_id] = await execute_mechanical_sector_exit(
+                    owner_id=owner_id,
+                    week_end_date=today_str,
+                    price_map=price_map,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                logger.exception(f"Mechanical sector exit failed for {owner_id} on {today_str}: {exc}")
+                mech_results[owner_id] = {"status": "error", "reason": str(exc)}
 
         res_horizons = await execute_horizon_sector_exits(
             today_str=today_str,

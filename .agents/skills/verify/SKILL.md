@@ -59,6 +59,7 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 ### Tier 3. Hermetic testing and coverage
 1. **Speed & isolation**: Tests run `< 100ms` with zero live sockets/DNS (`conftest.py`), zero unmocked sleep (`[[concepts/test-latency-guards]]`), and zero reliance on ambient secrets. Mock external I/O boundaries only.
 2. **Coverage & TDD**: Engine `>= 70%`, Web `>= 40%`. Include a test that fails without the fix and passes from `apps/engine` cwd.
+   **A guard is only proven where it is applied.** Helper-only assertions miss call-site clamps: assert through the sizing/execution function and drive **every** sizing branch (standard + provider-specific, e.g. MiniMax), since duplicated sizing logic can keep an old fallback (`qty <= 0 → 1 share`). If async orchestration is too heavy to drive cheaply, name the gap in the Finish Gate instead of claiming coverage.
 
 ### Tier 4. Domain, API, and database invariants (`apps/engine/AGENTS.md`)
 1. **Financial & calendar bounds**: Non-negative IV, positive spot prices, valid option deltas, non-zero Put/Call ratios, spot VIX separate from VIX futures ETFs, HTTP `400`/`401`/`403`/`429` + holiday handling, and `America/New_York` localization (never naive `datetime.now()`).

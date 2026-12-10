@@ -65,14 +65,18 @@ For each vertical behavior in the plan:
 2. **Green**: Climb the Ponytail Minimal-Code Ladder (`AGENTS.md`):
    - Delete dead code or collapse boolean flag sprawl first (`[[concepts/state-machines]]`).
    - Prefer config, SQL/PostgREST, or stdlib/existing repo helpers over new code.
-   - Keep modules under the 400 LOC soft ceiling (800 LOC hard ceiling).
+   - Keep modules under the 400 LOC soft ceiling (800 LOC hard ceiling). A module sitting **at** the cap cannot take even a new import: put the helper in the module that already owns the data (a session-edge helper belongs beside the calendar, not in the loop that calls it) instead of shaving lines elsewhere, and keep the import one line under the line-length limit — splitting it into a parenthesised block, or letting `ruff --fix`/isort expand it, pushes the file back over the ceiling and fails the architecture test on an otherwise green run.
    Run the targeted test and confirm it turns green.
-3. **Refactor & Commit**: Clean up duplication, verify lint/types on touched files, stage strictly task-specific paths (`git add path/to/file`, including `specs/<slug>/SPEC.md` when created for the task), and create an atomic Conventional Commit.
+3. **Refactor & Commit**: Clean up duplication, verify lint/types on touched files, stage strictly task-specific paths (`git add path/to/file`, including `specs/<slug>/SPEC.md` when created for the task), and create an atomic Conventional Commit. **`feat`, `fix`, `perf` and `refactor` require a body of at least 15 characters**, or the commit-msg hook rejects the commit *after* the whole suite has passed; write the message to a file and land it with `git commit -F <file>` rather than inline `-m`.
+
+**Per-file LOC caps can sit below the global ceiling.** A legacy map pins individual modules lower than the 800 hard ceiling, so check that file's own cap before growing it. Collapsing a multi-line call to a 3-line form is usually the cheapest 5-10 lines back.
+
+**Changing a client or query shape breaks every hand-rolled test double.** Before editing a builder chain, grep the test tree for the symbol the tests reimplement (`.select(`, `_Query`, `_static_client`, `for method in (`) and count the files — the breakage arrives as a shard you did not run, one missing attribute at a time. Patch every double in one pass (add the new method to the chain, give the fake response an exact `count`), then re-run the whole family. A pager driven against a mock also never terminates: a mock page is truthy but iterates to nothing, so coerce the page with `isinstance(raw, list)` and bound the total inside the helper itself.
 
 ## 4. Red-line boundaries & stall escalation
 
 Stop early and alert the user on CLI or Telegram **only** if:
-- Completing the task requires an unapproved Red-Line edit (defined in `apps/engine/gate_policies.py`: `db/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, safety-gate/hook scripts, `.github/workflows/*`, or new package dependencies).
+- Completing the task requires an unapproved Red-Line edit (defined in `apps/engine/gate_policies.py`: `db/migrations/*.sql`, `apps/engine/autoresearch/evaluator.py`, `apps/engine/local_autoresearch/single_prompt_ratchet.py`, safety-gate/hook scripts, `.github/workflows/*`, or new package dependencies). **Never self-approve it**: `ALLOW_REDLINE_EDIT=1` is the user's decision, not the implementer's. When the red-line file is the only place a switch is reachable (a workflow `env:` block reading a repo variable), ship the safe default that needs no edit and hand the user the exact one-line diff.
 - The same check stalls for **2 consecutive fix rounds**: revert the failed patch, record a 3-line negative-knowledge note under `## Failed Attempts` in `specs/<slug>/PROGRESS.md` naming what failed, and ask the user or escalate model tier.
 - When resolving a repeatable agent blind spot, lock the fix into the relevant skill or hook plus a regression test (or `apps/engine/agent_trace_eval.py` check) instead of bloating `AGENTS.md`.
 

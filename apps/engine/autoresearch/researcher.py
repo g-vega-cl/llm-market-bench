@@ -2,7 +2,7 @@
 
 Calls DeepSeek v4 Flash (configurable via AUTORESEARCH_MODEL) to evaluate
 trading performance and propose prompt improvements. Uses Instructor
-for structured output, following the same pattern as verification.py.
+for structured output, following the same pattern as the analysis extraction loop.
 """
 
 import asyncio
@@ -61,7 +61,7 @@ class PromptResearchResult(BaseModel):
             "'audit_financial_valuation', 'fetch_newsletter_content', 'search_past_memories', "
             "'get_thematic_flows', 'add_thematic_flow', "
             "'get_portfolio_ledger', 'get_todays_news_menu', 'get_market_feeling', "
-            "'get_global_macro_context', 'get_volatility_index_details', 'get_verifier_rejections', "
+            "'get_global_macro_context', 'get_volatility_index_details', 'get_trade_rejections', "
             "'get_macro_economic_series', 'get_options_sentiment', 'get_option_chain', "
             "'get_pead_candidates', 'get_earnings_revisions', 'get_sector_bellwethers', "
             "'get_yield_curve_regime', 'get_options_vol_surface', 'track_thesis_pillars', 'get_catalyst_radar', "
@@ -125,11 +125,13 @@ async def _build_research_context(report: str, cold_start: bool, track_id: str) 
 
     if track_id == "track_claude":
         system_program += (
-            "\n\n=== TRACK NOTE: SKEPTICAL VERIFIER ACTIVE ===\n"
-            "This portfolio track (track_claude) runs under a skeptical second-step Verifier. "
-            "You have access to the tool 'inspect_verifier_rules_and_rejections'. "
-            "You may optionally call this tool to inspect the Verifier's 5 skeptical SOP checks, "
-            "intrinsic valuation rules, and recent verifier-rejected trades before proposing prompt updates."
+            "\n\n=== TRACK NOTE: DETERMINISTIC GUARDRAILS ===\n"
+            "This portfolio track (track_claude) executes under the same deterministic guardrails as every other "
+            "track: pre-market validation, a 2% stale-quote drift guard, the 24h semantic-overlap gate, the 22% "
+            "position cap, and Reg T cash capacity with a $1,000 minimum position floor. "
+            "You have access to the tool 'inspect_trade_rejections'. "
+            "You may optionally call it to read the guardrail rules and recent REJECTED_* trades before "
+            "proposing prompt updates."
         )
 
     return system_program, report
@@ -140,7 +142,7 @@ async def _run_track_claude_tool_loop(
 ) -> list[dict]:
     from core.llm import tools
 
-    override_tools = [tools.INSPECT_VERIFIER_RULES_TOOL]
+    override_tools = [tools.INSPECT_TRADE_REJECTIONS_TOOL]
     max_tool_steps = 3
 
     try:

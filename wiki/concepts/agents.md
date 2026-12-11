@@ -19,19 +19,13 @@ All agent prompt pairs follow the [[concepts/system-heavy-prompt]] and [[concept
 - **Evolvable**: **Yes** (for OpenAI/Anthropic/Gemini/DeepSeek). This is the only system prompt managed by the [[entities/autoresearch]] engine, which iteratively mutates it to optimize risk-adjusted returns (the Karpathy Ratchet). Note: MiniMax is run under a fixed system prompt variant and is bypass-routed around direct prompt-evolution.
 - **Primary Tools**: `get_stock_quote`, `get_price_history`, `calculate_buy_quantity`, `calculate_sell_quantity`, `web_search`, `stock_screener`, `get_uncorrelated_assets`, `search_prediction_markets`, `get_prediction_market_odds`, `fetch_newsletter_content`, `search_past_memories`. (Note: MiniMax-M3.1-Flash executes through the Anthropic SDK tool loop via `handlers/anthropic.run_tool_loop`, pointed at MiniMax's Anthropic-compatible endpoint).
 
-### 2. Verifier Agent
-- **Role**: Operates as a double-check guardrail. It cross-examines proposed trade actions against past agent decisions, historical lessons learned, and empirical financial science.
-- **Prompt Pair**: `VERIFIER_SYSTEM_PROMPT` / `VERIFIER_USER_PROMPT_TEMPLATE`
-- **Evolvable**: No.
-- **Primary Context**: Tier 2 RAG via `retrieve_for_decision()`, including the top seeded empirical asset pricing academic papers.
-- **Primary Tools**: `get_stock_quote`, `get_price_history`, `get_volatility_metrics`, `get_sector_alternatives` (hybrid retrieval aggregating FMP industry screener competitors, statistical database correlations, and past decision history), and `audit_financial_valuation` (server-side DCF & multiples consistency verifier).
-- **Execution Safeguards**:
-  - **Case-Insensitive Gates**: Safely bypasses mixed/lowercase `"HOLD"` signals without calling the backend LLM.
-  - **Specialized Provider Mapping & Cost Optimization**: Dynamically routes verifications to the matching provider client while substituting lightweight models where appropriate (e.g. routing all `deepseek` trade verifications and `deepseek_reasoner` to `DEEPSEEK_FLASH_MODEL` to avoid high reasoning token costs).
-  - **DeepSeek Thinking Mode**: Enables thinking mode (`extra_body={"thinking": {"type": "enabled"}}`) during final verification extraction to perform deep DCF and valuation audits, while suppressing thinking during tool execution to avoid hallucinated tool call narration.
-  - **OpenAI Reasoning Compatibility**: Sets `reasoning_effort="none"` on Instructor verification extraction calls to ensure OpenAI reasoning models (`gpt-6-luna`) cleanly execute function tools on `/v1/chat/completions`.
-  - **Transient Retry Resilience**: Performs up to 3 attempts with exponential backoff for transient HTTP errors (429, timeouts, bad gateways, connection drops) before falling back to fail-safe rejection.
+### 2. Verification (removed)
 
+The second-step Skeptical Verifier agent was deleted in December 2026. Its prompt pair
+(`VERIFIER_SYSTEM_PROMPT` / `VERIFIER_USER_PROMPT_TEMPLATE`), model
+(`core/llm/verification.py`) and config keys are gone; the audit behind the decision, and the
+deterministic gates that replaced it, are in [[concepts/verifier-bypass]]. Do not re-add an
+LLM approval step here without a design that cannot resize a trade below the $1,000 floor.
 
 ### 4. Synthesis Agent
 - **Role**: Consolidates separate raw trade decisions and news insights across parallel analysis runs into a clean, unified set of "market events," extracting catalysts and catalyst dates while avoiding redundant trade signals.
@@ -96,7 +90,7 @@ All agent arenas and predictors across the system operate as thinking agents whi
 graph TD
     A[Raw Newsletters] -->|De-Advertisement| B[Clean News text]
     B -->|Analysis Agent + Tools| C[Proposed Trades & Thesis]
-    C -->|Verifier Agent + Tier 2 RAG| D[Validated Decisions]
+    C -->|Deterministic Gates| D[Validated Decisions]
     D -->|Synthesis Agent| E[Consolidated Market Events]
     E -->|Relationship Agent| F[Connected Event Graph]
     F -->|Execution Phase| G[Trades Settled]

@@ -40,7 +40,7 @@ const baseExperiment: PromptExperiment = {
             'get_prediction_market_odds',
             'get_global_macro_context',
             'get_volatility_index_details',
-            'get_verifier_rejections',
+            'get_trade_rejections',
         ],
     },
     is_backtest: false,
@@ -56,7 +56,7 @@ describe('ExperimentDetails Toolbox Configuration', () => {
         expect(screen.getByText(`23 / ${toolsConfig.length} Tools Enabled`)).toBeInTheDocument();
         expect(screen.getByText('get_global_macro_context')).toBeInTheDocument();
         expect(screen.getByText('get_volatility_index_details')).toBeInTheDocument();
-        expect(screen.getByText('get_verifier_rejections')).toBeInTheDocument();
+        expect(screen.getByText('get_trade_rejections')).toBeInTheDocument();
     });
 
     it('dynamically absorbs unknown tools to guarantee selected count never exceeds total', () => {

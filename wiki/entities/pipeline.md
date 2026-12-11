@@ -57,12 +57,13 @@ The second pass receives newsletter summaries, portfolio context, and the synthe
 *   DiscoveryAgent: Loops up to 3 steps to identify investable assets based on macro consensus.
 *   DeepSeek Thinking Mode: Preserves Chain-of-Thought reasoning for deep analysis.
 
-## Phase 5: The Skeptical Verifier
+## Phase 5: Audit & Tool Enforcement
 *   **Icon**: 🔍
 *   **Badge**: 4-Layer Audit
-*   **Tags**: [Skeptical Agent, RAG Context, Tool Enforcement]
+*   **Tags**: [Tool Enforcement, RAG Context, Deterministic Gates]
 
-A dedicated Skeptical Agent intercepts and audits every BUY/SELL signal (except MiniMax).
+The second-step Skeptical Verifier agent was deleted in December 2026; every decision now
+goes straight from analysis to the deterministic gates (see [[concepts/verifier-bypass]]).
 *   4-Layer Enforcement: Strengthens prompts, injects portfolio truth, and verifies tool usage.
 *   Hard Tool Enforcement: Verifies trading calculations are actual tool calls, not text claims.
 *   Ownership Pre-Validation: Rejects SELL signals for unheld positions.

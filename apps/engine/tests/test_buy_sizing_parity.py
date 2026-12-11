@@ -118,8 +118,8 @@ def test_one_share_still_fits_under_the_cap():
     assert (qty, cap_blocked) == (1, False)
 
 
-def test_cap_also_binds_a_verifier_adjusted_quantity():
-    """ADJUSTED_ALLOCATION can raise the quantity after sizing; the cap must still hold."""
+def test_cap_holds_when_requested_quantity_exceeds_the_ceiling():
+    """A quantity above the position ceiling is trimmed to the remaining room."""
     d = _decision(alloc=100, tool_qty=20)
 
     qty = _cap_buy_quantity(d, _portfolio(5000.0, held=22), 50, PRICE)

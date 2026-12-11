@@ -17,7 +17,6 @@ from autoresearch.prompt_store import get_active_prompt, save_variant
 from autoresearch.researcher import run_research
 from core.config import AUTORESEARCH_EXPERIMENT_OWNER_IDS, logger
 from core.db import get_async_db_client, get_db_client
-from core.llm.verification import verify_trading_decision
 from execution.portfolio import Portfolio
 from execution.providers.base import FinancialProvider, HistoryData, TickerData
 from execution.providers.factory import get_financial_provider
@@ -651,9 +650,6 @@ async def _process_simulated_decision(d, sb, mock_provider, aggregated_context, 
     if d.signal.upper() not in ["BUY", "SELL"]:
         return
 
-    is_verified = True
-    verification_msg = "Approved"
-
     current_prices = {}
     for held_ticker in portfolio.positions:
         t_data = await mock_provider.get_ticker_data(held_ticker)
@@ -664,21 +660,6 @@ async def _process_simulated_decision(d, sb, mock_provider, aggregated_context, 
     if t_data and t_data.exists:
         current_prices[d.ticker] = t_data.price
     portfolio.calculate_reg_t_metrics(current_prices)
-
-    from core.config import is_verifier_enabled_for_owner
-
-    if is_verifier_enabled_for_owner(d.model_name):
-        summary = await portfolio.get_portfolio_summary(current_prices)
-        verification = await verify_trading_decision(
-            decision=d,
-            portfolio_context=summary,
-            aggregated_context=aggregated_context,
-            uncrowded_context=uncrowded_context,
-        )
-        verification_msg = verification.verification_reasoning
-        if verification.status == "REJECTED_VERIFICATION":
-            is_verified = False
-            logger.info(f"[{d.model_name}][{d.ticker}] REJECTED by verifier: {verification.verification_reasoning}")
 
     quote = await mock_provider.get_ticker_data(d.ticker)
     if not quote or not quote.exists:
@@ -693,30 +674,26 @@ async def _process_simulated_decision(d, sb, mock_provider, aggregated_context, 
     db_row = save_decision(
         client=sb,
         decision=d,
-        status="VALIDATED" if is_verified else "REJECTED_VERIFICATION",
-        metadata={
-            "info": "Backtest run decision",
-            "reason": verification_msg if not is_verified else "Passed verifier",
-        },
+        status="VALIDATED",
+        metadata={"info": "Backtest run decision"},
     )
     decision_id = db_row.get("id") if db_row else str(uuid.uuid4())
 
-    if is_verified:
-        val = portfolio.validate_trade(d.ticker, qty, exec_price, d.signal)
-        if val.passed:
-            logger.info(f"[{d.model_name}] Executing trade {d.signal} {qty} {d.ticker} @ {exec_price}")
-            await portfolio.execute_trade(
-                ticker=d.ticker,
-                quantity=qty,
-                price=exec_price,
-                signal=d.signal,
-                decision_id=decision_id,
-                current_prices=current_prices,
-                skip_alpaca_mirror=True,
-            )
-            await portfolio.save_metrics()
-        else:
-            logger.warning(f"[{d.model_name}][{d.ticker}] Rejected compliance check: {val.reason}")
+    val = portfolio.validate_trade(d.ticker, qty, exec_price, d.signal)
+    if val.passed:
+        logger.info(f"[{d.model_name}] Executing trade {d.signal} {qty} {d.ticker} @ {exec_price}")
+        await portfolio.execute_trade(
+            ticker=d.ticker,
+            quantity=qty,
+            price=exec_price,
+            signal=d.signal,
+            decision_id=decision_id,
+            current_prices=current_prices,
+            skip_alpaca_mirror=True,
+        )
+        await portfolio.save_metrics()
+    else:
+        logger.warning(f"[{d.model_name}][{d.ticker}] Rejected compliance check: {val.reason}")
 
 
 async def run_simulated_tick(t_sim: datetime, active_prompt: str):
@@ -888,7 +865,7 @@ async def evaluate_backtest_week(week_start: datetime, week_end: datetime) -> tu
     }
 
     rejection_lines = [
-        "\n# Trade Rejection & Verifier Analysis",
+        "\n# Trade Rejection & Guardrail Analysis",
         f"Total Decisions Proposed: {total_decisions} | Executed/Validated: {validated_count} | Total Rejected: {rejected_count}",
         f"Overall Trade Rejection Rate: {rejection_rate:.2f}%",
     ]
@@ -897,11 +874,11 @@ async def evaluate_backtest_week(week_start: datetime, week_end: datetime) -> tu
         for st, cnt in sorted(status_breakdown.items(), key=lambda x: x[1], reverse=True):
             rejection_lines.append(f"  - {st}: {cnt}")
     if rejection_details:
-        rejection_lines.append("Recent Verifier & Guardrail Rejection Examples:")
+        rejection_lines.append("Recent Guardrail Rejection Examples:")
         for idx, item in enumerate(rejection_details[:10], start=1):
             rejection_lines.append(
                 f"  {idx}. [{item['status']}] {item['signal']} {item['ticker']} (model: {item['model_name'] or 'N/A'})\n"
-                f"     • Verifier Reason: {item['reason']}\n"
+                f"     • Guardrail Reason: {item['reason']}\n"
                 f"     • Agent Thesis: {item['agent_reasoning'][:120]}"
             )
 

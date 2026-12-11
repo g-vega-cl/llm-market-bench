@@ -1,6 +1,6 @@
 """Test suite verifying validation resilience and normalization for Pydantic models."""
 
-from core.models import DecisionObject, MacroEvent, VerificationResult
+from core.models import DecisionObject, MacroEvent
 
 
 def test_decision_object_resilience():
@@ -32,13 +32,3 @@ def test_macro_event_resilience():
     )
     assert event.impact == "BULLISH"
     assert event.catalyst_type == "MACRO"
-
-
-def test_verification_result_resilience():
-    """Verify VerificationResult normalizes status."""
-    result = VerificationResult(
-        status="approved",  # Lowercase Literal -> APPROVED
-        verification_reasoning="Valid trade parameters.",
-        confidence_score=95,
-    )
-    assert result.status == "APPROVED"

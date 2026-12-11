@@ -22,7 +22,6 @@ from attribution.service import save_decision
 from cli import run_cli
 from core.config import logger
 from core.db import bulk_upsert_newsletter_snapshots, get_db_client, upsert_newsletter_snapshot
-from core.llm.verification import verify_trading_decision
 from execution.portfolio import Portfolio
 from execution.validation import validate_decision, validate_semantic_overlap
 from ingest.newsletter import ingest_newsletters
@@ -64,7 +63,6 @@ __all__ = [
     "validate_decision",
     "validate_semantic_overlap",
     "Portfolio",
-    "verify_trading_decision",
     "save_decision",
     "update_pca_coordinates",
     "logger",

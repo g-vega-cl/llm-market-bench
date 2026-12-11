@@ -91,7 +91,7 @@ with patch.object(_call_embed_with_retry.retry, "sleep", return_value=None):
     result = _call_embed_with_retry(...)
 ```
 
-The same rule applies to plain `asyncio.sleep` calls inside a retried production path. `apps/engine/core/llm/verification.py` exposes its sleep through a module-level `asyncio_sleep` symbol so verification tests can patch `core.llm.verification.asyncio_sleep` instead of waiting out the retry interval; `apps/engine/tests/test_verification.py` installs that patch in every test that reaches `verify_trading_decision`.
+The same rule applies to plain `asyncio.sleep` calls inside a retried production path: expose the sleep through a module-level symbol of the same name so tests patch `module.asyncio_sleep` instead of waiting out the retry interval. The deleted verifier module used this pattern (see [[concepts/verifier-bypass]]); the surviving retry paths are the analysis extraction loop and the provider tool loops.
 
 ### Layer 3: Autouse Root Conftest Fixtures
 Global singleton rate limiters and external embedding lookups are neutralized in `apps/engine/conftest.py` via autouse fixtures so both `apps/engine/tests/` and standalone vertical-slice tests inherit them:
@@ -99,7 +99,7 @@ Global singleton rate limiters and external embedding lookups are neutralized in
 - `hermetic_memory_store_embeddings`: Mocks `memory.store.get_embedding` to return dummy vector representations (`[0.1] * 768`), `memory.store.get_embeddings_batch` to return `[[0.1] * 768]`, and `analysis.consensus.get_embedding` to the same dummy vector. Tests can override this fixture locally when specifically asserting embedding dimensions. The consensus patch is required because the consensus engine imports the embedding helper directly; without it, consensus clustering tests reach the live Gemini embedding client.
 - `hermetic_massive_rate_limiter`: Replaces `_MASSIVE_LIMITER.acquire` with `AsyncMock(return_value=None)` so mock test suites never wait for token bucket replenishment.
 
-Feature-local autouse fixtures extend the same idea where a module has its own network boundaries. `apps/engine/tests/test_verification.py` patches `core.llm.verification.retrieve_for_decision` (RAG), `core.llm.verification.log_reasoning_trace` (Supabase), and `execution.market_data.MarketDataManager.get_quote` (FMP) for its whole module, so no verification test can fall through to a live provider.
+Feature-local autouse fixtures extend the same idea where a module has its own network boundaries: a module-wide autouse fixture patches its RAG lookup, its Supabase writer and `execution.market_data.MarketDataManager.get_quote` (FMP), so no test in that module can fall through to a live provider.
 
 ### Layer 4: Test Environment Detection (`PYTEST_CURRENT_TEST`)
 When fallback loops or backoff delays are embedded deep in execution or document generation paths, they must check for the active test runner and zero the delay:

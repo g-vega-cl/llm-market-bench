@@ -45,12 +45,10 @@ args = {
 
 Caching is wired into all Anthropic entry points:
 
-- **Tool loop** (`core/llm/handlers/anthropic.py`) — the primary analysis and
-  verifier tool-execution loop.
+- **Tool loop** (`core/llm/handlers/anthropic.py`) — the primary analysis
+  tool-execution loop.
 - **Extraction args** (`core/llm/analysis_pipeline/prompt_assembly.py`) — the
   structured-output extraction path.
-- **Verification** (`core/llm/verification.py`) — both the tool loop and the
-  direct `create` call.
 - **Discovery agent** (`analysis/discovery_agent.py`) — forced text completion.
 - **Daily predictor** (`tasks/daily_predictor.py`) and **sector predictor**
   (`tasks/sector_predictor.py`) — direct prediction calls.
@@ -67,9 +65,8 @@ system prompt as a plain string instead. See [[concepts/minimax-portfolio]].
 ## Thinking Budget Parameterization
 
 The tool loop accepts a `thinking_budget` argument (default `2048`) so callers
-can tune extended-thinking token budgets per use case. The verifier passes
-`1024` to keep verification cheap, while autoresearch passes `4096` for deeper
-reasoning. See [[concepts/thinking-agents]].
+can tune extended-thinking token budgets per use case; autoresearch passes `4096`
+for deeper reasoning. See [[concepts/thinking-agents]].
 
 ## Observability
 

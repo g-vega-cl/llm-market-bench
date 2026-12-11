@@ -22,7 +22,6 @@ def mock_deps():
         patch("main.validate_semantic_overlap", new_callable=AsyncMock) as mock_overlap,
         patch("main.Portfolio") as MockPortfolio,
         patch("execution.market_data.MarketDataManager") as MockMDM,
-        patch("main.verify_trading_decision", new_callable=AsyncMock) as mock_verify,
         patch("main.save_decision") as mock_save,
     ):
         # Setup defaults
@@ -31,9 +30,6 @@ def mock_deps():
         mock_overlap.return_value = None
         mock_validate.side_effect = lambda t: ValidationResult(
             status=ValidationStatus.PASSED, market_price=100.0, ticker=t
-        )
-        mock_verify.return_value = MagicMock(
-            status="APPROVED", verification_reasoning="Verified", confidence_score=100, alternative_ticker=None
         )
 
         # Mock MDM
@@ -53,7 +49,6 @@ def mock_deps():
             "mdm_instance": mock_mdm_instance,
             "analyze": mock_analyze,
             "overlap": mock_overlap,
-            "verify": mock_verify,
         }
 
 

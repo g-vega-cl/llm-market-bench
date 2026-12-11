@@ -158,10 +158,10 @@ TOOL_DISPATCH_TABLE = {
     "get_volatility_index_details": lambda ticker, args, mn, kw: tools.execute_get_volatility_index_details_tool(
         args.get("lookback_days", 90)
     ),
-    "get_verifier_rejections": lambda ticker, args, mn, kw: tools.execute_get_verifier_rejections_tool(
+    "get_trade_rejections": lambda ticker, args, mn, kw: tools.execute_get_trade_rejections_tool(
         ticker=ticker or args.get("ticker"), limit=args.get("limit", 5), model_name=mn
     ),
-    "inspect_verifier_rules_and_rejections": lambda ticker, args, mn, kw: tools.execute_inspect_verifier_rules_tool(
+    "inspect_trade_rejections": lambda ticker, args, mn, kw: tools.execute_inspect_trade_rejections_tool(
         limit=args.get("limit", 5),
         ticker=ticker or args.get("ticker"),
         track_id=kw.get("track_id") or args.get("track_id", "track_claude"),

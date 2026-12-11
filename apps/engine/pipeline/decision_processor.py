@@ -7,7 +7,6 @@ from analysis.consensus import process_consensus
 from analysis.momentum import analyze_momentum, decay_stale_concepts
 from attribution.service import save_decision
 from core.config import logger
-from core.llm.verification import verify_trading_decision
 from execution.portfolio import Portfolio
 from execution.validation import ValidationStatus, validate_decision, validate_semantic_overlap
 from pipeline.resolver import resolve_dep
@@ -187,54 +186,6 @@ async def _check_standard_sell_preconditions(d, portfolio, sb_client, record_fn,
     return True
 
 
-async def _run_buy_verification(
-    d, portfolio, p_map, aggregated_context, uncrowded_context, verify_fn, sb_client, record_fn, counters, meta, log
-):
-    """Run LLM verification on BUY decisions and update metadata."""
-    if not portfolio.metrics:
-        portfolio.calculate_reg_t_metrics(p_map)
-
-    from core.config import is_verifier_enabled_for_owner
-    from core.models import VerificationResult
-
-    if not is_verifier_enabled_for_owner(d.model_name):
-        log.info(f"[{d.ticker}] Skipping verification for model {d.model_name} per verifier portfolio configuration.")
-        verification = VerificationResult(
-            status="APPROVED",
-            verification_reasoning="Skipped per verifier portfolio configuration",
-            confidence_score=100,
-        )
-    else:
-        log.info(f"[{d.ticker}] Verifying...")
-        verification = await verify_fn(
-            decision=d,
-            portfolio_context=await portfolio.get_portfolio_summary(p_map),
-            aggregated_context=aggregated_context,
-            uncrowded_context=uncrowded_context,
-        )
-
-    if verification.status == "REJECTED_VERIFICATION":
-        log.warning(f"[{d.ticker}] REJECTED (Verification): {verification.verification_reasoning}")
-        record_fn(
-            sb_client,
-            d,
-            status="REJECTED_VERIFICATION",
-            metadata={"reason": verification.verification_reasoning},
-        )
-        async with counters["lock"]:
-            counters["rejected"] += 1
-        return None, False
-
-    meta.update(
-        {
-            "verification_reasoning": verification.verification_reasoning,
-            "verification_confidence": verification.confidence_score,
-            "suggested_alternative": verification.alternative_ticker,
-        }
-    )
-    return verification, True
-
-
 async def _refresh_quote_and_check_drift(
     d, mdm, exec_price: float, sb_client, record_fn, counters, log
 ) -> tuple[float, bool]:
@@ -302,16 +253,6 @@ async def _reject_position_cap(d, sb_client, record_fn, counters, log, label: st
     return False
 
 
-def _apply_cap_after_adjust(d, portfolio, qty: int, exec_price: float, log) -> int:
-    """Re-clamp a BUY quantity after the verifier may have raised it via ADJUSTED_ALLOCATION."""
-    if qty <= 0 or d.signal.upper() != "BUY":
-        return qty
-    capped_qty = _cap_buy_quantity(d, portfolio, qty, exec_price)
-    if capped_qty != qty:
-        log.info(f"[{d.ticker}] Position cap trimmed {qty} -> {capped_qty} shares.")
-    return capped_qty
-
-
 def _record_sizing_parity(d, qty: int, meta: dict, log) -> None:
     """Store the quantity tool's answer next to the fill and log any divergence."""
     tool_qty = getattr(d, "_tool_quantity", None)
@@ -338,9 +279,9 @@ def _size_buy_quantity(d, portfolio, exec_price: float) -> tuple[int, bool]:
 
 
 async def _resolve_execution_quantity(
-    d, portfolio, verification, exec_price: float, meta: dict, sb_client, record_fn, counters, log
+    d, portfolio, exec_price: float, meta: dict, sb_client, record_fn, counters, log
 ) -> int | None:
-    """Size an order end-to-end: tool quantity, verifier adjustment, weight cap. None means reject."""
+    """Size an order end-to-end: tool quantity, weight cap. None means reject."""
     if d.signal.upper() == "BUY":
         qty, cap_blocked = _size_buy_quantity(d, portfolio, exec_price)
         if cap_blocked:
@@ -354,13 +295,6 @@ async def _resolve_execution_quantity(
     if qty <= 0:
         qty = getattr(d, "quantity", 0) or 1
 
-    qty, adj_ok = await _apply_adjusted_allocation(
-        d, verification, qty, portfolio, exec_price, sb_client, record_fn, counters, log
-    )
-    if not adj_ok:
-        return None
-
-    qty = _apply_cap_after_adjust(d, portfolio, qty, exec_price, log)
     _record_sizing_parity(d, qty, meta, log)
 
     if qty <= 0:
@@ -390,53 +324,6 @@ def _calculate_standard_buy_quantity(d, portfolio, exec_price: float) -> int:
     if qty * exec_price < min_buy_threshold and (qty + 1) * exec_price <= bp:
         qty += 1
     return _cap_buy_quantity(d, portfolio, qty, exec_price)
-
-
-async def _apply_adjusted_allocation(
-    d, verification, qty: int, portfolio, exec_price: float, sb_client, record_fn, counters, log
-) -> tuple[int, bool]:
-    """Apply verifier ADJUSTED_ALLOCATION quantity and min buy clamping."""
-    if not verification or verification.status != "ADJUSTED_ALLOCATION":
-        return qty, True
-
-    if not verification.adjusted_quantity or verification.adjusted_quantity <= 0:
-        log.warning(
-            f"[{d.ticker}] REJECTED (Verification): Status is ADJUSTED_ALLOCATION "
-            f"but adjusted_quantity is invalid ({verification.adjusted_quantity})."
-        )
-        record_fn(
-            sb_client,
-            d,
-            status="REJECTED_VERIFICATION",
-            metadata={
-                "reason": (
-                    f"Verifier specified ADJUSTED_ALLOCATION but provided invalid adjusted_quantity: "
-                    f"{verification.adjusted_quantity}"
-                )
-            },
-        )
-        async with counters["lock"]:
-            counters["rejected"] += 1
-        return 0, False
-
-    qty = verification.adjusted_quantity
-    if d.signal.upper() == "BUY":
-        bp = portfolio.metrics.buying_power if portfolio.metrics else 0
-        total_equity = portfolio.metrics.total_equity if portfolio.metrics else 0
-        from core.config import MIN_TRADE_VALUE
-
-        min_buy_threshold = max(MIN_TRADE_VALUE, 0.10 * total_equity)
-        if qty * exec_price < min_buy_threshold and bp >= min_buy_threshold:
-            min_qty = int(min_buy_threshold / exec_price)
-            if min_qty * exec_price < min_buy_threshold and (min_qty + 1) * exec_price <= bp:
-                min_qty += 1
-            if min_qty > qty and min_qty * exec_price <= bp:
-                log.info(
-                    f"[{d.ticker}] ADJUSTED_ALLOCATION quantity ({qty}) is below min_buy_threshold "
-                    f"(${min_buy_threshold:.2f}). Clamping up to {min_qty} shares."
-                )
-                qty = min_qty
-    return qty, True
 
 
 async def _dispatch_standard_trade(
@@ -534,7 +421,6 @@ async def _execute_standard_order(
 ):
     """Execute trading decision via the standard multi-provider execution path."""
     log = resolve_dep("logger", logger)
-    verify_fn = resolve_dep("verify_trading_decision", verify_trading_decision)
     validate_overlap_fn = resolve_dep("validate_semantic_overlap", validate_semantic_overlap)
 
     if not await _check_standard_sell_preconditions(d, portfolio, sb_client, record_fn, counters, log):
@@ -546,26 +432,8 @@ async def _execute_standard_order(
     if exec_price is None or p_map is None:
         return False
 
-    verification = None
     meta: dict[str, object] = {"info": "Validation Passed (No Trade)"}
     qty = 0
-
-    if d.signal.upper() == "BUY":
-        verification, ok = await _run_buy_verification(
-            d,
-            portfolio,
-            p_map,
-            aggregated_context,
-            uncrowded_context,
-            verify_fn,
-            sb_client,
-            record_fn,
-            counters,
-            meta,
-            log,
-        )
-        if not ok:
-            return False
 
     if not await _check_semantic_overlap(d, validate_overlap_fn, sb_client, record_fn, counters, log):
         return False
@@ -583,9 +451,7 @@ async def _execute_standard_order(
     fresh_p_map = {t: data.price for t, data in fresh_quotes.items()}
     portfolio.calculate_reg_t_metrics(fresh_p_map)
 
-    qty = await _resolve_execution_quantity(
-        d, portfolio, verification, exec_price, meta, sb_client, record_fn, counters, log
-    )
+    qty = await _resolve_execution_quantity(d, portfolio, exec_price, meta, sb_client, record_fn, counters, log)
     if qty is None:
         return False
 

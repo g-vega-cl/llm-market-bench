@@ -16,9 +16,10 @@ Rather than statically injecting massive chunks of raw emails and background dat
 3. **On-Demand Vector RAG**: The Analysis Agent can call `search_past_memories` to perform semantic vector searches (pgvector) against past events and historical trade lessons learned.
 4. **General Context**: Lightweight static context via `retrieve_top_memories(5)` (no-embedding active memories SQL query) and top trending concepts is still injected to maintain baseline market awareness.
 
-## Tier 2: Verifier Path
+## Tier 2: Per-agent decision RAG
 
-Targeted per-trade RAG via `retrieve_for_decision()`:
+Targeted per-trade RAG via `retrieve_for_decision()` (originally built for the deleted
+verifier agent; still used by the analysis pipeline when an agent asks for its own history):
 - Past decisions scoped to the current agent's `model_name` (prevents
   cross-contamination)
 - Shared memories (market events, lessons) remain cross-agent

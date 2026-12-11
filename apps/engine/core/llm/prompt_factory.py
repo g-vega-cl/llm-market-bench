@@ -180,13 +180,6 @@ class PromptFactory:
         )
 
     @classmethod
-    def build_verifier_messages(cls, provider: str, **kwargs) -> list[dict[str, Any]]:
-        """Builds messages for the verifier agent."""
-        return cls._build_messages(
-            provider, prompts.VERIFIER_SYSTEM_PROMPT, prompts.VERIFIER_USER_PROMPT_TEMPLATE, **kwargs
-        )
-
-    @classmethod
     def build_manager_messages(cls, provider: str, **kwargs) -> list[dict[str, Any]]:
         """Builds messages for the manager/post-analysis agent."""
         return cls._build_messages(

@@ -106,7 +106,7 @@ The formatted snapshot is injected into every LLM prompt, giving agents "Risk-On
 3. Appends top trending concepts (`get_top_trending_concepts`) for broad market awareness
 4. Enforces **calendar strategy context** (Turn of the Month, Payday Anomaly) based on current date
 
-**Context budget**: Analysis agents receive a lightweight context snapshot drawn from top-importance memories and trending concepts. The previous design used parallel pgvector searches per news chunk. The deeper per-trade memory check is deferred to the verifier phase (see Phase 5).
+**Context budget**: Analysis agents receive a lightweight context snapshot drawn from top-importance memories and trending concepts. The previous design used parallel pgvector searches per news chunk. The deeper per-trade memory check is deferred to the execution phase (see Phase 5).
 
 ---
 
@@ -188,7 +188,7 @@ Claude and Gemini agents can invoke native web search with automatic citation tr
 
 Toggles, tool versions, and per-request limits are configured via env vars (`ENABLE_*_WEB_SEARCH`, `ANTHROPIC_WEB_SEARCH_VERSION`, `ANTHROPIC_MAX_WEB_SEARCHES`) — see `apps/engine/.env.example` and [WEB_SEARCH.md](./WEB_SEARCH.md).
 
-Web search is disabled in the verification pipeline (focused validation only).
+Web search was disabled in the removed verification pipeline; it is enabled for analysis agents only.
 
 ### Structured Extraction
 
@@ -198,17 +198,21 @@ After the tool loop, Instructor + Pydantic enforces strict JSON schema. The engi
 - 3-attempt retry loop for Instructor extraction with corrective prompting on validation errors or empty/None results
 - JSON repair (double-encoded strings, extra quotes, embedded JSON)
 - DeepSeek thinking-mode handling: `prepare_messages_for_instructor()` strips `reasoning_content` from non-tool-call messages; `has_valid_content()` detects empty content and triggers a recovery prompt
-- Anthropic content block flattening: nested content lists (`[{"type": "text", "text": "..."}, {"type": "tool_use", ...}]`) are flattened to plain strings before Instructor extraction, matching the same pattern used in the verification pipeline
+- Anthropic content block flattening: nested content lists (`[{"type": "text", "text": "..."}, {"type": "tool_use", ...}]`) are flattened to plain strings before Instructor extraction, the same pattern used by the shared instructor-extraction helpers
 
-**Verification pipeline** (`core/llm/verification.py`):
-- Same 3-attempt retry loop as analysis, with separate repair prompts for validation errors vs. empty/None responses
-- Non-validation errors (rate limits, auth) are re-raised immediately — not retried
-- DeepSeek thinking-mode handling: identical cleaning and empty-content recovery as the analysis pipeline
-- Price backfill (sets `injected_market_price` for tickers not pre-fetched, used for staleness check)
-- **Per-agent RAG scoping**: `retrieve_for_decision()` filters past decisions by `model_name` so the verifier only sees the current agent's own trade reasoning. Shared memories (market events, lessons learned) remain cross-agent — they're retrieved from `match_memories` which has no model filter.
-- **Content sanitization**: All RAG output is stripped of HTML tags in `prune_context()` before prompt injection, preventing UI markup from leaking into LLM context.
+**Second-step LLM verification**: removed in December 2026 — `core/llm/verification.py` no
+longer exists and analysis output goes straight to the deterministic gates. The decision
+record (what it did, why it was counterproductive, what runs instead) is in
+`wiki/concepts/verifier-bypass.md`.
 
-**Ownership Pre-Validation**: Before decisions reach the verification layer, SELL signals for unheld tickers are caught and converted to HOLD with `REJECTED_OWNERSHIP` reasoning.
+**Per-agent RAG scoping** (analysis pipeline): `retrieve_for_decision()` filters past decisions
+by `model_name` so an agent only sees its own prior trade reasoning. Shared memories (market
+events, lessons learned) remain cross-agent — they come from `match_memories`, which has no
+model filter. All RAG output is stripped of HTML tags in `prune_context()` before prompt
+injection, preventing UI markup from leaking into LLM context.
+
+**Ownership Pre-Validation**: SELL signals for unheld tickers are caught and converted to HOLD
+with `REJECTED_OWNERSHIP` reasoning before any sizing work happens.
 
 ---
 
@@ -319,7 +323,7 @@ Rejected decisions are never discarded — they're saved to the `decisions` tabl
 | `REJECTED_OWNERSHIP` | SELL signal for a ticker not held in the portfolio |
 | `REJECTED_REDUNDANCY` | Per-agent semantic overlap with a recent trade (overtrading prevention) |
 | `REJECTED_TOOL_USAGE` | Required calculation tool (`calculate_buy/sell_quantity`) not actually invoked |
-| `REJECTED_VERIFICATION` | Skeptical Verifier agent rejected the trade |
+| `REJECTED_VERIFICATION` | Legacy (pre-2026-12): the deleted skeptical Verifier agent rejected the trade; nothing writes it now |
 | `REJECTED_HALLUCINATION` | Tool-use claimed in text but no native function call in conversation history, or unknown ticker |
 | `REJECTED_LIQUIDITY` | Ticker market cap below the configured liquidity floor |
 | `REJECTED_MARKET_CLOSED` | Triggered outside US market hours or on a holiday |
@@ -403,7 +407,7 @@ Decoupled vector storage separates macro context from strategy context:
 | Function | Path | Description |
 |----------|------|-------------|
 | `retrieve_top_memories(limit, min_importance)` | Analysis hot path | SQL query for highest-importance active memories. No embedding call. |
-| `retrieve_for_decision(ticker, reasoning, model_name=None)` | Verifier path | Targeted semantic search for memories (all agents) + past decisions (scoped to `model_name` if provided). |
+| `retrieve_for_decision(ticker, reasoning, model_name=None)` | Per-agent RAG | Targeted semantic search for memories (all agents) + past decisions (scoped to `model_name` if provided). |
 | `prune_context(items, max_tokens)` | Both paths | Ranks items by importance × similarity, caps at token budget, strips HTML tags from content, sentence-boundary truncates long entries. |
 | `retrieve_context_batch(queries)` | Contrarian, legacy | Batch pgvector search. Still used by the contrarian agent and non-time-critical paths. |
 
@@ -418,7 +422,6 @@ Decoupled vector storage separates macro context from strategy context:
 | `apps/engine/ingest/calendar.py` | Economic calendar ingestion |
 | `apps/engine/ingest/government.py` | Government policy tracking |
 | `apps/engine/analyze.py` | Tiered context assembly + LLM orchestration |
-| `apps/engine/core/llm/verification.py` | Skeptical Verifier with targeted per-trade RAG |
 | `apps/engine/core/llm/` | Multi-provider LLM clients + handlers |
 | `apps/engine/core/macro_tracker.py` | Global macro regime detection |
 | `apps/engine/analysis/consensus.py` | Semantic grouping, event synthesis |

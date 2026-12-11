@@ -43,13 +43,13 @@ from tools.compliance import (
     execute_get_insider_trades_tool as execute_get_insider_trades_tool,
 )
 from tools.compliance import (
-    execute_get_verifier_rejections_tool as execute_get_verifier_rejections_tool,
+    execute_get_trade_rejections_tool as execute_get_trade_rejections_tool,
 )
 from tools.compliance import (
     execute_get_whale_holdings_tool as execute_get_whale_holdings_tool,
 )
 from tools.compliance import (
-    execute_inspect_verifier_rules_tool as execute_inspect_verifier_rules_tool,
+    execute_inspect_trade_rejections_tool as execute_inspect_trade_rejections_tool,
 )
 from tools.compliance import (
     execute_track_thesis_pillars_tool as execute_track_thesis_pillars_tool,
@@ -1005,11 +1005,11 @@ GET_VOLATILITY_INDEX_DETAILS_TOOL = {
     },
 }
 
-GET_VERIFIER_REJECTIONS_TOOL = {
+GET_TRADE_REJECTIONS_TOOL = {
     "type": "function",
     "function": {
-        "name": "get_verifier_rejections",
-        "description": "Retrieve recent trade rejection logs and verifier feedback reasons for past decisions to understand why proposed trades failed verification or compliance checks.",
+        "name": "get_trade_rejections",
+        "description": "Retrieve recent trade rejection logs and the recorded reason for each rejection, so past decisions can be audited against the deterministic execution guardrails.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -1027,14 +1027,13 @@ GET_VERIFIER_REJECTIONS_TOOL = {
     },
 }
 
-INSPECT_VERIFIER_RULES_TOOL = {
+INSPECT_TRADE_REJECTIONS_TOOL = {
     "type": "function",
     "function": {
-        "name": "inspect_verifier_rules_and_rejections",
+        "name": "inspect_trade_rejections",
         "description": (
-            "Inspect the skeptical verifier system prompt (SOP rules, DCF intrinsic valuation checks, "
-            "and volatility hurdles) and retrieve recent verifier-rejected trades for track_claude. "
-            "Only available for track_claude portfolios."
+            "Inspect the deterministic execution guardrails and recent REJECTED_* trades for an "
+            "autoresearch track, so prompt evolution can target the checks that actually block trades."
         ),
         "parameters": {
             "type": "object",
@@ -1983,7 +1982,7 @@ CANONICAL_TOOLS_REGISTRY = {
     "get_market_feeling": GET_MARKET_FEELING_TOOL,
     "get_global_macro_context": GET_GLOBAL_MACRO_CONTEXT_TOOL,
     "get_volatility_index_details": GET_VOLATILITY_INDEX_DETAILS_TOOL,
-    "get_verifier_rejections": GET_VERIFIER_REJECTIONS_TOOL,
+    "get_trade_rejections": GET_TRADE_REJECTIONS_TOOL,
     "get_macro_economic_series": GET_MACRO_ECONOMIC_SERIES_TOOL,
     "get_options_sentiment": GET_OPTIONS_SENTIMENT_TOOL,
     "get_option_chain": GET_OPTION_CHAIN_TOOL,
@@ -2016,7 +2015,7 @@ CANONICAL_TOOLS_REGISTRY = {
     "get_high_iv_ratio_watchlist": GET_HIGH_IV_RATIO_WATCHLIST_TOOL,
     "get_technical_indicators": GET_TECHNICAL_INDICATORS_TOOL,
     "web_search": WEB_SEARCH_TOOL,
-    "inspect_verifier_rules_and_rejections": INSPECT_VERIFIER_RULES_TOOL,
+    "inspect_trade_rejections": INSPECT_TRADE_REJECTIONS_TOOL,
 }
 
 

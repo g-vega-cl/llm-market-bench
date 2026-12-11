@@ -5,69 +5,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from core.config import DEEPSEEK_FLASH_MODEL
-from core.models import DecisionObject, VerificationResult
-
-
-@pytest.mark.asyncio
-async def test_verification_deepseek_uses_flash():
-    """Verify that trade verification for DeepSeek decisions routes to DEEPSEEK_FLASH_MODEL."""
-    from core.llm.verification import verify_trading_decision
-
-    decision = DecisionObject(
-        signal="BUY",
-        confidence=85,
-        reasoning="Testing flash verifier",
-        ticker="NVDA",
-        source_id="src_1",
-        price=130.0,
-        model_provider="deepseek",
-        model_name="deepseek-v4-pro",
-    )
-
-    mock_result = VerificationResult(
-        status="APPROVED",
-        verification_reasoning="Looks good.",
-        confidence_score=90,
-    )
-
-    with patch("core.llm.clients.CLIENT_FACTORIES") as mock_factories:
-        mock_factory = MagicMock()
-        mock_client = MagicMock()
-
-        mock_instructor_client = MagicMock()
-        mock_completions = MagicMock()
-        mock_completions.create = AsyncMock(return_value=[mock_result])
-        mock_instructor_client.completions = mock_completions
-        mock_client.chat = mock_instructor_client
-        mock_client.client = MagicMock()
-
-        mock_factory.return_value = mock_client
-        mock_factories.get.return_value = mock_factory
-
-        with (
-            patch("core.llm.handlers.deepseek.run_tool_loop", new_callable=AsyncMock) as mock_tool_loop,
-            patch("core.llm.clients.close_client", new_callable=AsyncMock),
-        ):
-            await verify_trading_decision(
-                decision=decision,
-                portfolio_context="Cash: $10,000",
-                aggregated_context="Historical context",
-            )
-
-            # Check that the tool loop received DEEPSEEK_FLASH_MODEL (arg index 1 or kwargs)
-            assert mock_tool_loop.call_args is not None
-            passed_model = (
-                mock_tool_loop.call_args.args[1]
-                if len(mock_tool_loop.call_args.args) > 1
-                else mock_tool_loop.call_args.kwargs.get("model_name")
-            )
-            assert passed_model == DEEPSEEK_FLASH_MODEL
-
-            # Check that instructor completion received DEEPSEEK_FLASH_MODEL
-            assert mock_completions.create.call_args is not None
-            assert mock_completions.create.call_args.kwargs.get("model") == DEEPSEEK_FLASH_MODEL
-
 
 @pytest.mark.asyncio
 async def test_calendar_ingestion_uses_flash():

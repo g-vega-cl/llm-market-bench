@@ -121,17 +121,6 @@ class TestPromptsNoLLMPriceInstructions:
 
         assert "{market_data_block}" in ANALYSIS_USER_PROMPT_TEMPLATE
 
-    def test_verifier_user_prompt_has_no_limit_price_reference(self):
-        from core.llm.prompts import VERIFIER_USER_PROMPT_TEMPLATE
-
-        assert "{limit_price}" not in VERIFIER_USER_PROMPT_TEMPLATE
-        assert "{price}" not in VERIFIER_USER_PROMPT_TEMPLATE
-
-    def test_verifier_user_prompt_uses_market_price(self):
-        from core.llm.prompts import VERIFIER_USER_PROMPT_TEMPLATE
-
-        assert "{market_price}" in VERIFIER_USER_PROMPT_TEMPLATE
-
 
 # =============================================================================
 # Round 3 — Pre-fetch market data logic

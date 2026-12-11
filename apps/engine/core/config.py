@@ -256,17 +256,6 @@ AUTORESEARCH_TRACK_MODELS = dict(
     )
 )
 
-# Model owner IDs that execute the skeptical verification agent stage (track_claude portfolios)
-VERIFIER_ENABLED_OWNER_IDS = set(_models.get("VERIFIER_ENABLED_OWNER_IDS", []))
-
-# Model owner IDs that bypass the skeptical verification agent stage
-SKIP_VERIFIER_OWNER_IDS = set(
-    _models.get(
-        "SKIP_VERIFIER_OWNER_IDS",
-        ["gpt-6-luna", "gemini-3.5-flash-lite", "MiniMax-M3.1-Flash", "claude-haiku-5-5", "deepseek-flash"],
-    )
-)
-
 # Retired portfolios: rows are preserved forever, but they are no longer active.
 # Declared once in packages/config/models.json and read by both the Python engine
 # (bulk price-update mark-to-market) and the web layer (is_active derivation).
@@ -330,15 +319,6 @@ def resolve_daily_spy_owners(model_name: str | None, expected_return_pct: float 
     if target_pct > 0.0:
         candidates.append(f"{SYS_DAILY_SPY_OWNER_PREFIX}{clean_model}")
     return [oid for oid in candidates if is_allowed_daily_spy_owner(oid)]
-
-
-def is_verifier_enabled_for_owner(owner_id: str | None) -> bool:
-    """Return True if second-step skeptical LLM verification is enabled for this portfolio owner."""
-    if not owner_id:
-        return False
-    if "VERIFIER_ENABLED_OWNER_IDS" in _models:
-        return owner_id in VERIFIER_ENABLED_OWNER_IDS
-    return owner_id not in SKIP_VERIFIER_OWNER_IDS
 
 
 # --- Alpaca Paper Trading Configuration ---

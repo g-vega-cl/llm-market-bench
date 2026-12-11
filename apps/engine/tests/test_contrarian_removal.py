@@ -22,34 +22,6 @@ def test_prompt_factory_has_no_contrarian_messages():
     assert not hasattr(PromptFactory, "build_contrarian_messages")
 
 
-def test_verifier_prompt_has_no_contrarian_context():
-
-    from core.llm.prompts import VERIFIER_USER_PROMPT_TEMPLATE
-
-    assert "Contrarian Insights" not in VERIFIER_USER_PROMPT_TEMPLATE
-    assert "{contrarian_context}" not in VERIFIER_USER_PROMPT_TEMPLATE
-
-
-def test_verifier_messages_no_contrarian_param():
-
-    import inspect
-
-    from core.llm.prompt_factory import PromptFactory
-
-    sig = inspect.signature(PromptFactory.build_verifier_messages)
-    assert "contrarian_context" not in sig.parameters
-
-
-def test_verify_trading_decision_no_contrarian_param():
-
-    import inspect
-
-    from core.llm.verification import verify_trading_decision
-
-    sig = inspect.signature(verify_trading_decision)
-    assert "contrarian_context" not in sig.parameters
-
-
 def test_main_has_no_run_contrarian_analysis():
 
     import main

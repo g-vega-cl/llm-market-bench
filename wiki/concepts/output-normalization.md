@@ -5,7 +5,7 @@ category: concept
 
 # Output Normalization
 
-LLMs often produce well‑reasoned but slightly non‑canonical output—lowercase signals, extra spaces in enum values, or custom labels for catalyst types. Pydantic **field validators** on `DecisionObject`, `MacroEvent`, and `VerificationResult` transparently clean and map these variations to a consistent set of allowed values, preventing downstream parsing errors without requiring the prompting stage to be perfect.
+LLMs often produce well‑reasoned but slightly non‑canonical output—lowercase signals, extra spaces in enum values, or custom labels for catalyst types. Pydantic **field validators** on `DecisionObject` and `MacroEvent` transparently clean and map these variations to a consistent set of allowed values, preventing downstream parsing errors without requiring the prompting stage to be perfect.
 
 ## DecisionObject Normalizations
 
@@ -21,12 +21,6 @@ LLMs often produce well‑reasoned but slightly non‑canonical output—lowerca
 |-----------|----------------|------------------|
 | `normalize_impact` | `"Bullish"`, `" bearIsh"` | `"BULLISH"`, `"BEARISH"`, or `"NEUTRAL"` |
 | `normalize_catalyst_type` | Same mapping as `DecisionObject`, but fallback → `"MACRO"` rather than `"OTHER"` |
-
-## VerificationResult Normalization
-
-| Validator | Input Examples | Canonical Output |
-|-----------|----------------|------------------|
-| `normalize_status` | `"approved"`, `"rejected"` | `"APPROVED"`, `"REJECTED"` → `"REJECTED_VERIFICATION"` |
 
 ## Why It Matters
 

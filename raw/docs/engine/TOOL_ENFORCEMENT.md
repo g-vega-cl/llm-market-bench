@@ -79,9 +79,9 @@ SELL signals for unheld tickers are caught before reaching the verification laye
 
 ## Provider-Specific Fixes
 
-**DeepSeek (Thinking Mode):** Empty content with reasoning_content only → auto-retry with JSON prompt appended. Handler clears reasoning_content from non-tool-call messages. Applied in both the analysis pipeline (`core/llm/analysis.py`) and the verification pipeline (`core/llm/verification.py`) — detection, cleaning, and recovery are identical in both paths.
+**DeepSeek (Thinking Mode):** Empty content with reasoning_content only → auto-retry with JSON prompt appended. Handler clears reasoning_content from non-tool-call messages. Applied in the analysis pipeline (`core/llm/analysis.py`); the second-step verification pipeline that shared this handling was deleted in 2026-12.
 
-**Claude:** `max_tokens` raised from the SDK default to prevent mid-tool-call truncation. Current value: `core/llm/handlers/anthropic.py`. Messages flattened from nested content blocks to plain strings before Instructor extraction (`core/llm/analysis.py`, matching `core/llm/verification.py`).
+**Claude:** `max_tokens` raised from the SDK default to prevent mid-tool-call truncation. Current value: `core/llm/handlers/anthropic.py`. Messages flattened from nested content blocks to plain strings before Instructor extraction (`core/llm/analysis.py`).
 
 **Gemini:** Multiple function calls in single response → `List[Model]` pattern in contrarian analysis, `Mode.GENAI_TOOLS` for instructor.
 
@@ -92,7 +92,6 @@ SELL signals for unheld tickers are caught before reaching the verification laye
 | `core/llm/prompt_factory.py` | Centralized prompt assembly with market data injection |
 | `core/llm/prompts.py` | Static prompt templates (no price field instructions) |
 | `core/llm/analysis.py` | Pre-fetch ticker extraction, history scanning for quantity tools |
-| `core/llm/verification.py` | Verifier intelligence profiles |
 | `core/models.py` | `injected_market_price` field for staleness checking |
 | `main.py` | Staleness guard at execution time |
 | `core/llm/handlers/deepseek.py` | Thinking mode + empty content handling |

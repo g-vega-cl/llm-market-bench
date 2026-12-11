@@ -184,15 +184,7 @@ def test_tool_available_in_all_flows():
     gemini_names = [t.get("name") for t in DEFAULT_GEMINI_TOOLS if isinstance(t, dict) and "name" in t]
     assert "get_ticker_news" in gemini_names
 
-    # 4. Verifier flow tools (inspect verification module source)
-    import inspect
-
-    from core.llm import verification
-
-    source = inspect.getsource(verification._run_verifier_tool_loop)
-    assert "tools.GET_TICKER_NEWS_TOOL" in source
-
-    # 5. Autoresearch modular block
+    # 4. Autoresearch modular block
     assert "ticker_news_verification" in AVAILABLE_PROMPT_BLOCKS
     rendered = render_prompt_blocks(["ticker_news_verification"])
     assert "TICKER NEWS VERIFICATION" in rendered

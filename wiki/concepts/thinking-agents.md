@@ -64,7 +64,7 @@ In `apps/engine/core/llm/handlers/anthropic.py`, the assistant content accumulat
 - The agent can think in Turn 1, call Tool A (`get_stock_quote`), receive the quote in Turn 2, think about the price, call Tool B (`get_options_sentiment`), and complete the analysis with full contextual awareness.
 
 ### Solution 3: Turn-Ending and Extraction Guarantees
-In `apps/engine/core/llm/verification.py` and `apps/engine/core/llm/analysis.py` (via `apps/engine/core/llm/analysis_pipeline/prompt_assembly.py`):
+In `apps/engine/core/llm/analysis.py` (via `apps/engine/core/llm/analysis_pipeline/prompt_assembly.py`) and the provider tool loops:
 - Thinking blocks are preserved as `[Thinking: ...]` in flattened transcripts so downstream extraction models inherit the deliberation context.
 - If the conversation ends with an `assistant` or `model` turn, the engine automatically appends an explicit `user` turn (`"Based on the preceding evaluation, extract and structure the final result..."`).
 - For Anthropic, `system` content is extracted to the top-level `system` parameter rather than remaining in the `messages` array.
@@ -123,8 +123,6 @@ Thinking is unified across all autonomous decision and analytical pipelines in t
    - Anthropic (`effort: "high"`), Gemini (`thinking_level: "high"`), and DeepSeek use extended thinking to evaluate trading failure modes and propose modular mutations.
 4. **Primary Analysis Agents (`analysis.py`)**:
    - Executes multi-turn pull loops (`max_tool_steps = 5`) where models evaluate real-time quotes, technical momentum, and volatility surfaces before extracting final BUY/SELL/HOLD decisions.
-5. **Trade Verification Agent (`verification.py`)**:
-   - Audits proposed trade decisions against Tier 2 academic papers, valuation DCF models, options Put/Call distributions, and news sentiment with thinking deliberation.
 6. **Company Research Dossiers (`tasks/research_newsletter_tickers.py`)**:
    - OpenAI `gpt-6-luna` runs `reasoning_effort="medium"` through the `Mode.JSON` client (`get_openai_json_client`) to deliberate over valuation multiples, moat scorecards, and options sentiment before emitting a structured `CompanyResearchDossierOutput`. The `reasoning_effort` kwarg is only attached when the model name matches `luna`/`o1`/`o3`.
 

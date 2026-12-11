@@ -22,13 +22,12 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ## 2. Canonical State Machine Registry
 
-### 2.1 Trade Validation & Skeptical Verifier Pipeline
+### 2.1 Trade Validation Pipeline
 
-- **Source Files**: [`apps/engine/execution/validation.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/execution/validation.py), [`apps/engine/core/models.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/core/models.py), [`apps/engine/pipeline/decision_processor.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/pipeline/decision_processor.py)
+- **Source Files**: [`apps/engine/execution/validation.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/execution/validation.py), [`apps/engine/pipeline/decision_processor.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/pipeline/decision_processor.py)
 - **Type Implementations**:
   - `ValidationStatus(Enum)` in `apps/engine/execution/validation.py`: `PASSED`, `REJECTED_HALLUCINATION`, `REJECTED_LIQUIDITY`, `REJECTED_REDUNDANCY`, `REJECTED_MARKET_CLOSED`, `REJECTED_STALE_QUOTE`, `ERROR_PROVIDER`
-  - Downstream pipeline validation in `apps/engine/pipeline/decision_processor.py`: `REJECTED_MARGIN` (insufficient cash/buying power)
-  - `VerificationResult.status: Literal["APPROVED", "REJECTED_VERIFICATION", "ADJUSTED_ALLOCATION"]` in `apps/engine/core/models.py`
+  - Downstream pipeline statuses in `apps/engine/pipeline/decision_processor.py`: `REJECTED_MARGIN` (insufficient cash/buying power), `REJECTED_POSITION_CAP`, `REJECTED_OWNERSHIP`
 
 ```text
                         [Proposed Trade Signal]
@@ -43,26 +42,26 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
                  │                          REDUNDANCY | MARKET_CLOSED |
                  │                          STALE_QUOTE | ERROR_PROVIDER)
                  ▼                                   │
-        [Pipeline Margin Check]                      ▼
+        [Semantic Overlap Gate]                      ▼
                  │                            [Order Blocked]
+        [Quote Refresh + 2% Drift Guard]
+                 │
+        [Position Cap 22% + Sizing]
+                 │
+        [Pipeline Margin Check]
+                 │
         ┌────────┴──────────────────────────┐
         ▼                                   ▼
    [Margin OK]                    [REJECTED_MARGIN]
         │                                   │
         ▼                                   ▼
-[Skeptical Verifier Agent]            [Order Blocked]
-        │
-   ┌────┴──────────────────────────────┐
-   ▼                                   ▼
-[Verification: APPROVED]       [Verification: REJECTED_VERIFICATION]
-   │                                   │
-   ▼                                   ▼
-[Order Dispatched to Alpaca]     [Order Aborted & Logged]
+[Order Dispatched to Alpaca]         [Order Blocked]
 ```
 
 - **Invariants**:
-  - A trade can only reach Alpaca order generation if `validation_status == ValidationStatus.PASSED`, margin checks succeed, AND `verification_status == "APPROVED"` (or the model is explicitly listed in `SKIP_VERIFIER_OWNER_IDS` per `[[concepts/verifier-bypass]]`).
-  - Allocation adjustments (`ADJUSTED_ALLOCATION`) must be clamped to `min_buy_threshold` before execution.
+  - A trade can only reach Alpaca order generation if `validation_status == ValidationStatus.PASSED`, the overlap/drift/sizing gates pass, and the JIT margin check succeeds. There is no LLM approval step; see [[concepts/verifier-bypass]] for why the second-step verifier was deleted rather than re-enabled.
+  - The position cap (`MAX_POSITION_WEIGHT_PCT`, default 22%) binds every BUY quantity, including one supplied by the quantity tool.
+
 
 ---
 

@@ -42,17 +42,17 @@ async def test_autoresearcher_db_tools_execution(monkeypatch):
     fake_decisions_data = [
         {
             "ticker": "NVDA",
-            "decision": "BUY",
+            "code": "BUY",
             "reasoning": "AI demand surge",
             "executed_at": "2026-05-01T10:00:00Z",
-            "verification_status": "APPROVED",
+            "status": "VALIDATED",
         },
         {
             "ticker": "AAPL",
-            "decision": "SELL",
+            "code": "SELL",
             "reasoning": "Thesis invalidated",
             "executed_at": "2026-05-02T10:00:00Z",
-            "verification_status": "REJECTED",
+            "status": "REJECTED_MARGIN",
         },
     ]
 
@@ -88,7 +88,7 @@ async def test_autoresearcher_db_tools_execution(monkeypatch):
     postmortems = await query_trade_postmortems(track_id="track_default", limit=5)
     assert "NVDA" in postmortems
     assert "AAPL" in postmortems
-    assert "APPROVED" in postmortems
+    assert "VALIDATED" in postmortems
 
     wiki_res = await search_wiki_concepts("multi-track")
     assert "Multi-Track AutoResearch" in wiki_res or "wiki" in wiki_res.lower() or "No wiki concept" in wiki_res

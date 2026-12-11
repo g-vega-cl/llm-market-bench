@@ -105,7 +105,7 @@ def test_config_module_matches_registry():
 
 
 def test_owner_id_lists_reference_configured_models():
-    """Autoresearch tracks and verifier skips only name models we actually run."""
+    """Autoresearch tracks and track models only name models we actually run."""
     registry = _registry()
     configured = {registry[slot] for slot in MODEL_SLOTS}
 
@@ -115,9 +115,6 @@ def test_owner_id_lists_reference_configured_models():
     for track, owners in registry.get("AUTORESEARCH_TRACKS", {}).items():
         unknown = set(owners) - configured
         assert not unknown, f"track {track} references unknown models: {unknown}"
-
-    skip = set(registry.get("SKIP_VERIFIER_OWNER_IDS", []))
-    assert skip <= configured, f"unknown verifier-skip owner ids: {skip - configured}"
 
     track_models = set(registry.get("AUTORESEARCH_TRACK_MODELS", {}).values())
     assert track_models <= configured, f"unknown track models: {track_models - configured}"

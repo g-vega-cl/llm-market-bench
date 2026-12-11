@@ -259,7 +259,7 @@
 - [[concepts/modular-prompt-blocks]] — Reusable trading discipline and reasoning blocks dynamically toggled by the Auto-Researcher
 - [[concepts/intraday-hit-metrics]] — Two-dimensional evaluation for daily predictions measuring intraday price target achievement
 - [[concepts/thematic-rotation]] — Adjacent trade pattern, stranded-asset pivot, and AI intra-cycle rotation sequence (infra → hyperscalers)
-- [[concepts/verifier-bypass]] — Configurable model-level bypass of the skeptical verification agent stage
+- [[concepts/verifier-bypass]] — Decision record for the removed second-step LLM verifier and the deterministic guardrails that replaced it
 - [[concepts/stochastic-cold-start]] — Independent 1-in-6 stochastic cold-start resets with 4-week lookback context to escape local optima
 - [[concepts/multi-track-autoresearch]] — Parallel isolated prompt optimization tracks for distinct portfolio groups
 - [[concepts/prompt-section-splitting]] — Visual decomposition of the trading prompt into frozen and mutable sections for the autoresearch arena

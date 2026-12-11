@@ -82,8 +82,8 @@ def test_domain_modules_exist_and_export_handlers():
     assert hasattr(analyst_personas, "execute_add_thematic_flow_tool")
 
     # 9. Compliance & verification
-    assert hasattr(compliance, "execute_get_verifier_rejections_tool")
-    assert hasattr(compliance, "execute_inspect_verifier_rules_tool")
+    assert hasattr(compliance, "execute_get_trade_rejections_tool")
+    assert hasattr(compliance, "execute_inspect_trade_rejections_tool")
     assert hasattr(compliance, "execute_get_catalyst_radar_tool")
     assert hasattr(compliance, "execute_get_calendar_scenario_analysis_tool")
     assert hasattr(compliance, "execute_get_congress_trades_tool")
@@ -127,8 +127,8 @@ def test_core_llm_tools_barrel_parity():
         "execute_get_market_feeling_tool",
         "execute_get_global_macro_context_tool",
         "execute_get_volatility_index_details_tool",
-        "execute_get_verifier_rejections_tool",
-        "execute_inspect_verifier_rules_tool",
+        "execute_get_trade_rejections_tool",
+        "execute_inspect_trade_rejections_tool",
         "execute_web_search_tool",
         "execute_macro_economic_series_tool",
         "execute_get_options_sentiment_tool",

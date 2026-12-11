@@ -27,7 +27,6 @@ def mock_dependencies():
         patch("main.validate_semantic_overlap", new_callable=AsyncMock) as mock_overlap,
         patch("main.Portfolio") as MockPortfolio,
         patch("execution.market_data.MarketDataManager") as MockMDM,
-        patch("main.verify_trading_decision", new_callable=AsyncMock),
         patch("main.save_decision") as mock_save,
     ):
         # Setup defaults

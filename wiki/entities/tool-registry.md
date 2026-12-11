@@ -26,7 +26,7 @@ The table covers market data, options, macro, valuation, screening, research, an
 - `get_position_pnl` — detailed profit & loss statistics for open model positions
 - `get_system_portfolios` — inspects mechanical baseline system portfolios (mean-reversion, momentum, sector long/short, intraday SPY, daily stock picks) returning holdings, mark-to-market unrealized PnL, trailing returns, and quantitative signals without prompt bloat (see [[concepts/system-portfolios]]). The `category` parameter accepts `'all'`, `'mean_reversion'`, `'momentum'`, `'sector_ls'`, `'daily_spy'`, `'daily_picks'`, or `'thematic'`; `daily_picks` matches the `sys-picks-` owner prefix (see [[entities/daily-stock-picker]]).
 - `search_related_tickers` — thematic keyword stock searches
-- `get_verifier_rejections` — past trade compliance rejection logs and verifier feedback
+- `get_trade_rejections` — past trade rejection logs and the reason recorded for each
 - `get_thematic_flows`, `add_thematic_flow` — retrieve active thematic flows and register new narrative signals
 - `get_catalyst_radar` — high-velocity market concepts paired with upcoming and digesting calendar triggers
 - `analyze_thematic_beneficiaries` — screens second-order winners and thematic beneficiaries via correlation and co-ownership

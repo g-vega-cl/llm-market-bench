@@ -32,7 +32,6 @@ Every Anthropic call site routes through the helper, tuning the effort level to 
 | :--- | :--- | :--- |
 | `handlers/anthropic.py` tool loop | `medium` | `thinking_budget` |
 | `analysis_pipeline/prompt_assembly.py` extraction | `medium` | 2048 |
-| `core/llm/verification.py` | `medium` | 1024 |
 | `tasks/daily_predictor.py` | `medium` | 2048 |
 | `tasks/sector_predictor.py` | `medium` | 2048 |
 | `autoresearch/researcher.py` | `high` | 4096 |

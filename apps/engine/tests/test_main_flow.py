@@ -28,7 +28,6 @@ def mock_dependencies():
         patch("main.Portfolio") as MockPortfolio,
         patch("execution.market_data.MarketDataManager") as MockMDM,
         patch("core.utils.MarketDataManager") as MockMDMUtils,
-        patch("main.verify_trading_decision", new_callable=AsyncMock) as mock_verify,
         patch("main.save_decision") as mock_save,
     ):
         # Setup defaults
@@ -38,9 +37,6 @@ def mock_dependencies():
         mock_overlap.return_value = None
         mock_validate.return_value = ValidationResult(
             status=ValidationStatus.PASSED, market_price=150.0, ticker="DEFAULT"
-        )
-        mock_verify.return_value = MagicMock(
-            status="APPROVED", verification_reasoning="Verified", confidence_score=100, alternative_ticker=None
         )
 
         # Mock MarketDataManager
@@ -97,7 +93,6 @@ def mock_dependencies():
             "portfolio_cls": MockPortfolio,
             "portfolio": mock_portfolio_instance,
             "save": mock_save,
-            "verify": mock_verify,
             "dust_cleanup": mock_dust,
             "market_feeling": mock_market_feeling,
             "db": mock_get_client,

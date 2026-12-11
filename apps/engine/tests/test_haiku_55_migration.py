@@ -117,59 +117,6 @@ def test_build_provider_extraction_args_adaptive_thinking():
 
 
 @pytest.mark.asyncio
-async def test_verify_trading_decision_adaptive_thinking():
-    """Verify verify_trading_decision passes adaptive thinking for claude-haiku-5-5."""
-    from core.llm.verification import verify_trading_decision
-    from core.models import DecisionObject, VerificationResult
-
-    decision = DecisionObject(
-        signal="BUY",
-        confidence=80,
-        reasoning="Strong earnings momentum",
-        ticker="AAPL",
-        source_id="src_1",
-        price=150.0,
-        model_provider="anthropic",
-        model_name="claude-haiku-5-5",
-    )
-
-    mock_result = VerificationResult(
-        status="APPROVED",
-        verification_reasoning="Sound fundamentals.",
-        confidence_score=85,
-    )
-
-    with patch("core.llm.clients.CLIENT_FACTORIES") as mock_factories:
-        mock_factory = MagicMock()
-        mock_client = MagicMock()
-        mock_instructor_client = MagicMock()
-        mock_completions = MagicMock()
-        mock_completions.create = AsyncMock(return_value=mock_result)
-        mock_instructor_client.completions = mock_completions
-        mock_client.chat = mock_instructor_client
-        mock_client.client = MagicMock()
-        mock_factory.return_value = mock_client
-        mock_factories.get.return_value = mock_factory
-
-        with (
-            patch("core.llm.handlers.anthropic.run_tool_loop", new_callable=AsyncMock),
-            patch("core.llm.clients.close_client", new_callable=AsyncMock),
-        ):
-            res = await verify_trading_decision(
-                decision=decision,
-                portfolio_context="Cash: $10,000",
-                aggregated_context="Market context",
-            )
-            assert res.status == "APPROVED"
-
-            assert mock_completions.create.call_count == 1
-            call_kwargs = mock_completions.create.call_args.kwargs
-            assert call_kwargs.get("model") == "claude-haiku-5-5"
-            assert call_kwargs.get("thinking") == {"type": "adaptive", "display": "summarized"}
-            assert call_kwargs.get("output_config") == {"effort": "medium"}
-
-
-@pytest.mark.asyncio
 async def test_haiku_55_resolves_to_track_claude_and_inherits_prompt():
     """Verify PromptFactory associates claude-haiku-5-5 with track_claude and inherits active prompt."""
     from core.llm.prompt_factory import PromptFactory

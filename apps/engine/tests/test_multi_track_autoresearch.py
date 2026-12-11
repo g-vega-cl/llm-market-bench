@@ -1,4 +1,4 @@
-"""Tests for multi-track autoresearch, stochastic cold start, and verifier bypass."""
+"""Tests for multi-track autoresearch and stochastic cold start."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -7,46 +7,6 @@ import pytest
 from autoresearch import prompt_store, researcher, runner
 from core import config
 from core.llm.prompt_factory import PromptFactory
-
-
-@pytest.mark.asyncio
-async def test_skip_verifier_owner_ids_config():
-    """Verify only track_claude portfolios have verifier enabled, all others bypass it."""
-    assert hasattr(config, "VERIFIER_ENABLED_OWNER_IDS")
-    assert hasattr(config, "SKIP_VERIFIER_OWNER_IDS")
-    assert hasattr(config, "is_verifier_enabled_for_owner")
-
-    # All active portfolios currently skip LLM verification
-    assert config.is_verifier_enabled_for_owner("claude-haiku-5-5") is False
-    assert config.is_verifier_enabled_for_owner("deepseek-flash") is False
-    assert config.is_verifier_enabled_for_owner("MiniMax-M3.1-Flash") is False
-    assert config.is_verifier_enabled_for_owner("gemini-3.5-flash-lite") is False
-    assert config.is_verifier_enabled_for_owner("deepseek-v4-pro") is False
-    assert config.is_verifier_enabled_for_owner("gpt-6-luna") is False
-
-    assert "claude-haiku-5-5" in config.SKIP_VERIFIER_OWNER_IDS
-    assert "deepseek-flash" in config.SKIP_VERIFIER_OWNER_IDS
-    assert "MiniMax-M3.1-Flash" in config.SKIP_VERIFIER_OWNER_IDS
-    assert "gemini-3.5-flash-lite" in config.SKIP_VERIFIER_OWNER_IDS
-    assert "gpt-6-luna" in config.SKIP_VERIFIER_OWNER_IDS
-
-
-@pytest.mark.asyncio
-async def test_verifier_gating_helper_contract():
-    """Verify is_verifier_enabled_for_owner correctly respects VERIFIER_ENABLED_OWNER_IDS and SKIP_VERIFIER_OWNER_IDS."""
-    # When VERIFIER_ENABLED_OWNER_IDS is empty, all models in SKIP_VERIFIER_OWNER_IDS return False
-    assert config.is_verifier_enabled_for_owner("claude-haiku-5-5") is False
-    assert config.is_verifier_enabled_for_owner("deepseek-flash") is False
-    assert config.is_verifier_enabled_for_owner("gpt-6-luna") is False
-    assert config.is_verifier_enabled_for_owner("gemini-3.5-flash-lite") is False
-    assert config.is_verifier_enabled_for_owner(None) is False
-    assert config.is_verifier_enabled_for_owner("") is False
-
-    # When VERIFIER_ENABLED_OWNER_IDS is explicitly set, it gates precisely
-    with patch.object(config, "VERIFIER_ENABLED_OWNER_IDS", {"claude-haiku-5-5"}):
-        assert config.is_verifier_enabled_for_owner("claude-haiku-5-5") is True
-        assert config.is_verifier_enabled_for_owner("deepseek-flash") is False
-        assert config.is_verifier_enabled_for_owner("gpt-6-luna") is False
 
 
 @pytest.mark.asyncio

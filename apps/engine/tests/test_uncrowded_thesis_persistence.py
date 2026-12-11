@@ -69,18 +69,10 @@ async def test_process_single_decision_does_not_persist_single_trade_as_macro_me
     fake_portfolio.calculate_reg_t_metrics = MagicMock()
     fake_portfolio.save_metrics = AsyncMock()
 
-    fake_verification = MagicMock()
-    fake_verification.status = "APPROVED"
-    fake_verification.verification_reasoning = "Looks good"
-    fake_verification.confidence_score = 80
-    fake_verification.alternative_ticker = None
-    fake_verification.adjusted_quantity = None
-
     with (
         patch("main.validate_decision", return_value=fake_validation),
         patch("main.Portfolio", return_value=fake_portfolio),
         patch("main.save_decision", return_value={"id": "decision-abc"}),
-        patch("main.verify_trading_decision", return_value=fake_verification),
         patch("main.validate_semantic_overlap", return_value=None),
         patch("execution.market_data.MarketDataManager") as mock_mdm_cls,
         patch("execution.alpaca_broker.AlpacaBroker"),

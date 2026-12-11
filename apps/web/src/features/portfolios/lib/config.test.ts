@@ -8,7 +8,6 @@ vi.mock('@repo/config/models.json', () => ({
         GEMINI_MODEL: 'gemini-3.5-flash-lite',
         DEEPSEEK_MODEL: 'deepseek-v4-pro',
         AUTORESEARCH_EXPERIMENT_OWNER_IDS: ['gemini-3.5-flash-lite', 'deepseek-v4-pro'],
-        VERIFIER_ENABLED_OWNER_IDS: ['claude-haiku-5-5', 'deepseek-flash'],
     },
 }));
 
@@ -24,7 +23,6 @@ describe('Portfolio Config Utils', () => {
                 GEMINI_MODEL: 'gemini-3.5-flash-lite',
                 DEEPSEEK_MODEL: 'deepseek-v4-pro',
                 AUTORESEARCH_EXPERIMENT_OWNER_IDS: ['gemini-3.5-flash-lite', 'deepseek-v4-pro'],
-                VERIFIER_ENABLED_OWNER_IDS: ['claude-haiku-5-5', 'deepseek-flash'],
             },
         }));
         // Dynamic import to get fresh module state for caching tests

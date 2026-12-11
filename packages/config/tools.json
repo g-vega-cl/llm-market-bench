@@ -92,8 +92,8 @@
     "desc": "Cboe Spot VIX (^VIX) regime tracking and VIX futures ETF term structure"
   },
   {
-    "name": "get_verifier_rejections",
-    "desc": "Past trade compliance rejection logs and verifier feedback"
+    "name": "get_trade_rejections",
+    "desc": "Past trade rejection logs and the reason recorded for each"
   },
   {
     "name": "get_macro_economic_series",

@@ -2182,8 +2182,8 @@ class TestPullBaselineIsolation:
 
 class TestTradeRejectionAnalysis:
     @pytest.mark.asyncio
-    async def test_execute_get_verifier_rejections_tool(self):
-        """Test that execute_get_verifier_rejections_tool queries decisions and formats output."""
+    async def test_execute_get_trade_rejections_tool(self):
+        """Test that execute_get_trade_rejections_tool queries decisions and formats output."""
         from unittest.mock import patch
 
         from core.llm import tools
@@ -2193,21 +2193,21 @@ class TestTradeRejectionAnalysis:
                 "id": "dec-1",
                 "ticker": "AAPL",
                 "signal": "BUY",
-                "status": "REJECTED_VERIFICATION",
+                "status": "REJECTED_MARGIN",
                 "reasoning": "Agent thesis: high momentum",
                 "model_name": "gpt-4o",
-                "metadata": '{"reason": "Verifier rejected: Position size exceeds risk limit"}',
+                "metadata": '{"reason": "Position size exceeds the 22% risk limit"}',
                 "created_at": "2026-08-01T10:00:00",
             }
         ]
 
         client, _ = _make_async_client(data=rows)
         with patch("core.llm.tools.get_async_db_client", return_value=client):
-            output = await tools.execute_get_verifier_rejections_tool(ticker="AAPL", limit=5, model_name="gpt-4o")
+            output = await tools.execute_get_trade_rejections_tool(ticker="AAPL", limit=5, model_name="gpt-4o")
 
-        assert "REJECTED_VERIFICATION" in output
+        assert "REJECTED_MARGIN" in output
         assert "AAPL" in output
-        assert "Verifier rejected: Position size exceeds risk limit" in output
+        assert "Position size exceeds the 22% risk limit" in output
 
     @pytest.mark.asyncio
     async def test_fetch_trade_rejections_computes_stats(self):
@@ -2224,24 +2224,24 @@ class TestTradeRejectionAnalysis:
                 "status": "VALIDATED",
                 "reasoning": "Good earnings",
                 "model_name": "deepseek_chat",
-                "metadata": {"reason": "Passed verifier"},
+                "metadata": {"reason": "Passed validation"},
                 "created_at": "2026-08-02T10:00:00",
             },
             {
                 "id": "d2",
                 "ticker": "TSLA",
                 "signal": "SELL",
-                "status": "REJECTED_VERIFICATION",
+                "status": "REJECTED_MARGIN",
                 "reasoning": "Overvalued EV market",
                 "model_name": "deepseek_chat",
-                "metadata": {"reason": "Verifier rejected: Lacks contrarian hedge analysis"},
+                "metadata": {"reason": "No contrarian hedge analysis"},
                 "created_at": "2026-08-03T10:00:00",
             },
             {
                 "id": "d3",
                 "ticker": "AMD",
                 "signal": "BUY",
-                "status": "REJECTED_MARGIN",
+                "status": "REJECTED_POSITION_CAP",
                 "reasoning": "Buying power check",
                 "model_name": "deepseek_chat",
                 "metadata": '{"reason": "Insufficient buying power"}',
@@ -2261,8 +2261,8 @@ class TestTradeRejectionAnalysis:
         assert stats["validated_count"] == 1
         assert stats["rejected_count"] == 2
         assert stats["rejection_rate_pct"] == 66.67
-        assert stats["status_breakdown"]["REJECTED_VERIFICATION"] == 1
         assert stats["status_breakdown"]["REJECTED_MARGIN"] == 1
+        assert stats["status_breakdown"]["REJECTED_POSITION_CAP"] == 1
         assert len(stats["rejection_details"]) == 2
         assert stats["rejection_details"][0]["ticker"] in ("TSLA", "AMD")
 
@@ -2276,14 +2276,14 @@ class TestTradeRejectionAnalysis:
             "validated_count": 6,
             "rejected_count": 4,
             "rejection_rate_pct": 40.0,
-            "status_breakdown": {"REJECTED_VERIFICATION": 3, "REJECTED_MARGIN": 1},
+            "status_breakdown": {"REJECTED_MARGIN": 3, "REJECTED_POSITION_CAP": 1},
             "rejection_details": [
                 {
                     "ticker": "MSFT",
                     "signal": "BUY",
-                    "status": "REJECTED_VERIFICATION",
+                    "status": "REJECTED_MARGIN",
                     "model_name": "deepseek_chat",
-                    "reason": "Verifier rejected: Missing stop-loss strategy",
+                    "reason": "Missing stop-loss strategy",
                     "agent_reasoning": "Strong cloud revenue growth",
                 }
             ],
@@ -2338,23 +2338,23 @@ class TestTradeRejectionAnalysis:
         assert "# Trade Rejection & Verifier Analysis" in report
         assert "Total Decisions Proposed: 10" in report
         assert "Overall Trade Rejection Rate: 40.00%" in report
-        assert "REJECTED_VERIFICATION: 3" in report
-        assert "Verifier rejected: Missing stop-loss strategy" in report
+        assert "REJECTED_MARGIN: 3" in report
+        assert "Missing stop-loss strategy" in report
         assert score_result["rejection_stats"] == fake_rejection_stats
 
-    def test_selected_tools_allows_get_verifier_rejections(self):
-        """Verify PromptResearchResult accepts get_verifier_rejections as a valid selected tool."""
+    def test_selected_tools_allows_get_trade_rejections(self):
+        """Verify PromptResearchResult accepts get_trade_rejections as a valid selected tool."""
         from autoresearch.researcher import PromptResearchResult
 
         res = PromptResearchResult(
             new_prompt_text="New Strategy",
-            selected_tools=["get_portfolio_ledger", "get_verifier_rejections"],
-            change_description="Added verifier rejection lookup tool",
+            selected_tools=["get_portfolio_ledger", "get_trade_rejections"],
+            change_description="Added trade rejection lookup tool",
             experiment_type="incremental",
-            research_reasoning="Allow agent to query past verifier rejection reasons",
+            research_reasoning="Allow agent to query past rejection reasons",
             confidence=80,
         )
-        assert "get_verifier_rejections" in res.selected_tools
+        assert "get_trade_rejections" in res.selected_tools
 
 
 # ---------------------------------------------------------------------------

@@ -197,7 +197,6 @@ async def test_run_ingest_dry_run_bypasses_market_and_executes_no_trades():
         patch("main.analyze_chunks", new_callable=AsyncMock) as mock_analyze,
         patch("main.validate_decision", new_callable=AsyncMock) as mock_validate,
         patch("main.validate_semantic_overlap", new_callable=AsyncMock, return_value=None),
-        patch("main.verify_trading_decision", new_callable=AsyncMock) as mock_verify,
         patch("main.save_decision") as mock_save,
         patch("main.Portfolio") as MockPortfolio,
         patch(
@@ -222,10 +221,6 @@ async def test_run_ingest_dry_run_bypasses_market_and_executes_no_trades():
         mock_mdm_instance.get_quotes = AsyncMock(return_value={"AAPL": MagicMock(price=200.0)})
         mock_mdm_instance.get_quote = AsyncMock(return_value=MagicMock(exists=True, price=200.0))
         MockMDM.return_value = mock_mdm_instance
-
-        mock_verify.return_value = MagicMock(
-            status="APPROVED", verification_reasoning="Passed", confidence_score=95, alternative_ticker=None
-        )
 
         mock_sb_client = MagicMock()
         mock_sb_client.table.return_value.select.return_value.execute.return_value = MagicMock(data=[])

@@ -37,13 +37,10 @@ Deep-copy isolation prevents Instructor schema injection from polluting audit
 logs. Execution authority means LLM specifies ticker + signal + allocation; the
 system computes price, quantity, limit price server-side.
 
-- **MiniMax Bypass**: Since MiniMax returns raw structured JSON (instead of using Instructor client tools), Layer 4 is bypassed. The system still computes price and quantity server-side to prevent price hallucinations.
-- **Verifier Response Schema Normalization**: To prevent structured schema extraction crashes (e.g. `type object 'list' has no attribute 'model_json_schema'` when DeepSeek is run in `instructor.Mode.MD_JSON` mode), the Verifier Agent's `response_model` is dynamically set. Gemini uses `list[VerificationResult]` (to support multi-block tool calling), while other providers (OpenAI, Anthropic, DeepSeek) use `VerificationResult` directly. The output is normalized via `ensure_list` before downstream checks.
-  - **Gemini Verifier Role Mapping**: Similar to the retry loop, any message with role `"assistant"` passed to the Verifier's `instructor` completion request is translated to `"model"` to adhere to Google GenAI SDK limitations.
-  - **Gemini Turn-Sequence Sanitization**: Any message history passed to `instructor` for Gemini (in analysis extraction, retry loops, or verification) that ends on a `model` turn has a final `user` prompt appended requesting structured extraction. This prevents Google GenAI API `400 INVALID_ARGUMENT: Requests ending with a model turn are not supported` rejections.
-  - **OpenAI Reasoning Compatibility**: For OpenAI reasoning models (such as `gpt-6-luna`), `reasoning_effort="none"` is explicitly injected in all tool loops, Instructor structured extractions (analysis, retry, verifier, and autoresearch). This is required because `/v1/chat/completions` disallows combining function tools with active reasoning tokens (`reasoning_effort != "none"`).
+- **LLM verification step**: removed in December 2026 (see [[concepts/verifier-bypass]]); tool enforcement in Layers 1-4 is deterministic and unaffected.
 
-- **Adjusted Allocation Failsafe**: When the verifier returns `ADJUSTED_ALLOCATION`, the engine requires a valid, positive integer in `adjusted_quantity`. If `adjusted_quantity` is missing, `None`, or $\le 0$ due to LLM extraction or parsing errors, the JIT engine rejects the trade entirely via status `REJECTED_VERIFICATION` to prevent executing the full unadjusted trade size (failing safe).
+- **MiniMax Bypass**: Since MiniMax returns raw structured JSON (instead of using Instructor client tools), Layer 4 is bypassed. The system still computes price and quantity server-side to prevent price hallucinations.
+
 
 ## Layer 3b: Sizing Parity & Position Cap
 
@@ -59,7 +56,6 @@ system computes price, quantity, limit price server-side.
   position is at or above it, or a single whole share no longer fits — is rejected as
   `REJECTED_POSITION_CAP` instead of silently buying one share; a book with no buying power
   still falls through to `REJECTED_MARGIN`.
-- **Verifier re-clamp**: an `ADJUSTED_ALLOCATION` quantity is re-clamped before execution.
 - **Divergence is recorded**: when the fill differs from the tool's number, both values land in
   the decision metadata (`tool_quantity`, `filled_quantity`) and a `SIZING DIVERGENCE` warning
   is logged. Presence-only enforcement (Layer 3) never compared these two numbers; that gap is

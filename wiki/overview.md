@@ -43,8 +43,8 @@ The daily pipeline runs on a cron schedule during US market hours in six phases:
   architecture where agents pull market data and news on demand via tools (Principle 8), while the
   Daily S&P 500 Predictor arena utilizes deterministic **Push-Based** pre-compilation (point-in-time
   feature cache compiled at 09:15 ET) for reproducible benchmarking (see [[concepts/system-heavy-prompt]])
-- **Tiered context**: Analysis agents get lightweight context; the verifier gets
-  targeted per-trade RAG scoped to the same agent's past decisions
+- **Tiered context**: Analysis agents get lightweight context; the per-agent RAG path
+  (`retrieve_for_decision`) layers targeted past-decision retrieval scoped to `model_name`
 - **Atomic settlement**: "Commit at the End" pattern prevents phantom deductions
 - **Cash-only accounts**: Portfolios trade strictly with available cash — buying power equals the cash balance, with no margin borrowing or leverage (see [[concepts/execution]])
 - **4-layer tool enforcement**: Server-side conversation scanning confirms

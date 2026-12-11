@@ -62,16 +62,16 @@
     },
     {
         "phase": 5,
-        "title": "The Skeptical Verifier",
+        "title": "The Audit & Enforcement Layer",
         "badge": "4-Layer Audit",
-        "description": "A dedicated Skeptical Agent intercepts and audits every BUY/SELL signal (except MiniMax).",
+        "description": "Every BUY/SELL signal is audited by deterministic server-side checks; there is no LLM approval step.",
         "bullets": [
             "4-Layer Enforcement: Strengthens prompts, injects portfolio truth, and verifies tool usage.",
             "Hard Tool Enforcement: Verifies trading calculations are actual tool calls, not text claims.",
             "Ownership Pre-Validation: Rejects SELL signals for unheld positions.",
             "50% Confidence Penalty: Deducts confidence points for signals missing tool calls."
         ],
-        "tags": ["Skeptical Agent", "RAG Context", "Tool Enforcement"],
+        "tags": ["Deterministic Gates", "RAG Context", "Tool Enforcement"],
         "icon": "05"
     },
     {

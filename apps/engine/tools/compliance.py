@@ -8,10 +8,10 @@ from core.config import logger
 from tools._compat import get_async_db_client
 
 
-async def execute_get_verifier_rejections_tool(
+async def execute_get_trade_rejections_tool(
     ticker: str | None = None, limit: int = 5, model_name: str | None = None
 ) -> str:
-    """Retrieve recent trade rejection logs and verifier feedback reasons from the database."""
+    """Retrieve recent trade rejection logs and their reasons from the database."""
     try:
         sb_client = await get_async_db_client()
         query = (
@@ -32,7 +32,7 @@ async def execute_get_verifier_rejections_tool(
         if not rejected_rows:
             return "No trade rejections found matching the criteria."
 
-        lines = [f"=== Recent Trade Rejections & Verifier Feedback (Count: {len(rejected_rows)}) ==="]
+        lines = [f"=== Recent Trade Rejections (Count: {len(rejected_rows)}) ==="]
         for r in rejected_rows:
             meta = r.get("metadata")
             if isinstance(meta, str):
@@ -43,48 +43,50 @@ async def execute_get_verifier_rejections_tool(
             elif not isinstance(meta, dict):
                 meta = {}
 
-            reason = meta.get("reason") or meta.get("info") or "No explicit verifier reason recorded"
+            reason = meta.get("reason") or meta.get("info") or "No explicit rejection reason recorded"
             agent_thesis = r.get("reasoning", "") or ""
             if len(agent_thesis) > 150:
                 agent_thesis = agent_thesis[:150] + "..."
 
             lines.append(
                 f"- [{r.get('status')}] {r.get('signal')} {r.get('ticker')} (Model: {r.get('model_name') or 'N/A'})\n"
-                f"  • Verifier Reason: {reason}\n"
+                f"  • Rejection Reason: {reason}\n"
                 f"  • Agent Thesis: {agent_thesis}"
             )
 
         return "\n".join(lines)
     except Exception as e:
-        logger.exception(f"Error in execute_get_verifier_rejections_tool: {e}")
-        return f"Error retrieving verifier rejections: {str(e)}"
+        logger.exception(f"Error in execute_get_trade_rejections_tool: {e}")
+        return f"Error retrieving trade rejections: {str(e)}"
 
 
-async def execute_inspect_verifier_rules_tool(
+async def execute_inspect_trade_rejections_tool(
     limit: int = 5,
     ticker: str | None = None,
     track_id: str = "track_claude",
 ) -> str:
-    """Retrieve verifier system SOP prompt, recent rejected trades, and strategic autoresearch nudge.
+    """Retrieve the deterministic guardrails and recent REJECTED_* trades for an autoresearch track.
 
-    Strictly scoped to track_claude where skeptical second-step verification is active.
+    The second-step LLM verifier was removed in December 2026; portfolios now run on deterministic
+    execution guardrails, and these rejections are the only failure signal a prompt-evolution
+    track can learn from.
     """
-    if track_id != "track_claude":
-        return (
-            f"Error: 'inspect_verifier_rules_and_rejections' is strictly scoped to 'track_claude'. "
-            f"Current track is '{track_id}'. Portfolios in other tracks bypass the verification stage entirely."
-        )
+    from core.config import AUTORESEARCH_TRACKS
 
-    from core.config import AUTORESEARCH_TRACKS, VERIFIER_ENABLED_OWNER_IDS
-    from core.llm.prompts import VERIFIER_SYSTEM_PROMPT
-
-    claude_track_models = list(AUTORESEARCH_TRACKS.get("track_claude", VERIFIER_ENABLED_OWNER_IDS))
+    track_models = list(AUTORESEARCH_TRACKS.get(track_id, []))
+    if not track_models:
+        return f"Error: unknown autoresearch track '{track_id}'. Known tracks: {', '.join(AUTORESEARCH_TRACKS)}."
 
     lines = [
-        "=== SKEPTICAL VERIFIER SYSTEM SOP (Active for track_claude) ===",
-        VERIFIER_SYSTEM_PROMPT,
+        f"=== DETERMINISTIC EXECUTION GUARDRAILS (track '{track_id}', standard execution path) ===",
+        "1. Pre-market validation: quote validity, NYSE hours, minimum $2.0B market cap (execution/validation.py).",
+        "2. Stale-quote guard: rejects when price drifts more than 2% between analysis and execution.",
+        "3. Semantic-overlap gate: 24h cosine similarity rejects a duplicate thesis on a ticker already traded.",
+        "4. Position cap: held + bought must stay under MAX_POSITION_WEIGHT_PCT (22%) of equity.",
+        "5. Reg T cash capacity and a $1,000 minimum position floor (execution/reg_t_validation.py).",
+        "MiniMax executions size at a fixed 0.5% price buffer and skip the drift and overlap gates (2-3).",
         "",
-        f"=== RECENT VERIFIER-REJECTED TRADES (track_claude: {', '.join(claude_track_models)}) ===",
+        f"=== RECENT REJECTED TRADES (track '{track_id}': {', '.join(track_models)}) ===",
     ]
 
     try:
@@ -92,8 +94,8 @@ async def execute_inspect_verifier_rules_tool(
         query = (
             sb_client.table("decisions")
             .select("id, ticker, signal, status, reasoning, model_name, metadata, created_at")
-            .eq("status", "REJECTED_VERIFICATION")
-            .in_("model_name", claude_track_models)
+            .like("status", "REJECTED_%")
+            .in_("model_name", track_models)
             .order("created_at", desc=True)
             .limit(limit)
         )
@@ -106,7 +108,7 @@ async def execute_inspect_verifier_rules_tool(
         rows = res.data or []
 
         if not rows:
-            lines.append("No recent verifier rejections recorded. The verifier remains active for track_claude.")
+            lines.append("No REJECTED_* decisions recorded for these models.")
         else:
             for r in rows:
                 meta = r.get("metadata")
@@ -118,29 +120,29 @@ async def execute_inspect_verifier_rules_tool(
                 elif not isinstance(meta, dict):
                     meta = {}
 
-                reason = meta.get("reason") or meta.get("info") or "No explicit verifier reason recorded"
+                reason = meta.get("reason") or meta.get("info") or "No explicit rejection reason recorded"
                 agent_thesis = r.get("reasoning", "") or ""
                 if len(agent_thesis) > 160:
                     agent_thesis = agent_thesis[:160] + "..."
 
                 lines.append(
                     f"- [{r.get('status')}] {r.get('signal')} {r.get('ticker')} (Model: {r.get('model_name') or 'N/A'})\n"
-                    f"  • Verifier Objection: {reason}\n"
+                    f"  • Guardrail Objection: {reason}\n"
                     f"  • Proposed Agent Thesis: {agent_thesis}"
                 )
     except Exception as e:
-        logger.exception(f"Error retrieving verifier rejections for inspect_verifier_rules_tool: {e}")
+        logger.exception(f"Error retrieving trade rejections for inspect_trade_rejections_tool: {e}")
         lines.append(f"Notice: Could not load recent rejections from database: {e}")
 
     lines.extend(
         [
             "",
-            "=== STRATEGIC NUDGE FOR AUTORESEARCHER (track_claude) ===",
-            "The trading agent in track_claude operates under this skeptical second-step Verifier.",
-            "Trades are routinely blocked if they violate the 5 SOP checks above (e.g. chasing recent price spikes >5%, "
-            "ignoring DCF intrinsic valuation multiples, or lacking alternative sector plays).",
-            "Evolve the trading prompt to instruct the agent to anticipate these hurdles (e.g., check intrinsic valuation "
-            "multiples, avoid chasing extended moves, and explore uncrowded alternatives) so high-conviction trades pass verification.",
+            "=== STRATEGIC NUDGE FOR AUTORESEARCHER ===",
+            "A trade dies on the deterministic checks above; nothing downstream rescues an oversized, duplicated "
+            "or stale entry.",
+            "Evolve the trading prompt to respect the position cap and the $1,000 floor when it sizes a position, "
+            "to avoid re-issuing a thesis already held in the last 24 hours, and to avoid chasing a move "
+            "large enough to trip the 2% drift guard between analysis and execution.",
         ]
     )
 

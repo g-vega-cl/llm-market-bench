@@ -1,9 +1,13 @@
 ---
-tags: [verifier, etf, valuation, dcf, prompt-engineering]
+tags: [verifier, etf, valuation, dcf, prompt-engineering, historical]
 category: concept
 ---
 
 # ETF & Index Fund Valuation Exemption
+
+> **Historical (2026-12).** This rule lived in the deleted verifier SOP (`VERIFIER_SYSTEM_PROMPT`).
+> It is kept as a design note: any future valuation gate must still exempt funds from
+> single-stock DCF. See [[concepts/verifier-bypass]].
 
 The verifier's standard intrinsic valuation step relies on `audit_financial_valuation`, which runs a server-side DCF (Discounted Cash Flow) and comparable peer multiple audit. That works for single stocks, but it cannot run against ETFs and index funds, which do not file standalone GAAP income or cash-flow statements.
 

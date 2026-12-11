@@ -48,7 +48,7 @@ The core portfolio auto-research pipeline is located in `apps/engine/autoresearc
   - Context Anti-Bloat & Tiered Decay: Baseline-beating insights (`is_baseline_beat=True`) are preserved permanently (0% decay). Exploratory, non-winning insights decay at a 50% half-life per 30 days. Retrievals are capped at `limit=5`.
 - **Track-Specific Tooling**:
   - `query_past_research_memories(track_id, limit)`: Callable tool allowing the portfolio meta-researcher to pull historical hypothesis records on demand.
-  - For `track_claude` (the sole track executing skeptical verification), `researcher.py` provides the optional `inspect_verifier_rules_and_rejections` tool inside `run_tool_loop` (see [[concepts/verifier-bypass]]).
+  - For `track_claude`, `researcher.py` provides the optional `inspect_trade_rejections` tool inside `run_tool_loop`: it returns the deterministic guardrail list plus recent `REJECTED_*` rows for the track (see [[concepts/verifier-bypass]]).
 
 ## Predictor-Track Baseline Guard
 

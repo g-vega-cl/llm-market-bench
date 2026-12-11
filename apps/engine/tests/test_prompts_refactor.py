@@ -80,38 +80,6 @@ class TestPureDataInjectionUserPrompts:
             )
 
     # ------------------------------------------------------------------ #
-    # VERIFIER                                                             #
-    # ------------------------------------------------------------------ #
-
-    def test_verifier_user_no_persona(self):
-        assert "You are a skeptical senior investment verifier" not in prompts.VERIFIER_USER_PROMPT_TEMPLATE, (
-            "Persona belongs in VERIFIER_SYSTEM_PROMPT."
-        )
-
-    def test_verifier_user_no_sop_block(self):
-        assert "YOUR SKEPTICAL ANALYSIS SOP" not in prompts.VERIFIER_USER_PROMPT_TEMPLATE, (
-            "SOP belongs in VERIFIER_SYSTEM_PROMPT."
-        )
-
-    def test_verifier_user_has_required_placeholders(self):
-        for placeholder in [
-            "{ticker}",
-            "{signal}",
-            "{reasoning}",
-            "{portfolio_context}",
-            "{context}",
-            "{uncrowded_context}",
-        ]:
-            assert placeholder in prompts.VERIFIER_USER_PROMPT_TEMPLATE, (
-                f"Missing placeholder {placeholder} in VERIFIER_USER_PROMPT_TEMPLATE"
-            )
-
-    def test_verifier_system_owns_sop(self):
-        assert "YOUR SKEPTICAL ANALYSIS SOP" in prompts.VERIFIER_SYSTEM_PROMPT, (
-            "VERIFIER_SYSTEM_PROMPT must own the skeptical analysis SOP."
-        )
-
-    # ------------------------------------------------------------------ #
     # SYNTHESIS                                                            #
     # ------------------------------------------------------------------ #
 

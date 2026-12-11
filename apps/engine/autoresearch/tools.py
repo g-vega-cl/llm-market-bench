@@ -6,14 +6,14 @@ logger = logging.getLogger("engine")
 
 
 async def query_trade_postmortems(track_id: str = "track_default", limit: int = 10) -> str:
-    """Fetch recent model trade decisions and verifier rejections for a track to audit performance.
+    """Fetch recent model trade decisions and rejections for a track to audit performance.
 
     Args:
         track_id: Research track ID to audit.
         limit: Max decisions to retrieve.
 
     Returns:
-        Formatted summary string of recent trade decisions and verifier feedback.
+        Formatted summary string of recent trade decisions and rejection reasons.
     """
     try:
         from core.db import get_async_db_client
@@ -34,7 +34,7 @@ async def query_trade_postmortems(track_id: str = "track_default", limit: int = 
         for row in res.data:
             ticker = row.get("ticker", "UNKNOWN")
             action = row.get("signal") or row.get("decision") or "HOLD"
-            status = row.get("status") or row.get("verification_status") or "N/A"
+            status = row.get("status") or "N/A"
             reasoning = (row.get("reasoning") or "")[:150]
             lines.append(f"- [{status}] {action} {ticker}: {reasoning}")
 
@@ -139,12 +139,12 @@ async def query_past_newsletters(
         return f"Error querying past newsletters: {str(e)}"
 
 
-async def query_verifier_audit_context(
+async def query_guardrail_rejection_context(
     track_id: str = "track_claude",
     limit: int = 5,
     ticker: str | None = None,
 ) -> str:
-    """Fetch verifier system SOP prompt, recent verifier rejections, and strategic nudge for track_claude.
+    """Fetch the deterministic guardrail rules, recent REJECTED_* trades, and a strategic nudge for a track.
 
     Args:
         track_id: Research track ID to audit.
@@ -152,11 +152,11 @@ async def query_verifier_audit_context(
         ticker: Optional ticker filter.
 
     Returns:
-        Formatted verifier audit and strategic nudge string.
+        Formatted guardrail audit and strategic nudge string.
     """
-    from core.llm.tools import execute_inspect_verifier_rules_tool
+    from core.llm.tools import execute_inspect_trade_rejections_tool
 
-    return await execute_inspect_verifier_rules_tool(limit=limit, ticker=ticker, track_id=track_id)
+    return await execute_inspect_trade_rejections_tool(limit=limit, ticker=ticker, track_id=track_id)
 
 
 async def query_past_research_memories(track_id: str = "track_default", limit: int = 5) -> str:

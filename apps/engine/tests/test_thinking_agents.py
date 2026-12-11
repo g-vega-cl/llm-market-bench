@@ -7,7 +7,6 @@ from pydantic import BaseModel
 
 from autoresearch.researcher import PromptResearchResult
 from core.llm.daily_predictor_prompts import DailyPredictionOutput
-from core.models import VerificationResult
 
 
 class DummyPredictionResponse(BaseModel):
@@ -72,57 +71,6 @@ async def test_daily_predictor_enables_thinking_for_deepseek():
     assert "extra_body" in ds_call, "DeepSeek daily prediction must include extra_body"
     assert ds_call["extra_body"].get("thinking", {}).get("type") == "enabled", (
         f"DeepSeek daily prediction must enable thinking mode, got {ds_call.get('extra_body')}"
-    )
-
-
-@pytest.mark.asyncio
-async def test_verification_enables_thinking_for_deepseek():
-    """Verify that verify_trading_decision enables thinking mode for DeepSeek extraction."""
-    from core.llm.verification import verify_trading_decision
-    from core.models import DecisionObject
-
-    mock_client = MagicMock()
-    captured_kwargs = []
-
-    async def mock_create(**kwargs):
-        captured_kwargs.append(kwargs)
-        return VerificationResult(
-            status="APPROVED",
-            verification_reasoning="Sound DCF valuation",
-            confidence_score=90,
-        )
-
-    mock_client.chat.completions.create = mock_create
-
-    decision = DecisionObject(
-        ticker="NVDA",
-        signal="BUY",
-        model_provider="deepseek",
-        model_name="deepseek-flash",
-        quantity=10,
-        confidence=85,
-        reasoning="Strong demand",
-        source_id="src-1",
-    )
-
-    with (
-        patch.dict("core.llm.clients.CLIENT_FACTORIES", {"deepseek": lambda: mock_client}),
-        patch("core.llm.handlers.deepseek.run_tool_loop", new_callable=AsyncMock),
-        patch("core.llm.verification.log_reasoning_trace", new_callable=AsyncMock),
-        patch(
-            "execution.market_data.MarketDataManager.get_quote",
-            new_callable=AsyncMock,
-            return_value=MagicMock(price=120.0, exists=True),
-        ),
-        patch("core.llm.verification.retrieve_for_decision", return_value=""),
-    ):
-        await verify_trading_decision(decision, portfolio_context="", aggregated_context="")
-
-    assert len(captured_kwargs) > 0, "Expected DeepSeek client create call during verification"
-    ds_call = captured_kwargs[0]
-    assert "extra_body" in ds_call, "DeepSeek verification must include extra_body"
-    assert ds_call["extra_body"].get("thinking", {}).get("type") == "enabled", (
-        f"DeepSeek verification must enable thinking mode, got {ds_call.get('extra_body')}"
     )
 
 
@@ -218,7 +166,11 @@ async def test_autoresearcher_enables_thinking_for_deepseek():
         patch("autoresearch.tools.query_trade_postmortems", new_callable=AsyncMock, return_value="Postmortems"),
         patch("autoresearch.tools.query_past_newsletters", new_callable=AsyncMock, return_value="Newsletters"),
         patch("autoresearch.tools.search_wiki_concepts", new_callable=AsyncMock, return_value="Wiki concepts"),
-        patch("autoresearch.tools.query_verifier_audit_context", new_callable=AsyncMock, return_value="Verifier rules"),
+        patch(
+            "autoresearch.tools.query_guardrail_rejection_context",
+            new_callable=AsyncMock,
+            return_value="Verifier rules",
+        ),
     ):
         await researcher.run_research(
             report="Performance Report",
@@ -355,91 +307,6 @@ def test_anthropic_client_uses_anthropic_json_mode():
 
 
 @pytest.mark.asyncio
-async def test_verification_enables_thinking_for_anthropic_and_gemini():
-    """Verify that verification sets thinking parameters for Anthropic and Gemini."""
-    from google.genai import types
-
-    from core.llm.verification import verify_trading_decision
-    from core.models import DecisionObject
-
-    # 1. Anthropic test
-    mock_anthropic = MagicMock()
-    captured_anthropic = []
-
-    async def anthropic_create(**kwargs):
-        captured_anthropic.append(kwargs)
-        return VerificationResult(status="APPROVED", verification_reasoning="Sound", confidence_score=85)
-
-    mock_anthropic.chat.completions.create = anthropic_create
-
-    decision = DecisionObject(
-        ticker="AAPL",
-        signal="BUY",
-        model_provider="anthropic",
-        model_name="claude-haiku-4-5",
-        quantity=10,
-        confidence=85,
-        reasoning="Strong",
-        source_id="src-1",
-    )
-
-    with (
-        patch.dict("core.llm.clients.CLIENT_FACTORIES", {"anthropic": lambda: mock_anthropic}),
-        patch("core.llm.handlers.anthropic.run_tool_loop", new_callable=AsyncMock),
-        patch("core.llm.verification.log_reasoning_trace", new_callable=AsyncMock),
-        patch(
-            "execution.market_data.MarketDataManager.get_quote",
-            new_callable=AsyncMock,
-            return_value=MagicMock(price=150.0, exists=True),
-        ),
-        patch("core.llm.verification.retrieve_for_decision", return_value=""),
-    ):
-        await verify_trading_decision(decision, portfolio_context="", aggregated_context="")
-
-    assert len(captured_anthropic) > 0
-    assert captured_anthropic[0].get("thinking") == {"type": "enabled", "budget_tokens": 1024}
-
-    # 2. Gemini test
-    mock_gemini = MagicMock()
-    captured_gemini = []
-
-    async def gemini_create(**kwargs):
-        captured_gemini.append(kwargs)
-        return [VerificationResult(status="APPROVED", verification_reasoning="Sound", confidence_score=85)]
-
-    mock_gemini.chat.completions.create = gemini_create
-
-    decision_gemini = DecisionObject(
-        ticker="AAPL",
-        signal="BUY",
-        model_provider="gemini",
-        model_name="gemini-3.5-flash-lite",
-        quantity=10,
-        confidence=85,
-        reasoning="Strong",
-        source_id="src-2",
-    )
-
-    with (
-        patch.dict("core.llm.clients.CLIENT_FACTORIES", {"gemini": lambda: mock_gemini}),
-        patch("core.llm.handlers.gemini.run_tool_loop", new_callable=AsyncMock),
-        patch("core.llm.verification.log_reasoning_trace", new_callable=AsyncMock),
-        patch(
-            "execution.market_data.MarketDataManager.get_quote",
-            new_callable=AsyncMock,
-            return_value=MagicMock(price=150.0, exists=True),
-        ),
-        patch("core.llm.verification.retrieve_for_decision", return_value=""),
-    ):
-        await verify_trading_decision(decision_gemini, portfolio_context="", aggregated_context="")
-
-    assert len(captured_gemini) > 0
-    assert captured_gemini[0].get("thinking_config") is not None
-    assert captured_gemini[0]["thinking_config"].thinking_level in (types.ThinkingLevel.LOW, "LOW")
-    assert captured_gemini[0]["thinking_config"].thinking_budget is None
-
-
-@pytest.mark.asyncio
 async def test_autoresearcher_enables_thinking_for_anthropic_and_gemini():
     """Verify that autoresearch passes thinking arguments for Anthropic and Gemini."""
     from google.genai import types
@@ -469,7 +336,7 @@ async def test_autoresearcher_enables_thinking_for_anthropic_and_gemini():
         patch("autoresearch.tools.query_trade_postmortems", new_callable=AsyncMock, return_value=""),
         patch("autoresearch.tools.query_past_newsletters", new_callable=AsyncMock, return_value=""),
         patch("autoresearch.tools.search_wiki_concepts", new_callable=AsyncMock, return_value=""),
-        patch("autoresearch.tools.query_verifier_audit_context", new_callable=AsyncMock, return_value=""),
+        patch("autoresearch.tools.query_guardrail_rejection_context", new_callable=AsyncMock, return_value=""),
         patch("core.llm.handlers.anthropic.run_tool_loop", new_callable=AsyncMock),
         patch("core.llm.handlers.gemini.run_tool_loop", new_callable=AsyncMock),
     ):

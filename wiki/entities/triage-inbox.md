@@ -50,6 +50,10 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `wiki/entities/llm-leaderboard.md`:77-79 — the page description still lists a 60-day window, `LeaderboardPodium` and `ModelComparison`, none of which exist under `apps/web/src` today; pre-existing drift, not removed by this branch (noticed 2026-12-10 during `feat/leaderboard-cards`; grep over `apps/web/src`).
 - [ ] `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx` — a manually plotted id that is missing from the 4-hour comparison payload still counts toward the 5-series cap while drawing no line and showing no chip, so one slot can be silently spent until the cache refreshes (noticed 2026-12-10 during `feat/leaderboard-cards`; read from the code, not reproduced — needs a bot published between cache warmings).
 
+- [ ] [UNVERIFIED] `apps/engine/autoresearch/evaluator.py`:33,44,57 — the weekly report still labels rejections "Trade Rejection & Verifier Analysis" / "Verifier Reason" after the verifier was deleted; red-line file, left untouched by `feat/remove-verifier` (noticed 2026-12-11 during `feat/remove-verifier`; grep of the file).
+- [ ] [UNVERIFIED] `apps/web/src/config/how-it-works.json`:72 — phase 5 bullet claims a "50% Confidence Penalty" for signals missing tool calls, but `core/llm/analysis_pipeline/validation.py`:262-271 hard-rejects them and `decision_processor.py`:174-182 records `REJECTED_TOOL_USAGE`; no code adjusts confidence (noticed 2026-12-11 during `feat/remove-verifier`; read from the code).
+- [ ] [UNVERIFIED] `apps/engine/scripts/generate_schema_docs.py`:36 — the generator's decisions-status list omits `REJECTED_STALE_QUOTE` (emitted at `decision_processor.py`:207) and still lists `REJECTED_PRICE_DEVIATION`/`REJECTED_LIMIT_PRICE`, which `raw/docs/database-schema.md`:109 marks historical; regenerating would rewrite the committed doc (noticed 2026-12-11 during `feat/remove-verifier`; compared generator output to the committed file).
+
 ## Related
 
 - [[entities/verify-skill]]

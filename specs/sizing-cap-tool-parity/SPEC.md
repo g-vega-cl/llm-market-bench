@@ -20,7 +20,6 @@ the trade with `REJECTED_POSITION_CAP` when the position already exceeds the cei
 - WHEN a BUY decision has `_tool_quantity` set, THE SYSTEM SHALL size from it rather than from `allocation_percentage` × buying power.
 - WHEN held value + order value exceeds the cap, THE SYSTEM SHALL reduce quantity to the largest whole share count inside the cap (floor).
 - WHEN the held position already exceeds the cap, THE SYSTEM SHALL reject the BUY as `REJECTED_POSITION_CAP` and shall not fall back to a 1-share order.
-- WHEN the verifier raises quantity via `ADJUSTED_ALLOCATION`, THE SYSTEM SHALL re-apply the cap before execution.
 - WHEN the tool recommended N shares and the fill is M ≠ N, THE SYSTEM SHALL record both numbers in decision metadata and log the diff.
 - WHEN `calculate_*` tool results are in message history, THE SYSTEM SHALL extract the recommended quantity for that ticker and side (last call wins).
 

@@ -705,24 +705,16 @@
     }
 }
 
-/* Comparison chart: the d3 frame draws in an 800-unit viewBox, so below ~34rem of
-   card width its 13-unit axis labels land under 7px. The narrow frame redraws the
-   same series in a 340-unit viewBox, where those labels sit on the 12px tier.
-   Container query, not a viewport breakpoint: the card's own width decides. */
-.chart-swap {
-    container-type: inline-size;
+/* Comparison chart: d3 draws in CSS pixels, so the frame owns the aspect and the
+   drawing reads its own box size. No viewBox, no per-viewport frame variants. */
+.chart-frame {
+    position: relative;
+    aspect-ratio: 2 / 1;
 }
 
-.chart-swap > .chart-compact {
-    display: none;
-}
-
-@container (max-width: 34rem) {
-    .chart-swap > .chart-wide {
-        display: none;
-    }
-
-    .chart-swap > .chart-compact {
-        display: block;
-    }
+.chart-frame > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
 }

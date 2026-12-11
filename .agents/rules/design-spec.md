@@ -10,7 +10,7 @@ Canonical UI rules for `apps/web` & `packages/ui-design-system`.
 
 ## 1. CSS-first layout
 
-1. **CSS Grid and Flexbox over JS**: Use `grid`, `flex`, `flex-wrap`, `items-stretch`, and `justify-between` for all 1D/2D layouts. Never use `window.innerWidth`, `matchMedia`, or `ResizeObserver` for columns, sizing, or stacking, except `<canvas>`/WebGL pixel buffers.
+1. **CSS Grid and Flexbox over JS**: Use `grid`, `flex`, `flex-wrap`, `items-stretch`, and `justify-between` for all 1D/2D layouts. Never use `window.innerWidth`, `matchMedia`, or `ResizeObserver` for columns, sizing, or stacking, except `<canvas>`/WebGL pixel buffers and SVG charts drawn in CSS px, which may read their own box (a scaled `viewBox` cannot hold 12px type).
 2. **Zero inline `style={{ ... }}` for design**: Use Tailwind grids (`grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]`) and tokens (`text-success`, `text-danger`, `text-voxel-muted`, `bg-voxel-trough`). `style` only for runtime percentages (`width: `${percent}%``).
 3. **CSS pseudo-classes over JS listeners**: Use `:hover`, `:active`, `:focus-within`, `group-hover:`, and `.voxel-btn:active` instead of `onMouseEnter`/`onMouseLeave` state or JS animation loops.
 
@@ -57,14 +57,14 @@ Ban `text-base`, `text-2xl`..`text-7xl`, `text-[9px]`/`text-[10px]`, and `font-m
 
 ## 5. Tactile Matcha & Cedar / Cheddar Voxel geometry
 
-1. **Sharp Voxel geometry**: Use `rounded-none` (ban `rounded-md`/`xl`/`2xl`/`full`). `.voxel-card` uses 2px bevels (`border-voxel-bevel-hi` top/left, `border-voxel-bevel-lo` bottom/right) + `4px 4px 0px` shadow. `.voxel-trough` inverts bevels; `.voxel-btn` depresses `translate(2px, 2px)`.
+1. **Sharp Voxel geometry**: `rounded-none` (ban `rounded-md`/`xl`/`2xl`/`full`). `.voxel-card` uses 2px bevels (`border-voxel-bevel-hi` top/left, `border-voxel-bevel-lo` bottom/right) + `4px 4px 0px` shadow. `.voxel-trough` inverts bevels; `.voxel-btn` depresses `translate(2px, 2px)`.
 2. **Palette tokens**: Canvas `bg-voxel-canvas` (`#141c18`), Card `bg-voxel-surface` (`#1d2822`), Elevated `bg-voxel-elevated` (`#26362e`), Trough `bg-voxel-trough` (`#101713`), Ink `text-voxel-ink` (`#f2ead3`), Muted `text-voxel-muted` (`#9eb0a3`), Cheddar `bg-accent`/`text-accent` (`#f0a830`), Signals `text-success` (`#68d391`), `text-danger` (`#e56b55`), `text-info` (`#7ab89e`).
 3. **WCAG AAA (`>= 7:1`)**: Solid `bg-accent` tags require `text-voxel-trough` (never white). Badge dots use `gap-1.5` (never `mr-1.5`).
-4. **Zero emojis**: Use crisp text and square pixel indicators in UI chrome.
+4. **Zero emojis**: Crisp text and square pixel indicators.
 
 ## 6. Information density & layout budgets
 
-1. **Topbar 3-item budget**: Show strictly `B` (Home), `Recipes`, and `Lab` at uniform `h-9 w-9` (`inline-flex items-center justify-center`), plus `Login`/`Logout` at `h-9`. Zero sidebars; Portfolios lives in `/lab`.
+1. **Topbar 3-item budget**: Show strictly `B` (Home), `Recipes`, and `Lab` at uniform `h-9 w-9`, plus `Login`/`Logout` at `h-9`. No sidebars; Portfolios in `/lab`.
 2. **Page 3-block budget**: Max 3 major vertical blocks per page.
 3. **Row 3-stat budget**: Max 3 data points per row or card slot.
 4. **Zero nested cards**: Never nest `.voxel-card` inside `.voxel-card`; use `.voxel-trough` slots inside cards.
@@ -73,8 +73,8 @@ Ban `text-base`, `text-2xl`..`text-7xl`, `text-[9px]`/`text-[10px]`, and `font-m
 ## 7. Loading states, CLS prevention & zero spinners
 
 1. **SSR & `keepPreviousData`**: Prefer SSR pre-hydration (`fallback={null}`) and `placeholderData: keepPreviousData` on tab/timeframe switches.
-2. **Voxel skeletons, zero spinners**: Use `Skeleton` or `LoadingBoundary` (`rounded-none`, `bg-voxel-trough`/`bg-voxel-elevated`, `animate-pulse motion-reduce:animate-none`, `aria-hidden="true"`). Ban `LoadingSpinner` and `animate-spin`; pending buttons use `Button[isLoading]` (`aria-busy="true"`).
-3. **No optimistic mutations**: Wait for server confirmation with `Button[isLoading]` and `ErrorCard` on failure; ban speculative `onMutate` cache rewrites.
+2. **Voxel skeletons, zero spinners**: Use `Skeleton`/`LoadingBoundary` (`rounded-none`, `bg-voxel-trough`/`bg-voxel-elevated`, `animate-pulse motion-reduce:animate-none`, `aria-hidden="true"`). Ban `LoadingSpinner`/`animate-spin`; pending buttons use `Button[isLoading]` (`aria-busy="true"`).
+3. **No optimistic mutations**: Wait for server confirmation (`Button[isLoading]`, `ErrorCard` on failure); ban speculative `onMutate` rewrites.
 4. **In-memory fallback**: Retain last valid server payload on transient disconnects.
 5. **Anchor stability**: Keep auxiliary tab panels below primary tables and hero charts.
 6. **Query settlement**: Gate secondary CTAs/volatile badges with `isQuerySettled(queries, isTransitionPending)` (`lib/query-client.tsx`).

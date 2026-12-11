@@ -204,6 +204,13 @@ if [ "$WEB" = true ] || [ "$FAST" = true ]; then
   if [ "$FAST" = false ]; then
     echo "--> Running Web build..."
     (cd apps/web && pnpm run build)
+
+    # Geometry no source-level check can see: jsdom has no layout engine, so the
+    # suite certifies the code and not the pixels. This serves the build, drives
+    # the system chromium over CDP and asserts measured invariants (label size,
+    # gutter, overflow) at five widths.
+    echo "--> Auditing the rendered leaderboard at 320-1280px (CDP)..."
+    node "$REPO_ROOT/scripts/render-audit.mjs" --serve apps/web
   fi
 fi
 

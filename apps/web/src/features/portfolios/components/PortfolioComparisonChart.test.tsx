@@ -64,6 +64,58 @@ describe('PortfolioComparisonChart — uses design system', () => {
         expect(svg()?.textContent).not.toContain('S&P 500');
     });
 
+    it('draws in CSS pixels from its own box, not in a fixed viewBox', () => {
+        const { container } = render(
+            <PortfolioComparisonChart
+                data={[
+                    {
+                        portfolioId: 'port-1',
+                        ownerId: 'owner-1',
+                        performance: [
+                            { date: '2026-05-01', value: 0 },
+                            { date: '2026-05-03', value: 5 },
+                        ],
+                    },
+                ]}
+                selectedBenchmark="SPY"
+            />,
+        );
+
+        const svg = container.querySelector('[data-testid="portfolio-comparison-svg"]');
+        // A viewBox would scale the type with the drawing; measured pixels cannot.
+        expect(svg?.hasAttribute('viewBox')).toBe(false);
+        expect(svg?.getAttribute('width')).toBe('100%');
+        expect(svg?.getAttribute('preserveAspectRatio')).toBeNull();
+
+        const frame = svg?.parentElement;
+        expect(frame?.className).toContain('chart-frame');
+    });
+
+    it('puts the axis labels on the 12px type tier', () => {
+        const { container } = render(
+            <PortfolioComparisonChart
+                data={[
+                    {
+                        portfolioId: 'port-1',
+                        ownerId: 'owner-1',
+                        performance: [
+                            { date: '2026-05-01', value: 0 },
+                            { date: '2026-05-03', value: 5 },
+                        ],
+                    },
+                ]}
+                selectedBenchmark="SPY"
+            />,
+        );
+
+        // d3 sets font-size on the axis group; the tick text inherits it.
+        const axisGroups = [...container.querySelectorAll('svg g')].filter(
+            (g) => g.getAttribute('font-size') === '12',
+        );
+        expect(axisGroups.length).toBeGreaterThanOrEqual(2);
+        expect(container.querySelectorAll('svg .tick').length).toBeGreaterThan(0);
+    });
+
     it('defensively handles invalid dates, NaN values, and duplicate dates in performance and benchmark data', () => {
         const data = [
             {

@@ -73,6 +73,7 @@ Full detail and commands in [[entities/open-operations-followups]].
 
 ### Quantitative Models & Statistical Alpha
 
+- [ ] - **Deflated Sharpe (DSR) + PBO on the leaderboard** — publish multiple-testing-adjusted stats beside raw Sharpe (Bailey–López de Prado), because a leaderboard of N prompt variants is a selection problem whether or not we admit it. DSR is computable today: observed Sharpe + `T` from `portfolio_performance` daily `total_equity`, trials `N` from `prompt_experiments` (`variant_tag` lineage, `status` kept/discarded/crashed). PBO (CSCV) needs a T×N aligned return matrix that live portfolios don't persist — compute offline from the local ratchet/walk-forward tournament (`apps/engine/local_autoresearch/quant_analytics.py`, `significance_funnel.py`) and publish as a methodology page. Nothing in the repo computes either today; `significance_funnel.py` has one single-test binomial p-value.
 - [ ] **Money Flow Model** - Make a model (based on financial papers) to track money flows.
 - [ ] **Statistical Predictions** - Implement Monte Carlo simulations, Random Forest, and other ML-based prediction models
 - [ ] - Look for statistical analysis for markets

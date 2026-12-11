@@ -63,6 +63,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `apps/engine/audit/max_pain_auditor.py`:47 — pre-existing auditor inspects only `portfolio_positions` (`LONG` holdings) and does not inspect `trades` `SHORT` lots added by symmetric Max Pain shorting (noticed 2026-12-11 during symmetric shorting work; read from lines 40-70 of `max_pain_auditor.py`).
 - [ ] `db/migrations/20261209213000_sector_rpc_session_edges.sql`:116 — legacy RPC retains 100% single-side fallback when only longs or only shorts exist (`sector_trading.py` now caps each side at 50%); left untouched as unused by current Python callers (noticed 2026-12-11 during symmetric shorting work; read from the migration).
 - [ ] `apps/engine/execution/sector_horizon_trading.py`:54 — pre-existing `trades.executed_at` mix alongside other `sector_trading.py` queries already noted in `wiki/concepts/state-machines.md`:324 (noticed 2026-12-11 during symmetric shorting work; verified against `state-machines.md`).
+- [ ] [UNVERIFIED] `.agents/skills/verify/scripts/verify.sh`:199 — `TOUCHED_PROD` shotgun-surgery filter uses `grep -vE 'test|...'`, which drops production files containing `test` (such as `attestation.py` or `backtest_autoresearch.py`) from the touched-file count (noticed 2026-12-11 during `feat/diff-proportionality`; read from the code, not reproduced).
 
 ## Related
 

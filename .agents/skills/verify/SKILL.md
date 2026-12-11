@@ -104,7 +104,7 @@ Skip straight to Section 4 when `BLOCKING` is 0 and no product-behavior ambiguit
 Self-check before replying (or run `python3 apps/engine/agent_finish_status.py --status`): are all acceptance checks green, `verify.sh` passing, the worktree clean, and `BLOCKING` findings at 0? End every verification run with this 6-line block plus the mandatory 2-line turn footer (add `Unverified:` only if non-empty):
 
 ```text
-Changed:        <short file/scope summary>
+Changed:        <short file/scope summary> (prod +X/-Y (net ±Z, N files) | tests +T/-U (M files))
 Checks:         <verify.sh target> PASS | Acceptance checks: <N/N> PASS | Tier 7: <PASS|WARN|FAIL> ([reviewer](conversation://<id>))
 BLOCKING:       0 (or numbered list if >0)
 NON-BLOCKING:   <count; max 3 one-liners in this diff, not auto-fixed, or None>

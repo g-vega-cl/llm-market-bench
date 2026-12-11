@@ -92,10 +92,31 @@ if [ -n "$REDLINE_TOUCHED" ] && [ "${ALLOW_REDLINE_EDIT:-0}" != "1" ]; then
   exit 1
 fi
 
-NON_TEST_DIFF_LINES=$(git diff --numstat "$BASE_REF" -- 'apps/' 'packages/' ':!*test*' ':!*.lock' ':!*pnpm-lock*' 2>/dev/null | awk '{s += $1 + $2} END {print s + 0}')
-if [ "${NON_TEST_DIFF_LINES:-0}" -gt 300 ]; then
-  echo "WARNING [DIFF SIZE > 300 LINES]: $NON_TEST_DIFF_LINES non-test lines changed. AI review recall drops sharply past 150-300 lines; ensure Cold Reviewer inspects 100% of touched files."
-fi
+print_diff_footprint() {
+  local stats p_add p_del p_net p_files t_add t_del t_files
+  stats=$(git diff --numstat --no-renames "$BASE_REF" -- 'apps/' 'packages/' ':!*.lock' ':!*pnpm-lock*' 2>/dev/null | awk -F'\t' '
+    {
+      add = ($1 == "-" ? 0 : $1 + 0)
+      del = ($2 == "-" ? 0 : $2 + 0)
+      if ($3 ~ /(^|\/)(tests?|__tests__)\// || $3 ~ /(^|\/)test_[^/]+$/ || $3 ~ /(_test|\.test|\.spec)\.[^/]+$/) {
+        ta += add; td += del; tf += 1
+      } else {
+        pa += add; pd += del; pf += 1
+      }
+    }
+    END { printf "%d %d %d %d %d %d\n", pa + 0, pd + 0, pf + 0, ta + 0, td + 0, tf + 0 }
+  ')
+  read -r p_add p_del p_files t_add t_del t_files <<<"$stats"
+  p_net=$((p_add - p_del))
+  local net_str
+  if [ "$p_net" -ge 0 ]; then net_str="+$p_net"; else net_str="$p_net"; fi
+  echo "Diff footprint: prod +${p_add}/-${p_del} (net ${net_str}, ${p_files} files) | tests +${t_add}/-${t_del} (${t_files} files)"
+  local non_test_lines=$((p_add + p_del))
+  if [ "$non_test_lines" -gt 300 ]; then
+    echo "WARNING [DIFF SIZE > 300 LINES]: $non_test_lines non-test lines changed. AI review recall drops sharply past 150-300 lines; ensure Cold Reviewer inspects 100% of touched files."
+  fi
+}
+print_diff_footprint
 
 # Re-index and embed QMD vector search if available (skip inside sandboxed ~/.config read-only sessions)
 if [ -s "${HOME:-/nonexistent}/.nvm/nvm.sh" ]; then

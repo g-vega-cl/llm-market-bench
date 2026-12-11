@@ -31,6 +31,7 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 6. Performance & Leaks: Any new N+1 loops, unindexed queries, unstripped embeddings, or unbounded scans?
 7. Subtraction & Topology: Can diff code be deleted instead, and does primary PostgreSQL <-> MiniPC PostgREST replica parity hold?
 8. Multimodal UI Check (when `.scratch/qa/*.png` paths are provided): Inspect the screenshots via `read` for clipped/off-screen elements, broken Voxel bevels, overlapping text, or contrast defects against `.agents/rules/design-spec.md`.
+9. Diff Proportionality (advisory only): Compare `git diff --stat` (production vs test lines, and net delta) against the 1-sentence goal. If the footprint is disproportionate to the ask, report it under `NON-BLOCKING` or `SIMPLER DESIGN`, never `BLOCKING`.
 </audit_checklist>
 
 <output_format>

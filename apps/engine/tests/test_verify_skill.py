@@ -308,3 +308,68 @@ def test_cold_reviewer_checks_state_space_and_implicit_lifecycles():
     assert "wiki/concepts/state-machines.md" in content
     assert "implicit" in content and ("boolean" in content or "nullable" in content)
     assert "state" in content and "transition" in content
+
+
+def test_cold_reviewer_checks_diff_proportionality_without_blocking():
+    """Cold reviewer prompt must check diff size against goal as advisory, never BLOCKING."""
+    reviewer_md = REPO_ROOT / ".pi" / "agents" / "reviewer.md"
+    assert reviewer_md.is_file(), ".pi/agents/reviewer.md must exist"
+    content = reviewer_md.read_text()
+    lower = content.lower()
+    assert "git diff --stat" in lower
+    assert "proportionality" in lower or "proportional" in lower
+    assert "non-blocking" in lower and "simpler design" in lower
+
+
+def test_verify_script_prints_always_on_diff_footprint(tmp_path):
+    """verify.sh must define print_diff_footprint and split prod vs test lines accurately."""
+    import os
+    import re
+    import subprocess
+
+    content = VERIFY_SCRIPT.read_text()
+    match = re.search(r"print_diff_footprint\(\)\s*\{.*?\n\}", content, re.DOTALL)
+    assert match is not None, "verify.sh must define print_diff_footprint()"
+
+    repo = tmp_path / "repo"
+    (repo / "apps" / "engine" / "tests").mkdir(parents=True)
+    (repo / "apps" / "engine" / "tasks").mkdir(parents=True)
+    (repo / "apps" / "engine" / "tasks" / "backtest_runner.py").write_text("x = 1\n")
+    (repo / "apps" / "engine" / "tests" / "test_backtest.py").write_text("def test_x():\n    assert True\n")
+    (repo / "pnpm-lock.yaml").write_text("lock: 1\n")
+
+    # Strip GIT_* vars inherited from outer git hooks (pre-commit sets GIT_DIR/GIT_INDEX_FILE).
+    clean_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.com"], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], env=clean_env, check=True)
+
+    # Modify 2 prod lines (+2/-1 -> net +1), 3 test lines (+3/-0), and lockfile (ignored).
+    (repo / "apps" / "engine" / "tasks" / "backtest_runner.py").write_text("x = 2\ny = 3\n")
+    (repo / "apps" / "engine" / "tests" / "test_backtest.py").write_text(
+        "def test_x():\n    assert True\n\ndef test_y():\n    assert 1 == 1\n"
+    )
+    (repo / "pnpm-lock.yaml").write_text("lock: 2\nmore: 3\n")
+
+    script = f"{match.group(0)}\nBASE_REF=HEAD\nprint_diff_footprint\n"
+    res = subprocess.run(["bash", "-c", script], cwd=repo, env=clean_env, capture_output=True, text=True, check=True)
+    assert "Diff footprint: prod +2/-1 (net +1, 1 files) | tests +3/-0 (1 files)" in res.stdout
+    assert "WARNING [DIFF SIZE > 300 LINES]" not in res.stdout
+
+    # Renames from prod to test must still classify each file accurately via --no-renames + -F'\t'.
+    subprocess.run(
+        ["git", "-C", str(repo), "mv", "apps/engine/tasks/backtest_runner.py", "apps/engine/tests/test_moved.py"],
+        env=clean_env,
+        check=True,
+    )
+    res_mv = subprocess.run(["bash", "-c", script], cwd=repo, env=clean_env, capture_output=True, text=True, check=True)
+    assert "Diff footprint: prod +0/-1 (net -1, 1 files) | tests +5/-0 (2 files)" in res_mv.stdout
+
+
+def test_verify_skill_finish_gate_includes_diff_footprint():
+    """Finish Gate Changed: line in verify/SKILL.md must include diff footprint."""
+    content = VERIFY_SKILL_MD.read_text()
+    assert "prod +" in content and "tests +" in content

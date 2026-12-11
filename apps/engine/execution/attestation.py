@@ -25,6 +25,14 @@ from typing import Any
 from core.config import logger
 from core.db import get_db_client
 from execution.alpaca_broker import AlpacaBroker, _format_alpaca_error, _is_terminal_rejection
+from execution.receipt_book import (
+    RECEIPT_UNKNOWN,
+    SUBMITTING,
+    claim_receipt,
+    existing_receipt,
+    lane_for_trade,
+)
+from execution.receipt_book import write_row as _write_attestation_row
 from execution.venue_side import PRIMARY, account_for, account_for_side, venue_side
 
 ATTEST_QTY = 1
@@ -50,7 +58,6 @@ FLATTEN_LEAD_SECONDS = 150
 # grace is not free: the session gate closes at 16:00, so every second of grace is a second
 # of the close window the sweep can never claim.
 UNATTESTED_GRACE_SECONDS = 60
-RECEIPT_UNKNOWN = "UNKNOWN"
 
 
 def client_order_id(lane: str, ticker: str, signal: str, trade_id: Any) -> str:
@@ -128,39 +135,6 @@ async def _submit(client: Any, ticker: str, side: str, qty: int, cid: str) -> di
         return {"status": status, "order_id": None, "note": note}
 
 
-def existing_receipt(sb: Any, trade_id: Any) -> dict[str, Any] | None:
-    """The receipt already written for this trade, whatever lane string spelled its cid.
-
-    The client_order_id embeds the lane, and two code paths name the same portfolio
-    differently (the agent name and its portfolio uuid). On 2026-12-02 that produced two
-    one-share SGOV sells 0.87 s apart for one trade — Alpaca has no idempotency on our
-    behalf, so the trade id is the only thing both spellings agree on.
-    """
-    if sb is None or trade_id is None:
-        return None
-    try:
-        res = (
-            sb.table("order_attestations")
-            .select("client_order_id,status,order_id,attest_qty")
-            .eq("trade_id", str(trade_id))
-            .eq("kind", "trade")
-            .limit(1)
-            .execute()
-        )
-    except Exception:
-        # Fail closed: a receipt we could not read is not a receipt that does not exist. The
-        # caller refuses to submit on UNKNOWN, because a PostgREST blip must not become a
-        # second venue order for one ledger trade.
-        logger.exception("[Alpaca] Could not check for an existing receipt on trade %s", trade_id)
-        return {"client_order_id": None, "status": RECEIPT_UNKNOWN, "order_id": None, "attest_qty": None}
-    rows = getattr(res, "data", None) or []
-    if not rows:
-        return None
-    # An ERROR row means our side failed before the venue saw it, so a fresh attempt is
-    # the right move; every other status is evidence that an order already exists.
-    return rows[0]
-
-
 def _write_trade_evidence(
     sb: Any,
     trade_id: Any,
@@ -185,15 +159,6 @@ def _write_trade_evidence(
     except Exception:
         logger.exception("[Alpaca] Failed to persist attestation for trade %s", trade_id)
         return False
-
-
-def _write_attestation_row(sb: Any, row: dict[str, Any]) -> None:
-    if sb is None:
-        return
-    try:
-        sb.table("order_attestations").upsert(row, on_conflict="client_order_id").execute()
-    except Exception:
-        logger.exception("[Alpaca] Failed to write attestation row %s", row.get("client_order_id"))
 
 
 async def attest_trade(
@@ -225,6 +190,23 @@ async def attest_trade(
     cid = client_order_id(lane, ticker, signal, discriminator)
     now = submitted_at or datetime.now(UTC)
     stamp = now.isoformat()
+
+    if sb is None:
+        # A caller that passes no book (Portfolio.execute_trade does) used to send the order
+        # and write nothing: no receipt row, no trade evidence, so the unattested sweep saw
+        # the same trade 60 s later and sent a second one-share order. The claim only means
+        # something if there is a book to write it to, so resolve the shared client here.
+        try:
+            sb = get_db_client()
+        except Exception:
+            logger.exception("[Alpaca] No receipt book available for trade %s; refusing to send", trade_id)
+            return {
+                "status": RECEIPT_UNKNOWN,
+                "order_id": None,
+                "client_order_id": cid,
+                "side": side,
+                "skipped": "receipt_unreadable",
+            }
 
     already = existing_receipt(sb, trade_id)
     if already is not None and already.get("status") == RECEIPT_UNKNOWN:
@@ -259,22 +241,25 @@ async def attest_trade(
     )
     venue_account = getattr(broker, "account_for_side", lambda _s: None)(side)
 
-    if not force and not session_is_open(now):
-        _write_attestation_row(
-            sb,
-            _row(
-                cid,
-                ticker,
-                side,
-                signal,
-                trade_id,
-                PENDING_OPEN,
-                None,
-                "session closed",
-                None,
-                venue_account=venue_account,
-            ),
-        )
+    # Claim the row before the order: the guard read above can miss a row another caller
+    # wrote a moment ago (or never wrote at all), and the venue cannot undo a second fill.
+    will_submit = force or session_is_open(now)
+    initial = SUBMITTING if will_submit else PENDING_OPEN
+    if not claim_receipt(
+        sb,
+        _row(cid, ticker, side, signal, trade_id, initial, None, None, None, venue_account=venue_account),
+        replace=bool(already is not None and already.get("status") == "ERROR"),
+    ):
+        logger.warning("[Alpaca] Receipt %s already claimed by another caller; not sending another", cid)
+        return {
+            "status": initial,
+            "order_id": None,
+            "client_order_id": cid,
+            "side": side,
+            "skipped": "already_claimed",
+        }
+
+    if not will_submit:
         _write_trade_evidence(sb, trade_id, PENDING_OPEN, None, "receipt parked until the session opens", None)
         logger.info("[Alpaca] Receipt parked for %s %s: session closed", side, ticker)
         return {
@@ -385,6 +370,7 @@ async def flatten_receipts(
         if single is not None:
             clients = {PRIMARY: single}
     if not clients:
+        logger.warning("[Alpaca] Flatten skipped: no venue clients configured")
         return []
 
     if hasattr(broker, "verify_accounts"):
@@ -478,6 +464,10 @@ async def flatten_receipts(
                     "venue_account": account_number,
                 }
             )
+    if not results:
+        # Nothing submitted is a state worth naming: on 2026-12-10/11 the same silence also
+        # meant "this function was never reached", and the two are indistinguishable in the log.
+        logger.info("[Alpaca] Flatten: no non-zero venue position to submit")
     return results
 
 
@@ -750,8 +740,11 @@ async def drain_unattested_trades(
         ticker = str(trade.get("ticker") or "").upper()
         if not ticker:
             continue
+        lane = lane_for_trade(sb_client, trade)
+        if lane is None:
+            continue
         result = await attest_trade(
-            lane=str(trade.get("portfolio_id") or "sys"),
+            lane=lane,
             ticker=ticker,
             signal=str(trade.get("signal") or ""),
             trade_id=trade["id"],
@@ -759,7 +752,9 @@ async def drain_unattested_trades(
             sb=sb_client,
             submitted_at=now,
         )
-        if result.get("status") not in (None, NO_VENUE_EVIDENCE, RECEIPT_UNKNOWN):
+        # A leg another caller already attested (or claimed) sends nothing: counting it made
+        # the sweep log "Attested N" every 30 s for a trade it never touched.
+        if result.get("status") not in (None, NO_VENUE_EVIDENCE, RECEIPT_UNKNOWN) and not result.get("skipped"):
             attested += 1
     if attested:
         logger.info("[Alpaca] Attested %d previously unmirrored leg(s)", attested)

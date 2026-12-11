@@ -141,6 +141,73 @@ def weather_alert(scan: LogScan) -> str | None:
     return None
 
 
+def flatten_alert(rows_today: int | None, positions: int | str) -> str | None:
+    """The close-time verdict on the flatten: rows landed *and* the book is actually flat.
+
+    Rows alone are not the pass condition. A day can write 53 flatten rows whose sells are all
+    rejected and still hold 53 positions, and a flat book needs no flatten rows at all — both
+    cases were misreported by counting rows only. Zero positions is decisive; an unreadable
+    count on either side is reported, never assumed.
+    """
+    if isinstance(positions, int) and positions == 0:
+        return None
+    if rows_today is None:
+        return "flatten row count unreadable after the close"
+    if not isinstance(positions, int):
+        if not rows_today:
+            return "no flatten rows after the close today (position count unknown)"
+        return "flatten rows landed after the close but the venue position count is unreadable"
+    if not rows_today:
+        return f"no flatten rows after the close today ({positions} position(s) still open at the venue)"
+    return f"{rows_today} flatten row(s) after the close but {positions} position(s) still open at the venue"
+
+
+def stuck_claim_params(now_utc: datetime, age_minutes: int = 10) -> list[tuple[str, str]]:
+    """Trade receipts claimed before their order — a claim that never became one has no stamp.
+
+    The claim row is written with ``submitted_at`` NULL and only gains a stamp once the venue
+    answers, so the age bound reads ``refreshed_at``. Bounded to today's ``kind='trade'`` rows:
+    an unbounded count would re-alert every run on one dead claim from weeks ago.
+    """
+    oldest = (now_utc - timedelta(minutes=age_minutes)).isoformat()
+    since = trading_day_start_utc_iso(now_utc)
+    return [
+        ("status", "eq.SUBMITTING"),
+        ("kind", "eq.trade"),
+        ("refreshed_at", f"gte.{since}"),
+        ("refreshed_at", f"lt.{oldest}"),
+    ]
+
+
+def _total_positions(primary_count: int | None) -> int | str:
+    """Both accounts, because the flatten covers both and one account's count is half the truth.
+
+    A non-list body (an auth/5xx error page) is unreadable, not zero: counting it as zero would
+    turn a held book into a flat one. A deployment with no secondary configured reports the
+    primary's count, which is the whole book it can see.
+    """
+    if primary_count is None:
+        return "?"
+    try:
+        from core.config import ALPACA_API_KEY_ACC0002, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY_ACC0002
+    except Exception:
+        return primary_count
+    if not (ALPACA_API_KEY_ACC0002 and ALPACA_SECRET_KEY_ACC0002):
+        return primary_count
+    try:
+        second = requests.get(
+            f"{ALPACA_PAPER_ENDPOINT}/v2/positions",
+            headers={"APCA-API-KEY-ID": ALPACA_API_KEY_ACC0002, "APCA-API-SECRET-KEY": ALPACA_SECRET_KEY_ACC0002},
+            timeout=15,
+        ).json()
+    except Exception:
+        return "?"
+    if not isinstance(second, list):
+        # `{"message": "unauthorized."}` parses fine and is not an empty book.
+        return "?"
+    return primary_count + len(second)
+
+
 def status_window(now_utc: datetime) -> tuple[str, str]:
     """(oldest, newest) for a status-gap count: today's trading day, past the grace."""
     oldest = trading_day_start_utc_iso(now_utc)
@@ -365,6 +432,7 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
 
     # 8. venue ----------------------------------------------------------------------
     venue = "not checked"
+    venue_positions: int | str = "?"
     try:
         from core.config import ALPACA_API_KEY, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY
 
@@ -380,8 +448,9 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
             alerts.append(f"alpaca account {venue}")
         else:
             positions = requests.get(f"{ALPACA_PAPER_ENDPOINT}/v2/positions", headers=headers, timeout=15).json()
-            held = len(positions) if isinstance(positions, list) else "?"
-            venue = f"positions={held} status={account.get('status')} cash={account.get('cash')}"
+            held = len(positions) if isinstance(positions, list) else None
+            venue_positions = _total_positions(held)
+            venue = f"positions={venue_positions} status={account.get('status')} cash={account.get('cash')}"
             if account.get("status") != "ACTIVE":
                 alerts.append(f"alpaca account status={account.get('status')}")
     except Exception as exc:  # noqa: BLE001 - a monitor reports, never raises
@@ -392,10 +461,18 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     if now_et.weekday() < 5 and now_et.hour >= 16:
         n_flat = count("attestation_feed", [("kind", "eq.flatten"), ("day", f"eq.{today}")], column="client_order_id")
         flatten = f"rows_today={n_flat if n_flat is not None else '?'}"
-        if not n_flat:
-            alerts.append("no flatten rows after the close today")
+        verdict = flatten_alert(n_flat, venue_positions)
+        if verdict:
+            alerts.append(verdict)
     elif session_open:
         flatten = "pending (runs 15:50-16:00 ET)"
+
+    # 8c. a claim with no order is invisible everywhere else ---------------------------
+    claims = count("order_attestations", stuck_claim_params(now), column="client_order_id")
+    if claims is None:
+        alerts.append("claim age count unreadable")
+    elif claims:
+        alerts.append(f"{claims} receipt(s) claimed but not submitted after 10m")
 
     # 9. web --------------------------------------------------------------------------
     try:

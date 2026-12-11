@@ -79,8 +79,11 @@ class FakeQuery:
     def limit(self, *_a, **_k):
         return self
 
-    def upsert(self, row, on_conflict=None):
+    def upsert(self, row, on_conflict=None, ignore_duplicates=False):
         self.store.setdefault("upserts", []).append(row)
+        self.mode = "upsert"
+        self.upsert_ignored = ignore_duplicates
+        self._claimed = row
         return self
 
     def update(self, payload):
@@ -101,6 +104,9 @@ class FakeQuery:
             return SimpleNamespace(data=rows)
         if self.payload and self.table_name == "trades":
             self.store.setdefault("trade_updates", []).append(self.payload)
+        if self.mode == "upsert":
+            # `resolution=ignore-duplicates` returns the row it inserted, so the claim wins.
+            return SimpleNamespace(data=[getattr(self, "_claimed", {})])
         return SimpleNamespace(data=None)
 
 

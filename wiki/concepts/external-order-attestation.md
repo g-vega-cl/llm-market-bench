@@ -63,6 +63,12 @@ ERROR        → SUBMITTED | FILLED | CANCELED | EXPIRED | REJECTED
 
 `BACKFILLED` stays terminal. `NO_MIRROR` is no longer a dead end: every lane attests, and the worker's in-session sweep converts a leg written as `NO_MIRROR` into a receipt of its own (a short is a sell of one share, a cover a buy of one). `PENDING_OPEN` means the receipt exists but the order has not been sent — the drain submits it once the session opens, because a market order sent before the bell is treated as at-the-open and expires unfilled.
 
+## One order per trade: the receipt row is claimed before the order
+
+Alpaca has no idempotency on our behalf, and a one-share receipt sent twice fills twice. `attest_trade` (`apps/engine/execution/attestation.py`, primitives in `apps/engine/execution/receipt_book.py`) therefore writes the row *first*, as `SUBMITTING`, and treats the insert as the lock: `client_order_id` is UNIQUE and the write is `resolution=ignore-duplicates`, so exactly one caller gets a row back and the loser returns `skipped="already_claimed"` without sending anything. The row is overwritten with the venue's answer after the submit; a `SUBMITTING` row that outlives its process is a visible gap (no order id, counted by the close check after ten minutes), which is the failure this design prefers to an invisible second fill.
+
+Both callers must spell the lane the same way or the lock has nothing to collide with: the owning lane attests under `portfolios.owner_id`, and the in-session sweep resolves that same name instead of the portfolio uuid, skipping a leg whose owner cannot be read. A retry over an `ERROR` row is a conditional `UPDATE … WHERE status = 'ERROR'`, so two callers that both read the same errored receipt cannot both send.
+
 ## The trade row copies the receipt book
 
 The receipt book is the truth and `trades.alpaca_status` is a copy of it, stamped every 300 s from the newest receipt that is neither `SUPERSEDED` (the row a retry replaced) nor `DUPLICATE` (a second fill for the same trade — both are real orders, only one may count as the trade's evidence). Stamping writes the venue order id, `alpaca_filled_at`, and the fill price with its activity id into `alpaca_note`; it never rewrites the ledger's own `price`, which is the strategy's number. Before this, a trade could read `EXPIRED` while Alpaca held its fill.

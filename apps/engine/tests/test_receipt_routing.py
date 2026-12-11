@@ -119,9 +119,11 @@ class FakeQuery:
     def order(self, *_a, **_k):
         return self
 
-    def upsert(self, row, on_conflict=None):
+    def upsert(self, row, on_conflict=None, ignore_duplicates=False):
         self.sb.written.append(dict(row))
         self.sb.on_conflict = on_conflict
+        self.upsert_ignored = ignore_duplicates
+        self._upserted = dict(row)
         return self
 
     def update(self, payload):
@@ -129,6 +131,9 @@ class FakeQuery:
         return self
 
     def execute(self):
+        if getattr(self, "_upserted", None) is not None:
+            # The claim's `resolution=ignore-duplicates` insert returns the row it wrote.
+            return SimpleNamespace(data=[self._upserted])
         status = self.filters.get("status")
         if status == att.PENDING_OPEN:
             return SimpleNamespace(data=[dict(r) for r in self.sb.parked])
@@ -273,6 +278,8 @@ async def test_recipe_receipt_uses_the_shared_route(monkeypatch):
     primary = FakeClient(account="PA3PRIMARY")
     secondary = FakeClient(account="PA3SECOND")
     broker = await _broker(primary, secondary)
+    # The receipt book resolves itself when a caller passes none; give it a local one.
+    monkeypatch.setattr(att, "get_db_client", lambda: FakeSB())
     monkeypatch.setattr(
         alpaca_mirror,
         "compute_fills",
@@ -342,8 +349,10 @@ async def test_no_secondary_refuses_sell_receipts(caplog):
     assert sell["status"] == "REJECTED"
     assert _sides(primary) == {"buy"}
     assert buy["status"] == "SUBMITTED"
-    note = (sb.written[0].get("raw") or {}).get("note", "")
-    assert "no secondary" in note.lower()
+    # The claim row comes first; the row that carries the verdict is the SELL's outcome row.
+    rejected = [r for r in sb.written if r.get("ledger_signal") == "SELL" and r.get("status") == "REJECTED"]
+    assert rejected, sb.written
+    assert "no secondary" in (rejected[0].get("raw") or {}).get("note", "").lower()
 
 
 async def test_venue_account_is_stamped_on_the_submit_path():

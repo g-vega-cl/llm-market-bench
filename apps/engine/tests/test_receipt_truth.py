@@ -62,6 +62,10 @@ class FakeQuery:
         if self.mode == "select":
             if self.fail:
                 raise RuntimeError("postgrest blip")
+            if self.table == "portfolios":
+                # One portfolio per fixture: its owner is the id the sweep asked about.
+                asked = next((v for c, kind, v in self.filters if c == "id" and kind == "eq"), "")
+                return SimpleNamespace(data=[{"owner_id": asked}] if asked else [])
             source = "receipts" if self.table == "order_attestations" else "select_rows"
             rows = list(self.store.get(source, []))
             for column, kind, value in self.filters:

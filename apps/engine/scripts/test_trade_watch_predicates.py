@@ -166,3 +166,113 @@ def test_traceback_furniture_is_not_an_exception(line: str):
 
     assert scan.faults == ()
     assert scan.weather == 0
+
+
+# --- the close-time flatten verdict ---------------------------------------------
+
+
+def test_the_flatten_alert_names_what_the_venue_still_holds():
+    """'0 rows' alone cannot be acted on: 53 open positions is the consequence."""
+    alert = tw.flatten_alert(0, 53)
+
+    assert alert is not None
+    assert "53 position(s)" in alert
+
+
+def test_the_flatten_alert_is_silent_once_rows_land_and_the_book_is_flat():
+    assert tw.flatten_alert(17, 0) is None
+
+
+def test_a_flat_book_needs_no_flatten_rows():
+    """Lanes that exit to zero leave the flatten nothing to send; that is a pass, not a FAIL."""
+    assert tw.flatten_alert(0, 0) is None
+
+
+def test_flatten_rows_whose_sells_were_rejected_still_alert():
+    """53 rows and 53 open positions is the failure: rows alone cannot be the pass condition."""
+    alert = tw.flatten_alert(53, 53)
+
+    assert alert is not None
+    assert "53 flatten row(s)" in alert
+    assert "53 position(s)" in alert
+
+
+def test_the_flatten_alert_is_honest_when_the_venue_could_not_be_read():
+    alert = tw.flatten_alert(0, "?")
+
+    assert alert is not None
+    assert "position count unknown" in alert
+
+
+def test_an_unreadable_flatten_count_is_not_reported_as_zero_rows():
+    alert = tw.flatten_alert(None, 53)
+
+    assert alert is not None
+    assert "unreadable" in alert
+
+
+def test_flatten_rows_with_an_unreadable_venue_count_still_alert():
+    """Rows prove the sweep ran; they do not prove the book is flat."""
+    alert = tw.flatten_alert(53, "?")
+
+    assert alert is not None
+    assert "unreadable" in alert
+
+
+def test_a_flat_book_passes_even_when_the_row_count_is_unreadable():
+    """Positions are the stronger evidence: nothing was open, so no flatten was needed."""
+    assert tw.flatten_alert(None, 0) is None
+
+
+# --- both accounts, and a broken read is not an empty account --------------------
+
+
+def _alpaca(monkeypatch, body, *, key: str | None = "k2", secret: str | None = "s2"):
+    import core.config as cfg
+
+    monkeypatch.setattr(cfg, "ALPACA_API_KEY_ACC0002", key, raising=False)
+    monkeypatch.setattr(cfg, "ALPACA_SECRET_KEY_ACC0002", secret, raising=False)
+    monkeypatch.setattr(cfg, "ALPACA_PAPER_ENDPOINT", "https://paper.example", raising=False)
+
+    class _Resp:
+        def json(self):
+            if isinstance(body, Exception):
+                raise body
+            return body
+
+    monkeypatch.setattr(tw.requests, "get", lambda *a, **k: _Resp())
+
+
+def test_the_position_count_sums_both_accounts(monkeypatch):
+    _alpaca(monkeypatch, [{"symbol": "A"}, {"symbol": "B"}])
+
+    assert tw._total_positions(3) == 5
+
+
+def test_an_error_body_is_not_an_empty_second_account(monkeypatch):
+    """`{'message': 'unauthorized.'}` parses fine and must not count as zero positions."""
+    _alpaca(monkeypatch, {"message": "unauthorized."})
+
+    assert tw._total_positions(3) == "?"
+
+
+def test_a_secondary_read_failure_is_unknown_not_half(monkeypatch):
+    _alpaca(monkeypatch, ConnectionError("blip"))
+
+    assert tw._total_positions(3) == "?"
+
+
+def test_a_single_account_deployment_reports_the_primary_count(monkeypatch):
+    _alpaca(monkeypatch, [], key=None, secret=None)
+
+    assert tw._total_positions(3) == 3
+
+
+def test_a_claim_that_never_became_an_order_is_a_fault():
+    """A SUBMITTING row has no submitted_at, so the age bound must be its refreshed_at."""
+    params = tw.stuck_claim_params(_now())
+
+    assert ("status", "eq.SUBMITTING") in params
+    assert ("kind", "eq.trade") in params
+    assert ("refreshed_at", "lt.2026-12-10T14:30:00+00:00") in params
+    assert any(k.startswith("gte.") for _, k in params), "an unbounded count re-alerts on old rows"

@@ -10,25 +10,114 @@ open, which would drift the account overnight while the ledger looked flat.
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.config import logger
 from core.time_utils import EASTERN_TZ
-from execution.attestation import flatten_receipts, in_flatten_window
+from execution.attestation import (
+    FLATTEN_LEAD_SECONDS,
+    FLATTEN_PREFIX,
+    flatten_receipts,
+    in_flatten_window,
+    trading_day_start_utc_iso,
+)
 from trading.market_calendar import get_market_calendar
+
+# States already logged per session-day: the maintenance loop ticks every 30 s inside the
+# closing ten minutes, so an unconditioned log would bury the one line that matters. Only the
+# once-per-day notices live here — the post-close verdict reads the receipt book instead,
+# because a restart wipes this dict and would otherwise report a healthy session as missed.
+_window_states: dict[str, set[str]] = {}
+
+
+def _say_once(day: str, state: str, level: int, message: str, *args: Any) -> None:
+    """Log ``message`` once per session-day per state, keeping only recent days."""
+    states = _window_states.setdefault(day, set())
+    if state in states:
+        return
+    states.add(state)
+    for stale in [d for d in _window_states if d < day]:
+        del _window_states[stale]
+    logger.log(level, message, *args)
+
+
+def _flatten_rows_today(sb_client: Any, now: datetime) -> int | None:
+    """Today's flatten receipts, or None when the book cannot be read."""
+    try:
+        res = (
+            sb_client.table("order_attestations")
+            .select("client_order_id", count="exact")
+            .eq("kind", FLATTEN_PREFIX)
+            .gte("submitted_at", trading_day_start_utc_iso(now))
+            .limit(1)
+            .execute()
+        )
+    except Exception:
+        # The caller reports "unverified" once; a traceback here would print every 300 s.
+        return None
+    total = getattr(res, "count", None)
+    if isinstance(total, int):
+        return total
+    # No Content-Range means no count: `len(rows)` of a limit(1) select is 1, not the total.
+    return None
 
 
 async def flatten_receipt_book_if_due(sb_client: Any, *, now: datetime | None = None) -> list[dict[str, Any]]:
-    """Flatten every non-zero venue position once the closing window opens."""
+    """Flatten every non-zero venue position once the closing window opens.
+
+    Every close-band decline is named. Until 2026-12-11 this function returned ``[]`` silently
+    whenever it was outside the window, so two sessions with zero flatten rows looked identical
+    to two sessions with nothing to flatten and nobody could tell which branch had run.
+    """
     now = now or datetime.now(UTC)
     now_et = now.astimezone(EASTERN_TZ)
+    day = now_et.date().isoformat()
     try:
         session = await asyncio.to_thread(get_market_calendar().session_for, now_et.date())
     except Exception:
         logger.exception("Market calendar lookup failed; skipping receipt flatten")
         return []
-    if session is None or not in_flatten_window(now_et, session[1]):
+    if session is None:
+        # A weekend or a holiday is not a fault: note it once, at INFO.
+        _say_once(day, "no-session", logging.INFO, "Flatten skipped: no trading session on %s", day)
+        return []
+    close_et = session[1]
+    if in_flatten_window(now_et, close_et):
+        _say_once(
+            day,
+            "window",
+            logging.INFO,
+            "Flatten window open at %s ET; flattening every receipt position",
+            now_et.strftime("%H:%M:%S"),
+        )
+    elif now_et >= close_et:
+        # Judge the day by the receipt book, not by this process's memory: a worker that
+        # restarted after the bell has no memory of a window it did enter, and one that did
+        # enter can prove it with a row. The count includes rows whose submit failed, so a
+        # flatten that fired and errored is the close check's positions half, not this line's.
+        rows = _flatten_rows_today(sb_client, now)
+        if rows == 0:
+            _say_once(
+                day,
+                "window-missed",
+                logging.WARNING,
+                "Flatten window missed for %s: no flatten receipt exists and no tick landed in [%s, %s) ET",
+                day,
+                (close_et - timedelta(seconds=FLATTEN_LEAD_SECONDS)).strftime("%H:%M:%S"),
+                close_et.strftime("%H:%M:%S"),
+            )
+        elif rows is None:
+            _say_once(
+                day,
+                "window-unverified",
+                logging.INFO,
+                "Flatten for %s could not be verified: today's flatten row count is unreadable",
+                day,
+            )
+        return []
+    else:
         return []
     results = await flatten_receipts(sb=sb_client, now_utc=now)
     if results:

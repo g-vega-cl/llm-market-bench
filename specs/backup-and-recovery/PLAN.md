@@ -72,8 +72,9 @@ Files: `scripts/restore_drill.sh`, `~/.config/systemd/user/backup-drill.{service
 - Decrypt the newest object; `docker run --rm` a `pgvector` image pinned to the same digest as production
   (`ankane/pgvector:latest` = PG 15.4 today), create `anon`, `authenticated`, `service_role` first.
 - `pg_restore` must print no `error:` and no `errors ignored on restore`.
-- Assert 75 tables / 6 views / 257 indexes / 119 policies / 3 triggers / 69 RLS tables / 4 extensions /
-  90 functions, and `max(trades.executed_at)`, `max(price_history.fetched_at)` within 7 days of the dump.
+- Assert at least 82 tables / 6 views / 274 indexes / 127 policies / 3 triggers / 76 RLS tables / 4 extensions /
+  94 functions (baseline measured 2026-12-11; a restore may exceed it after a migration, never fall below),
+  and `max(trades.executed_at)`, `max(price_history.fetched_at)` within 7 days of the dump.
 - Write `drill.json` beside `state.json` and send one Telegram line (pass/fail with the failing assertion).
 
 Proof: `./scripts/restore_drill.sh --latest` → all assertions pass, container removed, `drill.json` written.

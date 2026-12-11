@@ -1,14 +1,14 @@
 {
-  "_comment": "Measured on the production database 2026-12-06 (PG 15.4). Regenerate after a migration that changes the schema.",
+  "_comment": "Measured on the production database 2026-12-11 (PG 15.4), after the leaderboard migration. Regenerate after a migration that changes the schema.",
   "objects": {
-    "tables": 75,
+    "tables": 82,
     "views": 6,
-    "indexes": 257,
-    "policies": 119,
+    "indexes": 274,
+    "policies": 127,
     "triggers": 3,
-    "rls_tables": 69,
+    "rls_tables": 76,
     "extensions": 4,
-    "functions": 90
+    "functions": 94
   },
   "recency_days": {
     "trades.executed_at": 7,

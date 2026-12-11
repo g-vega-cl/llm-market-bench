@@ -39,20 +39,65 @@ def test_a_healthy_restore_passes():
     assert verify_restore.evaluate(EXPECTED, healthy_actual()) == []
 
 
+# Deliberately literal. The baseline is the drill's only absolute anchor, so an
+# edit to expected_objects.json must be a reviewed decision rather than a copy of
+# whatever the last restore happened to produce; update both in the same change.
+MEASURED_SCHEMA = {
+    "tables": 82,
+    "views": 6,
+    "indexes": 274,
+    "policies": 127,
+    "triggers": 3,
+    "rls_tables": 76,
+    "extensions": 4,
+    "functions": 94,
+}
+
+
+def test_committed_baseline_matches_the_measured_schema():
+    assert EXPECTED["objects"] == MEASURED_SCHEMA
+
+
+def test_a_restore_that_gained_objects_passes():
+    # The baseline is a floor: a dump from after a schema-adding migration is
+    # larger than the baseline and must not fail the drill.
+    actual = healthy_actual()
+    actual["objects"]["tables"] += 1
+    actual["objects"]["indexes"] += 2
+
+    assert verify_restore.evaluate(EXPECTED, actual) == []
+
+
+def test_one_object_below_the_baseline_fails():
+    actual = healthy_actual()
+    actual["objects"]["indexes"] -= 1
+
+    failures = verify_restore.evaluate(EXPECTED, actual)
+
+    assert len(failures) == 1
+    assert "indexes" in failures[0]
+
+
 def test_missing_roles_are_caught_by_the_policy_count():
     actual = healthy_actual()
-    actual["objects"]["policies"] = 73  # 46 of 119 lost to missing anon/service_role
+    # A bare restore cluster lacks anon/authenticated/service_role, so pg_restore
+    # silently drops the policies that reference them. Simulate a partial loss and
+    # stay relative to the baseline, so refreshing expected_objects.json after a
+    # migration cannot make this test fail for the wrong reason.
+    expected_policies = EXPECTED["objects"]["policies"]
+    actual["objects"]["policies"] = int(expected_policies) - 46
 
     failures = verify_restore.evaluate(EXPECTED, actual)
 
     assert len(failures) == 1
     assert "policies" in failures[0]
-    assert "119" in failures[0]
+    assert str(expected_policies) in failures[0]
 
 
-def test_stale_data_fails_the_drill():
+@pytest.mark.parametrize("table", sorted(EXPECTED["recency_days"]))
+def test_stale_data_fails_the_drill(table):
     actual = healthy_actual()
-    actual["age_days"]["trades.executed_at"] = 30.0
+    actual["age_days"][table] = float(EXPECTED["recency_days"][table]) + 1
 
     failures = verify_restore.evaluate(EXPECTED, actual)
 

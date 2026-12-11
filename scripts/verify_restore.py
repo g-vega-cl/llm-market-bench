@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Assert that a restored database matches the shape of production.
+"""Assert that a restored database does not fall below the shape of production.
 
 Row counts alone are not enough: restoring into a bare cluster drops every RLS
 policy and grant while all the rows arrive, so a row-count check passes on a
-restore that is silently unprotected. This compares object counts as well, and
-checks that the data is recent enough to prove the dump was not taken from a
-stale or frozen source.
+restore that is silently unprotected. This compares object counts against a
+baseline floor as well, and checks that the data is recent enough to prove the
+dump was not taken from a stale or frozen source.
 
     verify_restore.py --expected expected_objects.json --actual actual.json
 """
@@ -18,8 +18,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# Counts that must match production exactly. Regenerate with
-# scripts/lib/snapshot_objects.sql after a migration that changes the schema.
+# Counts a restore must not fall below. The baseline is a floor, not an equality:
+# a dump taken after a migration that added objects may legitimately exceed it,
+# and exact matching turned that into a failed drill on a correct backup. Losing
+# any object class is still a hard failure. Re-measure with the object-count SQL
+# in scripts/restore_drill.sh after a migration that drops objects.
 OBJECT_KEYS = (
     "tables",
     "views",
@@ -33,7 +36,7 @@ OBJECT_KEYS = (
 
 
 def compare_objects(expected: dict[str, int], actual: dict[str, int]) -> list[str]:
-    """Return a failure per object class that does not match."""
+    """Return a failure per object class that fell below the recorded baseline."""
     failures: list[str] = []
     for key in OBJECT_KEYS:
         want = expected.get(key)
@@ -42,8 +45,8 @@ def compare_objects(expected: dict[str, int], actual: dict[str, int]) -> list[st
             failures.append(f"{key}: no expected value recorded")
         elif got is None:
             failures.append(f"{key}: missing from the restored database")
-        elif int(got) != int(want):
-            failures.append(f"{key}: expected {want}, restored {got}")
+        elif int(got) < int(want):
+            failures.append(f"{key}: expected at least {want}, restored {got}")
     return failures
 
 
@@ -64,7 +67,9 @@ def compare_recency(ages_days: dict[str, float], limits: dict[str, float]) -> li
 
 def evaluate(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
     failures = compare_objects(expected.get("objects", {}), actual.get("objects", {}))
-    failures += compare_recency(actual.get("age_days", {}), expected.get("recency_days", {}))
+    failures += compare_recency(
+        actual.get("age_days", {}), expected.get("recency_days", {})
+    )
     return failures
 
 
@@ -83,7 +88,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"FAIL {failure}", file=sys.stderr)
         return 1
 
-    print(f"ok: {len(OBJECT_KEYS)} object classes and recency match")
+    print(
+        f"ok: {len(OBJECT_KEYS)} object classes meet the baseline and recency is current"
+    )
     return 0
 
 

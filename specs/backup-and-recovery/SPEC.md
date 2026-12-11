@@ -138,7 +138,8 @@ matches. *Weekly, Sunday 04:00, unattended:* decrypt the newest object, restore 
 - `anon`, `authenticated`, `service_role` created first, and `pg_restore` finishing with zero `error:`
   lines and no `errors ignored on restore`. A bare cluster loses **46 of 119 policies** and 197 grants
   while every row count matches.
-- object counts against production: 75 / 6 / 257 / 119 / 3 / 69 / 4 / 90.
+- object counts against the recorded baseline: 82 / 6 / 274 / 127 / 3 / 76 / 4 / 94 (measured 2026-12-11).
+  A restore that falls below any class fails; a dump taken after a migration that added objects passes.
 - recency: `max(trades.executed_at)` and `max(price_history.fetched_at)` within 7 days of the dump's
   timestamp — a dump of a frozen standby passes every other check.
 
@@ -264,8 +265,8 @@ Part A
 - WHEN the read-back hash differs from the written hash THE SYSTEM SHALL fail and alert
 - WHEN an object is published THE SYSTEM SHALL report exactly one encryption recipient equal to the
   expected key ID, and a size within 0.8–1.5× the trailing 7-day median
-- WHEN the Sunday drill runs THE SYSTEM SHALL restore the newest object with zero `pg_restore` errors, the
-  recorded object counts (75/6/257/119/3/69/4/90), and `max(executed_at|fetched_at)` within 7 days of the
+- WHEN the Sunday drill runs THE SYSTEM SHALL restore the newest object with zero `pg_restore` errors, at
+  least the recorded object counts (82/6/274/127/3/76/4/94), and `max(executed_at|fetched_at)` within 7 days of the
   dump timestamp
 - WHEN the 09:00 check finds the newest object older than 26 h, hash-mismatched, or the drill older than
   8 days THE SYSTEM SHALL alert in Telegram

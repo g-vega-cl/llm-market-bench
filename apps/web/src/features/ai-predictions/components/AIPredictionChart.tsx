@@ -231,10 +231,10 @@ export function AIPredictionChart({ data }: { data: SectorPrediction[] }) {
     }, [data]);
 
     return (
-        <div className="w-full overflow-hidden flex justify-center">
+        <div className="w-full overflow-x-auto flex justify-center">
             <svg
                 ref={svgRef}
-                className="w-full max-w-[800px] h-auto"
+                className="w-full max-w-[800px] min-w-[640px] h-auto"
                 style={{ minHeight: '300px' }}
                 role="img"
                 aria-label="AI Prediction Chart"

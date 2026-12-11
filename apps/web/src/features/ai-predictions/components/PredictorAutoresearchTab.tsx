@@ -514,9 +514,9 @@ export function PredictorAutoresearchTab({
                 </div>
             </Card>
 
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
+            <div className="flex flex-wrap gap-6 items-start min-w-0 w-full">
                 {/* Sidebar: List of Experiments */}
-                <div className="xl:col-span-4 flex flex-col gap-6">
+                <div className="w-full flex-1 basis-72 min-w-0 flex flex-col gap-6">
                     <div className="flex items-center justify-between px-2">
                         <SectionHeading className="text-voxel-ink">
                             {activeTrack === 'all'
@@ -557,7 +557,7 @@ export function PredictorAutoresearchTab({
                 </div>
 
                 {/* Details View */}
-                <div className="xl:col-span-8 space-y-6">
+                <div className="w-full flex-[3] basis-96 min-w-0 flex flex-col gap-4 space-y-6">
                     <PredictorExperimentDetailsPane
                         selectedExperiment={selectedExperiment}
                         parentExperiment={parentExperiment}

@@ -197,9 +197,9 @@ export function SectorScoreBreakdown({
             : null;
 
     return (
-        <Card className="p-6 md:p-8 space-y-6 bg-slate-900/60 border-slate-800">
+        <Card className="p-6 space-y-6 bg-slate-900/60 border-slate-800">
             {/* Header: Headline Score and Delta */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-voxel-bevel-hi pb-6">
+            <div className="flex flex-wrap justify-between items-start gap-4 border-b border-voxel-bevel-hi pb-6">
                 <div className="flex flex-col gap-1">
                     <div className="flex items-center gap-3">
                         <SectionHeading>Sector Ratchet Score & Math Audit</SectionHeading>

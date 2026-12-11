@@ -110,7 +110,7 @@ export function CompositeScoreBanner({ pred }: { pred: SectorPrediction }) {
 
     return (
         <div className="bg-voxel-canvas border border-voxel-bevel-hi rounded-none p-3 text-xs flex flex-col gap-1">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-1">
+            <div className="flex flex-wrap justify-between items-start gap-1">
                 <span className="text-voxel-ink text-sm font-bold flex items-center gap-1.5">
                     Composite Predictor Score:{' '}
                     <strong className="text-emerald-400 font-mono text-sm">
@@ -239,7 +239,7 @@ export function BenchmarkComparisonBlock({ pred }: { pred: SectorPrediction }) {
 
     return (
         <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none p-4 flex flex-col gap-3">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-1 border-b border-voxel-bevel-hi pb-2">
+            <div className="flex flex-wrap justify-between items-start gap-1 border-b border-voxel-bevel-hi pb-2">
                 <span className="text-sm font-bold text-voxel-ink flex items-center gap-1.5">
                     Prediction vs S&P 500 Benchmark ({pred.timeframe} Window)
                 </span>
@@ -299,7 +299,7 @@ export function DataAuditBlock({ auditData }: { auditData: EvaluationAuditData }
 
     return (
         <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none p-3 text-xs font-normal flex flex-col gap-2">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-1 text-voxel-ink text-sm font-bold border-b border-voxel-bevel-hi pb-1.5">
+            <div className="flex flex-wrap justify-between items-start gap-1 text-voxel-ink text-sm font-bold border-b border-voxel-bevel-hi pb-1.5">
                 <span className="flex items-center gap-1">Data Audit & Price Verification</span>
                 <span className="text-voxel-muted font-mono text-xs font-normal">
                     Window: {auditData.start_date} ➔ {auditData.end_date}
@@ -400,7 +400,7 @@ export function PredictionFeedCard({ pred }: PredictionFeedCardProps) {
         <div
             className={`border border-voxel-bevel-hi rounded-none p-5 flex flex-col gap-4 bg-voxel-surface transition-colors shadow-sm`}
         >
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+            <div className="flex flex-wrap justify-between items-start gap-3">
                 <div className="flex items-center gap-3 flex-wrap">
                     <span
                         className={`px-2.5 py-1 text-sm font-bold rounded-none ${getModelBadgeStyle(

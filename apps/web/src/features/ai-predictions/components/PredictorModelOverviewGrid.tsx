@@ -12,7 +12,7 @@ export function PredictorModelOverviewGrid({
 }: PredictorModelOverviewGridProps) {
     return (
         <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
+            <div className="flex flex-wrap justify-between items-start gap-2">
                 <div>
                     <h3 className="text-sm font-bold text-voxel-ink flex items-center gap-2">
                         Multi-Model Sector Autoresearch Tracks

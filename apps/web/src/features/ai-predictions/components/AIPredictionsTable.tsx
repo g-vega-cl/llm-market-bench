@@ -244,7 +244,7 @@ function EvaluationAuditDrawer({
     return (
         <TableRow className="bg-voxel-canvas border-b border-voxel-bevel-hi">
             <TableCell colSpan={7} className="flex flex-col gap-3">
-                <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
+                <div className="flex flex-wrap justify-between items-start gap-4">
                     <div className="flex flex-col gap-1 max-w-3xl">
                         <h4 className="text-sm font-bold uppercase tracking-wider text-accent">
                             Reasoning & Market Audit
@@ -346,12 +346,10 @@ function AIPredictionTableRow({
                 </TableCell>
 
                 {/* Prediction Date */}
-                <TableCell className="whitespace-nowrap">
-                    {formatDateShort(pred.prediction_date)}
-                </TableCell>
+                <TableCell>{formatDateShort(pred.prediction_date)}</TableCell>
 
                 {/* Target Date & Status */}
-                <TableCell className="whitespace-nowrap">
+                <TableCell>
                     <div className="flex items-center gap-1.5">
                         <span className="text-voxel-ink font-normal">
                             {formatDateShort(pred.target_date)}
@@ -374,7 +372,7 @@ function AIPredictionTableRow({
                 </TableCell>
 
                 {/* Confidence */}
-                <TableCell align="center" className="whitespace-nowrap">
+                <TableCell align="center">
                     {pred.confidence != null ? (
                         <span className="text-xs font-normal text-voxel-ink">
                             {pred.confidence.toFixed(0)}%
@@ -385,12 +383,12 @@ function AIPredictionTableRow({
                 </TableCell>
 
                 {/* Performance */}
-                <TableCell align="right" className="whitespace-nowrap">
+                <TableCell align="right">
                     <PerformanceValuesCell pred={pred} viewMode={viewMode} />
                 </TableCell>
 
                 {/* Alpha vs S&P 500 */}
-                <TableCell align="right" className="whitespace-nowrap">
+                <TableCell align="right">
                     <AlphaValuesCell pred={pred} viewMode={viewMode} />
                 </TableCell>
 
@@ -409,7 +407,7 @@ function AIPredictionTableRow({
                 </TableCell>
 
                 {/* Brier Score */}
-                <TableCell align="center" className="whitespace-nowrap">
+                <TableCell align="center">
                     {pred.brier_score != null ? (
                         <span className="text-xs font-mono text-voxel-ink">
                             {pred.brier_score.toFixed(4)}
@@ -511,10 +509,10 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
     return (
         <div className="space-y-4">
             {/* Top Toolbar Controls */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-slate-900/60 p-4 rounded-none border border-slate-800  shadow-sm">
-                <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+            <div className="flex flex-wrap justify-between items-start gap-4 bg-slate-900/60 p-4 rounded-none border border-slate-800 shadow-sm">
+                <div className="flex flex-wrap items-center gap-3 w-full">
                     {/* Search Input */}
-                    <div className="relative min-w-56 flex-1 sm:flex-none">
+                    <div className="relative min-w-56 flex-1">
                         <input
                             type="text"
                             placeholder="Search tickers, models, reasoning..."
@@ -593,7 +591,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                 </div>
 
                 {/* Target View Switcher */}
-                <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1 self-end lg:self-auto">
+                <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1 self-end">
                     <Button
                         type="button"
                         size="sm"
@@ -625,7 +623,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
             </div>
 
             {/* Predictions Data Table */}
-            <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none overflow-hidden shadow-xl">
+            <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none overflow-hidden overflow-x-auto shadow-xl">
                 <Table>
                     <TableHeader className="bg-voxel-surface border-b border-voxel-bevel-hi">
                         <TableRow className="border-voxel-bevel-hi hover:bg-transparent">
@@ -705,7 +703,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                             ))
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={7} align="center" tone="muted" className="py-8">
+                                <TableCell colSpan={9} align="center" tone="muted" className="py-8">
                                     No predictions found matching the selected filters.
                                 </TableCell>
                             </TableRow>

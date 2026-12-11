@@ -209,7 +209,7 @@ function ArenaTabContent({
 
             {/* SECTION 2: Historical Accuracy Trend Chart */}
             <div className="bg-slate-800/50 border border-slate-700 rounded-none p-6  shadow-sm">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                <div className="flex flex-wrap justify-between items-start gap-4">
                     <div>
                         <h3 className="text-sm font-bold font-display uppercase tracking-wider text-voxel-ink">
                             Historical Accuracy Trend
@@ -242,7 +242,7 @@ function ArenaTabContent({
 
             {/* SECTION 3: Unified Predictions Table & Feed */}
             <div className="flex flex-col gap-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-voxel-trough p-4 rounded-none border border-voxel-bevel-hi">
+                <div className="flex flex-wrap justify-between items-start gap-4 bg-voxel-trough p-4 rounded-none border border-voxel-bevel-hi">
                     <div>
                         <h3 className="text-sm font-bold text-voxel-ink">All Sector Predictions</h3>
                         <p className="text-xs font-normal text-voxel-muted mt-0.5">
@@ -387,8 +387,8 @@ export function AIPredictionsPage({ initialData, experiments, refreshFn }: AIPre
     );
 
     return (
-        <div className="p-8 max-w-7xl mx-auto flex flex-col gap-6 animate-in fade-in duration-500">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="p-4 max-w-7xl mx-auto flex flex-col gap-6 animate-in fade-in duration-500">
+            <div className="flex flex-wrap justify-between items-start gap-4">
                 <div className="flex flex-col gap-1">
                     <h1 className="text-sm font-bold tracking-tight text-voxel-ink uppercase">
                         AI Sector Predictions Arena

@@ -24,6 +24,46 @@ describe('PortfolioComparisonChart — uses design system', () => {
         expect(container.querySelector('svg')).toBeTruthy();
     });
 
+    it('drops the in-SVG benchmark key once a legend is supplied', () => {
+        const data = [
+            {
+                portfolioId: 'port-1',
+                ownerId: 'owner-1',
+                performance: [
+                    { date: '2026-05-01', value: 0 },
+                    { date: '2026-05-03', value: 5 },
+                ],
+            },
+        ];
+        const benchmarkData = {
+            SPY: [
+                { date: '2026-05-01', price: 100 },
+                { date: '2026-05-03', price: 98 },
+            ],
+        };
+
+        const { container, rerender } = render(
+            <PortfolioComparisonChart
+                data={data}
+                benchmarkData={benchmarkData}
+                selectedBenchmark="SPY"
+            />,
+        );
+        const svg = () => container.querySelector('[data-testid="portfolio-comparison-svg"]');
+        // The key is drawn in the right gutter only when nothing else names it.
+        expect(svg()?.textContent).toContain('S&P 500');
+
+        rerender(
+            <PortfolioComparisonChart
+                data={data}
+                benchmarkData={benchmarkData}
+                selectedBenchmark="SPY"
+                legend={<span>S&amp;P 500</span>}
+            />,
+        );
+        expect(svg()?.textContent).not.toContain('S&P 500');
+    });
+
     it('defensively handles invalid dates, NaN values, and duplicate dates in performance and benchmark data', () => {
         const data = [
             {

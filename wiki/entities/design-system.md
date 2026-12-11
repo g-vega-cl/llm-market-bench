@@ -135,6 +135,8 @@ Secondary telemetry, details, and point inspections therefore always render **in
 
 Interactive elements that drive the inspector — chart markers, data points, table cells — must be keyboard-operable: `tabindex="0"`, `role="button"`, an `aria-label`, and `Enter`/`Space` handlers, with click selection toggling or updating the trough slot. Nothing floats above the canvas. See [[concepts/in-flow-inspection]].
 
+**Container queries own the narrow cases.** When a component's *own width*, not the viewport, decides how it should look, declare `container-type: inline-size` on a wrapper and switch inside `@container (max-width: …)` — `app.css` does this for the quiz card and for `.chart-swap`, which swaps the comparison chart's d3 frame for its compact frame at `34rem` of card width. This is the sanctioned alternative to `matchMedia`/`ResizeObserver`, which §1.1 bans for sizing. Verify the rule lands: a `bg-*`/`hidden` utility on the same node can lose to a component class in the same layer (see `.voxel-card.is-plotted`), so tests read `app.css` and assert the selector exists.
+
 ## Page-level Voxel migration
 
 Beyond the primitives, the feature pages render through the same Voxel tokens and equal-height grids. Representative surfaces:

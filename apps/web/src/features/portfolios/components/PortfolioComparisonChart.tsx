@@ -2,45 +2,18 @@ import { Button } from '@llm-market-bench/ui-design-system';
 import * as d3 from 'd3';
 import * as React from 'react';
 import type { BenchmarkDataPoint } from '../api/fetch-portfolios';
+import { PORTFOLIO_COLORS } from '../lib/chart-colors';
+import { assignPortfolioColors, type ChartLine, type TooltipData } from '../lib/chart-model';
 import { BENCHMARK_OPTIONS } from './BenchmarkSelector';
+import { CompactComparisonChart } from './CompactComparisonChart';
 import { PortfolioComparisonSelector } from './PortfolioComparisonSelector';
 
-export const PORTFOLIO_COLORS = ['#0ea5e9', '#10b981', '#8b5cf6', '#ec4899', '#06b6d4'];
-
-/**
- * Series colour is positional: the chart paints `activeData` in its own order
- * (curve return, not selection order), so a legend that names a colour has to
- * ask for the same mapping instead of assuming the order the reader picked in.
- */
-export function assignPortfolioColors(portfolioIds: string[]): Record<string, string> {
-    const colors: Record<string, string> = {};
-    portfolioIds.forEach((portfolioId, index) => {
-        colors[portfolioId] = PORTFOLIO_COLORS[index % PORTFOLIO_COLORS.length];
-    });
-    return colors;
-}
+export { assignPortfolioColors, PORTFOLIO_COLORS };
 
 interface PortfolioSeries {
     portfolioId: string;
     ownerId: string;
     performance: { date: string; value: number }[];
-}
-
-interface TooltipData {
-    date: string;
-    portfolioValues: { ownerId: string; value: number; color: string }[];
-    benchmarkValue?: number;
-    benchmarkTicker?: string;
-    x: number;
-    y: number;
-}
-
-interface ChartLine {
-    date: Date;
-    value: number;
-    portfolioId?: string;
-    ticker?: string;
-    color?: string;
 }
 
 interface PortfolioComparisonChartProps {
@@ -339,10 +312,16 @@ export function PortfolioComparisonChart({
 
     const displayData = clickedData || latestData;
 
+    // In-SVG benchmark key lives in the right gutter; a caller-supplied `legend` makes it a duplicate.
+    const wideMargin = React.useMemo(
+        () => ({ top: 20, right: legend ? 16 : 150, bottom: 30, left: 60 }),
+        [legend],
+    );
+
     React.useEffect(() => {
         if (!svgRef.current) return;
 
-        const margin = { top: 20, right: 150, bottom: 30, left: 60 };
+        const margin = wideMargin;
         const width = 800 - margin.left - margin.right;
         const height = 400 - margin.top - margin.bottom;
 
@@ -620,11 +599,10 @@ export function PortfolioComparisonChart({
             .attr('stroke-width', 2)
             .attr('opacity', 0);
 
-        if (benchmarkLines.length > 0) {
-            const legend = g.append('g').attr('transform', `translate(${width + 20}, 20)`);
+        if (benchmarkLines.length > 0 && !legend) {
+            const key = g.append('g').attr('transform', `translate(${width + 20}, 20)`);
 
-            legend
-                .append('line')
+            key.append('line')
                 .attr('x1', 0)
                 .attr('x2', 16)
                 .attr('y1', 2)
@@ -636,21 +614,29 @@ export function PortfolioComparisonChart({
             const benchmarkLabel =
                 BENCHMARK_OPTIONS.find((b) => b.ticker === selectedBenchmark)?.label ||
                 selectedBenchmark;
-            legend
-                .append('text')
+            key.append('text')
                 .attr('x', 24)
                 .attr('y', 6)
                 .attr('font-size', '11px')
                 .attr('fill', '#f59e0b')
                 .text(benchmarkLabel);
         }
-    }, [activeData, portfolioColors, benchmarkData, selectedBenchmark, dateRange, setClickedData]);
+    }, [
+        activeData,
+        portfolioColors,
+        benchmarkData,
+        selectedBenchmark,
+        dateRange,
+        setClickedData,
+        wideMargin,
+        legend,
+    ]);
 
     React.useEffect(() => {
         if (!svgRef.current) return;
 
         const svg = d3.select(svgRef.current);
-        const margin = { top: 20, right: 150, bottom: 30, left: 60 };
+        const margin = wideMargin;
         const width = 800 - margin.left - margin.right;
         const height = 400 - margin.top - margin.bottom;
 
@@ -706,7 +692,7 @@ export function PortfolioComparisonChart({
                 svg.select('.benchmark-dot').attr('opacity', 0);
             }
         }
-    }, [clickedData, latestData, displayData, activeData, dateRange]);
+    }, [clickedData, latestData, displayData, activeData, dateRange, wideMargin]);
 
     const chipValues = React.useMemo(() => {
         const result: Record<string, number> = {};
@@ -780,20 +766,32 @@ export function PortfolioComparisonChart({
                     )}
                 </div>
             )}
-            <div className="w-full overflow-x-auto relative">
-                <svg
-                    ref={svgRef}
-                    data-testid="portfolio-comparison-svg"
-                    width="100%"
-                    height="400"
-                    viewBox="0 0 800 400"
-                    preserveAspectRatio="xMidYMid meet"
-                />
+            <div className="chart-swap w-full">
+                <div className="chart-wide flex flex-col gap-4">
+                    <svg
+                        ref={svgRef}
+                        data-testid="portfolio-comparison-svg"
+                        viewBox="0 0 800 400"
+                        preserveAspectRatio="xMidYMid meet"
+                        className="w-full h-auto block"
+                    />
+                    <div className="text-xs text-voxel-muted text-center">
+                        Click on chart to see performance at a specific date · Press Esc to reset
+                    </div>
+                </div>
+                <div className="chart-compact">
+                    <CompactComparisonChart
+                        series={activeData}
+                        colors={portfolioColors}
+                        benchmarkPoints={
+                            selectedBenchmark ? benchmarkData?.[selectedBenchmark] : undefined
+                        }
+                        benchmarkTicker={selectedBenchmark}
+                        dateRange={dateRange}
+                    />
+                </div>
             </div>
             {legend ? <div className="min-w-0">{legend}</div> : null}
-            <div className="text-xs text-voxel-muted text-center">
-                Click on chart to see performance at a specific date · Press Esc to reset
-            </div>
         </div>
     );
 }

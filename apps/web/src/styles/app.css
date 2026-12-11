@@ -704,3 +704,25 @@
         gap: 0.5rem;
     }
 }
+
+/* Comparison chart: the d3 frame draws in an 800-unit viewBox, so below ~34rem of
+   card width its 13-unit axis labels land under 7px. The narrow frame redraws the
+   same series in a 340-unit viewBox, where those labels sit on the 12px tier.
+   Container query, not a viewport breakpoint: the card's own width decides. */
+.chart-swap {
+    container-type: inline-size;
+}
+
+.chart-swap > .chart-compact {
+    display: none;
+}
+
+@container (max-width: 34rem) {
+    .chart-swap > .chart-wide {
+        display: none;
+    }
+
+    .chart-swap > .chart-compact {
+        display: block;
+    }
+}

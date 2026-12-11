@@ -1,5 +1,6 @@
 """Tests for secondary edge server (MiniPC) cluster configuration, replication, and failover scripts."""
 
+import json
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -55,7 +56,7 @@ def test_secondary_compose_exists_and_sanitized():
 
 
 def test_nginx_secondary_method_routing_and_error_handling():
-    """Verify nginx.secondary.conf splits reads and writes, and provides 503 fallback."""
+    """Verify nginx.secondary.conf splits reads and writes, and answers only transport failures."""
     assert NGINX_SECONDARY.exists(), f"Missing {NGINX_SECONDARY}"
     content = NGINX_SECONDARY.read_text(encoding="utf-8")
 
@@ -64,10 +65,33 @@ def test_nginx_secondary_method_routing_and_error_handling():
     assert "GET     local_read_backend;" in content or "GET     http://archive-postgrest:3000" in content
     assert "POST    primary_write_backend;" in content or "POST    http://" in content
 
-    # 503 Fallback / error handling when primary write node is down
-    assert "error_page 502 503 504" in content
-    assert "application/json" in content
-    assert "Primary write node unavailable" in content
+    # Only gateway codes are intercepted: a 503 from PostgREST carries message/code/hint/details,
+    # and swallowing it replaced a parseable body with one the SDK could not validate.
+    assert "error_page 502 504 = @upstream_failure" in content
+    assert "error_page 502 503 504" not in content
+
+    # A transport failure and an upstream 5xx are separate verdicts, and the body has to be
+    # PostgREST-shaped JSON either way or the SDK raises a validation error instead of the cause.
+    block = content.split("location @upstream_failure {", 1)[1].split("\n        }", 1)[0]
+    assert 'if ($upstream_header_time = "-") {' in block, "no headers received is the transport case"
+    returns = [ln for ln in block.splitlines() if "return 503 '" in ln]
+    assert len(returns) == 2, "one body for an unreachable node, one for an upstream error"
+    body_at = len("return 503 '")
+    payloads = [
+        json.loads(ln[ln.index("return 503 '") + body_at : ln.rindex("'")].removesuffix("\\n")) for ln in returns
+    ]
+    assert payloads[0]["code"] == "PGRST_EDGE_UNREACHABLE"
+    assert payloads[1]["code"] == "PGRST_EDGE_UPSTREAM_ERROR"
+    assert block.index("if ($upstream_header_time") < block.index("PGRST_EDGE_UNREACHABLE"), (
+        "the unreachable body must be the conditional branch"
+    )
+    for payload in payloads:
+        assert set(payload) >= {"message", "code", "hint", "details"}
+        assert all(payload[field].strip() for field in ("message", "code", "hint", "details"))
+
+    # A WireGuard path renegotiation is not a three-second event; the engine's client allows 30s.
+    assert content.count("proxy_connect_timeout 10s;") >= 2
+    assert "proxy_connect_timeout 3s;" not in content
 
 
 def test_setup_primary_replication_script():

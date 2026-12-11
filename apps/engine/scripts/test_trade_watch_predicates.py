@@ -116,6 +116,50 @@ def test_a_sustained_egress_failure_is_an_alert():
     assert "sustained" in (tw.weather_alert(many) or "")
 
 
+def test_an_edge_unreachable_503_is_weather_not_a_fault():
+    """The edge answers a transport failure in PostgREST's shape, so one line carries the cause.
+
+    Before the edge fix the same event surfaced as an `APIError` ('JSON could not be generated',
+    code 503) with the nginx body buried in `details`, which counted as a worker fault on every
+    transient path blip.
+    """
+    log = """
+2026-12-11T13:07:19.924624219Z postgrest.exceptions.APIError: {'message': 'The edge could not reach the upstream node for this request', 'code': 'PGRST_EDGE_UNREACHABLE', 'hint': 'Writes route to the primary, reads to the local replica; retry on the next cycle', 'details': 'no response headers from the upstream (transport failure)'}
+"""
+
+    scan = tw.scan_worker_log(log)
+
+    assert scan.weather == 1
+    assert scan.faults == ()
+    assert tw.weather_alert(scan) is None
+
+
+def test_an_upstream_5xx_is_a_fault_not_weather():
+    """The edge separates 'answered an error' from 'could not reach it'; only the latter is weather."""
+    log = """
+2026-12-11T13:07:19.924624219Z postgrest.exceptions.APIError: {'message': 'The upstream node answered an error', 'code': 'PGRST_EDGE_UPSTREAM_ERROR', 'hint': 'A 5xx from the upstream, not a transport failure', 'details': 'upstream answered a failure status'}
+"""
+
+    scan = tw.scan_worker_log(log)
+
+    assert scan.weather == 0
+    assert len(scan.faults) == 1
+
+
+def test_a_sustained_edge_outage_still_alerts():
+    """A genuinely unreachable primary fails every poll: that must escalate, not be waived."""
+    log = "".join(
+        f"2026-12-11T13:0{i}:19.9Z postgrest.exceptions.APIError: "
+        "{'message': 'Primary write node unreachable from edge', 'code': 'PGRST_EDGE_UNREACHABLE'}\n"
+        for i in range(4)
+    )
+
+    scan = tw.scan_worker_log(log)
+
+    assert scan.faults == ()
+    assert "sustained" in (tw.weather_alert(scan) or "")
+
+
 @pytest.mark.parametrize("line", ["Traceback (most recent call last):", "    raise TypeError(e)"])
 def test_traceback_furniture_is_not_an_exception(line: str):
     scan = tw.scan_worker_log(f"2026-12-10T15:00:00.500000000Z {line}\n")

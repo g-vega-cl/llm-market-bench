@@ -80,6 +80,13 @@ _WEATHER_MESSAGES = (
     "Failed to resolve",
     "Name or service not known",
     "Temporary failure in name resolution",
+    # The MiniPC edge answers a transport failure to the primary in PostgREST's error shape. One is
+    # a path blip (every connect error in the edge log was a connect-time failure, and the next poll
+    # succeeded); a sustained run is a real outage, which `weather_alert` promotes to an alert.
+    # A `connection refused` raised by a *client* library still means a dead service and stays a
+    # fault: the edge never emits that text — it answers the code below, and a dead listener behind
+    # it fails every poll, so the sustained check escalates within seconds.
+    "PGRST_EDGE_UNREACHABLE",
 )
 WEATHER_ALERT_SECONDS = 3
 

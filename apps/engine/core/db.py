@@ -128,12 +128,20 @@ async def get_async_db_client() -> AsyncDbClient:
 
 _TRANSIENT_HTTP_STATUS_RE = re.compile(r"(?<![a-f0-9.$.-])(429|502|503|504)(?![a-f0-9.])")
 
+# The MiniPC edge answers an unreachable upstream with this code. postgrest's APIError keeps
+# `code` but not the body's `status`, so the text carries no 5xx token: without this check the
+# retry that the old (unparseable) body took by accident is skipped by the new, parseable one.
+_EDGE_UNREACHABLE_CODE = "PGRST_EDGE_UNREACHABLE"
+
 
 def is_transient_db_error(exc: Exception) -> bool:
     """Check if an exception is a transient database/PostgREST error worth retrying."""
     # Deterministic PL/pgSQL RAISE EXCEPTION (SQLSTATE P0001) must fail fast
     if getattr(exc, "code", None) == "P0001":
         return False
+
+    if getattr(exc, "code", None) == _EDGE_UNREACHABLE_CODE:
+        return True
 
     status_code = getattr(exc, "status_code", None)
     if status_code in {429, 502, 503, 504}:

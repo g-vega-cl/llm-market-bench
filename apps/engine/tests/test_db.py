@@ -3,8 +3,11 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from postgrest.exceptions import APIError, APIErrorFromJSON
+from postgrest.utils import model_validate_json
 
 from core.db import (
+    _TRANSIENT_HTTP_STATUS_RE,
     DB_RETRIES,
     get_async_db_client,
     get_db_client,
@@ -154,6 +157,23 @@ class TestIsTransientDbError:
 
     def test_handles_postgrest_api_error(self):
         exc = Exception("{'message': 'JSON could not be generated', 'code': 502}")
+        assert is_transient_db_error(exc) is True
+
+    def test_recognizes_the_edge_unreachable_code(self):
+        """The edge reports a transport failure as PGRST_EDGE_UNREACHABLE, with no 5xx token.
+
+        Build the exception the way postgrest does: `APIErrorFromJSON` keeps only
+        message/code/hint/details, so the body's `status` never reaches `str(exc)`. A text-only
+        classifier therefore called this transient answer non-transient and skipped the retry.
+        """
+        body = (
+            b'{"message": "Primary write node unreachable from edge", '
+            b'"code": "PGRST_EDGE_UNREACHABLE", "hint": "Transient transport failure", '
+            b'"details": "the edge proxy could not reach the primary write node", "status": 503}'
+        )
+        exc = APIError(dict(model_validate_json(APIErrorFromJSON, body)))
+
+        assert _TRANSIENT_HTTP_STATUS_RE.search(str(exc).lower()) is None
         assert is_transient_db_error(exc) is True
 
 

@@ -164,3 +164,27 @@ def record_max_pain_history(
     # logged as if it had written anything.
     inserted = getattr(response, "data", None)
     return len(inserted) if isinstance(inserted, list) else len(rows)
+
+
+def stamp_attempt_trade_id(attempts: list[dict[str, Any]], ticker: str, trade_id: Any) -> None:
+    """Attach the executed ledger trade to this tick's snapshot row."""
+    for attempt in attempts:
+        if (
+            attempt.get("ticker") == ticker.upper().strip()
+            and attempt.get("outcome") in ("entered", "holding_exit")
+            and attempt.get("trade_id") is None
+        ):
+            if trade_id:
+                attempt["trade_id"] = str(trade_id)
+            elif attempt.get("outcome") == "entered":
+                attempt["outcome"] = "entry_failed"
+                attempt["skip_reason"] = "execute_trade returned no trade id"
+            return
+
+
+def mark_unallocated_entries(attempts: list[dict[str, Any]], planned_tickers: set[str]) -> None:
+    """A Jev-qualified candidate the planner did not allocate is not an entry."""
+    for attempt in attempts:
+        if attempt.get("outcome") == "entered" and attempt.get("ticker") not in planned_tickers:
+            attempt["outcome"] = "skip_no_order"
+            attempt["skip_reason"] = "qualified but the planner allocated no order (slot, cash or size)"

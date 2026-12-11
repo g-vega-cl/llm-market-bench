@@ -39,9 +39,24 @@ from execution.max_pain import (
     compute_max_pain_rebalance_orders,
     evaluate_max_pain_holding_exit,
 )
-from execution.max_pain_history import build_attempt, record_max_pain_history
+from execution.max_pain_history import (
+    build_attempt,
+    mark_unallocated_entries,
+    record_max_pain_history,
+    stamp_attempt_trade_id,
+)
 from execution.portfolio import Portfolio
 from execution.providers.alpaca_max_pain import get_verified_max_pain
+from execution.system_shorts import (
+    OpenShort,
+    apply_open_shorts_to_metrics,
+    can_afford_long_with_shorts,
+    deployable_cash_for_portfolio,
+    execute_short_cover,
+    execute_short_entry,
+    find_open_short_for_cover,
+    load_open_shorts,
+)
 
 DEFAULT_TARGET_TICKERS: tuple[str, ...] = ("SPY", "QQQ")
 
@@ -83,7 +98,7 @@ def fetch_quote_snapshot(client: httpx.Client, ticker: str, fmp_key: str) -> dic
 
 
 def has_entered_today(portfolio_id: Any, ticker: str, today_et: str) -> bool:
-    """Check whether sys-max-pain has already executed a BUY trade for ticker on today_et."""
+    """Check whether sys-max-pain has already executed a BUY or SHORT trade for ticker on today_et."""
     if not portfolio_id or str(portfolio_id).startswith("mock-"):
         return False
     try:
@@ -95,7 +110,7 @@ def has_entered_today(portfolio_id: Any, ticker: str, today_et: str) -> bool:
             .select("id")
             .eq("portfolio_id", str(portfolio_id))
             .eq("ticker", ticker.upper())
-            .eq("signal", "BUY")
+            .in_("signal", ["BUY", "SHORT"])
             .gte("executed_at", f"{today_et}T00:00:00Z")
             .limit(1)
             .execute()
@@ -156,6 +171,7 @@ async def evaluate_candidate_with_jev(
 
     state = {
         "ticker": ticker,
+        "direction": candidate.get("signal", "BUY"),
         "underlying_price": candidate.get("price"),
         "max_pain_strike": candidate.get("max_pain_strike"),
         "discount_pct": candidate.get("discount_pct"),
@@ -240,40 +256,57 @@ async def _evaluate_max_pain_holdings(
     is_market_close_window: bool,
     target_proximity_pct: float,
     stop_loss_pct: float,
+    open_shorts: list[OpenShort] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], dict[str, float], dict[str, Any]]:
-    """Evaluates active max pain positions for exits."""
+    """Evaluates active long and short max pain positions for exits."""
     current_holdings: list[dict[str, Any]] = []
     holding_evaluations: dict[str, dict[str, Any]] = {}
     current_prices: dict[str, float] = {}
     snapshots_cache: dict[str, dict[str, Any] | None] = {}
 
-    for ticker, pos in list(portfolio.positions.items()):
+    entries_to_check: list[tuple[str, str, int, float, str | None]] = [
+        (ticker, "LONG", int(pos.quantity), float(pos.average_cost_basis), None)
+        for ticker, pos in list(portfolio.positions.items())
+    ]
+    for short in open_shorts or []:
+        entries_to_check.append((short.ticker, "SHORT", short.quantity, short.entry_price, short.trade_id))
+
+    for ticker, side, qty, entry_px, trade_id in entries_to_check:
         sym = ticker.upper().strip()
         quote = fetch_quote_snapshot(client, sym, FMP_API_KEY)
         price = quote["price"] if quote["price"] > 0 else fetch_current_price(client, sym, FMP_API_KEY)
-        current_p = price if price > 0 else pos.average_cost_basis
+        current_p = price if price > 0 else entry_px
         session_high = max(current_p, float(quote.get("day_high") or 0.0))
+        day_low_raw = float(quote.get("day_low") or 0.0)
+        session_low = min(current_p, day_low_raw) if day_low_raw > 0 else current_p
         current_prices[ticker] = current_p
 
-        held_metrics = await fetch_max_pain_snapshot(sym, min_dte=0)
+        held_metrics = (
+            snapshots_cache.get(sym) if sym in snapshots_cache else await fetch_max_pain_snapshot(sym, min_dte=0)
+        )
         snapshots_cache[sym] = held_metrics
         verified_strike = float(held_metrics.get("max_pain") or 0.0) if held_metrics else 0.0
-        target_strike = verified_strike if verified_strike > 0 else pos.average_cost_basis * 1.008
+        default_strike = entry_px * (0.992 if side == "SHORT" else 1.008)
+        target_strike = verified_strike if verified_strike > 0 else default_strike
 
-        holding_info = {
+        holding_info: dict[str, Any] = {
             "ticker": ticker,
-            "shares": pos.quantity,
+            "side": side,
+            "shares": qty,
             "current_price": current_p,
-            "cost_basis": pos.average_cost_basis,
-            "entry_price": pos.average_cost_basis,
+            "cost_basis": entry_px,
+            "entry_price": entry_px,
             "target_strike": target_strike,
         }
+        if trade_id is not None:
+            holding_info["trade_id"] = trade_id
         current_holdings.append(holding_info)
 
         should_exit, reason = evaluate_max_pain_holding_exit(
             holding_info,
             current_price=current_p,
             session_high=session_high,
+            session_low=session_low,
             is_market_close_window=is_market_close_window or (action == "exit"),
             target_proximity_pct=target_proximity_pct,
             stop_loss_pct=stop_loss_pct,
@@ -293,7 +326,7 @@ async def _evaluate_max_pain_holdings(
                 ),
                 should_exit=should_exit,
                 exit_reason=reason,
-                entry_price=pos.average_cost_basis,
+                entry_price=entry_px,
             )
         )
 
@@ -349,10 +382,14 @@ async def _screen_single_candidate(
     current_prices[sym] = spot_px
     discount_pct = ((float(max_pain_strike) - spot_px) / spot_px) * 100.0
 
-    if not (min_discount_pct <= discount_pct <= max_discount_pct):
+    if min_discount_pct <= discount_pct <= max_discount_pct:
+        entry_signal = "BUY"
+    elif min_discount_pct <= -discount_pct <= max_discount_pct:
+        entry_signal = "SHORT"
+    else:
         logger.info(
             f"Max Pain skip {sym}: spot {spot_px:.2f} vs max pain {float(max_pain_strike):.2f} "
-            f"(discount {discount_pct:.2f}% outside {min_discount_pct}%-{max_discount_pct}%)."
+            f"(discount {discount_pct:.2f}%, |gap| outside {min_discount_pct}%-{max_discount_pct}%)."
         )
         attempts.append(
             build_attempt(
@@ -369,6 +406,7 @@ async def _screen_single_candidate(
 
     cand_data = {
         "ticker": sym,
+        "signal": entry_signal,
         "price": spot_px,
         "max_pain_strike": float(max_pain_strike),
         "discount_pct": round(discount_pct, 2),
@@ -413,34 +451,6 @@ async def _screen_single_candidate(
     return None
 
 
-def _stamp_trade_id(attempts: list[dict[str, Any]], ticker: str, trade_id: Any) -> None:
-    """Attach the executed ledger trade to this tick's snapshot row.
-
-    A qualified entry with no trade id means the ledger write failed, so the row is
-    downgraded rather than left claiming an entry that never happened.
-    """
-    for attempt in attempts:
-        if (
-            attempt.get("ticker") == ticker.upper().strip()
-            and attempt.get("outcome") in ("entered", "holding_exit")
-            and attempt.get("trade_id") is None
-        ):
-            if trade_id:
-                attempt["trade_id"] = str(trade_id)
-            elif attempt.get("outcome") == "entered":
-                attempt["outcome"] = "entry_failed"
-                attempt["skip_reason"] = "execute_trade returned no trade id"
-            return
-
-
-def _mark_unallocated_entries(attempts: list[dict[str, Any]], planned_tickers: set[str]) -> None:
-    """A Jev-qualified candidate the planner did not allocate is not an entry."""
-    for attempt in attempts:
-        if attempt.get("outcome") == "entered" and attempt.get("ticker") not in planned_tickers:
-            attempt["outcome"] = "skip_no_order"
-            attempt["skip_reason"] = "qualified but the planner allocated no order (slot, cash or size)"
-
-
 def _record_history(portfolio_id: Any, session_date: str, captured_at: Any, attempts: list[dict[str, Any]]) -> None:
     """Best-effort audit-trail write: never raises, never blocks a trade."""
     try:
@@ -455,6 +465,179 @@ def _record_history(portfolio_id: Any, session_date: str, captured_at: Any, atte
             logger.info(f"Max Pain history: {recorded} snapshot row(s) recorded for {session_date}.")
     except Exception:
         logger.exception("Max Pain history write failed")
+
+
+async def _execute_max_pain_exits(
+    portfolio: Any,
+    db_client: Any,
+    plan: dict[str, Any],
+    remaining_shorts: list[OpenShort],
+    current_prices: dict[str, float],
+    attempts: list[dict[str, Any]],
+) -> tuple[bool, list[OpenShort]]:
+    """Execute SELL and COVER exits; return (exits_ok, updated remaining_shorts)."""
+    for sale in plan["sales"]:
+        ticker = sale["ticker"]
+        shares = sale["shares"]
+        exec_p = sale["execution_price"]
+        trade_id = await portfolio.execute_trade(
+            ticker=ticker,
+            quantity=shares,
+            price=exec_p,
+            signal="SELL",
+            current_prices=current_prices,
+            skip_alpaca_mirror=False,
+        )
+        stamp_attempt_trade_id(attempts, ticker, trade_id)
+        if not trade_id:
+            logger.error(f"Max Pain SELL {shares} {ticker} failed; aborting dependent entries")
+            return False, remaining_shorts
+        logger.info(f"Max Pain Executed SELL {shares} {ticker} @ {exec_p:.2f} ({sale['reason']})")
+
+    for cover in plan.get("covers") or []:
+        ticker = cover["ticker"]
+        open_short = find_open_short_for_cover(cover, remaining_shorts)
+        if not open_short:
+            continue
+        exec_p = cover["execution_price"]
+        current_prices[ticker] = exec_p
+        cover_id = await execute_short_cover(
+            db_client,
+            portfolio,
+            open_short=open_short,
+            price=exec_p,
+            reason=cover["reason"],
+            skip_alpaca_mirror=False,
+        )
+        stamp_attempt_trade_id(attempts, ticker, cover_id)
+        if not cover_id:
+            logger.error(f"Max Pain COVER {open_short.quantity} {ticker} failed; aborting dependent entries")
+            return False, remaining_shorts
+        remaining_shorts = [s for s in remaining_shorts if s.trade_id != open_short.trade_id]
+        logger.info(f"Max Pain Executed COVER {open_short.quantity} {ticker} @ {exec_p:.2f} ({cover['reason']})")
+
+    return True, remaining_shorts
+
+
+async def _execute_max_pain_entries(
+    portfolio: Any,
+    db_client: Any,
+    plan: dict[str, Any],
+    remaining_shorts: list[OpenShort],
+    current_prices: dict[str, float],
+    attempts: list[dict[str, Any]],
+) -> list[OpenShort]:
+    """Execute BUY and SHORT entries while enforcing the deployable-cash reserve."""
+    for buy in plan["buys"]:
+        ticker = buy["ticker"]
+        shares = buy["shares"]
+        exec_p = buy["execution_price"]
+        if not can_afford_long_with_shorts(
+            portfolio.cash_balance,
+            remaining_shorts,
+            shares=shares,
+            price=exec_p,
+        ):
+            logger.warning(f"Max Pain skipped BUY {shares} {ticker} @ {exec_p:.2f}: exceeds deployable cash")
+            stamp_attempt_trade_id(attempts, ticker, None)
+            continue
+        current_prices[ticker] = exec_p
+        trade_id = await portfolio.execute_trade(
+            ticker=ticker,
+            quantity=shares,
+            price=exec_p,
+            signal="BUY",
+            current_prices=current_prices,
+            skip_alpaca_mirror=False,
+        )
+        stamp_attempt_trade_id(attempts, ticker, trade_id)
+        if trade_id:
+            logger.info(
+                f"Max Pain Executed BUY {shares} {ticker} @ {exec_p:.2f} (Target Strike: ${buy['target_strike']:.2f})"
+            )
+
+    for short_leg in plan.get("shorts") or []:
+        ticker = short_leg["ticker"]
+        shares = short_leg["shares"]
+        exec_p = short_leg["execution_price"]
+        current_prices[ticker] = exec_p
+        trade_id = await execute_short_entry(
+            db_client,
+            portfolio,
+            ticker=ticker,
+            quantity=shares,
+            price=exec_p,
+            reason=f"Max Pain Short Entry (Target Strike: ${short_leg['target_strike']:.2f})",
+            skip_alpaca_mirror=False,
+            open_shorts=remaining_shorts,
+        )
+        stamp_attempt_trade_id(attempts, ticker, trade_id)
+        if trade_id:
+            remaining_shorts.append(OpenShort(trade_id=trade_id, ticker=ticker, quantity=shares, entry_price=exec_p))
+            logger.info(
+                f"Max Pain Executed SHORT {shares} {ticker} @ {exec_p:.2f} "
+                f"(Target Strike: ${short_leg['target_strike']:.2f})"
+            )
+
+    return remaining_shorts
+
+
+async def _execute_max_pain_plan(
+    portfolio: Any,
+    db_client: Any,
+    plan: dict[str, Any],
+    open_shorts: list[OpenShort],
+    current_prices: dict[str, float],
+    attempts: list[dict[str, Any]],
+    *,
+    action: str,
+    today_et: str,
+    now_et: datetime,
+) -> None:
+    """Execute live Max Pain SELL/COVER/BUY/SHORT orders, audit history, and metrics."""
+    exits_ok, remaining_shorts = await _execute_max_pain_exits(
+        portfolio, db_client, plan, list(open_shorts), current_prices, attempts
+    )
+    if exits_ok:
+        remaining_shorts = await _execute_max_pain_entries(
+            portfolio, db_client, plan, remaining_shorts, current_prices, attempts
+        )
+
+    if action == "exit":
+        leftovers = [ticker for ticker, pos in portfolio.positions.items() if int(pos.quantity or 0) > 0]
+        leftover_shorts = [s.ticker for s in remaining_shorts if s.quantity > 0]
+        if leftovers or leftover_shorts:
+            logger.warning(
+                f"UNLIQUIDATED_MAX_PAIN_AFTER_EXIT_PASS: longs={leftovers} shorts={leftover_shorts} still open "
+                "after the exit pass; will retry on next hook tick."
+            )
+
+    _record_history(portfolio.id, today_et, now_et, attempts)
+
+    try:
+        portfolio.calculate_reg_t_metrics(current_prices)
+        apply_open_shorts_to_metrics(portfolio, remaining_shorts, current_prices)
+        await portfolio.save_metrics()
+
+        db = get_db_client()
+        if db:
+            now = datetime.now(UTC)
+            today_str = now.strftime("%Y-%m-%d")
+            total_equity = portfolio.total_equity
+            db.table("portfolio_performance").upsert(
+                {
+                    "portfolio_id": str(portfolio.id),
+                    "date": today_str,
+                    "total_equity": total_equity,
+                    "cash_balance": portfolio.cash_balance,
+                    "buying_power": portfolio.metrics.buying_power if portfolio.metrics else portfolio.cash_balance,
+                    "sma": portfolio.sma,
+                    "realized": portfolio.metrics.realized if portfolio.metrics else total_equity,
+                },
+                on_conflict="portfolio_id,date",
+            ).execute()
+    except Exception as e:
+        logger.warning(f"Failed to upsert portfolio_performance for {SYS_MAX_PAIN_OWNER_ID}: {e}")
 
 
 async def run_max_pain_task(
@@ -485,19 +668,28 @@ async def run_max_pain_task(
     now_et = datetime.now(ZoneInfo("America/New_York"))
     today_et = now_et.date().isoformat()
     attempts: list[dict[str, Any]] = []
+    db_client = get_db_client()
+    open_shorts = load_open_shorts(db_client, portfolio.id) if (db_client and portfolio.id) else []
+    open_short_tickers = {s.ticker for s in open_shorts}
 
     with httpx.Client(timeout=15.0) as client:
-        # 1. Evaluate current positions for exit triggers
         current_holdings, holding_evaluations, current_prices, snapshots_cache = await _evaluate_max_pain_holdings(
-            portfolio, attempts, client, action, is_market_close_window, target_proximity_pct, stop_loss_pct
+            portfolio,
+            attempts,
+            client,
+            action,
+            is_market_close_window,
+            target_proximity_pct,
+            stop_loss_pct,
+            open_shorts=open_shorts,
         )
 
-        # 2. Screen incoming daily 0DTE candidates (only if evaluating or entry action)
         qualified_candidates: list[dict[str, Any]] = []
         if action in ("evaluate", "entry") and not is_market_close_window:
             for t in tickers:
                 sym = t.upper().strip()
-                if sym in portfolio.positions and not holding_evaluations.get(sym, {}).get("should_exit"):
+                is_held = sym in portfolio.positions or sym in open_short_tickers
+                if is_held and not holding_evaluations.get(sym, {}).get("should_exit"):
                     continue
 
                 if has_entered_today(portfolio.id, sym, today_et):
@@ -526,97 +718,43 @@ async def run_max_pain_task(
                 if cand:
                     qualified_candidates.append(cand)
 
-    # 3. Compute rebalance orders
+    deployable_cash = deployable_cash_for_portfolio(portfolio.cash_balance, open_shorts)
     plan = compute_max_pain_rebalance_orders(
         current_holdings=current_holdings,
         holding_evaluations=holding_evaluations,
         qualified_candidates=qualified_candidates,
-        available_cash=portfolio.cash_balance,
+        available_cash=deployable_cash,
         max_holdings=max_holdings,
         slippage_bps=DEFAULT_MAX_PAIN_SLIPPAGE_BPS,
     )
 
-    # 3b. A candidate Jev qualified is only an entry if the planner actually allocated it.
-    _mark_unallocated_entries(attempts, {buy["ticker"] for buy in plan["buys"]})
+    planned_entry_tickers = {buy["ticker"] for buy in plan["buys"]} | {
+        short_leg["ticker"] for short_leg in (plan.get("shorts") or [])
+    }
+    mark_unallocated_entries(attempts, planned_entry_tickers)
 
-    # 4. Execute orders if live (not dry-run)
     if not dry_run and portfolio.id:
-        for sale in plan["sales"]:
-            ticker = sale["ticker"]
-            shares = sale["shares"]
-            exec_p = sale["execution_price"]
-            trade_id = await portfolio.execute_trade(
-                ticker=ticker,
-                quantity=shares,
-                price=exec_p,
-                signal="SELL",
-                current_prices=current_prices,
-                skip_alpaca_mirror=False,
-            )
-            _stamp_trade_id(attempts, ticker, trade_id)
-            logger.info(f"Max Pain Executed SELL {shares} {ticker} @ {exec_p:.2f} ({sale['reason']})")
-
-        for buy in plan["buys"]:
-            ticker = buy["ticker"]
-            shares = buy["shares"]
-            exec_p = buy["execution_price"]
-            current_prices[ticker] = exec_p
-            trade_id = await portfolio.execute_trade(
-                ticker=ticker,
-                quantity=shares,
-                price=exec_p,
-                signal="BUY",
-                current_prices=current_prices,
-                skip_alpaca_mirror=False,
-            )
-            _stamp_trade_id(attempts, ticker, trade_id)
-            logger.info(
-                f"Max Pain Executed BUY {shares} {ticker} @ {exec_p:.2f} (Target Strike: ${buy['target_strike']:.2f})"
-            )
-
-        if action == "exit" and not dry_run:
-            leftovers = [ticker for ticker, pos in portfolio.positions.items() if int(pos.quantity or 0) > 0]
-            if leftovers:
-                logger.warning(
-                    f"UNLIQUIDATED_MAX_PAIN_AFTER_EXIT_PASS: {leftovers} still open after the exit pass; "
-                    f"will retry on next hook tick."
-                )
-
-        # Audit trail: what this tick saw, decided and why. Best-effort by design.
-        _record_history(portfolio.id, today_et, now_et, attempts)
-
-        # Upsert portfolio performance and persist metrics
-        try:
-            portfolio.calculate_reg_t_metrics(current_prices)
-            await portfolio.save_metrics()
-
-            db = get_db_client()
-            if db:
-                now = datetime.now(UTC)
-                today_str = now.strftime("%Y-%m-%d")
-                total_equity = portfolio.total_equity
-                db.table("portfolio_performance").upsert(
-                    {
-                        "portfolio_id": str(portfolio.id),
-                        "date": today_str,
-                        "total_equity": total_equity,
-                        "cash_balance": portfolio.cash_balance,
-                        "buying_power": portfolio.metrics.buying_power if portfolio.metrics else portfolio.cash_balance,
-                        "sma": portfolio.sma,
-                        "realized": portfolio.metrics.realized if portfolio.metrics else total_equity,
-                    },
-                    on_conflict="portfolio_id,date",
-                ).execute()
-        except Exception as e:
-            logger.warning(f"Failed to upsert portfolio_performance for {SYS_MAX_PAIN_OWNER_ID}: {e}")
+        await _execute_max_pain_plan(
+            portfolio,
+            db_client,
+            plan,
+            open_shorts,
+            current_prices,
+            attempts,
+            action=action,
+            today_et=today_et,
+            now_et=now_et,
+        )
 
     return {
         "status": "success",
         "dry_run": dry_run,
         "action": action,
         "sales": plan["sales"],
+        "covers": plan.get("covers") or [],
         "retained": plan["retained"],
         "buys": plan["buys"],
+        "shorts": plan.get("shorts") or [],
         "freed_cash": plan["freed_cash"],
         "remaining_cash": plan["remaining_cash"],
     }

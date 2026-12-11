@@ -13,14 +13,16 @@ MAX_PAIN_JEV_INSTRUCTIONS = (
 MAX_PAIN_DEFAULT_CRITERIA = {
     "QUALIFIED": (
         "Concentrated 0DTE options open interest establishing clear market maker gamma pinning "
-        "gravity toward the Max Pain strike. Spot price trading at a healthy convergence discount "
-        "(0.25% to 2.50% below strike), balanced Put/Call ratio, and absence of imminent binary "
-        "macro shock (FOMC rate decision, emergency geopolitics) that would overpower dealer hedging."
+        "gravity toward the Max Pain strike. Spot price trading at a healthy convergence gap "
+        "(0.25% to 2.50% below strike for LONG or 0.25% to 2.50% above strike for SHORT), "
+        "balanced Put/Call ratio, and absence of imminent binary macro shock (FOMC rate decision, "
+        "emergency geopolitics) that would overpower dealer hedging."
     ),
     "DISQUALIFIED": (
         "High risk of gamma unpinning or runaway trend: major binary macro catalyst underway, "
-        "extreme directional volume breaking dealer gamma support, spot already at or above "
-        "Max Pain strike, or negligible 0DTE open interest depth unable to constrain price movement."
+        "extreme directional volume breaking dealer gamma support/resistance, spot already pinned "
+        "within 0.25% of Max Pain strike or extended >2.50% away, or negligible 0DTE open interest "
+        "depth unable to constrain price movement."
     ),
 }
 

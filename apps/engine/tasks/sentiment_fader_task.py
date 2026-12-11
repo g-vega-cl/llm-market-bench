@@ -38,6 +38,16 @@ from execution.sentiment_fader import (
     evaluate_sentiment_holding_exit,
     evaluate_sentiment_signal,
 )
+from execution.system_shorts import (
+    OpenShort,
+    apply_open_shorts_to_metrics,
+    can_afford_long_with_shorts,
+    deployable_cash_for_portfolio,
+    execute_short_cover,
+    execute_short_entry,
+    find_open_short_for_cover,
+    load_open_shorts,
+)
 
 
 async def fetch_ticker_price(ticker: str) -> float:
@@ -118,9 +128,9 @@ async def _load_recent_trade_state(portfolio_id: str) -> tuple[dict[str, int], s
         if exec_time.tzinfo is None:
             exec_time = exec_time.replace(tzinfo=UTC)
 
-        if sig == "BUY" and sym not in holding_days:
+        if sig in ("BUY", "SHORT") and sym not in holding_days:
             holding_days[sym] = max(0, (now_utc - exec_time).days)
-        elif sig == "SELL" and exec_time >= start_of_day_utc:
+        elif sig in ("SELL", "COVER") and exec_time >= start_of_day_utc:
             same_day_exited.add(sym)
 
     return holding_days, same_day_exited
@@ -152,8 +162,10 @@ def _evaluate_holdings(
     stop_loss_pct: float,
     max_holding_days: int,
     euphoria_threshold: float,
+    panic_threshold: float = DEFAULT_PANIC_THRESHOLD_PC,
+    open_shorts: list[OpenShort] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
-    """Evaluate exit rules across all currently held positions.
+    """Evaluate exit rules across all currently held long and short positions.
 
     Fails closed (raises ValueError) if any held ticker lacks a positive live spot price
     so positions are never liquidated or marked at historical cost basis.
@@ -184,6 +196,37 @@ def _evaluate_holdings(
             stop_loss_pct=stop_loss_pct,
             max_holding_days=max_holding_days,
             euphoria_threshold=euphoria_threshold,
+            panic_threshold=panic_threshold,
+        )
+        holding_evaluations[sym] = {"should_exit": should_exit, "reason": reason}
+
+    for short in open_shorts or []:
+        sym = short.ticker
+        spot_px = current_prices.get(sym, 0.0)
+        if spot_px <= 0:
+            raise ValueError(f"Missing live spot price for held short {sym}")
+
+        holding_info = {
+            "ticker": sym,
+            "side": "SHORT",
+            "trade_id": short.trade_id,
+            "shares": short.quantity,
+            "cost_basis": short.entry_price,
+            "entry_price": short.entry_price,
+            "current_price": spot_px,
+        }
+        current_holdings.append(holding_info)
+
+        days_held = holding_days_by_ticker.get(sym, short.holding_days())
+        should_exit, reason = evaluate_sentiment_holding_exit(
+            holding_info=holding_info,
+            current_price=spot_px,
+            current_sentiment=sentiment_cache.get(sym),
+            days_held=days_held,
+            stop_loss_pct=stop_loss_pct,
+            max_holding_days=max_holding_days,
+            euphoria_threshold=euphoria_threshold,
+            panic_threshold=panic_threshold,
         )
         holding_evaluations[sym] = {"should_exit": should_exit, "reason": reason}
 
@@ -199,7 +242,7 @@ def _collect_qualified_candidates(
     panic_threshold: float,
     euphoria_threshold: float,
 ) -> list[dict[str, Any]]:
-    """Evaluate universe tickers for extreme panic BUY entries."""
+    """Evaluate universe tickers for extreme panic BUY or euphoria SHORT entries."""
     if action not in ("evaluate", "entry", "rebalance"):
         return []
 
@@ -216,11 +259,13 @@ def _collect_qualified_candidates(
             panic_threshold=panic_threshold,
             euphoria_threshold=euphoria_threshold,
         )
-        if sig == "BUY":
-            logger.info(f"Sentiment Fader qualified candidate {sym}: {reason}")
+        if sig in ("BUY", "SELL"):
+            entry_sig = "BUY" if sig == "BUY" else "SHORT"
+            logger.info(f"Sentiment Fader qualified {entry_sig} candidate {sym}: {reason}")
             qualified.append(
                 {
                     "ticker": sym,
+                    "signal": entry_sig,
                     "price": spot_px,
                     "pv_ratio": sent.get("pv_ratio"),
                     "reason": reason,
@@ -233,9 +278,12 @@ async def _execute_rebalance_plan(
     portfolio: Portfolio,
     plan: dict[str, Any],
     current_prices: dict[str, float],
+    open_shorts: list[OpenShort] | None = None,
 ) -> list[str]:
-    """Execute planned sales then buys, returning error messages if any order fails."""
+    """Execute planned exits (SELL/COVER) then entries (BUY/SHORT), returning error strings."""
     errors: list[str] = []
+    db = get_db_client()
+    remaining_shorts = list(open_shorts or [])
 
     for sale in plan["sales"]:
         sym = sale["ticker"]
@@ -251,16 +299,49 @@ async def _execute_rebalance_plan(
             reason=sale["reason"],
         )
         if not trade_id:
-            msg = f"SELL {shares} {sym} failed; aborting dependent buys for this tick"
+            msg = f"SELL {shares} {sym} failed; aborting dependent entries for this tick"
             logger.error(f"Sentiment Fader {msg}")
             errors.append(msg)
             return errors
         logger.info(f"Sentiment Fader executed SELL {shares} {sym} @ {exec_p:.2f} ({sale['reason']})")
 
+    for cover in plan.get("covers") or []:
+        sym = cover["ticker"]
+        open_short = find_open_short_for_cover(cover, remaining_shorts)
+        if not open_short:
+            continue
+        exec_p = cover["execution_price"]
+        current_prices[sym] = exec_p
+        cover_id = await execute_short_cover(
+            db,
+            portfolio,
+            open_short=open_short,
+            price=exec_p,
+            reason=cover["reason"],
+            skip_alpaca_mirror=False,
+        )
+        if not cover_id:
+            msg = f"COVER {open_short.quantity} {sym} failed; aborting dependent entries for this tick"
+            logger.error(f"Sentiment Fader {msg}")
+            errors.append(msg)
+            return errors
+        remaining_shorts = [s for s in remaining_shorts if s.trade_id != open_short.trade_id]
+        logger.info(f"Sentiment Fader executed COVER {open_short.quantity} {sym} @ {exec_p:.2f} ({cover['reason']})")
+
     for buy in plan["buys"]:
         sym = buy["ticker"]
         shares = buy["shares"]
         exec_p = buy["execution_price"]
+        if not can_afford_long_with_shorts(
+            portfolio.cash_balance,
+            remaining_shorts,
+            shares=shares,
+            price=exec_p,
+        ):
+            msg = f"BUY {shares} {sym} @ {exec_p:.2f} exceeds deployable cash after short reserve"
+            logger.warning(f"Sentiment Fader {msg}")
+            errors.append(msg)
+            continue
         current_prices[sym] = exec_p
         trade_id = await portfolio.execute_trade(
             ticker=sym,
@@ -278,7 +359,34 @@ async def _execute_rebalance_plan(
             continue
         logger.info(f"Sentiment Fader executed BUY {shares} {sym} @ {exec_p:.2f} (P/C: {buy['pv_ratio']})")
 
-    if plan["sales"] or plan["buys"]:
+    for short_leg in plan.get("shorts") or []:
+        sym = short_leg["ticker"]
+        shares = short_leg["shares"]
+        exec_p = short_leg["execution_price"]
+        current_prices[sym] = exec_p
+        trade_id = await execute_short_entry(
+            db,
+            portfolio,
+            ticker=sym,
+            quantity=shares,
+            price=exec_p,
+            reason=f"Contrarian Euphoria Short (P/C: {short_leg['pv_ratio']})",
+            skip_alpaca_mirror=False,
+            open_shorts=remaining_shorts,
+        )
+        if not trade_id:
+            msg = f"SHORT {shares} {sym} failed"
+            logger.error(f"Sentiment Fader {msg}")
+            errors.append(msg)
+            continue
+        remaining_shorts.append(OpenShort(trade_id=trade_id, ticker=sym, quantity=shares, entry_price=exec_p))
+        logger.info(f"Sentiment Fader executed SHORT {shares} {sym} @ {exec_p:.2f} (P/C: {short_leg['pv_ratio']})")
+
+    if plan["sales"] or plan.get("covers") or plan["buys"] or plan.get("shorts"):
+        if remaining_shorts or plan.get("covers") or plan.get("shorts"):
+            portfolio.calculate_reg_t_metrics(current_prices)
+            apply_open_shorts_to_metrics(portfolio, remaining_shorts, current_prices)
+            await portfolio.save_metrics()
         await portfolio.record_performance_snapshot(current_prices)
     return errors
 
@@ -314,8 +422,13 @@ async def run_sentiment_fader_task(
         logger.exception(f"Failed to load trade state for {SYS_SENTIMENT_FADER_OWNER_ID}; failing closed")
         return {"status": "error", "error": f"Trade state lookup failed: {e}"}
 
+    open_shorts = load_open_shorts(get_db_client(), portfolio.id) if portfolio.id else []
     quote_symbols = list(
-        dict.fromkeys([str(t).upper() for t in tickers] + [str(k).upper() for k in portfolio.positions])
+        dict.fromkeys(
+            [str(t).upper() for t in tickers]
+            + [str(k).upper() for k in portfolio.positions]
+            + [s.ticker for s in open_shorts]
+        )
     )
     current_prices, sentiment_cache = await _gather_universe_data(quote_symbols, MassiveOptionsClient())
 
@@ -328,6 +441,8 @@ async def run_sentiment_fader_task(
             stop_loss_pct=stop_loss_pct,
             max_holding_days=max_holding_days,
             euphoria_threshold=euphoria_threshold,
+            panic_threshold=panic_threshold,
+            open_shorts=open_shorts,
         )
     except ValueError as e:
         logger.exception(f"Aborting Sentiment Fader tick due to missing quote: {e}")
@@ -342,18 +457,19 @@ async def run_sentiment_fader_task(
         euphoria_threshold=euphoria_threshold,
     )
 
+    deployable_cash = deployable_cash_for_portfolio(portfolio.cash_balance, open_shorts)
     plan = compute_sentiment_fader_rebalance_orders(
         current_holdings=current_holdings,
         holding_evaluations=holding_evaluations,
         qualified_candidates=qualified_candidates,
-        available_cash=portfolio.cash_balance,
+        available_cash=deployable_cash,
         max_holdings=len(tickers),
         slippage_bps=slippage_bps,
         cooldown_tickers=cooldown_tickers,
     )
 
     if not dry_run and portfolio.id:
-        exec_errors = await _execute_rebalance_plan(portfolio, plan, current_prices)
+        exec_errors = await _execute_rebalance_plan(portfolio, plan, current_prices, open_shorts=open_shorts)
         if exec_errors:
             return {
                 "status": "error",
@@ -361,8 +477,10 @@ async def run_sentiment_fader_task(
                 "dry_run": dry_run,
                 "action": action,
                 "sales": plan["sales"],
+                "covers": plan.get("covers") or [],
                 "retained": plan["retained"],
                 "buys": plan["buys"],
+                "shorts": plan.get("shorts") or [],
                 "remaining_cash": plan["remaining_cash"],
             }
 
@@ -371,8 +489,10 @@ async def run_sentiment_fader_task(
         "dry_run": dry_run,
         "action": action,
         "sales": plan["sales"],
+        "covers": plan.get("covers") or [],
         "retained": plan["retained"],
         "buys": plan["buys"],
+        "shorts": plan.get("shorts") or [],
         "remaining_cash": plan["remaining_cash"],
     }
 

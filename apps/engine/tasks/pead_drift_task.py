@@ -27,6 +27,7 @@ from core.llm.pead_prompts import (
     PEAD_JEV_INSTRUCTIONS,
     PEAD_JEV_QUESTION_KEY,
     PEAD_JEV_QUESTION_TYPE,
+    PEAD_SHORT_CRITERIA,
 )
 from execution.pead_drift import (
     DEFAULT_MAX_HOLDING_DAYS,
@@ -38,6 +39,16 @@ from execution.pead_drift import (
     evaluate_holding_exit,
 )
 from execution.portfolio import Portfolio
+from execution.system_shorts import (
+    OpenShort,
+    apply_open_shorts_to_metrics,
+    can_afford_long_with_shorts,
+    deployable_cash_for_portfolio,
+    execute_short_cover,
+    execute_short_entry,
+    find_open_short_for_cover,
+    load_open_shorts,
+)
 
 
 def fetch_current_price(client: httpx.Client, ticker: str, fmp_key: str) -> float:
@@ -183,6 +194,217 @@ def fetch_pead_candidates_for_evaluation(
         return []
 
 
+def fetch_pead_short_candidates_for_evaluation(
+    db: Any,
+    max_sue: float = -2.0,
+    max_days_since_report: int = 5,
+    limit: int = 25,
+) -> list[dict[str, Any]]:
+    """Queries bottom-decile negative SUE candidates with clean accruals from Supabase."""
+    try:
+        res = (
+            db.table("earnings_alpha_snapshots")
+            .select("*")
+            .lte("sue_score", max_sue)
+            .lte("days_since_earnings_report", max_days_since_report)
+            .order("snapshot_date", desc=True)
+            .order("sue_score", desc=False)
+            .limit(limit)
+            .execute()
+        )
+        raw = getattr(res, "data", None)
+        raw_candidates = raw if isinstance(raw, list) else []
+        seen: set[str] = set()
+        deduped: list[dict[str, Any]] = []
+        for cand in raw_candidates:
+            if not isinstance(cand, dict):
+                continue
+            ticker = (cand.get("ticker") or "").upper()
+            if ticker and ticker not in seen:
+                seen.add(ticker)
+                deduped.append(cand)
+        return deduped
+    except Exception as e:
+        logger.exception(f"Failed to fetch negative-SUE PEAD candidates: {e}")
+        return []
+
+
+def _evaluate_pead_holdings(
+    client: Any,
+    portfolio: Portfolio,
+    open_shorts: list[OpenShort],
+    *,
+    max_holding_days: int,
+    trailing_stop_pct: float,
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], dict[str, float]]:
+    """Evaluate active long and short PEAD holdings for exit triggers."""
+    current_holdings: list[dict[str, Any]] = []
+    holding_evaluations: dict[str, dict[str, Any]] = {}
+    current_prices: dict[str, float] = {}
+
+    entries: list[dict[str, Any]] = [
+        {
+            "ticker": ticker,
+            "side": "LONG",
+            "shares": pos.quantity,
+            "entry_price": pos.average_cost_basis,
+            "holding_days": 1,
+        }
+        for ticker, pos in list(portfolio.positions.items())
+    ]
+    for short in open_shorts:
+        entries.append(
+            {
+                "ticker": short.ticker,
+                "side": "SHORT",
+                "trade_id": short.trade_id,
+                "shares": short.quantity,
+                "entry_price": short.entry_price,
+                "holding_days": short.holding_days(),
+            }
+        )
+
+    for entry in entries:
+        ticker = entry["ticker"]
+        price = fetch_current_price(client, ticker, FMP_API_KEY)
+        current_p = price if price > 0 else float(entry["entry_price"])
+        current_prices[ticker] = current_p
+        holding_info = {
+            **entry,
+            "current_price": current_p,
+            "cost_basis": float(entry["entry_price"]),
+        }
+        current_holdings.append(holding_info)
+        should_exit, reason = evaluate_holding_exit(
+            holding_info,
+            current_price=current_p,
+            max_holding_days=max_holding_days,
+            trailing_stop_pct=trailing_stop_pct,
+        )
+        holding_evaluations[ticker] = {"should_exit": should_exit, "reason": reason}
+
+    return current_holdings, holding_evaluations, current_prices
+
+
+async def _execute_pead_plan(
+    db: Any,
+    portfolio: Portfolio,
+    plan: dict[str, Any],
+    open_shorts: list[OpenShort],
+    current_prices: dict[str, float],
+) -> None:
+    """Execute PEAD SELL/COVER/BUY/SHORT orders and persist metrics and daily snapshot."""
+    remaining_shorts = list(open_shorts)
+    exits_ok = True
+
+    for sale in plan["sales"]:
+        ticker = sale["ticker"]
+        shares = sale["shares"]
+        exec_p = sale["execution_price"]
+        trade_id = await portfolio.execute_trade(
+            ticker=ticker,
+            quantity=shares,
+            price=exec_p,
+            signal="SELL",
+            current_prices=current_prices,
+            skip_alpaca_mirror=False,
+        )
+        if not trade_id:
+            logger.error(f"PEAD SELL {shares} {ticker} failed; aborting dependent entries")
+            exits_ok = False
+            break
+        logger.info(f"PEAD Executed SELL {shares} {ticker} @ {exec_p:.2f} ({sale['reason']})")
+
+    if exits_ok:
+        for cover in plan.get("covers") or []:
+            ticker = cover["ticker"]
+            open_short = find_open_short_for_cover(cover, remaining_shorts)
+            if not open_short:
+                continue
+            exec_p = cover["execution_price"]
+            current_prices[ticker] = exec_p
+            cover_id = await execute_short_cover(
+                db,
+                portfolio,
+                open_short=open_short,
+                price=exec_p,
+                reason=cover["reason"],
+                skip_alpaca_mirror=False,
+            )
+            if not cover_id:
+                logger.error(f"PEAD COVER {open_short.quantity} {ticker} failed; aborting dependent entries")
+                exits_ok = False
+                break
+            remaining_shorts = [s for s in remaining_shorts if s.trade_id != open_short.trade_id]
+            logger.info(f"PEAD Executed COVER {open_short.quantity} {ticker} @ {exec_p:.2f} ({cover['reason']})")
+
+    if exits_ok:
+        for buy in plan["buys"]:
+            ticker = buy["ticker"]
+            shares = buy["shares"]
+            exec_p = buy["execution_price"]
+            if not can_afford_long_with_shorts(
+                portfolio.cash_balance,
+                remaining_shorts,
+                shares=shares,
+                price=exec_p,
+            ):
+                logger.warning(f"PEAD skipped BUY {shares} {ticker} @ {exec_p:.2f}: exceeds deployable cash")
+                continue
+            current_prices[ticker] = exec_p
+            trade_id = await portfolio.execute_trade(
+                ticker=ticker,
+                quantity=shares,
+                price=exec_p,
+                signal="BUY",
+                current_prices=current_prices,
+                skip_alpaca_mirror=False,
+            )
+            if trade_id:
+                logger.info(f"PEAD Executed BUY {shares} {ticker} @ {exec_p:.2f} (SUE: {buy['sue_score']})")
+
+        for short_leg in plan.get("shorts") or []:
+            ticker = short_leg["ticker"]
+            shares = short_leg["shares"]
+            exec_p = short_leg["execution_price"]
+            current_prices[ticker] = exec_p
+            trade_id = await execute_short_entry(
+                db,
+                portfolio,
+                ticker=ticker,
+                quantity=shares,
+                price=exec_p,
+                reason=f"PEAD Negative SUE Short (SUE: {short_leg['sue_score']})",
+                skip_alpaca_mirror=False,
+                open_shorts=remaining_shorts,
+            )
+            if trade_id:
+                remaining_shorts.append(
+                    OpenShort(trade_id=trade_id, ticker=ticker, quantity=shares, entry_price=exec_p)
+                )
+                logger.info(f"PEAD Executed SHORT {shares} {ticker} @ {exec_p:.2f} (SUE: {short_leg['sue_score']})")
+
+    portfolio.calculate_reg_t_metrics(current_prices)
+    apply_open_shorts_to_metrics(portfolio, remaining_shorts, current_prices)
+    await portfolio.save_metrics()
+
+    now = datetime.now(UTC)
+    today_str = now.strftime("%Y-%m-%d")
+    total_equity = portfolio.total_equity
+    db.table("portfolio_performance").upsert(
+        {
+            "portfolio_id": str(portfolio.id),
+            "date": today_str,
+            "total_equity": total_equity,
+            "cash_balance": portfolio.cash_balance,
+            "buying_power": portfolio.metrics.buying_power if portfolio.metrics else portfolio.cash_balance,
+            "sma": portfolio.sma,
+            "realized": portfolio.metrics.realized if portfolio.metrics else total_equity,
+        },
+        on_conflict="portfolio_id,date",
+    ).execute()
+
+
 async def run_pead_drift_task(
     dry_run: bool = False,
     max_holdings: int = DEFAULT_MAX_HOLDINGS,
@@ -201,129 +423,80 @@ async def run_pead_drift_task(
     await portfolio.initialize()
 
     db = get_db_client()
-    current_holdings: list[dict[str, Any]] = []
-    holding_evaluations: dict[str, dict[str, Any]] = {}
-    current_prices: dict[str, float] = {}
+    open_shorts = load_open_shorts(db, portfolio.id) if (db and portfolio.id) else []
+    open_short_tickers = {s.ticker for s in open_shorts}
 
     with httpx.Client(timeout=15.0) as client:
-        # 1. Evaluate current positions for exit triggers
-        for ticker, pos in list(portfolio.positions.items()):
-            price = fetch_current_price(client, ticker, FMP_API_KEY)
-            current_p = price if price > 0 else pos.average_cost_basis
-            current_prices[ticker] = current_p
+        current_holdings, holding_evaluations, current_prices = _evaluate_pead_holdings(
+            client,
+            portfolio,
+            open_shorts,
+            max_holding_days=max_holding_days,
+            trailing_stop_pct=trailing_stop_pct,
+        )
 
-            holding_info = {
-                "ticker": ticker,
-                "shares": pos.quantity,
-                "current_price": current_p,
-                "cost_basis": pos.average_cost_basis,
-                "entry_price": pos.average_cost_basis,
-                "holding_days": 1,  # Calculated or updated
-            }
-            current_holdings.append(holding_info)
+        long_candidates = fetch_pead_candidates_for_evaluation(
+            db=db, min_sue=min_sue, max_days_since_report=5, limit=20
+        )
+        short_candidates = fetch_pead_short_candidates_for_evaluation(
+            db=db, max_sue=-abs(min_sue), max_days_since_report=5, limit=20
+        )
 
-            should_exit, reason = evaluate_holding_exit(
-                holding_info,
-                current_price=current_p,
-                max_holding_days=max_holding_days,
-                trailing_stop_pct=trailing_stop_pct,
-            )
-            holding_evaluations[ticker] = {"should_exit": should_exit, "reason": reason}
-
-        # 2. Query recent top-decile SUE candidates
-        candidates = fetch_pead_candidates_for_evaluation(db=db, min_sue=min_sue, max_days_since_report=5, limit=20)
-
-        # 3. Filter candidates through Jev System One Decisions
         qualified_candidates: list[dict[str, Any]] = []
-        for cand in candidates:
-            ticker = cand.get("ticker", "").upper()
-            if not ticker or ticker in portfolio.positions:
-                continue
+        seen_entry_tickers: set[str] = set()
+        for signal, cands, criteria in (
+            ("BUY", long_candidates, PEAD_DEFAULT_CRITERIA),
+            ("SHORT", short_candidates, PEAD_SHORT_CRITERIA),
+        ):
+            for cand in cands:
+                ticker = (cand.get("ticker") or "").upper()
+                if (
+                    not ticker
+                    or ticker in seen_entry_tickers
+                    or ticker in portfolio.positions
+                    or ticker in open_short_tickers
+                ):
+                    continue
 
-            jev_res = await evaluate_candidate_with_jev(cand, min_confidence=min_confidence)
-            if jev_res.get("is_qualified"):
-                price = fetch_current_price(client, ticker, FMP_API_KEY)
-                if price <= 0:
-                    price = float(cand.get("target_consensus_price") or 100.0)
-                current_prices[ticker] = price
+                jev_res = await evaluate_candidate_with_jev(cand, criteria=criteria, min_confidence=min_confidence)
+                if jev_res.get("is_qualified"):
+                    seen_entry_tickers.add(ticker)
+                    price = fetch_current_price(client, ticker, FMP_API_KEY)
+                    if price <= 0:
+                        price = float(cand.get("target_consensus_price") or 100.0)
+                    current_prices[ticker] = price
 
-                qualified_candidates.append(
-                    {
-                        "ticker": ticker,
-                        "price": price,
-                        "sue_score": cand.get("sue_score", 0.0),
-                        "jev_confidence": jev_res.get("confidence", 0.0),
-                    }
-                )
+                    qualified_candidates.append(
+                        {
+                            "ticker": ticker,
+                            "signal": signal,
+                            "price": price,
+                            "sue_score": cand.get("sue_score", 0.0),
+                            "jev_confidence": jev_res.get("confidence", 0.0),
+                        }
+                    )
 
-    # 4. Compute rebalance orders
+    deployable_cash = deployable_cash_for_portfolio(portfolio.cash_balance, open_shorts)
     plan = compute_pead_rebalance_orders(
         current_holdings=current_holdings,
         holding_evaluations=holding_evaluations,
         qualified_candidates=qualified_candidates,
-        available_cash=portfolio.cash_balance,
+        available_cash=deployable_cash,
         max_holdings=max_holdings,
         slippage_bps=DEFAULT_SLIPPAGE_BPS,
     )
 
-    # 5. Execute orders if live (not dry-run)
     if not dry_run and portfolio.id:
-        for sale in plan["sales"]:
-            ticker = sale["ticker"]
-            shares = sale["shares"]
-            exec_p = sale["execution_price"]
-            await portfolio.execute_trade(
-                ticker=ticker,
-                quantity=shares,
-                price=exec_p,
-                signal="SELL",
-                current_prices=current_prices,
-                skip_alpaca_mirror=False,
-            )
-            logger.info(f"PEAD Executed SELL {shares} {ticker} @ {exec_p:.2f} ({sale['reason']})")
-
-        for buy in plan["buys"]:
-            ticker = buy["ticker"]
-            shares = buy["shares"]
-            exec_p = buy["execution_price"]
-            current_prices[ticker] = exec_p
-            await portfolio.execute_trade(
-                ticker=ticker,
-                quantity=shares,
-                price=exec_p,
-                signal="BUY",
-                current_prices=current_prices,
-                skip_alpaca_mirror=False,
-            )
-            logger.info(f"PEAD Executed BUY {shares} {ticker} @ {exec_p:.2f} (SUE: {buy['sue_score']})")
-
-        portfolio.calculate_reg_t_metrics(current_prices)
-        await portfolio.save_metrics()
-
-        # Upsert portfolio performance
-        now = datetime.now(UTC)
-        today_str = now.strftime("%Y-%m-%d")
-        total_equity = portfolio.total_equity
-
-        db.table("portfolio_performance").upsert(
-            {
-                "portfolio_id": str(portfolio.id),
-                "date": today_str,
-                "total_equity": total_equity,
-                "cash_balance": portfolio.cash_balance,
-                "buying_power": portfolio.metrics.buying_power if portfolio.metrics else portfolio.cash_balance,
-                "sma": portfolio.sma,
-                "realized": portfolio.metrics.realized if portfolio.metrics else total_equity,
-            },
-            on_conflict="portfolio_id,date",
-        ).execute()
+        await _execute_pead_plan(db, portfolio, plan, open_shorts, current_prices)
 
     return {
         "status": "success",
         "dry_run": dry_run,
         "sales": plan["sales"],
+        "covers": plan.get("covers") or [],
         "retained": plan["retained"],
         "buys": plan["buys"],
+        "shorts": plan.get("shorts") or [],
         "freed_cash": plan["freed_cash"],
         "remaining_cash": plan["remaining_cash"],
     }

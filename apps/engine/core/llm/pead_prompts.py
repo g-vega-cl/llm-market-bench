@@ -23,6 +23,19 @@ PEAD_DEFAULT_CRITERIA = {
     ),
 }
 
+PEAD_SHORT_CRITERIA = {
+    "QUALIFIED": (
+        "Clear negative earnings shock with bottom-decile SUE (Standardized Unexpected Earnings <= -2.0), "
+        "revenue miss or deceleration, weak/lowered forward guidance, clean Sloan accruals (no artificial "
+        "earnings floor), and no parabolic post-print collapse (>25% drop in 20 days) already exhausted."
+    ),
+    "DISQUALIFIED": (
+        "Low conviction short trap: one-time non-cash write-down driving the EPS miss while core revenue "
+        "and guidance accelerated, obvious kitchen-sink capitulation bottom, or extreme oversold flush "
+        "indicating short-squeeze risk."
+    ),
+}
+
 
 def format_pead_jev_criteria(criteria: dict[str, str]) -> str:
     """Format PEAD Jev criteria dictionary into JSON string."""

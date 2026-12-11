@@ -11,9 +11,13 @@ from execution.sector_horizon_trading import execute_horizon_sector_entries, exe
 from execution.sector_ledger import (
     ENTRY_SIGNALS,
     NO_VENUE_EVIDENCE,
+    all_legs_booked,
+    attest_sector_trades,
     booked_legs,
     decision_stamp,
+    enter_sector_legs,
     leg_id,
+    sized_legs,
 )
 from execution.session_prices import resolve_entry_prices
 from execution.system_portfolios import (
@@ -29,91 +33,6 @@ from execution.system_portfolios import (
     resolve_sector_predictions,
 )
 from trading.market_calendar import is_us_trading_day
-
-
-def _sized_legs(
-    sectors: list[str],
-    price_map: dict[str, float],
-    per_alloc: float,
-    slip_factor: float,
-    side: str,
-):
-    """Yield ``(ticker, shares, entry_price)`` for the legs this cycle can size.
-
-    One sizing implementation for both the inserts and the cash debit, which now
-    charges only the rows a run actually writes.
-    """
-    price_mult = (1.0 + slip_factor) if side == "LONG" else (1.0 - slip_factor)
-    for ticker in sectors:
-        p = price_map.get(ticker)
-        if not p or p <= 0:
-            continue
-        entry_p = p * price_mult
-        shares = int(per_alloc // entry_p) if entry_p > 0 else 0
-        if shares <= 0:
-            continue
-        yield ticker, shares, entry_p
-
-
-def _enter_sector_legs(
-    client,
-    portfolio_id: str,
-    sized: list[tuple[str, int, float]],
-    side: str,
-    session_day: str,
-    stamp: str,
-    booked: set[tuple[str, str]],
-    dry_run: bool,
-) -> list[dict[str, Any]]:
-    """Enter LONG or SHORT sector leg positions and record trades.
-
-    The row id is ``uuid5(portfolio, session day, ticker, signal)``, so a rerun
-    completes the legs still missing and cannot double-book a leg that landed.
-    Every row is written with ``NO_MIRROR``: the unattested sweep sends the
-    one-share venue receipt as a market order, so no limit rests at a print the
-    session has already left behind.
-    """
-    entered = []
-    is_long = side == "LONG"
-    signal = "BUY" if is_long else "SHORT"
-
-    for ticker, shares, entry_p in sized:
-        if (ticker.upper(), signal) in booked:
-            logger.info(f"Sector leg {ticker} {signal} already booked for {session_day}; skipping.")
-            continue
-
-        trade_id = leg_id(portfolio_id, session_day, ticker, signal)
-        trade_record: dict[str, Any] = {
-            "id": trade_id,
-            "portfolio_id": portfolio_id,
-            "ticker": ticker,
-            "signal": signal,
-            "quantity": shares,
-            "price": entry_p,
-            "total_cost": shares * entry_p,
-            "executed_at": stamp,
-            "alpaca_status": NO_VENUE_EVIDENCE,
-        }
-        if not dry_run:
-            client.table("trades").insert(trade_record).execute()
-            if is_long:
-                client.table("portfolio_positions").upsert(
-                    {
-                        "portfolio_id": portfolio_id,
-                        "ticker": ticker,
-                        "quantity": shares,
-                        "average_cost_basis": entry_p,
-                        "last_updated_at": datetime.now(UTC).isoformat(),
-                    },
-                    on_conflict="portfolio_id,ticker",
-                ).execute()
-        entered.append({"ticker": ticker, "side": side, "shares": shares, "entry_price": entry_p, "trade_id": trade_id})
-    return entered
-
-
-def _all_legs_booked(planned: list[tuple[str, str]], booked: set[tuple[str, str]]) -> bool:
-    """True when every leg this cycle would write is already in the ledger."""
-    return bool(planned) and all((ticker.upper(), signal) in booked for ticker, signal in planned)
 
 
 async def execute_system_sector_entry(
@@ -145,14 +64,13 @@ async def execute_system_sector_entry(
     if refusal:
         return refusal
 
-    both_sides = bool(long_sectors and short_sectors)
-    long_budget = (current_cash * 0.5) if both_sides else (current_cash if long_sectors else 0.0)
-    short_budget = (current_cash * 0.5) if both_sides else (current_cash if short_sectors else 0.0)
+    long_budget = (current_cash * 0.5) if long_sectors else 0.0
+    short_budget = (current_cash * 0.5) if short_sectors else 0.0
     per_long_alloc = (long_budget / len(long_sectors)) if long_sectors else 0.0
     per_short_alloc = (short_budget / len(short_sectors)) if short_sectors else 0.0
 
-    long_sized = list(_sized_legs(long_sectors, price_map, per_long_alloc, slip_factor, "LONG"))
-    short_sized = list(_sized_legs(short_sectors, price_map, per_short_alloc, slip_factor, "SHORT"))
+    long_sized = list(sized_legs(long_sectors, price_map, per_long_alloc, slip_factor, "LONG"))
+    short_sized = list(sized_legs(short_sectors, price_map, per_short_alloc, slip_factor, "SHORT"))
     # The guard covers exactly the legs the sizing can write: a planned ticker that
     # rounds to zero shares is never booked, so requiring it would make the guard
     # impossible to close and every rerun would debit the book again.
@@ -160,15 +78,15 @@ async def execute_system_sector_entry(
     if not planned:
         logger.warning(f"No sized sector legs for {owner_id} on {session_day} (missing prices); skipping entry.")
         return {"status": "skipped", "reason": "No sized legs"}
-    if _all_legs_booked(planned, booked):
+    if all_legs_booked(planned, booked):
         logger.info(f"Entry trades already exist for {owner_id} on {session_day}. Skipping re-entry.")
         return {"status": "skipped", "reason": "Already entered for this cycle"}
 
-    entered_trades = _enter_sector_legs(
+    entered_trades = enter_sector_legs(
         client, str(portfolio.id), long_sized, "LONG", session_day, stamp, booked, dry_run
     )
     entered_trades.extend(
-        _enter_sector_legs(client, str(portfolio.id), short_sized, "SHORT", session_day, stamp, booked, dry_run)
+        enter_sector_legs(client, str(portfolio.id), short_sized, "SHORT", session_day, stamp, booked, dry_run)
     )
 
     # Cash moves only for the rows this run writes: a completed cycle skips above,
@@ -187,6 +105,7 @@ async def execute_system_sector_entry(
                 "last_updated_at": datetime.now(UTC).isoformat(),
             }
         ).eq("id", str(portfolio.id)).execute()
+        await attest_sector_trades(client, owner_id, entered_trades, now)
 
     logger.info(
         f"System Sector L/S entry executed for {owner_id} on {week_start_date} (dry_run={dry_run}): {entered_trades}"
@@ -229,16 +148,16 @@ async def execute_mechanical_sector_entry(
     if refusal:
         return refusal
     budget_per_sector = current_cash / len(clean_sectors)
-    sized = list(_sized_legs(clean_sectors, price_map, budget_per_sector, slip_factor, "LONG"))
+    sized = list(sized_legs(clean_sectors, price_map, budget_per_sector, slip_factor, "LONG"))
     planned = [(ticker, "BUY") for ticker, _, _ in sized]
     if not planned:
         logger.warning(f"No sized sector legs for {owner_id} on {session_day} (missing prices); skipping entry.")
         return {"status": "skipped", "reason": "No sized legs"}
-    if _all_legs_booked(planned, booked):
+    if all_legs_booked(planned, booked):
         logger.info(f"Entry trades already exist for {owner_id} on {session_day}. Skipping re-entry.")
         return {"status": "skipped", "reason": "Already entered for this cycle"}
 
-    entered_trades = _enter_sector_legs(client, str(portfolio.id), sized, "LONG", session_day, stamp, booked, dry_run)
+    entered_trades = enter_sector_legs(client, str(portfolio.id), sized, "LONG", session_day, stamp, booked, dry_run)
 
     # Cash moves only for the rows this run writes; a completed cycle skips above.
     total_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades)
@@ -253,6 +172,7 @@ async def execute_mechanical_sector_entry(
                 "last_updated_at": datetime.now(UTC).isoformat(),
             }
         ).eq("id", str(portfolio.id)).execute()
+        await attest_sector_trades(client, owner_id, entered_trades, now)
 
     logger.info(
         f"Mechanical sector entry complete for {owner_id} on {week_start_date} (dry_run={dry_run}): {entered_trades}"
@@ -383,6 +303,7 @@ async def execute_system_sector_exit(
             },
             on_conflict="portfolio_id,date",
         ).execute()
+        await attest_sector_trades(client, owner_id, planned_exits, now)
 
     logger.info(
         f"System Sector L/S Exit complete for {owner_id} ({week_end_date}) (dry_run={dry_run}): PnL: ${total_realized_pnl:,.2f}, New Equity: ${new_cash:,.2f}"
@@ -500,6 +421,7 @@ async def execute_mechanical_sector_exit(
             },
             on_conflict="portfolio_id,date",
         ).execute()
+        await attest_sector_trades(client, owner_id, planned_exits, now)
 
     logger.info(
         f"Mechanical sector exit complete for {owner_id} ({week_end_date}) (dry_run={dry_run}): PnL: ${total_realized_pnl:,.2f}, New Equity: ${new_cash:,.2f}"

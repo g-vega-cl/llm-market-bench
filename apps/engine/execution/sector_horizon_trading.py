@@ -10,10 +10,12 @@ from typing import Any
 
 from core.config import logger
 from core.db import get_db_client
+from execution.session_prices import resolve_entry_prices
 from execution.system_portfolios import (
     SYS_SECTOR_LS_30D_OWNER_ID,
     SYS_SECTOR_LS_90D_OWNER_ID,
     get_or_create_system_portfolio,
+    resolve_sector_predictions,
 )
 
 HORIZON_PORTFOLIO_CONFIGS = [
@@ -54,13 +56,14 @@ async def execute_horizon_sector_entries(
             )
             open_trades_res = (
                 client.table("trades")
-                .select("id, executed_at")
+                .select("id, ticker, executed_at")
                 .eq("portfolio_id", str(portfolio.id))
                 .is_("realized_pnl", "null")
                 .execute()
             )
 
             has_open_positions = bool(pos_res.data or open_trades_res.data)
+            active_price_map = dict(price_map) if price_map else {}
             if has_open_positions:
                 holding_days = cfg["holding_days"]
                 today_date = date.fromisoformat(today_str)
@@ -77,11 +80,24 @@ async def execute_horizon_sector_entries(
                         logger.info(
                             f"Portfolio {owner_id} entered on {earliest_entry} reached maturity ({maturity_date}). Liquidating matured cycle before re-entry."
                         )
+                        needed_exit = [
+                            t["ticker"]
+                            for t in (open_trades_res.data or [])
+                            if t.get("ticker") and t["ticker"] not in active_price_map
+                        ]
+                        if needed_exit:
+                            from execution.market_data import MarketDataManager
+
+                            quotes = await MarketDataManager().get_quotes(needed_exit, force_refresh=True)
+                            for t, q in quotes.items():
+                                if q.price > 0:
+                                    active_price_map[t] = float(q.price)
+
                         from execution.sector_trading import execute_system_sector_exit
 
                         await execute_system_sector_exit(
                             week_end_date=today_str,
-                            price_map=price_map,
+                            price_map=active_price_map,
                             owner_id=owner_id,
                             dry_run=dry_run,
                         )
@@ -119,12 +135,18 @@ async def execute_horizon_sector_entries(
             latest_pred_date = max(pred_dates)
             scoped_preds = [p for p in raw_preds if p.get("prediction_date") == latest_pred_date]
 
+            long_s, short_s = resolve_sector_predictions(scoped_preds)
+            missing_entry = sorted({t for t in long_s + short_s if t and t not in active_price_map})
+            if missing_entry:
+                resolved_extra, _unpriced = await resolve_entry_prices(missing_entry, today_str, client=client)
+                active_price_map.update(resolved_extra)
+
             from execution.sector_trading import execute_system_sector_entry
 
             res = await execute_system_sector_entry(
                 week_start_date=today_str,
                 predictions=scoped_preds,
-                price_map=price_map,
+                price_map=active_price_map,
                 owner_id=owner_id,
                 dry_run=dry_run,
             )

@@ -103,28 +103,25 @@ async def execute_system_daily_close_trade(
 
 
 def resolve_sector_predictions(predictions: list[dict]) -> tuple[list[str], list[str]]:
-    """Extract and deduplicate best and worst sector predictions with conflict netting.
+    """Aggregate best (+1) and worst (-1) sector predictions by net vote count.
 
-    If a ticker is predicted as best by one model and worst by another, it is
-    cancelled out (dropped from both sides).
+    Only exact ties (net score == 0) are dropped; sectors with net positive votes
+    become longs and sectors with net negative votes become shorts.
     """
-    long_set: set[str] = set()
-    short_set: set[str] = set()
+    scores: dict[str, int] = {}
 
     for pred in predictions:
         best_sec = (pred.get("predicted_sector") or "").strip().upper()
         worst_sec = (pred.get("predicted_worst_sector") or "").strip().upper()
 
         if best_sec and best_sec != "UNKNOWN":
-            long_set.add(best_sec)
+            scores[best_sec] = scores.get(best_sec, 0) + 1
 
         if worst_sec and worst_sec != "UNKNOWN":
-            short_set.add(worst_sec)
+            scores[worst_sec] = scores.get(worst_sec, 0) - 1
 
-    # Net out conflicts (tickers appearing in both sets)
-    conflicts = long_set.intersection(short_set)
-    clean_longs = sorted(list(long_set - conflicts))
-    clean_shorts = sorted(list(short_set - conflicts))
+    clean_longs = sorted(ticker for ticker, score in scores.items() if score > 0)
+    clean_shorts = sorted(ticker for ticker, score in scores.items() if score < 0)
 
     return clean_longs, clean_shorts
 

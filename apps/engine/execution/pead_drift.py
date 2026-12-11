@@ -23,24 +23,34 @@ def evaluate_holding_exit(
     max_holding_days: int = DEFAULT_MAX_HOLDING_DAYS,
     trailing_stop_pct: float = DEFAULT_TRAILING_STOP_PCT,
 ) -> tuple[bool, str]:
-    """Evaluate whether an existing PEAD holding should be exited.
+    """Evaluate whether an existing long or short PEAD holding should be exited.
 
     Exit Triggers:
     1. Maximum holding horizon exceeded (empirical drift window expiration).
-    2. Trailing stop triggered (drawdown from peak exceeds threshold).
+    2. Trailing stop triggered (drawdown from peak for LONG, or bounce from trough for SHORT).
     """
+    side = str(holding_info.get("side") or "LONG").upper()
     holding_days = int(holding_info.get("holding_days", 0))
     if holding_days > max_holding_days:
         return True, f"Holding horizon expired ({holding_days}d > {max_holding_days}d)"
 
-    peak_price = float(holding_info.get("peak_price", 0.0) or holding_info.get("entry_price", 0.0))
-    if current_price > peak_price:
-        peak_price = current_price
+    if side == "SHORT":
+        trough_price = float(holding_info.get("trough_price", 0.0) or holding_info.get("entry_price", 0.0))
+        if current_price > 0 and (trough_price <= 0 or current_price < trough_price):
+            trough_price = current_price
+        if trough_price > 0 and current_price > 0:
+            adverse_pct = ((current_price - trough_price) / trough_price) * 100.0
+            if adverse_pct >= trailing_stop_pct:
+                return True, f"Trailing short stop triggered (+{adverse_pct:.1f}% from trough ${trough_price:.2f})"
+    else:
+        peak_price = float(holding_info.get("peak_price", 0.0) or holding_info.get("entry_price", 0.0))
+        if current_price > peak_price:
+            peak_price = current_price
 
-    if peak_price > 0 and current_price > 0:
-        drawdown_pct = ((peak_price - current_price) / peak_price) * 100.0
-        if drawdown_pct >= trailing_stop_pct:
-            return True, f"Trailing stop triggered (-{drawdown_pct:.1f}% from peak ${peak_price:.2f})"
+        if peak_price > 0 and current_price > 0:
+            drawdown_pct = ((peak_price - current_price) / peak_price) * 100.0
+            if drawdown_pct >= trailing_stop_pct:
+                return True, f"Trailing stop triggered (-{drawdown_pct:.1f}% from peak ${peak_price:.2f})"
 
     return False, "Holding criteria healthy"
 
@@ -53,31 +63,51 @@ def compute_pead_rebalance_orders(
     max_holdings: int = DEFAULT_MAX_HOLDINGS,
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
 ) -> dict[str, Any]:
-    """Computes exact sales and buy orders for the PEAD portfolio."""
+    """Computes exits (SELL/COVER) and entries (BUY/SHORT) for the PEAD portfolio."""
     slip_factor = slippage_bps / 10000.0
     sales: list[dict[str, Any]] = []
+    covers: list[dict[str, Any]] = []
     retained: list[dict[str, Any]] = []
     freed_cash = 0.0
+    freed_short_capital = 0.0
 
-    # 1. Process sales for holdings marked for exit
+    # 1. Process exits for holdings marked for liquidation
     for h in current_holdings:
         ticker = h["ticker"]
+        side = str(h.get("side") or "LONG").upper()
         eval_res = holding_evaluations.get(ticker, {})
         if eval_res.get("should_exit", False):
             shares = int(h.get("shares", 0))
             raw_price = float(h.get("current_price", 0.0) or h.get("cost_basis", 0.0))
-            exec_price = raw_price * (1.0 - slip_factor)
-            proceeds = shares * exec_price
-            freed_cash += proceeds
-            sales.append(
-                {
-                    "ticker": ticker,
-                    "shares": shares,
-                    "execution_price": exec_price,
-                    "proceeds": proceeds,
-                    "reason": eval_res.get("reason", "Exit rule satisfied"),
-                }
-            )
+            entry_price = float(h.get("entry_price", 0.0) or h.get("cost_basis", 0.0))
+            reason_str = eval_res.get("reason", "Exit rule satisfied")
+            if side == "SHORT":
+                exec_price = raw_price * (1.0 + slip_factor)
+                realized_pnl = (entry_price - exec_price) * shares
+                freed_short_capital += entry_price * shares + realized_pnl
+                covers.append(
+                    {
+                        "ticker": ticker,
+                        "shares": shares,
+                        "execution_price": exec_price,
+                        "realized_pnl": realized_pnl,
+                        "reason": reason_str,
+                        "trade_id": h.get("trade_id"),
+                    }
+                )
+            else:
+                exec_price = raw_price * (1.0 - slip_factor)
+                proceeds = shares * exec_price
+                freed_cash += proceeds
+                sales.append(
+                    {
+                        "ticker": ticker,
+                        "shares": shares,
+                        "execution_price": exec_price,
+                        "proceeds": proceeds,
+                        "reason": reason_str,
+                    }
+                )
         else:
             retained.append(h)
 
@@ -86,49 +116,72 @@ def compute_pead_rebalance_orders(
     retained_tickers = {h["ticker"].upper() for h in retained}
 
     eligible_candidates = [c for c in qualified_candidates if c.get("ticker", "").upper() not in retained_tickers]
-    # Sort eligible candidates by SUE score descending
-    eligible_candidates.sort(key=lambda c: float(c.get("sue_score", 0.0)), reverse=True)
-    selected_buys = eligible_candidates[:open_slots]
+    # Rank by |SUE| descending so strongest positive and negative surprises share slots fairly.
+    eligible_candidates.sort(key=lambda c: abs(float(c.get("sue_score", 0.0))), reverse=True)
+    selected_entries = eligible_candidates[:open_slots]
 
     buys: list[dict[str, Any]] = []
-    total_deployable_cash = available_cash + freed_cash
+    shorts: list[dict[str, Any]] = []
+    total_deployable_cash = max(0.0, available_cash + freed_cash + freed_short_capital)
     remaining_cash = total_deployable_cash
 
-    if selected_buys and total_deployable_cash > 0:
-        alloc_per_buy = total_deployable_cash / len(selected_buys)
-        for cand in selected_buys:
+    if selected_entries and total_deployable_cash > 0:
+        alloc_per_entry = total_deployable_cash / len(selected_entries)
+        for cand in selected_entries:
             ticker = cand["ticker"].upper()
+            signal = str(cand.get("signal") or "BUY").upper()
             raw_price = float(cand.get("price", 0.0))
             if raw_price <= 0:
                 continue
 
-            exec_price = raw_price * (1.0 + slip_factor)
-            shares = int(alloc_per_buy // exec_price)
-            if shares <= 0:
-                continue
+            if signal == "SHORT":
+                exec_price = raw_price * (1.0 - slip_factor)
+                shares = int(alloc_per_entry // exec_price)
+                if shares <= 0:
+                    continue
+                cost = shares * exec_price
+                remaining_cash -= cost
+                shorts.append(
+                    {
+                        "ticker": ticker,
+                        "shares": shares,
+                        "execution_price": exec_price,
+                        "total_cost": cost,
+                        "sue_score": cand.get("sue_score"),
+                        "jev_confidence": cand.get("jev_confidence"),
+                    }
+                )
+            else:
+                exec_price = raw_price * (1.0 + slip_factor)
+                shares = int(alloc_per_entry // exec_price)
+                if shares <= 0:
+                    continue
 
-            cost = shares * exec_price
-            remaining_cash -= cost
-            buys.append(
-                {
-                    "ticker": ticker,
-                    "shares": shares,
-                    "execution_price": exec_price,
-                    "total_cost": cost,
-                    "sue_score": cand.get("sue_score"),
-                    "jev_confidence": cand.get("jev_confidence"),
-                }
-            )
+                cost = shares * exec_price
+                remaining_cash -= cost
+                buys.append(
+                    {
+                        "ticker": ticker,
+                        "shares": shares,
+                        "execution_price": exec_price,
+                        "total_cost": cost,
+                        "sue_score": cand.get("sue_score"),
+                        "jev_confidence": cand.get("jev_confidence"),
+                    }
+                )
 
     logger.info(
         f"Computed PEAD rebalance: {len(sales)} sales (freed ${freed_cash:,.2f}), "
-        f"{len(retained)} retained, {len(buys)} buys (cash remaining: ${remaining_cash:,.2f})"
+        f"{len(covers)} covers, {len(retained)} retained, {len(buys)} buys, {len(shorts)} shorts "
+        f"(cash remaining: ${remaining_cash:,.2f})"
     )
 
     return {
         "sales": sales,
+        "covers": covers,
         "retained": retained,
         "buys": buys,
+        "shorts": shorts,
         "freed_cash": freed_cash,
         "remaining_cash": remaining_cash,
     }

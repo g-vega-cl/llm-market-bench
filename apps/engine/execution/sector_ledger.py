@@ -140,3 +140,130 @@ def ledger_cash(rows: list[dict[str, Any]], initial_cash: float) -> float:
         elif signal == "COVER":
             cash += float(row.get("realized_pnl") or 0.0)
     return cash
+
+
+async def attest_sector_trades(
+    client: Any,
+    lane: str,
+    trades: list[dict[str, Any]],
+    now: datetime | None = None,
+) -> int:
+    """Attest newly inserted sector entry/exit legs inline when Alpaca is enabled.
+
+    Leaves legs as ``NO_MIRROR`` when ``ALPACA_ENABLED`` is false so offline/test
+    runs never hit the ``NO_MIRROR -> DISABLED`` DB transition guard, and logs
+    without raising so a broker failure never aborts ledger cash updates.
+    """
+    from core.config import ALPACA_ENABLED, logger
+
+    if not ALPACA_ENABLED or not trades:
+        return 0
+
+    from execution.attestation import attest_trade
+
+    attested = 0
+    for trade in trades:
+        trade_id = trade.get("trade_id") or trade.get("id")
+        ticker = trade.get("ticker")
+        signal = trade.get("signal") or ("BUY" if trade.get("side") == "LONG" else "SHORT")
+        if not trade_id or not ticker or not signal:
+            continue
+        try:
+            result = await attest_trade(
+                lane=lane,
+                ticker=str(ticker),
+                signal=str(signal),
+                trade_id=trade_id,
+                sb=client,
+                submitted_at=now,
+            )
+            if result.get("status") in ("SUBMITTED", "FILLED", "PENDING_OPEN"):
+                attested += 1
+        except Exception:
+            logger.exception("Inline attestation failed for sector leg %s %s (%s)", lane, ticker, trade_id)
+    return attested
+
+
+def sized_legs(
+    sectors: list[str],
+    price_map: dict[str, float],
+    per_alloc: float,
+    slip_factor: float,
+    side: str,
+):
+    """Yield ``(ticker, shares, entry_price)`` for the legs this cycle can size."""
+    price_mult = (1.0 + slip_factor) if side == "LONG" else (1.0 - slip_factor)
+    for ticker in sectors:
+        p = price_map.get(ticker)
+        if not p or p <= 0:
+            continue
+        entry_p = p * price_mult
+        shares = int(per_alloc // entry_p) if entry_p > 0 else 0
+        if shares <= 0:
+            continue
+        yield ticker, shares, entry_p
+
+
+def enter_sector_legs(
+    client: Any,
+    portfolio_id: str,
+    sized: list[tuple[str, int, float]],
+    side: str,
+    session_day: str,
+    stamp: str,
+    booked: set[tuple[str, str]],
+    dry_run: bool,
+) -> list[dict[str, Any]]:
+    """Enter LONG or SHORT sector leg positions and record trades."""
+    from core.config import logger
+
+    entered = []
+    is_long = side == "LONG"
+    signal = "BUY" if is_long else "SHORT"
+
+    for ticker, shares, entry_p in sized:
+        if (ticker.upper(), signal) in booked:
+            logger.info(f"Sector leg {ticker} {signal} already booked for {session_day}; skipping.")
+            continue
+
+        trade_id = leg_id(portfolio_id, session_day, ticker, signal)
+        trade_record: dict[str, Any] = {
+            "id": trade_id,
+            "portfolio_id": portfolio_id,
+            "ticker": ticker,
+            "signal": signal,
+            "quantity": shares,
+            "price": entry_p,
+            "total_cost": shares * entry_p,
+            "executed_at": stamp,
+            "alpaca_status": NO_VENUE_EVIDENCE,
+        }
+        if not dry_run:
+            client.table("trades").insert(trade_record).execute()
+            if is_long:
+                client.table("portfolio_positions").upsert(
+                    {
+                        "portfolio_id": portfolio_id,
+                        "ticker": ticker,
+                        "quantity": shares,
+                        "average_cost_basis": entry_p,
+                        "last_updated_at": datetime.now(UTC).isoformat(),
+                    },
+                    on_conflict="portfolio_id,ticker",
+                ).execute()
+        entered.append(
+            {
+                "ticker": ticker,
+                "side": side,
+                "signal": signal,
+                "shares": shares,
+                "entry_price": entry_p,
+                "trade_id": trade_id,
+            }
+        )
+    return entered
+
+
+def all_legs_booked(planned: list[tuple[str, str]], booked: set[tuple[str, str]]) -> bool:
+    """True when every leg this cycle would write is already in the ledger."""
+    return bool(planned) and all((ticker.upper(), signal) in booked for ticker, signal in planned)

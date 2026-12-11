@@ -240,22 +240,17 @@ async def _collect_portfolios_and_tickers(
         try:
             p = await initialize_with_retry(owner)
             all_tickers.update(p.positions.keys())
-            if owner.startswith(("sys-sector-ls-", "sys-picks-")) and p.id:
-                try:
-                    short_res = (
-                        sb_client.table("trades")
-                        .select("ticker, price, quantity")
-                        .eq("portfolio_id", str(p.id))
-                        .eq("signal", "SHORT")
-                        .is_("realized_pnl", "null")
-                        .execute()
-                    )
-                    shorts = short_res.data or []
-                    if shorts:
-                        open_shorts_by_portfolio[str(p.id)] = shorts
-                        all_tickers.update([s["ticker"] for s in shorts])
-                except Exception as ex:
-                    logger.warning(f"Could not load open shorts for {owner}: {ex}")
+            if owner and p.id:
+                from execution.system_shorts import query_open_short_rows, supports_system_shorts
+
+                if supports_system_shorts(owner):
+                    try:
+                        shorts = query_open_short_rows(sb_client, p.id)
+                        if shorts:
+                            open_shorts_by_portfolio[str(p.id)] = shorts
+                            all_tickers.update(str(s["ticker"]).upper() for s in shorts if s.get("ticker"))
+                    except Exception as ex:
+                        logger.warning(f"Could not load open shorts for {owner}: {ex}")
             portfolios_to_update.append(p)
         except Exception as e:
             logger.error(f"Failed to initialize portfolio {owner}: {e}")
@@ -275,13 +270,9 @@ async def _update_portfolio_metrics(
             p.calculate_reg_t_metrics(price_map)
 
             if p.id and str(p.id) in open_shorts_by_portfolio:
-                shorts = open_shorts_by_portfolio[str(p.id)]
-                short_unrealized = sum(
-                    (float(s["price"]) - price_map.get(s["ticker"], float(s["price"]))) * int(s["quantity"])
-                    for s in shorts
-                )
-                p.metrics.total_equity += short_unrealized
-                p.metrics.excess_liquidity += short_unrealized
+                from execution.system_shorts import apply_open_shorts_to_metrics
+
+                apply_open_shorts_to_metrics(p, open_shorts_by_portfolio[str(p.id)], price_map)
 
             await p.save_metrics()
             await p.record_performance_snapshot(price_map)

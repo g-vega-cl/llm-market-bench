@@ -432,4 +432,16 @@ describe('LeaderboardPage', () => {
         expect(screen.getByRole('button', { name: 'System (4)' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'User Bots (2)' })).toBeTruthy();
     });
+
+    it('keeps the cohort count pills on the last known counts when the category changes', () => {
+        renderPage();
+
+        fireEvent.click(screen.getByRole('button', { name: /^LLMs/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Sort by Win' }));
+
+        expect(screen.getByRole('button', { name: 'All (6)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'LLMs (0)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'System (4)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'User Bots (2)' })).toBeTruthy();
+    });
 });

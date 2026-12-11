@@ -1,4 +1,8 @@
-import type { LeaderboardPagePayload, LLMLeaderboardRow } from '@llm-market-bench/database';
+import type {
+    LeaderboardCategoryCounts,
+    LeaderboardPagePayload,
+    LLMLeaderboardRow,
+} from '@llm-market-bench/database';
 import {
     type AtmospherePhase,
     Button,
@@ -195,9 +199,19 @@ export function LeaderboardPage({
         refetchOnWindowFocus: false,
     });
 
+    // Cohort counts are window-level totals that do not depend on the
+    // selected category, so keep the last known counts while a
+    // window/category switch is in flight instead of flashing (0).
+    const lastCountsRef = React.useRef<LeaderboardCategoryCounts | null>(null);
+    React.useEffect(() => {
+        if (data?.counts) {
+            lastCountsRef.current = data.counts;
+        }
+    }, [data?.counts]);
+
     const pageData = data ?? EMPTY_LEADERBOARD_PAGE;
     const rows = pageData.rows;
-    const counts = pageData.counts;
+    const counts = data?.counts ?? lastCountsRef.current ?? EMPTY_LEADERBOARD_PAGE.counts;
     const topRows = plotDefaultsQuery.data ?? [];
 
     const slice = React.useMemo(

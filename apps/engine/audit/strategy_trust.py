@@ -374,14 +374,18 @@ def _fetch_all_rows(
 
 
 def _fetch_spy_closes(sb: Any) -> dict[date, float]:
-    rows = _fetch_all_rows(sb, "price_history", "date, close", eq_filters=(("ticker", "SPY"),), order_col="date")
+    rows = _fetch_all_rows(
+        sb, "price_history", "fetched_at, close, price", eq_filters=(("ticker", "SPY"),), order_col="fetched_at"
+    )
     out: dict[date, float] = {}
     for row in rows:
-        raw_d, raw_c = row.get("date"), row.get("close")
+        raw_d = row.get("fetched_at")
+        raw_c = row.get("close") if row.get("close") is not None else row.get("price")
         if raw_d and raw_c is not None:
             val = float(raw_c)
             if math.isfinite(val) and val > 0:
-                out[date.fromisoformat(str(raw_d)[:10])] = val
+                dt = datetime.fromisoformat(str(raw_d).replace("Z", "+00:00")).date()
+                out[dt] = val
     return out
 
 
@@ -397,7 +401,7 @@ def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | No
     att_rows = _fetch_all_rows(sb, "order_attestations", "trade_id, status, kind", eq_filters=(("kind", "trade"),))
     audit_rows = (
         sb.table("system_audits")
-        .select("portfolio_id, status, created_at")
+        .select("source_id, metadata, status, created_at")
         .order("created_at", desc=True)
         .limit(500)
         .execute()
@@ -420,9 +424,10 @@ def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | No
 
     latest_audit_by_port: dict[str, tuple[bool, str | None]] = {}
     for a in audit_rows:
-        pid = a.get("portfolio_id")
+        meta = a.get("metadata") if isinstance(a.get("metadata"), dict) else {}
+        pid = meta.get("portfolio_id") or a.get("source_id")
         if pid and pid not in latest_audit_by_port:
-            latest_audit_by_port[pid] = (str(a.get("status") or "").upper() != "ANOMALY", a.get("created_at"))
+            latest_audit_by_port[str(pid)] = (str(a.get("status") or "").upper() != "OPEN", a.get("created_at"))
 
     cohort: list[dict[str, Any]] = []
     for p in port_rows:

@@ -75,6 +75,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `wiki/entities/secondary-minipc-edge.md`:55,62,114 — pre-existing Tailscale IP (`100.119.63.53`) and Cloudflare tunnel UUID appear outside the operator-runbook redaction scope (noticed 2026-12-12 during `docs-wiki-sync`; checked by cold review, left untouched).
 - [ ] [UNVERIFIED] `apps/web/src/config/how-it-works.json` — still cites retired concepts (`Contrarian Agent`, `16 key assets`, `Skeptical Audit`) outside `wiki/` (noticed 2026-12-12 during `docs-wiki-sync`; checked against codebase, left untouched).
 - [ ] [UNVERIFIED] `apps/engine/local_autoresearch/runner.py`:58 — hardcodes a `/home/cv/` `DEFAULT_ARTIFACT_PATH` (noticed 2026-12-12 during `docs-wiki-sync`; flagged by cold review, not reproduced).
+- [ ] [UNVERIFIED] `apps/engine/tests/test_alpaca_broker.py`:53 — the engine suite fails in the main checkout when `apps/engine/.env` holds real Alpaca keys (the broker builds an env secondary, so `TradingClient` is called twice and the "client missing" cases no longer are); the same suite passes in a keyless worktree (noticed 2026-12-12 during `mirror-every-trade`; not yet reproduced with a keyless fixture).
 
 ## Related
 

@@ -17,6 +17,7 @@ Full detail and commands in [[entities/open-operations-followups]].
 
 ### Agent Harness & Docs
 
+- [ ] - External reference: [The Big Five (OCEAN) framework for catching silent drift in agents](https://x.com/GoogleCloudTech/status/2131144509123678676) (Google Cloud Tech, 2026-12-12 12:26:34 America/Toronto) — a Google Cloud guide by Amanda Fitch for detecting silent model/guardrail drift by scoring agents daily on the Big Five (OCEAN) behavioral framework.
 - [ ] - **Refactor `AGENTS.md` — it is at its size cap.** The root file is 5,787 of a 5,800-byte limit (`apps/engine/tests/test_agentic_context_layout.py`), so a new invariant no longer fits: the `Config, Not Env` rule lives only in [[concepts/env-vars-for-secrets-only]]. Move the detailed tables into `.agents/rules/` and leave one-line pointers behind, then add the rule to the root list.
 
 ### Autoresearch & Prompt Evolution (Local Loop)

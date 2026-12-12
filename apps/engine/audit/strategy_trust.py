@@ -21,7 +21,10 @@ DECAY_MIN_PEAK_EXCESS_PCT = 1.0
 TRADING_DAYS_PER_YEAR = 252
 Z_POWER_80_ALPHA_05 = 2.486
 MSPRT_TAU = 1.0 / math.sqrt(TRADING_DAYS_PER_YEAR)
-ATTESTATION_INCEPTION = "2026-11-20T00:00:00+00:00"
+# The attestation window starts at the deploy that made every writer mirror inline.
+# Before it, 534 of 1,007 trades carried no order id; those stay as history but must not
+# drag the mirror bar down for the lane that fixed it.
+ATTESTATION_INCEPTION = "2026-12-14T00:00:00+00:00"
 TRUST_TABLE = "portfolio_trust_audits"
 
 

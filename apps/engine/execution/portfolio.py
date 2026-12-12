@@ -4,7 +4,6 @@ This module handles the tracking of cash, positions, and purchasing power
 for each LLM agent, utilizing the database for persistence.
 """
 
-import asyncio
 import logging
 import math
 from dataclasses import dataclass
@@ -435,13 +434,11 @@ class Portfolio:
 
             # One-share market receipt: the ledger keeps the size, the venue records
             # that this trade's order was really sent, with a parseable order id.
-            asyncio.create_task(
-                attest_trade(
-                    lane=self.owner_id,
-                    ticker=ticker,
-                    signal=sig,
-                    trade_id=trade_id,
-                )
+            await attest_trade(
+                lane=str(self.owner_id),
+                ticker=str(ticker),
+                signal=str(sig),
+                trade_id=str(trade_id),
             )
 
         return trade_id

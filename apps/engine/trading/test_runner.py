@@ -239,6 +239,7 @@ async def test_run_loop_executes_turn_when_open():
         patch("trading.runner.run_systematic_hooks_loop", new=AsyncMock()),
         patch("trading.runner.run_qa_worker_loop", new=AsyncMock()),
         patch("trading.runner.run_news_synthesis_worker_loop", new=AsyncMock()),
+        patch("trading.runner.run_receipt_loop", new=AsyncMock()),
         patch("asyncio.sleep", side_effect=mock_sleep),
         pytest.raises(asyncio.CancelledError),
     ):
@@ -269,6 +270,7 @@ async def test_run_loop_executes_in_24_7_off_hours_mode():
         patch("trading.runner.run_systematic_hooks_loop", new=AsyncMock()),
         patch("trading.runner.run_qa_worker_loop", new=AsyncMock()),
         patch("trading.runner.run_news_synthesis_worker_loop", new=AsyncMock()),
+        patch("trading.runner.run_receipt_loop", new=AsyncMock()),
         patch("asyncio.sleep", side_effect=mock_sleep),
         pytest.raises(asyncio.CancelledError),
     ):
@@ -324,7 +326,7 @@ async def test_run_qa_worker_loop_processes_queue():
 
     with (
         patch(
-            "trading.runner.process_pending_queue_item",
+            "trading.qa_loop.process_pending_queue_item",
             new=AsyncMock(return_value={"id": "q-1", "author": "Trader", "message": "Why hold cash?"}),
         ) as mock_qa,
         patch("asyncio.sleep", side_effect=mock_sleep),
@@ -466,7 +468,7 @@ async def test_qa_loop_records_error_in_broadcaster_health():
         raise asyncio.CancelledError()
 
     with (
-        patch("trading.runner.process_pending_queue_item", side_effect=RuntimeError("boom")),
+        patch("trading.qa_loop.process_pending_queue_item", side_effect=RuntimeError("boom")),
         patch("asyncio.sleep", side_effect=mock_sleep),
         pytest.raises(asyncio.CancelledError),
     ):

@@ -122,7 +122,7 @@ TLT_LANE = Lane(
     ticker="TLT",
     owner_prefix=SYS_DAILY_TLT_CLOSE_OWNER_PREFIX,
     exit_before_close=lambda _owner: CLOSE_FAMILY_EXIT_BEFORE_CLOSE_MINUTES,
-    mirror=False,
+    mirror=True,
 )
 
 LANES: tuple[Lane, ...] = (SPY_LANE, TLT_LANE)
@@ -211,7 +211,10 @@ async def _submit(client: Any, lane: Lane, trade_id: str, owner_id: str, signal:
             signal=signal,
             agent_id=owner_id,
         )
-        return str(result.get("status") or "SUBMITTED")
+        status = str(result.get("status") or "SUBMITTED") if isinstance(result, dict) else "SUBMITTED"
+        # The broker already persisted the trade row; writing again here let a late
+        # `already_claimed` (SUBMITTING) or a local exception overwrite a real verdict.
+        return status
     except Exception as exc:
         logger.exception(f"[daily-session] broker submission failed for {owner_id} ({signal} {quantity})")
         client.table("trades").update({"alpaca_status": "ERROR", "alpaca_note": str(exc)[:500]}).eq(
@@ -244,6 +247,9 @@ async def _exit_one(
     now: datetime,
 ) -> dict[str, Any] | None:
     """Close this portfolio's open leg, or finish a close an earlier tick started."""
+    from execution.mirror_guard import require_session
+
+    require_session(now)
     portfolio_id = str(portfolio["id"])
     owner_id = str(portfolio["owner_id"])
 
@@ -304,9 +310,10 @@ async def _exit_one(
 
     short_trade = reads.open_short(client, portfolio_id, lane)
     if short_trade is not None:
-        realized, _trade_id, _ok = close_short(
+        realized, trade_id, _ok = close_short(
             lane, client, portfolio, short_trade, price, day, _stamp(now), trade_id=cover_id
         )
+        await _submit(client, lane, trade_id, owner_id, "COVER", int(short_trade["quantity"]))
         return {"owner_id": owner_id, "signal": "COVER", "shares": int(short_trade["quantity"]), "pnl": realized}
 
     orphan = reads.orphan_buy(client, portfolio_id, lane, day, include_today=True)
@@ -339,7 +346,10 @@ async def execute_daily_session_exit(
     must still be able to give its shares back, otherwise the leg has no automated path
     out. Only portfolios with an open leg do anything.
     """
+    from execution.mirror_guard import require_session
+
     now = _coerce_et(now_et)
+    require_session(now)
     day = now.date()
     session = session_bounds(day)
     if session is None:
@@ -539,6 +549,9 @@ async def _enter_one(
     now: datetime,
     skip_settle: bool = False,
 ) -> dict[str, Any] | None:
+    from execution.mirror_guard import require_session
+
+    require_session(now)
     if dry_run:
         portfolio = await reads.portfolio_row(client, owner_id)
         if portfolio is None:
@@ -636,7 +649,10 @@ async def execute_daily_session_entry(
     lane: Lane = SPY_LANE,
 ) -> dict[str, Any]:
     """Enter every allowed `lane` portfolio once, at 09:31 ET."""
+    from execution.mirror_guard import require_session
+
     now = _coerce_et(now_et)
+    require_session(now)
     day = now.date()
     session = session_bounds(day)
     if session is None:

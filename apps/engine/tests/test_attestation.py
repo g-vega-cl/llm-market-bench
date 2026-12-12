@@ -38,6 +38,13 @@ class FakeClient:
     def get_all_positions(self):
         return [SimpleNamespace(symbol=s, qty=str(q)) for s, q in self._positions]
 
+    def get_open_position(self, ticker):
+        """The flatten re-reads the position after cancelling open orders."""
+        for symbol, qty in self._positions:
+            if symbol.upper() == str(ticker).upper():
+                return SimpleNamespace(symbol=symbol, qty=str(qty))
+        raise LookupError(f"no position for {ticker}")
+
     def get_orders(self, filter=None):
         """No resting orders in these fixtures: the flatten has nothing to cancel."""
         return []

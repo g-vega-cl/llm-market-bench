@@ -36,6 +36,7 @@ def _wire(broker: AlpacaBroker, client, *, secondary=None) -> None:
     """
     broker._clients = {PRIMARY: client}
     broker._client = client
+    broker._sb = MagicMock()
     if secondary is not None:
         broker._clients[SECONDARY] = secondary
 

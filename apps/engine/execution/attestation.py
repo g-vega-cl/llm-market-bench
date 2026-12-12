@@ -25,6 +25,13 @@ from typing import Any
 from core.config import logger
 from core.db import get_db_client
 from execution.alpaca_broker import AlpacaBroker, _format_alpaca_error, _is_terminal_rejection
+from execution.flatten import flatten_receipts  # noqa: F401 - re-exported API
+from execution.mirror_alerts import (  # noqa: F401 - re-exported API
+    ALERT_SLOT_CLOSE,
+    ALERT_SLOT_FIRST,
+    alert_unmirrored_session,
+    enqueue_mirror_alert,
+)
 from execution.receipt_book import (
     RECEIPT_UNKNOWN,
     SUBMITTING,
@@ -33,7 +40,7 @@ from execution.receipt_book import (
     lane_for_trade,
 )
 from execution.receipt_book import write_row as _write_attestation_row
-from execution.venue_side import PRIMARY, account_for, account_for_side, venue_side
+from execution.venue_side import account_for, account_for_side, venue_side
 
 ATTEST_QTY = 1
 PENDING_OPEN = "PENDING_OPEN"
@@ -187,9 +194,9 @@ async def attest_trade(
     discriminator = trade_id if trade_id is not None else suffix
     if discriminator is None:
         raise ValueError("attest_trade requires trade_id or suffix to identify the event")
-    cid = client_order_id(lane, ticker, signal, discriminator)
     now = submitted_at or datetime.now(UTC)
     stamp = now.isoformat()
+    cid = client_order_id(lane, ticker, signal, discriminator)
 
     if sb is None:
         # A caller that passes no book (Portfolio.execute_trade does) used to send the order
@@ -209,6 +216,14 @@ async def attest_trade(
             }
 
     already = existing_receipt(sb, trade_id)
+    if already is not None and already.get("client_order_id"):
+        # Adopt the cid the row already has. A pending-receipt retry mints base-r2/-r3,
+        # and claiming a rebuilt base cid matches no row, so the retry would no-op
+        # forever. This is the only place the two spellings meet.
+        cid = str(already["client_order_id"])
+        if already.get("order_id") and already.get("status") not in (RECEIPT_UNKNOWN, "ERROR"):
+            # Heal a trade row a lane left ERROR/NULL after the venue accepted the order.
+            _write_trade_evidence(sb, trade_id, str(already.get("status")), already.get("order_id"), None, stamp)
     if already is not None and already.get("status") == RECEIPT_UNKNOWN:
         logger.warning("[Alpaca] Receipt for trade %s unreadable; refusing to send another", trade_id)
         return {
@@ -245,9 +260,14 @@ async def attest_trade(
     # wrote a moment ago (or never wrote at all), and the venue cannot undo a second fill.
     will_submit = force or session_is_open(now)
     initial = SUBMITTING if will_submit else PENDING_OPEN
+    claim_row = _row(cid, ticker, side, signal, trade_id, initial, None, None, None, venue_account=venue_account)
+    if already is not None and already.get("status") == "ERROR":
+        # Same-row retries keep one row, so the cap lives here: the read-modify-write is
+        # safe because the UPDATE below matches only while the row still says ERROR.
+        claim_row["attempts"] = int(already.get("attempts") or 1) + 1
     if not claim_receipt(
         sb,
-        _row(cid, ticker, side, signal, trade_id, initial, None, None, None, venue_account=venue_account),
+        claim_row,
         replace=bool(already is not None and already.get("status") == "ERROR"),
     ):
         logger.warning("[Alpaca] Receipt %s already claimed by another caller; not sending another", cid)
@@ -345,178 +365,6 @@ def _row(
         "submitted_at": stamp,
         "raw": {"note": note} if note else None,
     }
-
-
-async def flatten_receipts(
-    *,
-    broker: Any = None,
-    sb: Any = None,
-    now_utc: datetime | None = None,
-    max_attempts: int = FLATTEN_MAX_ATTEMPTS,
-) -> list[dict[str, Any]]:
-    """Return every non-zero venue position to flat, one account at a time.
-
-    A flatten must send the opposite side to close, so it is the one order that can
-    recreate the wash-trade condition. Three things keep it safe: it runs only after
-    the last exit family (``[close-150s, close)``), it cancels and re-reads that
-    account's open orders for the symbol before submitting, and its budget and
-    client_order_id both carry the account so two accounts cannot starve or
-    overwrite each other.
-    """
-    broker = broker or AlpacaBroker()
-    clients: dict[str, Any] = dict(getattr(broker, "clients", None) or {})
-    if not clients:
-        single = getattr(broker, "client", None) or getattr(broker, "_client", None)
-        if single is not None:
-            clients = {PRIMARY: single}
-    if not clients:
-        logger.warning("[Alpaca] Flatten skipped: no venue clients configured")
-        return []
-
-    if hasattr(broker, "verify_accounts"):
-        try:
-            # The flatten budget is keyed by account number, so it must be known before
-            # any row is read or written.
-            await broker.verify_accounts()
-        except Exception:
-            logger.exception("[Alpaca] Flatten: account verification failed; budgeting by label")
-
-    now = now_utc or datetime.now(UTC)
-    sb_client = sb if sb is not None else get_db_client()
-    used = _flatten_attempts(sb_client, now)
-    results: list[dict[str, Any]] = []
-
-    for label, client in clients.items():
-        if client is None:
-            continue
-        account_number = getattr(broker, "account_for_side", lambda _s: None)(_side_for_label(label))
-        budget_key = str(account_number or label)
-        try:
-            positions = await asyncio.to_thread(client.get_all_positions)
-        except Exception:
-            logger.exception("[Alpaca] Could not read %s positions for the flatten", label)
-            continue
-
-        for pos in positions:
-            ticker = str(getattr(pos, "symbol", "") or "").upper()
-            try:
-                qty = int(float(getattr(pos, "qty", 0) or 0))
-            except (TypeError, ValueError):
-                continue
-            if not ticker or qty == 0:
-                continue
-
-            seq = used.get((budget_key, ticker), 0) + 1
-            if seq > max_attempts:
-                logger.warning(
-                    "[Alpaca] Flatten %s on %s already attempted %d times today",
-                    ticker,
-                    budget_key,
-                    used[(budget_key, ticker)],
-                )
-                continue
-
-            side = "sell" if qty > 0 else "buy"
-            leftover = await _cancel_open_orders_for_symbol(client, ticker)
-            if leftover:
-                logger.error(
-                    "[Alpaca] Flatten %s on %s skipped: %d open order(s) still live",
-                    ticker,
-                    budget_key,
-                    leftover,
-                )
-                continue
-
-            cid = flatten_client_order_id(ticker, now, seq, "A" if label == PRIMARY else "B")
-            result = await _submit(client, ticker, side, abs(qty), cid)
-            used[(budget_key, ticker)] = seq
-            _write_attestation_row(
-                sb_client,
-                _row(
-                    cid,
-                    ticker,
-                    side,
-                    "FLATTEN",
-                    None,
-                    result["status"],
-                    result["order_id"],
-                    result["note"],
-                    now.isoformat(),
-                    kind="flatten",
-                    qty=abs(qty),
-                    venue_account=account_number,
-                ),
-            )
-            logger.info(
-                "[Alpaca] Flatten %s %s x%d on %s -> %s",
-                side,
-                ticker,
-                abs(qty),
-                budget_key,
-                result["status"],
-            )
-            results.append(
-                {
-                    **result,
-                    "ticker": ticker,
-                    "qty": abs(qty),
-                    "client_order_id": cid,
-                    "venue_account": account_number,
-                }
-            )
-    if not results:
-        # Nothing submitted is a state worth naming: on 2026-12-10/11 the same silence also
-        # meant "this function was never reached", and the two are indistinguishable in the log.
-        logger.info("[Alpaca] Flatten: no non-zero venue position to submit")
-    return results
-
-
-def _side_for_label(label: str) -> str:
-    return "buy" if label == PRIMARY else "sell"
-
-
-async def _cancel_open_orders_for_symbol(client: Any, ticker: str) -> int:
-    """Cancel every open order for ``ticker`` on one account and re-read to confirm."""
-    try:
-        from alpaca.trading.enums import QueryOrderStatus
-        from alpaca.trading.requests import GetOrdersRequest
-
-        req = GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[ticker])
-        open_orders = await asyncio.to_thread(client.get_orders, filter=req)
-        for order in open_orders:
-            await asyncio.to_thread(client.cancel_order_by_id, order.id)
-        if not open_orders:
-            return 0
-        remaining = await asyncio.to_thread(client.get_orders, filter=req)
-        return len(remaining or [])
-    except Exception:
-        logger.exception("[Alpaca] Could not cancel open orders for %s before flattening", ticker)
-        return 1
-
-
-def _flatten_attempts(sb: Any, day: datetime) -> dict[tuple[str, str], int]:
-    """How many flatten orders each (account, ticker) already has for the session day."""
-    if sb is None:
-        return {}
-    day_key = day.strftime("%Y%m%d")
-    try:
-        res = (
-            sb.table("order_attestations")
-            .select("symbol,client_order_id,venue_account")
-            .eq("kind", "flatten")
-            .like("client_order_id", f"{FLATTEN_PREFIX}__%__{day_key}__%")
-            .execute()
-        )
-    except Exception:
-        logger.exception("[Alpaca] Failed to read today's flatten attempts")
-        return {}
-    counts: dict[tuple[str, str], int] = {}
-    for row in getattr(res, "data", None) or []:
-        symbol = str(row.get("symbol", "")).upper()
-        account = str(row.get("venue_account") or "")
-        if symbol:
-            counts[(account, symbol)] = counts.get((account, symbol), 0) + 1
-    return counts
 
 
 def session_open_utc_iso(now_utc: datetime) -> str:
@@ -639,7 +487,13 @@ async def drain_pending_receipts(
             logger.warning("[Alpaca] Cannot drain %s: %s", row.get("client_order_id"), note)
             continue
         base = _base_client_order_id(str(row["client_order_id"]))
-        attempts = _attempt_count(sb_client, row) if row.get("trade_id") else _suffix_attempts(base)
+        if row.get("status") == PENDING_OPEN:
+            # Parked means never sent, so this is the first attempt: reuse the row's own
+            # cid (the upsert rewrites it) instead of minting a -r2 that leaves the
+            # parked row alive for the next tick to send again.
+            attempts = 0
+        else:
+            attempts = _attempt_count(sb_client, row) if row.get("trade_id") else _suffix_attempts(base)
         if attempts >= max_attempts:
             _mark_abandoned(sb_client, row["client_order_id"])
             continue
@@ -661,9 +515,10 @@ async def drain_pending_receipts(
                 venue_account=getattr(broker, "account_for_side", lambda _s: None)(side),
             ),
         )
-        if result["status"] == "SUBMITTED" and row.get("status") in ("EXPIRED", "CANCELED"):
-            # Retire the row this attempt replaces: on 2026-12-02 the drain re-read an
-            # EXPIRED row 30 s later and sent a second order for the same trade.
+        if result["status"] == "SUBMITTED" and cid != row["client_order_id"]:
+            # Retire the row this attempt replaces, whatever its prior status: on
+            # 2026-12-02 the drain re-read an EXPIRED row 30 s later and sent a second
+            # order, and a parked row left alive does the same on every tick.
             _mark_superseded(sb_client, row["client_order_id"])
         _write_trade_evidence(
             sb_client, row.get("trade_id"), result["status"], result["order_id"], result["note"], stamp
@@ -743,6 +598,15 @@ async def drain_unattested_trades(
         lane = lane_for_trade(sb_client, trade)
         if lane is None:
             continue
+        receipt = existing_receipt(sb_client, trade["id"])
+        if receipt is not None and str(receipt.get("status") or "") == SUBMITTING:
+            # A claim with no answer may already be live at the venue. Retrying would
+            # open a second order for one trade; the close alert names it instead.
+            continue
+        attempts = int((receipt or {}).get("attempts") or 0)
+        if receipt is not None and attempts >= MAX_RECEIPT_ATTEMPTS:
+            enqueue_mirror_alert(sb_client, lane=lane, trade=trade, now=now)
+            continue
         result = await attest_trade(
             lane=lane,
             ticker=ticker,
@@ -772,7 +636,7 @@ def _unattested_rows(sb_client: Any, now: datetime, limit: int) -> list[dict[str
     oldest = trading_day_start_utc_iso(now)
     newest = (now - timedelta(seconds=UNATTESTED_GRACE_SECONDS)).isoformat()
     rows: list[dict[str, Any]] = []
-    for status in (NO_VENUE_EVIDENCE, None):
+    for status in (NO_VENUE_EVIDENCE, None, "ERROR"):
         try:
             query = (
                 sb_client.table("trades")

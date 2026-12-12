@@ -181,7 +181,9 @@ def _sides(client: FakeClient) -> set[str]:
 
 
 async def _broker(primary: FakeClient, secondary: FakeClient | None) -> AlpacaBroker:
-    broker = AlpacaBroker(client=primary, secondary=secondary)
+    from unittest.mock import MagicMock
+
+    broker = AlpacaBroker(client=primary, secondary=secondary, sb_client=MagicMock())
     await broker.verify_accounts()
     return broker
 

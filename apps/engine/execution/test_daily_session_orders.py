@@ -275,7 +275,7 @@ async def test_down_prediction_writes_virtual_short_and_submits_a_short_receipt(
     assert result["status"] == "success"
     trade = store.rows["trades"][0]
     assert trade["signal"] == "SHORT"
-    # No NO_MIRROR stamp any more: the broker's own write fills this in after submit.
+    # The lane writes the returned status itself, so the row is SUBMITTED, not bare.
     assert trade["alpaca_status"] is None
     # The receipt must name the short. Sending "BUY" here was the bug the old gate hid.
     assert submit.await_args.kwargs["signal"] == "SHORT"
@@ -493,7 +493,7 @@ async def test_short_leg_is_covered_and_marked_realized():
     assert result["exits"][0]["signal"] == "COVER"
     assert result["exits"][0]["pnl"] == pytest.approx((QUOTE - 730.0) * 13)
     cover = next(r for r in store.rows["trades"] if r["signal"] == "COVER")
-    assert cover["alpaca_status"] == "NO_MIRROR"
+    assert cover["alpaca_status"] is None
     assert cover["realized_pnl"] == pytest.approx((QUOTE - 730.0) * 13)
     entry = next(r for r in store.rows["trades"] if r["signal"] == "SHORT")
     assert entry["realized_pnl"] == pytest.approx((QUOTE - 730.0) * 13)
@@ -585,9 +585,9 @@ async def test_tlt_entry_prices_the_live_quote_and_debits_cash():
     assert (trade["signal"], trade["ticker"], trade["price"]) == ("BUY", "TLT", TLT_QUOTE)
     assert trade["quantity"] == int(10000 // TLT_QUOTE)
     assert trade["executed_at"] == "2026-12-04T14:31:00Z"
-    # Virtual instrument: no receipt, and the flag keeps Alpaca sync/repair away from it.
-    assert trade["alpaca_status"] == "NO_MIRROR"
-    broker.assert_not_awaited()
+    # The lane starts the row bare and the broker writes the verdict after submit.
+    assert trade["alpaca_status"] is None
+    broker.assert_awaited()
     position = next(r for r in store.rows["portfolio_positions"] if r["portfolio_id"] == portfolio_id)
     assert position["ticker"] == "TLT"
     assert position["average_cost_basis"] == TLT_QUOTE
@@ -613,12 +613,16 @@ async def test_tlt_short_is_virtual_and_holds_no_position():
             "execution.market_data.MarketDataManager.get_fresh_quote",
             new=AsyncMock(return_value=type("Q", (), {"price": TLT_QUOTE})()),
         ),
+        patch(
+            "execution.alpaca_broker.AlpacaBroker.submit_market_order",
+            new=AsyncMock(return_value={"status": "SUBMITTED"}),
+        ),
     ):
         await execute_daily_session_entry(now_et=now_et(SESSION, 9, 31), lane=TLT_LANE)
 
     portfolio_id = created[TLT_OWNER].id
     trade = next(r for r in store.rows["trades"] if r["portfolio_id"] == portfolio_id)
-    assert (trade["signal"], trade["alpaca_status"]) == ("SHORT", "NO_MIRROR")
+    assert (trade["signal"], trade["alpaca_status"]) == ("SHORT", None)
     assert not [r for r in store.rows["portfolio_positions"] if r["portfolio_id"] == portfolio_id]
 
 
@@ -656,10 +660,9 @@ async def test_tlt_exit_fires_at_1550():
     assert sell["price"] == exit_price
     assert sell["executed_at"] == "2026-12-04T20:50:00Z"  # 15:50 EST
     assert sell["realized_pnl"] == pytest.approx((exit_price - TLT_QUOTE) * 120)
-    # Every TLT leg carries a status: a NULL here would be read as "never mirrored" by the
-    # Alpaca NULL-repair pass and queried against a broker this lane never called.
-    assert sell["alpaca_status"] == "NO_MIRROR"
-    broker.assert_not_awaited()
+    # Every TLT leg starts bare; the broker writes the venue verdict.
+    assert sell["alpaca_status"] is None
+    broker.assert_awaited()
 
 
 @pytest.mark.asyncio

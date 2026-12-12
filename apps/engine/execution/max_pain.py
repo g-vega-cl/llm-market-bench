@@ -291,6 +291,22 @@ async def reconcile_unliquidated_max_pain_positions(
             logger.exception(f"Max Pain exit RPC failed for {ticker}")
             continue
 
+        trade_id = payload.get("trade_id") if isinstance(payload, dict) else None
+        if trade_id:
+            # Every writer owns its receipt; a mechanical exit is not exempt just because
+            # it goes through the RPC instead of Portfolio.execute_trade.
+            from execution.attestation import attest_trade
+
+            try:
+                await attest_trade(
+                    lane=str(portfolio_row.get("owner_id") or "max-pain"),
+                    ticker=str(ticker),
+                    signal="SELL",
+                    trade_id=str(trade_id),
+                )
+            except Exception:
+                logger.exception(f"Max Pain receipt failed for {ticker}")
+
         exited.append(
             {
                 "ticker": ticker,

@@ -48,7 +48,7 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
             {
                 title: 'Live Market Hours & Alpaca Attestation',
                 description:
-                    'No out-of-market fills and no reconstructed trades. Every ledger trade carries an Alpaca paper order id — one share per trade, so the size stays in our ledger and the venue attests that the order was really sent; a short is a sell order at the venue. A missed leg is retried live at market, never backfilled.',
+                    'No out-of-market fills and no reconstructed trades. Every ledger trade carries an Alpaca paper order attempt — one share per trade, so the size stays in our ledger and the venue attests that the order was really sent; a short is a sell order at the venue. A rejected order is recorded and you are alerted; a missed leg is never backfilled.',
             },
         ],
     },

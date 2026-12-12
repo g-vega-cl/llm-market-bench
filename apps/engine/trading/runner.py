@@ -26,8 +26,8 @@ from core.config import (
 from core.db import get_db_client
 from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from execution.alpaca_broker import AlpacaBroker
+from execution.receipt_loop import RECEIPT_INTERVAL_SECONDS, run_receipt_loop
 from ingest.monid_news import run_monid_stage
-from trading.conversational_explainer import process_pending_queue_item
 from trading.live_intraday_agent import (
     DEFAULT_CHEAP_PROXY_URL,
     DEFAULT_STRATA_URL,
@@ -38,6 +38,7 @@ from trading.live_intraday_agent import (
     set_latest_news_synthesis,
 )
 from trading.market_calendar import configure_market_calendar, get_market_calendar, hooks_tick_seconds, session_bounds
+from trading.qa_loop import run_qa_worker_loop
 from trading.tape_stream import (
     TapeBroadcaster,
     seed_broadcaster_from_db,
@@ -227,39 +228,6 @@ async def _run_agent_loop(
                 logger.exception("Unexpected error in daemon turn loop")
                 if broadcaster:
                     broadcaster.record_loop_error("agent", type(exc).__name__, interval_seconds)
-
-            await asyncio.sleep(float(interval_seconds))
-
-
-async def run_qa_worker_loop(
-    sb_client: Any,
-    strata_url: str = DEFAULT_STRATA_URL,
-    cheap_proxy_url: str = DEFAULT_CHEAP_PROXY_URL,
-    interval_seconds: int = 300,
-    broadcaster: TapeBroadcaster | None = None,
-) -> None:
-    """Run the 5-minute background worker answering audience questions with conversational explainer."""
-    logger.info(f"Starting Conversational Desk QA worker loop (interval={interval_seconds}s)")
-    async with httpx.AsyncClient(timeout=120.0) as http_client:
-        while True:
-            try:
-                if sb_client:
-                    result = await process_pending_queue_item(
-                        sb_client=sb_client,
-                        http_client=http_client,
-                        strata_url=strata_url,
-                        cheap_proxy_url=cheap_proxy_url,
-                    )
-                    if result:
-                        logger.info(
-                            f"Answered audience inquiry from @{result.get('author')}: {result.get('message', '')[:60]}"
-                        )
-                if broadcaster:
-                    broadcaster.record_loop_ok("qa", interval_seconds)
-            except Exception as exc:
-                logger.exception("Unexpected error in QA worker loop")
-                if broadcaster:
-                    broadcaster.record_loop_error("qa", type(exc).__name__, interval_seconds)
 
             await asyncio.sleep(float(interval_seconds))
 
@@ -683,6 +651,12 @@ async def run_loop(
                 broadcaster=broadcaster,
             )
         )
+        receipt_task = asyncio.create_task(
+            run_receipt_loop(
+                interval_seconds=RECEIPT_INTERVAL_SECONDS,
+                broadcaster=broadcaster,
+            )
+        )
         await asyncio.gather(
             tape_task,
             agent_task,
@@ -691,6 +665,7 @@ async def run_loop(
             systematic_task,
             market_data_task,
             daily_session_task,
+            receipt_task,
         )
     finally:
         if server:

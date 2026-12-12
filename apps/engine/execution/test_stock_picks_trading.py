@@ -41,7 +41,15 @@ def alpaca_mirror(monkeypatch):
     async def _record(legs, owner_id):
         mirrored.setdefault(owner_id, []).extend(legs)
 
+    receipts: list[dict] = []
+
+    async def _attest(**kwargs):
+        receipts.append(kwargs)
+        return {"status": "SUBMITTED"}
+
     monkeypatch.setattr(stock_picks_trading, "_mirror_long_legs_to_alpaca", _record)
+    monkeypatch.setattr("execution.attestation.attest_trade", _attest)
+    mirrored["_receipts"] = receipts
     return mirrored
 
 
@@ -116,7 +124,10 @@ async def test_picks_entries_create_six_legs_per_basket(alpaca_mirror):
     assert len(trades) == 24  # 4 baskets x 6 legs
     assert len([t for t in trades if t["signal"] == "BUY"]) == 12
     assert len([t for t in trades if t["signal"] == "SHORT"]) == 12
-    assert all(t.get("alpaca_status") == "NO_MIRROR" for t in trades if t["signal"] == "SHORT")
+    # SHORTs no longer stamp NO_MIRROR: the lane attests them inline, so the row starts
+    # bare and the receipt lands on it.
+    assert all(t.get("alpaca_status") is None for t in trades if t["signal"] == "SHORT")
+    assert len(alpaca_mirror["_receipts"]) == 12
     assert all(t.get("alpaca_status") is None for t in trades if t["signal"] == "BUY")
     assert len(store.rows["portfolio_positions"]) == 12  # longs only
     assert all(t["executed_at"] == "2026-11-19T14:30:00Z" for t in trades)
@@ -131,7 +142,7 @@ async def test_picks_entries_create_six_legs_per_basket(alpaca_mirror):
         assert portfolio.total_equity == pytest.approx(10000.0)
 
     # All legs are handed to the mirror, which drops shorts; long legs carry the order.
-    mirrored_legs = [leg for legs in alpaca_mirror.values() for leg in legs]
+    mirrored_legs = [leg for owner, legs in alpaca_mirror.items() if owner != "_receipts" for leg in legs]
     assert len(mirrored_legs) == 24
     assert len([leg for leg in mirrored_legs if leg["side"] == "LONG"]) == 12
     assert all(leg["trade_id"] for leg in mirrored_legs if leg["side"] == "LONG")
@@ -196,7 +207,7 @@ async def test_picks_entry_skips_leg_without_price():
 
 
 @pytest.mark.asyncio
-async def test_picks_exit_realizes_pnl_and_snapshots_performance():
+async def test_picks_exit_realizes_pnl_and_snapshots_performance(alpaca_mirror):
     store = seed_session(FakeSupabase())
     portfolios, getter = stored_portfolio_getter(store)
     await execute_picks_entries(
@@ -216,7 +227,9 @@ async def test_picks_exit_realizes_pnl_and_snapshots_performance():
     assert result["status"] == "success"
     exit_trades = [t for t in store.rows["trades"] if t["signal"] in ("SELL", "COVER")]
     assert len(exit_trades) == 24
-    assert all(t.get("alpaca_status") == "NO_MIRROR" for t in exit_trades)
+    # Exits are attested inline instead of being stamped NO_MIRROR and left for a sweep.
+    assert all(t.get("alpaca_status") is None for t in exit_trades)
+    assert len(alpaca_mirror["_receipts"]) == 36  # 12 SHORT entries + 24 exits
     assert all(t["executed_at"] == "2026-11-19T21:00:00Z" for t in exit_trades)
     assert all(t["realized_pnl"] is not None for t in exit_trades)
 

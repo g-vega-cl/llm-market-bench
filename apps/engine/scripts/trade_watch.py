@@ -43,7 +43,6 @@ STATE = Path("/home/cv/.hermes/cache/scratch/trade_watch_state.json")
 
 LOCAL_CONTAINERS = ["market-bench-archive-db", "market-bench-archive-postgrest", "market-bench-web-app"]
 REMOTE_CONTAINERS = [
-    "market-bench-recipe-worker",
     "market-bench-live-spy-trader",
     "market-bench-archive-postgrest-replica",
     "free-llm-proxy-secondary",
@@ -285,11 +284,11 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     elif remote_n < len(REMOTE_CONTAINERS):
         alerts.append(f"minipc containers {remote_n}/{len(REMOTE_CONTAINERS)}")
 
-    # 2. worker log since the previous check -------------------------------------
+    # 2. trader log since the previous check --------------------------------------
     since = state.get("checked_at")
     window = f"--since {since} " if since else "--since 35m "
     rc2, log = sh(
-        f'ssh -o BatchMode=yes -o ConnectTimeout=6 {MINI} "docker logs -t {window}market-bench-recipe-worker 2>&1"',
+        f'ssh -o BatchMode=yes -o ConnectTimeout=6 {MINI} "docker logs -t {window}market-bench-live-spy-trader 2>&1"',
         timeout=45,
     )
     scan = LogScan()
@@ -298,6 +297,7 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
         scan = scan_worker_log(log)
         rejections = log.count("Invalid alpaca_status transition") + log.count("Could not stamp trade")
         persists = log.count("Failed to persist attestation")
+        receipt_faults = log.count("Receipt loop failed")
         if scan.faults:
             alerts.append(f"worker exceptions={len(scan.faults)}: {scan.faults[0]}")
         sustained = weather_alert(scan)
@@ -309,6 +309,8 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
             alerts.append(f"stamp/transition failures={rejections}")
         if persists:
             alerts.append(f"trade-evidence write failures={persists}")
+        if receipt_faults:
+            alerts.append(f"receipt loop failures={receipt_faults}")
         denied = log.count("permission denied")
         fk = log.count("foreign key constraint")
         if denied:

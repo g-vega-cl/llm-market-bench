@@ -1,0 +1,56 @@
+"""The receipt sweep loop: one sender, 30 s cadence, session-bounded."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from core.config import logger
+from trading.tape_stream import TapeBroadcaster
+
+RECEIPT_INTERVAL_SECONDS = 30
+
+
+async def run_receipt_loop(
+    interval_seconds: int = 30,
+    broadcaster: TapeBroadcaster | None = None,
+) -> None:
+    """The single owner of receipts: sweep, retry, flatten, alert.
+
+    One actor by design. Two would race the 60 s grace and put a second order on the
+    venue for one trade, which is the failure this whole change exists to remove.
+    """
+    from core.db import get_db_client
+    from execution.attestation import (
+        alert_unmirrored_session,
+        drain_pending_receipts,
+        drain_unattested_trades,
+        flatten_receipts,
+        in_flatten_window,
+    )
+    from trading.market_calendar import get_market_calendar
+
+    logger.info(f"Starting receipt loop (interval={interval_seconds}s)")
+    while True:
+        now_et = datetime.now(ZoneInfo("America/New_York"))
+        try:
+            session = get_market_calendar().session_for(now_et.date())
+            close_et = session[1] if session else None
+            if close_et is not None and in_flatten_window(now_et, close_et):
+                # No new trade receipts inside the flatten window: the flatten cancels
+                # live orders for the symbol, and a cancelled exit reads as mirrored.
+                await flatten_receipts()
+            else:
+                await drain_unattested_trades()
+                await drain_pending_receipts()
+            if close_et is not None and now_et >= close_et - timedelta(seconds=90):
+                sb = get_db_client()
+                await asyncio.to_thread(alert_unmirrored_session, sb)
+            if broadcaster:
+                broadcaster.record_loop_ok("receipts", interval_seconds)
+        except Exception as exc:
+            logger.exception("Receipt loop failed")
+            if broadcaster:
+                broadcaster.record_loop_error("receipts", type(exc).__name__, interval_seconds)
+        await asyncio.sleep(interval_seconds)

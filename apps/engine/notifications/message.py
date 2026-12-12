@@ -171,6 +171,14 @@ def _sort_key(row: dict[str, Any]) -> tuple:
     )
 
 
+def _alert_text(row: dict[str, Any], channel: str) -> str:
+    """A mirror digest is pre-rendered; the leg renderer would print `? @ $—`."""
+    body = str(row.get("body") or "")
+    if not body:
+        body = f"Mirror alert: {int(row.get('quantity') or 0)} leg(s) without a venue order"
+    return html.escape(body) if channel == "telegram" else body
+
+
 def render_groups(rows: Iterable[dict[str, Any]], channel: str) -> list[tuple[str, list[dict[str, Any]]]]:
     """Render one portfolio's rows for one channel into 1..n (text, rows) groups.
 
@@ -180,6 +188,11 @@ def render_groups(rows: Iterable[dict[str, Any]], channel: str) -> list[tuple[st
     """
     if channel not in BUDGET:
         raise ValueError(f"unknown channel {channel!r}")
+
+    rows = list(rows)
+    alerts = [row for row in rows if str(row.get("kind") or "trade") == "mirror_alert"]
+    if alerts:
+        return [(_alert_text(row, channel), [row]) for row in alerts]
 
     ordered = sorted(rows, key=_sort_key)
     if not ordered:

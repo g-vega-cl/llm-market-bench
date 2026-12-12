@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from typing import Any
-from uuid import UUID
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from core.config import logger
@@ -32,6 +32,7 @@ from execution.picks_close import (
     persist_close,
     reconcile_flat_cash,
 )
+from execution.picks_mirror import _attest_legs, _mirror_long_legs_to_alpaca
 from execution.picks_settlement import settle_before_entries
 from execution.session_prices import resolve_entry_prices
 from execution.system_portfolios import DEFAULT_SLIPPAGE_BPS, get_or_create_system_portfolio
@@ -212,20 +213,31 @@ def _open_basket_legs(
             logger.warning(f"[{owner_id}] Skipping short {pick['ticker']}: allocation below one share")
             continue
         if not dry_run:
+            short_trade_id = str(uuid4())
             client.table("trades").insert(
                 {
+                    "id": short_trade_id,
                     "portfolio_id": portfolio_id,
                     "ticker": pick["ticker"],
                     "signal": "SHORT",
                     "quantity": shares,
                     "price": entry_price,
                     "total_cost": shares * entry_price,
-                    "alpaca_status": "NO_MIRROR",
                     "executed_at": entry_ts,
                     "decision_id": basket_id,
                 }
             ).execute()
-        legs.append({"ticker": pick["ticker"], "side": "SHORT", "quantity": shares, "entry_price": entry_price})
+        else:
+            short_trade_id = None
+        legs.append(
+            {
+                "ticker": pick["ticker"],
+                "side": "SHORT",
+                "quantity": shares,
+                "entry_price": entry_price,
+                "trade_id": short_trade_id,
+            }
+        )
 
     return legs, long_cost
 
@@ -240,6 +252,9 @@ async def execute_picks_entries(
     live_date: str | None = None,
 ) -> dict[str, Any]:
     """Open the 3 long / 3 short legs of every basket for one session."""
+    from execution.mirror_guard import require_session
+
+    require_session()
     if session_date < SYS_PICKS_START_DATE:
         return {"status": "skipped", "reason": f"Before start date {SYS_PICKS_START_DATE}"}
 
@@ -378,6 +393,7 @@ async def execute_picks_entries(
             ).eq("id", portfolio_id).execute()
             portfolio.cash_balance = new_cash
             await _mirror_long_legs_to_alpaca(legs, owner_id)
+            await _attest_legs(legs, owner_id, {"SHORT"}, sb=client)
 
         entered[owner_id] = {
             "portfolio_id": portfolio_id,
@@ -434,8 +450,10 @@ def _write_close_legs(
         realized_pnl_total += pnl
 
         if not dry_run:
+            exit_trade_id = str(uuid4())
             client.table("trades").insert(
                 {
+                    "id": exit_trade_id,
                     "portfolio_id": portfolio_id,
                     "ticker": entry["ticker"],
                     "signal": exit_signal,
@@ -444,7 +462,6 @@ def _write_close_legs(
                     "total_cost": shares * exit_price,
                     "realized_pnl": pnl,
                     "realized_pnl_pct": pnl_pct,
-                    "alpaca_status": "NO_MIRROR",
                     "executed_at": exit_ts,
                     "decision_id": entry.get("decision_id"),
                 }
@@ -456,8 +473,18 @@ def _write_close_legs(
                 client.table("portfolio_positions").delete().match(
                     {"portfolio_id": portfolio_id, "ticker": entry["ticker"]}
                 ).execute()
+        else:
+            exit_trade_id = None
 
-        legs.append({"ticker": entry["ticker"], "side": exit_signal, "quantity": shares, "pnl": round(pnl, 4)})
+        legs.append(
+            {
+                "ticker": entry["ticker"],
+                "side": exit_signal,
+                "quantity": shares,
+                "pnl": round(pnl, 4),
+                "trade_id": exit_trade_id,
+            }
+        )
 
     return legs, long_proceeds, short_pnl_total, realized_pnl_total
 
@@ -480,6 +507,9 @@ async def execute_picks_exits(
     while the entry refused the book forever. ``only_entry_ids`` narrows the run to the
     legs a settlement identified so a recovery never round-trips another session's lot.
     """
+    from execution.mirror_guard import require_session
+
+    require_session()
     if session_date < SYS_PICKS_START_DATE:
         return {"status": "skipped", "reason": f"Before start date {SYS_PICKS_START_DATE}"}
 
@@ -572,6 +602,8 @@ async def execute_picks_exits(
         legs, long_proceeds, short_pnl_total, realized_pnl_total = _write_close_legs(
             client, portfolio_id, remaining, price_map, slip, exit_ts, dry_run
         )
+        if not dry_run:
+            await _attest_legs(legs, owner_id, {"SELL", "COVER"}, sb=client)
         if not legs:
             skipped[owner_id] = "no close prices"
             continue
@@ -632,31 +664,6 @@ async def get_picks_portfolios_status() -> dict[str, Any]:
             "open_trades": open_trades,
         }
     return summary
-
-
-async def _mirror_long_legs_to_alpaca(legs: list[dict[str, Any]], owner_id: str) -> None:
-    """Mirror long legs to the Alpaca paper book; failures never block DB truth."""
-    from core.config import ALPACA_API_KEY, ALPACA_SECRET_KEY
-
-    if not (ALPACA_API_KEY and ALPACA_SECRET_KEY):
-        return
-    try:
-        from execution.alpaca_broker import AlpacaBroker
-
-        broker = AlpacaBroker()
-        for leg in legs:
-            if leg["side"] != "LONG" or not leg.get("trade_id"):
-                continue
-            await broker.submit_limit_order(
-                trade_id=UUID(str(leg["trade_id"])),
-                ticker=leg["ticker"],
-                quantity=int(leg["quantity"]),
-                signal="BUY",
-                limit_price=round(float(leg["entry_price"]), 2),
-                agent_id=owner_id,
-            )
-    except Exception:
-        logger.exception(f"Alpaca mirror error during picks entry for {owner_id}")
 
 
 async def _picks_entry_tickers(client: Any, session_date: str) -> list[str]:

@@ -349,7 +349,7 @@ def close_short(
             "p_realized": realized,
             "p_credit": realized,
             "p_executed_at": stamp,
-            "p_alpaca_status": "NO_MIRROR",
+            "p_alpaca_status": None if lane.mirror else "NO_MIRROR",
             "p_perf_date": day.isoformat(),
             "p_clear_position": False,
         },

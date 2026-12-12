@@ -38,10 +38,9 @@ def existing_receipt(sb: Any, trade_id: Any) -> dict[str, Any] | None:
     try:
         res = (
             sb.table("order_attestations")
-            .select("client_order_id,status,order_id,attest_qty")
+            .select("client_order_id,status,order_id,attest_qty,attempts")
             .eq("trade_id", str(trade_id))
             .eq("kind", "trade")
-            .limit(1)
             .execute()
         )
     except Exception:
@@ -50,12 +49,15 @@ def existing_receipt(sb: Any, trade_id: Any) -> dict[str, Any] | None:
         # second venue order for one ledger trade.
         logger.exception("[Alpaca] Could not check for an existing receipt on trade %s", trade_id)
         return {"client_order_id": None, "status": RECEIPT_UNKNOWN, "order_id": None, "attest_qty": None}
-    rows = getattr(res, "data", None) or []
+    data = getattr(res, "data", None)
+    rows = data if isinstance(data, list) else []
     if not rows:
         return None
     # An ERROR row means our side failed before the venue saw it, so a fresh attempt is
-    # the right move; every other status is evidence that an order already exists.
-    return rows[0]
+    # the right move; every other status is evidence that an order already exists. Two
+    # spellings of one portfolio can produce both, so prefer the non-ERROR evidence: a
+    # retry that adopts the ERROR row would open a second cid while an order is live.
+    return next((row for row in rows if row.get("status") != "ERROR"), rows[0])
 
 
 def claim_receipt(sb: Any, row: dict[str, Any], *, replace: bool = False) -> bool:

@@ -25,6 +25,8 @@ from core.config import (
     SECONDARY_ACCOUNT_ENABLED,
 )
 from core.db import get_db_client
+from execution.receipt_book import SUBMITTING, claim_receipt, existing_receipt
+from execution.receipt_book import write_row as _write_receipt_row
 from execution.venue_side import PRIMARY, SECONDARY, account_for, account_for_side, venue_side
 
 logger = logging.getLogger("engine")
@@ -238,31 +240,84 @@ class AlpacaBroker:
         log_description: str,
     ) -> dict[str, Any]:
         """Shared submission path for market and limit orders."""
-        if not self._clients:
-            if trade_id:
-                await self._update_trade(trade_id, None, "DISABLED")
-            return {"status": "DISABLED", "order_id": None, "venue_account": None}
-
+        client_order_id = f"{agent_id}__{ticker}__{signal}__{str(trade_id)}"
         side = _resolve_order_side(signal)
         account = account_for(signal)
-        client = self._clients.get(account)
         # The process-wide number, not this broker's cache: brokers are built per
         # submission, so reporting from `_accounts` alone told callers None even after the
         # daemon verified.
         venue_account = self.account_for_side(signal)
+        book = self._receipt_book()
+
+        if not self._clients:
+            if trade_id:
+                await self._update_trade(trade_id, None, "DISABLED")
+                self._record_receipt(
+                    book, client_order_id, trade_id, ticker, side, signal, "DISABLED", None, venue_account
+                )
+            return {"status": "DISABLED", "order_id": None, "venue_account": None}
+
+        client = self._clients.get(account)
         if client is None:
             # Fail closed: sending a sell to the primary would put both sides of the
             # symbol on one account again, which is the fault this change removes.
             reason = f"no {account} account configured"
             logger.warning("[Alpaca] %s order refused for %s: %s", log_description, ticker, reason)
             persisted = bool(await self._update_trade(trade_id, None, "REJECTED", note=reason))
+            self._record_receipt(book, client_order_id, trade_id, ticker, side, signal, "REJECTED", None, None)
             return {"status": "REJECTED", "order_id": None, "persisted": persisted, "venue_account": None}
-        client_order_id = f"{agent_id}__{ticker}__{signal}__{str(trade_id)}"
 
         # Receipt book: the venue gets ONE share, whatever the ledger size. That is
         # why no lane can drain the paper account, cap another lane's exit, or open an
         # unintended short — and why `guard_sells` no longer has anything to guard.
         attest_qty = 1
+
+        if book is None:
+            # No book means no lock. Sending anyway is how one trade gets two orders,
+            # so the lane records the refusal instead.
+            reason = "no receipt book configured"
+            logger.error("[Alpaca] %s refused for %s: %s", log_description, ticker, reason)
+            persisted = bool(await self._update_trade(trade_id, None, "ERROR", note=reason))
+            return {"status": "ERROR", "order_id": None, "persisted": persisted, "venue_account": venue_account}
+
+        # Two spellings of one portfolio (owner_id vs uuid) build two cids, so the
+        # trade_id is the only key both agree on. A receipt there means an order exists.
+        prior = existing_receipt(book, trade_id)
+        if prior is not None and prior.get("status") not in (None, "ERROR", SUBMITTING):
+            logger.info("[Alpaca] Trade %s already has receipt %s; not sending another", trade_id, prior.get("status"))
+            await self._update_trade(trade_id, prior.get("order_id"), str(prior.get("status")))
+            return {
+                "status": str(prior.get("status")),
+                "order_id": prior.get("order_id"),
+                "skipped": "already_attested",
+                "venue_account": venue_account,
+            }
+
+        # Claim before the order. `client_order_id` is UNIQUE and is the lock: the
+        # unattested sweep reads this row 60 s later and must find evidence, not a gap.
+        claimed = claim_receipt(
+            book,
+            {
+                "client_order_id": client_order_id,
+                "trade_id": str(trade_id) if trade_id else None,
+                "symbol": str(ticker).upper(),
+                "side": "buy" if side == OrderSide.BUY else "sell",
+                "ledger_signal": str(signal).upper(),
+                "attest_qty": attest_qty,
+                "venue_account": venue_account,
+                "status": SUBMITTING,
+                "kind": "trade",
+                "submitted_at": None,
+            },
+        )
+        if not claimed:
+            logger.warning("[Alpaca] Receipt %s already claimed; not sending another", client_order_id)
+            return {
+                "status": SUBMITTING,
+                "order_id": None,
+                "venue_account": venue_account,
+                "skipped": "already_claimed",
+            }
 
         order_request = build_request(attest_qty, side, client_order_id)
 
@@ -270,6 +325,9 @@ class AlpacaBroker:
             order = await asyncio.to_thread(client.submit_order, order_request)
             order_id_str = str(order.id) if order.id else None
             persisted = bool(await self._update_trade(trade_id, order_id_str, "SUBMITTED"))
+            self._record_receipt(
+                book, client_order_id, trade_id, ticker, side, signal, "SUBMITTED", order_id_str, venue_account
+            )
             logger.info(
                 f"[Alpaca] Submitted receipt {log_description} {signal} 1 {ticker} "
                 f"to {account} (OrderID: {order_id_str}, ClientOrderID: {client_order_id})"
@@ -281,10 +339,29 @@ class AlpacaBroker:
                 "venue_account": venue_account,
             }
         except APIError as exc:
+            if getattr(exc, "status_code", None) == 422 and "client_order_id" in str(exc).lower():
+                # A duplicate cid means our first attempt reached the venue after all.
+                # Adopt the order instead of burying a live fill under ERROR forever.
+                adopted = await self._order_by_client_id(client, client_order_id)
+                if adopted is not None:
+                    order_id_str = str(getattr(adopted, "id", "") or "") or None
+                    persisted = bool(await self._update_trade(trade_id, order_id_str, "SUBMITTED"))
+                    self._record_receipt(
+                        book, client_order_id, trade_id, ticker, side, signal, "SUBMITTED", order_id_str, venue_account
+                    )
+                    return {
+                        "status": "SUBMITTED",
+                        "order_id": order_id_str,
+                        "persisted": persisted,
+                        "venue_account": venue_account,
+                    }
             target_status = "REJECTED" if _is_terminal_rejection(exc) else "ERROR"
             reason = _format_alpaca_error(exc)
             logger.warning(f"[Alpaca] {log_description} order {target_status} for {ticker}: {reason}")
             persisted = bool(await self._update_trade(trade_id, None, target_status, note=reason))
+            self._record_receipt(
+                book, client_order_id, trade_id, ticker, side, signal, target_status, None, venue_account
+            )
             return {
                 "status": target_status,
                 "order_id": None,
@@ -295,12 +372,64 @@ class AlpacaBroker:
             reason = _format_alpaca_error(exc)
             logger.exception(f"[Alpaca] Failed to submit {log_description} order for {ticker}")
             persisted = bool(await self._update_trade(trade_id, None, "ERROR", note=reason))
+            self._record_receipt(book, client_order_id, trade_id, ticker, side, signal, "ERROR", None, venue_account)
             return {
                 "status": "ERROR",
                 "order_id": None,
                 "persisted": persisted,
                 "venue_account": venue_account,
             }
+
+    async def _order_by_client_id(self, client: Any, cid: str) -> Any:
+        """The venue's order for a cid, or None. Used only to adopt a duplicate."""
+        try:
+            return await asyncio.to_thread(client.get_order_by_client_id, cid)
+        except Exception:
+            logger.warning("[Alpaca] Could not look up order for %s after a duplicate cid", cid)
+            return None
+
+    def _receipt_book(self) -> Any:
+        """The book every submit writes to; `self._sb` is None on the non-runner paths."""
+        if self._sb is not None:
+            return self._sb
+        try:
+            return get_db_client()
+        except Exception:
+            logger.exception("[Alpaca] No receipt book available; this order will not be recorded")
+            return None
+
+    def _record_receipt(
+        self,
+        book: Any,
+        cid: str,
+        trade_id: UUID | str,
+        ticker: str,
+        side: OrderSide,
+        signal: str,
+        status: str,
+        order_id: str | None,
+        venue_account: str | None,
+    ) -> None:
+        """Upsert the order's receipt row. `attempts` is omitted on purpose: a re-write
+        must not reset a counter the retry path already advanced."""
+        if book is None:
+            return
+        _write_receipt_row(
+            book,
+            {
+                "client_order_id": cid,
+                "trade_id": str(trade_id) if trade_id else None,
+                "symbol": str(ticker).upper(),
+                "side": "buy" if side == OrderSide.BUY else "sell",
+                "ledger_signal": str(signal).upper(),
+                "attest_qty": 1,
+                "venue_account": venue_account,
+                "status": status,
+                "kind": "trade",
+                "order_id": order_id,
+                "submitted_at": datetime.now(UTC).isoformat() if status != "DISABLED" else None,
+            },
+        )
 
     async def submit_limit_order(
         self,

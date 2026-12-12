@@ -2,6 +2,14 @@ import { Badge, Button, Card } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { MarkdownContent } from '~/components/ui/MarkdownContent';
+import {
+    CHAT_CHIP_BUTTON_CLASS,
+    CHAT_CONTEXT_CHIPS,
+    CHAT_INPUT_BOX_CLASS,
+    CHAT_INPUT_PLACEHOLDER,
+    ChatHeader,
+    chatFrameClass,
+} from './ChatFrame';
 import { distillChatMemoryFn, saveChatMemoryFn, sendChatMessageFn } from './chat-server';
 import {
     type ChatMemory,
@@ -14,11 +22,16 @@ import { PromoteMemoryModal } from './PromoteMemoryModal';
 
 const STORAGE_KEY = 'benchify_chat_messages_v2';
 
-const INITIAL_GREETING: ChatMessage = {
+export const INITIAL_GREETING: ChatMessage = {
     role: 'assistant',
     content:
         'Welcome to the **Benchify Investment Chat Gateway**.\n\nI have direct read access to your PostgreSQL database, past agent memory theses, daily newsletters, and trade execution logs. Ask me anything about stock tickers (e.g. *NVO*, *NVDA*), macroeconomic sentiment, or model performance.',
 };
+
+/** A restored greeting is a different object than the constant, so match on content. */
+function isInitialGreeting(msg: ChatMessage): boolean {
+    return msg.role === INITIAL_GREETING.role && msg.content === INITIAL_GREETING.content;
+}
 
 export interface ChatInterfaceProps {
     user: { email: string } | null;
@@ -419,33 +432,9 @@ export function ChatInterface({
     const visibleMessages = messages.filter((msg) => msg.role !== 'tool' && msg.content);
 
     return (
-        <div
-            className={`flex flex-col rounded-none border border-zinc-800/80 bg-zinc-950/90 shadow-sm  transition-all ${
-                isFullPage
-                    ? 'w-full h-[calc(100vh-140px)] min-h-[580px]'
-                    : 'h-[540px] w-96 max-w-[calc(100vw-2rem)]'
-            }`}
-        >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/60 px-4 py-3 rounded-none">
-                <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-none bg-voxel-elevated border border-voxel-bevel-hi font-bold font-mono text-accent text-sm">
-                        AI
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h3 className="font-bold text-zinc-100 text-sm leading-none">
-                                Benchify AI Gateway
-                            </h3>
-                            <Badge variant="soft" size="sm" colorScheme="accent">
-                                Live DB Connected
-                            </Badge>
-                        </div>
-                        <span className="text-xs font-normal text-zinc-400">
-                            DeepSeek Flash · 4 Database Tools Enabled
-                        </span>
-                    </div>
-                </div>
+        <div className={chatFrameClass(isFullPage)}>
+            {/* Header (shared with the pre-hydration skeleton so the copy cannot drift) */}
+            <ChatHeader>
                 <div className="flex items-center gap-2">
                     <Button
                         type="button"
@@ -470,7 +459,7 @@ export function ChatInterface({
                         </Button>
                     )}
                 </div>
-            </div>
+            </ChatHeader>
 
             {/* Messages Area */}
             <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 scrollbar-thin scrollbar-thumb-zinc-700">
@@ -489,7 +478,7 @@ export function ChatInterface({
                             onSelectSuggestion={handleChipClick}
                             isDistilling={distillingIdx === idx}
                             onPromoteMemory={
-                                !isUser && msg !== INITIAL_GREETING
+                                !isUser && !isInitialGreeting(msg)
                                     ? () => handleStartPromote(idx, visibleMessages)
                                     : undefined
                             }
@@ -550,51 +539,21 @@ export function ChatInterface({
                     <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
                         Attach DB Context:
                     </span>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        colorScheme="info"
-                        size="sm"
-                        onClick={() =>
-                            setInput(
-                                (prev) =>
-                                    `${prev ? `${prev} ` : ''}Please check the latest daily market briefing and market feeling.`,
-                            )
-                        }
-                        className="px-2 py-0.5 text-sm font-mono font-bold"
-                    >
-                        + Briefing
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        colorScheme="info"
-                        size="sm"
-                        onClick={() =>
-                            setInput(
-                                (prev) =>
-                                    `${prev ? `${prev} ` : ''}Please search our memories for recent market lessons and causal scenarios.`,
-                            )
-                        }
-                        className="px-2 py-0.5 text-sm font-mono font-bold"
-                    >
-                        + Memories
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        colorScheme="info"
-                        size="sm"
-                        onClick={() =>
-                            setInput(
-                                (prev) =>
-                                    `${prev ? `${prev} ` : ''}Please query our recent trade decisions and portfolio leaderboard.`,
-                            )
-                        }
-                        className="px-2 py-0.5 text-sm font-mono font-bold"
-                    >
-                        + Portfolio Trades
-                    </Button>
+                    {CHAT_CONTEXT_CHIPS.map((chip) => (
+                        <Button
+                            key={chip.label}
+                            type="button"
+                            variant="outline"
+                            colorScheme="info"
+                            size="sm"
+                            onClick={() =>
+                                setInput((prev) => `${prev ? `${prev} ` : ''}${chip.prompt}`)
+                            }
+                            className={CHAT_CHIP_BUTTON_CLASS}
+                        >
+                            {chip.label}
+                        </Button>
+                    ))}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -602,9 +561,9 @@ export function ChatInterface({
                         type="text"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
-                        placeholder="Ask about a stock ticker, memory, or market feeling..."
+                        placeholder={CHAT_INPUT_PLACEHOLDER}
                         disabled={isLoading}
-                        className="flex-1 rounded-none border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all disabled:opacity-50"
+                        className={`${CHAT_INPUT_BOX_CLASS} text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all disabled:opacity-50`}
                     />
                     <Button
                         type="submit"

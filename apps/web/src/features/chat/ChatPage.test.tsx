@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHAT_INPUT_BOX_CLASS } from './ChatFrame';
+import { INITIAL_GREETING } from './ChatInterface';
 import { ChatPage } from './ChatPage';
 
 vi.mock('@tanstack/react-router', async () => {
@@ -194,5 +196,50 @@ describe('ChatPage Component', () => {
             expect(saveChatMemoryFn).toHaveBeenCalled();
             expect(screen.getByText(/✓ Saved to My Theses/i)).toBeInTheDocument();
         });
+    });
+
+    it('composes the input with the class the skeleton twin mirrors', () => {
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        // Both sides take their box from CHAT_INPUT_BOX_CLASS; asserting only the twin would
+        // let the live input drift away and reintroduce a swap-time reflow.
+        const input = screen.getByPlaceholderText(/ask about a stock ticker/i);
+        for (const className of CHAT_INPUT_BOX_CLASS.split(' ')) {
+            expect(input.className).toContain(className);
+        }
+    });
+
+    it('restores a saved conversation from localStorage on load', () => {
+        localStorage.setItem(
+            'benchify_chat_messages_v2',
+            JSON.stringify([
+                { role: 'assistant', content: INITIAL_GREETING.content },
+                { role: 'user', content: 'What did NVDA do yesterday?' },
+                { role: 'assistant', content: 'NVDA closed up 2.1 percent on heavy volume.' },
+            ]),
+        );
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        expect(screen.getByText('What did NVDA do yesterday?')).toBeInTheDocument();
+        expect(
+            screen.getByText(/NVDA closed up 2.1 percent on heavy volume./i),
+        ).toBeInTheDocument();
+    });
+
+    it('never offers to promote a restored greeting to memory', () => {
+        localStorage.setItem(
+            'benchify_chat_messages_v2',
+            JSON.stringify([
+                { role: 'assistant', content: INITIAL_GREETING.content },
+                { role: 'user', content: 'Hello again' },
+                { role: 'assistant', content: 'Welcome back. Ask me about any ticker.' },
+            ]),
+        );
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        // Only the live assistant answer may offer promotion, never the restored greeting.
+        expect(screen.getAllByText('Promote to Memory')).toHaveLength(1);
     });
 });

@@ -14,13 +14,13 @@ beforeEach(() => {
 });
 
 describe('fetchLeaderboardTopPlots', () => {
-    it('ranks by return over a full page, whatever the reader sorts by', async () => {
+    it('ranks by trustworthiness over a full page, whatever the reader sorts by', async () => {
         await fetchLeaderboardTopPlots({ timeWindowDays: 30, category: 'all' });
 
         expect(fetchLeaderboardPage).toHaveBeenCalledWith({
             timeWindowDays: 30,
             category: 'all',
-            sortBy: 'return_pct',
+            sortBy: 'trust',
             sortDir: 'desc',
             page: 1,
             pageSize: LEADERBOARD_PAGE_SIZE,

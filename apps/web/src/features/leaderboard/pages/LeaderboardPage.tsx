@@ -15,6 +15,7 @@ import {
     Skeleton,
 } from '@llm-market-bench/ui-design-system';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import * as React from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
@@ -53,9 +54,9 @@ const getLeaderboardPageFn = createServerFn({ method: 'GET' })
     });
 
 /**
- * The chart's opening set: the window+category leaders by return. Separate
- * from the standings read because that one follows the reader's sort, and
- * sorting must not move the curves.
+ * The chart's opening set: the window+category leaders by trustworthiness.
+ * Separate from the standings read because that one follows the reader's sort,
+ * and sorting must not move the curves.
  */
 const getLeaderboardTopPlotsFn = createServerFn({ method: 'GET' })
     .validator((d: { timeWindowDays: number | null; category: LeaderboardCategory }) => d)
@@ -118,6 +119,32 @@ function placeholderFor(keepPrevious: boolean) {
     return keepPrevious ? keepPreviousData : undefined;
 }
 
+interface ReceiptsSummary {
+    auditedCount: number;
+    totalFills: number;
+    alpacaMatchPct: number;
+    latestDate: string;
+}
+
+/** Aggregate live audit & Alpaca paper-order receipt coverage for the hero bar. */
+function summarizeReceipts(audits: Record<string, PortfolioTrustAudit>): ReceiptsSummary | null {
+    const entries = Object.values(audits);
+    if (entries.length === 0) return null;
+    const totalFills = entries.reduce((sum, a) => sum + (a.total_trades ?? 0), 0);
+    const alpacaMatchPct =
+        totalFills > 0
+            ? entries.reduce(
+                  (sum, a) => sum + (a.alpaca_match_pct ?? 0) * (a.total_trades ?? 0),
+                  0,
+              ) / totalFills
+            : entries.reduce((sum, a) => sum + (a.alpaca_match_pct ?? 0), 0) / entries.length;
+    const latestDate = entries.reduce(
+        (latest, a) => (a.as_of_date > latest ? a.as_of_date : latest),
+        entries[0]?.as_of_date ?? '',
+    );
+    return { auditedCount: entries.length, totalFills, alpacaMatchPct, latestDate };
+}
+
 /** Percent change across the window slice, the same anchor the cards read. */
 function benchmarkReturn(points: { price: number }[] | undefined): number | null {
     if (!points || points.length < 2) return null;
@@ -136,7 +163,7 @@ export function LeaderboardPage({
 }: LeaderboardPageProps) {
     const [timeframe, setTimeframe] = React.useState<number | null>(30);
     const [category, setCategory] = React.useState<LeaderboardCategory>('all');
-    const [sortField, setSortField] = React.useState<LeaderboardSortField>('return_pct');
+    const [sortField, setSortField] = React.useState<LeaderboardSortField>('trust');
     const [sortOrder, setSortOrder] = React.useState<LeaderboardSortDir>('desc');
     const [currentPage, setCurrentPage] = React.useState<number>(1);
     const [manualSelection, setManualSelection] = React.useState<{
@@ -152,7 +179,7 @@ export function LeaderboardPage({
     const isDefaultQuery =
         timeframe === 30 &&
         category === 'all' &&
-        sortField === 'return_pct' &&
+        sortField === 'trust' &&
         sortOrder === 'desc' &&
         currentPage === 1;
 
@@ -371,21 +398,41 @@ export function LeaderboardPage({
                                 Live LLM and systematic trading portfolios benchmarked against SPY
                                 with full trade ledgers and external Alpaca paper-order receipts.
                             </p>
-                            <p
-                                data-testid="mirror-bar-summary"
-                                className="text-xs font-normal font-mono text-voxel-ink pt-1"
-                            >
-                                {(() => {
-                                    const entries = Object.values(initialTrustAudits);
-                                    const promoted = entries.filter(
-                                        (a) => a.verdict === 'PROMOTED',
-                                    ).length;
-                                    if (entries.length === 0) {
-                                        return '0 live strategies currently pass the mirror bar (pending first post-close audit).';
-                                    }
-                                    return `${promoted} of ${entries.length} live strategies currently pass the mirror bar (as of ${entries[0]?.as_of_date ?? ''}).`;
-                                })()}
-                            </p>
+                            {(() => {
+                                const receipts = summarizeReceipts(initialTrustAudits);
+                                return (
+                                    <div
+                                        data-testid="receipts-summary"
+                                        className="voxel-trough px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-normal font-mono text-voxel-muted"
+                                    >
+                                        {receipts ? (
+                                            <>
+                                                <span className="text-voxel-ink whitespace-nowrap">
+                                                    {receipts.auditedCount} audited
+                                                </span>
+                                                <span className="whitespace-nowrap">
+                                                    {receipts.totalFills.toLocaleString('en-US')}{' '}
+                                                    fills · Alpaca{' '}
+                                                    {receipts.alpacaMatchPct.toFixed(0)}%
+                                                </span>
+                                                <span className="whitespace-nowrap">
+                                                    As of {receipts.latestDate}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <span className="whitespace-nowrap">
+                                                Live SPY audit pending post-close run
+                                            </span>
+                                        )}
+                                        <Link
+                                            to="/audits"
+                                            className="text-accent hover:underline whitespace-nowrap ml-auto"
+                                        >
+                                            Ledger receipts →
+                                        </Link>
+                                    </div>
+                                );
+                            })()}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <SceneHudControls

@@ -19,7 +19,7 @@ const series = [
 
 function renderLegend(overrides: Partial<React.ComponentProps<typeof LeaderboardPlotLegend>> = {}) {
     const onToggle = vi.fn();
-    render(
+    const utils = render(
         <LeaderboardPlotLegend
             series={series}
             benchmarkTicker="SPY"
@@ -29,7 +29,7 @@ function renderLegend(overrides: Partial<React.ComponentProps<typeof Leaderboard
             {...overrides}
         />,
     );
-    return { onToggle };
+    return { onToggle, ...utils };
 }
 
 describe('LeaderboardPlotLegend', () => {
@@ -82,8 +82,15 @@ describe('LeaderboardPlotLegend', () => {
         renderLegend();
 
         expect(screen.getByText(/Chip values are the standings return/)).toBeTruthy();
-        expect(screen.getByText(/top three by that return/)).toBeTruthy();
+        expect(screen.getByText(/top three by trustworthiness/)).toBeTruthy();
         expect(screen.getByText(/benchmark chip measures the whole window slice/)).toBeTruthy();
+    });
+
+    it('lays legend items in an equal-width fluid grid so portfolio cards match in width', () => {
+        const { container } = renderLegend();
+        const trough = container.querySelector('.voxel-trough') as HTMLElement;
+        expect(trough.className).toContain('grid');
+        expect(trough.className).toContain('minmax(min(100%,12rem),1fr)');
     });
 
     it('degrades a missing benchmark reading to a dash', () => {

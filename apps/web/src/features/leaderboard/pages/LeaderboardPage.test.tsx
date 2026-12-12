@@ -487,12 +487,25 @@ describe('LeaderboardPage', () => {
             />,
         );
 
-        expect(screen.getByTestId('mirror-bar-summary').textContent).toContain(
-            '1 of 1 live strategies currently pass the mirror bar',
-        );
+        expect(screen.queryByText(/pass the mirror bar/i)).toBeNull();
+        const receiptsSummary = screen.getByTestId('receipts-summary');
+        expect(receiptsSummary.textContent).toContain('1 audited');
+        expect(receiptsSummary.textContent).toContain('45 fills');
+        expect(receiptsSummary.textContent).toContain('Alpaca 99%');
+        expect(receiptsSummary.textContent).toContain('2026-12-11');
+        const ledgerLink = within(receiptsSummary).getByRole('link', { name: /Ledger receipts/ });
+        expect(ledgerLink.getAttribute('href')).toBe('/audits');
         expect(screen.getByText('PROMOTED')).toBeTruthy();
         expect(screen.getByText(/p-seq 0\.019/)).toBeTruthy();
-        expect(screen.getByText(/Alpaca 99%/)).toBeTruthy();
+        expect(screen.getAllByText(/Alpaca 99%/).length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText(/DD -6\.4%/)).toBeTruthy();
+    });
+
+    it('defaults the initial standings sort to trust', () => {
+        capturedKeys.length = 0;
+        renderPage();
+
+        const boardKeys = capturedKeys.filter((key) => key[0] === 'leaderboard');
+        expect(boardKeys[0]?.[3]).toBe('trust');
     });
 });

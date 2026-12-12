@@ -42,14 +42,19 @@ export function LeaderboardPlotLegend({
 }: LeaderboardPlotLegendProps) {
     return (
         <div className="flex flex-col gap-2 min-w-0">
-            <div className="voxel-trough flex flex-wrap items-center gap-2 p-2 min-w-0">
-                <div className="flex items-center gap-2 px-2 py-1 min-w-0">
-                    <span className="inline-block h-2 w-2 shrink-0 bg-accent" aria-hidden="true" />
-                    <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
-                        {benchmarkLabel} ({benchmarkTicker})
-                    </span>
+            <div className="voxel-trough grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] items-stretch gap-2 p-2 min-w-0">
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 min-w-0 h-full">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <span
+                            className="inline-block h-2 w-2 shrink-0 bg-accent"
+                            aria-hidden="true"
+                        />
+                        <span className="text-xs font-normal text-voxel-muted truncate">
+                            {benchmarkLabel} ({benchmarkTicker})
+                        </span>
+                    </div>
                     <span
-                        className={`font-mono text-xs font-normal tabular-nums whitespace-nowrap ${toneClass(
+                        className={`font-mono text-xs font-normal tabular-nums whitespace-nowrap shrink-0 ${toneClass(
                             benchmarkReturnPct,
                         )}`}
                     >
@@ -64,17 +69,20 @@ export function LeaderboardPlotLegend({
                         size="sm"
                         variant="outline"
                         colorScheme="neutral"
+                        className="w-full"
                         aria-pressed
                         aria-label={`Remove ${item.name} from the chart`}
                         onClick={() => onToggle(item.portfolioId)}
                     >
+                        <span className="flex items-center gap-2 min-w-0 flex-1 text-left">
+                            <span
+                                className={`inline-block h-2 w-2 shrink-0 ${item.colorClass}`}
+                                aria-hidden="true"
+                            />
+                            <span className="min-w-0 truncate">{item.name}</span>
+                        </span>
                         <span
-                            className={`inline-block h-2 w-2 shrink-0 ${item.colorClass}`}
-                            aria-hidden="true"
-                        />
-                        <span className="min-w-0 max-w-36 truncate">{item.name}</span>
-                        <span
-                            className={`font-mono tabular-nums whitespace-nowrap ${toneClass(
+                            className={`font-mono tabular-nums whitespace-nowrap shrink-0 ml-auto ${toneClass(
                                 item.returnPct,
                             )}`}
                         >
@@ -84,7 +92,7 @@ export function LeaderboardPlotLegend({
                 ))}
 
                 {series.length === 0 ? (
-                    <span className="text-xs font-normal text-voxel-muted px-2 py-1">
+                    <span className="col-span-full text-xs font-normal text-voxel-muted px-2 py-1">
                         {hasPlottableRows
                             ? 'No curves plotted — tap Plot on a card, or Top 3.'
                             : 'No plottable curve in this cohort — every row here ranks without a portfolio.'}
@@ -95,7 +103,7 @@ export function LeaderboardPlotLegend({
             <p className="text-xs font-normal text-voxel-muted">
                 Chip values are the standings return for the window. Each curve normalizes at that
                 bot's own first data point, so a bot that started mid-window can end its line away
-                from its chip — and the plotted set is the window's top three by that return, not
+                from its chip — and the plotted set opens with the top three by trustworthiness, not
                 the three highest curve ends. The benchmark chip measures the whole window slice.
             </p>
         </div>

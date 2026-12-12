@@ -256,3 +256,17 @@ test('fetchLeaderboardPage orders the podium by score_rank, not by the active so
     expect(result.rows.map((m) => m.model_name)).toEqual(['row-a']);
     expect(result.totalCount).toBe(14);
 });
+
+test('fetchLeaderboardPage defaults sortBy to trust when omitted', async () => {
+    mockSupabaseClient = {
+        rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+    };
+
+    await fetchLeaderboardPage({ timeWindowDays: 30 });
+
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledWith(
+        'get_leaderboard_page',
+        expect.objectContaining({ p_sort_by: 'trust', p_sort_dir: 'desc' }),
+        { get: true },
+    );
+});

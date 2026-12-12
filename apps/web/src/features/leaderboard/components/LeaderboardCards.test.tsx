@@ -179,4 +179,58 @@ describe('LeaderboardCards', () => {
         const css = readFileSync(resolve(process.cwd(), 'src/styles/app.css'), 'utf8');
         expect(css).toMatch(/\.voxel-card\.is-plotted\s*\{[^}]*--color-voxel-elevated/);
     });
+
+    it('renders full-width uniform cards in a single column with Trustworthy sort first', () => {
+        const onSortChange = vi.fn();
+        const { container } = renderCards({
+            sortField: 'trust',
+            onSortChange,
+            trustAudits: {
+                'p-1': {
+                    portfolio_id: 'p-1',
+                    as_of_date: '2026-12-11',
+                    computed_at: '2026-12-11T21:00:00Z',
+                    verdict: 'COLLECTING DATA',
+                    verdict_reason: 'Need 60 days.',
+                    live_days: 30,
+                    days_needed: 60,
+                    total_trades: 14,
+                    last_trade_at: '2026-12-11T15:50:00Z',
+                    portfolio_return_pct: 5.84,
+                    spy_return_pct: -6.18,
+                    excess_return_pct: 12.02,
+                    max_drawdown_pct: 2.1,
+                    info_ratio: 1.2,
+                    capm_alpha_annualized: 9.0,
+                    capm_beta: 0.75,
+                    p_hac: 0.12,
+                    p_boot: 0.14,
+                    p_seq: 0.18,
+                    q_bh: 0.25,
+                    p_holm: 0.25,
+                    cohort_size: 1,
+                    is_decaying: false,
+                    cusum_z: 0.2,
+                    rolling_60d_excess_pct: 4.1,
+                    up_day_excess_bps: 2.0,
+                    down_day_excess_bps: 1.0,
+                    alpaca_match_pct: 100.0,
+                    auditor_passed: true,
+                    auditor_checked_at: '2026-12-11T21:00:00Z',
+                },
+            },
+        });
+
+        const list = container.querySelector('ol') as HTMLElement;
+        expect(list.className).toContain('grid-cols-1');
+        expect(list.className).not.toContain('auto-fit');
+
+        const trustBtn = screen.getByRole('button', { name: 'Sort by Trustworthy' });
+        expect(trustBtn.getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(trustBtn);
+        expect(onSortChange).toHaveBeenCalledWith('trust');
+
+        // With trustAudit present and benchmarkTicker='SPY', vs SPY renders once (inside the trough), not duplicated in footer.
+        expect(container.textContent?.match(/vs SPY/g)).toHaveLength(1);
+    });
 });

@@ -307,3 +307,62 @@ BEGIN
             ub_metrics, ub_page, ub_count;
     END IF;
 END $$;
+
+-- 9. p_sort_by = 'trust' ranks PROMOTED > COLLECTING DATA > NO EDGE > DECAYING > unaudited ----
+INSERT INTO public.portfolio_trust_audits (
+    portfolio_id, as_of_date, verdict, live_days, total_trades,
+    excess_return_pct, p_seq, alpaca_match_pct
+) VALUES
+    -- Lower return (+2%) than #1 return portfolio (+20%), yet PROMOTED must rank 1st on trust.
+    ('a0000000-0000-4000-8000-000000000004', CURRENT_DATE, 'PROMOTED', 120, 40, 6.5, 0.012, 100.0),
+    -- Two COLLECTING DATA portfolios: lower p_seq beats higher return.
+    ('a0000000-0000-4000-8000-000000000005', CURRENT_DATE, 'COLLECTING DATA', 30, 12, 3.0, 0.090, 99.0),
+    ('a0000000-0000-4000-8000-000000000002', CURRENT_DATE, 'COLLECTING DATA', 45, 18, 4.0, 0.250, 100.0),
+    -- Top return portfolio (+20% sys-daily-spy-test) has NO EDGE, must rank behind COLLECTING DATA.
+    ('a0000000-0000-4000-8000-000000000006', CURRENT_DATE, 'NO EDGE', 90, 30, -2.0, 0.800, 100.0),
+    -- DECAYING sits below NO EDGE.
+    ('a0000000-0000-4000-8000-000000000001', CURRENT_DATE, 'DECAYING', 100, 25, 1.0, 0.400, 98.0);
+    -- a0000000-0000-4000-8000-000000000003 has no audit row -> last among active rows.
+
+DO $$
+DECLARE
+    v_order TEXT;
+    v_idle_last BOOLEAN;
+BEGIN
+    SELECT string_agg(lb.model_name, ',' ORDER BY lb.rank ASC)
+    INTO v_order
+    FROM public.get_leaderboard_page(30, 'all', 'trust', 'desc', 50, 0) lb
+    WHERE lb.is_page_row AND lb.is_active;
+
+    IF v_order IS DISTINCT FROM 'deepseek-flash,MiniMax-M3.1-Flash,claude-haiku-5-5,sys-daily-spy-test,gpt-6-luna,gemini-3.5-flash-lite' THEN
+        RAISE EXCEPTION 'trust sort order mismatch: got %', v_order;
+    END IF;
+
+    SELECT string_agg(lb.model_name, ',' ORDER BY lb.rank ASC)
+    INTO v_order
+    FROM public.get_leaderboard_page(30) lb
+    WHERE lb.is_page_row AND lb.is_active;
+
+    IF v_order IS DISTINCT FROM 'deepseek-flash,MiniMax-M3.1-Flash,claude-haiku-5-5,sys-daily-spy-test,gpt-6-luna,gemini-3.5-flash-lite' THEN
+        RAISE EXCEPTION 'default sort order mismatch (expected trust): got %', v_order;
+    END IF;
+
+    SELECT string_agg(lb.model_name, ',' ORDER BY lb.rank ASC)
+    INTO v_order
+    FROM public.get_leaderboard_page(30, 'all', 'unknown_col', 'desc', 50, 0) lb
+    WHERE lb.is_page_row AND lb.is_active;
+
+    IF v_order IS DISTINCT FROM 'deepseek-flash,MiniMax-M3.1-Flash,claude-haiku-5-5,sys-daily-spy-test,gpt-6-luna,gemini-3.5-flash-lite' THEN
+        RAISE EXCEPTION 'invalid sort fallback mismatch (expected trust): got %', v_order;
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.get_leaderboard_page(30, 'all', 'trust', 'desc', 50, 0) lb
+        WHERE lb.model_name = 'sys-idle-test' AND lb.rank IS NULL AND NOT lb.is_active
+    ) INTO v_idle_last;
+
+    IF NOT v_idle_last THEN
+        RAISE EXCEPTION 'idle row lost is_active=false or NULL rank under trust sort';
+    END IF;
+END $$;

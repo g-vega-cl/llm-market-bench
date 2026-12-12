@@ -27,6 +27,7 @@ interface LeaderboardCardsProps {
 }
 
 const SORT_FIELDS: { field: LeaderboardSortField; label: string }[] = [
+    { field: 'trust', label: 'Trustworthy' },
     { field: 'return_pct', label: 'Return' },
     { field: 'win_rate', label: 'Win' },
     { field: 'realized_pnl', label: 'P&L' },
@@ -143,7 +144,7 @@ export function LeaderboardCards({
                     No competitors match this filter.
                 </p>
             ) : (
-                <ol className="grid items-stretch grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-2 min-w-0">
+                <ol className="grid grid-cols-1 gap-2 min-w-0">
                     {rows.map((model) => {
                         const portfolioId = model.portfolio_id;
                         return (
@@ -255,7 +256,7 @@ function StandingCard({
 
     return (
         <li
-            className={`voxel-card rounded-none p-3 flex flex-col gap-2 min-w-0 h-full ${
+            className={`voxel-card rounded-none p-3 flex flex-col gap-2 w-full min-w-0 h-full ${
                 isPlotted ? 'is-plotted' : ''
             }`}
         >
@@ -294,52 +295,78 @@ function StandingCard({
             </p>
 
             {trustAudit ? (
-                <div className="voxel-trough px-2 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-voxel-muted">
-                    <span>
+                <div className="voxel-trough px-3 py-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-x-4 gap-y-1 text-xs font-normal font-mono text-voxel-muted">
+                    <span className="min-w-0 whitespace-nowrap">
                         vs SPY{' '}
                         <strong className={toneFor(trustAudit.excess_return_pct)}>
                             {formatReturn(trustAudit.excess_return_pct)}
                         </strong>
                     </span>
-                    <span>
-                        α/β {trustAudit.capm_alpha_annualized.toFixed(1)}%/
-                        {trustAudit.capm_beta.toFixed(2)}
+                    <span className="min-w-0 flex flex-wrap items-center gap-x-2">
+                        <span className="whitespace-nowrap">
+                            p-seq {trustAudit.p_seq.toFixed(3)}
+                        </span>
+                        <span className="whitespace-nowrap">
+                            · q-BH {trustAudit.q_bh.toFixed(3)}
+                        </span>
                     </span>
-                    <span>
-                        p-seq {trustAudit.p_seq.toFixed(3)} · q-BH {trustAudit.q_bh.toFixed(3)}
+                    <span className="min-w-0 flex flex-wrap items-center gap-x-2">
+                        <span className="whitespace-nowrap">
+                            Alpaca {trustAudit.alpaca_match_pct.toFixed(0)}%
+                        </span>
+                        <span className="whitespace-nowrap">· {trustAudit.total_trades} fills</span>
+                        <span className="whitespace-nowrap">
+                            · {trustAudit.live_days}d
+                            {trustAudit.days_needed ? `/${trustAudit.days_needed}d` : ''}
+                        </span>
                     </span>
-                    <span>
-                        {trustAudit.live_days}d
-                        {trustAudit.days_needed ? `/${trustAudit.days_needed}d` : ''}
+                    <span className="min-w-0 flex flex-wrap items-center gap-x-2">
+                        <span className="whitespace-nowrap">
+                            α/β {trustAudit.capm_alpha_annualized.toFixed(1)}%/
+                            {trustAudit.capm_beta.toFixed(2)}
+                        </span>
+                        <span className="whitespace-nowrap">
+                            · DD -{trustAudit.max_drawdown_pct.toFixed(1)}%
+                        </span>
                     </span>
-                    <span>Alpaca {trustAudit.alpaca_match_pct.toFixed(0)}%</span>
-                    <span>DD -{trustAudit.max_drawdown_pct.toFixed(1)}%</span>
                 </div>
             ) : (
-                <div className="voxel-trough px-2 py-1 text-xs font-normal text-voxel-muted">
+                <div className="voxel-trough px-3 py-2 text-xs font-normal text-voxel-muted">
                     Pending first post-close audit
                 </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-voxel-bevel-lo min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-voxel-bevel-lo min-w-0 mt-auto">
                 <StandingStats
                     model={model}
                     isActive={isActive}
                     benchmarkTicker={benchmarkTicker}
                     benchmarkReturnPct={benchmarkReturnPct}
+                    showBenchmarkDelta={!trustAudit || benchmarkTicker !== 'SPY'}
                 />
 
-                {canPlot && portfolioId ? (
-                    <PlotControl
-                        portfolioId={portfolioId}
-                        name={name}
-                        isPlotted={isPlotted}
-                        selectionFull={selectionFull}
-                        onTogglePlot={onTogglePlot}
-                    />
-                ) : (
-                    <span className="text-xs font-normal text-voxel-muted">Not plottable</span>
-                )}
+                <div className="flex flex-wrap items-center gap-2 ml-auto">
+                    {portfolioId ? (
+                        <Link
+                            to="/portfolios/$portfolioId"
+                            params={{ portfolioId }}
+                            className="text-xs font-normal text-accent hover:underline whitespace-nowrap"
+                        >
+                            Ledger →
+                        </Link>
+                    ) : null}
+                    {canPlot && portfolioId ? (
+                        <PlotControl
+                            portfolioId={portfolioId}
+                            name={name}
+                            isPlotted={isPlotted}
+                            selectionFull={selectionFull}
+                            onTogglePlot={onTogglePlot}
+                        />
+                    ) : (
+                        <span className="text-xs font-normal text-voxel-muted">Not plottable</span>
+                    )}
+                </div>
             </div>
         </li>
     );
@@ -368,26 +395,32 @@ function StandingStats({
     isActive,
     benchmarkTicker,
     benchmarkReturnPct,
+    showBenchmarkDelta = true,
 }: {
     model: LLMLeaderboardRow;
     isActive: boolean;
     benchmarkTicker: string;
     benchmarkReturnPct: number | null;
+    showBenchmarkDelta?: boolean;
 }) {
     const delta = benchmarkReturnPct === null ? null : model.return_pct - benchmarkReturnPct;
 
     return (
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 min-w-0">
-            <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
-                vs {benchmarkTicker}{' '}
-                <span
-                    className={`font-mono tabular-nums ${
-                        isActive ? toneFor(delta) : 'text-voxel-muted'
-                    }`}
-                >
-                    {isActive ? formatBenchmarkDelta(model.return_pct, benchmarkReturnPct) : '—'}
+            {showBenchmarkDelta ? (
+                <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
+                    vs {benchmarkTicker}{' '}
+                    <span
+                        className={`font-mono tabular-nums ${
+                            isActive ? toneFor(delta) : 'text-voxel-muted'
+                        }`}
+                    >
+                        {isActive
+                            ? formatBenchmarkDelta(model.return_pct, benchmarkReturnPct)
+                            : '—'}
+                    </span>
                 </span>
-            </span>
+            ) : null}
             <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
                 Realized{' '}
                 <span

@@ -14,8 +14,6 @@ const getAuditedStrategiesData = createServerFn({ method: 'GET' }).handler(async
         fetchLeaderboardPage({
             timeWindowDays: 30,
             category: 'all',
-            sortBy: 'return_pct',
-            sortDir: 'desc',
             page: 1,
             pageSize: LEADERBOARD_PAGE_SIZE,
         }),

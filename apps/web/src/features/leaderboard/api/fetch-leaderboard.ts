@@ -6,7 +6,7 @@ import type {
 import { getDbServerClient } from '~/lib/db';
 
 export type LeaderboardCategory = 'all' | LeaderboardEntityType;
-export type LeaderboardSortField = 'return_pct' | 'win_rate' | 'realized_pnl';
+export type LeaderboardSortField = 'trust' | 'return_pct' | 'win_rate' | 'realized_pnl';
 export type LeaderboardSortDir = 'asc' | 'desc';
 
 export interface FetchLeaderboardPageParams {
@@ -80,7 +80,7 @@ export async function fetchLeaderboard(
 export async function fetchLeaderboardPage({
     timeWindowDays,
     category = 'all',
-    sortBy = 'return_pct',
+    sortBy = 'trust',
     sortDir = 'desc',
     page = 1,
     pageSize = 10,

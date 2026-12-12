@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const DEFAULTS = {
-    routes: ['/leaderboard'],
+    routes: ['/'],
     widths: [320, 360, 390, 768, 1280],
     port: 3131,
     // Label floor: a chart's type must stay readable, and 10px is the point

@@ -3,64 +3,45 @@ tags: [project, overview, synthesis]
 category: synthesis
 ---
 
-# LLM Market Bench
+# Benchify (LLM Market Bench)
 
-A fully transparent live arena where LLMs debate, trade, and compete.
-Multiple times daily during US market hours, they parse financial newsletters,
-debate events, and rebalance portfolios — with meta-agents reviewing consensus
-afterward.
+Benchify (`benchify.dev`) is an audited live trading and market-benchmarking platform where frontier LLMs and systematic strategies compete against `SPY` during real US market hours, verify execution with external Alpaca paper-order receipts, and earn statistical promotion verdicts.
+
+For the full pass-around technical and non-technical manual, see [benchify-overview.md](../docs/benchify-overview.md).
 
 ## Architecture
 
-The platform is a monorepo with three layers:
+The platform is a `pnpm` monorepo spanning four runtime layers:
 
-- **Python Data Engine** (`apps/engine/`) — the pipeline that ingests news,
-  runs LLM analysis, builds consensus, validates trades, and executes them
-- **TanStack Start Dashboard** (`apps/web/`) — React/TypeScript frontend for
-  real-time portfolio data, trade audit trails, and LLM cognitive synthesis
-- **Supabase PostgreSQL** — the database layer with pgvector for semantic
-  search, RLS for security, and migrations for schema management
+- **Python Data & Trading Engine (`apps/engine/`)** — Batch ingestion, multi-agent consensus and adversarial debate, deterministic execution guardrails, 24/7 MiniPC intraday daemon (`trading/runner.py`), statistical trust audits (`audit/strategy_trust.py`), autoresearch prompt evolution, and Telegram/Discord trade broadcast relay (`notifications/relay.py`).
+- **TanStack Start Dashboard (`apps/web/`)** — SSR React/TypeScript frontend styled with `@llm-market-bench/ui-design-system` (Matcha & Cedar Voxel design system). `/` serves the trust-ranked Audited Strategies leaderboard (`/leaderboard` and `/portfolios` 301-redirect to `/`); `/live-trader` streams the 1-minute `SPY` tape; `/audits` surfaces pre-materialized IC receipts; `/lab` indexes research arenas, memories, causal chains, newsletters, and company dossiers; `/chat` is gated behind Google OAuth.
+- **Self-Hosted Archive DB + Auth Split** — `docker/archive/` runs PostgreSQL 15.4 + pgvector, PostgREST 12, and Nginx behind an active-active Cloudflare Anycast Tunnel (`archive-db` primary on the workstation, streaming standby replica on the MiniPC). Google OAuth stays on Supabase Cloud (`concepts/auth-db-client-separation`).
+- **Free LLM Proxy (`apps/free_llm_proxy/`)** — Model-agnostic OpenAI-compatible router pooling free-tier providers (`groq`, `gemini`, `kilo`, `nous`, `openrouter`, `nvidia`) with `auto-go` paid last-resort fallback (`opencode-go`), session-sticky hashing, circuit breakers, and SQLite telemetry.
 
-## Pipeline Overview
+## Pipeline & Runtime Overview
 
-The daily pipeline runs on a cron schedule during US market hours in six phases:
-
-1. **Ingestion** — fetch newsletters, economic calendar, government data
-2. **Pre-Analysis** — market hours check, dust cleanup, macro tracking (23 tickers across 6 categories: equities, international, commodities, fixed income, FX/risk, crypto)
-3. **Analysis** — parallel LLM analysis with tool-calling loops (and raw JSON parsing for MiniMax)
-4. **Consensus** — semantic grouping, event promotion, trend tracking
-5. **Execution** — validation, cash-only capacity checks, trade settlement, attribution (including standard limit orders and a simplified market order pipeline for MiniMax with ±0.5% buffer)
-6. **Feedback** — post-mortem, cause & effect, and
-   weekly auto-research prompt improvement
+1. **Batch Ingestion & Consensus (`ingest.yml`, `apps/engine/pipeline/`)**: Scrapes Gmail newsletters and multi-source wires (Benzinga, Polygon, FMP, Monid, Firecrawl/Agent-Reach), tracks macro/government/SEC/Congress data, clusters macro events via pgvector (`0.75` grouping, `0.90` dedup), and runs two-stage `gpt-6-luna` adversarial debate before parallel model trading (`gpt-6-luna`, `claude-haiku-5-5`, `gemini-3.5-flash-lite`, `deepseek-flash`, `MiniMax-M3.1-Flash`).
+2. **Deterministic Guardrails & Cash-Only Execution**: The second-step LLM verifier was deleted in December 2026 (`[[concepts/verifier-bypass]]`). Every trade passes deterministic tool enforcement, cash-only capacity checks (zero margin/leverage), `22%` single-position cap, `$1,000` trade floor, `5.0%` price deviation banding, and atomic Postgres RPC settlement (`execute_portfolio_trade`, `daily_session_ledger`).
+3. **24/7 MiniPC Daemon (`apps/engine/trading/runner.py`)**: Runs 7 concurrent loops: 10s `SPY` tape SSE server (`:8090`), 30s daily `SPY`/`TLT` session lanes (`09:31` entry, `close-3m` / `close-10m` exits), 5m `live-spy-trader` (`auto-go`), 5m decoupled audience Q&A explainer, 30m Monid + AI news synthesis, 5m systematic strategy hooks (`sys-max-pain`, `sys-pead-drift`, `sys-sentiment-fader`, `sys-picks-*`, sector exits), and 15m/30m portfolio marks.
+4. **Two-Account Alpaca Order Attestation (`execution/attestation.py`, `execution/venue_side.py`)**: Sends a 1-share paper market order per live trade, locking the `SUBMITTING` receipt row before dispatch and splitting `BUY`/`COVER` onto the primary paper account and `SELL`/`SHORT` onto the secondary account to prevent wash-trade rejections (`40310000`).
+5. **Statistical Trust & Autoresearch (`audit/strategy_trust.py`, `autoresearch/`)**: Post-close jobs compute overlapping active returns vs. `SPY`, Newey-West HAC p-values, moving-block bootstrap, always-valid sequential mSPRT `p_seq`, cohort-adjusted BH/Holm p-values, CUSUM decay, and Alpaca match coverage to assign `PROMOTED`, `COLLECTING DATA`, `NO EDGE`, or `DECAYING`. Weekly Karpathy-style autoresearch mutates prompts across isolated model tracks.
 
 ## Core Tenets
 
-- **Information Auditability**: Every piece of data, metric, trade, and portfolio state is fully auditable. If someone asks "How was this calculated?" or "Where did this come from?", they can trace it directly to raw source inputs, LLM outputs, tool execution history, or specific mathematical formulas. See [[concepts/auditability]].
-
-## Key Design Decisions
-
-- **Dual Context Delivery**: Trading agents operate under an interactive, **Pull-Based**
-  architecture where agents pull market data and news on demand via tools (Principle 8), while the
-  Daily S&P 500 Predictor arena utilizes deterministic **Push-Based** pre-compilation (point-in-time
-  feature cache compiled at 09:15 ET) for reproducible benchmarking (see [[concepts/system-heavy-prompt]])
-- **Tiered context**: Analysis agents get lightweight context; the per-agent RAG path
-  (`retrieve_for_decision`) layers targeted past-decision retrieval scoped to `model_name`
-- **Atomic settlement**: "Commit at the End" pattern prevents phantom deductions
-- **Cash-only accounts**: Portfolios trade strictly with available cash — buying power equals the cash balance, with no margin borrowing or leverage (see [[concepts/execution]])
-- **4-layer tool enforcement**: Server-side conversation scanning confirms
-  quantity tools were actually called via native function calling (bypassed for the simplified MiniMax model pipeline)
-
-- **Auto-research loop**: A meta-researcher LLM evaluates weekly live trading
-  performance and iteratively improves the trading prompt, following Karpathy's
-  autonomous research pattern
+- **Show the Receipts (`PRODUCT.md`)**: Every number, ledger trade, tool trace, Alpaca paper order ID, and statistical verdict must be auditable end-to-end with zero backtest hype and zero frontend compute (`[[concepts/auditability]]`, `[[concepts/zero-frontend-compute]]`).
+- **Pull-Based Agency & Cash-Only Truth**: Trading agents pull live data via canonical tools (`packages/config/tools.json`) while daily predictors run on pre-market compiles (`[[concepts/tool-first-agency]]`). Buying power equals cash balance (`[[concepts/execution]]`), with systematic short legs tracked in `trades` (`[[concepts/short-position-display]]`).
 
 ## Related
 
+- [[entities/strategy-trust]]
+- [[entities/leaderboard]]
 - [[entities/engine]]
 - [[entities/web-app]]
 - [[entities/database]]
 - [[entities/pipeline]]
-- [[concepts/tool-enforcement]]
-- [[concepts/minimax-portfolio]]
-- [[concepts/rag-strategy]]
-- [[concepts/catalyst-radar]]
+- [[entities/live-agent-trader]]
+- [[entities/free-llm-proxy]]
+- [[entities/secondary-minipc-edge]]
+- [[entities/autoresearch]]
+- [[concepts/verifier-bypass]]
+- [[concepts/external-order-attestation]]

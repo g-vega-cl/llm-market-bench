@@ -5,79 +5,40 @@ category: entity
 
 # Engine
 
-The Python data engine that powers the LLM Market Bench pipeline: ingestion, analysis, consensus, execution, and feedback.
+The Python data and trading engine in `apps/engine/` powering ingestion, multi-model consensus, deterministic trade validation, two-account Alpaca attestation, 24/7 intraday execution, statistical trust audits, and autoresearch.
 
 ## Architecture
 
-The engine is a modular monorepo under `apps/engine/` with these key modules:
+`apps/engine/main.py` delegates to vertical slices under `apps/engine/`:
 
-- **analysis/**: Consensus, event synthesis, discovery
-- **core/llm/**: LLM client wrappers, prompt factory, event synthesis with structured `HistoricalParallelDetail`
-- **core/models/**: Pydantic models for events, trades, portfolios
-- **execution/**: Trade validation, cash-only capacity checks, settlement
-- **ingestion/**: Newsletter scraping, economic calendar, government data
+- **`cli/`**: `argparse` schema (`cli/parser.py`) and 34-command dispatch map (`cli/router.py`).
+- **`core/`**: Config (`core/config.py` loading `packages/config/models.json`), DB client (`core/db.py`), Pydantic models (`core/models.py`), conviction scoring, and LLM provider/tool handlers (`core/llm/`).
+- **`ingest/`**: Gmail newsletter scraper, cleaners, FMP/FRED/calendar fetchers, SEC 13F/13D/13G/Form 4, STOCK Act Congress trades, Monid `$0` news lane, Firecrawl, and Agent-Reach.
+- **`analysis/`**: Macro consensus (`consensus.py`), parallel LLM trading (`analyze.py`), two-stage adversarial debate (`HistoricalParallelDetail`), calendar scenario analysis, market feeling, intraday news vetting, post-mortems, gainers audit, and company research dossiers.
+- **`analytics/`**: Quantitative tools (`barrier_probabilities.py` Triple Barrier Method, `trend_profile.py`, `frontier_tech.py`, earnings alpha/PEAD/SUE).
+- **`execution/`**: Cash-only validation (`reg_t_validation.py`, `validation.py`), `Portfolio` settlement (`portfolio.py`), `system_shorts.py`, two-account 1-share Alpaca attestation (`attestation.py`, `venue_side.py`, `receipt_book.py`), daily SPY/TLT session lanes (`daily_session_orders.py`), sector trading, Max Pain, PEAD, sentiment fader, stock picks, and `MarketDataManager` (`market_data.py`).
+- **`trading/`**: 24/7 MiniPC intraday daemon (`runner.py`), live SPY trader (`live_intraday_agent.py`), SSE tape server (`tape_stream.py`), decoupled audience Q&A worker (`conversational_explainer.py`), and authoritative `MarketCalendar` (`market_calendar.py`).
+- **`audit/`**: Statistical trust and CUSUM decay engine (`strategy_trust.py`), portfolio health auditor (`portfolio_auditor.py`), Alpaca reconciliation (`attestation_reconciler.py`, `alpaca_audit.py`), and Max Pain auditor.
+- **`autoresearch/` & `local_autoresearch/`**: Weekly Karpathy-style prompt mutation loops (`runner.py`, `meta_autoresearch.py`) and offline 507-day zero-lookahead evaluation (`local_autoresearch/`).
+- **`notifications/`**: Outbox relay (`relay.py`) pacing live trade alerts to Telegram and Discord.
+- **`tasks/` & `scripts/`**: Scheduled arena runners (`daily_predictor.py`, `bond_predictor.py`, `sector_predictor.py`, `stock_picker.py`, `earnings_predictor.py`, `lin_renko_task.py`, `newsletter_generator.py`) and operational utilities (`update_prices.py`, `publish_ledger_receipts.py`).
 
-## Key Components
+## Key Mechanisms
 
-### Consensus & Synthesis
-
-The `analysis/consensus.py` module groups model observations, resolves impact ties, and calls `synthesize_event` to produce a unified event summary. It now collects candidate historical parallels from individual model observations and passes them to the synthesizer. The synthesizer returns a structured `HistoricalParallelDetail` object (defined in `core/llm/events.py`) with fields: title, timeframe, precedent, market_reaction, takeaway, affected_assets.
-
-### HistoricalParallelDetail Model
-
-Introduced in `core/llm/events.py`, this Pydantic model enforces structured output from the LLM synthesizer:
-
-```python
-class HistoricalParallelDetail(BaseModel):
-    title: str
-    timeframe: str
-    precedent: str
-    market_reaction: str
-    takeaway: str
-    affected_assets: list[str]
-```
-
-The synthesizer prompt (`core/llm/prompts.py`) instructs the LLM to produce this structured object when a historical parallel is identified. The response is normalized to a dict and stored in memory metadata.
-
-### Prompt Factory
-
-The `PromptFactory.build_synthesis_messages` method now accepts a `candidate_parallels` parameter, which is formatted into the user prompt as a bullet list of candidate historical parallels identified by models.
-
-### Forward Calendar & Scenario Analysis
-
-The `analysis/calendar_scenarios.py` module and `core/time_utils.py` provide exact temporal anchoring (EDT/UTC, market session phase, tomorrow/next-week dates) and the `get_calendar_scenario_analysis` pull tool. It synthesizes probability-weighted scenario trees (Bull/Base/Bear), conditional trading plans, target assets, and historical precedent memory lessons across portfolio analysis, daily predictor, and sector predictor flows. See [[concepts/calendar-scenario-analysis]].
-
-### Frontier Tech Supercycle Portfolio
-
-The `execution/frontier_tech.py` and `tasks/frontier_tech_task.py` modules run monthly discovery, 5-point rubric qualification, and small-cap guardrail screening for the `sys-frontier-tech` portfolio. See [[entities/frontier-tech-portfolio]].
-
-### Triple Barrier Method and Regime Probabilities
-
-The `analytics/barrier_probabilities.py` module evaluates empirical Triple Barrier Method (López de Prado) touch frequencies conditional on prevailing volatility and trend regimes via the `get_barrier_touch_probabilities` pull tool. It computes historical win rates, stop-out rates, vertical expiration returns, and expected value net of 10 bps slippage. See [[concepts/triple-barrier-probabilities]].
-
-### Real-Time Stock News
-
-The `analysis/ticker_news.py` module fetches structured financial headlines, publisher sources, published timestamps, and article summaries for individual tickers via the `get_ticker_news` pull tool. Backed by FMP's stable stock news endpoint, it gives trading and predictor agents verified, noise-free company news on demand without brittle web scraping.
-
-### Congress Trading Disclosures
-
-The `apps/engine/tools/congress_tools.py` module and `apps/engine/scripts/update_congress_trades.py` pipeline ingest, normalize, and cache STOCK Act personal financial disclosures from the US Senate and House of Representatives. Agents query these transactions via the `get_congress_trades` pull tool to inspect politician buying and selling, trade amounts, and filing dates.
-
-### Market Data Manager & Volume Context
-
-`execution/market_data.py` — `MarketDataManager` — is the central cache-aware market data layer:
-
-- **Two-tier cache**: live quote snapshots go to `market_data_cache` (TTL 300 s); EOD history bars go to `price_history` (reused across sessions).
-- **`get_history(ticker, days)`**: checks `price_history` first (requires ≥ 70% of requested days, validated for staleness via `_validate_date_coverage`). Falls back to the configured provider (FMP by default) and batch-upserts the result.
-- **Volume persistence contract**: the `price_history` persist path writes `volume BIGINT` alongside OHLC. The cache-read path selects and returns `volume` in every history dict. Any break in this chain causes `compute_volume_context` to degrade silently.
-- **`compute_volume_context(history)`** (`core/llm/tools.py`): computes a human-readable RVOL ratio (`latest / N-day avg`) and percentile rank from the `volume` field in the history list. Used by `execute_volatility_metrics_tool` and `execute_stock_screener_tool` to surface volume deviation signals to the agent.
+- **Market Data Manager & Volume Context (`execution/market_data.py`)**: Two-tier cache (`market_data_cache` 300s TTL for live quotes; `price_history` for EOD bars with `volume BIGINT` feeding `compute_volume_context` RVOL signals).
+- **Cash-Only Enforcement (`execution/reg_t_validation.py`)**: Buying power strictly equals `max(0.0, cash_balance)` with zero margin borrowing or leverage, paired with `system_shorts.py` tracking systematic short legs in `trades`.
+- **Two-Account Venue Receipts (`execution/attestation.py`, `execution/venue_side.py`)**: Routes `BUY`/`COVER` receipts to primary Alpaca paper and `SELL`/`SHORT` receipts to secondary paper (`ALPACA_API_KEY_ACC0002`), claiming `order_attestations` rows before dispatch to eliminate wash-trade and duplicate-fill races.
 
 ## Related
 
+- [[entities/pipeline]]
+- [[entities/cli]]
+- [[entities/strategy-trust]]
+- [[entities/live-agent-trader]]
+- [[entities/autoresearch]]
 - [[entities/frontier-tech-portfolio]]
 - [[concepts/consensus]]
 - [[concepts/memory-feedback]]
 - [[concepts/calendar-scenario-analysis]]
 - [[concepts/triple-barrier-probabilities]]
-- [[entities/pipeline]]
 - [[concepts/rag-strategy]]

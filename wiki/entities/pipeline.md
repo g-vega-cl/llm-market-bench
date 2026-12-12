@@ -5,109 +5,61 @@ category: entity
 
 # Pipeline
 
-Full daily pipeline from ingestion to feedback. The pipeline runs on a cron schedule during US market hours.
+Full daily pipeline from ingestion to post-close audits (`apps/engine/pipeline/runner.py`). Scheduled via `.github/workflows/ingest.yml` during US market hours, while real-time intraday loops and minute-sensitive daily session entries/exits run on the MiniPC `live-spy-trader` daemon (`apps/engine/trading/runner.py`).
 
 ## Phase 1: Ingestion & Normalization
-*   **Icon**: 📰
-*   **Badge**: 3x Daily Trigger: US Market Hours (45m Workflow Timeout)
-*   **Tags**: [FMP Cache, Gmail Ingestion, Ingestion, Dry Run]
 
-Cloudflare Worker edge dispatcher fires the pipeline during US market hours (3 times daily: 9:35 AM ET, 11:35 AM ET, and 3:30 PM ET) to parse newsletter inputs. GitHub Actions workflow runs with a 45-minute timeout window to accommodate heavy multi-model options chains and consensus synthesis.
-
-*   Newsletter Ingestion: Scrapes newsletters from Gmail via SSL IMAP using a Google App Password (preferred) or OAuth 2.0 REST API (fallback), parsing email content and retrying transient errors. When running in `--dry-run` mode outside live delivery windows, falls back to recent Supabase newsletter snapshots to drive offline simulations.
-*   De-Advertisement: Gemini Flash filters out ads, noise, and sponsor blocks from incoming text.
+- **Newsletter Ingestion**: Scrapes financial newsletters from Gmail via SSL IMAP (or OAuth 2.0 fallback), falling back to recent `archive-db` newsletter snapshots in `--dry-run` mode.
+- **De-Advertisement**: Gemini Flash strips sponsor blocks and ad copy (`ingest/cleaner.py`).
+- **Multi-Source Wire & Alternative Data**: Syncs `intraday_market_news` (Alpaca Benzinga, Polygon, FMP, Monid `$0` endpoints, Firecrawl/Agent-Reach) alongside scheduled government fiscal liquidity, federal contracts, SEC 13D/13G/13F, Form 4 insider trades, and STOCK Act Congress disclosures.
 
 ## Phase 2: Pre-Analysis Setup
-*   **Icon**: ⚙️
-*   **Badge**: Market Hours Check
-*   **Tags**: [Market Hours, Macro Tracker, Dust Cleanup]
 
-Before LLM analysis, the engine validates market status and cleans up stale states.
-*   FMP-Verified Market Hours: Checks NYSE/NASDAQ status with 5-minute TTL caching to verify they are open (bypassed when `--dry-run` or `--force` is specified).
-*   Dust Cleanup: Cleans dust positions (<10% equity) before analysis to prevent model confusion; writes liquidation trade ledger entries with `reasoning` in `trades` table (skipped in dry-run mode).
-*   Global Macro Snapshot: Quotes 16 key assets for Risk-On/Risk-Off macro baseline.
-*   Light Context Injection: Injects top-5 trending concepts, anomalies, and historical memories.
+- **Market Calendar Check**: Validates regular US market session via `MarketCalendar` (`is_market_open_with_logging`), bypassed only with `--dry-run` or `--force`.
+- **Dust Cleanup**: Liquidates dust holdings (`< 10%` equity) before model analysis, writing audit-trailed `trades` entries (skipped in `--dry-run`).
+- **Global Macro & Light Context**: Quotes 24 global macro assets (`core/macro_tracker.py`) and injects top trending concepts and active memories.
 
 ## Phase 3: Macro Event Extraction & Consensus
-*   **Icon**: 🧩
-*   **Badge**: Pass 1: Semantic Grouping
-*   **Tags**: [MacroEventsResponse, pgvector, Cosine Clustering, Semaphore Concurrency]
 
-The first pass of LLM analysis extracts and clusters macroeconomic events.
-*   Asynchronous Chunk Batching: Splits newsletter content into parallel batches of 20 chunks.
-*   Semantic Grouping: Embeds and clusters events via pgvector cosine similarity (threshold `0.75`), protected by `1.2s` call-interval throttling and 4-attempt exponential backoff.
-*   Weighted Consensus: Promotes events based on cumulative model weight and voting (threshold `2.0`; weights explicit for all 6 models per `core/config.py:MODEL_WEIGHTS`, including `MiniMax-M3.1-Flash` — fixed 2026-08-27).
-*   Concurrent Group Promotion: Synthesizes and promotes qualifying event groups concurrently using `asyncio.Semaphore(3)`, dramatically accelerating consensus during heavy event volume without triggering provider rate limits.
-*   Temporal Deduplication: Discards duplicate events within a recency window — dedup now `0.90` via `MEMORY_DEDUP_THRESHOLD`, decoupled from grouping `0.75` (fix 2026-08-27 for ID-collision bug `4685e74f`/`b2174ca9`).
-*   Pre-Discovery Early Dedup: Checks for duplicates before launching `DiscoveryAgent`, skipping redundant asset searches and reusing vector embeddings (fix 2026-09-01).
-*   Two-Stage Adversarial Debate (`gpt-6-luna`): Stage 1 (Red-Team Challenger) stress-tests the event against counter-theses and pre-mortem failure modes; Stage 2 (Arbiter) synthesizes hedged scenarios, actionable FMP trading plans, and persists `metadata.debate`.
-*   Relationship Analysis: Maps parent/child relationships in the event graph.
+- **Asynchronous Chunk Batching**: Splits newsletter content into parallel batches.
+- **Semantic Grouping & Weighted Voting**: Embeds (`gemini-embedding-001`) and clusters events via pgvector cosine similarity (`0.75` grouping threshold), promoting groups reaching cumulative weight `2.0` (`MODEL_WEIGHTS` in `core/config.py`) under `asyncio.Semaphore(3)`.
+- **Temporal Deduplication (`0.90`)**: Uses `MEMORY_DEDUP_THRESHOLD = 0.90` (decoupled from grouping `0.75`) and checks duplicates before launching `DiscoveryAgent`.
+- **Two-Stage Adversarial Debate (`gpt-6-luna`)**: Red-Team Challenger stress-tests events against counter-theses; Arbiter synthesizes scenarios, actionable trading plans, and structured `HistoricalParallelDetail` precedents.
 
-## Phase 4: Trading Decisions
-*   **Icon**: 🤖
-*   **Badge**: Pass 2: Trading Strategy
-*   **Tags**: [TradingDecisionsResponse, PromptFactory, DiscoveryAgent, Tool Auditing]
+## Phase 4: Parallel LLM Trading Decisions
 
-The second pass receives newsletter summaries, portfolio context, and the synthesized macro events.
-*   Parallel LLM Analysis: OpenAI, Claude, Gemini, DeepSeek, and MiniMax analyze context in parallel to propose trades.
-*   Universal Tool Auditing: Wraps every tool execution with wall-clock timing, emits warning logs (`[tool_audit] Slow tool:`) for calls exceeding $5000\text{ms}$, and non-blockingly streams duration metrics to the PostgreSQL analytical archive database.
-*   Defensive Tool Dispatch: Safely resolves both `"ticker"` and `"symbol"` keys, gracefully rejecting missing tickers instead of crashing batches with `KeyError`.
-*   FMP Tier Caching: Automatically detects and caches 402/403 subscription restrictions on quarterly key metrics, defaulting subsequent ticker lookups to annual data without making redundant failing calls.
-*   PromptFactory: Builds semantically identical instructions for model comparability.
-*   DiscoveryAgent: Loops up to 3 steps to identify investable assets based on macro consensus.
-*   DeepSeek Thinking Mode: Preserves Chain-of-Thought reasoning for deep analysis.
+- **Parallel Model Execution**: `gpt-6-luna`, `claude-haiku-5-5`, `gemini-3.5-flash-lite`, `deepseek-flash`, and `MiniMax-M3.1-Flash` analyze context via semantically identical `PromptFactory` instructions plus model-scoped RAG memories (`retrieve_for_decision`).
+- **Pull-Based Tools & Audit**: Agents invoke tools from `packages/config/tools.json` (`run_stock_screener`, fundamentals, options skew, Triple Barrier probabilities, calendar scenarios, `calculate_buy_quantity`, `calculate_sell_quantity`), with wall-clock timing logged non-blockingly to `tool_execution_logs`.
 
-## Phase 5: Audit & Tool Enforcement
-*   **Icon**: 🔍
-*   **Badge**: 4-Layer Audit
-*   **Tags**: [Tool Enforcement, RAG Context, Deterministic Gates]
+## Phase 5: Deterministic Audit & Enforcement
 
-The second-step Skeptical Verifier agent was deleted in December 2026; every decision now
-goes straight from analysis to the deterministic gates (see [[concepts/verifier-bypass]]).
-*   4-Layer Enforcement: Strengthens prompts, injects portfolio truth, and verifies tool usage.
-*   Hard Tool Enforcement: Verifies trading calculations are actual tool calls, not text claims.
-*   Ownership Pre-Validation: Rejects SELL signals for unheld positions.
-*   50% Confidence Penalty: Deducts confidence points for signals missing tool calls.
+The former second-step LLM verifier (`core/llm/verification.py`) was deleted in December 2026 (`[[concepts/verifier-bypass]]`). Every decision passes directly through deterministic gates (`execution/validation.py`, `execution/reg_t_validation.py`):
+- **Hard Tool Enforcement**: Verifies native tool-calling execution of quantity calculation tools in the model conversation trace.
+- **Ownership & Semantic Overlap**: Rejects `SELL` signals on unheld tickers and deduplicates overlapping 24h theses.
+- **Sizing & Price Banding**: Enforces `5.0%` price deviation banding against live quotes, `$1,000` minimum trade floor (waived on sell-tool closes), and `22%` maximum single-position equity weight (`MAX_POSITION_WEIGHT_PCT`).
 
-## Phase 6: Execution & Settlement
-*   **Icon**: ⚖️
-*   **Badge**: Reg T Compliance
-*   **Tags**: [Reg T Margin, Atomic Settlement, Two-Phase Attribution]
+## Phase 6: Atomic Cash-Only Settlement & Two-Account Attestation
 
-Approved trades undergo strict margin, sizing, and pricing checks.
-*   5.0% Price Banding: Rejects trades if the AI's execution price deviates >5% from the market price.
-*   Reg T Margin Validation: Performs real-time margin and buying power checks.
-*   10% Minimum Position Rule: Auto-upsizes buy orders and closes out small holdings.
-*   Atomic Settlement: Commits changes to the ledger atomically to prevent ledger bugs.
-*   Two-Phase Attribution Locking: Links decisions to executed trade IDs.
-*   Alpaca Broker Mirroring: Submits limit orders to Alpaca paper-trading accounts.
+- **Cash-Only Capacity**: Buying power strictly equals `max(0.0, cash_balance)` with zero margin borrowing or leverage (`execution/reg_t_validation.py`).
+- **Atomic Settlement**: Commits ledger updates, `trades`, and `portfolio_positions` in one PostgreSQL transaction via `execute_portfolio_trade` (`idempotency_key` protected).
+- **Two-Account Alpaca Receipts**: Submits 1-share paper market orders (`ATTEST_QTY = 1`) via `execution/attestation.py` and `execution/venue_side.py`, locking `SUBMITTING` in `order_attestations` before broker submission and splitting `BUY`/`COVER` (primary) from `SELL`/`SHORT` (secondary) to avoid wash-trade errors.
 
-## Phase 7: Learning & Feedback
-*   **Icon**: 🧠
-*   **Badge**: Adaptive Feedback Loop
-*   **Tags**: [Manager Agent, Contrarian Agent, Cause & Effect]
+## Phase 7: Post-Analysis, Trust Audits & Autoresearch
 
-The pipeline closes the loop by auditing historical results and updating system memories.
-*   Manager Agent: Runs post-mortems at 5, 14, and 30 days to store lessons learned.
-*   Contrarian Agent: Checks crowded trades and issues counter-positioning.
-*   Cause & Effect Analysis: Audits retrospective price impact of AI trading signals.
-*   Market Feeling: Runs sentiment analysis after execution to capture the daily market vibe.
-*   Missed Gainers Post-Mortem: Audits top daily, weekly, and monthly market winners against internal predictions using `gpt-6-luna` with thinking, generating actionable lessons for missed breakouts (see [[entities/gainers-postmortem]]).
-*   Isolated Single-Stock Execution: Executes the [[entities/lin-renko-agent]] pipeline on its dedicated `$10,000` isolated ledger.
+*(Note: Contrarian Agent was removed and is enforced absent by `tests/test_contrarian_removal.py`.)*
 
-## Auto-Research Sub-Pipeline
-
-Weekly (Sunday 6:00 PM ET / 10:00 PM UTC), the pipeline runs `daily-autoresearch` which:
-- Evaluates recent predictions over the prior 7-day window per model track.
-- Mutates prompts with strict track isolation (no cross-track fallback).
-- Deploys new active variants, demoting prior active variants for that track.
+- **Post-Close Audits (`.github/workflows/post-analysis.yml`)**: Runs 5/14/30-day trade post-mortems (`post-analysis`), systematic portfolio health reconciliation (`audit-portfolios`), and daily statistical trust + CUSUM decay scoring (`audit-trust`, `[[entities/strategy-trust]]`).
+- **Weekly & Periodic Tasks**: Missed gainers post-mortem (`gainers-postmortem`), cause-and-effect impact audits, `generate-newsletter` + `research-company` dossiers, isolated `lin-renko-agent-deepseek-flash` execution, and Sunday 22:00 UTC multi-track autoresearch (`[[entities/autoresearch]]`).
 
 ## Related
 
+- [[entities/strategy-trust]]
 - [[entities/gainers-postmortem]]
 - [[concepts/consensus]]
 - [[concepts/ingestion]]
 - [[concepts/catalyst-radar]]
+- [[concepts/verifier-bypass]]
+- [[concepts/external-order-attestation]]
 - [[entities/engine]]
 - [[entities/autoresearch]]
 - [[entities/daily-market-predictor]]

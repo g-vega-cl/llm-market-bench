@@ -2,20 +2,21 @@
 
 ## Overview
 
-- [[overview]] — High-level project synthesis
+- [[overview]] — High-level project synthesis for Benchify (`benchify.dev`) and link to the pass-around blueprint
 
 ## Entities
 
-- [[entities/leaderboard]] — ranks LLMs, systematic portfolios, and public user bots across 7d/30d/90d/All-Time windows with composite scoring formulas
+- [[entities/strategy-trust]] — Post-close live SPY statistical significance, CUSUM decay, Alpaca receipt coverage, and 4-state promotion verdicts (`audit/strategy_trust.py`)
+- [[entities/leaderboard]] — Audited Strategies front door (`/`) ranking active LLMs and systematic portfolios by trust across 7d/30d/90d/All-Time windows (`user_bot` excluded)
 - [[entities/self-hosted-web-deployment]] — Docker image, Nginx front door, compose services, and deploy script for the self-hosted TanStack Start web app
 - [[entities/open-operations-followups]] — Pending infra work that needs a password, a console, or an owner decision: leaked-credential rotation, Strata routing gaps
 - [[entities/triage-inbox]] — Quarantine queue for sanity-checked `[UNVERIFIED]` out-of-scope observations logged during `/ship`, keeping `ROADMAP.md` product-focused
-- [[entities/personality-quiz]] — 16-question investing style diagnostic matching visitors to 16 archetypes and starter recipes
+- [[entities/personality-quiz]] — *(Retired)* 16-question investing style diagnostic removed in Phase 1 (`strip-bot-builder`)
 - [[entities/recipe-playground]] — **reverted** 2026-11-21; kept as a tombstone pointing to the alignment lesson
 - [[entities/agent-pre-tool-gate]] — deterministic PreToolUse hook blocking blanket git staging, multiline python -c, and raw .env dumps
-- [[entities/recipe-studio]] — Auto-indexed page
-- [[entities/recipe-live-status]] — dedicated SSR live-status page at `/recipes/live/$recipeId` for paper portfolio and live run traces
-- [[entities/prompt-library]] — public `/prompts` library: most profitable published bot prompts by 30-day return, the benchmark's own generated prompt catalogue, and every starter prompt in full
+- [[entities/recipe-studio]] — *(Retired)* consumer recipe builder removed in Phase 1 (`strip-bot-builder`)
+- [[entities/recipe-live-status]] — *(Retired)* former `/recipes/live/$recipeId` status page removed in Phase 1 (`strip-bot-builder`)
+- [[entities/prompt-library]] — public `/prompts` library: benchmark generated prompt catalog (`/prompts/system/$slug`) and live AI trader tracks (`/prompts/trader/$track`) with 30-day returns
 - [[entities/daily-stock-picker]] — Auto-indexed page
 - [[entities/company-research-reports]] — Institutional stock & sector research dossiers extracted from daily briefings, with `/companies` explorer, CLI command, and TTL deduplication
 - [[entities/sentiment-fader]] — Auto-indexed page
@@ -24,7 +25,7 @@
 - [[entities/performance-chart]] — single-portfolio D3 performance chart with clipped, date-bounded benchmark overlay
 - [[entities/conversational-explainer]] — decoupled audience Q&A worker that answers community questions in Markdown prose, isolated from the live trader's decision loop
 - [[entities/secret-scanner]] — pre-commit and wiki-lint scanner that blocks commits containing leaked API keys
-- [[entities/live-agent-trader]] — 24/7 autonomous SPY trader console with real-time SSE tape streaming, technicals, and audience queue
+- [[entities/live-agent-trader]] — 24/7 autonomous SPY trader console (`/live-trader`) with real-time SSE tape streaming, technicals, daily SPY/TLT session lanes, systematic hooks, and audience queue
 - [[entities/secondary-minipc-edge]] — 24/7 dedicated MiniPC edge gateway, read-replica, reverse proxy, and live tape streaming host (deploy_secondary.sh automated deployment)
 - [[entities/operator-runbook]] — how one person rebuilds, fails over and restores the system: hosts, port map, deploy, failover, restore, credential inventory by path, and three loss checklists
 - [[entities/reset-state]] — portfolio reset script (LLM-only by default, `--all` for system portfolios)
@@ -102,15 +103,15 @@
 - [[entities/wiki-linter]] — Structural and LLM-powered wiki quality assurance
 - [[entities/ruff-linter]] — Python linter and formatter (ruff) for the engine
 - [[entities/auto-wiki]] — Auto-wiki documentation generator (pre-commit LLM integration)
-- [[entities/engine]] — Python data engine (pipeline, analysis, execution)
-- [[entities/web-app]] — TanStack Start dashboard (React + TypeScript)
+- [[entities/engine]] — Python data & trading engine (ingest, consensus, execution, 24/7 daemon, trust audit, autoresearch)
+- [[entities/web-app]] — TanStack Start SSR dashboard (`/`, `/live-trader`, `/audits`, `/lab`, `/chat`)
 - [[entities/llm-logs]] — private owner-only viewer for the free LLM proxy audit trail at `/llm-logs`
-- [[entities/database]] — Supabase PostgreSQL schema (pgvector, RLS)
-- [[entities/pipeline]] — Full daily pipeline from ingestion to feedback
+- [[entities/database]] — Self-hosted PostgreSQL 15.4 + pgvector + PostgREST archive DB (Supabase Cloud for Google OAuth only)
+- [[entities/pipeline]] — Full daily pipeline from ingestion and consensus to cash-only settlement, two-account Alpaca attestation, and post-close trust audits
 - [[entities/autoresearch]] — Karpathy-style autonomous prompt improvement loop
 - [[entities/macro-tracker]] — 23-ticker global macro regime monitoring
 - [[entities/sector-predictor-arena]] — Weekly top and worst sector predictions with S&P 500 alpha scoring and model arena dashboard
-- [[entities/llm-leaderboard]] — LLM ranking and diagnostic screening system (composite scoring, verifier rates, and consistency metrics)
+- [[entities/llm-leaderboard]] — Historical unified leaderboard RPC spec (superseded by [[entities/leaderboard]]; `user_bot` excluded and `/` defaults to trust sort)
 - [[entities/agent-rules]] — Canonical agent instructions, precedence directives, and GEMINI.md pointer
 
 - [[entities/market-calendar]] — authoritative US equity session calendar (Alpaca /v2/clock + /v2/calendar, offline holiday fallback)
@@ -123,26 +124,26 @@
 - [[concepts/market-session-consolidation]] — MarketCalendar as the single market-session implementation after MarketSessionManager removal
 - [[concepts/qmd-wiki-skill]] — Pi-runtime skill making QMD search the mandatory first step for project questions
 - [[concepts/privacy-policy]] — platform privacy policy governing data collection, storage, and user rights
-- [[concepts/atomic-live-schedule-switch]] — single-transaction `switch_live_schedule` RPC that pauses one live bot and enables another
-- [[concepts/token-economy]] — one token = one backtest or one live-bot week; guest (5, one-time, cookie-keyed) and account (15/week) lanes, ledger RPCs, and the recorded non-goals
+- [[concepts/atomic-live-schedule-switch]] — *(Retired)* former live-bot schedule switch RPC (consumer bot builder removed in `strip-bot-builder`)
+- [[concepts/token-economy]] — *(Retired)* former guest/account token ledger removed in `strip-bot-builder`
 - [[concepts/google-only-auth]] — Google OAuth is the sole sign-in path, with sanitised return paths and a single `auth_completed` event
 - [[concepts/page-surface-conventions]] — PageLayout padding opt-out (`withPadding={false}`) and action-vs-browse page title rules, enforced by `page-surface-conventions.test.tsx`
 - [[concepts/env-vars-for-secrets-only]] — environment variables carry secrets and deployment differences only; tuning knobs, windows, quotas and feature gates are named constants beside their reader
-- [[concepts/starter-recipes]] — catalog of pre-built recipe templates in packages/config/starter-recipes.json
+- [[concepts/starter-recipes]] — *(Retired)* former starter recipe templates removed in `strip-bot-builder`
 - [[concepts/external-order-attestation]] — Alpaca as the external, un-editable record that an order was really sent; paper-account caveats and the cryptographic-ledger candidate
-- [[concepts/recipe-compile-queue]] — Auto-indexed page
+- [[concepts/recipe-compile-queue]] — *(Retired)* former recipe compile queue removed in `strip-bot-builder`
 - [[concepts/server-fn-envelope-guard]] — TanStack Start server-function envelope guard (`assertServerFnResult`)
 - [[concepts/visual-work-alignment]] — postmortem of the reverted playground: artistic work needs a human eye on a static artifact before any animation code exists
-- [[concepts/recipe-turbo-mode]] — 5-minute Turbo live cadence (1 hour, 1×/ET day): atomic RPC, DB invariants, runner scheduling, market-hours helpers
+- [[concepts/recipe-turbo-mode]] — *(Retired)* former 5-minute Turbo recipe cadence removed in `strip-bot-builder`
 - [[concepts/daily-spy-owner-allowlist]] — fail-closed allowlist gate for `sys-daily-spy-*` portfolios across creation, trade, reconciliation, audit, marks, and backfill
 - [[concepts/sentiment-fader-reentry-cooldown]] — same-day ET exit cooldown and fail-closed ticks for the options sentiment fader
 - [[concepts/atomic-trade-execution]] — single-transaction `execute_portfolio_trade` RPC, idempotency keys, retry classification, and sandbox parity
 - [[concepts/deploy-skew-payload-tolerance]] — normalizing loader payloads so a stale client bundle renders an empty state instead of the error boundary
-- [[concepts/recipe-builder-compiler]] — Auto-indexed page
-- [[concepts/recipe-backtest-concurrency]] — three concurrent backtests with counted and per-recipe guards
-- [[concepts/recipe-builder-usage]] — per-user daily /build compile cap with atomic spend
-- [[concepts/recipe-ops-telemetry]] — durable scheduler/ops events for the recipe runner
-- [[concepts/recipe-public-stats]] — runner-materialised leaderboard/desk tables read directly by the homepage
+- [[concepts/recipe-builder-compiler]] — *(Retired)* former recipe compiler removed in `strip-bot-builder`
+- [[concepts/recipe-backtest-concurrency]] — *(Retired)* former recipe backtest concurrency guard removed in `strip-bot-builder`
+- [[concepts/recipe-builder-usage]] — *(Retired)* former `/build` daily compile cap removed in `strip-bot-builder`
+- [[concepts/recipe-ops-telemetry]] — *(Retired)* former recipe runner telemetry removed in `strip-bot-builder`
+- [[concepts/recipe-public-stats]] — *(Retired)* former user-bot stats materializer removed in `strip-bot-builder`
 - [[concepts/design-variant-budget]] — max two style variants per primitive, zero legacy theme residue, zero raw buttons, per-file typography/border budgets
 - [[concepts/living-scene-backdrops]] — multi-layered living-scene hero/footer architecture, Matcha atmosphere cycles, CTA scrims, and motion role guardrails
 - [[concepts/auto-go-utility-llm]] — routing engine utility LLM flows through the free-llm-proxy `auto-go` alias
@@ -285,7 +286,7 @@
 - [[concepts/consensus]] — Semantic grouping, weighted voting, event promotion
 - [[concepts/execution]] — Pre-market validation, Reg T checks, trade settlement
 - [[concepts/alpaca-order-sync]] — Decoupled Alpaca order status sync (SUBMITTED → FILLED via daily cron)
-- [[concepts/recipe-portfolio-engine]] — shared Long-Only recipe stepper: whole-share sizing, actual-spend cash math, and the fire-and-forget Alpaca paper mirror
+- [[concepts/recipe-portfolio-engine]] — *(Retired)* former Long-Only recipe stepper removed in `strip-bot-builder`
 - [[concepts/memory-feedback]] — Post-mortem, contrarian analysis, cause & effect
 - [[concepts/agent-workflow]] — Mandatory Search/Plan/TDD sequence for all agents
 - [[concepts/visual-planning]] — Terminal-native visual planning using Unicode box-drawing, flowcharts, and tables

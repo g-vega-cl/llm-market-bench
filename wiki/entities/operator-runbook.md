@@ -49,8 +49,7 @@ MiniPC (`docker/archive/docker-compose.secondary.yml`):
 | `archive-proxy` | Edge front door; writes forwarded to the primary |
 | `free-llm-proxy` | Secondary model proxy instance |
 | `proxy-db-maintenance` | Trim and compact the proxy audit database |
-| `live-spy-trader` | Trader console with SSE tape |
-| `recipe-worker` | Strategy recipe queue worker |
+| `live-spy-trader` | Trader console with SSE tape, daily SPY/TLT session lanes, and systematic hooks |
 | `trade-broadcast` | Drains the trade feed to Telegram and Discord |
 | `web-app` | SSR app instance |
 | `web-proxy` | Edge proxy for the SSR app |

@@ -21,7 +21,7 @@ export const CHAT_CHIP_BUTTON_CLASS = 'px-2 py-0.5 text-sm font-mono font-bold';
 export const CHAT_INPUT_PLACEHOLDER = 'Ask about a stock ticker, memory, or market feeling...';
 
 export const CHAT_INPUT_BOX_CLASS =
-    'flex-1 rounded-none border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-xs';
+    'flex-1 min-w-0 rounded-none border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-xs';
 
 /**
  * Geometry shared by the real chat terminal and its pre-hydration twin.

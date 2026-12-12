@@ -76,6 +76,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/config/how-it-works.json` — still cites retired concepts (`Contrarian Agent`, `16 key assets`, `Skeptical Audit`) outside `wiki/` (noticed 2026-12-12 during `docs-wiki-sync`; checked against codebase, left untouched).
 - [ ] [UNVERIFIED] `apps/engine/local_autoresearch/runner.py`:58 — hardcodes a `/home/cv/` `DEFAULT_ARTIFACT_PATH` (noticed 2026-12-12 during `docs-wiki-sync`; flagged by cold review, not reproduced).
 - [ ] [UNVERIFIED] `apps/engine/tests/test_alpaca_broker.py`:53 — the engine suite fails in the main checkout when `apps/engine/.env` holds real Alpaca keys (the broker builds an env secondary, so `TradingClient` is called twice and the "client missing" cases no longer are); the same suite passes in a keyless worktree (noticed 2026-12-12 during `mirror-every-trade`; not yet reproduced with a keyless fixture).
+- [ ] [UNVERIFIED] `apps/web/src/styles/app.css`:24,30 — `--color-voxel-muted` (`#9eb0a3`) on `--color-voxel-surface` (`#1d2822`) measures 6.67:1; `text-voxel-muted` appears ~700 times in `apps/web/src` and 90 declarations set `bg-voxel-surface`, so the pairing is app-wide and `contrast-audit.test.tsx` does not cover it (noticed 2026-12-12 during `chat-gateway-redesign`; measured from the token hex values, not changed here).
 
 ## Related
 

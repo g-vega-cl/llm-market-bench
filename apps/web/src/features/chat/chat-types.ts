@@ -13,6 +13,8 @@ export interface ToolTrace {
 }
 
 export interface ChatMessage {
+    /** Client-assigned identity for rendering; the server never sets or reads it. */
+    id?: string;
     role: 'user' | 'assistant' | 'system' | 'tool';
     content: string | null;
     name?: string;

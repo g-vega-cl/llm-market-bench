@@ -1,5 +1,4 @@
-import { Badge, Button, Card } from '@llm-market-bench/ui-design-system';
-import { Link } from '@tanstack/react-router';
+import { Badge, Button } from '@llm-market-bench/ui-design-system';
 import { useEffect, useRef, useState } from 'react';
 import { MarkdownContent } from '~/components/ui/MarkdownContent';
 import {
@@ -7,8 +6,10 @@ import {
     CHAT_CONTEXT_CHIPS,
     CHAT_INPUT_BOX_CLASS,
     CHAT_INPUT_PLACEHOLDER,
-    ChatHeader,
+    CHAT_SHELL_CLASS,
+    ChatStatusRow,
     chatFrameClass,
+    SendIcon,
 } from './ChatFrame';
 import { distillChatMemoryFn, saveChatMemoryFn, sendChatMessageFn } from './chat-server';
 import {
@@ -22,22 +23,99 @@ import { PromoteMemoryModal } from './PromoteMemoryModal';
 
 const STORAGE_KEY = 'benchify_chat_messages_v2';
 
+let messageSequence = 0;
+
+/**
+ * Client-side identity for a message. Two identical prompts must not collide on a React
+ * key (the suggestion cards make "same question twice" a normal path), so each send gets
+ * a unique id that survives re-renders.
+ */
+function nextMessageId(prefix: 'u' | 'a'): string {
+    messageSequence += 1;
+    return `${prefix}-${Date.now().toString(36)}-${messageSequence}`;
+}
+
+/**
+ * The welcome paragraph the terminal used to open with.
+ *
+ * It is no longer rendered: the composer is the first thing on the page and a fresh
+ * conversation starts with zero messages. Histories written by the previous build still
+ * open with this message, so `readStoredMessages` strips it on load.
+ */
 export const INITIAL_GREETING: ChatMessage = {
     role: 'assistant',
     content:
         'Welcome to the **Benchify Investment Chat Gateway**.\n\nI have direct read access to your PostgreSQL database, past agent memory theses, daily newsletters, and trade execution logs. Ask me anything about stock tickers (e.g. *NVO*, *NVDA*), macroeconomic sentiment, or model performance.',
 };
 
-/** A restored greeting is a different object than the constant, so match on content. */
-function isInitialGreeting(msg: ChatMessage): boolean {
-    return msg.role === INITIAL_GREETING.role && msg.content === INITIAL_GREETING.content;
+/**
+ * Any greeting the terminal has ever shipped, matched by shape rather than by exact text:
+ * the constant below has changed once (the original opened with a wave emoji and read
+ * "Welcome to the **Benchify Investment Chat Gateway**!"), and a history written by an
+ * older build still opens with it.
+ */
+function isLegacyGreeting(msg: ChatMessage): boolean {
+    const content = msg.content ?? '';
+    return msg.role === 'assistant' && /welcome/i.test(content) && /chat gateway/i.test(content);
+}
+
+function isChatMessage(value: unknown): value is ChatMessage {
+    return (
+        typeof value === 'object' &&
+        value !== null &&
+        typeof (value as ChatMessage).role === 'string'
+    );
+}
+
+/**
+ * Stored history, minus a leading greeting message. Only index 0 is a candidate: every
+ * build has prepended the greeting exactly once, at the start of a conversation. Never
+ * runs on the server.
+ */
+function readStoredMessages(): ChatMessage[] {
+    if (typeof window === 'undefined') return [];
+    try {
+        const stored = window.localStorage.getItem(STORAGE_KEY);
+        if (!stored) return [];
+        const parsed: unknown = JSON.parse(stored);
+        if (!Array.isArray(parsed)) return [];
+        const restored = parsed.filter(isChatMessage);
+        const messages =
+            restored[0] && isLegacyGreeting(restored[0]) ? restored.slice(1) : restored;
+        // Positional ids are stable: a restored history is append-only, so index == identity.
+        return messages.map((msg, index) => ({ ...msg, id: msg.id ?? `stored-${index}` }));
+    } catch {
+        return [];
+    }
 }
 
 export interface ChatInterfaceProps {
+    /**
+     * Retained for the caller's auth contract: the route and the drawer both resolve a
+     * session, and the server picks the guest model from it. The terminal itself renders
+     * the same surface either way.
+     */
     user: { email: string } | null;
     initialPrompt?: string;
     isFullPage?: boolean;
     onClose?: () => void;
+}
+
+function ChevronIcon({ isOpen }: { isOpen: boolean }) {
+    return (
+        <svg
+            className={`h-3 w-3 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="m6 9 6 6 6-6" />
+        </svg>
+    );
 }
 
 function ToolTracesView({
@@ -51,32 +129,34 @@ function ToolTracesView({
 }) {
     if (!traces.length) return null;
     return (
-        <div className="mt-1.5 max-w-[90%] md:max-w-[85%] pl-1">
+        <div className="flex max-w-[90%] flex-col gap-2">
             <Button
                 type="button"
                 variant="outline"
                 colorScheme="info"
                 size="sm"
                 onClick={onToggle}
-                className="flex items-center gap-1.5 text-xs font-mono px-2.5 py-1"
+                className="self-start px-2.5 py-1 font-mono text-xs"
             >
                 <span>
                     {traces.length} tool {traces.length === 1 ? 'call' : 'calls'} executed
                 </span>
-                <span>{isOpen ? '▲' : '▼'}</span>
+                <ChevronIcon isOpen={isOpen} />
             </Button>
 
             {isOpen && (
-                <div className="mt-1.5 space-y-1 rounded-none border border-zinc-800 bg-zinc-900/70 p-2.5 text-xs font-normal text-zinc-400">
+                <div className="flex flex-col gap-1 rounded-none border border-voxel-bevel-hi bg-voxel-trough p-2.5">
                     {traces.map((trace) => (
                         <div
                             key={`${trace.tool_name}-${trace.summary}`}
-                            className="flex items-start gap-2 border-b border-zinc-800/60 pb-1 last:border-b-0 last:pb-0"
+                            className="flex items-start gap-2 border-b border-voxel-bevel-hi pb-1 last:border-b-0 last:pb-0"
                         >
                             <Badge variant="soft" size="sm" colorScheme="accent">
                                 {trace.tool_name}
                             </Badge>
-                            <span className="text-zinc-300 flex-1">{trace.summary}</span>
+                            <span className="flex-1 text-xs font-normal text-voxel-muted">
+                                {trace.summary}
+                            </span>
                         </div>
                     ))}
                 </div>
@@ -85,6 +165,7 @@ function ToolTracesView({
     );
 }
 
+/** Follow-ups the assistant proposed. Selecting one loads the composer, never sends. */
 function SuggestedQuestionsView({
     questions,
     onSelect,
@@ -95,12 +176,9 @@ function SuggestedQuestionsView({
     if (!questions || questions.length === 0) return null;
 
     return (
-        <div className="mt-2.5 w-full max-w-[90%] md:max-w-[85%] pl-1 space-y-1.5">
-            <p className="text-sm font-bold text-zinc-400 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-none bg-info" />
-                <span>Next best questions:</span>
-            </p>
-            <div className="flex flex-col gap-1.5">
+        <div className="flex w-full max-w-[90%] flex-col gap-2">
+            <p className="text-xs font-normal text-voxel-muted">Next best questions</p>
+            <div className="flex flex-col gap-2">
                 {questions.map((question) => (
                     <Button
                         key={question}
@@ -109,12 +187,9 @@ function SuggestedQuestionsView({
                         colorScheme="neutral"
                         size="sm"
                         onClick={() => onSelect(question)}
-                        className="text-left justify-start p-2.5 text-xs font-normal shadow-sm flex items-start gap-2 group"
+                        className="justify-start p-2.5 text-left font-normal text-xs"
                     >
-                        <span className="text-cyan-400 shrink-0 font-mono text-sm group-hover:translate-x-0.5 transition-transform">
-                            ↳
-                        </span>
-                        <span className="flex-1">{question}</span>
+                        {question}
                     </Button>
                 ))}
             </div>
@@ -144,16 +219,16 @@ function MessageBubble({
     const traces = msg.tool_traces || [];
 
     return (
-        <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+        <div className={`flex flex-col gap-2 ${isUser ? 'items-end' : 'items-start'}`}>
             <div
-                className={`rounded-none px-4 py-3 text-xs font-normal leading-relaxed max-w-[90%] md:max-w-[85%] ${
+                className={`max-w-[90%] rounded-none border px-4 py-3 text-xs font-normal leading-relaxed ${
                     isUser
-                        ? 'bg-cyan-600 text-voxel-trough shadow-sm'
-                        : 'bg-zinc-900/90 text-zinc-200 border border-zinc-800 shadow-sm'
+                        ? 'border-accent bg-accent text-voxel-trough'
+                        : 'border-voxel-bevel-hi bg-voxel-trough text-voxel-ink'
                 }`}
             >
                 {isUser ? (
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                    <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                 ) : (
                     <MarkdownContent content={msg.content || ''} />
                 )}
@@ -162,15 +237,10 @@ function MessageBubble({
             <ToolTracesView traces={traces} isOpen={isTraceOpen} onToggle={onToggleTrace} />
 
             {!isUser && onPromoteMemory && (
-                <div className="mt-1.5 pl-1 flex items-center gap-2">
+                <div className="flex items-center gap-2">
                     {msg.saved_memory_id ? (
-                        <Badge
-                            variant="soft"
-                            size="sm"
-                            colorScheme="success"
-                            className="text-xs py-0.5"
-                        >
-                            ✓ Saved to My Theses
+                        <Badge variant="soft" size="sm" colorScheme="success">
+                            Saved to My Theses
                         </Badge>
                     ) : (
                         <Button
@@ -180,7 +250,7 @@ function MessageBubble({
                             size="sm"
                             onClick={onPromoteMemory}
                             disabled={isDistilling}
-                            className="flex items-center gap-1.5 text-xs font-normal px-2.5 py-1"
+                            className="px-2.5 py-1 font-normal text-xs"
                         >
                             <span>
                                 {isDistilling ? 'Distilling thesis...' : 'Promote to Memory'}
@@ -200,6 +270,35 @@ function MessageBubble({
     );
 }
 
+/** The empty-state inquiry grid. Selecting a card loads the composer, never sends. */
+function SuggestedInquiries({ onSelect }: { onSelect: (prompt: string) => void }) {
+    return (
+        <section aria-labelledby="suggested-heading" className="flex flex-col gap-4">
+            <h2
+                id="suggested-heading"
+                className="text-sm font-bold uppercase tracking-wider text-voxel-muted"
+            >
+                Suggested inquiries
+            </h2>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-stretch gap-4">
+                {SUGGESTED_RESEARCH_PROMPTS.map((prompt) => (
+                    <Button
+                        key={prompt}
+                        type="button"
+                        variant="outline"
+                        colorScheme="neutral"
+                        size="sm"
+                        onClick={() => onSelect(prompt)}
+                        className="h-full justify-start p-3 text-left"
+                    >
+                        {prompt}
+                    </Button>
+                ))}
+            </div>
+        </section>
+    );
+}
+
 function findPrecedingUserQuery(messages: ChatMessage[], currentIndex: number): string {
     for (let i = currentIndex - 1; i >= 0; i--) {
         const item = messages[i];
@@ -210,29 +309,8 @@ function findPrecedingUserQuery(messages: ChatMessage[], currentIndex: number): 
     return 'General investment inquiry';
 }
 
-export function ChatInterface({
-    user,
-    initialPrompt,
-    isFullPage = false,
-    onClose,
-}: ChatInterfaceProps) {
-    const [messages, setMessages] = useState<ChatMessage[]>(() => {
-        if (typeof window !== 'undefined') {
-            try {
-                const stored = localStorage.getItem(STORAGE_KEY);
-                if (stored) {
-                    const parsed = JSON.parse(stored);
-                    if (Array.isArray(parsed) && parsed.length > 0) {
-                        return parsed;
-                    }
-                }
-            } catch {
-                // Ignore parsing errors and use default greeting
-            }
-        }
-        return [INITIAL_GREETING];
-    });
-
+export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: ChatInterfaceProps) {
+    const [messages, setMessages] = useState<ChatMessage[]>(readStoredMessages);
     const [input, setInput] = useState(initialPrompt || '');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -246,24 +324,47 @@ export function ChatInterface({
         initialData: DistillMemoryResult;
     } | null>(null);
 
-    const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    const inputRef = useRef<HTMLTextAreaElement | null>(null);
+    const transcriptRef = useRef<HTMLDivElement | null>(null);
+    const messageCountRef = useRef(messages.length);
 
-    // Save to localStorage when messages change
+    // Persist the conversation; an empty list is a cleared terminal, so drop the key.
     useEffect(() => {
-        if (typeof window !== 'undefined' && messages.length > 0) {
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
-            } catch {
-                // Ignore localStorage errors
+        if (typeof window === 'undefined') return;
+        try {
+            if (messages.length > 0) {
+                window.localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+            } else {
+                window.localStorage.removeItem(STORAGE_KEY);
             }
+        } catch {
+            // Ignore localStorage errors
         }
     }, [messages]);
 
-    // Scroll to bottom
+    // Keep the newest turn in view.
     // biome-ignore lint/correctness/useExhaustiveDependencies: scroll down on message addition
     useEffect(() => {
-        if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
-            messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+        const grew = messages.length > messageCountRef.current;
+        messageCountRef.current = messages.length;
+
+        // Scroll the transcript itself, never the document: `scrollIntoView` on a child
+        // walks every scrollable ancestor, which yanked the whole page to its maximum on
+        // first paint whenever a saved history was restored.
+        const transcript = transcriptRef.current;
+        if (transcript) {
+            if (typeof transcript.scrollTo === 'function') {
+                transcript.scrollTo({ top: transcript.scrollHeight, behavior: 'smooth' });
+            } else {
+                transcript.scrollTop = transcript.scrollHeight;
+            }
+        }
+
+        // The panel grows downward when the transcript appears, so keep the composer — the
+        // control the user needs next — inside the viewport. `block: 'nearest'` scrolls
+        // nothing when it is already visible.
+        if (grew) {
+            inputRef.current?.scrollIntoView?.({ block: 'nearest' });
         }
     }, [messages.length, isLoading]);
 
@@ -271,17 +372,19 @@ export function ChatInterface({
     useEffect(() => {
         if (initialPrompt?.trim()) {
             setInput(initialPrompt);
+            inputRef.current?.focus();
         }
     }, [initialPrompt]);
 
-    const isAuthorized = true;
-
     const handleClearHistory = () => {
-        const resetMessages = [INITIAL_GREETING];
-        setMessages(resetMessages);
+        setMessages([]);
+        setInput('');
+        setError(null);
+        setExpandedTraces({});
         if (typeof window !== 'undefined') {
-            localStorage.removeItem(STORAGE_KEY);
+            window.localStorage.removeItem(STORAGE_KEY);
         }
+        inputRef.current?.focus();
     };
 
     const toggleTrace = (index: number) => {
@@ -330,9 +433,10 @@ export function ChatInterface({
 
     const executeSend = async (messageText: string) => {
         const trimmed = messageText.trim();
-        if (!trimmed || isLoading || !isAuthorized) return;
+        if (!trimmed || isLoading) return;
 
-        const userMsg: ChatMessage = { role: 'user', content: trimmed };
+        const userMsg: ChatMessage = { id: nextMessageId('u'), role: 'user', content: trimmed };
+        const previousMessages = messages;
         const updatedMessages = [...messages, userMsg];
         setMessages(updatedMessages);
         setInput('');
@@ -343,10 +447,14 @@ export function ChatInterface({
             const assistantMsg = await sendChatMessageFn({
                 data: { messages: updatedMessages },
             });
-            setMessages((prev) => [...prev, assistantMsg]);
+            setMessages((prev) => [...prev, { ...assistantMsg, id: nextMessageId('a') }]);
         } catch (err) {
             const errText = err instanceof Error ? err.message : 'Failed to retrieve response';
             setError(errText);
+            // Roll the optimistic turn back and hand the question to the composer: keeping
+            // it would persist an unanswered message, and a retry would send it twice.
+            setMessages(previousMessages);
+            setInput(trimmed);
         } finally {
             setIsLoading(false);
         }
@@ -357,226 +465,201 @@ export function ChatInterface({
         executeSend(input);
     };
 
-    const handleChipClick = (prompt: string) => {
+    /** Load a prompt into the composer and put the caret there. Sending stays explicit. */
+    const selectPrompt = (prompt: string) => {
         setInput(prompt);
-        executeSend(prompt);
+        inputRef.current?.focus();
     };
 
-    if (!isAuthorized) {
-        return (
-            <Card className="w-full max-w-2xl mx-auto p-8 border-cyan-900/40 bg-zinc-950/80  rounded-none shadow-sm flex flex-col gap-4">
-                <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-none bg-voxel-trough border border-voxel-bevel-hi text-sm font-bold font-mono text-accent">
-                        GATE
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h2 className="text-sm font-bold text-voxel-ink tracking-tight">
-                                Investment Chat Gateway
-                            </h2>
-                            <Badge variant="soft" size="sm" colorScheme="accent">
-                                Private Beta
-                            </Badge>
-                        </div>
-                        <p className="text-xs font-normal text-zinc-400">
-                            Gated conversational agent with real-time memory & database access
-                        </p>
-                    </div>
-                </div>
+    const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            executeSend(input);
+        }
+    };
 
-                <div className="flex flex-col gap-4 text-xs font-normal text-zinc-300">
-                    <p className="leading-relaxed">
-                        The Investment Chat Gateway is an interactive research interface allowing
-                        you to interrogate market memories, review model theses, and ask questions
-                        like{' '}
-                        <code className="text-cyan-400 bg-zinc-900 px-1.5 py-0.5 rounded-none font-mono">
-                            "Should I invest in NVO?"
-                        </code>{' '}
-                        grounded directly in live trading records.
-                    </p>
-                    <div className="rounded-none border border-zinc-800 bg-zinc-900/50 p-4 flex flex-col gap-2 text-sm text-zinc-400">
-                        <p className="font-bold text-zinc-200">
-                            Available Capabilities when Authorized:
-                        </p>
-                        <ul className="list-disc list-inside space-y-1 pl-1">
-                            <li>
-                                Semantic search over agent memory cards and causal relationship
-                                chains
-                            </li>
-                            <li>
-                                Ticker deep-dives aggregating recent trades, PnL, and reasoning logs
-                            </li>
-                            <li>
-                                Instant access to daily morning briefing newsletters and macro
-                                sentiment
-                            </li>
-                            <li>Direct parameterized database queries against portfolio tables</li>
-                        </ul>
-                    </div>
-                </div>
-
-                <div className="pt-4 border-t border-voxel-bevel-hi flex items-center justify-between">
-                    <span className="text-xs font-normal text-voxel-muted">
-                        {user ? `Signed in as ${user.email} (Access restricted)` : 'Not signed in'}
-                    </span>
-                    <Link to="/login">
-                        <Button variant="solid" size="sm" colorScheme="accent">
-                            Sign In to Access
-                        </Button>
-                    </Link>
-                </div>
-            </Card>
-        );
-    }
+    const insertChipPrompt = (prompt: string) => {
+        setInput((prev) => `${prev ? `${prev} ` : ''}${prompt}`);
+        inputRef.current?.focus();
+    };
 
     const visibleMessages = messages.filter((msg) => msg.role !== 'tool' && msg.content);
+    const hasConversation = visibleMessages.length > 0;
 
     return (
-        <div className={chatFrameClass(isFullPage)}>
-            {/* Header (shared with the pre-hydration skeleton so the copy cannot drift) */}
-            <ChatHeader>
-                <div className="flex items-center gap-2">
+        <div className={CHAT_SHELL_CLASS}>
+            {isFullPage && (
+                <ChatStatusRow>
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         colorScheme="neutral"
                         onClick={handleClearHistory}
-                        title="Clear conversation history"
+                        disabled={!hasConversation && !input.trim()}
                     >
                         Clear
                     </Button>
-                    {onClose && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            colorScheme="neutral"
-                            aria-label="Close chat"
-                            onClick={onClose}
+                </ChatStatusRow>
+            )}
+
+            <div className={chatFrameClass(isFullPage, hasConversation)} data-chat-card>
+                {!isFullPage && (
+                    <div className="flex items-center justify-between gap-2 border-b border-voxel-bevel-hi px-3 py-2">
+                        <h2 className="truncate text-sm font-bold text-voxel-ink">
+                            Benchify AI Gateway
+                        </h2>
+                        {onClose && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                colorScheme="neutral"
+                                aria-label="Close chat"
+                                onClick={onClose}
+                                className="px-2 py-1"
+                            >
+                                <svg
+                                    className="h-3 w-3 shrink-0"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M18 6 6 18" />
+                                    <path d="m6 6 12 12" />
+                                </svg>
+                            </Button>
+                        )}
+                    </div>
+                )}
+
+                {hasConversation && (
+                    <div
+                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-zinc-700"
+                        role="log"
+                        aria-label="Conversation"
+                        aria-live="polite"
+                        aria-relevant="additions"
+                        ref={transcriptRef}
+                    >
+                        {visibleMessages.map((msg, idx) => {
+                            const isUser = msg.role === 'user';
+                            const isLatestAssistant = !isUser && idx === visibleMessages.length - 1;
+
+                            return (
+                                <MessageBubble
+                                    key={msg.id}
+                                    msg={msg}
+                                    isUser={isUser}
+                                    isTraceOpen={expandedTraces[idx] ?? false}
+                                    onToggleTrace={() => toggleTrace(idx)}
+                                    showSuggestions={Boolean(isLatestAssistant && !isLoading)}
+                                    onSelectSuggestion={selectPrompt}
+                                    isDistilling={distillingIdx === idx}
+                                    onPromoteMemory={
+                                        !isUser && !isLegacyGreeting(msg)
+                                            ? () => handleStartPromote(idx, visibleMessages)
+                                            : undefined
+                                    }
+                                />
+                            );
+                        })}
+
+                        {isLoading && (
+                            <div className="flex items-center gap-2 rounded-none border border-voxel-bevel-hi bg-voxel-trough px-4 py-3 text-xs font-normal text-info">
+                                <span className="h-2 w-2 animate-pulse rounded-none bg-accent motion-reduce:animate-none" />
+                                <span>
+                                    Benchify AI is querying database & analyzing memories...
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {error && (
+                    <div className="p-4">
+                        <div
+                            role="alert"
+                            className="rounded-none border border-danger/40 bg-voxel-trough p-3 text-xs font-normal text-danger"
                         >
-                            ✕
-                        </Button>
-                    )}
-                </div>
-            </ChatHeader>
-
-            {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 scrollbar-thin scrollbar-thumb-zinc-700">
-                {visibleMessages.map((msg, idx) => {
-                    const isUser = msg.role === 'user';
-                    const isLatestAssistant = !isUser && idx === visibleMessages.length - 1;
-
-                    return (
-                        <MessageBubble
-                            key={`${msg.role}-${msg.content?.slice(0, 30)}-${msg.tool_traces?.length ?? 0}`}
-                            msg={msg}
-                            isUser={isUser}
-                            isTraceOpen={expandedTraces[idx] ?? false}
-                            onToggleTrace={() => toggleTrace(idx)}
-                            showSuggestions={Boolean(isLatestAssistant && !isLoading)}
-                            onSelectSuggestion={handleChipClick}
-                            isDistilling={distillingIdx === idx}
-                            onPromoteMemory={
-                                !isUser && !isInitialGreeting(msg)
-                                    ? () => handleStartPromote(idx, visibleMessages)
-                                    : undefined
-                            }
-                        />
-                    );
-                })}
-
-                {/* Loading indicator */}
-                {isLoading && (
-                    <div className="flex justify-start">
-                        <div className="flex items-center gap-2 rounded-none border border-voxel-bevel-hi bg-voxel-trough px-4 py-3 text-xs text-info font-normal">
-                            <span className="h-2 w-2 animate-pulse motion-reduce:animate-none rounded-none bg-accent" />
-                            <span>Benchify AI is querying database & analyzing memories...</span>
+                            {error}
                         </div>
                     </div>
                 )}
 
-                {/* Error Banner */}
-                {error && (
-                    <div className="rounded-none border border-danger/40 bg-voxel-trough p-3 text-xs font-normal text-danger">
-                        {error}
-                    </div>
-                )}
+                <form
+                    onSubmit={handleSubmit}
+                    className={`flex flex-col gap-2 p-4 ${
+                        hasConversation ? 'border-t border-voxel-bevel-hi' : ''
+                    }`}
+                >
+                    <label htmlFor="chat-input" className="sr-only">
+                        Ask about stock tickers, memories, briefings, or trade logs
+                    </label>
+                    <textarea
+                        id="chat-input"
+                        ref={inputRef}
+                        rows={4}
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={handleInputKeyDown}
+                        placeholder={CHAT_INPUT_PLACEHOLDER}
+                        disabled={isLoading}
+                        data-chat-input
+                        className={CHAT_INPUT_BOX_CLASS}
+                    />
 
-                {/* Prompt Suggestions (if only greeting is present) */}
-                {messages.length <= 1 && (
-                    <div className="mt-4 flex flex-col gap-2 pt-2 border-t border-voxel-bevel-hi">
-                        <p className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
-                            Suggested Inquiries:
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {SUGGESTED_RESEARCH_PROMPTS.map((prompt) => (
+                    <div className="flex flex-col gap-2">
+                        <span className="text-xs font-normal uppercase text-voxel-muted">
+                            Attach DB context
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {CHAT_CONTEXT_CHIPS.map((chip) => (
                                 <Button
-                                    key={prompt}
+                                    key={chip.label}
                                     type="button"
                                     variant="outline"
-                                    colorScheme="neutral"
+                                    colorScheme="info"
                                     size="sm"
-                                    onClick={() => handleChipClick(prompt)}
-                                    className="text-left justify-start p-2.5 text-xs font-normal shadow-sm"
+                                    onClick={() => insertChipPrompt(chip.prompt)}
+                                    disabled={isLoading}
+                                    className={CHAT_CHIP_BUTTON_CLASS}
                                 >
-                                    {prompt}
+                                    {chip.label}
                                 </Button>
                             ))}
                         </div>
                     </div>
-                )}
 
-                <div ref={messagesEndRef} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-normal text-voxel-muted">
+                            Reads trades, memories, briefings, and execution logs. Ctrl + Enter
+                            sends.
+                        </p>
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            <span className="whitespace-nowrap text-xs font-normal text-voxel-muted">
+                                Read-only SQL · Safe mode
+                            </span>
+                            <Button
+                                type="submit"
+                                variant="solid"
+                                size="sm"
+                                colorScheme="accent"
+                                disabled={isLoading || !input.trim()}
+                                leftIcon={<SendIcon />}
+                            >
+                                Send
+                            </Button>
+                        </div>
+                    </div>
+                </form>
             </div>
 
-            {/* Input Form */}
-            <form
-                onSubmit={handleSubmit}
-                className="border-t border-zinc-800 bg-zinc-900/80 p-3 rounded-none flex flex-col gap-2"
-            >
-                <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
-                        Attach DB Context:
-                    </span>
-                    {CHAT_CONTEXT_CHIPS.map((chip) => (
-                        <Button
-                            key={chip.label}
-                            type="button"
-                            variant="outline"
-                            colorScheme="info"
-                            size="sm"
-                            onClick={() =>
-                                setInput((prev) => `${prev ? `${prev} ` : ''}${chip.prompt}`)
-                            }
-                            className={CHAT_CHIP_BUTTON_CLASS}
-                        >
-                            {chip.label}
-                        </Button>
-                    ))}
-                </div>
-
-                <div className="flex items-center gap-2">
-                    <input
-                        type="text"
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        placeholder={CHAT_INPUT_PLACEHOLDER}
-                        disabled={isLoading}
-                        className={`${CHAT_INPUT_BOX_CLASS} text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all disabled:opacity-50`}
-                    />
-                    <Button
-                        type="submit"
-                        variant="solid"
-                        size="sm"
-                        colorScheme="accent"
-                        disabled={isLoading || !input.trim()}
-                        className="font-bold text-sm shadow-sm shrink-0"
-                    >
-                        Send
-                    </Button>
-                </div>
-            </form>
+            {isFullPage && !hasConversation && <SuggestedInquiries onSelect={selectPrompt} />}
 
             {modalState && (
                 <PromoteMemoryModal

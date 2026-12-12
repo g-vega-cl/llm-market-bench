@@ -1,18 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHAT_INPUT_BOX_CLASS } from './ChatFrame';
+import { CHAT_INPUT_BOX_CLASS, chatFrameClass } from './ChatFrame';
 import { INITIAL_GREETING } from './ChatInterface';
 import { ChatPage } from './ChatPage';
-
-vi.mock('@tanstack/react-router', async () => {
-    const actual = await vi.importActual('@tanstack/react-router');
-    return {
-        ...actual,
-        Link: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
-            <a {...props}>{children}</a>
-        ),
-    };
-});
 
 vi.mock('./chat-types', () => ({
     SUGGESTED_RESEARCH_PROMPTS: [
@@ -29,20 +19,33 @@ vi.mock('./chat-server', () => ({
 
 import { distillChatMemoryFn, saveChatMemoryFn, sendChatMessageFn } from './chat-server';
 
+const STORAGE_KEY = 'benchify_chat_messages_v2';
+
+const SEND = { name: /^send$/i } as const;
+const CLEAR = { name: /^clear$/i } as const;
+
+function composer(): HTMLTextAreaElement {
+    return screen.getByPlaceholderText(/ask about a stock ticker/i) as HTMLTextAreaElement;
+}
+
 describe('ChatPage Component', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
     });
 
-    it('renders the terminal for unauthenticated visitors instead of a private beta gate', () => {
+    it('opens on the composer instead of a welcome paragraph', () => {
         render(<ChatPage user={null} />);
-        const pageHeading = screen.getByRole('heading', {
-            level: 1,
-            name: /investment chat gateway/i,
-        });
-        expect(pageHeading).toHaveClass('sr-only');
+        // §4a: the page title exists for assistive tech only; nothing sits above the input.
+        expect(
+            screen.getByRole('heading', { level: 1, name: /investment chat gateway/i }),
+        ).toHaveClass('sr-only');
         expect(screen.getByText(/Benchify AI Gateway/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/ask about a stock ticker/i)).toBeInTheDocument();
+
+        // The greeting paragraph is gone, and the empty state still offers the inquiry grid.
+        expect(screen.queryByText(/Welcome to the/i)).toBeNull();
+        expect(screen.getByRole('heading', { name: /suggested inquiries/i })).toBeInTheDocument();
         expect(screen.queryByText(/Private Beta/i)).toBeNull();
     });
 
@@ -52,16 +55,30 @@ describe('ChatPage Component', () => {
         expect(screen.queryByText(/Sign In to Access/i)).toBeNull();
     });
 
-    it('renders interactive terminal for authorized users with suggestions', () => {
+    it('states the live database model, tool count, and connection in one meta line', () => {
         render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
-        expect(screen.getByText(/Benchify AI Gateway/i)).toBeInTheDocument();
         expect(screen.getByText(/Live DB Connected/i)).toBeInTheDocument();
-        expect(
-            screen.getByText(/Should I invest in NVO based on current memories and trades?/i),
-        ).toBeInTheDocument();
+        // Five read-only tools are exposed by chat-tools.ts; the copy must not claim four.
+        expect(screen.getByText(/5 database tools/i)).toBeInTheDocument();
     });
 
-    it('handles clicking suggested prompt chip and displays tool traces', async () => {
+    it('loads a suggested inquiry into the composer without sending it', () => {
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: /Should I invest in NVO based on current memories and trades?/i,
+            }),
+        );
+
+        expect(composer().value).toBe(
+            'Should I invest in NVO based on current memories and trades?',
+        );
+        // Explicit send: the card only composes, the user still presses Send.
+        expect(sendChatMessageFn).not.toHaveBeenCalled();
+    });
+
+    it('sends the composed prompt and reveals tool traces', async () => {
         (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
             role: 'assistant',
             content: 'NVO shows strong GLP-1 momentum and past positive agent trades.',
@@ -75,10 +92,10 @@ describe('ChatPage Component', () => {
 
         render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
 
-        const chip = screen.getByText(
-            /Should I invest in NVO based on current memories and trades?/i,
-        );
-        fireEvent.click(chip);
+        fireEvent.change(composer(), {
+            target: { value: 'Should I invest in NVO based on current memories and trades?' },
+        });
+        fireEvent.click(screen.getByRole('button', SEND));
 
         await waitFor(() => {
             expect(
@@ -88,24 +105,39 @@ describe('ChatPage Component', () => {
             ).toBeInTheDocument();
         });
 
-        // Check tool trace accordion
         const traceToggle = screen.getByText(/1 tool call executed/i);
-        expect(traceToggle).toBeInTheDocument();
-
         fireEvent.click(traceToggle);
         expect(screen.getByText('Retrieved 3 memories for NVO')).toBeInTheDocument();
     });
 
-    it('clears conversation history when Clear button is clicked', async () => {
+    it('clears the conversation back to the empty state', async () => {
+        (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+            role: 'assistant',
+            content: 'Clear-check answer.',
+        });
+
         render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+        fireEvent.change(composer(), { target: { value: 'Hello' } });
+        fireEvent.click(screen.getByRole('button', SEND));
 
-        const clearBtn = screen.getByRole('button', { name: /clear/i });
-        fireEvent.click(clearBtn);
+        await waitFor(() => {
+            expect(screen.getByText('Clear-check answer.')).toBeInTheDocument();
+        });
 
-        expect(screen.getByText(/Welcome to the/i)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', CLEAR));
+
+        expect(screen.queryByText('Clear-check answer.')).toBeNull();
+        expect(screen.queryByText('Hello')).toBeNull();
+        expect(screen.getByRole('heading', { name: /suggested inquiries/i })).toBeInTheDocument();
+        expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     });
 
-    it('renders next best question chips and dispatches message when clicked', async () => {
+    it('disables Clear until there is something to clear', () => {
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+        expect(screen.getByRole('button', CLEAR)).toBeDisabled();
+    });
+
+    it('loads a follow-up question into the composer and sends it on demand', async () => {
         (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>)
             .mockResolvedValueOnce({
                 role: 'assistant',
@@ -121,14 +153,11 @@ describe('ChatPage Component', () => {
             });
 
         render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
-
-        const chip = screen.getByText(
-            /Should I invest in NVO based on current memories and trades?/i,
-        );
-        fireEvent.click(chip);
+        fireEvent.change(composer(), { target: { value: 'How is NVDA doing?' } });
+        fireEvent.click(screen.getByRole('button', SEND));
 
         await waitFor(() => {
-            expect(screen.getByText('Next best questions:')).toBeInTheDocument();
+            expect(screen.getByText('Next best questions')).toBeInTheDocument();
             expect(
                 screen.getByText('Compare NVDA against AMD in recent trades'),
             ).toBeInTheDocument();
@@ -137,8 +166,12 @@ describe('ChatPage Component', () => {
             ).toBeInTheDocument();
         });
 
-        const followUpChip = screen.getByText('Compare NVDA against AMD in recent trades');
-        fireEvent.click(followUpChip);
+        fireEvent.click(screen.getByText('Compare NVDA against AMD in recent trades'));
+
+        expect(composer().value).toBe('Compare NVDA against AMD in recent trades');
+        expect(sendChatMessageFn).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByRole('button', SEND));
 
         await waitFor(() => {
             expect(sendChatMessageFn).toHaveBeenCalledTimes(2);
@@ -170,11 +203,10 @@ describe('ChatPage Component', () => {
         });
 
         render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
-
-        const chip = screen.getByText(
-            /Should I invest in NVO based on current memories and trades?/i,
-        );
-        fireEvent.click(chip);
+        fireEvent.change(composer(), {
+            target: { value: 'Should I invest in NVO based on current memories and trades?' },
+        });
+        fireEvent.click(screen.getByRole('button', SEND));
 
         await waitFor(() => {
             expect(screen.getByText('Promote to Memory')).toBeInTheDocument();
@@ -194,7 +226,7 @@ describe('ChatPage Component', () => {
 
         await waitFor(() => {
             expect(saveChatMemoryFn).toHaveBeenCalled();
-            expect(screen.getByText(/✓ Saved to My Theses/i)).toBeInTheDocument();
+            expect(screen.getByText(/Saved to My Theses/i)).toBeInTheDocument();
         });
     });
 
@@ -203,15 +235,14 @@ describe('ChatPage Component', () => {
 
         // Both sides take their box from CHAT_INPUT_BOX_CLASS; asserting only the twin would
         // let the live input drift away and reintroduce a swap-time reflow.
-        const input = screen.getByPlaceholderText(/ask about a stock ticker/i);
         for (const className of CHAT_INPUT_BOX_CLASS.split(' ')) {
-            expect(input.className).toContain(className);
+            expect(composer().className).toContain(className);
         }
     });
 
     it('restores a saved conversation from localStorage on load', () => {
         localStorage.setItem(
-            'benchify_chat_messages_v2',
+            STORAGE_KEY,
             JSON.stringify([
                 { role: 'assistant', content: INITIAL_GREETING.content },
                 { role: 'user', content: 'What did NVDA do yesterday?' },
@@ -225,11 +256,13 @@ describe('ChatPage Component', () => {
         expect(
             screen.getByText(/NVDA closed up 2.1 percent on heavy volume./i),
         ).toBeInTheDocument();
+        // Histories written by the old build open with the greeting; it is dropped on load.
+        expect(screen.queryByText(/Welcome to the/i)).toBeNull();
     });
 
     it('never offers to promote a restored greeting to memory', () => {
         localStorage.setItem(
-            'benchify_chat_messages_v2',
+            STORAGE_KEY,
             JSON.stringify([
                 { role: 'assistant', content: INITIAL_GREETING.content },
                 { role: 'user', content: 'Hello again' },
@@ -241,5 +274,213 @@ describe('ChatPage Component', () => {
 
         // Only the live assistant answer may offer promotion, never the restored greeting.
         expect(screen.getAllByText('Promote to Memory')).toHaveLength(1);
+    });
+
+    it('strips the original waved greeting that older histories open with', () => {
+        // The greeting shipped in August read "👋 Welcome to the **Benchify Investment Chat
+        // Gateway**!"; matching it by exact text would leave that paragraph on screen.
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify([
+                {
+                    role: 'assistant',
+                    content:
+                        '👋 Welcome to the **Benchify Investment Chat Gateway**!\n\nI have direct read access to your PostgreSQL database.',
+                },
+                { role: 'user', content: 'What does NVO look like?' },
+            ]),
+        );
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        expect(screen.queryByText(/Welcome to the/i)).toBeNull();
+        expect(screen.getByText('What does NVO look like?')).toBeInTheDocument();
+        // Still a conversation, so the empty-state grid stays hidden.
+        expect(screen.queryByRole('heading', { name: /suggested inquiries/i })).toBeNull();
+    });
+
+    it('renders no conversation region before the first question', () => {
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        // An empty transcript box is the layout shift this page exists to avoid.
+        expect(screen.queryByRole('log')).toBeNull();
+        expect(document.querySelectorAll('[data-chat-card] .overflow-y-auto')).toHaveLength(1);
+    });
+
+    it('bounds the conversation panel once a message exists', async () => {
+        (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+            role: 'assistant',
+            content: 'Bounded-panel answer.',
+        });
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+        fireEvent.change(composer(), { target: { value: 'Hello' } });
+        fireEvent.click(screen.getByRole('button', SEND));
+
+        await waitFor(() => {
+            expect(screen.getByText('Bounded-panel answer.')).toBeInTheDocument();
+        });
+
+        const card = document.querySelector('[data-chat-card]');
+        // A `min-height` beside the cap would outrank it on a short phone viewport.
+        expect(card?.className).not.toContain('min-h-');
+        expect(card?.className).toBe(chatFrameClass(true, true));
+        expect(screen.getByRole('log')).toBeInTheDocument();
+    });
+
+    it('submits with Ctrl+Enter, as the composer copy promises', async () => {
+        (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+            role: 'assistant',
+            content: 'Keyboard answer.',
+        });
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        fireEvent.change(composer(), { target: { value: 'Keyboard question' } });
+        fireEvent.keyDown(composer(), { key: 'Enter', ctrlKey: true });
+
+        expect(sendChatMessageFn).toHaveBeenCalledTimes(1);
+        expect(sendChatMessageFn).toHaveBeenCalledWith({
+            data: {
+                messages: expect.arrayContaining([
+                    expect.objectContaining({ content: 'Keyboard question' }),
+                ]),
+            },
+        });
+
+        await waitFor(() => {
+            expect(screen.getByText('Keyboard answer.')).toBeInTheDocument();
+        });
+    });
+
+    it('moves focus to the composer after an inquiry is selected', () => {
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: /Should I invest in NVO based on current memories/i,
+            }),
+        );
+
+        expect(composer()).toHaveFocus();
+    });
+
+    it('never sends a whitespace-only prompt', () => {
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        fireEvent.change(composer(), { target: { value: '   ' } });
+        expect(screen.getByRole('button', SEND)).toBeDisabled();
+
+        fireEvent.keyDown(composer(), { key: 'Enter', ctrlKey: true });
+        expect(sendChatMessageFn).not.toHaveBeenCalled();
+    });
+
+    it('rolls a failed turn back, announces it, and resends it only once', async () => {
+        const send = sendChatMessageFn as unknown as ReturnType<typeof vi.fn>;
+        send.mockRejectedValueOnce(new Error('Proxy unavailable'));
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+        fireEvent.change(composer(), { target: { value: 'Does NVO still qualify?' } });
+        fireEvent.click(screen.getByRole('button', SEND));
+
+        await waitFor(() => {
+            expect(screen.getByRole('alert')).toHaveTextContent('Proxy unavailable');
+        });
+        // The question moves back to the composer and the optimistic turn is discarded, so
+        // nothing unanswered is persisted and the retry cannot duplicate it.
+        expect(composer().value).toBe('Does NVO still qualify?');
+        expect(screen.getByRole('button', SEND)).toBeEnabled();
+        expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+
+        send.mockResolvedValueOnce({ role: 'assistant', content: 'Retried answer.' });
+        fireEvent.click(screen.getByRole('button', SEND));
+
+        await waitFor(() => {
+            expect(screen.getByText('Retried answer.')).toBeInTheDocument();
+        });
+        const retried = send.mock.calls.at(-1)?.[0] as {
+            data: { messages: Array<{ role: string; content: string }> };
+        };
+        expect(retried.data.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+    });
+
+    it('scrolls only the transcript on first paint, never the document', () => {
+        const original = Element.prototype.scrollIntoView;
+        const spy = vi.fn();
+        Element.prototype.scrollIntoView = spy;
+        try {
+            localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify([
+                    { role: 'user', content: 'Restored question' },
+                    { role: 'assistant', content: 'Restored answer' },
+                ]),
+            );
+
+            render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+            // Scrolling the sentinel into view walked every ancestor and yanked the page to
+            // its maximum on load; the transcript scrolls itself instead.
+            expect(spy).not.toHaveBeenCalled();
+        } finally {
+            if (original) {
+                Element.prototype.scrollIntoView = original;
+            } else {
+                Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+            }
+        }
+    });
+
+    it('pluralises the tool-call count', async () => {
+        (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+            role: 'assistant',
+            content: 'Two-tool answer.',
+            tool_traces: [
+                { tool_name: 'search_memories_and_theses', summary: 'Two memories' },
+                { tool_name: 'get_stock_context_and_trades', summary: 'Three trades' },
+            ],
+        });
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+        fireEvent.change(composer(), { target: { value: 'Two tools' } });
+        fireEvent.click(screen.getByRole('button', SEND));
+
+        await waitFor(() => {
+            expect(screen.getByText(/2 tool calls executed/i)).toBeInTheDocument();
+        });
+    });
+
+    it('offers follow-ups only under the newest assistant answer', () => {
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify([
+                {
+                    role: 'assistant',
+                    content: 'Older answer.',
+                    suggested_questions: ['OLDER question that must not render'],
+                },
+                { role: 'user', content: 'Then what?' },
+                {
+                    role: 'assistant',
+                    content: 'Newest answer.',
+                    suggested_questions: ['NEWEST question that may render'],
+                },
+            ]),
+        );
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        expect(screen.getByText('NEWEST question that may render')).toBeInTheDocument();
+        expect(screen.queryByText('OLDER question that must not render')).toBeNull();
+    });
+
+    it('pins the composer tokens its skeleton twin shares', () => {
+        // The parity loop derives expectations from the constant itself, so the tokens that
+        // carry meaning are named here, independently.
+        expect(CHAT_INPUT_BOX_CLASS).toContain('placeholder:text-voxel-muted');
+        expect(CHAT_INPUT_BOX_CLASS).toContain('focus:border-accent');
+        expect(CHAT_INPUT_BOX_CLASS).toContain('disabled:opacity-50');
+        expect(CHAT_INPUT_BOX_CLASS).toContain('h-24');
+        expect(CHAT_INPUT_BOX_CLASS).toContain('resize-none');
     });
 });

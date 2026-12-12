@@ -1,4 +1,5 @@
-import { Badge, Button, Skeleton } from '@llm-market-bench/ui-design-system';
+import { Button } from '@llm-market-bench/ui-design-system';
+import { SUGGESTED_RESEARCH_PROMPTS } from './chat-types';
 
 /** Context chips offered above the composer — shared so the skeleton wraps identically. */
 export const CHAT_CONTEXT_CHIPS = [
@@ -16,172 +17,238 @@ export const CHAT_CONTEXT_CHIPS = [
     },
 ] as const;
 
-export const CHAT_CHIP_BUTTON_CLASS = 'px-2 py-0.5 text-sm font-mono font-bold';
+export const CHAT_CHIP_BUTTON_CLASS = 'font-mono';
 
 export const CHAT_INPUT_PLACEHOLDER = 'Ask about a stock ticker, memory, or market feeling...';
 
+/**
+ * The composer input. Fixed height with its own scrollbar (`h-24 overflow-y-auto`) rather
+ * than an auto-growing textarea, so long questions never push the send control or the
+ * suggestion grid down the page.
+ */
 export const CHAT_INPUT_BOX_CLASS =
-    'flex-1 min-w-0 rounded-none border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-xs';
+    'w-full h-24 overflow-y-auto resize-none rounded-none border border-voxel-bevel-hi bg-voxel-trough px-3 py-2 text-xs text-voxel-ink placeholder:text-voxel-muted outline-none transition-colors focus:border-accent disabled:opacity-50';
+
+/** Mirrors `EXPOSED_CHAT_READ_TOOLS` in the server-only `chat-tools.ts`. */
+export const CHAT_TOOL_COUNT = 5;
+
+export const CHAT_STATUS_LINE = 'Live DB connected';
 
 /**
- * Geometry shared by the real chat terminal and its pre-hydration twin.
- *
- * The terminal is client-only (`<ClientOnly>` in `ChatPage`) because its message
- * list is seeded from `localStorage`, which the server cannot read — reading it in
- * a render path is what produced React error #418 on `/chat`. The fallback below
- * therefore has to occupy the *same* box as the panel it replaces, or the swap
- * would be a layout shift.
+ * Meta line segments. Rendered as atomic `whitespace-nowrap` spans, so a narrow screen
+ * wraps between facts instead of splitting "Live DB" from "connected".
  */
-export const CHAT_FRAME_BASE =
-    'flex flex-col rounded-none border border-zinc-800/80 bg-zinc-950/90 shadow-sm transition-all';
+export const CHAT_META_SEGMENTS = [
+    'DeepSeek Flash',
+    `${CHAT_TOOL_COUNT} database tools`,
+    CHAT_STATUS_LINE,
+] as const;
 
-export function chatFrameClass(isFullPage: boolean): string {
-    return `${CHAT_FRAME_BASE} ${
-        isFullPage
-            ? 'w-full h-[calc(100vh-140px)] min-h-[580px]'
-            : 'h-[540px] w-96 max-w-[calc(100vw-2rem)]'
-    }`;
+export const CHAT_META_LINE = CHAT_META_SEGMENTS.join(' · ');
+
+/** Page blocks: status row, chat surface, suggestion grid. */
+export const CHAT_SHELL_CLASS = 'flex w-full flex-col gap-6';
+
+const CHAT_CARD_BASE = 'flex flex-col rounded-none border border-voxel-bevel-hi bg-voxel-surface';
+
+/**
+ * Geometry of the chat surface.
+ *
+ * Empty-state and conversation-state are different boxes on purpose: a fresh page shows
+ * the composer right under the status row (no reserved message area to scroll past), and
+ * only a live conversation caps the panel at the viewport remainder so the input stays on
+ * screen. The cap is a `max-height` alone — a `min-height` beside it would outrank the cap
+ * on short viewports (CSS 2.1 §10.7) and push the composer below the fold. The skeleton
+ * twin calls this with the empty-state arguments, so the pre-hydration box is the one that
+ * actually renders.
+ */
+export function chatFrameClass(isFullPage: boolean, hasConversation = false): string {
+    if (!isFullPage) return `${CHAT_CARD_BASE} h-[540px] w-96 max-w-[calc(100vw-2rem)]`;
+    return hasConversation
+        ? `${CHAT_CARD_BASE} w-full max-h-[calc(100vh-260px)]`
+        : `${CHAT_CARD_BASE} w-full`;
 }
 
-/** Header block shared by the live terminal and its skeleton, so the copy cannot drift. */
-export function ChatHeader({ children }: { children?: React.ReactNode }) {
+export function SendIcon() {
     return (
-        <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/60 px-4 py-3 rounded-none">
-            <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-none bg-voxel-elevated border border-voxel-bevel-hi font-bold font-mono text-accent text-sm">
-                    AI
-                </div>
-                <div>
-                    <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-zinc-100 text-sm leading-none">
-                            Benchify AI Gateway
-                        </h3>
-                        <Badge variant="soft" size="sm" colorScheme="accent">
-                            Live DB Connected
-                        </Badge>
-                    </div>
-                    <span className="text-xs font-normal text-zinc-400">
-                        DeepSeek Flash · 4 Database Tools Enabled
+        <svg
+            className="h-4 w-4 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="m22 2-7 20-4-9-9-4Z" />
+            <path d="M22 2 11 13" />
+        </svg>
+    );
+}
+
+/**
+ * Identity and state line shared by the live terminal and its skeleton: the mark, the
+ * gateway name, and the single meta line that carries the model, how many read-only tools
+ * are wired, and the connection state. `children` holds the Clear control.
+ */
+export function ChatStatusRow({ children }: { children?: React.ReactNode }) {
+    return (
+        <div className="flex flex-col gap-2 rounded-none border border-voxel-bevel-hi bg-voxel-surface px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-3">
+                    <span
+                        aria-hidden="true"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none border border-voxel-bevel-hi bg-voxel-elevated font-mono text-sm font-bold text-accent"
+                    >
+                        AI
                     </span>
+                    <h2 className="truncate text-sm font-bold text-voxel-ink">
+                        Benchify AI Gateway
+                    </h2>
                 </div>
+                {children}
             </div>
-            {children}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {CHAT_META_SEGMENTS.map((segment, index) => (
+                    <span
+                        key={segment}
+                        className="whitespace-nowrap text-xs font-normal text-voxel-muted"
+                    >
+                        {index > 0 ? `· ${segment}` : segment}
+                    </span>
+                ))}
+            </div>
         </div>
     );
 }
 
-/** Placeholder bubbles: width is set by the wrapper so the `Skeleton` primitive keeps its own sizing. */
-const SKELETON_BUBBLES = [
-    { align: 'items-start', width: 'w-11/12', lines: 3 },
-    { align: 'items-end', width: 'w-2/3', lines: 1 },
-    { align: 'items-start', width: 'w-10/12', lines: 2 },
-] as const;
-
 /**
- * Pre-hydration twin of the chat terminal: identical frame, header copy and input
- * row, with `Skeleton` blocks standing in for the message stream, prompt chips and
- * the submit control.
+ * Pre-hydration twin of the chat page.
+ *
+ * The terminal is client-only (its history is seeded from `localStorage`, which the server
+ * cannot read), so this is the SSR payload. It is a transparent copy of the empty state —
+ * status row, composer box, chip row, send control — and reserves no message area, because
+ * a fresh conversation has no messages to reserve. Text is invisible and every control is
+ * inert and out of the tab order rather than `disabled`, which would flash an opacity change
+ * on swap.
  */
 export function ChatFrameSkeleton({ isFullPage }: { isFullPage: boolean }) {
     return (
-        <div className={chatFrameClass(isFullPage)}>
-            {/*
-              The live region is this span alone, not the frame: the frame is removed wholesale on
-              hydration, so an aria-busy region would defer its announcement forever. role=status is
-              already polite.
-            */}
+        <div className={CHAT_SHELL_CLASS}>
+            {/* The live region is this span alone, not the frame: the frame is removed wholesale
+                on hydration, so an aria-busy region would defer its announcement forever. */}
             <span role="status" aria-live="polite" className="sr-only">
                 Loading conversation
             </span>
 
-            <ChatHeader>
-                {/* Same control as the live Clear button so the header wraps identically at narrow widths. */}
-                <div className="flex items-center gap-2" aria-hidden="true">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        colorScheme="neutral"
-                        tabIndex={-1}
-                        className="pointer-events-none"
-                    >
-                        <span className="text-transparent select-none">Clear</span>
-                    </Button>
-                </div>
-            </ChatHeader>
-
-            {/* The terminal is client-only, so without JS the frame would stay empty forever. */}
-            <noscript>
-                <div className="border-b border-zinc-800 bg-zinc-900/60 px-4 py-3 text-xs text-zinc-400 rounded-none">
-                    This terminal needs JavaScript. Enable it to load your conversation and ask
-                    questions.
-                </div>
-            </noscript>
-
-            {/* Same overflow + scrollbar styling as the live list, so bubble widths do not reflow
-                if the restored history is tall enough to scroll. */}
-            <div
-                className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 scrollbar-thin scrollbar-thumb-zinc-700"
-                aria-hidden="true"
-            >
-                {SKELETON_BUBBLES.map((bubble) => (
-                    <div key={bubble.width} className={`flex flex-col ${bubble.align}`}>
-                        <div className={bubble.width}>
-                            <Skeleton variant="card" lines={bubble.lines} />
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {/*
-              The composer is a transparent twin of the live form rather than a set of bars: the
-              real chip labels and input placeholder carry the box to exactly the hydrated height,
-              so the message area does not resize when the terminal takes over. Text is invisible,
-              and `tabIndex={-1}` + `pointer-events-none` keep the controls inert and out of the tab
-              order without the opacity change that `disabled` would flash on swap.
-            */}
-            <div
-                className="border-t border-zinc-800 bg-zinc-900/80 p-3 rounded-none flex flex-col gap-2"
-                aria-hidden="true"
-            >
-                <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-bold uppercase tracking-wider">
-                        <span className="text-transparent select-none">Attach DB Context:</span>
-                    </span>
-                    {CHAT_CONTEXT_CHIPS.map((chip) => (
+            {isFullPage && (
+                <ChatStatusRow>
+                    <div aria-hidden="true">
                         <Button
-                            key={chip.label}
                             type="button"
                             variant="outline"
-                            colorScheme="info"
                             size="sm"
+                            colorScheme="neutral"
                             tabIndex={-1}
-                            className={`${CHAT_CHIP_BUTTON_CLASS} pointer-events-none`}
+                            className="pointer-events-none"
                         >
-                            <span className="text-transparent select-none">{chip.label}</span>
+                            <span className="text-transparent select-none">Clear</span>
                         </Button>
-                    ))}
-                </div>
-                <div className="flex items-center gap-2">
-                    {/* `block truncate` keeps the twin one line tall, exactly like the single-line
-                        input it stands in for; a plain span would wrap and grow the composer. */}
-                    <div className={CHAT_INPUT_BOX_CLASS}>
-                        <span className="block truncate text-transparent select-none">
+                    </div>
+                </ChatStatusRow>
+            )}
+
+            <div className={chatFrameClass(isFullPage, false)} data-chat-card>
+                {/* The terminal is client-only, so without JS the card would stay empty forever. */}
+                <noscript>
+                    <div className="border-b border-voxel-bevel-hi bg-voxel-trough px-4 py-3 text-xs font-normal text-voxel-muted">
+                        This terminal needs JavaScript. Enable it to load your conversation and ask
+                        questions.
+                    </div>
+                </noscript>
+
+                <div className="flex flex-col gap-2 p-4" aria-hidden="true">
+                    <div className={CHAT_INPUT_BOX_CLASS} data-chat-input-box>
+                        <span className="block truncate text-xs font-normal text-transparent select-none">
                             {CHAT_INPUT_PLACEHOLDER}
                         </span>
                     </div>
-                    <Button
-                        type="button"
-                        variant="solid"
-                        size="sm"
-                        colorScheme="accent"
-                        tabIndex={-1}
-                        className="font-bold text-sm shadow-sm shrink-0 pointer-events-none opacity-50"
-                    >
-                        <span className="text-transparent select-none">Send</span>
-                    </Button>
+
+                    <div className="flex flex-col gap-2">
+                        <span className="text-xs font-normal uppercase text-voxel-muted">
+                            <span className="text-transparent select-none">Attach DB context</span>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {CHAT_CONTEXT_CHIPS.map((chip) => (
+                                <Button
+                                    key={chip.label}
+                                    type="button"
+                                    variant="outline"
+                                    colorScheme="info"
+                                    size="sm"
+                                    tabIndex={-1}
+                                    className={`${CHAT_CHIP_BUTTON_CLASS} pointer-events-none`}
+                                >
+                                    <span className="text-transparent select-none">
+                                        {chip.label}
+                                    </span>
+                                </Button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-normal text-voxel-muted">
+                            <span className="text-transparent select-none">
+                                Reads trades, memories, briefings, and execution logs. Ctrl + Enter
+                                sends.
+                            </span>
+                        </span>
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-normal text-voxel-muted">
+                                <span className="text-transparent select-none">
+                                    Read-only SQL · Safe mode
+                                </span>
+                            </span>
+                            <Button
+                                type="button"
+                                variant="solid"
+                                size="sm"
+                                colorScheme="accent"
+                                tabIndex={-1}
+                                className="pointer-events-none opacity-50"
+                                leftIcon={<SendIcon />}
+                            >
+                                <span className="text-transparent select-none">Send</span>
+                            </Button>
+                        </div>
+                    </div>
                 </div>
             </div>
+
+            {isFullPage && (
+                <div className="flex flex-col gap-4" aria-hidden="true">
+                    <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                        <span className="text-transparent select-none">Suggested inquiries</span>
+                    </span>
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-stretch gap-4">
+                        {SUGGESTED_RESEARCH_PROMPTS.map((prompt) => (
+                            <Button
+                                key={prompt}
+                                type="button"
+                                variant="outline"
+                                colorScheme="neutral"
+                                size="sm"
+                                tabIndex={-1}
+                                className="pointer-events-none h-full justify-start p-3 text-left"
+                            >
+                                <span className="text-transparent select-none">{prompt}</span>
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

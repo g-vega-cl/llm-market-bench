@@ -444,4 +444,55 @@ describe('LeaderboardPage', () => {
         expect(screen.getByRole('button', { name: 'System (6)' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: /User Bots/i })).toBeNull();
     });
+
+    it('renders the mirror bar summary and in-flow trust audit verdict on cards', () => {
+        render(
+            <LeaderboardPage
+                initialData={payload}
+                initialComparisonData={comparison}
+                initialTrustAudits={{
+                    'p-1': {
+                        portfolio_id: 'p-1',
+                        as_of_date: '2026-12-11',
+                        computed_at: '2026-12-11T21:00:00Z',
+                        verdict: 'PROMOTED',
+                        verdict_reason: 'Clears all bars.',
+                        live_days: 260,
+                        days_needed: 180,
+                        total_trades: 45,
+                        last_trade_at: '2026-12-11T15:50:00Z',
+                        portfolio_return_pct: 22.0,
+                        spy_return_pct: 10.0,
+                        excess_return_pct: 12.0,
+                        max_drawdown_pct: 6.4,
+                        info_ratio: 1.9,
+                        capm_alpha_annualized: 11.2,
+                        capm_beta: 0.85,
+                        p_hac: 0.008,
+                        p_boot: 0.01,
+                        p_seq: 0.019,
+                        q_bh: 0.024,
+                        p_holm: 0.024,
+                        cohort_size: 2,
+                        is_decaying: false,
+                        cusum_z: 0.4,
+                        rolling_60d_excess_pct: 3.1,
+                        up_day_excess_bps: 4.0,
+                        down_day_excess_bps: 2.0,
+                        alpaca_match_pct: 99.0,
+                        auditor_passed: true,
+                        auditor_checked_at: '2026-12-11T21:00:00Z',
+                    },
+                }}
+            />,
+        );
+
+        expect(screen.getByTestId('mirror-bar-summary').textContent).toContain(
+            '1 of 1 live strategies currently pass the mirror bar',
+        );
+        expect(screen.getByText('PROMOTED')).toBeTruthy();
+        expect(screen.getByText(/p-seq 0\.019/)).toBeTruthy();
+        expect(screen.getByText(/Alpaca 99%/)).toBeTruthy();
+        expect(screen.getByText(/DD -6\.4%/)).toBeTruthy();
+    });
 });

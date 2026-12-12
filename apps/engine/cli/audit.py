@@ -35,6 +35,13 @@ def handle_audit_portfolios(args: argparse.Namespace) -> None:
     )
 
 
+def handle_audit_trust(_args: argparse.Namespace) -> None:
+    """Compute live SPY significance, CUSUM decay, and mirror trust verdicts."""
+    from audit.strategy_trust import run_strategy_trust_audit
+
+    run_strategy_trust_audit()
+
+
 def handle_cleanup(args: argparse.Namespace) -> None:
     """Run database log retention and table cleanup routine."""
     from core.cleanup import run_cleanup

@@ -50,3 +50,12 @@ jobs:
           ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
         run: |
           python main.py post-analysis
+
+      - name: Run portfolio and strategy trust audits
+        env:
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_ANON_KEY: ${{ secrets.ARCHIVE_DB_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python main.py audit-portfolios --lookback-days 5
+          python main.py audit-trust

@@ -3,7 +3,7 @@
 import argparse
 from collections.abc import Callable
 
-from cli.audit import handle_audit, handle_audit_alpaca, handle_audit_portfolios, handle_cleanup
+from cli.audit import handle_audit, handle_audit_alpaca, handle_audit_portfolios, handle_audit_trust, handle_cleanup
 from cli.autoresearch import (
     handle_autoresearch,
     handle_backtest_daily_autoresearch,
@@ -46,6 +46,7 @@ from core.config import (
     COMMAND_AUDIT,
     COMMAND_AUDIT_ALPACA,
     COMMAND_AUDIT_PORTFOLIOS,
+    COMMAND_AUDIT_TRUST,
     COMMAND_AUTORESEARCH,
     COMMAND_BACKTEST_DAILY_AUTORESEARCH,
     COMMAND_BOOTSTRAP_AUTORESEARCH,
@@ -112,6 +113,7 @@ DISPATCH_MAP: dict[str, Callable[[argparse.Namespace], None]] = {
     COMMAND_GAINERS_POSTMORTEM: handle_gainers_postmortem,
     COMMAND_HISTORICAL_ANALOG: handle_historical_analog,
     COMMAND_AUDIT_PORTFOLIOS: handle_audit_portfolios,
+    COMMAND_AUDIT_TRUST: handle_audit_trust,
 }
 
 

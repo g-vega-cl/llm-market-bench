@@ -1,4 +1,8 @@
-import type { LLMLeaderboardRow } from '@llm-market-bench/database';
+import type {
+    LLMLeaderboardRow,
+    PortfolioTrustAudit,
+    StrategyTrustVerdict,
+} from '@llm-market-bench/database';
 import { Badge, Button } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import type { LeaderboardSortDir, LeaderboardSortField } from '../api/fetch-leaderboard';
@@ -10,6 +14,7 @@ interface LeaderboardCardsProps {
     plottedIds: string[];
     benchmarkTicker: string;
     benchmarkReturnPct: number | null;
+    trustAudits?: Record<string, PortfolioTrustAudit>;
     currentPage: number;
     pageSize: number;
     totalCount: number;
@@ -81,6 +86,7 @@ export function LeaderboardCards({
     plottedIds,
     benchmarkTicker,
     benchmarkReturnPct,
+    trustAudits = {},
     currentPage,
     pageSize,
     totalCount,
@@ -146,6 +152,7 @@ export function LeaderboardCards({
                                 model={model}
                                 benchmarkTicker={benchmarkTicker}
                                 benchmarkReturnPct={benchmarkReturnPct}
+                                trustAudit={portfolioId ? trustAudits[portfolioId] : undefined}
                                 isPlotted={!!portfolioId && plottedIds.includes(portfolioId)}
                                 canPlot={!!portfolioId}
                                 selectionFull={selectionFull}
@@ -213,10 +220,20 @@ export function LeaderboardCards({
     );
 }
 
+function verdictColorScheme(
+    verdict: StrategyTrustVerdict,
+): 'success' | 'danger' | 'info' | 'neutral' {
+    if (verdict === 'PROMOTED') return 'success';
+    if (verdict === 'DECAYING') return 'danger';
+    if (verdict === 'COLLECTING DATA') return 'info';
+    return 'neutral';
+}
+
 function StandingCard({
     model,
     benchmarkTicker,
     benchmarkReturnPct,
+    trustAudit,
     isPlotted,
     canPlot,
     selectionFull,
@@ -225,6 +242,7 @@ function StandingCard({
     model: LLMLeaderboardRow;
     benchmarkTicker: string;
     benchmarkReturnPct: number | null;
+    trustAudit?: PortfolioTrustAudit;
     isPlotted: boolean;
     canPlot: boolean;
     selectionFull: boolean;
@@ -251,6 +269,15 @@ function StandingCard({
                     <Badge colorScheme={info.badgeColor} variant="soft" size="xs">
                         {info.categoryLabel}
                     </Badge>
+                    {trustAudit ? (
+                        <Badge
+                            colorScheme={verdictColorScheme(trustAudit.verdict)}
+                            variant="solid"
+                            size="xs"
+                        >
+                            {trustAudit.verdict}
+                        </Badge>
+                    ) : null}
                     <CompetitorName model={model} name={name} />
                 </div>
                 <span
@@ -265,6 +292,34 @@ function StandingCard({
             <p className="text-xs font-normal text-voxel-muted min-w-0 truncate">
                 {isActive ? info.subtitle : 'No trades this window'}
             </p>
+
+            {trustAudit ? (
+                <div className="voxel-trough px-2 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-voxel-muted">
+                    <span>
+                        vs SPY{' '}
+                        <strong className={toneFor(trustAudit.excess_return_pct)}>
+                            {formatReturn(trustAudit.excess_return_pct)}
+                        </strong>
+                    </span>
+                    <span>
+                        α/β {trustAudit.capm_alpha_annualized.toFixed(1)}%/
+                        {trustAudit.capm_beta.toFixed(2)}
+                    </span>
+                    <span>
+                        p-seq {trustAudit.p_seq.toFixed(3)} · q-BH {trustAudit.q_bh.toFixed(3)}
+                    </span>
+                    <span>
+                        {trustAudit.live_days}d
+                        {trustAudit.days_needed ? `/${trustAudit.days_needed}d` : ''}
+                    </span>
+                    <span>Alpaca {trustAudit.alpaca_match_pct.toFixed(0)}%</span>
+                    <span>DD -{trustAudit.max_drawdown_pct.toFixed(1)}%</span>
+                </div>
+            ) : (
+                <div className="voxel-trough px-2 py-1 text-xs font-normal text-voxel-muted">
+                    Pending first post-close audit
+                </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-voxel-bevel-lo min-w-0">
                 <StandingStats

@@ -2,6 +2,7 @@ import type {
     LeaderboardCategoryCounts,
     LeaderboardPagePayload,
     LLMLeaderboardRow,
+    PortfolioTrustAudit,
 } from '@llm-market-bench/database';
 import {
     type AtmospherePhase,
@@ -72,6 +73,7 @@ interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
     initialAtmosphere?: AtmospherePhase;
     initialComparisonData?: ComparisonPayload;
+    initialTrustAudits?: Record<string, PortfolioTrustAudit>;
     comparisonFetchFn?: () => Promise<ComparisonPayload>;
 }
 
@@ -129,6 +131,7 @@ export function LeaderboardPage({
     initialData,
     initialAtmosphere,
     initialComparisonData,
+    initialTrustAudits = {},
     comparisonFetchFn,
 }: LeaderboardPageProps) {
     const [timeframe, setTimeframe] = React.useState<number | null>(30);
@@ -368,6 +371,21 @@ export function LeaderboardPage({
                                 Live LLM and systematic trading portfolios benchmarked against SPY
                                 with full trade ledgers and external Alpaca paper-order receipts.
                             </p>
+                            <p
+                                data-testid="mirror-bar-summary"
+                                className="text-xs font-normal font-mono text-voxel-ink pt-1"
+                            >
+                                {(() => {
+                                    const entries = Object.values(initialTrustAudits);
+                                    const promoted = entries.filter(
+                                        (a) => a.verdict === 'PROMOTED',
+                                    ).length;
+                                    if (entries.length === 0) {
+                                        return '0 live strategies currently pass the mirror bar (pending first post-close audit).';
+                                    }
+                                    return `${promoted} of ${entries.length} live strategies currently pass the mirror bar (as of ${entries[0]?.as_of_date ?? ''}).`;
+                                })()}
+                            </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <SceneHudControls
@@ -489,6 +507,7 @@ export function LeaderboardPage({
                             plottedIds={plottedIds}
                             benchmarkTicker={benchmark}
                             benchmarkReturnPct={benchmarkReturnPct}
+                            trustAudits={initialTrustAudits}
                             currentPage={currentPage}
                             pageSize={LEADERBOARD_PAGE_SIZE}
                             totalCount={pageData.totalCount}

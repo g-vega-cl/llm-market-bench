@@ -1,0 +1,459 @@
+"""Live SPY statistical significance, promotion verdict, and CUSUM decay engine."""
+
+from __future__ import annotations
+
+import math
+from datetime import UTC, date, datetime
+from typing import Any
+
+import numpy as np
+
+from core.config import logger
+from core.db import get_db_client
+
+MIN_LIVE_DAYS_FOR_VERDICT = 60
+MIN_LIVE_TRADES_FOR_VERDICT = 10
+PROMOTE_P_THRESHOLD = 0.05
+MIN_ALPACA_MATCH_PCT = 95.0
+STALE_TRADE_DAYS = 30
+DECAY_CUSUM_Z = 2.0
+DECAY_MIN_PEAK_EXCESS_PCT = 1.0
+TRADING_DAYS_PER_YEAR = 252
+Z_POWER_80_ALPHA_05 = 2.486
+MSPRT_TAU = 1.0 / math.sqrt(TRADING_DAYS_PER_YEAR)
+ATTESTATION_INCEPTION = "2026-11-20T00:00:00+00:00"
+TRUST_TABLE = "portfolio_trust_audits"
+
+
+def one_sided_normal_p(t_stat: float) -> float:
+    """Upper-tail normal p-value P(Z >= t_stat), clamped to [0, 1]."""
+    if not math.isfinite(t_stat):
+        return 1.0
+    p = 0.5 * math.erfc(t_stat / math.sqrt(2.0))
+    return float(min(1.0, max(0.0, p)))
+
+
+def compute_active_returns(
+    equity_series: list[tuple[date, float]],
+    spy_closes: dict[date, float],
+) -> list[tuple[date, float, float, float]]:
+    """Return [(date, r_p, r_spy, d_t)] over overlapping dates with positive values."""
+    clean_eq = sorted(
+        ((d, float(v)) for d, v in equity_series if v is not None and math.isfinite(v) and v > 0 and d in spy_closes),
+        key=lambda item: item[0],
+    )
+    out: list[tuple[date, float, float, float]] = []
+    for idx in range(1, len(clean_eq)):
+        prev_d, prev_eq = clean_eq[idx - 1]
+        cur_d, cur_eq = clean_eq[idx]
+        prev_spy = spy_closes.get(prev_d, 0.0)
+        cur_spy = spy_closes.get(cur_d, 0.0)
+        if prev_eq <= 0 or not math.isfinite(prev_spy) or not math.isfinite(cur_spy) or prev_spy <= 0 or cur_spy <= 0:
+            continue
+        r_p = (cur_eq / prev_eq) - 1.0
+        r_spy = (cur_spy / prev_spy) - 1.0
+        out.append((cur_d, r_p, r_spy, r_p - r_spy))
+    return out
+
+
+def compute_max_drawdown_pct(equity_series: list[float]) -> float:
+    """Unmasked peak-to-trough percentage drop (non-negative)."""
+    peak = 0.0
+    max_dd = 0.0
+    for val in equity_series:
+        if val is None or not math.isfinite(val) or val <= 0:
+            continue
+        if val > peak:
+            peak = val
+        if peak > 0:
+            dd = ((peak - val) / peak) * 100.0
+            if dd > max_dd:
+                max_dd = dd
+    return round(max_dd, 4)
+
+
+def _newey_west_mean_se(series: np.ndarray) -> float:
+    """Newey-West HAC standard error of the sample mean."""
+    n = len(series)
+    if n < 2:
+        return 0.0
+    centered = series - np.mean(series)
+    gamma0 = float(np.dot(centered, centered) / n)
+    lag = max(1, int(4.0 * ((n / 100.0) ** (2.0 / 9.0))))
+    var = gamma0
+    for k in range(1, min(lag, n - 1) + 1):
+        weight = 1.0 - (k / (lag + 1.0))
+        gamma_k = float(np.dot(centered[k:], centered[:-k]) / n)
+        var += 2.0 * weight * gamma_k
+    var = max(var, 1e-16)
+    return math.sqrt(var / n)
+
+
+def compute_capm_hac(r_p: np.ndarray, r_spy: np.ndarray) -> tuple[float, float, float]:
+    """OLS r_p = alpha + beta * r_spy + eps with Newey-West HAC alpha p-value."""
+    n = len(r_p)
+    if n < 5 or np.std(r_spy) < 1e-12:
+        return 0.0, 1.0, 1.0
+    x_mean = float(np.mean(r_spy))
+    y_mean = float(np.mean(r_p))
+    dx = r_spy - x_mean
+    denom = float(np.dot(dx, dx))
+    if denom <= 1e-16:
+        return 0.0, 1.0, 1.0
+    beta = float(np.dot(dx, r_p - y_mean) / denom)
+    alpha_daily = y_mean - beta * x_mean
+    resid = r_p - (alpha_daily + beta * r_spy)
+
+    # HAC variance for OLS intercept via influence function: (1 - x_mean * dx / var_x) * resid
+    var_x = denom / n
+    score = (1.0 - (x_mean * dx) / var_x) * resid
+    se_alpha = _newey_west_mean_se(score)
+    t_alpha = alpha_daily / se_alpha if se_alpha > 1e-12 else 0.0
+    return round(alpha_daily * TRADING_DAYS_PER_YEAR * 100.0, 4), round(beta, 4), one_sided_normal_p(t_alpha)
+
+
+def moving_block_bootstrap_p(d: np.ndarray, *, n_boot: int = 2000, seed: int = 42) -> float:
+    """One-sided moving-block bootstrap p-value for H1: mean(d) > 0."""
+    n = len(d)
+    if n < 5:
+        return 1.0
+    obs_mean = float(np.mean(d))
+    if obs_mean <= 0:
+        return 1.0
+    centered = d - obs_mean
+    block_len = max(5, min(10, int(round(n ** (1.0 / 3.0)))))
+    max_start = max(1, n - block_len + 1)
+    n_blocks = math.ceil(n / block_len)
+    rng = np.random.default_rng(seed)
+
+    starts = rng.integers(0, max_start, size=(n_boot, n_blocks))
+    offsets = np.arange(block_len)
+    indices = (starts[..., None] + offsets).reshape(n_boot, -1)[:, :n]
+    boot_means = np.mean(centered[indices], axis=1)
+    hits = int(np.sum(boot_means >= obs_mean))
+    return float((hits + 1) / (n_boot + 1))
+
+
+def always_valid_seq_p(d: np.ndarray) -> float:
+    """Always-valid sequential p-value via mixture SPRT (safe under daily peeking)."""
+    n = len(d)
+    if n < 10:
+        return 1.0
+    tau2 = MSPRT_TAU * MSPRT_TAU
+    sum_z = 0.0
+    max_e = 1.0
+    # Expanding scale from prior days avoids lookahead while stabilizing early steps.
+    for t in range(5, n):
+        hist = d[:t]
+        sigma = float(np.std(hist, ddof=1))
+        if sigma <= 1e-12 or not math.isfinite(sigma):
+            continue
+        z_t = float(d[t]) / sigma
+        sum_z += z_t
+        k = t - 4
+        if sum_z > 0:
+            denom = 1.0 + tau2 * k
+            exponent = min(50.0, (tau2 * sum_z * sum_z) / (2.0 * denom))
+            e_k = math.exp(exponent) / math.sqrt(denom)
+            if e_k > max_e:
+                max_e = e_k
+    return float(min(1.0, 1.0 / max_e))
+
+
+def adjust_p_values(p_values: list[float]) -> tuple[list[float], list[float]]:
+    """Return (q_bh, p_holm) across the full cohort."""
+    m = len(p_values)
+    if m == 0:
+        return [], []
+    order = sorted(range(m), key=lambda i: p_values[i])
+
+    # Benjamini-Hochberg
+    q_bh = [1.0] * m
+    running_min = 1.0
+    for rank_rev, idx in enumerate(reversed(order)):
+        rank = m - rank_rev
+        val = min(1.0, (p_values[idx] * m) / rank)
+        running_min = min(running_min, val)
+        q_bh[idx] = running_min
+
+    # Holm-Bonferroni
+    p_holm = [1.0] * m
+    running_max = 0.0
+    for rank_zero, idx in enumerate(order):
+        val = min(1.0, p_values[idx] * (m - rank_zero))
+        running_max = max(running_max, val)
+        p_holm[idx] = running_max
+
+    return q_bh, p_holm
+
+
+def detect_cusum_decay(d: np.ndarray) -> tuple[bool, float, float]:
+    """Return (is_decaying, cusum_z, rolling_60d_excess_pct)."""
+    n = len(d)
+    if n < 20:
+        return False, 0.0, 0.0
+    cum = np.cumsum(d)
+    peak_idx = int(np.argmax(cum))
+    peak_val = float(cum[peak_idx])
+    cur_val = float(cum[-1])
+    rolling_60 = float(np.sum(d[-min(60, n) :])) * 100.0
+    sigma = float(np.std(d, ddof=1))
+    if sigma <= 1e-12 or peak_val * 100.0 < DECAY_MIN_PEAK_EXCESS_PCT:
+        return False, 0.0, round(rolling_60, 4)
+
+    elapsed = max(20, (n - 1) - peak_idx)
+    cusum_z = max(0.0, (peak_val - cur_val) / (sigma * math.sqrt(elapsed)))
+    is_decaying = cusum_z >= DECAY_CUSUM_Z and rolling_60 < 0.0
+    return is_decaying, round(cusum_z, 4), round(rolling_60, 4)
+
+
+def classify_verdict(
+    *,
+    live_days: int,
+    total_trades: int,
+    is_stale: bool,
+    is_decaying: bool,
+    excess_return_pct: float,
+    capm_alpha_annualized: float,
+    p_seq: float,
+    q_bh: float,
+    alpaca_match_pct: float,
+    auditor_passed: bool,
+) -> tuple[str, str]:
+    """Mutually exclusive 4-state promotion verdict."""
+    if is_decaying:
+        return "DECAYING", "CUSUM active-return drawdown breached threshold with negative 60d excess."
+    if live_days < MIN_LIVE_DAYS_FOR_VERDICT or total_trades < MIN_LIVE_TRADES_FOR_VERDICT:
+        return (
+            "COLLECTING DATA",
+            f"Needs >= {MIN_LIVE_DAYS_FOR_VERDICT} live days and >= {MIN_LIVE_TRADES_FOR_VERDICT} trades.",
+        )
+    if (
+        not is_stale
+        and excess_return_pct > 0
+        and capm_alpha_annualized > 0
+        and p_seq < PROMOTE_P_THRESHOLD
+        and q_bh < PROMOTE_P_THRESHOLD
+        and alpaca_match_pct >= MIN_ALPACA_MATCH_PCT
+        and auditor_passed
+    ):
+        return "PROMOTED", "Passes always-valid, FDR-adjusted, alpha, and Alpaca receipt bars."
+    return "NO EDGE", "Does not yet beat SPY past luck and audit requirements."
+
+
+def _evaluate_single_raw(entry: dict[str, Any], spy_closes: dict[date, float], as_of_date: date) -> dict[str, Any]:
+    eq_series = entry.get("equity_series") or []
+    aligned = compute_active_returns(eq_series, spy_closes)
+    live_days = len(aligned)
+    r_p = np.array([row[1] for row in aligned], dtype=float)
+    r_spy = np.array([row[2] for row in aligned], dtype=float)
+    d = np.array([row[3] for row in aligned], dtype=float)
+
+    port_ret = float(np.prod(1.0 + r_p) - 1.0) * 100.0 if live_days else 0.0
+    spy_ret = float(np.prod(1.0 + r_spy) - 1.0) * 100.0 if live_days else 0.0
+    excess_ret = port_ret - spy_ret
+
+    sd = float(np.std(d, ddof=1)) if live_days >= 2 else 0.0
+    ir = float((np.mean(d) / sd) * math.sqrt(TRADING_DAYS_PER_YEAR)) if sd > 1e-12 else 0.0
+    days_needed = int(math.ceil(TRADING_DAYS_PER_YEAR * ((Z_POWER_80_ALPHA_05 / ir) ** 2))) if ir > 0.05 else None
+
+    se_d = _newey_west_mean_se(d) if live_days >= 5 else 0.0
+    p_hac = one_sided_normal_p(float(np.mean(d)) / se_d) if se_d > 1e-12 else 1.0
+    capm_alpha, capm_beta, _ = compute_capm_hac(r_p, r_spy)
+    p_boot = moving_block_bootstrap_p(d, seed=42)
+    p_seq = always_valid_seq_p(d)
+    is_decaying, cusum_z, rolling_60d = detect_cusum_decay(d)
+
+    up_mask = r_spy > 0
+    down_mask = r_spy < 0
+    up_bps = round(float(np.mean(d[up_mask])) * 10000.0, 2) if np.any(up_mask) else 0.0
+    down_bps = round(float(np.mean(d[down_mask])) * 10000.0, 2) if np.any(down_mask) else 0.0
+
+    last_trade_raw = entry.get("last_trade_at")
+    is_stale = True
+    if isinstance(last_trade_raw, str) and last_trade_raw:
+        last_d = datetime.fromisoformat(last_trade_raw.replace("Z", "+00:00")).date()
+        is_stale = (as_of_date - last_d).days > STALE_TRADE_DAYS
+
+    return {
+        "portfolio_id": entry["portfolio_id"],
+        "as_of_date": as_of_date.isoformat(),
+        "live_days": live_days,
+        "days_needed": days_needed,
+        "total_trades": int(entry.get("total_trades") or 0),
+        "last_trade_at": last_trade_raw,
+        "portfolio_return_pct": round(port_ret, 4),
+        "spy_return_pct": round(spy_ret, 4),
+        "excess_return_pct": round(excess_ret, 4),
+        "max_drawdown_pct": compute_max_drawdown_pct([v for _, v in eq_series]),
+        "info_ratio": round(ir, 4),
+        "capm_alpha_annualized": capm_alpha,
+        "capm_beta": capm_beta,
+        "p_hac": round(p_hac, 6),
+        "p_boot": round(p_boot, 6),
+        "p_seq": round(p_seq, 6),
+        "is_decaying": is_decaying,
+        "cusum_z": cusum_z,
+        "rolling_60d_excess_pct": rolling_60d,
+        "up_day_excess_bps": up_bps,
+        "down_day_excess_bps": down_bps,
+        "alpaca_match_pct": round(float(entry.get("alpaca_match_pct") or 0.0), 2),
+        "auditor_passed": bool(entry.get("auditor_passed", True)),
+        "auditor_checked_at": entry.get("auditor_checked_at"),
+        "_is_stale": is_stale,
+    }
+
+
+def evaluate_portfolio_cohort(
+    *,
+    portfolios: list[dict[str, Any]],
+    spy_closes: dict[date, float],
+    as_of_date: date,
+) -> list[dict[str, Any]]:
+    """Compute cohort-adjusted significance and promotion verdicts for all portfolios."""
+    if not portfolios:
+        return []
+    raw_rows = [_evaluate_single_raw(p, spy_closes, as_of_date) for p in portfolios]
+    q_bh, p_holm = adjust_p_values([r["p_hac"] for r in raw_rows])
+    computed_at = datetime.now(UTC).isoformat()
+    cohort_size = len(raw_rows)
+    out: list[dict[str, Any]] = []
+    for idx, row in enumerate(raw_rows):
+        is_stale = bool(row.pop("_is_stale"))
+        verdict, reason = classify_verdict(
+            live_days=row["live_days"],
+            total_trades=row["total_trades"],
+            is_stale=is_stale,
+            is_decaying=row["is_decaying"],
+            excess_return_pct=row["excess_return_pct"],
+            capm_alpha_annualized=row["capm_alpha_annualized"],
+            p_seq=row["p_seq"],
+            q_bh=q_bh[idx],
+            alpaca_match_pct=row["alpaca_match_pct"],
+            auditor_passed=row["auditor_passed"],
+        )
+        out.append(
+            {
+                **row,
+                "computed_at": computed_at,
+                "q_bh": round(q_bh[idx], 6),
+                "p_holm": round(p_holm[idx], 6),
+                "cohort_size": cohort_size,
+                "verdict": verdict,
+                "verdict_reason": reason,
+            }
+        )
+    return out
+
+
+def _fetch_all_rows(
+    sb: Any,
+    table: str,
+    columns: str,
+    *,
+    eq_filters: tuple[tuple[str, str], ...] = (),
+    order_col: str | None = None,
+    page_size: int = 1000,
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        q = sb.table(table).select(columns)
+        for col, val in eq_filters:
+            q = q.eq(col, val)
+        if order_col:
+            q = q.order(order_col, desc=False)
+        batch = q.range(offset, offset + page_size - 1).execute().data or []
+        if not isinstance(batch, list) or not batch:
+            break
+        rows.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return rows
+
+
+def _fetch_spy_closes(sb: Any) -> dict[date, float]:
+    rows = _fetch_all_rows(sb, "price_history", "date, close", eq_filters=(("ticker", "SPY"),), order_col="date")
+    out: dict[date, float] = {}
+    for row in rows:
+        raw_d, raw_c = row.get("date"), row.get("close")
+        if raw_d and raw_c is not None:
+            val = float(raw_c)
+            if math.isfinite(val) and val > 0:
+                out[date.fromisoformat(str(raw_d)[:10])] = val
+    return out
+
+
+def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | None = None) -> list[dict[str, Any]]:
+    """Fetch live portfolio histories, compute trust verdicts, and upsert to PostgreSQL."""
+    sb = client or get_db_client()
+    target_date = as_of_date or datetime.now(UTC).date()
+    spy_closes = _fetch_spy_closes(sb)
+
+    port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id")
+    perf_rows = _fetch_all_rows(sb, "portfolio_performance", "portfolio_id, date, total_equity", order_col="date")
+    trade_rows = _fetch_all_rows(sb, "trades", "id, portfolio_id, executed_at")
+    att_rows = _fetch_all_rows(sb, "order_attestations", "trade_id, status, kind", eq_filters=(("kind", "trade"),))
+    audit_rows = (
+        sb.table("system_audits")
+        .select("portfolio_id, status, created_at")
+        .order("created_at", desc=True)
+        .limit(500)
+        .execute()
+        .data
+        or []
+    )
+
+    eq_by_port: dict[str, list[tuple[date, float]]] = {}
+    for r in perf_rows:
+        pid = r.get("portfolio_id")
+        if pid and r.get("date") and r.get("total_equity") is not None:
+            eq_by_port.setdefault(pid, []).append((date.fromisoformat(str(r["date"])[:10]), float(r["total_equity"])))
+
+    filled_trade_ids = {r["trade_id"] for r in att_rows if r.get("trade_id") and r.get("status") == "FILLED"}
+    trades_by_port: dict[str, list[dict[str, Any]]] = {}
+    for t in trade_rows:
+        pid = t.get("portfolio_id")
+        if pid:
+            trades_by_port.setdefault(pid, []).append(t)
+
+    latest_audit_by_port: dict[str, tuple[bool, str | None]] = {}
+    for a in audit_rows:
+        pid = a.get("portfolio_id")
+        if pid and pid not in latest_audit_by_port:
+            latest_audit_by_port[pid] = (str(a.get("status") or "").upper() != "ANOMALY", a.get("created_at"))
+
+    cohort: list[dict[str, Any]] = []
+    for p in port_rows:
+        pid = p.get("id")
+        if not pid:
+            continue
+        p_trades = trades_by_port.get(pid, [])
+        if not p_trades:
+            continue
+        last_trade_at = max((str(t.get("executed_at") or "") for t in p_trades), default=None) or None
+        att_trades = [t for t in p_trades if str(t.get("executed_at") or "") >= ATTESTATION_INCEPTION]
+        if att_trades:
+            matched = sum(1 for t in att_trades if t.get("id") in filled_trade_ids)
+            match_pct = (matched / len(att_trades)) * 100.0
+        else:
+            match_pct = 100.0
+        auditor_ok, auditor_ts = latest_audit_by_port.get(pid, (True, None))
+        cohort.append(
+            {
+                "portfolio_id": pid,
+                "equity_series": eq_by_port.get(pid, []),
+                "total_trades": len(p_trades),
+                "last_trade_at": last_trade_at,
+                "alpaca_match_pct": match_pct,
+                "auditor_passed": auditor_ok,
+                "auditor_checked_at": auditor_ts,
+            }
+        )
+
+    evaluated = evaluate_portfolio_cohort(portfolios=cohort, spy_closes=spy_closes, as_of_date=target_date)
+    if evaluated:
+        sb.table(TRUST_TABLE).upsert(evaluated, on_conflict="portfolio_id").execute()
+    logger.info("Upserted %d strategy trust audit row(s) for %s", len(evaluated), target_date.isoformat())
+    return evaluated

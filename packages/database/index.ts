@@ -163,6 +163,41 @@ export interface LeaderboardPagePayload {
     counts: LeaderboardCategoryCounts;
 }
 
+export type StrategyTrustVerdict = 'PROMOTED' | 'DECAYING' | 'COLLECTING DATA' | 'NO EDGE';
+
+export interface PortfolioTrustAudit {
+    portfolio_id: string;
+    as_of_date: string;
+    computed_at: string;
+    verdict: StrategyTrustVerdict;
+    verdict_reason: string;
+    live_days: number;
+    days_needed: number | null;
+    total_trades: number;
+    last_trade_at: string | null;
+    portfolio_return_pct: number;
+    spy_return_pct: number;
+    excess_return_pct: number;
+    max_drawdown_pct: number;
+    info_ratio: number;
+    capm_alpha_annualized: number;
+    capm_beta: number;
+    p_hac: number;
+    p_boot: number;
+    p_seq: number;
+    q_bh: number;
+    p_holm: number;
+    cohort_size: number;
+    is_decaying: boolean;
+    cusum_z: number;
+    rolling_60d_excess_pct: number;
+    up_day_excess_bps: number;
+    down_day_excess_bps: number;
+    alpaca_match_pct: number;
+    auditor_passed: boolean;
+    auditor_checked_at: string | null;
+}
+
 export type CongressTrade = Database['public']['Tables']['congress_trades']['Row'];
 export type CongressTradeInsert = Database['public']['Tables']['congress_trades']['Insert'];
 export type CongressTradeUpdate = Database['public']['Tables']['congress_trades']['Update'];

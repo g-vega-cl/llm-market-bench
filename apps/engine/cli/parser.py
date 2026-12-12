@@ -6,6 +6,7 @@ from core.config import (
     COMMAND_AUDIT,
     COMMAND_AUDIT_ALPACA,
     COMMAND_AUDIT_PORTFOLIOS,
+    COMMAND_AUDIT_TRUST,
     COMMAND_AUTORESEARCH,
     COMMAND_BACKTEST_DAILY_AUTORESEARCH,
     COMMAND_BOOTSTRAP_AUTORESEARCH,
@@ -78,6 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_DAILY_TRADE,
             COMMAND_PICKS_TRADE,
             COMMAND_AUDIT_PORTFOLIOS,
+            COMMAND_AUDIT_TRUST,
         ],
         help="Action to perform",
     )
@@ -100,12 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="MiniMax-M3.1-Flash",
         help="Target model name for audit/tasks (default: MiniMax-M3.1-Flash)",
     )
-    parser.add_argument(
-        "--days",
-        type=int,
-        default=7,
-        help="Lookback period in days for audit (default: 7)",
-    )
+    parser.add_argument("--days", type=int, default=7, help="Lookback period in days for audit (default: 7)")
     parser.add_argument(
         "--json",
         action="store_true",

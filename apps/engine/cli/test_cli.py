@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from cli.audit import handle_audit, handle_audit_alpaca, handle_audit_portfolios, handle_cleanup
+from cli.audit import handle_audit, handle_audit_alpaca, handle_audit_portfolios, handle_audit_trust, handle_cleanup
 from cli.autoresearch import (
     handle_autoresearch,
     handle_backtest_daily_autoresearch,
@@ -372,6 +372,14 @@ def test_handle_audit_portfolios_dispatches():
         args = argparse.Namespace(target_date="2026-09-01", lookback_days=10)
         handle_audit_portfolios(args)
         mock_run.assert_awaited_once_with(target_date="2026-09-01", lookback_days=10)
+
+
+def test_handle_audit_trust_dispatches():
+    """Verify handle_audit_trust invokes run_strategy_trust_audit."""
+    with patch("audit.strategy_trust.run_strategy_trust_audit") as mock_run:
+        args = argparse.Namespace()
+        handle_audit_trust(args)
+        mock_run.assert_called_once_with()
 
 
 def test_handle_cleanup_dispatches():

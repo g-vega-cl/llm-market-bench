@@ -2,17 +2,15 @@ import { resolveAtmospherePhase } from '@llm-market-bench/ui-design-system';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn, useServerFn } from '@tanstack/react-start';
 import { fetchLeaderboardPage } from '~/features/leaderboard/api/fetch-leaderboard';
+import { fetchTrustAudits } from '~/features/leaderboard/api/fetch-trust-audits';
 import { LEADERBOARD_PAGE_SIZE } from '~/features/leaderboard/lib/constants';
 import { LeaderboardPage } from '~/features/leaderboard/pages/LeaderboardPage';
-import {
-    type ComparisonPayload,
-    fetchCachedComparisonData,
-} from '~/features/portfolios/api/fetch-portfolios';
+import { fetchCachedComparisonData } from '~/features/portfolios/api/fetch-portfolios';
 import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSelector';
 import { seo } from '~/lib/seo';
 
 const getAuditedStrategiesData = createServerFn({ method: 'GET' }).handler(async () => {
-    const [initialData, initialAtmosphere] = await Promise.all([
+    const [initialData, initialAtmosphere, trustAudits] = await Promise.all([
         fetchLeaderboardPage({
             timeWindowDays: 30,
             category: 'all',
@@ -22,8 +20,9 @@ const getAuditedStrategiesData = createServerFn({ method: 'GET' }).handler(async
             pageSize: LEADERBOARD_PAGE_SIZE,
         }),
         Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
+        fetchTrustAudits(),
     ]);
-    return { initialData, initialAtmosphere };
+    return { initialData, initialAtmosphere, trustAudits };
 });
 
 // The chart rides in the same loader as the table so the first paint carries
@@ -39,11 +38,7 @@ export const Route = createFileRoute('/')({
             getAuditedStrategiesData(),
             getComparisonData(),
         ]);
-        return { ...board, comparisonData } as {
-            initialData: Awaited<ReturnType<typeof fetchLeaderboardPage>>;
-            initialAtmosphere: Awaited<ReturnType<typeof resolveAtmospherePhase>>;
-            comparisonData: ComparisonPayload;
-        };
+        return { ...board, comparisonData };
     },
     head: () => ({
         meta: [
@@ -58,7 +53,7 @@ export const Route = createFileRoute('/')({
 });
 
 function RouteComponent() {
-    const { initialData, initialAtmosphere, comparisonData } = Route.useLoaderData();
+    const { initialData, initialAtmosphere, comparisonData, trustAudits } = Route.useLoaderData();
     const getComparisonDataFn = useServerFn(getComparisonData);
 
     return (
@@ -66,6 +61,7 @@ function RouteComponent() {
             initialData={initialData}
             initialAtmosphere={initialAtmosphere}
             initialComparisonData={comparisonData}
+            initialTrustAudits={trustAudits}
             comparisonFetchFn={() => getComparisonDataFn()}
         />
     );

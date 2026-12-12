@@ -27,7 +27,7 @@ export const Route = createFileRoute('/signup')({
             ...seo({
                 title: 'Create account | Benchify',
                 description:
-                    'Create a free Benchify account with Google to build trading bots, run paper backtests, and track live results.',
+                    'Sign in with Google to access Benchify chat and query live trading memories, portfolios, and audits.',
             }),
         ],
     }),

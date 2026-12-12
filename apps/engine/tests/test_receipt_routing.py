@@ -13,7 +13,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.time_utils import EASTERN_TZ
 from execution import attestation as att
 from execution.alpaca_broker import AlpacaBroker, _resolve_order_side
 
@@ -272,33 +271,6 @@ async def test_limit_orders_route_through_the_same_choke_point():
     assert _sides(secondary) == {"sell"}
 
 
-async def test_recipe_receipt_uses_the_shared_route(monkeypatch):
-    from recipes import alpaca_mirror
-
-    primary = FakeClient(account="PA3PRIMARY")
-    secondary = FakeClient(account="PA3SECOND")
-    broker = await _broker(primary, secondary)
-    # The receipt book resolves itself when a caller passes none; give it a local one.
-    monkeypatch.setattr(att, "get_db_client", lambda: FakeSB())
-    monkeypatch.setattr(
-        alpaca_mirror,
-        "compute_fills",
-        lambda before, state: [{"ticker": "AAPL", "shares": 3, "action": "SELL"}],
-    )
-
-    await alpaca_mirror.mirror_recipe_fills(
-        recipe_id="abcd1234-0000-0000-0000-000000000000",
-        slot_label="slot-1",
-        slot_key="slot-1",
-        before={"AAPL": 3},
-        state=SimpleNamespace(positions=[]),
-        broker=broker,
-    )
-
-    assert _sides(secondary) == {"sell"}
-    assert not hasattr(alpaca_mirror, "_build_client"), "no local client construction"
-
-
 async def test_injected_primary_still_builds_the_secondary_from_env(monkeypatch):
     primary = FakeClient(account="PA3PRIMARY")
     built = FakeClient(account="PA3SECOND")
@@ -385,27 +357,6 @@ async def test_venue_account_is_stamped_on_the_submit_path():
     assert [row.get("venue_account") for row in drain_sb.rows("trade")] == ["PA3SECOND"]
 
 
-async def test_maintenance_ticks_faster_inside_the_closing_window(monkeypatch):
-    """A 150 s flatten window against a 300 s loop would be missed most sessions."""
-    from recipes import receipt_flatten
-
-    close_et = datetime(2026, 12, 7, 16, 0, tzinfo=EASTERN_TZ)
-    monkeypatch.setattr(
-        receipt_flatten, "get_market_calendar", lambda: SimpleNamespace(session_for=lambda _d: (None, close_et))
-    )
-
-    assert receipt_flatten.maintenance_tick_seconds(datetime(2026, 12, 7, 12, 0, tzinfo=EASTERN_TZ), 300) == 300
-    assert receipt_flatten.maintenance_tick_seconds(datetime(2026, 12, 7, 15, 52, tzinfo=EASTERN_TZ), 300) == 30
-    assert receipt_flatten.maintenance_tick_seconds(datetime(2026, 12, 7, 15, 59, tzinfo=EASTERN_TZ), 300) == 30
-
-    monkeypatch.setattr(
-        receipt_flatten,
-        "get_market_calendar",
-        lambda: SimpleNamespace(session_for=lambda _d: (_ for _ in ()).throw(RuntimeError("calendar down"))),
-    )
-    assert receipt_flatten.maintenance_tick_seconds(datetime(2026, 12, 7, 15, 59, tzinfo=EASTERN_TZ), 300) == 300
-
-
 # ---------------------------------------------------------------- flatten
 
 
@@ -454,38 +405,6 @@ async def test_flatten_budget_is_per_account():
 
     assert primary.requests == [], "the primary budget is exhausted"
     assert _sides(secondary) == {"buy"}, "the secondary has its own budget"
-
-
-async def test_flatten_waits_for_the_last_exit_family(monkeypatch):
-    """Both the window and the entry point that consults it: 15:52 is inert, 15:58 acts."""
-    from recipes import receipt_flatten
-
-    close = datetime(2026, 12, 7, 16, 0, tzinfo=UTC)
-    assert not att.in_flatten_window(_et("15:52"), close)
-    assert not att.in_flatten_window(_et("15:57"), close)
-    # To the second: a 60 s or 180 s lead would fail one of these.
-    assert not att.in_flatten_window(_et("15:57") + timedelta(seconds=29), close)
-    assert att.in_flatten_window(_et("15:57") + timedelta(seconds=30), close)
-    assert att.in_flatten_window(_et("15:58"), close)
-    assert not att.in_flatten_window(close, close)
-
-    calls: list[datetime] = []
-
-    async def fake_flatten(**kwargs):
-        calls.append(kwargs.get("now_utc"))
-        return []
-
-    monkeypatch.setattr(receipt_flatten, "flatten_receipts", fake_flatten)
-    monkeypatch.setattr(
-        receipt_flatten,
-        "get_market_calendar",
-        # The calendar speaks ET, as the real one does: close is 16:00 ET.
-        lambda: SimpleNamespace(session_for=lambda _d: (None, datetime(2026, 12, 7, 16, 0, tzinfo=EASTERN_TZ))),
-    )
-
-    assert await receipt_flatten.flatten_receipt_book_if_due(FakeSB(), now=_at("15:52")) == []
-    await receipt_flatten.flatten_receipt_book_if_due(FakeSB(), now=_at("15:58"))
-    assert len(calls) == 1, "the flatten must not run before its window opens"
 
 
 def _et(hhmm: str) -> datetime:

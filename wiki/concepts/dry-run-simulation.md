@@ -22,7 +22,7 @@ End-to-end simulation mode for the ingestion pipeline. It runs the complete mult
 
 ## Verification
 
-The mode is exercised by the hermetic test `apps/engine/tests/test_ingest_pipeline_optimizations.py::test_run_ingest_dry_run_bypasses_market_and_executes_no_trades`, which asserts the market check is not called, `execute_trade` is never invoked, and `save_decision` is never called. A live verification script lives at `apps/engine/scripts/dry_run_ingest_optimizations.py`.
+The mode is exercised by the hermetic test apps/engine/tests/test_ingest_pipeline_optimizations.py::test_run_ingest_dry_run_bypasses_market_and_executes_no_trades, which asserts the market check is not called, `execute_trade` is never invoked, and `save_decision` is never called. A live verification script lives at `apps/engine/scripts/dry_run_ingest_optimizations.py`.
 
 ## Related
 

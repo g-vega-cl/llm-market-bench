@@ -14,7 +14,6 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AutoresearchBacktestRouteImport } from './routes/autoresearch-backtest'
 import { Route as BarometerAuditRouteImport } from './routes/barometer-audit'
-import { Route as BuildRouteImport } from './routes/build'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CompaniesRouteImport } from './routes/companies'
 import { Route as DailyPredictionsBacktestRouteImport } from './routes/daily-predictions-backtest'
@@ -22,15 +21,12 @@ import { Route as DisclaimerRouteImport } from './routes/disclaimer'
 import { Route as EarningsAuditRouteImport } from './routes/earnings-audit'
 import { Route as GeneratedNewslettersRouteImport } from './routes/generated-newsletters'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
-import { Route as HowToStartRouteImport } from './routes/how-to-start'
 import { Route as LabRouteImport } from './routes/lab'
 import { Route as LiveTraderRouteImport } from './routes/live-trader'
 import { Route as LlmLogsRouteImport } from './routes/llm-logs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
-import { Route as PersonalityRouteImport } from './routes/personality'
 import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as RecipesDemoRouteImport } from './routes/recipes-demo'
 import { Route as RenkoRouteImport } from './routes/renko'
 import { Route as RetiredAgentsRouteImport } from './routes/retired-agents'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -48,26 +44,13 @@ import { Route as DailyPredictionsIndexRouteImport } from './routes/daily-predic
 import { Route as LeaderboardIndexRouteImport } from './routes/leaderboard/index'
 import { Route as MarketOverviewIndexRouteImport } from './routes/market-overview/index'
 import { Route as MemoriesIndexRouteImport } from './routes/memories/index'
-import { Route as PersonalityIndexRouteImport } from './routes/personality/index'
 import { Route as PortfoliosIndexRouteImport } from './routes/portfolios/index'
 import { Route as PortfoliosPortfolioIdRouteImport } from './routes/portfolios/$portfolioId'
 import { Route as PromptsIndexRouteImport } from './routes/prompts/index'
-import { Route as PromptsRecipeIdRouteImport } from './routes/prompts/$recipeId'
 import { Route as ReasoningIndexRouteImport } from './routes/reasoning/index'
-import { Route as RecipesIndexRouteImport } from './routes/recipes/index'
-import { Route as RecipesRecipeIdRouteRouteImport } from './routes/recipes/$recipeId/route'
 import { Route as MemoriesChainMemoryIdRouteImport } from './routes/memories/chain/$memoryId'
-import { Route as PersonalityTCodeRouteImport } from './routes/personality/t/$code'
 import { Route as PromptsSystemSlugRouteImport } from './routes/prompts/system/$slug'
 import { Route as PromptsTraderTrackRouteImport } from './routes/prompts/trader/$track'
-import { Route as RecipesRecipeIdIndexRouteImport } from './routes/recipes/$recipeId/index'
-import { Route as RecipesRecipeIdBehaviorRouteImport } from './routes/recipes/$recipeId/behavior'
-import { Route as RecipesRecipeIdEditRouteImport } from './routes/recipes/$recipeId/edit'
-import { Route as RecipesRecipeIdPerformanceRouteImport } from './routes/recipes/$recipeId/performance'
-import { Route as RecipesBacktestJobIdRouteImport } from './routes/recipes/backtest/$jobId'
-import { Route as RecipesLiveRecipeIdRouteRouteImport } from './routes/recipes/live/$recipeId/route'
-import { Route as RecipesLiveRecipeIdIndexRouteImport } from './routes/recipes/live/$recipeId/index'
-import { Route as RecipesLiveRecipeIdRunsRouteImport } from './routes/recipes/live/$recipeId/runs'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -91,11 +74,6 @@ const AutoresearchBacktestRoute = AutoresearchBacktestRouteImport.update({
 const BarometerAuditRoute = BarometerAuditRouteImport.update({
   id: '/barometer-audit',
   path: '/barometer-audit',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BuildRoute = BuildRouteImport.update({
-  id: '/build',
-  path: '/build',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatRoute = ChatRouteImport.update({
@@ -134,11 +112,6 @@ const HowItWorksRoute = HowItWorksRouteImport.update({
   path: '/how-it-works',
   getParentRoute: () => rootRouteImport,
 } as any)
-const HowToStartRoute = HowToStartRouteImport.update({
-  id: '/how-to-start',
-  path: '/how-to-start',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LabRoute = LabRouteImport.update({
   id: '/lab',
   path: '/lab',
@@ -164,19 +137,9 @@ const LogoutRoute = LogoutRouteImport.update({
   path: '/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PersonalityRoute = PersonalityRouteImport.update({
-  id: '/personality',
-  path: '/personality',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RecipesDemoRoute = RecipesDemoRouteImport.update({
-  id: '/recipes-demo',
-  path: '/recipes-demo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RenkoRoute = RenkoRouteImport.update({
@@ -264,11 +227,6 @@ const MemoriesIndexRoute = MemoriesIndexRouteImport.update({
   path: '/memories/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PersonalityIndexRoute = PersonalityIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => PersonalityRoute,
-} as any)
 const PortfoliosIndexRoute = PortfoliosIndexRouteImport.update({
   id: '/portfolios/',
   path: '/portfolios/',
@@ -284,35 +242,15 @@ const PromptsIndexRoute = PromptsIndexRouteImport.update({
   path: '/prompts/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PromptsRecipeIdRoute = PromptsRecipeIdRouteImport.update({
-  id: '/prompts/$recipeId',
-  path: '/prompts/$recipeId',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ReasoningIndexRoute = ReasoningIndexRouteImport.update({
   id: '/reasoning/',
   path: '/reasoning/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RecipesIndexRoute = RecipesIndexRouteImport.update({
-  id: '/recipes/',
-  path: '/recipes/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RecipesRecipeIdRouteRoute = RecipesRecipeIdRouteRouteImport.update({
-  id: '/recipes/$recipeId',
-  path: '/recipes/$recipeId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MemoriesChainMemoryIdRoute = MemoriesChainMemoryIdRouteImport.update({
   id: '/memories/chain/$memoryId',
   path: '/memories/chain/$memoryId',
   getParentRoute: () => rootRouteImport,
-} as any)
-const PersonalityTCodeRoute = PersonalityTCodeRouteImport.update({
-  id: '/t/$code',
-  path: '/t/$code',
-  getParentRoute: () => PersonalityRoute,
 } as any)
 const PromptsSystemSlugRoute = PromptsSystemSlugRouteImport.update({
   id: '/prompts/system/$slug',
@@ -324,56 +262,12 @@ const PromptsTraderTrackRoute = PromptsTraderTrackRouteImport.update({
   path: '/prompts/trader/$track',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RecipesRecipeIdIndexRoute = RecipesRecipeIdIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => RecipesRecipeIdRouteRoute,
-} as any)
-const RecipesRecipeIdBehaviorRoute = RecipesRecipeIdBehaviorRouteImport.update({
-  id: '/behavior',
-  path: '/behavior',
-  getParentRoute: () => RecipesRecipeIdRouteRoute,
-} as any)
-const RecipesRecipeIdEditRoute = RecipesRecipeIdEditRouteImport.update({
-  id: '/edit',
-  path: '/edit',
-  getParentRoute: () => RecipesRecipeIdRouteRoute,
-} as any)
-const RecipesRecipeIdPerformanceRoute =
-  RecipesRecipeIdPerformanceRouteImport.update({
-    id: '/performance',
-    path: '/performance',
-    getParentRoute: () => RecipesRecipeIdRouteRoute,
-  } as any)
-const RecipesBacktestJobIdRoute = RecipesBacktestJobIdRouteImport.update({
-  id: '/recipes/backtest/$jobId',
-  path: '/recipes/backtest/$jobId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RecipesLiveRecipeIdRouteRoute =
-  RecipesLiveRecipeIdRouteRouteImport.update({
-    id: '/recipes/live/$recipeId',
-    path: '/recipes/live/$recipeId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const RecipesLiveRecipeIdIndexRoute =
-  RecipesLiveRecipeIdIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => RecipesLiveRecipeIdRouteRoute,
-  } as any)
-const RecipesLiveRecipeIdRunsRoute = RecipesLiveRecipeIdRunsRouteImport.update({
-  id: '/runs',
-  path: '/runs',
-  getParentRoute: () => RecipesLiveRecipeIdRouteRoute,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/autoresearch-backtest': typeof AutoresearchBacktestRoute
   '/barometer-audit': typeof BarometerAuditRoute
-  '/build': typeof BuildRoute
   '/chat': typeof ChatRoute
   '/companies': typeof CompaniesRouteWithChildren
   '/daily-predictions-backtest': typeof DailyPredictionsBacktestRoute
@@ -381,26 +275,21 @@ export interface FileRoutesByFullPath {
   '/earnings-audit': typeof EarningsAuditRoute
   '/generated-newsletters': typeof GeneratedNewslettersRoute
   '/how-it-works': typeof HowItWorksRoute
-  '/how-to-start': typeof HowToStartRoute
   '/lab': typeof LabRoute
   '/live-trader': typeof LiveTraderRoute
   '/llm-logs': typeof LlmLogsRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
-  '/personality': typeof PersonalityRouteWithChildren
   '/privacy': typeof PrivacyRoute
-  '/recipes-demo': typeof RecipesDemoRoute
   '/renko': typeof RenkoRoute
   '/retired-agents': typeof RetiredAgentsRoute
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
   '/today': typeof TodayRoute
-  '/recipes/$recipeId': typeof RecipesRecipeIdRouteRouteWithChildren
   '/profile': typeof AuthedProfileRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/companies/$ticker': typeof CompaniesTickerRoute
   '/portfolios/$portfolioId': typeof PortfoliosPortfolioIdRoute
-  '/prompts/$recipeId': typeof PromptsRecipeIdRoute
   '/ai-predictions/': typeof AiPredictionsIndexRoute
   '/audits/': typeof AuditsIndexRoute
   '/autoresearch/': typeof AutoresearchIndexRoute
@@ -410,30 +299,18 @@ export interface FileRoutesByFullPath {
   '/leaderboard/': typeof LeaderboardIndexRoute
   '/market-overview/': typeof MarketOverviewIndexRoute
   '/memories/': typeof MemoriesIndexRoute
-  '/personality/': typeof PersonalityIndexRoute
   '/portfolios/': typeof PortfoliosIndexRoute
   '/prompts/': typeof PromptsIndexRoute
   '/reasoning/': typeof ReasoningIndexRoute
-  '/recipes/': typeof RecipesIndexRoute
-  '/recipes/live/$recipeId': typeof RecipesLiveRecipeIdRouteRouteWithChildren
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
-  '/personality/t/$code': typeof PersonalityTCodeRoute
   '/prompts/system/$slug': typeof PromptsSystemSlugRoute
   '/prompts/trader/$track': typeof PromptsTraderTrackRoute
-  '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
-  '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
-  '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
-  '/recipes/backtest/$jobId': typeof RecipesBacktestJobIdRoute
-  '/recipes/$recipeId/': typeof RecipesRecipeIdIndexRoute
-  '/recipes/live/$recipeId/runs': typeof RecipesLiveRecipeIdRunsRoute
-  '/recipes/live/$recipeId/': typeof RecipesLiveRecipeIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/autoresearch-backtest': typeof AutoresearchBacktestRoute
   '/barometer-audit': typeof BarometerAuditRoute
-  '/build': typeof BuildRoute
   '/chat': typeof ChatRoute
   '/companies': typeof CompaniesRouteWithChildren
   '/daily-predictions-backtest': typeof DailyPredictionsBacktestRoute
@@ -441,14 +318,12 @@ export interface FileRoutesByTo {
   '/earnings-audit': typeof EarningsAuditRoute
   '/generated-newsletters': typeof GeneratedNewslettersRoute
   '/how-it-works': typeof HowItWorksRoute
-  '/how-to-start': typeof HowToStartRoute
   '/lab': typeof LabRoute
   '/live-trader': typeof LiveTraderRoute
   '/llm-logs': typeof LlmLogsRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/privacy': typeof PrivacyRoute
-  '/recipes-demo': typeof RecipesDemoRoute
   '/renko': typeof RenkoRoute
   '/retired-agents': typeof RetiredAgentsRoute
   '/signup': typeof SignupRoute
@@ -458,7 +333,6 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/companies/$ticker': typeof CompaniesTickerRoute
   '/portfolios/$portfolioId': typeof PortfoliosPortfolioIdRoute
-  '/prompts/$recipeId': typeof PromptsRecipeIdRoute
   '/ai-predictions': typeof AiPredictionsIndexRoute
   '/audits': typeof AuditsIndexRoute
   '/autoresearch': typeof AutoresearchIndexRoute
@@ -468,22 +342,12 @@ export interface FileRoutesByTo {
   '/leaderboard': typeof LeaderboardIndexRoute
   '/market-overview': typeof MarketOverviewIndexRoute
   '/memories': typeof MemoriesIndexRoute
-  '/personality': typeof PersonalityIndexRoute
   '/portfolios': typeof PortfoliosIndexRoute
   '/prompts': typeof PromptsIndexRoute
   '/reasoning': typeof ReasoningIndexRoute
-  '/recipes': typeof RecipesIndexRoute
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
-  '/personality/t/$code': typeof PersonalityTCodeRoute
   '/prompts/system/$slug': typeof PromptsSystemSlugRoute
   '/prompts/trader/$track': typeof PromptsTraderTrackRoute
-  '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
-  '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
-  '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
-  '/recipes/backtest/$jobId': typeof RecipesBacktestJobIdRoute
-  '/recipes/$recipeId': typeof RecipesRecipeIdIndexRoute
-  '/recipes/live/$recipeId/runs': typeof RecipesLiveRecipeIdRunsRoute
-  '/recipes/live/$recipeId': typeof RecipesLiveRecipeIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -492,7 +356,6 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/autoresearch-backtest': typeof AutoresearchBacktestRoute
   '/barometer-audit': typeof BarometerAuditRoute
-  '/build': typeof BuildRoute
   '/chat': typeof ChatRoute
   '/companies': typeof CompaniesRouteWithChildren
   '/daily-predictions-backtest': typeof DailyPredictionsBacktestRoute
@@ -500,26 +363,21 @@ export interface FileRoutesById {
   '/earnings-audit': typeof EarningsAuditRoute
   '/generated-newsletters': typeof GeneratedNewslettersRoute
   '/how-it-works': typeof HowItWorksRoute
-  '/how-to-start': typeof HowToStartRoute
   '/lab': typeof LabRoute
   '/live-trader': typeof LiveTraderRoute
   '/llm-logs': typeof LlmLogsRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
-  '/personality': typeof PersonalityRouteWithChildren
   '/privacy': typeof PrivacyRoute
-  '/recipes-demo': typeof RecipesDemoRoute
   '/renko': typeof RenkoRoute
   '/retired-agents': typeof RetiredAgentsRoute
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
   '/today': typeof TodayRoute
-  '/recipes/$recipeId': typeof RecipesRecipeIdRouteRouteWithChildren
   '/_authed/profile': typeof AuthedProfileRoute
   '/auth_/callback': typeof AuthCallbackRoute
   '/companies/$ticker': typeof CompaniesTickerRoute
   '/portfolios/$portfolioId': typeof PortfoliosPortfolioIdRoute
-  '/prompts/$recipeId': typeof PromptsRecipeIdRoute
   '/ai-predictions/': typeof AiPredictionsIndexRoute
   '/audits/': typeof AuditsIndexRoute
   '/autoresearch/': typeof AutoresearchIndexRoute
@@ -529,23 +387,12 @@ export interface FileRoutesById {
   '/leaderboard/': typeof LeaderboardIndexRoute
   '/market-overview/': typeof MarketOverviewIndexRoute
   '/memories/': typeof MemoriesIndexRoute
-  '/personality/': typeof PersonalityIndexRoute
   '/portfolios/': typeof PortfoliosIndexRoute
   '/prompts/': typeof PromptsIndexRoute
   '/reasoning/': typeof ReasoningIndexRoute
-  '/recipes/': typeof RecipesIndexRoute
-  '/recipes/live/$recipeId': typeof RecipesLiveRecipeIdRouteRouteWithChildren
   '/memories/chain/$memoryId': typeof MemoriesChainMemoryIdRoute
-  '/personality/t/$code': typeof PersonalityTCodeRoute
   '/prompts/system/$slug': typeof PromptsSystemSlugRoute
   '/prompts/trader/$track': typeof PromptsTraderTrackRoute
-  '/recipes/$recipeId/behavior': typeof RecipesRecipeIdBehaviorRoute
-  '/recipes/$recipeId/edit': typeof RecipesRecipeIdEditRoute
-  '/recipes/$recipeId/performance': typeof RecipesRecipeIdPerformanceRoute
-  '/recipes/backtest/$jobId': typeof RecipesBacktestJobIdRoute
-  '/recipes/$recipeId/': typeof RecipesRecipeIdIndexRoute
-  '/recipes/live/$recipeId/runs': typeof RecipesLiveRecipeIdRunsRoute
-  '/recipes/live/$recipeId/': typeof RecipesLiveRecipeIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -554,7 +401,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/autoresearch-backtest'
     | '/barometer-audit'
-    | '/build'
     | '/chat'
     | '/companies'
     | '/daily-predictions-backtest'
@@ -562,26 +408,21 @@ export interface FileRouteTypes {
     | '/earnings-audit'
     | '/generated-newsletters'
     | '/how-it-works'
-    | '/how-to-start'
     | '/lab'
     | '/live-trader'
     | '/llm-logs'
     | '/login'
     | '/logout'
-    | '/personality'
     | '/privacy'
-    | '/recipes-demo'
     | '/renko'
     | '/retired-agents'
     | '/signup'
     | '/terms'
     | '/today'
-    | '/recipes/$recipeId'
     | '/profile'
     | '/auth/callback'
     | '/companies/$ticker'
     | '/portfolios/$portfolioId'
-    | '/prompts/$recipeId'
     | '/ai-predictions/'
     | '/audits/'
     | '/autoresearch/'
@@ -591,30 +432,18 @@ export interface FileRouteTypes {
     | '/leaderboard/'
     | '/market-overview/'
     | '/memories/'
-    | '/personality/'
     | '/portfolios/'
     | '/prompts/'
     | '/reasoning/'
-    | '/recipes/'
-    | '/recipes/live/$recipeId'
     | '/memories/chain/$memoryId'
-    | '/personality/t/$code'
     | '/prompts/system/$slug'
     | '/prompts/trader/$track'
-    | '/recipes/$recipeId/behavior'
-    | '/recipes/$recipeId/edit'
-    | '/recipes/$recipeId/performance'
-    | '/recipes/backtest/$jobId'
-    | '/recipes/$recipeId/'
-    | '/recipes/live/$recipeId/runs'
-    | '/recipes/live/$recipeId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/autoresearch-backtest'
     | '/barometer-audit'
-    | '/build'
     | '/chat'
     | '/companies'
     | '/daily-predictions-backtest'
@@ -622,14 +451,12 @@ export interface FileRouteTypes {
     | '/earnings-audit'
     | '/generated-newsletters'
     | '/how-it-works'
-    | '/how-to-start'
     | '/lab'
     | '/live-trader'
     | '/llm-logs'
     | '/login'
     | '/logout'
     | '/privacy'
-    | '/recipes-demo'
     | '/renko'
     | '/retired-agents'
     | '/signup'
@@ -639,7 +466,6 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/companies/$ticker'
     | '/portfolios/$portfolioId'
-    | '/prompts/$recipeId'
     | '/ai-predictions'
     | '/audits'
     | '/autoresearch'
@@ -649,22 +475,12 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/market-overview'
     | '/memories'
-    | '/personality'
     | '/portfolios'
     | '/prompts'
     | '/reasoning'
-    | '/recipes'
     | '/memories/chain/$memoryId'
-    | '/personality/t/$code'
     | '/prompts/system/$slug'
     | '/prompts/trader/$track'
-    | '/recipes/$recipeId/behavior'
-    | '/recipes/$recipeId/edit'
-    | '/recipes/$recipeId/performance'
-    | '/recipes/backtest/$jobId'
-    | '/recipes/$recipeId'
-    | '/recipes/live/$recipeId/runs'
-    | '/recipes/live/$recipeId'
   id:
     | '__root__'
     | '/'
@@ -672,7 +488,6 @@ export interface FileRouteTypes {
     | '/auth'
     | '/autoresearch-backtest'
     | '/barometer-audit'
-    | '/build'
     | '/chat'
     | '/companies'
     | '/daily-predictions-backtest'
@@ -680,26 +495,21 @@ export interface FileRouteTypes {
     | '/earnings-audit'
     | '/generated-newsletters'
     | '/how-it-works'
-    | '/how-to-start'
     | '/lab'
     | '/live-trader'
     | '/llm-logs'
     | '/login'
     | '/logout'
-    | '/personality'
     | '/privacy'
-    | '/recipes-demo'
     | '/renko'
     | '/retired-agents'
     | '/signup'
     | '/terms'
     | '/today'
-    | '/recipes/$recipeId'
     | '/_authed/profile'
     | '/auth_/callback'
     | '/companies/$ticker'
     | '/portfolios/$portfolioId'
-    | '/prompts/$recipeId'
     | '/ai-predictions/'
     | '/audits/'
     | '/autoresearch/'
@@ -709,23 +519,12 @@ export interface FileRouteTypes {
     | '/leaderboard/'
     | '/market-overview/'
     | '/memories/'
-    | '/personality/'
     | '/portfolios/'
     | '/prompts/'
     | '/reasoning/'
-    | '/recipes/'
-    | '/recipes/live/$recipeId'
     | '/memories/chain/$memoryId'
-    | '/personality/t/$code'
     | '/prompts/system/$slug'
     | '/prompts/trader/$track'
-    | '/recipes/$recipeId/behavior'
-    | '/recipes/$recipeId/edit'
-    | '/recipes/$recipeId/performance'
-    | '/recipes/backtest/$jobId'
-    | '/recipes/$recipeId/'
-    | '/recipes/live/$recipeId/runs'
-    | '/recipes/live/$recipeId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -734,7 +533,6 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   AutoresearchBacktestRoute: typeof AutoresearchBacktestRoute
   BarometerAuditRoute: typeof BarometerAuditRoute
-  BuildRoute: typeof BuildRoute
   ChatRoute: typeof ChatRoute
   CompaniesRoute: typeof CompaniesRouteWithChildren
   DailyPredictionsBacktestRoute: typeof DailyPredictionsBacktestRoute
@@ -742,24 +540,19 @@ export interface RootRouteChildren {
   EarningsAuditRoute: typeof EarningsAuditRoute
   GeneratedNewslettersRoute: typeof GeneratedNewslettersRoute
   HowItWorksRoute: typeof HowItWorksRoute
-  HowToStartRoute: typeof HowToStartRoute
   LabRoute: typeof LabRoute
   LiveTraderRoute: typeof LiveTraderRoute
   LlmLogsRoute: typeof LlmLogsRoute
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
-  PersonalityRoute: typeof PersonalityRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
-  RecipesDemoRoute: typeof RecipesDemoRoute
   RenkoRoute: typeof RenkoRoute
   RetiredAgentsRoute: typeof RetiredAgentsRoute
   SignupRoute: typeof SignupRoute
   TermsRoute: typeof TermsRoute
   TodayRoute: typeof TodayRoute
-  RecipesRecipeIdRouteRoute: typeof RecipesRecipeIdRouteRouteWithChildren
   AuthCallbackRoute: typeof AuthCallbackRoute
   PortfoliosPortfolioIdRoute: typeof PortfoliosPortfolioIdRoute
-  PromptsRecipeIdRoute: typeof PromptsRecipeIdRoute
   AiPredictionsIndexRoute: typeof AiPredictionsIndexRoute
   AuditsIndexRoute: typeof AuditsIndexRoute
   AutoresearchIndexRoute: typeof AutoresearchIndexRoute
@@ -772,12 +565,9 @@ export interface RootRouteChildren {
   PortfoliosIndexRoute: typeof PortfoliosIndexRoute
   PromptsIndexRoute: typeof PromptsIndexRoute
   ReasoningIndexRoute: typeof ReasoningIndexRoute
-  RecipesIndexRoute: typeof RecipesIndexRoute
-  RecipesLiveRecipeIdRouteRoute: typeof RecipesLiveRecipeIdRouteRouteWithChildren
   MemoriesChainMemoryIdRoute: typeof MemoriesChainMemoryIdRoute
   PromptsSystemSlugRoute: typeof PromptsSystemSlugRoute
   PromptsTraderTrackRoute: typeof PromptsTraderTrackRoute
-  RecipesBacktestJobIdRoute: typeof RecipesBacktestJobIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -815,13 +605,6 @@ declare module '@tanstack/react-router' {
       path: '/barometer-audit'
       fullPath: '/barometer-audit'
       preLoaderRoute: typeof BarometerAuditRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/build': {
-      id: '/build'
-      path: '/build'
-      fullPath: '/build'
-      preLoaderRoute: typeof BuildRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat': {
@@ -873,13 +656,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HowItWorksRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/how-to-start': {
-      id: '/how-to-start'
-      path: '/how-to-start'
-      fullPath: '/how-to-start'
-      preLoaderRoute: typeof HowToStartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/lab': {
       id: '/lab'
       path: '/lab'
@@ -915,25 +691,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/personality': {
-      id: '/personality'
-      path: '/personality'
-      fullPath: '/personality'
-      preLoaderRoute: typeof PersonalityRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/recipes-demo': {
-      id: '/recipes-demo'
-      path: '/recipes-demo'
-      fullPath: '/recipes-demo'
-      preLoaderRoute: typeof RecipesDemoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/renko': {
@@ -1055,13 +817,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemoriesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/personality/': {
-      id: '/personality/'
-      path: '/'
-      fullPath: '/personality/'
-      preLoaderRoute: typeof PersonalityIndexRouteImport
-      parentRoute: typeof PersonalityRoute
-    }
     '/portfolios/': {
       id: '/portfolios/'
       path: '/portfolios'
@@ -1083,32 +838,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PromptsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/prompts/$recipeId': {
-      id: '/prompts/$recipeId'
-      path: '/prompts/$recipeId'
-      fullPath: '/prompts/$recipeId'
-      preLoaderRoute: typeof PromptsRecipeIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/reasoning/': {
       id: '/reasoning/'
       path: '/reasoning'
       fullPath: '/reasoning/'
       preLoaderRoute: typeof ReasoningIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/recipes/': {
-      id: '/recipes/'
-      path: '/recipes'
-      fullPath: '/recipes/'
-      preLoaderRoute: typeof RecipesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/recipes/$recipeId': {
-      id: '/recipes/$recipeId'
-      path: '/recipes/$recipeId'
-      fullPath: '/recipes/$recipeId'
-      preLoaderRoute: typeof RecipesRecipeIdRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/memories/chain/$memoryId': {
@@ -1117,13 +851,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/memories/chain/$memoryId'
       preLoaderRoute: typeof MemoriesChainMemoryIdRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/personality/t/$code': {
-      id: '/personality/t/$code'
-      path: '/t/$code'
-      fullPath: '/personality/t/$code'
-      preLoaderRoute: typeof PersonalityTCodeRouteImport
-      parentRoute: typeof PersonalityRoute
     }
     '/prompts/system/$slug': {
       id: '/prompts/system/$slug'
@@ -1138,62 +865,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/prompts/trader/$track'
       preLoaderRoute: typeof PromptsTraderTrackRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/recipes/$recipeId/': {
-      id: '/recipes/$recipeId/'
-      path: '/'
-      fullPath: '/recipes/$recipeId/'
-      preLoaderRoute: typeof RecipesRecipeIdIndexRouteImport
-      parentRoute: typeof RecipesRecipeIdRouteRoute
-    }
-    '/recipes/$recipeId/behavior': {
-      id: '/recipes/$recipeId/behavior'
-      path: '/behavior'
-      fullPath: '/recipes/$recipeId/behavior'
-      preLoaderRoute: typeof RecipesRecipeIdBehaviorRouteImport
-      parentRoute: typeof RecipesRecipeIdRouteRoute
-    }
-    '/recipes/$recipeId/edit': {
-      id: '/recipes/$recipeId/edit'
-      path: '/edit'
-      fullPath: '/recipes/$recipeId/edit'
-      preLoaderRoute: typeof RecipesRecipeIdEditRouteImport
-      parentRoute: typeof RecipesRecipeIdRouteRoute
-    }
-    '/recipes/$recipeId/performance': {
-      id: '/recipes/$recipeId/performance'
-      path: '/performance'
-      fullPath: '/recipes/$recipeId/performance'
-      preLoaderRoute: typeof RecipesRecipeIdPerformanceRouteImport
-      parentRoute: typeof RecipesRecipeIdRouteRoute
-    }
-    '/recipes/backtest/$jobId': {
-      id: '/recipes/backtest/$jobId'
-      path: '/recipes/backtest/$jobId'
-      fullPath: '/recipes/backtest/$jobId'
-      preLoaderRoute: typeof RecipesBacktestJobIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/recipes/live/$recipeId': {
-      id: '/recipes/live/$recipeId'
-      path: '/recipes/live/$recipeId'
-      fullPath: '/recipes/live/$recipeId'
-      preLoaderRoute: typeof RecipesLiveRecipeIdRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/recipes/live/$recipeId/': {
-      id: '/recipes/live/$recipeId/'
-      path: '/'
-      fullPath: '/recipes/live/$recipeId/'
-      preLoaderRoute: typeof RecipesLiveRecipeIdIndexRouteImport
-      parentRoute: typeof RecipesLiveRecipeIdRouteRoute
-    }
-    '/recipes/live/$recipeId/runs': {
-      id: '/recipes/live/$recipeId/runs'
-      path: '/runs'
-      fullPath: '/recipes/live/$recipeId/runs'
-      preLoaderRoute: typeof RecipesLiveRecipeIdRunsRouteImport
-      parentRoute: typeof RecipesLiveRecipeIdRouteRoute
     }
   }
 }
@@ -1221,60 +892,12 @@ const CompaniesRouteWithChildren = CompaniesRoute._addFileChildren(
   CompaniesRouteChildren,
 )
 
-interface PersonalityRouteChildren {
-  PersonalityIndexRoute: typeof PersonalityIndexRoute
-  PersonalityTCodeRoute: typeof PersonalityTCodeRoute
-}
-
-const PersonalityRouteChildren: PersonalityRouteChildren = {
-  PersonalityIndexRoute: PersonalityIndexRoute,
-  PersonalityTCodeRoute: PersonalityTCodeRoute,
-}
-
-const PersonalityRouteWithChildren = PersonalityRoute._addFileChildren(
-  PersonalityRouteChildren,
-)
-
-interface RecipesRecipeIdRouteRouteChildren {
-  RecipesRecipeIdBehaviorRoute: typeof RecipesRecipeIdBehaviorRoute
-  RecipesRecipeIdEditRoute: typeof RecipesRecipeIdEditRoute
-  RecipesRecipeIdPerformanceRoute: typeof RecipesRecipeIdPerformanceRoute
-  RecipesRecipeIdIndexRoute: typeof RecipesRecipeIdIndexRoute
-}
-
-const RecipesRecipeIdRouteRouteChildren: RecipesRecipeIdRouteRouteChildren = {
-  RecipesRecipeIdBehaviorRoute: RecipesRecipeIdBehaviorRoute,
-  RecipesRecipeIdEditRoute: RecipesRecipeIdEditRoute,
-  RecipesRecipeIdPerformanceRoute: RecipesRecipeIdPerformanceRoute,
-  RecipesRecipeIdIndexRoute: RecipesRecipeIdIndexRoute,
-}
-
-const RecipesRecipeIdRouteRouteWithChildren =
-  RecipesRecipeIdRouteRoute._addFileChildren(RecipesRecipeIdRouteRouteChildren)
-
-interface RecipesLiveRecipeIdRouteRouteChildren {
-  RecipesLiveRecipeIdRunsRoute: typeof RecipesLiveRecipeIdRunsRoute
-  RecipesLiveRecipeIdIndexRoute: typeof RecipesLiveRecipeIdIndexRoute
-}
-
-const RecipesLiveRecipeIdRouteRouteChildren: RecipesLiveRecipeIdRouteRouteChildren =
-  {
-    RecipesLiveRecipeIdRunsRoute: RecipesLiveRecipeIdRunsRoute,
-    RecipesLiveRecipeIdIndexRoute: RecipesLiveRecipeIdIndexRoute,
-  }
-
-const RecipesLiveRecipeIdRouteRouteWithChildren =
-  RecipesLiveRecipeIdRouteRoute._addFileChildren(
-    RecipesLiveRecipeIdRouteRouteChildren,
-  )
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthedRoute: AuthedRouteWithChildren,
   AuthRoute: AuthRoute,
   AutoresearchBacktestRoute: AutoresearchBacktestRoute,
   BarometerAuditRoute: BarometerAuditRoute,
-  BuildRoute: BuildRoute,
   ChatRoute: ChatRoute,
   CompaniesRoute: CompaniesRouteWithChildren,
   DailyPredictionsBacktestRoute: DailyPredictionsBacktestRoute,
@@ -1282,24 +905,19 @@ const rootRouteChildren: RootRouteChildren = {
   EarningsAuditRoute: EarningsAuditRoute,
   GeneratedNewslettersRoute: GeneratedNewslettersRoute,
   HowItWorksRoute: HowItWorksRoute,
-  HowToStartRoute: HowToStartRoute,
   LabRoute: LabRoute,
   LiveTraderRoute: LiveTraderRoute,
   LlmLogsRoute: LlmLogsRoute,
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
-  PersonalityRoute: PersonalityRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
-  RecipesDemoRoute: RecipesDemoRoute,
   RenkoRoute: RenkoRoute,
   RetiredAgentsRoute: RetiredAgentsRoute,
   SignupRoute: SignupRoute,
   TermsRoute: TermsRoute,
   TodayRoute: TodayRoute,
-  RecipesRecipeIdRouteRoute: RecipesRecipeIdRouteRouteWithChildren,
   AuthCallbackRoute: AuthCallbackRoute,
   PortfoliosPortfolioIdRoute: PortfoliosPortfolioIdRoute,
-  PromptsRecipeIdRoute: PromptsRecipeIdRoute,
   AiPredictionsIndexRoute: AiPredictionsIndexRoute,
   AuditsIndexRoute: AuditsIndexRoute,
   AutoresearchIndexRoute: AutoresearchIndexRoute,
@@ -1312,12 +930,9 @@ const rootRouteChildren: RootRouteChildren = {
   PortfoliosIndexRoute: PortfoliosIndexRoute,
   PromptsIndexRoute: PromptsIndexRoute,
   ReasoningIndexRoute: ReasoningIndexRoute,
-  RecipesIndexRoute: RecipesIndexRoute,
-  RecipesLiveRecipeIdRouteRoute: RecipesLiveRecipeIdRouteRouteWithChildren,
   MemoriesChainMemoryIdRoute: MemoriesChainMemoryIdRoute,
   PromptsSystemSlugRoute: PromptsSystemSlugRoute,
   PromptsTraderTrackRoute: PromptsTraderTrackRoute,
-  RecipesBacktestJobIdRoute: RecipesBacktestJobIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

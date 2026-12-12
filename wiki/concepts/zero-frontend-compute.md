@@ -51,15 +51,15 @@ The project maintains canonical implementations of this pattern:
 | **Market Barometer** | Ingests 23 macro assets across 6 categories and computes historical z-scores and sentiment in `apps/engine/core/macro_tracker.py`. | `public.market_barometer_history` | `fetchMarketBarometer` loads pre-aggregated status and trend records. |
 | **Earnings Alpha** | Calculates historical post-earnings drift and probability distributions in engine ingestion. | `public.earnings_alpha` | `fetchEarningsCalendar` reads pre-calculated alpha metrics directly. |
 | **AI Memories Search** | Full-Text Search on `public.memories.content` via PostgreSQL GIN index (`to_tsvector`). | `public.memories` | `searchMemories` queries scalar projection with `textSearch(..., { type: 'websearch' })` and explicit limit (0ms JS compute, zero vector egress). |
-| **Recipe Public Stats** | `apps/engine/recipes/public_stats.py` rebuilds board tables each runner cycle (`return_pct`, `spy_return_pct`, `trade_count`, `open_positions`, `runs_today`, `last_action`, `resolved_model`). | `public.recipe_public_stats`, `public.recipe_desk_summary`, `public.recipe_desk_feed` | `/recipes` dashboard reads materialised summary + feed; `/recipes/backtest/$jobId` reads `result_json` from queue. |
-| **User Bot Leaderboard Stats** | `apps/engine/recipes/public_stats.py` (`refresh_user_bot_leaderboard_stats`) computes 7d/30d/90d/All-Time metrics from `paper_cash`, `paper_positions`, `paper_trades`, `paper_equity_curve` for every public non-archived single-stage user bot. | `public.user_bot_leaderboard_stats` | `/leaderboard` calls STABLE `get_leaderboard_page` RPC which reads pre-materialized rows — zero JSONB unpacking on request path. |
+| **Recipe Public Stats** | apps/engine/recipes/public_stats.py rebuilds board tables each runner cycle (`return_pct`, `spy_return_pct`, `trade_count`, `open_positions`, `runs_today`, `last_action`, `resolved_model`). | `public.recipe_public_stats`, `public.recipe_desk_summary`, `public.recipe_desk_feed` | `/recipes` dashboard reads materialised summary + feed; `/recipes/backtest/$jobId` reads `result_json` from queue. |
+| **User Bot Leaderboard Stats** | apps/engine/recipes/public_stats.py (`refresh_user_bot_leaderboard_stats`) computes 7d/30d/90d/All-Time metrics from `paper_cash`, `paper_positions`, `paper_trades`, `paper_equity_curve` for every public non-archived single-stage user bot. | `public.user_bot_leaderboard_stats` | `/leaderboard` calls STABLE `get_leaderboard_page` RPC which reads pre-materialized rows — zero JSONB unpacking on request path. |
 | **Portfolio Comparison** | `apps/web/src/features/portfolios/api/fetch-portfolios.ts` — `fetchCachedComparisonData` with 4-hour server TTL, `precomputeAllTimeframes` for 7d/30d/90d/all slices. | `public.portfolio_performance` (source) | `LeaderboardPage` loads precomputed timeframes via `initialComparisonData`; chart switches are O(1) map lookups. |
 
 ---
 
 ## Web Read Path Standards
 
-All API fetchers in `apps/web/src/features/**/api/fetch-*.ts` must adhere to these rules:
+All API fetchers in apps/web/src/features/**/api/fetch-*.ts must adhere to these rules:
 
 1. **Never Select Raw Vectors**: Never include `concept_vector`, `embedding`, or large unindexed JSON blobs in `.select()` queries.
 2. **Sub-100KB Payloads**: Enforce explicit pagination (`.range()` or `.limit()`) and scalar column lists.

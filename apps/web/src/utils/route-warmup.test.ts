@@ -12,10 +12,11 @@ import {
 } from './route-warmup';
 
 describe('route-warmup', () => {
-    it('includes /recipes-demo, /recipes, /profile, and dynamic routes while excluding /today and /logout', () => {
-        expect(PRELOAD_WARMUP_ROUTES).toContain('/recipes-demo');
-        expect(PRELOAD_WARMUP_ROUTES).toContain('/recipes');
+    it('includes /lab, /profile, and dynamic routes while excluding /recipes, /today, and /logout', () => {
+        expect(PRELOAD_WARMUP_ROUTES).toContain('/lab');
         expect(PRELOAD_WARMUP_ROUTES).toContain('/profile');
+        expect(PRELOAD_WARMUP_ROUTES as readonly string[]).not.toContain('/recipes');
+        expect(PRELOAD_WARMUP_ROUTES as readonly string[]).not.toContain('/recipes-demo');
         expect(Object.keys(DYNAMIC_WARMUP_SAMPLE_PATHS)).toContain('/portfolios/$portfolioId');
         expect(PRELOAD_WARMUP_ROUTES as readonly string[]).not.toContain('/today');
         expect(PRELOAD_WARMUP_ROUTES as readonly string[]).not.toContain('/logout');
@@ -26,9 +27,9 @@ describe('route-warmup', () => {
         const beforeLoadSpy = vi.fn();
         const rootRoute = createRootRoute();
 
-        const recipesDemoRoute = createRoute({
+        const labRoute = createRoute({
             getParentRoute: () => rootRoute,
-            path: '/recipes-demo',
+            path: '/lab',
             beforeLoad: beforeLoadSpy,
             loader: loaderSpy,
         });
@@ -52,7 +53,7 @@ describe('route-warmup', () => {
         });
 
         const routeTree = rootRoute.addChildren([
-            recipesDemoRoute,
+            labRoute,
             dynamicPortfolioRoute,
             todayRedirectRoute,
             optedOutRoute,
@@ -68,7 +69,7 @@ describe('route-warmup', () => {
         await warmRouteChunks(router);
 
         const warmedIds = loadRouteChunkSpy.mock.calls.map(([route]) => route.id);
-        expect(warmedIds).toContain('/recipes-demo');
+        expect(warmedIds).toContain('/lab');
         expect(warmedIds).toContain('/portfolios/$portfolioId');
         expect(warmedIds).not.toContain('/today');
         expect(warmedIds).not.toContain('/logout');
@@ -79,8 +80,8 @@ describe('route-warmup', () => {
 
     it('stops warming remaining routes when AbortSignal aborts before completion', async () => {
         const rootRoute = createRootRoute();
-        const childA = createRoute({ getParentRoute: () => rootRoute, path: '/recipes-demo' });
-        const childB = createRoute({ getParentRoute: () => rootRoute, path: '/recipes' });
+        const childA = createRoute({ getParentRoute: () => rootRoute, path: '/lab' });
+        const childB = createRoute({ getParentRoute: () => rootRoute, path: '/audits' });
         const router = createRouter({
             routeTree: rootRoute.addChildren([childA, childB]),
             history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -90,7 +91,7 @@ describe('route-warmup', () => {
         const loadRouteChunkSpy = vi
             .spyOn(router, 'loadRouteChunk')
             .mockImplementation(async (route) => {
-                if (route.id === '/recipes-demo') {
+                if (route.id === '/lab') {
                     controller.abort();
                 }
             });
@@ -98,7 +99,7 @@ describe('route-warmup', () => {
         await warmRouteChunks(router, controller.signal);
 
         const warmedIds = loadRouteChunkSpy.mock.calls.map(([route]) => route.id);
-        expect(warmedIds).toContain('/recipes-demo');
-        expect(warmedIds).not.toContain('/recipes');
+        expect(warmedIds).toContain('/lab');
+        expect(warmedIds).not.toContain('/audits');
     });
 });

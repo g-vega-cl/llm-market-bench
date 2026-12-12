@@ -52,5 +52,5 @@ Never bundle multiple state-machine refactors into one PR. Pick one `P0`/`P1` ro
    - SQL: `CHECK` enum + cross-column `CHECK` + `BEFORE UPDATE` transition trigger + CAS writes.
    - Python: `StrEnum` / tagged dataclass union + explicit `ALLOWED_TRANSITIONS` guard failing fast.
    - Web: Discriminated union + pure helper/reducer (`useState` sprawl collapsed into one phase union).
-2. **Prove invariants mechanically**: add a Hypothesis `RuleBasedStateMachine` test (see `apps/engine/tests/test_portfolio_invariants_pbt.py`) or exhaustive transition-matrix unit test.
+2. **Prove invariants mechanically**: add a Hypothesis `RuleBasedStateMachine` test or exhaustive transition-matrix unit test.
 3. **Promote in docs**: move the completed machine from §3 (Debt) to §2 (Canonical Registry) in `wiki/concepts/state-machines.md`.

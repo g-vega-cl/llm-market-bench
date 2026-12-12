@@ -57,7 +57,7 @@ Fetchers that need the raw archive URL (for direct `fetch` calls outside the Sup
 | Supabase Cloud Auth URL | `SUPABASE_AUTH_URL` | `VITE_SUPABASE_AUTH_URL` |
 | Supabase Cloud Auth anon key | `SUPABASE_AUTH_ANON_KEY` | `VITE_SUPABASE_AUTH_ANON_KEY` |
 
-[[entities/rotate-secrets]] writes the `ARCHIVE_DB_*` keys into `apps/web/.env` and never overwrites the `SUPABASE_AUTH_*` cloud credentials. See [[concepts/env-based-secrets]].
+[[entities/rotate-secrets]] writes the `ARCHIVE_DB_*` keys into apps/web/.env and never overwrites the `SUPABASE_AUTH_*` cloud credentials. See [[concepts/env-based-secrets]].
 
 ## Data-Model Consequence
 

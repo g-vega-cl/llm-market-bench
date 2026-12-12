@@ -358,7 +358,7 @@ Because the public hostname load-balances across the workstation and MiniPC conn
 
 ## Configuration
 
-Environment variables (loaded strictly from `apps/free_llm_proxy/.env` to isolate secrets from `apps/engine/.env`):
+Environment variables (loaded strictly from apps/free_llm_proxy/.env to isolate secrets from apps/engine/.env):
 
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |

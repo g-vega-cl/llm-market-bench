@@ -108,7 +108,6 @@ test('fetchLeaderboardPage calls STABLE GET get_leaderboard_page RPC and parses 
         all: 14,
         llm: 5,
         system: 6,
-        user_bot: 3,
     });
 });
 

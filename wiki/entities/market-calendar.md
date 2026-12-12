@@ -68,7 +68,7 @@ Session lookups cache failures too (`_session_error_at`, TTL-scoped): an Alpaca 
 
 - `apps/engine/trading/runner.py` — `is_market_session_active()`, `calculate_seconds_to_market_open()`, and `_is_hooks_window()` (regular session plus the 5-minute closing-print tail via `session_for`). See [[entities/live-agent-trader]] and [[concepts/systematic-strategy-hooks]].
 - `apps/engine/execution/market_data.py` — `MarketDataManager` calls `get_market_calendar()` directly for `is_market_open()`, `is_trading_day()`, and `get_market_holidays()`, and the synchronous `is_premarket()` for pre-market detection (see [[entities/market-data]]).
-- `apps/engine/recipes/runner.py` — `_is_trading_day_et` calls `get_market_calendar().is_session_day` on a worker thread, after its own weekend/holiday fallback check.
+- apps/engine/recipes/runner.py — `_is_trading_day_et` calls `get_market_calendar().is_session_day` on a worker thread, after its own weekend/holiday fallback check.
 - `apps/engine/scripts/audit_30min_trader.py` — wires the calendar from `AlpacaBroker.client` before the audit run.
 
 ## Related

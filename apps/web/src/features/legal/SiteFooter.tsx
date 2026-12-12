@@ -16,8 +16,8 @@ export function SiteFooter() {
                         Benchify
                     </p>
                     <p className="text-xs leading-relaxed">
-                        Describe a trading bot, test it on point-in-time news, and see how it holds
-                        up. Research and benchmarking only.
+                        Audited live AI and systematic trading strategies benchmarked against SPY
+                        with external Alpaca receipts. Research and auditing only.
                     </p>
                     <FinancialDisclaimer />
                 </div>
@@ -26,17 +26,14 @@ export function SiteFooter() {
                     <p className="text-sm font-bold uppercase tracking-wider text-voxel-ink">
                         Learn
                     </p>
-                    <Link to="/how-to-start" className="w-fit hover:text-accent hover:underline">
-                        How to start
-                    </Link>
                     <Link to="/how-it-works" className="w-fit hover:text-accent hover:underline">
                         How it works
                     </Link>
-                    <Link to="/recipes" className="w-fit hover:text-accent hover:underline">
-                        Starter recipes
-                    </Link>
                     <Link to="/prompts" className="w-fit hover:text-accent hover:underline">
                         Prompt library
+                    </Link>
+                    <Link to="/audits" className="w-fit hover:text-accent hover:underline">
+                        Audits
                     </Link>
                 </div>
 

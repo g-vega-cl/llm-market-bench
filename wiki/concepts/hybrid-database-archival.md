@@ -63,7 +63,7 @@ The platform operates on a unified self-hosted PostgreSQL database with pgvector
    - Host Port: `5433` (container port 5432), bound to `${BIND_ADDRESS:-0.0.0.0}` so the secondary MiniPC can stream WAL over Tailscale
    - Database: `market_bench_archive`
    - Extensions: `vector`, `uuid-ossp`, `pgcrypto` installed in `extensions` and `public` search paths.
-   - Migrations: 100% schema parity with Supabase through `db/migrations/*.sql`.
+   - Migrations: 100% schema parity with Supabase through db/migrations/*.sql.
 
 2. **PostgREST Engine (`archive-postgrest`)**:
    - Container: `postgrest/postgrest:latest`

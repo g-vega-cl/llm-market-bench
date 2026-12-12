@@ -4,8 +4,6 @@ import type { FileRoutesByTo } from '~/routeTree.gen';
 export const PRELOAD_WARMUP_ROUTES = [
     '/',
     '/lab',
-    '/recipes-demo',
-    '/recipes',
     '/profile',
     '/leaderboard',
     '/companies',
@@ -33,16 +31,12 @@ export const PRELOAD_WARMUP_ROUTES = [
 
 type DynamicWarmupRouteKey = Extract<
     keyof FileRoutesByTo,
-    | '/portfolios/$portfolioId'
-    | '/companies/$ticker'
-    | '/recipes/backtest/$jobId'
-    | '/memories/chain/$memoryId'
+    '/portfolios/$portfolioId' | '/companies/$ticker' | '/memories/chain/$memoryId'
 >;
 
 export const DYNAMIC_WARMUP_SAMPLE_PATHS: Record<DynamicWarmupRouteKey, string> = {
     '/portfolios/$portfolioId': '/portfolios/_',
     '/companies/$ticker': '/companies/_',
-    '/recipes/backtest/$jobId': '/recipes/backtest/_',
     '/memories/chain/$memoryId': '/memories/chain/_',
 };
 

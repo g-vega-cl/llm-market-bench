@@ -37,12 +37,7 @@ function stripComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
 
-const ACTION_SURFACE_FILES = [
-    join(WEB, 'features', 'personality', 'PersonalityQuizPage.tsx'),
-    join(WEB, 'features', 'recipes', 'builder', 'BuilderChatPanel.tsx'),
-    join(WEB, 'features', 'recipes', 'builder', 'CompiledBotWorkspace.tsx'),
-    join(WEB, 'features', 'chat', 'ChatPage.tsx'),
-];
+const ACTION_SURFACE_FILES = [join(WEB, 'features', 'chat', 'ChatPage.tsx')];
 
 const SKIP_DIRS = new Set([
     'node_modules',

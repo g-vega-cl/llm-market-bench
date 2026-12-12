@@ -3,13 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentProps, Suspense } from 'react';
 import ReactDOMServer from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { HomeCtaPage } from '~/features/home/pages/HomeCtaPage';
 import { HomePage, type HomePageData } from '~/features/home/pages/HomePage';
 import { LeaderboardPage } from '~/features/leaderboard/pages/LeaderboardPage';
 import { MarketOverviewPage } from '~/features/market-overview/pages/MarketOverviewPage';
 import { EventChainPage } from '~/features/memories/pages/EventChainPage';
 import { MemoriesPage } from '~/features/memories/pages/MemoriesPage';
-import { PersonalityQuizPage } from '~/features/personality/PersonalityQuizPage';
 import { ReasoningPage } from '~/features/reasoning/pages/ReasoningPage';
 import { FutureCatalysts } from '~/features/today/components/FutureCatalysts';
 import { MarketStatusHero } from '~/features/today/components/MarketStatusHero';
@@ -562,7 +560,7 @@ describe('SSR Hydration Symmetry Regression Suite', () => {
                 rows: [],
                 podium: [],
                 totalCount: 0,
-                counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
+                counts: { all: 0, llm: 0, system: 0 },
             };
             const errors = assertHydrationSymmetry(
                 <QueryClientProvider client={createTestQueryClient()}>
@@ -716,28 +714,6 @@ describe('SSR Hydration Symmetry Regression Suite', () => {
 
         it('10. Home Page: hydrates flawlessly', () => {
             const errors = assertHydrationSymmetry(<HomePage data={mockHomeData} />);
-            expect(errors).toEqual([]);
-        });
-
-        it('11. HomeCtaPage: hydrates symmetrically with server-resolved initialAtmosphere (zero flash)', () => {
-            const errors = assertHydrationSymmetry(<HomeCtaPage initialAtmosphere="after-hours" />);
-            expect(errors).toEqual([]);
-        });
-
-        it('12. PersonalityQuizPage: hydrates symmetrically with server-resolved initialAtmosphere', () => {
-            const errors = assertHydrationSymmetry(
-                <PersonalityQuizPage
-                    initialAtmosphere="daylight"
-                    initialArchetype="catalyst-quant"
-                />,
-            );
-            expect(errors).toEqual([]);
-        });
-
-        it('13. PersonalityQuizPage (answering phase): hydrates symmetrically with sizer frame', () => {
-            const errors = assertHydrationSymmetry(
-                <PersonalityQuizPage initialAtmosphere="dusk" />,
-            );
             expect(errors).toEqual([]);
         });
     });

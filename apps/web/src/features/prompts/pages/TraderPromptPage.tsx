@@ -8,7 +8,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import type { TraderPromptLoadResult } from '../api';
 import { CopyPromptButton } from '../components/CopyPromptButton';
-import { formatReturn } from '../components/TopPromptCard';
+import { formatReturn } from '../components/TraderTrackCard';
 
 interface TraderPromptPageProps {
     result: TraderPromptLoadResult;

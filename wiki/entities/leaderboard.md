@@ -47,7 +47,7 @@ The leaderboard system ranks active LLM models, systematic portfolios (`sys-*`),
 * `db/migrations/20261201130000_leaderboard_sort_rank.sql` — Redefines `get_leaderboard_page` so `rank` is the active-sort position, `score_rank` is the composite position, and the podium stays pinned to the composite Top 3. Contract tests: `db/tests/011_leaderboard_sort_test.sql` via `scripts/test_leaderboard_rpc.sh` (throwaway Postgres 16).
 * `db/migrations/20261210120000_leaderboard_active_first_rank.sql` — The page stops ranking on the composite: default `p_sort_by` is `return_pct`, `realized_pnl` joins the accepted sort fields, a new `is_active` column marks rows with a fill or a return day inside the window, inactive rows always sort after every active row, and `rank` is `NULL` for them. The composite score, `score_rank` and `is_podium` remain in the payload for callers that still read them; the UI no longer does.
 
-#### Engine Materializer (`apps/engine/recipes/public_stats.py`)
+#### Engine Materializer (apps/engine/recipes/public_stats.py)
 * `build_bot_leaderboard_window_rows` — Computes pre-materialized 7d/30d/90d/All-Time rows for one public user bot from `paper_cash`, `paper_positions`, `paper_trades`, `paper_equity_curve`, including the `up_days` / `active_days` counts behind `consistency_score`.
 * `refresh_user_bot_leaderboard_stats` — Fetches all public non-archived single-stage user bots (paginated), builds window rows, upserts into `user_bot_leaderboard_stats` on `(recipe_id, time_window_days)`.
 * Called from `refresh_public_stats` after recipe stats refresh.

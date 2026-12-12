@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { handleChatMessage } from './chat-server';
+import { handleChatMessage, requireSignedInCaller } from './chat-server';
 import { executeDatabaseQueryTool, getDatabaseSchemaSummary } from './chat-tools';
 
 // Mock Supabase Server Client
@@ -42,6 +42,25 @@ describe('Chat Server Handler (handleChatMessage)', () => {
             FREE_LLM_PROXY_URL: 'https://llm.clvg.uk/v1',
             FREE_PROXY_MASTER_KEY: 'test-master-key',
         };
+    });
+
+    it('requireSignedInCaller rejects guests and passes signed-in users through', () => {
+        expect(() =>
+            requireSignedInCaller({
+                kind: 'guest',
+                guestId: 'g-1',
+                ownerKey: 'guest:g-1',
+                balance: 5,
+            }),
+        ).toThrow(/Authentication required/);
+
+        const user = {
+            kind: 'user' as const,
+            userId: 'u-1',
+            ownerKey: 'user:u-1',
+            email: 'friend@example.com',
+        };
+        expect(requireSignedInCaller(user)).toBe(user);
     });
 
     it('should route chat completions through the free-llm proxy auto-go alias', async () => {

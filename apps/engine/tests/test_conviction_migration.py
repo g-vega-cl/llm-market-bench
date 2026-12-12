@@ -110,19 +110,16 @@ def test_latest_leaderboard_removes_verifier_and_fixes_win_rate_consistency_and_
         f"{filename} must compute consistency_score from portfolio_performance daily returns"
     )
 
-    # 4. Unified competitors: active portfolios (LLMs + sys-*) + all non-archived user bots
-    assert "from public.strategy_recipes" in sql, f"{filename} must include user bots from strategy_recipes"
+    # 4. Audited competitors only: active portfolios (LLMs + sys-*), user bots excluded
+    assert "from public.strategy_recipes" not in sql, f"{filename} must exclude user bots from strategy_recipes"
     assert "entity_type" in sql, f"{filename} must return entity_type"
     assert "sys-daily-spy-minimax-m3" in sql, f"{filename} must exclude archived portfolios"
 
-    # 5. Materialized user bot stats + indexes + server-side pagination + non-LLM neutrality
-    assert "public.user_bot_leaderboard_stats" in sql, (
-        f"{filename} must read pre-materialized user_bot_leaderboard_stats instead of unpacking JSONB"
-    )
+    # 5. Server-side pagination + non-LLM neutrality (no user_bot stats)
+    assert "public.user_bot_leaderboard_stats" not in sql, f"{filename} must exclude user_bot_leaderboard_stats"
     assert "jsonb_array_elements" not in sql, f"{filename} must not unpack JSONB arrays on request path"
     assert "upper(t.signal) = 'short'" in sql, f"{filename} must include open SHORT lots in open-position win rate"
     assert "get_leaderboard_page" in sql, f"{filename} must expose STABLE server-side get_leaderboard_page RPC"
-    assert "create index if not exists idx_decisions_created_at" in sql, f"{filename} must index decisions(created_at)"
 
 
 def test_leaderboard_exposes_up_day_counts_behind_consistency():

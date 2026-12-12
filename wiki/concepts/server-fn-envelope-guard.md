@@ -32,9 +32,9 @@ Call it at every server-function boundary where the caller would otherwise deref
 
 ## Consumers
 
-- `apps/web/src/features/recipes/builder/use-builder-chat.ts` — wraps `compileStrategyFn`; an envelope-less reply becomes a retryable `NO_REPLY_MESSAGE` and the phase becomes `error` (see [[concepts/recipe-builder-compiler]]).
-- `apps/web/src/features/recipes/utils/use-latest-recipe-run.ts` — wraps `fetchLatestRecipeRunFn`; a cut-off keeps the previous run row and lets the query retry instead of blanking the status strip.
-- `apps/web/src/features/recipes/pages/RecipeBacktestPage.tsx` — wraps `fetchRecipeRunDetailFn`; a cut-off keeps the last good run payload instead of flipping the page to "Not Found". The poll gate reads `q.state.data?.job?.status` so a missing payload never throws inside `refetchInterval`.
+- apps/web/src/features/recipes/builder/use-builder-chat.ts — wraps `compileStrategyFn`; an envelope-less reply becomes a retryable `NO_REPLY_MESSAGE` and the phase becomes `error` (see [[concepts/recipe-builder-compiler]]).
+- apps/web/src/features/recipes/utils/use-latest-recipe-run.ts — wraps `fetchLatestRecipeRunFn`; a cut-off keeps the previous run row and lets the query retry instead of blanking the status strip.
+- apps/web/src/features/recipes/pages/RecipeBacktestPage.tsx — wraps `fetchRecipeRunDetailFn`; a cut-off keeps the last good run payload instead of flipping the page to "Not Found". The poll gate reads `q.state.data?.job?.status` so a missing payload never throws inside `refetchInterval`.
 
 ## Related
 

@@ -1,76 +1,6 @@
 /**
- * Shared shapes for the public prompt library.
- *
- * The library is a read-only projection over `strategy_recipes.graph_json`:
- * every row that is public or a starter template has one assembled prompt, and
- * the index never needs the run history behind it.
+ * Shared shapes for the public prompt library (benchmark system prompts and AI trader tracks).
  */
-
-export interface PromptBlockSummary {
-    type: string;
-    label: string;
-}
-
-export interface PromptSummary {
-    recipeId: string;
-    name: string;
-    description: string;
-    isTemplate: boolean;
-    /** First 180 characters of the template, collapsed; the index never ships the whole prompt. */
-    excerpt: string;
-    promptChars: number;
-    blocks: PromptBlockSummary[];
-}
-
-export interface PromptDetail extends PromptSummary {
-    /** The full template, sent only by the detail read. */
-    promptText: string;
-    cadence: string;
-    isLive: boolean;
-}
-
-export interface PromptLibrary {
-    templates: PromptSummary[];
-    bots: PromptSummary[];
-    /** How many prompts this payload carries, after unusable rows are dropped. */
-    listed: number;
-    /** Matching rows in the database, so a capped payload can say so. */
-    total: number;
-}
-
-export interface TopPromptRow {
-    recipeId: string;
-    name: string;
-    returnPct: number | null;
-    /** Laplace-smoothed up-day rate, materialised by the runner. */
-    consistencyScore: number | null;
-    trades: number;
-    winRate: number | null;
-}
-
-export interface PromptIndexPayload {
-    library: PromptLibrary;
-    /** The library read failed, so the empty lists mean unknown, not none. */
-    libraryUnavailable: boolean;
-    /** The library hit its row ceiling, so the lists are the first N. */
-    libraryTruncated: boolean;
-    top: {
-        rows: TopPromptRow[];
-        windowDays: number;
-        /** Bots with activity inside the window, before the top three. */
-        eligibleCount: number;
-        /** False when the count query failed, so "of N" is withheld. */
-        eligibleKnown: boolean;
-        /** Read failed, so the strip states nothing rather than guessing. */
-        unavailable: boolean;
-    };
-    /** The benchmark's own model traders, one entry per active track. */
-    traders: {
-        tracks: TraderTrackPrompt[];
-        /** The trader-prompt read failed, so an empty list means unknown, not none. */
-        unavailable: boolean;
-    };
-}
 
 export interface TraderModelRef {
     /** Raw model id, resolved to a vendor label at render time. */
@@ -100,6 +30,15 @@ export interface TraderPromptDetail extends TraderTrackPrompt {
     promptText: string;
 }
 
+export interface PromptIndexPayload {
+    /** The benchmark's own model traders, one entry per active track. */
+    traders: {
+        tracks: TraderTrackPrompt[];
+        /** The trader-prompt read failed, so an empty list means unknown, not none. */
+        unavailable: boolean;
+    };
+}
+
 export interface PromptCatalogSection {
     label: string;
     text: string;
@@ -118,11 +57,3 @@ export interface PromptCatalogEntry {
     sections: PromptCatalogSection[];
     charCount: number;
 }
-
-export const BLOCK_LABELS: Record<string, string> = {
-    prompt: 'Strategy',
-    news: 'News feed',
-    memories: 'Memories',
-    technicals: 'Technicals',
-    output_format: 'Output format',
-};

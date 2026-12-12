@@ -84,7 +84,7 @@ In `apps/engine/ingest/cleaner.py`:
 
 - Tested with live Gemini Flash Lite API calls verifying verbatim number preservation, multi-block ad removal with summary explanation, and pure marketing email detection.
 - Unit and regression test suite added in `apps/engine/tests/test_cleaner.py` and `apps/engine/tests/test_newsletter.py` (28 passing tests).
-- `apps/engine/tests/test_auto_go_migration.py::test_cleaner_handles_client_init_error_gracefully` asserts that a raising `get_auto_go_client` returns the original content with `ads_removed_count == 0`.
+- apps/engine/tests/test_auto_go_migration.py::test_cleaner_handles_client_init_error_gracefully asserts that a raising `get_auto_go_client` returns the original content with `ads_removed_count == 0`.
 - 1,223 total engine tests passing with 88% coverage.
 
 ---

@@ -14,19 +14,19 @@ Files with high churn and high bug fix density represent code where changes freq
 | File | Churn | Bug Fixes | Fix Ratio | LOC | Hotspot Score | Risk Level |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `apps/web/src/routes/__root.tsx` | 26 | 14 | 53.8% | 558 | 364 | **CRITICAL** |
-| `apps/engine/recipes/test_worker.py` | 22 | 9 | 40.9% | 634 | 198 | **CRITICAL** |
-| `apps/engine/recipes/worker.py` | 19 | 9 | 47.4% | 420 | 171 | **CRITICAL** |
+| apps/engine/recipes/test_worker.py | 22 | 9 | 40.9% | 634 | 198 | **CRITICAL** |
+| apps/engine/recipes/worker.py | 19 | 9 | 47.4% | 420 | 171 | **CRITICAL** |
 | `apps/web/src/routes/-__root.test.tsx` | 17 | 10 | 58.8% | 649 | 170 | **CRITICAL** |
-| `apps/web/src/features/recipes/builder/BuilderChatPanel.tsx` | 20 | 7 | 35.0% | 227 | 140 | **CRITICAL** |
+| apps/web/src/features/recipes/builder/BuilderChatPanel.tsx | 20 | 7 | 35.0% | 227 | 140 | **CRITICAL** |
 | `apps/free_llm_proxy/server.py` | 21 | 6 | 28.6% | 725 | 126 | **CRITICAL** |
 | `apps/engine/trading/runner.py` | 21 | 6 | 28.6% | 601 | 126 | **CRITICAL** |
 | `apps/web/src/shared/auth/components/Auth.tsx` | 16 | 7 | 43.8% | 243 | 112 | **CRITICAL** |
-| `apps/web/src/features/recipes/pages/RecipeStudioPage.tsx` | 22 | 5 | 22.7% | 401 | 110 | **CRITICAL** |
-| `apps/engine/recipes/runner.py` | 19 | 5 | 26.3% | 669 | 95 | **HIGH** |
+| apps/web/src/features/recipes/pages/RecipeStudioPage.tsx | 22 | 5 | 22.7% | 401 | 110 | **CRITICAL** |
+| apps/engine/recipes/runner.py | 19 | 5 | 26.3% | 669 | 95 | **HIGH** |
 | `apps/web/src/styles/app.css` | 18 | 5 | 27.8% | 625 | 90 | **HIGH** |
 | `apps/engine/trading/test_live_intraday_agent.py` | 18 | 5 | 27.8% | 563 | 90 | **HIGH** |
 | `apps/web/src/features/home/components/LiveAgentConsole.tsx` | 17 | 5 | 29.4% | 304 | 85 | **HIGH** |
-| `apps/web/src/features/recipes/types.ts` | 21 | 4 | 19.0% | 414 | 84 | **HIGH** |
+| apps/web/src/features/recipes/types.ts | 21 | 4 | 19.0% | 414 | 84 | **HIGH** |
 
 ## Temporal Coupling (Co-churn)
 
@@ -44,7 +44,7 @@ Files that consistently change in the same commit indicate implicit architectura
 | `apps/free_llm_proxy/README.md` | `apps/free_llm_proxy/providers.json` | 10 | 71% |
 | `apps/free_llm_proxy/providers.json` | `apps/free_llm_proxy/server.py` | 10 | 62% |
 | `apps/web/src/features/home/components/LiveAgentConsole.test.tsx` | `apps/web/src/features/home/components/LiveAgentConsole.tsx` | 9 | 100% |
-| `apps/engine/recipes/test_worker.py` | `apps/engine/recipes/worker.py` | 9 | 47% |
+| apps/engine/recipes/test_worker.py | apps/engine/recipes/worker.py | 9 | 47% |
 | `apps/free_llm_proxy/README.md` | `apps/free_llm_proxy/SETUP.md` | 8 | 89% |
 | `apps/free_llm_proxy/SETUP.md` | `apps/free_llm_proxy/providers.json` | 8 | 89% |
 | `apps/engine/tasks/newsletter_generator.py` | `apps/engine/tests/test_newsletter_generator.py` | 8 | 89% |

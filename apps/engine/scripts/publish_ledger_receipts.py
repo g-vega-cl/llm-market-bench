@@ -1,6 +1,6 @@
-"""Publish offline ledger reconciliation and IC receipts for the /audits page.
+"""Publish daily-prediction IC receipts for the /audits page.
 
-Reads recorded ledgers (never mutates them), runs the verified reconciliation helpers, and
+Reads recorded daily_predictions (never mutates them), runs the verified IC helpers, and
 upserts one row per (dataset_source, subject_key) into ledger_reconciliation_receipts.
 Piggybacked on .github/workflows/audit.yml.
 
@@ -19,14 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.config import logger  # noqa: E402
 from core.db import get_db_client  # noqa: E402
-from scripts.reconcile_ledger_oracle import (  # noqa: E402
-    reconcile_live_recipe_paper,
-    reconcile_recipe_backtest,
-)
 
 TABLE = "ledger_reconciliation_receipts"
-MAX_LIVE_RECIPES = 200
-MAX_BACKTEST_JOBS = 50
 MAX_PREDICTION_ROWS = 5000
 PREDICTION_LOOKBACK_DAYS = 90
 
@@ -46,7 +40,7 @@ def _row_from_report(
     report: dict[str, Any], *, subject_key: str, subject_label: str, audited_at: str
 ) -> dict[str, Any]:
     """Split a reconciliation report into labeled header columns and a metrics blob."""
-    row: dict[str, Any] = {
+    return {
         "dataset_source": report["dataset_source"],
         "subject_key": subject_key,
         "subject_label": subject_label,
@@ -57,47 +51,20 @@ def _row_from_report(
         "return_basis": report.get("return_basis", "NA"),
         "hold_handling": report.get("hold_handling", "NA"),
         "passed": report.get("passed"),
-        "metrics": {
-            k: v
-            for k, v in report.items()
-            if k not in _HEADER_KEYS and k not in {"model_name", "ticker", "recipe_id", "recipe_name"}
-        },
+        "metrics": {k: v for k, v in report.items() if k not in _HEADER_KEYS and k not in {"model_name", "ticker"}},
         "audited_at": audited_at,
     }
-    return row
 
 
 def build_receipt_rows(
     *,
-    live_recipes: list[dict[str, Any]],
-    backtest_jobs: list[dict[str, Any]],
     prediction_rows: list[dict[str, Any]],
     audited_at: str,
 ) -> list[dict[str, Any]]:
-    """Pure transformation from recorded ledgers to receipt rows (strict-JSON safe)."""
+    """Pure transformation from recorded daily predictions to receipt rows (strict-JSON safe)."""
     from scripts.daily_predictions_ic import group_daily_prediction_rows
 
     rows: list[dict[str, Any]] = []
-    for recipe in live_recipes:
-        report = reconcile_live_recipe_paper(recipe_row=recipe)
-        rows.append(
-            _row_from_report(
-                report,
-                subject_key=str(recipe.get("id") or "unknown"),
-                subject_label=str(recipe.get("name") or "unknown"),
-                audited_at=audited_at,
-            )
-        )
-    for job in backtest_jobs:
-        report = reconcile_recipe_backtest(snapshot=job.get("result_json"))
-        rows.append(
-            _row_from_report(
-                report,
-                subject_key=str(job.get("id") or "unknown"),
-                subject_label=f"backtest of recipe {job.get('recipe_id') or 'unknown'}",
-                audited_at=audited_at,
-            )
-        )
     for report in group_daily_prediction_rows(prediction_rows, model_filter=None, ticker_filter=None):
         if report.get("sample_size", 0) == 0:
             continue
@@ -127,27 +94,6 @@ def run_publisher(sb: Any, *, audited_at: str | None = None) -> int:
     stamp = audited_at or now.isoformat()
     since = (now - timedelta(days=PREDICTION_LOOKBACK_DAYS)).date().isoformat()
 
-    live = (
-        sb.table("strategy_recipes")
-        .select("id, name, paper_cash, paper_positions, paper_trades, paper_equity_curve")
-        .eq("is_live", True)
-        .eq("is_public", True)
-        .limit(MAX_LIVE_RECIPES)
-        .execute()
-        .data
-        or []
-    )
-    jobs = (
-        sb.table("recipe_execution_queue")
-        .select("id, recipe_id, result_json")
-        .eq("mode", "backtest")
-        .eq("status", "completed")
-        .order("completed_at", desc=True)
-        .limit(MAX_BACKTEST_JOBS)
-        .execute()
-        .data
-        or []
-    )
     predictions = (
         sb.table("daily_predictions")
         .select(
@@ -161,7 +107,7 @@ def run_publisher(sb: Any, *, audited_at: str | None = None) -> int:
         .data
         or []
     )
-    rows = build_receipt_rows(live_recipes=live, backtest_jobs=jobs, prediction_rows=predictions, audited_at=stamp)
+    rows = build_receipt_rows(prediction_rows=predictions, audited_at=stamp)
     return publish_receipts(sb, rows)
 
 

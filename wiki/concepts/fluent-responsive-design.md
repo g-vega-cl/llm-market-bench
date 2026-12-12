@@ -81,7 +81,7 @@ For card catalogs, tool registries, and metric tiles, express the intrinsic grid
 
 The `minmax(min(100%, Xrem), 1fr)` track guarantees a single column never overflows a narrow container (the `min(100%, …)` floor) while still expanding to fill wider containers. Common track floors in the codebase: `10rem` (dense metric tiles), `11rem` (bot summary strips), `12rem`/`14rem` (stat cards), `15rem`/`16rem` (tool and model cards), `18rem`/`20rem` (portfolio and comparison cards).
 
-A breakpoint pair is not a layout: `BotSummaryStrip` (`apps/web/src/features/recipes/components/BotSummaryStrip.tsx`) replaced `grid-cols-2 gap-3 lg:grid-cols-4` with `grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3`, so its four tiles (equity, net return, win rate, open positions) form a four-up row at whatever container width fits four 11rem tracks — including a narrow detail column that a `lg:` viewport rule would have forced into four cramped columns.
+A breakpoint pair is not a layout: `BotSummaryStrip` (apps/web/src/features/recipes/components/BotSummaryStrip.tsx) replaced `grid-cols-2 gap-3 lg:grid-cols-4` with `grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3`, so its four tiles (equity, net return, win rate, open positions) form a four-up row at whatever container width fits four 11rem tracks — including a narrow detail column that a `lg:` viewport rule would have forced into four cramped columns.
 
 ### Equal-height stretched grids
 

@@ -62,7 +62,7 @@ When an anomaly is flagged, follow these resolution steps:
    - Check if recent prompt mutations from auto-research introduced confusing logic. Inspect the active prompt variant in the database table `prompt_experiments` where `status = 'active'`.
 4. **Trigger Provider Failover**:
    - If the provider issue is persistent, edit `packages/config/models.json` to switch the affected agent (e.g. `GEMINI_MODEL`, `DEEPSEEK_MODEL`) to a different fallback model name.
-   - Update the API keys if needed in the local engine environment configuration file `.env` (located at `apps/engine/.env`).
+   - Update the API keys if needed in the local engine environment configuration file `.env` (located at apps/engine/.env).
 5. **Document Incident**:
     - Record the incident date, affected model version, error logs, and the specific mitigation steps applied in the Git commit message body when committing the fix.
 

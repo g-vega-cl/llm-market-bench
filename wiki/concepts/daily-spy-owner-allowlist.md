@@ -48,7 +48,7 @@ Non-SPY system portfolios (TLT, Picks) are **not** subject to this guard — onl
   so a retired or unapproved owner is never opened. The **exit** set is deliberately not filtered:
   a model dropped from the allowlist, or a portfolio archived, must still be able to give its
   shares back — otherwise the leg has no automated path out at all.
-- `scripts/update_prices.py::_fetch_portfolio_owners` excludes archived owners and unapproved `sys-daily-spy*` owners from price marking.
+- scripts/update_prices.py::_fetch_portfolio_owners excludes archived owners and unapproved `sys-daily-spy*` owners from price marking.
 
 ### Backfill & Evaluation
 

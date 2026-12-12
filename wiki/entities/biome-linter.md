@@ -15,7 +15,7 @@ Configured in `biome.json` at the monorepo root:
 - **Linter**: recommended rules; `noExplicitAny` is set to `error` (blocking). Rules downgraded to `warn` include: `noExcessiveCognitiveComplexity`, `noNonNullAssertion`, `noArrayIndexKey`, `noStaticElementInteractions`, `useKeyWithClickEvents`, `noLabelWithoutControl`.
 - **Assist**: `organizeImports` on save
 - **VCS**: enabled with git ignore file
-- **Files**: includes `apps/web/**`, `packages/database/**`, `packages/ui-design-system/**`; excludes `dist`, `.netlify`, `node_modules`, `.vinxi`, `routeTree.gen.ts` (auto-generated), `app.css` (Tailwind directives)
+- **Files**: includes apps/web/**, packages/database/**, packages/ui-design-system/**; excludes `dist`, `.netlify`, `node_modules`, `.vinxi`, `routeTree.gen.ts` (auto-generated), `app.css` (Tailwind directives)
 
 ## Override strategy
 

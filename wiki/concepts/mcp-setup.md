@@ -100,7 +100,7 @@ To install a third-party or remote MCP server locally in this workspace, follow 
    ```
 
 2. **Add a `plugin.json`**:
-   Create `packages/mcp-<server-name>/plugin.json` containing:
+   Create packages/mcp-<server-name>/plugin.json containing:
    ```json
    {
      "name": "<server-name>",
@@ -110,7 +110,7 @@ To install a third-party or remote MCP server locally in this workspace, follow 
    ```
 
 3. **Add a `mcp_config.json`**:
-   Create `packages/mcp-<server-name>/mcp_config.json` containing:
+   Create packages/mcp-<server-name>/mcp_config.json containing:
    * **Option A (Hosted SSE/Browser login)**:
      ```json
      {

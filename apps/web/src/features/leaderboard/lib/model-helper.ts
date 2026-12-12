@@ -129,19 +129,6 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
 }
 
 export function getLeaderboardDisplayInfo(row: LLMLeaderboardRow): LeaderboardDisplayInfo {
-    if (row.entity_type === 'user_bot' || row.recipe_id) {
-        return {
-            name: row.display_name || 'User Bot',
-            subtitle: row.is_live ? 'Live paper bot' : 'Paper strategy bot',
-            entityType: 'user_bot',
-            categoryLabel: 'User Bot',
-            badgeColor: 'info',
-            color: 'text-info',
-            bgColor: 'bg-emerald-500',
-            gradient: 'electric',
-        };
-    }
-
     if (row.entity_type === 'system' || isSystemPortfolio(row.model_name)) {
         return getModelDisplayInfo(row.model_name);
     }

@@ -6,7 +6,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router';
  * `/portfolios/$portfolioId` (holdings, trades, cash) is untouched.
  */
 export function redirectPortfoliosIndex() {
-    throw redirect({ to: '/leaderboard', statusCode: 301 });
+    throw redirect({ to: '/', statusCode: 301 });
 }
 
 export const Route = createFileRoute('/portfolios/')({

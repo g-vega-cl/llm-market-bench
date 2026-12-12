@@ -1,7 +1,11 @@
 import { Badge, Card } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import type { TraderTrackPrompt } from '../types';
-import { formatReturn } from './TopPromptCard';
+
+export function formatReturn(value: number | null): string {
+    if (value === null || !Number.isFinite(value)) return '—';
+    return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+}
 
 function returnClass(value: number | null): string {
     if (value === null || !Number.isFinite(value)) return 'text-voxel-muted';

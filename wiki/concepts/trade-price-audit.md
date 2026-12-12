@@ -21,17 +21,17 @@ A one-off reconciliation compared every trade against the canonical OHLC bars in
 
 The 98 non-trading-day fills are 62 Sundays and 36 Thanksgiving 2026 fills. The 5 impossible fills are 3 `ANT` buys on 2026-11-19 at $83.0415 against a $92.72–$115.10 session range, one `XLF` buy and one `XLU` short on 2026-09-21; each recorded price matches a *later* session, which is why the fill is impossible on the stated execution date.
 
-Apparent `total_equity` mismatches were **not** a defect: they are exactly the intentional open-short unrealized adjustments in `apps/engine/scripts/update_prices.py::_update_portfolio_metrics`. That code was left untouched.
+Apparent `total_equity` mismatches were **not** a defect: they are exactly the intentional open-short unrealized adjustments in apps/engine/scripts/update_prices.py::_update_portfolio_metrics. That code was left untouched.
 
 ## Trading-Day Guard
 
 `is_us_trading_day()` in `apps/engine/trading/market_calendar.py` is the single source of truth for US equity sessions (NYSE/Nasdaq holidays plus weekends). It is enforced at the live execution entry points, not inside `Portfolio.execute_trade`, because the backtest engine deliberately trades on historical dates that may include irregular sessions:
 
-- `apps/engine/execution/stock_picks_trading.py::run_picks_trade`
-- `apps/engine/execution/sector_trading.py::run_sector_trade`
-- `apps/engine/execution/daily_session_orders.py::execute_daily_session_entry`
-- `apps/engine/execution/daily_session_orders.py::execute_daily_session_exit`
-- `apps/engine/execution/validation.py::validate_decision`
+- apps/engine/execution/stock_picks_trading.py::run_picks_trade
+- apps/engine/execution/sector_trading.py::run_sector_trade
+- apps/engine/execution/daily_session_orders.py::execute_daily_session_entry
+- apps/engine/execution/daily_session_orders.py::execute_daily_session_exit
+- apps/engine/execution/validation.py::validate_decision
 
 This closes the root cause: the old guard only rejected weekends, so Thanksgiving and other exchange holidays produced trades with no market bar.
 

@@ -22,8 +22,8 @@ No secret value — database password, JWT signing secret, service-role key — 
 
 | Variable | Default resolution order |
 | :--- | :--- |
-| `WEB_ENV_FILE` | `~/.config/benchify/web.env` if present, else `apps/web/.env` |
-| `ARCHIVE_ENV_FILE` | `~/.config/benchify/archive.env` if present, else `docker/archive/.env` |
+| `WEB_ENV_FILE` | `~/.config/benchify/web.env` if present, else apps/web/.env |
+| `ARCHIVE_ENV_FILE` | `~/.config/benchify/archive.env` if present, else docker/archive/.env |
 
 An explicit value in the environment always wins. The script exports `WEB_ENV_FILE` so the compose interpolation resolves to the same file, rsyncs the resolved web env file to `${REMOTE_DIR}/apps/web/.env` on the target host, and re-exports `WEB_ENV_FILE` there before `docker compose up`. `docker/archive/watch_web_deploy.sh` invokes the deployer with both variables pointed at `~/.config/benchify/`, which is the intended production layout. See [[entities/self-hosted-web-deployment]].
 
@@ -34,7 +34,7 @@ Netlify runs a build-time secret scanner that fails deploys when it detects valu
 `apps/web/netlify.toml` configures the scanner via two `[build.environment]` variables:
 
 - **`SECRETS_SCAN_OMIT_KEYS`** — a comma-separated list of environment-variable *names* the scanner should not treat as leaked secrets. It covers the archive DB and Supabase Auth URL/key pairs (`ARCHIVE_DB_URL`, `VITE_ARCHIVE_DB_URL`, `SUPABASE_AUTH_URL`, `VITE_SUPABASE_AUTH_URL`, `SUPABASE_URL`, `VITE_SUPABASE_URL`, `ARCHIVE_DB_ANON_KEY`, `VITE_ARCHIVE_DB_ANON_KEY`, `ARCHIVE_DB_SERVICE_ROLE_KEY`, `SUPABASE_AUTH_ANON_KEY`, `VITE_SUPABASE_AUTH_ANON_KEY`) plus the PostHog public host and project token (`VITE_PUBLIC_POSTHOG_HOST`, `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN`). These are public/anon-tier values or names that legitimately appear in the bundle and config.
-- **`SECRETS_SCAN_OMIT_PATHS`** — a comma-separated glob list of paths excluded from scanning: `wiki/**`, `docker/**`, `apps/engine/tests/**`, and `apps/web/src/lib/*.test.ts`. These contain documentation, compose templates, and test fixtures with synthetic placeholder credentials that must not trip the scanner.
+- **`SECRETS_SCAN_OMIT_PATHS`** — a comma-separated glob list of paths excluded from scanning: `wiki/**`, docker/**, apps/engine/tests/**, and apps/web/src/lib/*.test.ts. These contain documentation, compose templates, and test fixtures with synthetic placeholder credentials that must not trip the scanner.
 
 This is a false-positive suppression layer, not a relaxation of the rule: real secret *values* still never appear in tracked files, and the omit lists reference only variable names and non-secret paths.
 
@@ -45,7 +45,7 @@ The web app consumes two independent credential sets (see [[concepts/auth-db-cli
 - **Archive DB (Data API)** — `ARCHIVE_DB_URL`, `ARCHIVE_DB_ANON_KEY`, `ARCHIVE_DB_SERVICE_ROLE_KEY` (server) and `VITE_ARCHIVE_DB_URL`, `VITE_ARCHIVE_DB_ANON_KEY` (browser). These point at the self-hosted PostgREST stack (`https://benchify-archive-db.clvg.uk`).
 - **Supabase Cloud (Auth only)** — `SUPABASE_AUTH_URL`, `SUPABASE_AUTH_ANON_KEY` (server) and `VITE_SUPABASE_AUTH_URL`, `VITE_SUPABASE_AUTH_ANON_KEY` (browser). These point at the Supabase Cloud project that runs the Auth service.
 
-[[entities/rotate-secrets]] writes only the `ARCHIVE_DB_*` keys into `apps/web/.env` and never overwrites the `SUPABASE_AUTH_*` cloud credentials. `assertValidAuthUrl` in `apps/web/src/lib/auth-client.ts` rejects any Auth URL containing `benchify-archive-db`, so a misconfigured env var fails loudly instead of silently misrouting auth calls to the PostgREST endpoint (`PGRST125`).
+[[entities/rotate-secrets]] writes only the `ARCHIVE_DB_*` keys into apps/web/.env and never overwrites the `SUPABASE_AUTH_*` cloud credentials. `assertValidAuthUrl` in `apps/web/src/lib/auth-client.ts` rejects any Auth URL containing `benchify-archive-db`, so a misconfigured env var fails loudly instead of silently misrouting auth calls to the PostgREST endpoint (`PGRST125`).
 
 ## Why It Matters
 

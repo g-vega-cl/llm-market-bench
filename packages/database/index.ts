@@ -120,7 +120,7 @@ export type TradeWithReasoning = Trade & {
     metadata?: Record<string, any> | null;
 };
 
-export type LeaderboardEntityType = 'llm' | 'system' | 'user_bot';
+export type LeaderboardEntityType = 'llm' | 'system';
 
 export interface LLMLeaderboardRow {
     model_name: string;
@@ -154,7 +154,6 @@ export interface LeaderboardCategoryCounts {
     all: number;
     llm: number;
     system: number;
-    user_bot: number;
 }
 
 export interface LeaderboardPagePayload {

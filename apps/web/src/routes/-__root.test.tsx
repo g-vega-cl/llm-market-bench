@@ -38,19 +38,17 @@ vi.mock('@posthog/react', () => ({
 }));
 
 describe('Root layout navigation', () => {
-    it('navItems should strictly contain 3 topbar items: B, Recipes icon, and Lab icon', () => {
-        expect(navItems).toHaveLength(3);
+    it('navItems should strictly contain 2 topbar items: B and Lab icon', () => {
+        expect(navItems).toHaveLength(2);
         expect(navItems[0]).toEqual({ to: '/', label: 'B', ariaLabel: 'Home', exact: true });
-        expect(navItems[1].to).toBe('/recipes');
-        expect(navItems[1].ariaLabel).toBe('Recipes');
-        expect(navItems[2].to).toBe('/lab');
-        expect(navItems[2].ariaLabel).toBe('Lab');
+        expect(navItems[1].to).toBe('/lab');
+        expect(navItems[1].ariaLabel).toBe('Lab');
     });
 
     it('NavLink should render with correct properties and shrink-0 class', async () => {
         const rootRoute = createRootRoute({
             component: () => (
-                <NavLink to="/recipes" label={<BriefcaseIcon />} ariaLabel="Recipes" exact={true} />
+                <NavLink to="/lab" label={<BriefcaseIcon />} ariaLabel="Lab" exact={true} />
             ),
         });
 
@@ -66,10 +64,10 @@ describe('Root layout navigation', () => {
         render(<RouterProvider router={router} />);
 
         // Wait for router resolution and element to appear
-        const link = await screen.findByLabelText('Recipes');
+        const link = await screen.findByLabelText('Lab');
         expect(link).toBeInTheDocument();
         expect(link.tagName.toLowerCase()).toBe('a');
-        expect(link).toHaveAttribute('href', '/recipes');
+        expect(link).toHaveAttribute('href', '/lab');
         expect(link).toHaveClass('shrink-0');
         expect(link).toHaveClass('voxel-btn');
         expect(link.querySelector('svg')).toBeInTheDocument();
@@ -191,7 +189,7 @@ describe('Root layout navigation', () => {
 
         await screen.findByText('Content');
 
-        for (const name of ['Home', 'Recipes', 'Lab']) {
+        for (const name of ['Home', 'Lab']) {
             const link = screen.getByRole('link', { name });
             expect(link).toHaveClass('inline-flex', 'items-center', 'justify-center', 'h-9', 'w-9');
         }
@@ -729,15 +727,15 @@ describe('RootDocument PostHog identity synchronization', () => {
                 return <div>Warmup Active</div>;
             },
         });
-        const recipesDemoChild = createRoute({
+        const labChild = createRoute({
             getParentRoute: () => testRoute,
-            path: '/recipes-demo',
+            path: '/lab',
             loader: loaderSpy,
         });
 
         const memoryHistory = createMemoryHistory({ initialEntries: ['/'] });
         const router = createRouter({
-            routeTree: testRoute.addChildren([recipesDemoChild]),
+            routeTree: testRoute.addChildren([labChild]),
             history: memoryHistory,
         });
         const preloadSpy = vi.spyOn(router, 'preloadRoute').mockResolvedValue(undefined);
@@ -750,9 +748,9 @@ describe('RootDocument PostHog identity synchronization', () => {
 
         // Wait for idle fallback + inter-chunk yields
         await new Promise((resolve) => setTimeout(resolve, 150));
-        expect(getMatchedRoutesSpy).toHaveBeenCalledWith('/recipes-demo');
+        expect(getMatchedRoutesSpy).toHaveBeenCalledWith('/lab');
         const warmedIds = loadRouteChunkSpy.mock.calls.map(([route]) => route.id);
-        expect(warmedIds).toContain('/recipes-demo');
+        expect(warmedIds).toContain('/lab');
         expect(preloadSpy).not.toHaveBeenCalled();
         expect(loaderSpy).not.toHaveBeenCalled();
     });

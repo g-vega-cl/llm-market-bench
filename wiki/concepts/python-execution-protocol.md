@@ -33,7 +33,7 @@ in this priority order:
    workspace clean, and avoids triggering shell permission prompts during manual
    cleanup.
 2. **Workspace scratch directory (fallback)** — use `.scratch/<name>.py` or
-   `apps/engine/scratch/<name>.py` (gitignored) **only** when local relative path
+   apps/engine/scratch/<name>.py (gitignored) **only** when local relative path
    resolution is strictly required. Note that executing shell `rm` commands on
    workspace files may trigger permission-confirmation prompts.
 

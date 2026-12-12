@@ -484,6 +484,13 @@ export async function handleFetchMyChatMemories(
     return (records || []) as ChatMemory[];
 }
 
+export function requireSignedInCaller(caller: CallerIdentity): CallerIdentity {
+    if (caller.kind !== 'user') {
+        throw new Error('Authentication required: sign in with Google to use chat.');
+    }
+    return caller;
+}
+
 export const sendChatMessageFn = createServerFn({ method: 'POST' })
     .validator(
         (d: {
@@ -496,10 +503,12 @@ export const sendChatMessageFn = createServerFn({ method: 'POST' })
         const { recordAbuseStrike, resolveCallerIdentity } = await import(
             '~/shared/auth/caller-identity'
         );
-        const caller = await resolveCallerIdentity({
-            turnstileToken: data.turnstileToken,
-            fingerprint: data.fingerprint,
-        });
+        const caller = requireSignedInCaller(
+            await resolveCallerIdentity({
+                turnstileToken: data.turnstileToken,
+                fingerprint: data.fingerprint,
+            }),
+        );
         return handleChatMessage(data, caller, recordAbuseStrike);
     });
 
@@ -507,7 +516,7 @@ export const distillChatMemoryFn = createServerFn({ method: 'POST' })
     .validator((d: DistillMemoryRequest) => d)
     .handler(async ({ data }) => {
         const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
-        const caller = await resolveCallerIdentity();
+        const caller = requireSignedInCaller(await resolveCallerIdentity());
         return handleDistillChatMemory(data, caller);
     });
 
@@ -515,7 +524,7 @@ export const saveChatMemoryFn = createServerFn({ method: 'POST' })
     .validator((d: SaveChatMemoryRequest) => d)
     .handler(async ({ data }) => {
         const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
-        const caller = await resolveCallerIdentity();
+        const caller = requireSignedInCaller(await resolveCallerIdentity());
         return handleSaveChatMemory(data, caller);
     });
 
@@ -523,6 +532,6 @@ export const fetchMyChatMemoriesFn = createServerFn({ method: 'GET' })
     .validator((d: { ticker?: string }) => d)
     .handler(async ({ data }) => {
         const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
-        const caller = await resolveCallerIdentity();
+        const caller = requireSignedInCaller(await resolveCallerIdentity());
         return handleFetchMyChatMemories(data, caller);
     });

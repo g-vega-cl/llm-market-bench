@@ -99,7 +99,7 @@ A foundational design principle of the options data integration is **zero editor
 
 ## Configuration
 
-In `apps/engine/.env`:
+In apps/engine/.env:
 
 ```env
 MASSIVE_API_KEY=your_api_key_here

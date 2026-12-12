@@ -75,7 +75,7 @@ Consumers: `PortfolioDetailPage` (`/portfolios/:id`), `RenkoAgentPageView` (`/re
 
 - `apps/web/src/features/portfolios/components/PerformanceChart.test.tsx` — asserts the in-flow `Loading QQQ...` status renders with `whitespace-nowrap` inside a `flex-wrap` / `min-w-0` header, and that `benchmarkError` renders as a `whitespace-nowrap` error span.
 - `apps/web/src/features/portfolios/pages/PortfolioDetailPageBenchmark.test.tsx` — asserts the page and chart stay mounted (no Suspense fallback) across `None → SPY → QQQ → None` transitions, that the previous settled benchmark remains rendered while the next one loads, that switching back to `None` issues zero extra fetches, and that empty `{}` responses and rejected fetches clear the loading state without hanging.
-- `apps/web/src/features/recipes/pages/RecipeOverviewDetailsPage.test.tsx` — asserts the equity chart defaults to SPY, switches to QQQ and back to `None`, and skips the benchmark fetch entirely for a single-day equity curve.
+- apps/web/src/features/recipes/pages/RecipeOverviewDetailsPage.test.tsx — asserts the equity chart defaults to SPY, switches to QQQ and back to `None`, and skips the benchmark fetch entirely for a single-day equity curve.
 
 ## Related
 

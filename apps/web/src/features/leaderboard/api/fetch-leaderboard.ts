@@ -26,7 +26,7 @@ interface RawLeaderboardPageRow extends LLMLeaderboardRow {
     all_count: number;
     llm_count: number;
     system_count: number;
-    user_bot_count: number;
+    user_bot_count?: number;
     is_podium: boolean;
     is_page_row: boolean;
 }
@@ -113,7 +113,7 @@ export async function fetchLeaderboardPage({
             rows: [],
             podium: [],
             totalCount: 0,
-            counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
+            counts: { all: 0, llm: 0, system: 0 },
         };
     }
 
@@ -132,7 +132,6 @@ export async function fetchLeaderboardPage({
             all: Number(head.all_count ?? 0),
             llm: Number(head.llm_count ?? 0),
             system: Number(head.system_count ?? 0),
-            user_bot: Number(head.user_bot_count ?? 0),
         },
     };
 }

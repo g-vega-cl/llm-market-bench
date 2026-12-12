@@ -105,11 +105,11 @@ Paths only; the values are in the files themselves.
 | Path | Holds |
 |---|---|
 | `<secret-path>` (repo root `.env`) | Shared service keys |
-| `<secret-path>` (`apps/engine/.env`) | Broker keys, Telegram bot token and chat id, model provider keys |
-| `<secret-path>` (`apps/web/.env`) | Public runtime config, analytics key, Turnstile |
-| `<secret-path>` (`apps/free_llm_proxy/.env`) | Upstream provider keys for the proxy |
-| `<secret-path>` (`apps/ibkr-proxy/.env`) | Broker bridge credentials |
-| `<secret-path>` (`docker/archive/.env`) | Postgres superuser, PostgREST role, tunnel token |
+| `<secret-path>` (apps/engine/.env) | Broker keys, Telegram bot token and chat id, model provider keys |
+| `<secret-path>` (apps/web/.env) | Public runtime config, analytics key, Turnstile |
+| `<secret-path>` (apps/free_llm_proxy/.env) | Upstream provider keys for the proxy |
+| `<secret-path>` (apps/ibkr-proxy/.env) | Broker bridge credentials |
+| `<secret-path>` (docker/archive/.env) | Postgres superuser, PostgREST role, tunnel token |
 | `<secret-path>` (`~/.config/benchify/archive.env`) | Production env the web deployer prefers |
 | `<secret-path>` (`~/.hermes/.env`) | Hermes provider keys |
 | `<secret-path>` (`~/.config/benchify/ops.env`) | `TELEGRAM_OPS_*` — the bot and chat the backup jobs alert to (never the trade feed) |

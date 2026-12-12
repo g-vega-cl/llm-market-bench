@@ -38,7 +38,7 @@ An action that is **not** in the allow-list evaluates the guard to `false`, so t
 
 ## Enforcement Test
 
-`apps/engine/tests/test_workflow_schedule.py::test_daily_predictor_no_duplicate_subcommand_execution` parses `daily-predictor.yml` and asserts the invariant mechanically:
+apps/engine/tests/test_workflow_schedule.py::test_daily_predictor_no_duplicate_subcommand_execution parses `daily-predictor.yml` and asserts the invariant mechanically:
 
 1. It reads the `workflow_dispatch.inputs.action.options` list as the authoritative set of dispatchable actions.
 2. It locates the **Run Daily Predictor Command** step and asserts the guard evaluates to `false` for an `unknown-future-action` sentinel — proving the fail-safe default.

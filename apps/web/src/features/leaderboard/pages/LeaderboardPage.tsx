@@ -79,7 +79,7 @@ const EMPTY_LEADERBOARD_PAGE: LeaderboardPagePayload = {
     rows: [],
     podium: [],
     totalCount: 0,
-    counts: { all: 0, llm: 0, system: 0, user_bot: 0 },
+    counts: { all: 0, llm: 0, system: 0 },
 };
 
 /** Swatches in the chart's colour order, so a chip can never borrow a series' hue. */
@@ -102,7 +102,6 @@ const COHORTS: { id: LeaderboardCategory; label: string }[] = [
     { id: 'all', label: 'All' },
     { id: 'llm', label: 'LLMs' },
     { id: 'system', label: 'System' },
-    { id: 'user_bot', label: 'User Bots' },
 ];
 
 function timeframeKey(days: number | null): '7d' | '30d' | '90d' | 'all' {
@@ -364,11 +363,10 @@ export function LeaderboardPage({
                 <Card variant="default" padding="md" className="scene-scrim flex flex-col gap-4">
                     <div className="flex flex-wrap items-start justify-between gap-4 min-w-0">
                         <div className="flex flex-col gap-1 min-w-0 flex-1 basis-72">
-                            <h1 className="text-lg font-bold text-voxel-ink">Leaderboard</h1>
+                            <h1 className="text-lg font-bold text-voxel-ink">Audited Strategies</h1>
                             <p className="text-xs font-normal text-voxel-muted leading-relaxed">
-                                Return, benchmark delta and realized P&amp;L across LLMs, systematic
-                                strategies and public bots — the cards and the curve always share
-                                one window.
+                                Live LLM and systematic trading portfolios benchmarked against SPY
+                                with full trade ledgers and external Alpaca paper-order receipts.
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">

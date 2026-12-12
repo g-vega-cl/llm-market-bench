@@ -24,7 +24,7 @@ describe('pickDefaultPlots', () => {
     it('skips an unplottable row that sits inside the first three', () => {
         const ids = pickDefaultPlots([
             makeRow({ portfolio_id: 'p-1' }),
-            makeRow({ portfolio_id: null, entity_type: 'user_bot', recipe_id: 'r-1' }),
+            makeRow({ portfolio_id: null, entity_type: 'system', recipe_id: null }),
             makeRow({ portfolio_id: 'p-2' }),
             makeRow({ portfolio_id: 'p-3' }),
         ]);

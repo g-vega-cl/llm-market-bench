@@ -20,7 +20,7 @@ The project enforces code quality through two linters, both wired into the pre-c
 - **Global ignores**: E501 (line length — individual violations suppressed; 120 char limit acts as a soft guide via ruff format)
 - **McCabe complexity ceiling**: `[lint.mccabe] max-complexity = 15` — any function with more than 15 decision points fails `ruff check` across the whole engine, not just changed lines
 - **Per-file ignores**:
-  - `scripts/*.py` — E402 (sys.path manipulation for executable scripts)
+  - scripts/*.py — E402 (sys.path manipulation for executable scripts)
   - `tests/*.py` — SIM117 (nested `with` often clearer in test setup)
   - `tests/test_concurrency_invariants.py` — B023 (closures called within same iteration, false positive)
   - Legacy `DTZ`/`S` baseline — pre-existing entries listed explicitly in `apps/engine/ruff.toml` to remove when each file is next touched
@@ -101,12 +101,12 @@ mapfile -t STAGED_FILES < <(git diff --cached --name-only --diff-filter=ACMR)
 
 | Staged path | Effect |
 | :--- | :--- |
-| `apps/engine/**/*.py` | Ruff on those files. `conftest.py`, `core/*`, `execution/*`, `tests/conftest.py`, `apps/engine/pytest.ini`, or `packages/config/*` escalate to the **full** engine suite; otherwise the hook collects matching test files (`tests/test_*<base>*.py`, same-subdirectory `test_*.py`/`*_test.py` globs) and runs only those. If nothing matches, pytest is skipped with a hint to run `verify.sh`. |
+| apps/engine/**/*.py | Ruff on those files. `conftest.py`, `core/*`, `execution/*`, `tests/conftest.py`, `apps/engine/pytest.ini`, or packages/config/* escalate to the **full** engine suite; otherwise the hook collects matching test files (`tests/test_*<base>*.py`, same-subdirectory `test_*.py`/`*_test.py` globs) and runs only those. If nothing matches, pytest is skipped with a hint to run `verify.sh`. |
 | `tests/test_*.py`, `tests/*_test.py`, `tests/verify_*.py` | Run directly from the repo root. |
-| `apps/free_llm_proxy/*` | Runs `apps/free_llm_proxy/tests/`. |
-| `packages/config/*` | Escalates to the full engine suite **and** the full web suite. |
-| `apps/web/*` | Biome on the staged files. `apps/web/src/test/*`, `apps/web/package.json`, `vitest.config.ts`, `vite.config.ts` escalate to the full web suite; other `apps/web/src/*` files run `vitest related --run` on the changed sources. |
-| `packages/database/*`, `packages/ui-design-system/*` | Biome + full web suite. |
+| apps/free_llm_proxy/* | Runs `apps/free_llm_proxy/tests/`. |
+| packages/config/* | Escalates to the full engine suite **and** the full web suite. |
+| apps/web/* | Biome on the staged files. apps/web/src/test/*, `apps/web/package.json`, `vitest.config.ts`, `vite.config.ts` escalate to the full web suite; other apps/web/src/* files run `vitest related --run` on the changed sources. |
+| packages/database/*, packages/ui-design-system/* | Biome + full web suite. |
 | `wiki/*`, `raw/*` | Structural wiki lint (`wiki_lint.py`). |
 
 ### Design and contrast static audits

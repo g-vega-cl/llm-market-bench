@@ -10,7 +10,7 @@ export const Route = createFileRoute('/prompts/')({
             ...seo({
                 title: 'Prompt library | Benchify',
                 description:
-                    'Every AI trading prompt the benchmark runs: the most profitable bot prompts over 30 days, our own model prompts, and every starter recipe with the template the runner assembles.',
+                    'Every AI trading and prediction prompt Benchify runs in production: autoresearch-tuned model trader prompts and frozen system prompts.',
             }),
         ],
     }),

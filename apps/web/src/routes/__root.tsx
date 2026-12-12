@@ -17,7 +17,6 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { DefaultCatchBoundary } from '~/components/ui/DefaultCatchBoundary';
 import { NotFound } from '~/components/ui/NotFound';
 import { SiteFooter } from '~/features/legal/SiteFooter';
-import { ensureWeeklyTokensFn } from '~/features/recipes/api/token-ledger';
 import { getAuthServerClient, getPublicAuthConfig } from '~/lib/auth';
 import { setRuntimeAuthConfig } from '~/lib/auth-client';
 import { getPublicArchiveDbConfig, setRuntimeArchiveDbConfig } from '~/lib/db';
@@ -157,11 +156,11 @@ export const Route = createRootRoute({
                 content: 'width=device-width, initial-scale=1',
             },
             ...seo({
-                title: 'Benchify — build and backtest trading bots',
+                title: 'Benchify — Audited live trading strategies',
                 description:
-                    'Describe a trading bot in one sentence, backtest it on point-in-time news, and see how it holds up. Paper cash only, with the results left on the record.',
+                    'Live AI and systematic trading portfolios benchmarked against SPY with full trade ledgers, Alpaca paper-order receipts, and postmortem audits.',
                 keywords:
-                    'trading bot builder, LLM benchmark, backtesting, paper trading, Benchify',
+                    'audited trading strategies, LLM benchmark, Alpaca receipts, paper trading, Benchify',
             }),
         ],
         links: [
@@ -264,27 +263,6 @@ export function BeakerIcon() {
     );
 }
 
-export function RecipeIcon() {
-    return (
-        <svg
-            className="w-4 h-4 shrink-0"
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M4 6h16" />
-            <path d="M4 12h10" />
-            <path d="M4 18h13" />
-            <path d="M18 16v4" />
-            <path d="M16 18h4" />
-        </svg>
-    );
-}
-
 export function LoginIcon() {
     return (
         <svg
@@ -325,7 +303,6 @@ export function LogoutIcon() {
 
 export const navItems = [
     { to: '/', label: 'B', ariaLabel: 'Home', exact: true },
-    { to: '/recipes', label: <RecipeIcon />, ariaLabel: 'Recipes' },
     { to: '/lab', label: <BeakerIcon />, ariaLabel: 'Lab' },
 ];
 
@@ -375,52 +352,11 @@ function capturePendingGoogleAuth(posthog: {
     posthog.capture('auth_completed', { provider });
 }
 
-type TokenSyncRouter = { invalidate: () => Promise<void> };
-
-/**
- * One idempotent weekly refill per tab per day, and a router refetch only when a
- * grant actually landed — a no-op refill must not re-run every loader.
- */
-async function syncWeeklyTokens(userId: string, router: TokenSyncRouter): Promise<void> {
-    const key = `benchify:tokens-synced:${userId}:${new Date().toISOString().slice(0, 10)}`;
-    try {
-        if (window.sessionStorage.getItem(key) === '1') return;
-    } catch {
-        // Storage unavailable: fall through, the RPC decides.
-    }
-    try {
-        const result = await ensureWeeklyTokensFn();
-        try {
-            window.sessionStorage.setItem(key, '1');
-        } catch {
-            // Session storage unavailable: the RPC is idempotent anyway.
-        }
-        if (result?.applied) await router.invalidate();
-    } catch (error) {
-        console.error('Weekly token refill failed', error);
-    }
-}
-
 export function PostHogAuthSync({ user: userProp }: { user?: AuthUser | null } = {}) {
     const routeContext = Route.useRouteContext();
     const user = userProp !== undefined ? userProp : routeContext?.user;
     const posthog = usePostHog();
     const prevUserIdRef = useRef<string | null>(null);
-
-    // Weekly token top-up. The engine sweeps every account on Monday, but a tab
-    // left open across the week boundary never re-runs a load-time refill, so
-    // re-sync when the tab regains focus as well.
-    const router = useRouter();
-    useEffect(() => {
-        if (!user?.id) return;
-        const userId = user.id;
-        const run = () => {
-            void syncWeeklyTokens(userId, router);
-        };
-        run();
-        window.addEventListener('focus', run);
-        return () => window.removeEventListener('focus', run);
-    }, [user?.id, router]);
 
     useEffect(() => {
         if (!posthog) return;

@@ -34,9 +34,9 @@ Built 2026-12-01 in five commits (`773dba59` feature, `3c77f7f8` hardening, `972
 - `apps/engine/analysis/research_ingest.py` — normalisation, dedupe, caps, writes. Entry point `ingest_research_payload(payload, sb_client=None)`.
 - `apps/engine/scripts/ingest_research.py` — CLI (`--payload path.json`, `--dry-run`); exits non-zero on `partial`/`failed`.
 - `apps/engine/trading/community_signal.py` — claim cache (300 s), prompt rendering, `COMMUNITY_CLAIM_LIMIT = 3`.
-- `apps/engine/analysis/intraday_news.py::get_recent_community_claims` — round-robin across runs, at most two claims per run.
+- apps/engine/analysis/intraday_news.py::get_recent_community_claims — round-robin across runs, at most two claims per run.
 - `apps/engine/core/prompt_safety.py` — `sanitize_prompt_field` / `sanitize_prompt_source`.
-- `apps/engine/trading/runner.py::synthesize_recent_news` — reads claims alongside wire rows, labelled unverified.
+- apps/engine/trading/runner.py::synthesize_recent_news — reads claims alongside wire rows, labelled unverified.
 
 ## Redundancy rules (three of them, all needed)
 
@@ -69,7 +69,7 @@ Without this, a claim containing a newline plus `### BREAKING HEADLINES:` forged
 | Daily line | `3b8e23d72409`, `5 17 * * 1-5`, script `~/.hermes/scripts/research_daily_line.py` |
 | Alert policy | Silent on the lane's first day; alerts after two consecutive missed slots; monitors the Reddit lane only |
 
-The watchdog reads the production PostgREST endpoint (`ARCHIVE_DB_URL` in `apps/engine/.env`); `RESEARCH_AUDIT_BASE_URL` overrides it for local probing.
+The watchdog reads the production PostgREST endpoint (`ARCHIVE_DB_URL` in apps/engine/.env); `RESEARCH_AUDIT_BASE_URL` overrides it for local probing.
 
 ## Source policy (2026-12-01)
 

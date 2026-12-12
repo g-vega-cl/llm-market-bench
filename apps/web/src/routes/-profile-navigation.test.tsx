@@ -25,14 +25,12 @@ describe('Profile Navigation & Route Migration TDD', () => {
         expect(postsItem).toBeUndefined();
     });
 
-    it('topbar enforces the 3-item budget: B, Recipes icon, Lab icon', () => {
-        expect(navItems).toHaveLength(3);
-        expect(navItems.map((item) => item.to).sort()).toEqual(['/', '/lab', '/recipes']);
-        expect(navItems.map((item) => item.ariaLabel).sort()).toEqual(['Home', 'Lab', 'Recipes']);
+    it('topbar enforces the 2-item budget: B, Lab icon (no Recipes)', () => {
+        expect(navItems).toHaveLength(2);
+        expect(navItems.map((item) => item.to).sort()).toEqual(['/', '/lab']);
+        expect(navItems.map((item) => item.ariaLabel).sort()).toEqual(['Home', 'Lab']);
         // Non-home items must render icons, not text labels
-        const recipesItem = navItems.find((item) => item.to === '/recipes');
         const labItem = navItems.find((item) => item.to === '/lab');
-        expect(recipesItem?.label).not.toBe('Recipes');
         expect(labItem?.label).not.toBe('Lab');
     });
 

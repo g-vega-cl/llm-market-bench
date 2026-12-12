@@ -135,7 +135,7 @@ See [[entities/secondary-minipc-edge]] for the edge topology and [[entities/live
 
 ### Database Migrations & Edge Replica Schema Cache Parity (MANDATORY)
 
-Whenever creating, modifying, or executing database migrations (`db/migrations/*.sql`) or altering table schemas/RPCs, applying the migration to the primary workstation database is **not** the end of the task.
+Whenever creating, modifying, or executing database migrations (db/migrations/*.sql) or altering table schemas/RPCs, applying the migration to the primary workstation database is **not** the end of the task.
 
 - **Why**: Physical PostgreSQL streaming replication does **not** forward transactional `NOTIFY` events across standby instances, and the standby PostgREST runs with `PGRST_DB_CHANNEL_ENABLED: false`. Because `docker/archive/nginx.secondary.conf` routes all `GET` read queries directly to the local MiniPC PostgREST replica, a stale schema cache silently breaks public read paths with `PGRST205: Could not find table ... in schema cache`.
 - **Deploy and reload**: run `./docker/archive/deploy_secondary.sh cv-minipc@minipc`, which synchronizes configs, executes `docker compose restart archive-postgrest` on the replica to force a schema cache reload, and verifies local read health (`curl http://localhost:3001/rest/v1/`).

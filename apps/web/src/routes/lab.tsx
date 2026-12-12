@@ -1,9 +1,5 @@
 import { Badge, Card, PageLayout, SectionHeading } from '@llm-market-bench/ui-design-system';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import {
-    PERSONALITY_ARCHETYPE_COUNT,
-    PERSONALITY_QUESTION_COUNT,
-} from '~/features/personality/personality-type-grid';
 import { seo } from '~/lib/seo';
 
 export interface LabLinkItem {
@@ -25,23 +21,6 @@ export const LAB_CATEGORIES: LabCategory[] = [
         title: 'Research & Prediction Engines',
         subtitle: 'Autonomous prompt evolution, backtest harnesses, and sector forecasting',
         items: [
-            {
-                to: '/recipes',
-                label: 'My Bots',
-                description:
-                    'Manage your saved trading bots, live schedules, and 2-week point-in-time backtests.',
-            },
-            {
-                to: '/personality',
-                label: 'Investing Style Diagnostic',
-                description: `${String(PERSONALITY_QUESTION_COUNT)}-question personality test matching your trading temperament to ${String(PERSONALITY_ARCHETYPE_COUNT)} investing archetypes and starter bot recipes.`,
-            },
-            {
-                to: '/recipes-demo',
-                label: 'Recipe Sample Backtest',
-                description:
-                    'Public read-only walkthrough of a 30-slot point-in-time strategy backtest before signing in.',
-            },
             {
                 to: '/autoresearch',
                 label: 'Auto-Research',
@@ -138,10 +117,10 @@ export const LAB_CATEGORIES: LabCategory[] = [
                     '24/7 autonomous SPY tape, active agent portfolios, and the S&P 500 benchmark.',
             },
             {
-                to: '/leaderboard',
-                label: 'Leaderboard',
+                to: '/',
+                label: 'Audited Strategies',
                 description:
-                    'Ranked return, win rate and realized P&L for every bot, with equity curves against a benchmark. The old /portfolios index redirects here.',
+                    'Live LLM and systematic portfolios ranked on return, win rate, and realized P&L against SPY.',
             },
             {
                 to: '/market-overview',

@@ -71,8 +71,8 @@ Both env files are resolved through overridable variables rather than fixed repo
 
 | Variable | Default resolution order |
 | :--- | :--- |
-| `WEB_ENV_FILE` | `~/.config/benchify/web.env` if present, else `apps/web/.env` |
-| `ARCHIVE_ENV_FILE` | `~/.config/benchify/archive.env` if present, else `docker/archive/.env` |
+| `WEB_ENV_FILE` | `~/.config/benchify/web.env` if present, else apps/web/.env |
+| `ARCHIVE_ENV_FILE` | `~/.config/benchify/archive.env` if present, else docker/archive/.env |
 
 An explicit `WEB_ENV_FILE` / `ARCHIVE_ENV_FILE` in the environment always wins. The script exports `WEB_ENV_FILE` so the compose interpolation (`env_file: ${WEB_ENV_FILE:-../../apps/web/.env}`) picks up the same file, and it fails loudly with `ERROR: Missing <path>. Create it from apps/web/.env.example or set WEB_ENV_FILE.` when the web env file cannot be found. Keeping the real env files under `~/.config/benchify/` lets the deployer run from an isolated clone without secrets ever living inside the checkout (see [[concepts/env-based-secrets]]).
 
@@ -100,7 +100,7 @@ Exit codes: `0` = the container serves the requested bytes (already, or after a 
 
 A stale proxy is not cosmetic. The header-buffer block above is what keeps authenticated SSR and PostgREST responses under the proxy buffer, so a replica whose container predates it answers **502** for any response with headers larger than 8k — while anonymous traffic keeps getting 200. Logged-in visitors therefore see 502, and only for the replica that is stale (Cloudflare picks per request), while an incognito window with no session cookies loads fine. Signature: `upstream sent too big header while reading response header from upstream` in the proxy error log plus a host/container md5 mismatch.
 
-The same helper is the rebind path in `docker/archive/promote_to_primary.sh`, so an emergency failover cannot claim success while the archive proxy still serves standby routing. That script leaves `docker/archive/.promoted` behind (git-ignored), and `docker/archive/deploy_secondary.sh` skips syncing `nginx.secondary.conf` while the sentinel exists — without that guard a routine deploy would silently revert a live failover to standby routing.
+The same helper is the rebind path in `docker/archive/promote_to_primary.sh`, so an emergency failover cannot claim success while the archive proxy still serves standby routing. That script leaves docker/archive/.promoted behind (git-ignored), and `docker/archive/deploy_secondary.sh` skips syncing `nginx.secondary.conf` while the sentinel exists — without that guard a routine deploy would silently revert a live failover to standby routing.
 
 **Smoke check** — after each host, `smoke_check` polls `http://localhost:3005/health` up to six times (2s apart), then requires the `/` HTML to contain `Benchify`, to link an `/assets/app-*.css` asset, and for that asset to return 200. A failure prints an explicit `ERROR: Web smoke check failed on <host> — the deploy aborts here under 'set -e'` and returns non-zero, which terminates the run. A deploy that leaves a `web-app`/`web-proxy` pair not answering is never reported as complete.
 

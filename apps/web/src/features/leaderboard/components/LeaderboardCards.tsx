@@ -294,17 +294,6 @@ function CompetitorName({ model, name }: { model: LLMLeaderboardRow; name: strin
     const nameClass =
         'text-sm font-bold text-voxel-ink hover:text-accent underline decoration-voxel-bevel-hi underline-offset-4 min-w-0 truncate';
 
-    if (model.recipe_id) {
-        return (
-            <Link
-                to="/recipes/$recipeId"
-                params={{ recipeId: model.recipe_id }}
-                className={nameClass}
-            >
-                {name}
-            </Link>
-        );
-    }
     if (model.portfolio_id) {
         return (
             <Link

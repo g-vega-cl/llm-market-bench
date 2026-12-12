@@ -7,7 +7,7 @@ Most finance products sell black-box hype, cherry-picked backtests, or unverifia
 1. Exact point-in-time inputs, prompts, and tool-call traces for every model turn.
 2. Full trade ledgers, cash balances, slippage assumptions, and losing streaks alongside winners.
 3. External Alpaca paper-order attestations and reproducible evaluation formulas so results cannot be retroactively doctored.
-4. Clear, zero-friction entry points ("Start building", starter recipes, investing style diagnostic) so a convinced visitor can test their own thesis right away.
+4. Clear, audited live strategy scoreboards on `/` ("Is this trustworthy enough for me to mirror these trades?") with zero backtest hype.
 
 ## Audience and editorial voice
 
@@ -22,6 +22,6 @@ Most finance products sell black-box hype, cherry-picked backtests, or unverifia
 ## Product guardrails for UI and feature work
 
 - **Pair with Voxel design spec**: `PRODUCT.md` defines product intent and proof density; `.agents/rules/design-spec.md` defines the Matcha & Cedar / Cheddar Voxel visual grammar. Read both before changing any route in `apps/web`.
-- **Primary action front and center**: On action routes (`/build`, `/personality`, `/chat`), keep the active input and primary CTA at the top of the 360px mobile viewport above history or explainers.
+- **Primary action front and center**: On `/` and `/chat`, keep the audited strategy evidence or active input at the top of the 360px mobile viewport above history or explainers.
 - **Proof in-flow, never hidden**: Render score breakdowns, trade reasons, and point inspections in-flow inside recessed `.voxel-trough` slots rather than hiding evidence behind banned tooltips, modals, or accordions.
 - **Disclose coverage and limits**: State asset coverage (such as US equities vs international tickers), slippage, and pending-settlement states plainly near the numbers they qualify.

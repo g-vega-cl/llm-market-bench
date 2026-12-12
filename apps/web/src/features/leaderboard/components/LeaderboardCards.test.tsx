@@ -111,8 +111,8 @@ describe('LeaderboardCards', () => {
                 makeRow({
                     portfolio_id: null,
                     display_name: 'Cedar Momentum',
-                    entity_type: 'user_bot',
-                    recipe_id: 'r-1',
+                    entity_type: 'system',
+                    recipe_id: null,
                 }),
             ],
         });
@@ -138,8 +138,8 @@ describe('LeaderboardCards', () => {
                 makeRow({
                     portfolio_id: null,
                     display_name: 'Idle Draft',
-                    entity_type: 'user_bot',
-                    recipe_id: 'r-2',
+                    entity_type: 'system',
+                    recipe_id: null,
                     is_active: false,
                     rank: null,
                 }),

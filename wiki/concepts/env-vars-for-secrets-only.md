@@ -13,7 +13,7 @@ A tuning knob in `.env` costs more than a constant:
 
 - **It is invisible at review time.** A constant appears in the diff beside its reader; an `.env` line appears in a file nobody reviews.
 - **It fails silently.** A missing or mistyped variable falls back to a default, and the default is usually the safe-looking one — the feature stays off and nothing reports it. A constant cannot be mistyped at runtime.
-- **It drifts per host.** `apps/engine/.env` is rsynced from the workstation to the MiniPC by `docker/archive/deploy_secondary.sh`, and container environment is fixed at create time — so a knob changed on the host is either overwritten by the next deploy or ignored until the container is recreated. Neither failure is loud.
+- **It drifts per host.** apps/engine/.env is rsynced from the workstation to the MiniPC by `docker/archive/deploy_secondary.sh`, and container environment is fixed at create time — so a knob changed on the host is either overwritten by the next deploy or ignored until the container is recreated. Neither failure is loud.
 - **It is hard to test.** Tests patch module attributes; a variable parsed inside a function needs a new test for every default it might take.
 
 ## The Monid case (worked example)

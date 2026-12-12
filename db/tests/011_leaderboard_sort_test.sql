@@ -14,7 +14,8 @@ INSERT INTO public.portfolios (id, owner_id, total_equity) VALUES
     ('a0000000-0000-4000-8000-000000000003', 'gemini-3.5-flash-lite', 9800.00),
     ('a0000000-0000-4000-8000-000000000004', 'deepseek-flash', 10200.00),
     ('a0000000-0000-4000-8000-000000000005', 'MiniMax-M3.1-Flash', 10050.00),
-    ('a0000000-0000-4000-8000-000000000006', 'sys-daily-spy-test', 12000.00);
+    ('a0000000-0000-4000-8000-000000000006', 'sys-daily-spy-test', 12000.00),
+    ('a0000000-0000-4000-8000-000000000007', 'sys-idle-test', 10000.00);
 
 -- Three marks per portfolio: a window start, a 7d start, and today. Different
 -- windows therefore produce different returns, which is what the switch test
@@ -281,6 +282,28 @@ BEGIN
         RAISE EXCEPTION 'no active rows returned';
     END IF;
     IF idle_rows = 0 THEN
-        RAISE EXCEPTION 'fixture idle bot is missing from the page (is_active predicate not wired)';
+        RAISE EXCEPTION 'fixture idle portfolio is missing from the page (is_active predicate not wired)';
+    END IF;
+END $$;
+
+-- 8. user_bot rows are excluded from both metrics and page RPCs --------------
+DO $$
+DECLARE
+    ub_metrics INT := 0;
+    ub_page INT := 0;
+    ub_count BIGINT := 0;
+BEGIN
+    SELECT count(*) INTO ub_metrics
+    FROM public.get_llm_leaderboard_metrics(30) m
+    WHERE m.entity_type = 'user_bot';
+
+    SELECT count(*), COALESCE(MAX(lb.user_bot_count), 0)
+    INTO ub_page, ub_count
+    FROM public.get_leaderboard_page(30, 'all', 'return_pct', 'desc', 50, 0) lb
+    WHERE lb.entity_type = 'user_bot';
+
+    IF ub_metrics > 0 OR ub_page > 0 OR ub_count > 0 THEN
+        RAISE EXCEPTION 'user_bot rows leaked into leaderboard RPCs (metrics=% page=% count=%)',
+            ub_metrics, ub_page, ub_count;
     END IF;
 END $$;

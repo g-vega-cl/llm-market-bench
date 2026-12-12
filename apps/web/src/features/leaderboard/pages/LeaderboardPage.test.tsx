@@ -69,21 +69,21 @@ const rankFour = makeRow({
     realized_pnl: 0,
     rank: 4,
 });
-const unplottableUserBot = makeRow({
-    model_name: 'user-bot-live',
+const unplottableSystem = makeRow({
+    model_name: 'sys-unplottable',
     display_name: 'Cedar Quality Momentum',
-    entity_type: 'user_bot',
+    entity_type: 'system',
     portfolio_id: null,
-    recipe_id: 'r-live',
+    recipe_id: null,
     return_pct: 1.1,
     rank: 5,
 });
-const idleUserBot = makeRow({
-    model_name: 'user-bot-idle',
+const idleSystem = makeRow({
+    model_name: 'sys-idle',
     display_name: 'Cedar Idle Draft',
-    entity_type: 'user_bot',
+    entity_type: 'system',
     portfolio_id: null,
-    recipe_id: 'r-idle',
+    recipe_id: null,
     return_pct: 0,
     realized_pnl: 0,
     win_rate: 50,
@@ -116,10 +116,10 @@ const llmRows = [
 ];
 
 const payload = {
-    rows: [rankOne, rankTwo, rankThree, rankFour, unplottableUserBot, idleUserBot],
+    rows: [rankOne, rankTwo, rankThree, rankFour, unplottableSystem, idleSystem],
     podium: [],
     totalCount: 6,
-    counts: { all: 6, llm: 0, system: 4, user_bot: 2 },
+    counts: { all: 6, llm: 0, system: 6 },
 };
 
 const comparison = {
@@ -251,7 +251,7 @@ describe('LeaderboardPage', () => {
         renderPage();
 
         expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Leaderboard');
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Audited Strategies');
         expect(screen.getByText('Standings')).toBeTruthy();
         expect(screen.getByTestId('comparison-chart')).toBeTruthy();
 
@@ -273,7 +273,7 @@ describe('LeaderboardPage', () => {
         expect(screen.getByText('#1')).toBeTruthy();
         expect(screen.getByText('No trades this window')).toBeTruthy();
 
-        const idleCard = screen.getByText('Cedar Idle Draft').closest('li') as HTMLElement;
+        const idleCard = screen.getByText('Sys Idle').closest('li') as HTMLElement;
         expect(within(idleCard).queryByText(/#\d/)).toBeNull();
         expect(idleCard.textContent).toContain('—');
     });
@@ -429,8 +429,8 @@ describe('LeaderboardPage', () => {
         renderPage();
 
         expect(screen.getByRole('button', { name: 'All (6)' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'System (4)' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'User Bots (2)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'System (6)' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /User Bots/i })).toBeNull();
     });
 
     it('keeps the cohort count pills on the last known counts when the category changes', () => {
@@ -441,7 +441,7 @@ describe('LeaderboardPage', () => {
 
         expect(screen.getByRole('button', { name: 'All (6)' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'LLMs (0)' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'System (4)' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'User Bots (2)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'System (6)' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /User Bots/i })).toBeNull();
     });
 });

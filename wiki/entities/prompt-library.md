@@ -7,12 +7,12 @@ category: entity
 
 The public prompt library answers one question a visitor kept asking in the form "can I see your prompts?" — every trading prompt the benchmark runs, in one place. It is a read-only projection: bot prompts come from `strategy_recipes.graph_json`, the benchmark's own system prompts come from a generated catalogue, and the only write it offers is a fork into the visitor's own bot.
 
-**The page publishes a template, not a live call.** `buildStagePromptPreview` is the web's rendering of the block graph; the runner (`apps/engine/recipes/push_hydrator.py`) emits its own output-format text, injects the portfolio ledger and any previous-stage output, and reads a strategy block longer than 4,000 characters in full where the preview keeps 4,000 (`utils/stage-blocks.ts`). The page therefore says "assembled prompt (template)" and names what a live run adds; it never claims byte equality with a run trace on `/recipes/live/$recipeId/runs`.
+**The page publishes a template, not a live call.** `buildStagePromptPreview` is the web's rendering of the block graph; the runner (apps/engine/recipes/push_hydrator.py) emits its own output-format text, injects the portfolio ledger and any previous-stage output, and reads a strategy block longer than 4,000 characters in full where the preview keeps 4,000 (`utils/stage-blocks.ts`). The page therefore says "assembled prompt (template)" and names what a live run adds; it never claims byte equality with a run trace on `/recipes/live/$recipeId/runs`.
 
 ## Routes
 
 - `/prompts` — index (`apps/web/src/routes/prompts/index.tsx`, loader `fetchPromptIndexFn`). Four blocks, in the order the question is asked: the benchmark's own AI traders, the most profitable published bot prompts, the benchmark's system prompts, then every starter and published bot prompt.
-- `/prompts/$recipeId` — one bot prompt (`apps/web/src/routes/prompts/$recipeId.tsx`, loader `fetchPromptDetailFn`). Full assembled prompt, block list, cadence, copy and fork.
+- `/prompts/$recipeId` — one bot prompt (apps/web/src/routes/prompts/$recipeId.tsx, loader `fetchPromptDetailFn`). Full assembled prompt, block list, cadence, copy and fork.
 - `/prompts/system/$slug` — one of the benchmark's own prompts (`apps/web/src/routes/prompts/system/$slug.tsx`). Sections render with the frozen/mutable boundary visible.
 - `/prompts/trader/$track` — one autoresearch track's tuned prompt (`apps/web/src/routes/prompts/trader/$track.tsx`, loader `fetchTraderPromptFn`). The full live `prompt_content`, the models that run it with their 30-day return, the week, and a copy button.
 
@@ -20,7 +20,7 @@ The footer (`apps/web/src/features/legal/SiteFooter.tsx`) links the library from
 
 ## What a prompt actually is here
 
-A listed prompt is rendered by `buildStagePromptPreview` (`apps/web/src/features/prompts/prompt-view.ts`) from the same `graph_json` the engine runs: strategy text, news and memories placeholders with their filters, technicals rules, and the immutable output-format block. Placeholders are marked as such on the page; the engine fills them with point-in-time data at run time.
+A listed prompt is rendered by `buildStagePromptPreview` (apps/web/src/features/prompts/prompt-view.ts) from the same `graph_json` the engine runs: strategy text, news and memories placeholders with their filters, technicals rules, and the immutable output-format block. Placeholders are marked as such on the page; the engine fills them with point-in-time data at run time.
 
 A row is listed only when it is a starter template or public, is not archived, and contains a non-empty strategy block. The index read ships an 180-character `excerpt` per prompt rather than the full text, so one unauthenticated page does not carry every prompt's bytes into the hydration payload; only `/prompts/$recipeId` sends `promptText`. The last rule matters: `pinStageBlocks` injects the immutable output-format footer even into an empty graph, so without it a recipe with no strategy would be published as "a prompt" whose only text is the output schema.
 
@@ -51,7 +51,7 @@ The portfolio entry is titled **baseline prompt constants** and says so on the p
 
 ## Starter template provenance
 
-The seeder (`apps/engine/recipes/starter_templates.py`) used to be insert-only: a template row kept whatever `graph_json` it had at first seed while `packages/config/starter-recipes.json` moved on, so the `/recipes` gallery (which reads the JSON) and every fork or backtest (which read the row) could disagree about the same template. `seed_starter_recipes` now updates `graph_json`, `description` and `cadence` when they differ, skips unchanged rows so a steady-state boot writes nothing, and never touches `updated_at`. `apps/engine/recipes/test_starter_templates.py` pins the insert, no-op and repair paths.
+The seeder (apps/engine/recipes/starter_templates.py) used to be insert-only: a template row kept whatever `graph_json` it had at first seed while packages/config/starter-recipes.json moved on, so the `/recipes` gallery (which reads the JSON) and every fork or backtest (which read the row) could disagree about the same template. `seed_starter_recipes` now updates `graph_json`, `description` and `cadence` when they differ, skips unchanged rows so a steady-state boot writes nothing, and never touches `updated_at`. apps/engine/recipes/test_starter_templates.py pins the insert, no-op and repair paths.
 
 ## Actions and non-goals
 

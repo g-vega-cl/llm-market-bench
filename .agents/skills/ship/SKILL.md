@@ -68,7 +68,7 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 
 ## 3. MiniPC edge & PostgREST replica parity (`PGRST205` guard)
 
-Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, `apps/engine/recipes/`, or `docker/archive/`. If none appear (a `specs/`, wiki, or docs-only landing), say so explicitly and skip the deploy — do not deploy "to be thorough". Otherwise:
+Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, or `docker/archive/`. If none appear (a `specs/`, wiki, or docs-only landing), say so explicitly and skip the deploy — do not deploy "to be thorough". Otherwise:
 
 **Find where the changed code actually executes before choosing skip-or-deploy.** The LLM agent pipeline (`pipeline/`, `core/llm/`) runs from GitHub Actions (`ingest.yml`, `working-directory: apps/engine`), which checks out `origin/main` on every run — landing the commit is the whole deployment for that path. The MiniPC containers (`market-bench-live-spy-trader`, `market-bench-recipe-worker`) carry their own rsynced `/app` copy that can be weeks stale, so `docker exec <container> grep -c <new_symbol> /app/apps/engine/<file>` answers two questions at once: whether that container runs the module you changed at all, and whether its copy is current. Read it before quoting a container as a deploy target or as evidence of live drift.
 

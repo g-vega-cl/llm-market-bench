@@ -268,3 +268,21 @@ def test_push_seals_to_branch_creates_and_updates_orphan_ledger_branch(tmp_path:
     ).stdout.splitlines()
     assert "genesis.json" in files
     assert "verify_ledger.py" in files
+
+
+def test_default_rpc_call_sends_explicit_user_agent(monkeypatch):
+    import io
+    import urllib.request
+
+    from scripts.verify_ledger import _default_rpc_call
+
+    captured_headers: dict[str, str] = {}
+
+    def fake_urlopen(req, timeout=20):  # noqa: ARG001
+        captured_headers.update({k.lower(): v for k, v in req.header_items()})
+        return io.BytesIO(b'{"jsonrpc":"2.0","id":1,"result":{"nonce":"0x0"}}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    res = _default_rpc_call("https://mainnet.base.org")("eth_getTransactionByHash", ["0x00"])
+    assert res == {"nonce": "0x0"}
+    assert captured_headers.get("user-agent", "").startswith("Benchify-Ledger-Verifier")

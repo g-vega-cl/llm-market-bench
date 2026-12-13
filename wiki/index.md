@@ -116,6 +116,7 @@
 
 - [[entities/market-calendar]] — authoritative US equity session calendar (Alpaca /v2/clock + /v2/calendar, offline holiday fallback)
 - [[entities/last30days-research-skill]] — third-party agent skill for 30-day multi-source research (Reddit, X, YouTube, HN, arXiv, web), installed for Hermes, Pi, and Antigravity
+- [[entities/onchain-ledger]] — Base live UTF-8 calldata trade anchoring, Bitcoin OpenTimestamps daily seals, and `/sync-ledger` orphan branch export
 ## Concepts
 
 - [[concepts/agentic-worktree-spine]] — 4-layer progressive `AGENTS.md` context, shared `.agents/skills/` spine, isolated git worktrees, and Rendezvous-Hashed proxy sessions across Antigravity CLI, Pi, and Hermes

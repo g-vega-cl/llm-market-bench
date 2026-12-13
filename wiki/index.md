@@ -249,6 +249,7 @@
 - [[concepts/hybrid-database-archival]] — Unified self-hosted PostgreSQL, PostgREST, and Cloudflare Tunnel infrastructure replacing cloud egress dependencies
 - [[concepts/code-hotspots]] — Git churn, bug density, and temporal coupling analysis for targeted regression testing
 - [[concepts/unslop-editing]] — Structured editing skill for removing AI pattern tells and injecting human voice
+- [[concepts/social-voice-guide]] — X/Twitter voice guide, approved receipt-first post formats, ban list, and LLM tweet-drafting prompt for Benchify and its founder
 - [[concepts/wayfinder]] — Planning methodology for decomposing large work into tracked decision tickets
 - [[concepts/system-portfolios]] — Mechanical and rule-based systematic trading strategies (sector L/S, benchmarks, daily SPY target & 3:50 close exits)
 - [[concepts/magnitude-calibration]] — Magnitude capture ratio and postmortem diagnosis for daily S&P prediction prompt evolution

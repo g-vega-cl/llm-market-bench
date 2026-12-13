@@ -384,11 +384,14 @@ async def test_synthesize_recent_news_updates_market_feeling():
 
     def _news_eq(_field, value):
         chain = MagicMock()
+        chain.gte.return_value = chain
+        chains[str(value)] = chain
         chain.order.return_value.limit.return_value.execute.return_value = MagicMock(
             data=wire_rows if value == "MARKET_MOVING" else []
         )
         return chain
 
+    chains: dict[str, MagicMock] = {}
     mock_news_table.select.return_value.eq.side_effect = _news_eq
 
     mock_feeling_table = MagicMock()
@@ -425,6 +428,13 @@ async def test_synthesize_recent_news_updates_market_feeling():
             ("jev_choice", "MARKET_MOVING"),
             ("jev_choice", "RESEARCH_CLAIM"),
         ]
+        # The claims query is bounded, so a pre-2015 knowledge row cannot be injected into the
+        # "recent news" prompt as an unverified claim; the wire query keeps its 15-row limit.
+        claim_gte = chains["RESEARCH_CLAIM"].gte.call_args
+        assert claim_gte[0][0] == "event_timestamp"
+        age = datetime.now(ZoneInfo("America/New_York")) - datetime.fromisoformat(claim_gte[0][1])
+        assert 23 * 3600 < age.total_seconds() < 25 * 3600
+        chains["MARKET_MOVING"].gte.assert_not_called()
         mock_feeling_table.update.assert_called_with(
             {"news_summary": "Strong labor data and semiconductor resilience support risk-on momentum."}
         )

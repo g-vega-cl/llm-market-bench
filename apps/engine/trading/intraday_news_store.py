@@ -54,6 +54,7 @@ async def persist_intraday_news(
     sb_client: Any = None,
     evaluate: Evaluator = evaluate_news_with_jev,
     only_choices: tuple[str, ...] | None = None,
+    forced_choice: str | None = None,
 ) -> int:
     """Upsert new, non-duplicate, Jev-vetted MARKET_MOVING items; return the number stored.
 
@@ -61,6 +62,11 @@ async def persist_intraday_news(
     lot of rows (the Monid lane stores `MARKET_MOVING` only). It is applied to the
     `UNVETTED` branch too: with Jev vetting switched off every row would otherwise
     arrive as `UNVETTED`, which the web renders as a catalyst.
+
+    ``forced_choice`` persists every survivor under one fixed `jev_choice` without calling
+    Jev at all. The Monid papers lane uses it for a knowledge corpus: an academic paper is
+    not an intraday catalyst, so the market-moving sieve has nothing to say about it, and
+    a paper must never reach the fifteen-row brief as if it were today's news.
     """
     if not news_items:
         return 0
@@ -100,6 +106,11 @@ async def persist_intraday_news(
         fresh = [i for i in deduplicate_news(marked) if not i.get("_stored")]
     if not fresh:
         return 0
+
+    if forced_choice is not None:
+        forced = [{**c, "jev_choice": forced_choice, "jev_confidence": 0.0} for c in fresh]
+        logger.info("Intraday news: storing %d items as %s without Jev vetting", len(forced), forced_choice)
+        return _upsert(sb, forced)
 
     if not _vetting_enabled():
         unvetted = _apply_only_choices(

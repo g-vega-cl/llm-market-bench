@@ -379,7 +379,112 @@ async def test_reddit_lane_calls_the_sft_endpoint(monkeypatch: pytest.MonkeyPatc
     assert seen == ["/free/reddit/search"]
 
 
+@pytest.mark.asyncio
+async def test_papers_lane_scopes_by_publication_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The endpoint rejects `recency_minutes` for research_paper and accepts year bounds only.
+
+    The lane shipped sending the freshness window for every domain type, so every papers
+    search answered HTTP 400 and the lane never stored a row (ledger: 0 papers, 5 days).
+    """
+    monkeypatch.setattr(monid_news, "MONID_API_KEY", "monid_live_test")
+    payloads: list[dict[str, Any]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json_body(request))
+        return httpx.Response(200, json=_run_body(price=0, results=[]))
+
+    async with _transport(handler) as client:
+        await monid_news.search(client, monid_news.PAPERS_QUERY, monid_news.LANE_PAPERS, 720, now=NOW)
+
+    query_params = payloads[0]["input"]["queryParams"]
+    assert query_params["domain_type"] == "research_paper"
+    # The endpoint's `queryParams` rejects a key it does not declare for that corpus, so the
+    # parameter set is pinned exactly rather than by absence only.
+    assert set(query_params) == {"query", "domain_type", "purpose", "pub_year_min", "pub_year_max"}
+    # Years come from the cycle clock that was passed in, not from the wall clock.
+    assert query_params["pub_year_min"] == 2025
+    assert query_params["pub_year_max"] == 2026
+    assert all(isinstance(query_params[key], int) for key in ("pub_year_min", "pub_year_max"))
+
+
 # ----------------------------------------------------------------------- ledger
+
+
+def test_knowledge_rows_keep_a_pre_2015_stamp() -> None:
+    """Papers are a knowledge corpus: the corpus assumption dates them, never the news window."""
+    item, reason = monid_news._candidate(
+        {"url": "https://www.nber.org/papers/w33501", "title": "Overlapping factor momentum", "year": 2025},
+        NOW,
+        NOW - timedelta(minutes=720),
+        0,
+        knowledge=True,
+    )
+
+    assert reason == ""
+    assert item is not None
+    assert item["published_at"].startswith("2015-01-01")
+    assert item["source"].startswith("Monid paper (")
+
+
+def test_knowledge_rows_ignore_a_publisher_date() -> None:
+    """The assumption is stated, so a stray old-or-new date must not change the stamp."""
+    item, reason = monid_news._candidate(
+        {"url": "https://arxiv.org/abs/2501.00001", "title": "Momentum crashes", "date": "2019-04-01"},
+        NOW,
+        NOW - timedelta(minutes=720),
+        0,
+        knowledge=True,
+    )
+
+    assert reason == ""
+    assert item is not None
+    assert item["published_at"].startswith("2015-01-01")
+
+
+@pytest.mark.asyncio
+async def test_papers_lane_persists_knowledge_choice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Papers must reach the store under their own choice, never the market-moving allowlist."""
+    monkeypatch.setattr(monid_news, "MONID_API_KEY", "monid_live_test")
+    captured: dict[str, Any] = {}
+
+    async def fake_persist(items, sb_client=None, only_choices=None, forced_choice=None):
+        captured.update(items=items, only_choices=only_choices, forced_choice=forced_choice)
+        return len(items)
+
+    monkeypatch.setattr(monid_news, "persist_intraday_news", fake_persist)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if json_body(request)["endpoint"] == "/free/search":
+            row = {"url": "https://www.nber.org/papers/w33501", "title": "Overlapping factor momentum", "year": 2025}
+            return httpx.Response(200, json=_run_body(price=0, results=[row]))
+        return httpx.Response(
+            200, json=_run_body(price=0, results=[{"url": "https://www.nber.org/papers/w33501", "text": "body"}])
+        )
+
+    sb = FakeSb(reserved=["https://www.nber.org/papers/w33501"])
+    async with _transport(handler) as client:
+        counters = await monid_news.ingest_lane(
+            client, sb, monid_news.LANE_PAPERS, (monid_news.PAPERS_QUERY,), monid_news.LANE_PAPERS, NOW
+        )
+
+    assert captured["forced_choice"] == "RESEARCH_CLAIM"
+    assert captured["only_choices"] is None
+    assert captured["items"][0]["published_at"].startswith("2015-01-01")
+    assert counters["moving"] == 1
+
+
+def test_news_rows_with_an_old_date_are_still_dropped() -> None:
+    """The 24-hour gate still binds the news lane."""
+    old = (NOW - timedelta(days=3)).isoformat()
+    item, reason = monid_news._candidate(
+        {"url": "https://e.com/a", "title": "Three-day-old wire story", "date": old},
+        NOW,
+        NOW - timedelta(minutes=720),
+        0,
+    )
+
+    assert item is None
+    assert reason == "date"
 
 
 def test_reserve_uses_ninety_percent_quota_and_returns_only_reserved() -> None:

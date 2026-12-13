@@ -364,6 +364,9 @@ async def test_every_search_carries_a_purpose(monkeypatch: pytest.MonkeyPatch) -
     query_params = payloads[0]["input"]["queryParams"]
     assert query_params["purpose"]
     assert query_params["domain_type"] == "news"
+    # The year bounds are papers-only, and the endpoint rejects an undeclared key.
+    assert set(query_params) == {"query", "domain_type", "purpose", "recency_minutes"}
+    assert query_params["recency_minutes"] == 720
 
 
 @pytest.mark.asyncio

@@ -19,15 +19,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-import re
 from datetime import UTC, datetime, timedelta
-from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
 
-from analysis.research_ingest import canonical_url
+from analysis.research_ingest import CLAIM_CHOICE, canonical_url
 from core.config import MONID_API_KEY
+from ingest.monid_dates import parse_published
 from ingest.monid_url_shape import url_junk_reason
 from trading.intraday_news_store import persist_intraday_news
 
@@ -62,8 +61,10 @@ MONID_STAGE_TIMEOUT_S = 900.0
 SUMMARY_CHARS = 2000
 MAX_RECENCY_MINUTES = 1200
 DEFAULT_RECENCY_MINUTES = 720
-MAX_AGE = timedelta(hours=24)
-MAX_FUTURE_SKEW = timedelta(minutes=5)
+# The papers corpus is knowledge, not news: the endpoint returns a publication *year* and no
+# date, and the rows are old by nature. The corpus assumption is that every paper predates
+# 2015, so they are stamped below that floor instead of inheriting a "fresh" news window.
+KNOWLEDGE_PUBLISHED_AT = datetime(2015, 1, 1, tzinfo=UTC)
 LEDGER_RETENTION_DAYS = 90
 PAPERS_AFTER_HOUR_UTC = 12
 PROVIDER_ERROR_STATUS = 400
@@ -78,13 +79,6 @@ REDDIT_SOURCE_PREFIX = "Monid (r/"
 STORE_CLOCK_ROWS = 20
 
 TERMINAL_STATUSES = frozenset({"COMPLETED", "FAILED", "BLOCKED", "STOPPED", "TIMED_OUT"})
-RELATIVE_DATE = re.compile(r"^(?P<value>\d+)\s+(?P<unit>minute|hour|day|week)s?\s+ago$", re.IGNORECASE)
-_RELATIVE_UNITS = {
-    "minute": timedelta(minutes=1),
-    "hour": timedelta(hours=1),
-    "day": timedelta(days=1),
-    "week": timedelta(weeks=1),
-}
 
 # Noun phrases, one per theme: the catalog ranks them best and each becomes its own run.
 # Four US macro themes (unchanged) plus five non-US ones; UK and India are separate prints.
@@ -259,48 +253,19 @@ async def run_endpoint(
     return result
 
 
-def parse_published(raw: Any, now: datetime, window_start: datetime, index: int) -> str | None:
-    """Normalise a publisher date to ISO-8601 UTC, or decide the item is unusable.
+async def search(
+    client: httpx.AsyncClient,
+    query: str,
+    kind: str,
+    window: int,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """One themed search. Returns provider-shaped rows; `_candidate` knows each shape.
 
-    Returns ``None`` when a date is present but unparseable (never re-stamp an article as
-    fresh), when the item is older than :data:`MAX_AGE`, or when it claims a future date.
-    The fallback is the search-window start, advanced by ``index`` seconds so a batch cannot
-    collide on one timestamp inside a ``limit 15`` brief.
+    ``now`` is the cycle clock, threaded from ``ingest_lane`` so a replayed run scopes its
+    publication years to the moment it is replaying. It falls back to the wall clock only when
+    no cycle clock is supplied (direct calls and tests).
     """
-    if isinstance(raw, str) and raw.strip():
-        parsed = _parse_date_text(raw, now)
-        if parsed is None:
-            return None
-        if parsed > now + MAX_FUTURE_SKEW or now - parsed > MAX_AGE:
-            return None
-        return parsed.isoformat()
-
-    stamp = window_start + timedelta(seconds=max(index, 0))
-    if now - stamp > MAX_AGE:
-        return None
-    return stamp.isoformat()
-
-
-def _parse_date_text(raw: str, now: datetime) -> datetime | None:
-    text = raw.strip()
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        match = RELATIVE_DATE.match(text)
-        if match:
-            unit = _RELATIVE_UNITS[match.group("unit").lower()]
-            return now - unit * int(match.group("value"))
-        try:
-            parsed = parsedate_to_datetime(text)
-        except (TypeError, ValueError):
-            return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
-
-
-async def search(client: httpx.AsyncClient, query: str, kind: str, window: int) -> list[dict[str, Any]]:
-    """One themed search. Returns provider-shaped rows; `_candidate` knows each shape."""
     if kind == LANE_REDDIT:
         result = await run_endpoint(
             client, "sft", "/free/reddit/search", {"body": {"query": query, "limit": MAX_URLS_PER_CALL}}
@@ -308,14 +273,22 @@ async def search(client: httpx.AsyncClient, query: str, kind: str, window: int) 
         return [row for row in ((result.get("output") or {}).get("posts") or []) if isinstance(row, dict)]
 
     domain_type = "research_paper" if kind == LANE_PAPERS else "news"
-    payload = {
-        "queryParams": {
-            "query": query,
-            "domain_type": domain_type,
-            "recency_minutes": window,
-            "purpose": SEARCH_PURPOSE.get(kind, ""),
-        },
+    query_params: dict[str, Any] = {
+        "query": query,
+        "domain_type": domain_type,
+        "purpose": SEARCH_PURPOSE.get(kind, ""),
     }
+    if kind == LANE_PAPERS:
+        # The endpoint scopes papers by publication year and rejects the freshness window for
+        # this corpus ("recency_minutes is not supported for domain_type=research_paper —
+        # scope by publication year with pub_year_min / pub_year_max"), so the two parameter
+        # forms are mutually exclusive per corpus rather than additive.
+        year = (now or datetime.now(UTC)).year
+        query_params["pub_year_min"] = year - 1
+        query_params["pub_year_max"] = year
+    else:
+        query_params["recency_minutes"] = window
+    payload = {"queryParams": query_params}
     result = await run_endpoint(client, "tinyfish", "/free/search", payload)
     rows = (result.get("output") or {}).get("results") or []
     return [row for row in rows if isinstance(row, dict) and row.get("url")]
@@ -404,7 +377,8 @@ def lane_store_clock(sb: Any, lane: str) -> datetime | None:
     duplicate, a Jaccard drop and a swallowed upsert error, and it cannot see a manual
     ``--once`` run. Reddit is queried on its own ``Monid (r/`` prefix so a busy news day
     cannot push its rows out of the window; news skips reddit rows in the shared window.
-    Papers rows are indistinguishable from news and can reset this clock once a day (accepted).
+    Papers are attributed ``Monid paper (`` and match neither pattern, so the papers lane
+    cannot reset this clock.
     """
     want_reddit = lane == LANE_REDDIT
     pattern = (REDDIT_SOURCE_PREFIX if want_reddit else STORE_SOURCE_PREFIX) + "*"
@@ -483,13 +457,17 @@ def prune(sb: Any, lane: str, now: datetime) -> int:
 
 
 def _candidate(
-    row: dict[str, Any], now: datetime, window_start: datetime, index: int
+    row: dict[str, Any], now: datetime, window_start: datetime, index: int, knowledge: bool = False
 ) -> tuple[dict[str, Any] | None, str]:
     """Adapt a tinyfish result row or an sft reddit post, or say why it was dropped.
 
     The reason is one of ``shape`` (prefilter), ``title``/``date`` (unusable row), or ``""``.
     Counting them separately is what keeps "the filter ate everything" distinguishable from
     "the provider sent nothing" in the cycle line.
+
+    ``knowledge`` marks the papers corpus: its rows carry a publication *year* and no date,
+    and they are old by nature, so the corpus assumption dates them (see
+    :data:`KNOWLEDGE_PUBLISHED_AT`) instead of the news window and the 24-hour gate.
     """
     url = row.get("url")
     title = str(row.get("title") or "").strip()
@@ -497,17 +475,29 @@ def _candidate(
         return None, "title"
     if url_junk_reason(str(url)) is not None:
         return None, "shape"
-    published = parse_published(row.get("date") or row.get("postedAt"), now, window_start, index)
+    if knowledge:
+        # One stamp for the whole corpus on purpose: the hash folds the timestamp, so an
+        # index offset would make the same paper hash differently each cycle and duplicate it
+        # when the provider reorders its page.
+        published = KNOWLEDGE_PUBLISHED_AT.isoformat()
+    else:
+        published = parse_published(row.get("date") or row.get("postedAt"), now, window_start, index)
     if published is None:
         return None, "date"
     subreddit = str(row.get("subreddit") or "").strip()
-    publisher = f"r/{subreddit}" if subreddit else str(row.get("publisher") or row.get("site_name") or "monid")
+    if knowledge:
+        venue = str(row.get("venue") or row.get("site_name") or "monid").strip()
+        source = f"Monid paper ({venue})"
+    elif subreddit:
+        source = f"Monid (r/{subreddit})"
+    else:
+        source = f"Monid ({row.get('publisher') or row.get('site_name') or 'monid'})"
     snippet = str(row.get("snippet") or row.get("text") or "").strip()
     return (
         {
             "headline": title[:500],
             "summary": snippet[:SUMMARY_CHARS],
-            "source": f"Monid ({publisher})"[:120],
+            "source": source[:120],
             "url": canonical_url(str(url)),
             "tickers": [],
             "published_at": published,
@@ -523,7 +513,7 @@ def _merge_lane_counters(target: dict[str, Any], lane_counters: dict[str, Any]) 
 
 
 async def _search_all(
-    client: httpx.AsyncClient, queries: tuple[str, ...], kind: str, window: int
+    client: httpx.AsyncClient, queries: tuple[str, ...], kind: str, window: int, now: datetime
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Run every theme; one failing search costs that theme and nothing else."""
     rows: list[dict[str, Any]] = []
@@ -531,7 +521,7 @@ async def _search_all(
     failed = 0
     for query in queries:
         try:
-            found = await search(client, query, kind, window)
+            found = await search(client, query, kind, window, now)
         except (MonidCostViolation, MonidEndpointNotAllowed):
             raise
         except (MonidLaneError, httpx.HTTPError):
@@ -544,14 +534,14 @@ async def _search_all(
 
 
 def _collect_candidates(
-    rows: list[dict[str, Any]], now: datetime, window_start: datetime
+    rows: list[dict[str, Any]], now: datetime, window_start: datetime, knowledge: bool = False
 ) -> tuple[dict[str, dict[str, Any]], int, int]:
     """Adapt rows and count the two rejection kinds separately (shape vs unusable)."""
     candidates: dict[str, dict[str, Any]] = {}
     shape_rejects = 0
     dropped = 0
     for index, row in enumerate(rows):
-        item, reason = _candidate(row, now, window_start, index)
+        item, reason = _candidate(row, now, window_start, index, knowledge)
         if reason == "shape":
             shape_rejects += 1
         elif reason:
@@ -579,8 +569,10 @@ async def _fetch_batches(client: httpx.AsyncClient, reserved: list[str]) -> tupl
     return fetched, failures
 
 
-async def _persist_items(sb: Any, candidates: dict[str, dict[str, Any]], fetched: dict[str, str]) -> tuple[int, int]:
-    """Persist the fetched bodies through Jev; return ``(stored, dropped)``."""
+async def _persist_items(
+    sb: Any, candidates: dict[str, dict[str, Any]], fetched: dict[str, str], knowledge: bool = False
+) -> tuple[int, int]:
+    """Persist the fetched bodies through the store; return ``(stored, dropped)``."""
     items = []
     for url, body in fetched.items():
         base = candidates.get(url)
@@ -589,8 +581,13 @@ async def _persist_items(sb: Any, candidates: dict[str, dict[str, Any]], fetched
         items.append({**base, "summary": body[:SUMMARY_CHARS]})
     if not items:
         return 0, 0
+    # Knowledge rows are stored under their own choice and never enter the market-moving
+    # allowlist: a paper is neither a catalyst nor a "maybe", so Jev is not consulted.
+    store_kwargs: dict[str, Any] = (
+        {"forced_choice": CLAIM_CHOICE} if knowledge else {"only_choices": ("MARKET_MOVING",)}
+    )
     stored = await asyncio.wait_for(
-        persist_intraday_news(items, sb_client=sb, only_choices=("MARKET_MOVING",)),
+        persist_intraday_news(items, sb_client=sb, **store_kwargs),
         timeout=PERSIST_TIMEOUT_S,
     )
     # Count against the fetch, not against the items: a body keyed by a redirect target is
@@ -614,11 +611,14 @@ async def ingest_lane(
     """
     counters: dict[str, Any] = {key: 0 for key in LANE_COUNTER_KEYS}
     counters["ran"] = 1
+    knowledge = kind == LANE_PAPERS
     window = recency_minutes()
     window_start = now - timedelta(minutes=window)
 
-    rows, counters["searched"], counters["searches_failed"] = await _search_all(client, queries, kind, window)
-    candidates, counters["filtered_shape"], counters["dropped_candidate"] = _collect_candidates(rows, now, window_start)
+    rows, counters["searched"], counters["searches_failed"] = await _search_all(client, queries, kind, window, now)
+    candidates, counters["filtered_shape"], counters["dropped_candidate"] = _collect_candidates(
+        rows, now, window_start, knowledge
+    )
 
     counters["unseen"] = len(candidates)
     if not candidates:
@@ -637,7 +637,7 @@ async def ingest_lane(
     if failures:
         mark(sb, failures, "failed")
 
-    counters["moving"], counters["dropped"] = await _persist_items(sb, candidates, fetched)
+    counters["moving"], counters["dropped"] = await _persist_items(sb, candidates, fetched, knowledge)
     return counters
 
 

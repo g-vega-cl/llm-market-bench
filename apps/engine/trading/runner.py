@@ -263,10 +263,14 @@ async def synthesize_recent_news(
         return None
 
     try:
+        # Knowledge rows (Monid papers) share this choice but are stamped pre-2015, so without
+        # a floor a 2025 paper would enter the "recent news" prompt as an unverified claim.
+        claim_since = (datetime.now(ZoneInfo("America/New_York")) - timedelta(hours=24)).isoformat()
         claim_resp = (
             sb.table("intraday_market_news")
             .select("headline, source, event_timestamp")
             .eq("jev_choice", RESEARCH_CLAIM_CHOICE)
+            .gte("event_timestamp", claim_since)
             .order("event_timestamp", desc=True)
             .limit(5)
             .execute()

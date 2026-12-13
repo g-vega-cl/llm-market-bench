@@ -7,6 +7,29 @@ import pytest
 from trading.intraday_news_store import persist_intraday_news
 
 
+@pytest.mark.asyncio
+async def test_forced_choice_persists_knowledge_without_jev():
+    """A knowledge corpus is not news: it must not be sieved by the market-moving classifier."""
+    sb, table = _sb()
+    calls: list[str] = []
+
+    async def _eval(event):
+        calls.append(event["headline"])
+        return {"choice": "NOISE", "confidence": 99.0, "is_market_moving": False}
+
+    stored = await persist_intraday_news(
+        [_item("Overlapping factor momentum", "k1", source="Monid paper (Finance Research Letters)")],
+        sb_client=sb,
+        evaluate=_eval,
+        forced_choice="RESEARCH_CLAIM",
+    )
+
+    assert stored == 1
+    assert calls == []
+    rows = table.upsert.call_args[0][0]
+    assert [row["jev_choice"] for row in rows] == ["RESEARCH_CLAIM"]
+
+
 def _item(headline, h, source="Alpaca Benzinga"):
     return {
         "headline": headline,

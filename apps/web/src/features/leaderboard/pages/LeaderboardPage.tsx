@@ -7,7 +7,6 @@ import type {
 import {
     type AtmospherePhase,
     Button,
-    Card,
     Label,
     PageLayout,
     SceneStage,
@@ -400,86 +399,50 @@ export function LeaderboardPage({
 
     return (
         <div className="min-h-svh bg-voxel-canvas text-voxel-ink flex flex-col">
-            <SceneStage
-                variant="hero"
-                backdropMode="page"
-                atmosphere={atmosphere}
-                motionRole="reactive"
-                aria-label="Leaderboard header"
-                backdrop={
-                    <CedarRidgeBackdrop
-                        atmosphere={atmosphere}
-                        motion={motion}
-                        className="h-full w-full"
-                    />
-                }
-            >
-                <>
-                    <Card
-                        variant="default"
-                        padding="sm"
-                        className="scene-scrim flex flex-col gap-3"
-                    >
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
-                            <h1 className="text-lg font-bold text-voxel-ink whitespace-nowrap">
-                                Audited Strategies
-                            </h1>
-                            <LeaderboardReceiptsStrip audits={initialTrustAudits} />
-                            <div className="flex items-center gap-2 shrink-0">
-                                <SceneHudControls
-                                    atmosphere={atmosphere}
-                                    motion={motion}
-                                    onCycleAtmosphere={cycleAtmosphere}
-                                    onTogglePaused={toggleMotion}
-                                />
-                            </div>
-                        </div>
-                    </Card>
-
-                    {/* Filters sit under the bar, not inside it: the bar carries identity and
-                    evidence, the reader picks a window and a cohort before the cards. */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 min-w-0">
-                        <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                            {COHORTS.map((tab) => (
-                                <Button
-                                    key={tab.id}
-                                    type="button"
-                                    size="sm"
-                                    variant={category === tab.id ? 'solid' : 'outline'}
-                                    colorScheme={category === tab.id ? 'accent' : 'neutral'}
-                                    aria-pressed={category === tab.id}
-                                    onClick={() => handleCategoryChange(tab.id)}
-                                >
-                                    {tab.label} ({counts[tab.id]})
-                                </Button>
-                            ))}
-                        </div>
-
-                        <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                            {WINDOWS.map((w) => (
-                                <Button
-                                    key={w.label}
-                                    type="button"
-                                    size="sm"
-                                    variant={timeframe === w.value ? 'solid' : 'outline'}
-                                    colorScheme={timeframe === w.value ? 'accent' : 'neutral'}
-                                    aria-pressed={timeframe === w.value}
-                                    onClick={() => handleWindowChange(w.value)}
-                                    className="font-mono"
-                                >
-                                    {w.label}
-                                </Button>
-                            ))}
-                        </div>
-                    </div>
-                </>
-            </SceneStage>
-
             <PageLayout
                 maxWidth="xl"
                 withPadding={false}
-                className="relative z-10 flex flex-col gap-6 px-6 pb-8"
+                className="relative z-10 flex flex-col gap-6 px-6 pt-4 pb-8"
             >
+                {/* The title closes the page, so the heading has to lead it here: an h1
+                    after the "Standings" h2 would invert the outline and leave the skip
+                    target with no heading in reach. The band repeats the words as h2. */}
+                <h1 className="sr-only">Audited Strategies</h1>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                        {COHORTS.map((tab) => (
+                            <Button
+                                key={tab.id}
+                                type="button"
+                                size="sm"
+                                variant={category === tab.id ? 'solid' : 'outline'}
+                                colorScheme={category === tab.id ? 'accent' : 'neutral'}
+                                aria-pressed={category === tab.id}
+                                onClick={() => handleCategoryChange(tab.id)}
+                            >
+                                {tab.label} ({counts[tab.id]})
+                            </Button>
+                        ))}
+                    </div>
+
+                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                        {WINDOWS.map((w) => (
+                            <Button
+                                key={w.label}
+                                type="button"
+                                size="sm"
+                                variant={timeframe === w.value ? 'solid' : 'outline'}
+                                colorScheme={timeframe === w.value ? 'accent' : 'neutral'}
+                                aria-pressed={timeframe === w.value}
+                                onClick={() => handleWindowChange(w.value)}
+                                className="font-mono"
+                            >
+                                {w.label}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
                 {isLoading && rows.length === 0 ? (
                     <Skeleton variant="block" className="h-96" />
                 ) : (
@@ -576,6 +539,46 @@ export function LeaderboardPage({
                     </>
                 )}
             </PageLayout>
+
+            {/* Identity and evidence close the page rather than open it: the point of
+                the page is the ranking, and the audit counts read as a summary of what
+                was just read. The scene controls live here with their scene. */}
+            <SceneStage
+                variant="footer"
+                backdropMode="page"
+                atmosphere={atmosphere}
+                motionRole="reactive"
+                backdrop={
+                    <CedarRidgeBackdrop
+                        atmosphere={atmosphere}
+                        motion={motion}
+                        className="h-full w-full"
+                    />
+                }
+            >
+                {/* `scene-scrim` is load-bearing: the band sits on the fixed page-mode
+                    backdrop, and muted text on the raw ridge gradient measures ~3.5:1. */}
+                <section
+                    aria-labelledby="summary-heading"
+                    className="scene-scrim flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0 px-4 py-3"
+                >
+                    <h2
+                        id="summary-heading"
+                        className="text-lg font-bold text-voxel-ink whitespace-nowrap"
+                    >
+                        Audited Strategies
+                    </h2>
+                    <LeaderboardReceiptsStrip audits={initialTrustAudits} />
+                    <div className="flex items-center gap-2 shrink-0">
+                        <SceneHudControls
+                            atmosphere={atmosphere}
+                            motion={motion}
+                            onCycleAtmosphere={cycleAtmosphere}
+                            onTogglePaused={toggleMotion}
+                        />
+                    </div>
+                </section>
+            </SceneStage>
         </div>
     );
 }

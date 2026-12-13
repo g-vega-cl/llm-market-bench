@@ -214,7 +214,8 @@ vi.mock('~/features/home/backdrop/CedarRidgeBackdrop', () => ({
     CedarRidgeBackdrop: () => null,
 }));
 vi.mock('~/features/home/backdrop/SceneHudControls', () => ({
-    SceneHudControls: () => null,
+    // Renders text so the band test can tell when the controls are missing.
+    SceneHudControls: () => <span>Sky: After-Hours</span>,
 }));
 vi.mock('~/features/home/backdrop/useDioramaStage', () => ({
     useDioramaStage: () => ({
@@ -260,6 +261,67 @@ describe('LeaderboardPage', () => {
         expect(screen.getAllByText(/^vs SPY/).length).toBeGreaterThan(0);
         expect(screen.queryByText('Win Rate')).toBeNull();
         expect(screen.queryByText('Up Days')).toBeNull();
+    });
+
+    it('closes the page with the summary band, after the standings', () => {
+        const { container } = renderPage();
+
+        const h1 = screen.getByRole('heading', { level: 1 });
+        const standings = screen.getByText('Standings');
+        const band = container.querySelector('[data-stage-variant="footer"]') as HTMLElement;
+        const bandHeading = screen.getByRole('heading', {
+            level: 2,
+            name: 'Audited Strategies',
+        });
+
+        // The block closes the page, so the title has to lead it: an h1 after the
+        // "Standings" h2 inverts the outline and leaves the skip target in the middle.
+        expect(h1.className).toContain('sr-only');
+        expect(h1.textContent).toBe('Audited Strategies');
+        expect(
+            (h1.compareDocumentPosition(standings) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        ).toBe(true);
+
+        // And the band is the closing statement, not a second header.
+        expect(band).not.toBeNull();
+        expect(band.contains(bandHeading)).toBe(true);
+
+        // The scrim is the difference between 7:1 and 3.5:1 over the Cedar gradient,
+        // and the named section is what turns the band into a landmark.
+        const bandSection = band.querySelector(
+            'section[aria-labelledby="summary-heading"]',
+        ) as HTMLElement;
+        expect(bandSection).not.toBeNull();
+        expect(bandSection.className).toContain('scene-scrim');
+        expect(band.contains(screen.getByTestId('receipts-summary'))).toBe(true);
+        expect(band.textContent).toContain('Sky');
+
+        const afterStandings =
+            (standings.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        expect(afterStandings).toBe(true);
+
+        const cards = container.querySelector(
+            '[aria-label="Top winners and performance comparison"]',
+        ) as Node;
+        expect((cards as HTMLElement).contains(band)).toBe(false);
+        const bandFollowsCards =
+            (cards.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        expect(bandFollowsCards).toBe(true);
+    });
+
+    it('says the audit is pending when no receipts exist yet', () => {
+        render(
+            <LeaderboardPage
+                initialData={payload}
+                initialComparisonData={comparison}
+                comparisonFetchFn={async () => comparison}
+                initialTrustAudits={{}}
+            />,
+        );
+
+        expect(screen.getByTestId('receipts-summary').textContent).toContain(
+            'Live SPY audit pending post-close run',
+        );
     });
 
     it('opens with the window top three already plotted', () => {

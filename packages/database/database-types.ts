@@ -513,6 +513,79 @@ export type Database = {
                 };
                 Relationships: [];
             };
+            daily_ledger_seals: {
+                Row: {
+                    anchor_address: string;
+                    attestation_count: number;
+                    base_block_number: number | null;
+                    base_block_timestamp: string | null;
+                    base_nonce: number | null;
+                    base_tx_hash: string | null;
+                    btc_block_height: number | null;
+                    btc_block_time: string | null;
+                    github_commit_sha: string | null;
+                    id: string;
+                    manifest_json: NonNullable<Json>;
+                    merkle_root: string;
+                    ots_proof_b64: string | null;
+                    ots_status: string;
+                    portfolio_count: number;
+                    prev_seal_root: string | null;
+                    seal_kind: string;
+                    sealed_at: string;
+                    session_date: string;
+                    trade_count: number;
+                    upgraded_at: string | null;
+                };
+                ComputedFields: never;
+                Insert: {
+                    anchor_address: string;
+                    attestation_count?: number;
+                    base_block_number?: number | null;
+                    base_block_timestamp?: string | null;
+                    base_nonce?: number | null;
+                    base_tx_hash?: string | null;
+                    btc_block_height?: number | null;
+                    btc_block_time?: string | null;
+                    github_commit_sha?: string | null;
+                    id?: string;
+                    manifest_json: NonNullable<Json>;
+                    merkle_root: string;
+                    ots_proof_b64?: string | null;
+                    ots_status?: string;
+                    portfolio_count?: number;
+                    prev_seal_root?: string | null;
+                    seal_kind?: string;
+                    sealed_at?: string;
+                    session_date: string;
+                    trade_count?: number;
+                    upgraded_at?: string | null;
+                };
+                Update: {
+                    anchor_address?: string;
+                    attestation_count?: number;
+                    base_block_number?: number | null;
+                    base_block_timestamp?: string | null;
+                    base_nonce?: number | null;
+                    base_tx_hash?: string | null;
+                    btc_block_height?: number | null;
+                    btc_block_time?: string | null;
+                    github_commit_sha?: string | null;
+                    id?: string;
+                    manifest_json?: NonNullable<Json>;
+                    merkle_root?: string;
+                    ots_proof_b64?: string | null;
+                    ots_status?: string;
+                    portfolio_count?: number;
+                    prev_seal_root?: string | null;
+                    seal_kind?: string;
+                    sealed_at?: string;
+                    session_date?: string;
+                    trade_count?: number;
+                    upgraded_at?: string | null;
+                };
+                Relationships: [];
+            };
             daily_predictions: {
                 Row: {
                     actual_direction: string | null;
@@ -1596,6 +1669,200 @@ export type Database = {
                     },
                 ];
             };
+            ledger_anchor_batches: {
+                Row: {
+                    anchor_address: string;
+                    anchored_at: string;
+                    batch_root: string;
+                    block_number: number | null;
+                    block_timestamp: string | null;
+                    chain_id: number;
+                    id: string;
+                    item_count: number;
+                    nonce: number;
+                    payload_json: NonNullable<Json>;
+                    payload_kind: string;
+                    prev_batch_root: string | null;
+                    raw_tx_hex: string | null;
+                    status: string;
+                    tx_hash: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    anchor_address: string;
+                    anchored_at?: string;
+                    batch_root: string;
+                    block_number?: number | null;
+                    block_timestamp?: string | null;
+                    chain_id?: number;
+                    id?: string;
+                    item_count?: number;
+                    nonce: number;
+                    payload_json: NonNullable<Json>;
+                    payload_kind?: string;
+                    prev_batch_root?: string | null;
+                    raw_tx_hex?: string | null;
+                    status?: string;
+                    tx_hash: string;
+                };
+                Update: {
+                    anchor_address?: string;
+                    anchored_at?: string;
+                    batch_root?: string;
+                    block_number?: number | null;
+                    block_timestamp?: string | null;
+                    chain_id?: number;
+                    id?: string;
+                    item_count?: number;
+                    nonce?: number;
+                    payload_json?: NonNullable<Json>;
+                    payload_kind?: string;
+                    prev_batch_root?: string | null;
+                    raw_tx_hex?: string | null;
+                    status?: string;
+                    tx_hash?: string;
+                };
+                Relationships: [];
+            };
+            ledger_anchor_items: {
+                Row: {
+                    anchor_lag_seconds: number;
+                    batch_id: string;
+                    block_timestamp: string;
+                    content_key: string;
+                    created_at: string;
+                    executed_at: string;
+                    id: string;
+                    is_delayed: boolean;
+                    item_hash: string;
+                    kind: string;
+                    nonce: number;
+                    owner_id: string;
+                    portfolio_id: string;
+                    reasoning_sha256: string | null;
+                    ref_item_hash: string | null;
+                    trade_id: string | null;
+                    tx_hash: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    anchor_lag_seconds: number;
+                    batch_id: string;
+                    block_timestamp: string;
+                    content_key: string;
+                    created_at?: string;
+                    executed_at: string;
+                    id?: string;
+                    is_delayed?: boolean;
+                    item_hash: string;
+                    kind?: string;
+                    nonce: number;
+                    owner_id: string;
+                    portfolio_id: string;
+                    reasoning_sha256?: string | null;
+                    ref_item_hash?: string | null;
+                    trade_id?: string | null;
+                    tx_hash: string;
+                };
+                Update: {
+                    anchor_lag_seconds?: number;
+                    batch_id?: string;
+                    block_timestamp?: string;
+                    content_key?: string;
+                    created_at?: string;
+                    executed_at?: string;
+                    id?: string;
+                    is_delayed?: boolean;
+                    item_hash?: string;
+                    kind?: string;
+                    nonce?: number;
+                    owner_id?: string;
+                    portfolio_id?: string;
+                    reasoning_sha256?: string | null;
+                    ref_item_hash?: string | null;
+                    trade_id?: string | null;
+                    tx_hash?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: 'ledger_anchor_items_batch_id_fkey';
+                        columns: ['batch_id'];
+                        isOneToOne: false;
+                        referencedRelation: 'ledger_anchor_batches';
+                        referencedColumns: ['id'];
+                    },
+                ];
+            };
+            ledger_anchor_outbox: {
+                Row: {
+                    attempts: number;
+                    claimed_at: string | null;
+                    content_key: string;
+                    created_at: string;
+                    executed_at: string;
+                    id: string;
+                    kind: string;
+                    last_error: string | null;
+                    owner_id: string;
+                    portfolio_id: string;
+                    price: number;
+                    quantity: number;
+                    realized_pnl: number | null;
+                    reason: string | null;
+                    reasoning_sha256: string | null;
+                    ref_content_key: string | null;
+                    signal: string;
+                    status: string;
+                    ticker: string;
+                    trade_id: string | null;
+                };
+                ComputedFields: never;
+                Insert: {
+                    attempts?: number;
+                    claimed_at?: string | null;
+                    content_key: string;
+                    created_at?: string;
+                    executed_at: string;
+                    id?: string;
+                    kind?: string;
+                    last_error?: string | null;
+                    owner_id: string;
+                    portfolio_id: string;
+                    price: number;
+                    quantity: number;
+                    realized_pnl?: number | null;
+                    reason?: string | null;
+                    reasoning_sha256?: string | null;
+                    ref_content_key?: string | null;
+                    signal: string;
+                    status?: string;
+                    ticker: string;
+                    trade_id?: string | null;
+                };
+                Update: {
+                    attempts?: number;
+                    claimed_at?: string | null;
+                    content_key?: string;
+                    created_at?: string;
+                    executed_at?: string;
+                    id?: string;
+                    kind?: string;
+                    last_error?: string | null;
+                    owner_id?: string;
+                    portfolio_id?: string;
+                    price?: number;
+                    quantity?: number;
+                    realized_pnl?: number | null;
+                    reason?: string | null;
+                    reasoning_sha256?: string | null;
+                    ref_content_key?: string | null;
+                    signal?: string;
+                    status?: string;
+                    ticker?: string;
+                    trade_id?: string | null;
+                };
+                Relationships: [];
+            };
             ledger_reconciliation_receipts: {
                 Row: {
                     audited_at: string;
@@ -2212,6 +2479,7 @@ export type Database = {
             order_attestations: {
                 Row: {
                     activity_id: string | null;
+                    attempts: number;
                     attest_qty: number;
                     client_order_id: string;
                     duplicate_of: string | null;
@@ -2235,6 +2503,7 @@ export type Database = {
                 ComputedFields: never;
                 Insert: {
                     activity_id?: string | null;
+                    attempts?: number;
                     attest_qty?: number;
                     client_order_id: string;
                     duplicate_of?: string | null;
@@ -2257,6 +2526,7 @@ export type Database = {
                 };
                 Update: {
                     activity_id?: string | null;
+                    attempts?: number;
                     attest_qty?: number;
                     client_order_id?: string;
                     duplicate_of?: string | null;
@@ -2375,6 +2645,114 @@ export type Database = {
                         foreignKeyName: 'portfolio_positions_portfolio_id_fkey';
                         columns: ['portfolio_id'];
                         isOneToOne: false;
+                        referencedRelation: 'portfolios';
+                        referencedColumns: ['id'];
+                    },
+                ];
+            };
+            portfolio_trust_audits: {
+                Row: {
+                    alpaca_match_pct: number;
+                    as_of_date: string;
+                    auditor_checked_at: string | null;
+                    auditor_passed: boolean;
+                    capm_alpha_annualized: number;
+                    capm_beta: number;
+                    cohort_size: number;
+                    computed_at: string;
+                    cusum_z: number;
+                    days_needed: number | null;
+                    down_day_excess_bps: number;
+                    excess_return_pct: number;
+                    info_ratio: number;
+                    is_decaying: boolean;
+                    last_trade_at: string | null;
+                    live_days: number;
+                    max_drawdown_pct: number;
+                    p_boot: number;
+                    p_hac: number;
+                    p_holm: number;
+                    p_seq: number;
+                    portfolio_id: string;
+                    portfolio_return_pct: number;
+                    q_bh: number;
+                    rolling_60d_excess_pct: number;
+                    spy_return_pct: number;
+                    total_trades: number;
+                    up_day_excess_bps: number;
+                    verdict: string;
+                    verdict_reason: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    alpaca_match_pct?: number;
+                    as_of_date: string;
+                    auditor_checked_at?: string | null;
+                    auditor_passed?: boolean;
+                    capm_alpha_annualized?: number;
+                    capm_beta?: number;
+                    cohort_size?: number;
+                    computed_at?: string;
+                    cusum_z?: number;
+                    days_needed?: number | null;
+                    down_day_excess_bps?: number;
+                    excess_return_pct?: number;
+                    info_ratio?: number;
+                    is_decaying?: boolean;
+                    last_trade_at?: string | null;
+                    live_days?: number;
+                    max_drawdown_pct?: number;
+                    p_boot?: number;
+                    p_hac?: number;
+                    p_holm?: number;
+                    p_seq?: number;
+                    portfolio_id: string;
+                    portfolio_return_pct?: number;
+                    q_bh?: number;
+                    rolling_60d_excess_pct?: number;
+                    spy_return_pct?: number;
+                    total_trades?: number;
+                    up_day_excess_bps?: number;
+                    verdict: string;
+                    verdict_reason?: string;
+                };
+                Update: {
+                    alpaca_match_pct?: number;
+                    as_of_date?: string;
+                    auditor_checked_at?: string | null;
+                    auditor_passed?: boolean;
+                    capm_alpha_annualized?: number;
+                    capm_beta?: number;
+                    cohort_size?: number;
+                    computed_at?: string;
+                    cusum_z?: number;
+                    days_needed?: number | null;
+                    down_day_excess_bps?: number;
+                    excess_return_pct?: number;
+                    info_ratio?: number;
+                    is_decaying?: boolean;
+                    last_trade_at?: string | null;
+                    live_days?: number;
+                    max_drawdown_pct?: number;
+                    p_boot?: number;
+                    p_hac?: number;
+                    p_holm?: number;
+                    p_seq?: number;
+                    portfolio_id?: string;
+                    portfolio_return_pct?: number;
+                    q_bh?: number;
+                    rolling_60d_excess_pct?: number;
+                    spy_return_pct?: number;
+                    total_trades?: number;
+                    up_day_excess_bps?: number;
+                    verdict?: string;
+                    verdict_reason?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: 'portfolio_trust_audits_portfolio_id_fkey';
+                        columns: ['portfolio_id'];
+                        isOneToOne: true;
                         referencedRelation: 'portfolios';
                         referencedColumns: ['id'];
                     },
@@ -3473,6 +3851,7 @@ export type Database = {
             };
             trade_broadcasts: {
                 Row: {
+                    body: string | null;
                     channel: string;
                     claim_count: number;
                     claimed_at: string | null;
@@ -3481,6 +3860,8 @@ export type Database = {
                     error: string | null;
                     executed_at: string;
                     id: string;
+                    kind: string;
+                    meta: Json | null;
                     next_attempt_at: string | null;
                     owner_id: string;
                     portfolio_id: string;
@@ -3499,6 +3880,7 @@ export type Database = {
                 };
                 ComputedFields: never;
                 Insert: {
+                    body?: string | null;
                     channel: string;
                     claim_count?: number;
                     claimed_at?: string | null;
@@ -3507,6 +3889,8 @@ export type Database = {
                     error?: string | null;
                     executed_at: string;
                     id?: string;
+                    kind?: string;
+                    meta?: Json | null;
                     next_attempt_at?: string | null;
                     owner_id: string;
                     portfolio_id: string;
@@ -3524,6 +3908,7 @@ export type Database = {
                     trade_id: string;
                 };
                 Update: {
+                    body?: string | null;
                     channel?: string;
                     claim_count?: number;
                     claimed_at?: string | null;
@@ -3532,6 +3917,8 @@ export type Database = {
                     error?: string | null;
                     executed_at?: string;
                     id?: string;
+                    kind?: string;
+                    meta?: Json | null;
                     next_attempt_at?: string | null;
                     owner_id?: string;
                     portfolio_id?: string;
@@ -3867,9 +4254,41 @@ export type Database = {
                     skipped_blocked: boolean;
                 }[];
             };
+            claim_ledger_anchor_outbox: {
+                Args: { p_limit?: number };
+                Returns: {
+                    attempts: number;
+                    claimed_at: string | null;
+                    content_key: string;
+                    created_at: string;
+                    executed_at: string;
+                    id: string;
+                    kind: string;
+                    last_error: string | null;
+                    owner_id: string;
+                    portfolio_id: string;
+                    price: number;
+                    quantity: number;
+                    realized_pnl: number | null;
+                    reason: string | null;
+                    reasoning_sha256: string | null;
+                    ref_content_key: string | null;
+                    signal: string;
+                    status: string;
+                    ticker: string;
+                    trade_id: string | null;
+                }[];
+                SetofOptions: {
+                    from: '*';
+                    to: 'ledger_anchor_outbox';
+                    isOneToOne: false;
+                    isSetofReturn: true;
+                };
+            };
             claim_trade_broadcasts: {
                 Args: { p_channel: string; p_limit?: number; p_stale_seconds?: number };
                 Returns: {
+                    body: string | null;
                     channel: string;
                     claim_count: number;
                     claimed_at: string | null;
@@ -3878,6 +4297,8 @@ export type Database = {
                     error: string | null;
                     executed_at: string;
                     id: string;
+                    kind: string;
+                    meta: Json | null;
                     next_attempt_at: string | null;
                     owner_id: string;
                     portfolio_id: string;
@@ -4079,6 +4500,19 @@ export type Database = {
                     source_id: string;
                     subject: string;
                 }[];
+            };
+            is_anchored_benchmark_owner: { Args: { p_owner: string }; Returns: boolean };
+            ledger_trade_content_key: {
+                Args: {
+                    p_executed_at: string;
+                    p_portfolio_id: string;
+                    p_price: number;
+                    p_quantity: number;
+                    p_realized_pnl: number;
+                    p_signal: string;
+                    p_ticker: string;
+                };
+                Returns: string;
             };
             mark_trade_broadcast_attempt: {
                 Args: {

@@ -736,30 +736,6 @@ export function PortfolioComparisonChart({
                 />
             )}
 
-            {displayData && displayData.portfolioValues.length > 0 && (
-                <div className="voxel-trough p-3 flex flex-col gap-2">
-                    <div className="text-xs font-normal text-voxel-muted">{displayData.date}</div>
-                    {displayData.benchmarkValue !== undefined && (
-                        <div className="flex flex-wrap items-center justify-between gap-4 text-sm min-w-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-2 h-2 rounded-none bg-accent shrink-0" />
-                                <span className="text-accent font-bold">
-                                    {BENCHMARK_OPTIONS.find((b) => b.ticker === selectedBenchmark)
-                                        ?.label || selectedBenchmark}
-                                </span>
-                            </div>
-                            <span
-                                className={`font-bold font-mono tabular-nums ${
-                                    displayData.benchmarkValue >= 0 ? 'text-success' : 'text-danger'
-                                }`}
-                            >
-                                {displayData.benchmarkValue >= 0 ? '+' : ''}
-                                {displayData.benchmarkValue.toFixed(2)}%
-                            </span>
-                        </div>
-                    )}
-                </div>
-            )}
             <div className="flex flex-col gap-4 w-full">
                 <div ref={frameRef} className="chart-frame w-full">
                     <svg

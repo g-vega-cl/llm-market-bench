@@ -64,6 +64,36 @@ describe('PortfolioComparisonChart — uses design system', () => {
         expect(svg()?.textContent).not.toContain('S&P 500');
     });
 
+    it('does not render the benchmark readout card above the chart', () => {
+        const { container } = render(
+            <PortfolioComparisonChart
+                data={[
+                    {
+                        portfolioId: 'port-1',
+                        ownerId: 'owner-1',
+                        performance: [
+                            { date: '2026-05-01', value: 0 },
+                            { date: '2026-05-03', value: 5 },
+                        ],
+                    },
+                ]}
+                benchmarkData={{
+                    SPY: [
+                        { date: '2026-05-01', price: 100 },
+                        { date: '2026-05-03', price: 98 },
+                    ],
+                }}
+                selectedBenchmark="SPY"
+            />,
+        );
+
+        // The readout that printed the latest date + benchmark return over the
+        // SVG is gone (axis ticks are formatted dates, never the raw ISO string);
+        // the benchmark lives in the legend chip and the standings rows.
+        expect(container.textContent).not.toContain('2026-05-03');
+        expect(container.textContent).not.toContain('-2.00%');
+    });
+
     it('draws in CSS pixels from its own box, not in a fixed viewBox', () => {
         const { container } = render(
             <PortfolioComparisonChart
@@ -460,9 +490,6 @@ describe('PortfolioComparisonChart — uses design system', () => {
             expect(x).toBeGreaterThanOrEqual(0);
             expect(x).toBeLessThanOrEqual(590);
         }
-
-        // Verify the benchmark percentage is normalized from the start of the visible date range (520 -> 540 = +3.85%)
-        expect(container.textContent).toContain('+3.85%');
     });
 
     it('suppresses Reset to Top 5 and Reset Crosshair when isSettled is false', () => {

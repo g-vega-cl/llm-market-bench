@@ -233,11 +233,10 @@ vi.mock('~/features/portfolios/components/PortfolioComparisonChart', () => ({
     ),
 }));
 
-function renderPage(initialData: typeof payload = payload, topWinners: LLMLeaderboardRow[] = []) {
+function renderPage(initialData: typeof payload = payload) {
     return render(
         <LeaderboardPage
             initialData={initialData}
-            initialTopWinners={topWinners}
             initialComparisonData={comparison}
             comparisonFetchFn={async () => comparison}
         />,
@@ -300,9 +299,7 @@ describe('LeaderboardPage', () => {
             (standings.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
         expect(afterStandings).toBe(true);
 
-        const cards = container.querySelector(
-            '[aria-label="Top winners and performance comparison"]',
-        ) as Node;
+        const cards = container.querySelector('[aria-label="Performance comparison"]') as Node;
         expect((cards as HTMLElement).contains(band)).toBe(false);
         const bandFollowsCards =
             (cards.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -381,40 +378,27 @@ describe('LeaderboardPage', () => {
         expect(chartIds()).toBe('p-1,p-2,p-3');
     });
 
-    it('puts the winning trio above the chart', () => {
-        const winner = makeRow({
-            model_name: 'sys-winner',
-            display_name: 'Sys Winner',
-            portfolio_id: 'p-win',
-            return_pct: 9.87,
-            win_rate: 66.7,
-            total_trades: 21,
-        });
+    it('opens on the chart: no rank cards, filters live in the chart section', () => {
+        const { container } = renderPage();
 
-        renderPage(payload, [winner]);
+        // The RANK podium is gone; nothing on the page may claim a top three.
+        expect(screen.queryByText(/RANK \d/)).toBeNull();
 
-        const podium = screen.getByText('RANK 1').closest('ul');
+        const section = container.querySelector('[aria-label="Performance comparison"]');
+        expect(section).not.toBeNull();
         const chart = screen.getByTestId('comparison-chart');
-        expect(podium).not.toBeNull();
-        // Source order is what the reader sees: the cards must precede the curves.
-        const relation = (podium as Node).compareDocumentPosition(chart as Node);
+        expect(section?.contains(chart)).toBe(true);
+
+        // The cohort filter moved into the chart's controls row, directly
+        // above the curves — not a separate strip at the top of the page.
+        expect(section?.contains(screen.getByRole('button', { name: 'All (6)' }))).toBe(true);
+        expect(section?.contains(screen.getByRole('button', { name: '30D' }))).toBe(true);
+
+        // And the chart section is what the reader meets first: it precedes
+        // the standings block in source order.
+        const standings = screen.getByText('Standings');
+        const relation = (section as Node).compareDocumentPosition(standings);
         expect(relation & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(screen.getByText('+9.87%')).toBeInTheDocument();
-        expect(screen.getByText(/66\.7% win · 21 trades/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Sys Winner/ })).toHaveAttribute(
-            'href',
-            '/portfolios/p-win',
-        );
-    });
-
-    it('re-queries the trio for the window the reader picked', () => {
-        renderPage();
-        capturedKeys.length = 0;
-
-        fireEvent.click(screen.getByRole('button', { name: '7D' }));
-
-        const winnerKeys = capturedKeys.filter((key) => key[0] === 'leaderboard-top-winners');
-        expect(winnerKeys[0]?.[1]).toBe(7);
     });
 
     it('re-queries the standings under the new window', () => {

@@ -35,10 +35,8 @@ import {
     type LeaderboardSortField,
 } from '../api/fetch-leaderboard';
 import { fetchLeaderboardTopPlots } from '../api/fetch-top-plots';
-import { fetchLeaderboardTopWinners } from '../api/fetch-top-winners';
 import { LeaderboardCards } from '../components/LeaderboardCards';
 import { LeaderboardPlotLegend, type PlotLegendSeries } from '../components/LeaderboardPlotLegend';
-import { LeaderboardPodium } from '../components/LeaderboardPodium';
 import { LeaderboardReceiptsStrip } from '../components/LeaderboardReceiptsStrip';
 import {
     DEFAULT_PLOTTED_SERIES,
@@ -71,26 +69,8 @@ const getLeaderboardTopPlotsFn = createServerFn({ method: 'GET' })
         },
     );
 
-/**
- * The winner trio. A separate read from the standings because that one follows
- * the reader's sort, and a sort the reader picked must not reorder the cards that
- * claim to be the best returns.
- */
-const getLeaderboardTopWinnersFn = createServerFn({ method: 'GET' })
-    .validator((d: { timeWindowDays: number | null; category: LeaderboardCategory }) => d)
-    .handler(
-        async ({
-            data,
-        }: {
-            data: { timeWindowDays: number | null; category: LeaderboardCategory };
-        }) => {
-            return fetchLeaderboardTopWinners(data);
-        },
-    );
-
 interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
-    initialTopWinners?: LLMLeaderboardRow[];
     initialAtmosphere?: AtmospherePhase;
     initialComparisonData?: ComparisonPayload;
     initialTrustAudits?: Record<string, PortfolioTrustAudit>;
@@ -146,11 +126,6 @@ function seedFor<T>(isDefault: boolean, value: T): T | undefined {
     return isDefault ? value : undefined;
 }
 
-/** The window the trio was read for, printed on the cards so a stale set says so. */
-function windowLabelFor(timeframe: number | null): string {
-    return WINDOWS.find((w) => w.value === timeframe)?.label ?? 'ALL';
-}
-
 /** Percent change across the window slice, the same anchor the cards read. */
 function benchmarkReturn(points: { price: number }[] | undefined): number | null {
     if (!points || points.length < 2) return null;
@@ -162,7 +137,6 @@ function benchmarkReturn(points: { price: number }[] | undefined): number | null
 
 export function LeaderboardPage({
     initialData,
-    initialTopWinners = [],
     initialAtmosphere,
     initialComparisonData,
     initialTrustAudits = {},
@@ -222,22 +196,6 @@ export function LeaderboardPage({
         initialData: isDefaultQuery ? (initialData?.rows ?? []) : undefined,
         staleTime: 60_000,
         refetchOnWindowFocus: false,
-    });
-
-    const topWinnersQuery = useQuery<LLMLeaderboardRow[]>({
-        queryKey: ['leaderboard-top-winners', timeframe, category],
-        queryFn: async () => {
-            const winners = await getLeaderboardTopWinnersFn({
-                data: { timeWindowDays: timeframe, category },
-            });
-            return winners ?? [];
-        },
-        initialData: seedFor(isDefaultQuery, initialTopWinners),
-        staleTime: 60_000,
-        refetchOnWindowFocus: false,
-        // Keep the previous window's cards on screen, dimmed, rather than
-        // dropping the block and shifting the chart under the reader.
-        placeholderData: keepPreviousData,
     });
 
     const comparisonQuery = useQuery<ComparisonPayload>({
@@ -409,58 +367,55 @@ export function LeaderboardPage({
                     target with no heading in reach. The band repeats the words as h2. */}
                 <h1 className="sr-only">Audited Strategies</h1>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
-                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                        {COHORTS.map((tab) => (
-                            <Button
-                                key={tab.id}
-                                type="button"
-                                size="sm"
-                                variant={category === tab.id ? 'solid' : 'outline'}
-                                colorScheme={category === tab.id ? 'accent' : 'neutral'}
-                                aria-pressed={category === tab.id}
-                                onClick={() => handleCategoryChange(tab.id)}
-                            >
-                                {tab.label} ({counts[tab.id]})
-                            </Button>
-                        ))}
-                    </div>
-
-                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                        {WINDOWS.map((w) => (
-                            <Button
-                                key={w.label}
-                                type="button"
-                                size="sm"
-                                variant={timeframe === w.value ? 'solid' : 'outline'}
-                                colorScheme={timeframe === w.value ? 'accent' : 'neutral'}
-                                aria-pressed={timeframe === w.value}
-                                onClick={() => handleWindowChange(w.value)}
-                                className="font-mono"
-                            >
-                                {w.label}
-                            </Button>
-                        ))}
-                    </div>
-                </div>
                 {isLoading && rows.length === 0 ? (
                     <Skeleton variant="block" className="h-96" />
                 ) : (
                     <>
                         <section
-                            aria-label="Top winners and performance comparison"
+                            aria-label="Performance comparison"
                             className="flex flex-col gap-4 min-w-0"
                         >
-                            <LeaderboardPodium
-                                rows={topWinnersQuery.data}
-                                benchmarkTicker={benchmark}
-                                benchmarkReturnPct={benchmarkReturnPct}
-                                periodLabel={windowLabelFor(timeframe)}
-                                isUpdating={topWinnersQuery.isFetching}
-                                hasError={topWinnersQuery.isError}
-                            />
+                            <div className="flex flex-wrap items-end justify-between gap-4 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                                        {COHORTS.map((tab) => (
+                                            <Button
+                                                key={tab.id}
+                                                type="button"
+                                                size="sm"
+                                                variant={category === tab.id ? 'solid' : 'outline'}
+                                                colorScheme={
+                                                    category === tab.id ? 'accent' : 'neutral'
+                                                }
+                                                aria-pressed={category === tab.id}
+                                                onClick={() => handleCategoryChange(tab.id)}
+                                            >
+                                                {tab.label} ({counts[tab.id]})
+                                            </Button>
+                                        ))}
+                                    </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-4 min-w-0">
+                                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                                        {WINDOWS.map((w) => (
+                                            <Button
+                                                key={w.label}
+                                                type="button"
+                                                size="sm"
+                                                variant={
+                                                    timeframe === w.value ? 'solid' : 'outline'
+                                                }
+                                                colorScheme={
+                                                    timeframe === w.value ? 'accent' : 'neutral'
+                                                }
+                                                aria-pressed={timeframe === w.value}
+                                                onClick={() => handleWindowChange(w.value)}
+                                                className="font-mono"
+                                            >
+                                                {w.label}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                </div>
                                 <div className="flex flex-wrap items-end gap-2 ml-auto">
                                     <div className="flex flex-col gap-1 min-w-0">
                                         <Label htmlFor="benchmark-select">Benchmark</Label>

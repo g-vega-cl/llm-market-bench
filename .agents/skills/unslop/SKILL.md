@@ -85,3 +85,7 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 33. **Never echo a button with a hint.** If a button says `[Add a known value]`, drop the adjacent sentence explaining how to add a known value. Never label a disabled button with an instruction (`[Select items to import]`).
 34. **Ban startup marketing verbs and decorative eyebrows.** Cut "supercharge", "unleash", "unlock", "elevate", "streamline", "empower", "cutting-edge", "next-generation", and "command center". Never stamp decorative monospace `// 01` eyebrows above headings that already explain themselves.
 35. **No fake telemetry.** Never pulse or dot a static status badge (`ACTIVE`, `READY`, `VERIFIED`, `LIVE TRACKING`) unless it tracks an in-flight network or background process.
+
+### Reply language
+
+36. **Reply in the language the user writes in.** A thread that drifts into another language mid-conversation reads as a different agent, and the user has to spend a turn correcting it instead of reading the result. Keep one language for the whole thread unless they switch first; code, paths and log lines stay as they are.

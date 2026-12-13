@@ -8,11 +8,36 @@ disable-model-invocation: true
 
 This skill is manual-only (`disable-model-invocation: true`). Run it only when the user explicitly invokes `/ship` to land a verified worktree branch.
 
+## 0. Precondition: is there anything to land?
+
+Read four facts and quote them before touching the gate — an unshippable tree is a
+report, not a job to manufacture:
+
+```bash
+git -C .worktrees/<slug> log --oneline main..HEAD                    # empty = no commits
+git -C .worktrees/<slug> rev-list --left-right --count origin/main...HEAD
+git -C .worktrees/<slug> status --short                             # dirty = in-flight edits
+ls specs/<slug>/ 2>/dev/null; git worktree list                      # spec + registration
+```
+
+Zero commits plus a dirty tree is the common shape: the work exists only in the
+working tree, so there is no diff to review, no verify run bound to it and no
+reviewer verdict — three separate gate failures. Do not commit that tree to
+manufacture a branch: another session may still be editing it, and its files carry no
+spec. State the facts (commits ahead, drift behind, dirty paths, missing spec/verify
+log) and ask which of them the user wants to pursue.
+
+A directory under `.worktrees/` with no `.git` file that is absent from `git worktree
+list` is a leftover whose metadata was already pruned — cleanup, never a ship target,
+and its presence is not evidence that work is ready.
+
 ## 1. Pre-ship verification gate
 
 1. Confirm `./.agents/skills/verify/scripts/verify.sh` (or targeted engine/web suites plus strict `wiki_lint.py`) is green and the Tier 7 cold-context reviewer has finished with **0 open `BLOCKING` findings** (`WARN` with only `NON-BLOCKING` or `OUT-OF-SCOPE` items is shippable). Never commit or push while a cold reviewer is still running.
 
    **`verify.sh` does not run the reviewer for you.** A green run ends with a diff-size warning telling you to ensure the Cold Reviewer inspects 100% of the touched files; when the log carries no reviewer verdict, the gate is half-run. Dispatch the panel yourself: bundle the complete change including untracked files (`git diff` omits them) into one patch file and brief three lenses with no summary of your own reasoning — **facts** (every path, line, prop and inventory claim against the tree), **design/adversarial** (name the concrete sequence in which it still fails), and **tests** (for each planned behaviour, the mutation the suite would miss). The tests lens must *run* mutants in a scratch copy (`cp -a` the worktree to `~/.hermes/cache/scratch/<slug>-mut`, one-line mutations, report CAUGHT/MISSED per behaviour) — a suite that stays green while a deliberate mutation passes has proven nothing, and that is exactly how a page contract with no assertion behind it ships. Require a plain verdict per lens (`SOUND` or `BLOCKING`/`NON-BLOCKING` with `file:line`), then re-check each headline finding yourself: a child's summary is a self-report, and one of the three blocking findings this gate produced was only believable after reading the code. A fix round is new code, so re-review the revision (a single delta reviewer briefed on what each fix now claims) before landing.
+
+   **A lens child writes into the tree it is reviewing, and those probe files are yours to clean.** A design lens proving a contrast claim added a throwaway route (`apps/web/src/routes/probe-*.tsx`) and started `vite dev`, whose typegen also rewrote `routeTree.gen.ts` — three dirty paths in a worktree that was about to be committed and verified. Brief every lens to work in a `cp -a` scratch copy, then `git status --short` in the worktree the moment the panel returns, delete anything you did not author and `git checkout --` the regenerated files, before `verify.sh` and the commit. Treat a `MISSED` row from the tests lens as a finding to fix, not a note: the mutant that stayed green is the assertion to add, and the new test is new code, so it goes into the delta review rather than being added after the verdict. **For a relocation diff — a block, heading or control moved to another position — brief that lens with the reverse move as the mutant.** Presence, text and count assertions all survive "put it back where it was", so a page can be restructured end to end with the whole suite green; the assertion that protects the change compares the two nodes with `compareDocumentPosition` (`Node.DOCUMENT_POSITION_FOLLOWING`) or asserts the block's carrier (`[data-stage-variant="footer"]`, the labelled `section`), not just that the text exists somewhere on the page.
 
    **Running the built page from a worktree for the acceptance proof.** The secret gate refuses writing, copying or sourcing a `.env` path, so start `srvx` through a small launcher that parses the main checkout's `apps/web/.env` into the child environment (`subprocess.Popen(['pnpm','start'], cwd=worktree_apps_web, env=env)`) and binds a free port. Kill by port before restarting (`PID=$(lsof -ti :<port> | head -1); [ -n "$PID" ] && kill "$PID"`): a rebuild leaves the old server answering `200` with the previous bundle, so restart, then grep the served HTML for a class or string only the new build contains. Measure at 360 and 1280 with `browser_exec` + `Emulation.setDeviceMetricsOverride`, and quote `scrollWidth`/`clientWidth` next to the element rects.
 
@@ -46,6 +71,11 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
 
 ## 2. Land onto `main` or open a PR
 
+- **Hand cold reviewers the tree, not a saved diff.** A patch file exported earlier drifts from the
+  index as fixes land; a 13-line gap (one extra re-export, one test edit) was enough for a reviewer to
+  audit code that no longer existed and report an `ImportError` the staged tree did not have. Tell the
+  reviewer `git diff --cached` is authoritative, re-export at dispatch time if you must hand over a file,
+  and expect one lens to flag the drift itself rather than a defect.
 - **Standard solo fast-forward (default unless user asked for a PR)**:
   ```bash
   git fetch origin main
@@ -53,10 +83,11 @@ This skill is manual-only (`disable-model-invocation: true`). Run it only when t
   # From main checkout (preserving any unrelated local edits via stash if needed, or pushing HEAD:main):
   git push origin HEAD:main
   ```
-  Note: Pushing to `origin/main` triggers `docker/archive/watch_web_deploy.sh` when web/package paths changed.
+  Note: Pushing to `origin/main` triggers `docker/archive/watch_web_deploy.sh` when web/package paths changed. Commit-time gates (targeted staging, keyless worktree, `# noqa: F401` re-exports, `apps/web` typecheck, the `pipeline.md` metadata test) are in `references/commit-and-hook-gates.md`.
 - **A deleted module turns `wiki_lint` red on pages you never opened, and the pre-commit hook runs that lint.** Deleting or renaming a component leaves `wiki/` carrying `broken-code-ref` entries — prose bullets, and generated churn tables that list every high-risk file by path — so the hook fails after the suite is green with `✗ wiki/ has N issue(s)`, one per stale reference. Before committing a deletion, `grep -rln '<deleted/path>' wiki/` and fix each hit: repoint the reference at the module that now owns the behaviour, or drop the churn-table row outright. Then re-run `apps/engine/wiki_lint.py` before retrying the commit. This is behaviour the branch changed, so it is in scope — unlike pre-existing drift, which belongs in `triage-inbox.md`.
 - **Write the commit message to a path nobody else writes.** A parallel session overwrote `/tmp/msg.txt` between the write and `git commit -F`, so a correct commit landed under another branch's subject — the content was right and the history reads as someone else's work. Use `~/.hermes/cache/scratch/<slug>-commit-msg.txt`, then check `git log --oneline -1` before pushing; if the subject is not yours, `git commit --amend -F <same path>` (amend re-runs the hook, so keep the red-line flag in the environment).
 - **Landing proof**: after `git pull --ff-only origin main` in the main checkout, re-run the branch's acceptance command **verbatim** there, where the real `.env` and `.venv` live, and quote its output and exit code. A command that only passed inside the worktree through the child-env shim proves "the shim works", not "the code is fixed" — this second run is what separates the two.
+- **The web auto-deploy's state file records attempts, so a fresh `failed` line is not a failed deploy.** A push touching web paths triggers `watch_web_deploy.sh`, and `~/.config/benchify/last-web-deploy` carries `<sha> failed <ts>` from the first attempt while a retry minutes later writes `ok` — the container is already rebuilt from the landed commit in between. Do not report the `failed` line to the user: re-read the file once `docker inspect market-bench-web-app` shows a newer `StartedAt`, then confirm in this order — `APP_COMMIT` equals the landed sha, the container is `healthy`, and the served page carries the feature's own marker (`data-testid`, `aria-label`, one word from a single text node). A matching `app-*.css` hash proves the build shipped, not that the block rendered. `journalctl --user -u benchify-web-deploy.service` carries both smoke checks ("primary workstation" and `cv-minipc@192.168.88.7`); quote those when they and the state file disagree.
 - **The main checkout can be dirty from writers that are not you**: background curators and parallel sessions edit `.agents/skills/`, `wiki/`, and scratch files there. Check `git status --short` before and after the fast-forward, and never stage or commit an edit you did not author — surface the paths and ask. The zero-uncommitted-edits rule in step 1.4 binds the worktree being landed, not unrelated drift in main.
 - **`git pull --ff-only` aborts when a parallel session has *committed* in the main checkout without pushing.** Local `main` is then 1 ahead / 1 behind (`git rev-list --left-right --count origin/main...HEAD` returns `1 1`) and the pull fails with `fatal: Not possible to fast-forward, aborting` — after your push already succeeded, so the repo looks half-landed. Do not rebase, reset, stash or force that checkout: the extra commit is not yours and its author may still be working on it. Report the sha and the divergence, and still produce the landing proof — run the acceptance from the landed commit (the branch worktree is sitting on it) with the main checkout's interpreter, and run any DB/REST probe from the main checkout so it reads the real `.env` — then state in the report that the checkout is behind `origin/main` rather than implying the fast-forward happened. Publishing their commit by rebasing it onto yours is the one thing not to do.
 - **Landing edits you did not author**: read every file end to end before committing — curator drafts can be wrong exactly where it matters (a helper whose argv order contradicted its own usage line, a doc path the reference lint rejects). Copy the files into a fresh worktree, fix what is broken there, run the agentic suite and `./.husky/pre-commit` by hand, then commit and push as usual; afterwards discard the main checkout's copies (`git checkout -- <paths>` plus any untracked directories) and `git pull --ff-only`. Preserve the author's intent and structure — the job is to make the text true, not to rewrite it.
@@ -93,7 +124,7 @@ Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for 
    ssh -o BatchMode=yes cv-minipc@minipc 'docker ps --filter name=<container> --format "{{.Status}} {{.CreatedAt}}"
    docker exec <container> python3 -c "import execution.<new_module> as m; print(m.__file__)"'
    ```
-   A container whose code is rsynced rather than baked into an image also picks the change up only on restart — verify the `Up <n> seconds` timestamp moved, and that a symbol you added is present in the mounted file.
+   A container whose code is rsynced rather than baked into an image also picks the change up only on restart — verify the `Up <n> seconds` timestamp moved, and that a symbol you added is present in the mounted file. `Up` is still not proof the daemon reached its loops: a process that dies during startup (venue unreachable, bad config, refused verification) also shows `Up` between restarts with no loop lines at all. Grep the log for the loop's own start line and, for the trader, query `/api/tape/health` for the loop key; if startup is blocked by an external dependency, report that as the unproven step instead of quoting the uptime.
 
    **The deployer rsyncs the working tree, so a dirty main checkout ships other sessions' code.** `deploy_secondary.sh` syncs `REPO_ROOT` and then builds images from it, so uncommitted engine files that are not yours go to the edge and into the rebuilt container. `git status --short` before step 2, every time: if the tree carries another session's work, or the 14:30–21:00 UTC session window is open, deliver a config-only change without the full deploy — `rsync -avz <file> cv-minipc@minipc:~/llm-market-bench/<dir>/` then `ssh -o BatchMode=yes cv-minipc@minipc 'cd ~/llm-market-bench/<dir> && bash ensure_proxy_config.sh <compose> <service> <container> <conf>'`. `EXIT=0` means that container is running and serving those exact bytes, and it recreates only that service. Confirm inside the container (`docker exec <c> sh -c 'nginx -T | grep …'`), then probe with a code the error page does not intercept — a `POST` to a nonexistent RPC answers `404` with PostgREST's own `PGRST202`, which proves routing end to end while writing nothing. Report the deferred image rebuild as a named follow-up with the exact command, not as done.
 3.   If `db/migrations/*.sql` changed, probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors.
@@ -108,6 +139,17 @@ Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for 
    That first dump is the rollback, so take it before the DDL. Afterwards probe **both** layers: the installed definition (`pg_get_functiondef(...) like '%<new_column>%'`) and one real call using the new argument — `CREATE OR REPLACE` accepts a file whose new column the old signature lacks, and an unknown sort key can fall back silently instead of erroring.
    Replica parity is confirmed by the public OpenAPI, not just a table `200`: `curl -s https://benchify-archive-db.clvg.uk/rest/v1/` and grep the function's spec for the new column.
    **A reviewer claim about runtime behaviour is a hypothesis about the live object, not about the repo file — test both before it gates the ship.** `select pg_get_functiondef('public.<fn>'::regproc);` answers "is the running definition the broken one?" and the answer can be *no* while the file is still broken: a migration that was never applied leaves the previous signature installed, which is why the system keeps working while the repo carries a body that would raise on first call. Report which of the two you verified, quarantine the repo-side defect in `wiki/entities/triage-inbox.md` (a red-line migration is its own branch, not a drive-by fix), and never let a reviewer's "this cannot work" reach the user as a live outage without that query behind it. Note that `CREATE OR REPLACE FUNCTION` validates a plpgsql body at *call* time, not at creation, so a file with mismatched INSERT columns applies cleanly and fails on the first trade.
+
+## Report shape
+
+Plain text, verdict first, no narration of the steps you took. Name what landed (shas), what
+was applied (migration, deploy), what is **not** proven and why, then the single next action.
+End with exactly two lines: `State: <LABEL>` and `Next: <one concrete action>`.
+
+State labels are claims the user reads literally. `VERIFYING` means work is running right now —
+never use it while blocked on an answer or waiting on an external system; that is `BLOCKED`.
+`READY_TO_SHIP` only when the suite is green and an explicit go-ahead is the only thing left.
+`SHIPPED` is allowed with a named unproven step, but never with uncommitted or unverified files.
 
 ## 4. Worktree cleanup
 

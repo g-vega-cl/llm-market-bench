@@ -37,8 +37,9 @@ export function summarizeReceipts(
 }
 
 /**
- * The one-line evidence strip under the page title: audited strategies, verified
- * fills, venue match rate, the audit date, and the way to the full ledger.
+ * The evidence items that sit beside the page title: audited strategies,
+ * verified fills, venue match rate, the audit date, and the way to the full
+ * ledger. Inline rather than a panel — the header is a bar, not a card.
  */
 export function LeaderboardReceiptsStrip({
     audits,
@@ -50,25 +51,29 @@ export function LeaderboardReceiptsStrip({
     return (
         <div
             data-testid="receipts-summary"
-            className="voxel-trough px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-normal font-mono text-voxel-muted"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted min-w-0"
         >
             {receipts ? (
                 <>
-                    <span className="text-voxel-ink whitespace-nowrap">
+                    <span className="voxel-trough px-2 py-1 text-voxel-ink whitespace-nowrap">
                         {receipts.auditedCount} audited
                     </span>
-                    <span className="whitespace-nowrap">
+                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
                         {receipts.totalFills.toLocaleString('en-US')} fills · Alpaca{' '}
                         {receipts.alpacaMatchPct.toFixed(0)}%
                     </span>
-                    <span className="whitespace-nowrap">As of {receipts.latestDate}</span>
+                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                        As of {receipts.latestDate}
+                    </span>
                 </>
             ) : (
-                <span className="whitespace-nowrap">Live SPY audit pending post-close run</span>
+                <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                    Live SPY audit pending post-close run
+                </span>
             )}
             <Link
                 to="/audits"
-                className="text-accent hover:underline whitespace-nowrap ml-auto"
+                className="voxel-trough px-2 py-1 text-accent hover:underline whitespace-nowrap"
                 aria-label="Open the full ledger of audit receipts"
             >
                 Ledger receipts →

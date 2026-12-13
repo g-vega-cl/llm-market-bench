@@ -1,3 +1,4 @@
+import type { DailyLedgerSeal } from '@llm-market-bench/database';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import type { PaginatedAudits } from '../api/fetch-audits';
 import type { LedgerReceipt } from '../api/fetch-ledger-receipts';
@@ -21,6 +22,13 @@ export const auditsQueries = {
     ledgerReceipts: (opts?: { fetchFn?: () => Promise<LedgerReceipt[]> }) =>
         queryOptions({
             queryKey: auditsQueryKeys.ledgerReceipts(),
+            queryFn: () =>
+                opts?.fetchFn ? opts.fetchFn() : Promise.reject(new Error('fetchFn required')),
+            staleTime: 1000 * 60 * 5,
+        }),
+    dailySeals: (opts?: { fetchFn?: () => Promise<DailyLedgerSeal[]> }) =>
+        queryOptions({
+            queryKey: auditsQueryKeys.dailySeals(),
             queryFn: () =>
                 opts?.fetchFn ? opts.fetchFn() : Promise.reject(new Error('fetchFn required')),
             staleTime: 1000 * 60 * 5,

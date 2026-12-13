@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from anchoring.void_hook import enqueue_void_anchors
 from core.config import logger
 from execution.picks_ledger import ENTRY_SIGNALS, LEDGER_READ_CAP, derive_cash, fetch_trades, realized_cash
 from trading.market_calendar import is_us_trading_day
@@ -81,6 +82,7 @@ def plan_void(
                         "signal": v["signal"],
                         "quantity": v["quantity"],
                         "price": round(float(v["price"]), 4),
+                        "executed_at": v.get("executed_at"),
                     }
                     for v in voiding
                 ],
@@ -120,6 +122,13 @@ def apply_void(client: Any, plan: dict[str, Any]) -> dict[str, Any]:
 
         ids = [leg["id"] for leg in entry["legs"]]
         client.table("trades").delete().in_("id", ids).execute()
+        enqueue_void_anchors(
+            client,
+            owner_id=entry["owner_id"],
+            portfolio_id=entry["portfolio_id"],
+            legs=entry["legs"],
+            reason=f"Voided session {plan['session_date']} phantom/stranded leg",
+        )
         # A ticker the book also holds on another session (settle-then-re-enter) keeps its
         # position row: deleting it would drop a live lot out of the marks, which is a
         # second defect stacked on the repair.

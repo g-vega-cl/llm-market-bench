@@ -1,6 +1,7 @@
 import { resolveAtmospherePhase } from '@llm-market-bench/ui-design-system';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn, useServerFn } from '@tanstack/react-start';
+import { fetchDailyLedgerSeals } from '~/features/audits/api/fetch-daily-seals';
 import { fetchLeaderboardPage } from '~/features/leaderboard/api/fetch-leaderboard';
 import { fetchTrustAudits } from '~/features/leaderboard/api/fetch-trust-audits';
 import { LEADERBOARD_PAGE_SIZE } from '~/features/leaderboard/lib/constants';
@@ -10,7 +11,7 @@ import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSel
 import { seo } from '~/lib/seo';
 
 const getAuditedStrategiesData = createServerFn({ method: 'GET' }).handler(async () => {
-    const [initialData, initialAtmosphere, trustAudits] = await Promise.all([
+    const [initialData, initialAtmosphere, trustAudits, seals] = await Promise.all([
         fetchLeaderboardPage({
             timeWindowDays: 30,
             category: 'all',
@@ -19,8 +20,14 @@ const getAuditedStrategiesData = createServerFn({ method: 'GET' }).handler(async
         }),
         Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
         fetchTrustAudits(),
+        fetchDailyLedgerSeals().catch(() => []),
     ]);
-    return { initialData, initialAtmosphere, trustAudits };
+    return {
+        initialData,
+        initialAtmosphere,
+        trustAudits,
+        latestSeal: seals[0] ?? null,
+    };
 });
 
 // The chart rides in the same loader as the table so the first paint carries
@@ -51,7 +58,8 @@ export const Route = createFileRoute('/')({
 });
 
 function RouteComponent() {
-    const { initialData, initialAtmosphere, comparisonData, trustAudits } = Route.useLoaderData();
+    const { initialData, initialAtmosphere, comparisonData, trustAudits, latestSeal } =
+        Route.useLoaderData();
     const getComparisonDataFn = useServerFn(getComparisonData);
 
     return (
@@ -60,6 +68,7 @@ function RouteComponent() {
             initialAtmosphere={initialAtmosphere}
             initialComparisonData={comparisonData}
             initialTrustAudits={trustAudits}
+            initialLatestSeal={latestSeal}
             comparisonFetchFn={() => getComparisonDataFn()}
         />
     );

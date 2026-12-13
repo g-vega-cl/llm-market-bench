@@ -1,4 +1,4 @@
-import type { PortfolioTrustAudit } from '@llm-market-bench/database';
+import type { DailyLedgerSeal, PortfolioTrustAudit } from '@llm-market-bench/database';
 import { Link } from '@tanstack/react-router';
 
 export interface ReceiptsSummary {
@@ -43,10 +43,17 @@ export function summarizeReceipts(
  */
 export function LeaderboardReceiptsStrip({
     audits,
+    latestSeal,
 }: {
     audits: Record<string, PortfolioTrustAudit>;
+    latestSeal?: DailyLedgerSeal | null;
 }) {
     const receipts = summarizeReceipts(audits);
+    const chainLabel = latestSeal
+        ? latestSeal.ots_status === 'CONFIRMED' && latestSeal.btc_block_height
+            ? `Base + BTC #${latestSeal.btc_block_height.toLocaleString('en-US')}`
+            : `Base anchored · BTC pending`
+        : null;
 
     return (
         <div
@@ -71,6 +78,14 @@ export function LeaderboardReceiptsStrip({
                     Live SPY audit pending post-close run
                 </span>
             )}
+            {chainLabel ? (
+                <Link
+                    to="/audits"
+                    className="voxel-trough px-2 py-1 text-success hover:underline whitespace-nowrap"
+                >
+                    {chainLabel}
+                </Link>
+            ) : null}
             <Link
                 to="/audits"
                 className="voxel-trough px-2 py-1 text-accent hover:underline whitespace-nowrap"

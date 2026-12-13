@@ -1,4 +1,5 @@
 import type {
+    OnchainAnchorProof,
     Portfolio,
     PortfolioPerformance,
     PositionWithReasoning,
@@ -254,18 +255,69 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
     if (trades.length === 0) return [];
 
     const tickers = Array.from(new Set(trades.map((t) => t.ticker)));
-    const { data: decisions, error: decError } = await db
-        .from('decisions')
-        .select('id, ticker, signal, reasoning, trade_id, created_at, metadata')
-        .in('ticker', tickers)
-        .order('created_at', { ascending: false })
-        .limit(200);
+    const fetchAllAnchorItems = async (): Promise<
+        Array<OnchainAnchorProof & { trade_id?: string | null }>
+    > => {
+        const rows: Array<OnchainAnchorProof & { trade_id?: string | null }> = [];
+        let anchorFrom = 0;
+        for (let pageIdx = 0; pageIdx < 100; pageIdx++) {
+            const { data: page, error: anchorErr } = await db
+                // biome-ignore lint/suspicious/noExplicitAny: Table lands with migration 20261214000000
+                .from('ledger_anchor_items' as any)
+                .select(
+                    'trade_id, tx_hash, nonce, block_timestamp, anchor_lag_seconds, is_delayed, kind, item_hash, reasoning_sha256',
+                )
+                .eq('portfolio_id', portfolioId)
+                .order('executed_at', { ascending: false })
+                .order('id', { ascending: false })
+                .range(anchorFrom, anchorFrom + TRADE_PAGE_SIZE - 1);
+            if (anchorErr || !Array.isArray(page) || page.length === 0) break;
+            rows.push(
+                ...(page as unknown as Array<OnchainAnchorProof & { trade_id?: string | null }>),
+            );
+            if (page.length < TRADE_PAGE_SIZE) break;
+            anchorFrom += TRADE_PAGE_SIZE;
+        }
+        return rows;
+    };
 
+    const [decRes, anchorRows] = await Promise.all([
+        db
+            .from('decisions')
+            .select('id, ticker, signal, reasoning, trade_id, created_at, metadata')
+            .in('ticker', tickers)
+            .order('created_at', { ascending: false })
+            .limit(200),
+        fetchAllAnchorItems(),
+    ]);
+
+    const { data: decisions, error: decError } = decRes;
     if (decError) throw decError;
+
+    const anchorByTradeId = new Map<string, OnchainAnchorProof>();
+    for (const raw of anchorRows) {
+        if (raw.trade_id && !anchorByTradeId.has(raw.trade_id)) {
+            anchorByTradeId.set(raw.trade_id, {
+                tx_hash: raw.tx_hash,
+                nonce: raw.nonce,
+                block_timestamp: raw.block_timestamp,
+                anchor_lag_seconds: raw.anchor_lag_seconds,
+                is_delayed: raw.is_delayed,
+                kind: raw.kind,
+                item_hash: raw.item_hash,
+                reasoning_sha256: raw.reasoning_sha256 ?? null,
+            });
+        }
+    }
+
+    const withProof = <T extends FetchedTrade>(t: T) => ({
+        ...t,
+        onchain_proof: anchorByTradeId.get(t.id) ?? null,
+    });
 
     if (!decisions) {
         return trades.map((trade) => ({
-            ...trade,
+            ...withProof(trade),
             reasoning: 'Reasoning not linked to this specific trade record.',
         }));
     }
@@ -292,15 +344,23 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
     }
 
     return trades.map((trade) => {
+        const proof = anchorByTradeId.get(trade.id) ?? null;
         if (trade.decision_id) {
             const match = decisionsById.get(trade.decision_id);
-            if (match) return { ...trade, reasoning: match.reasoning, metadata: match.metadata };
+            if (match)
+                return {
+                    ...trade,
+                    onchain_proof: proof,
+                    reasoning: match.reasoning,
+                    metadata: match.metadata,
+                };
         }
 
         const tradePointerMatch = decisionsByTradeId.get(trade.id);
         if (tradePointerMatch)
             return {
                 ...trade,
+                onchain_proof: proof,
                 reasoning: tradePointerMatch.reasoning,
                 metadata: tradePointerMatch.metadata,
             };
@@ -318,6 +378,7 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
         if (proximityMatch)
             return {
                 ...trade,
+                onchain_proof: proof,
                 reasoning: proximityMatch.reasoning,
                 metadata: proximityMatch.metadata,
             };
@@ -326,6 +387,7 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
 
         return {
             ...trade,
+            onchain_proof: proof,
             reasoning:
                 fallbackMatch?.reasoning || 'Reasoning not linked to this specific trade record.',
             metadata: fallbackMatch?.metadata || null,

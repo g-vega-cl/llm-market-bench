@@ -44,13 +44,23 @@ describe('AuditsPage', () => {
     it('renders audit sections and ledger receipts when fetchReceiptsFn succeeds', async () => {
         const fetchFn = vi.fn().mockResolvedValue(mockAudits);
         const fetchReceiptsFn = vi.fn().mockResolvedValue(mockReceipts);
+        const fetchSealsFn = vi.fn().mockResolvedValue([]);
 
-        renderWithQueryClient(<AuditsPage fetchFn={fetchFn} fetchReceiptsFn={fetchReceiptsFn} />);
+        renderWithQueryClient(
+            <AuditsPage
+                fetchFn={fetchFn}
+                fetchReceiptsFn={fetchReceiptsFn}
+                fetchSealsFn={fetchSealsFn}
+            />,
+        );
 
         await waitFor(() => {
             expect(screen.getByText('Database Audits')).toBeInTheDocument();
             expect(screen.getByText('System Log Analysis')).toBeInTheDocument();
             expect(screen.getByText('Ledger & IC Receipts')).toBeInTheDocument();
+            expect(
+                screen.getByText('On-Chain Ledger Anchors (Base + Bitcoin OTS)'),
+            ).toBeInTheDocument();
             expect(screen.getByText('live-paper-v1')).toBeInTheDocument();
         });
     });

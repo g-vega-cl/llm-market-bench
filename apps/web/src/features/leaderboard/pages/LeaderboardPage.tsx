@@ -1,4 +1,5 @@
 import type {
+    DailyLedgerSeal,
     LeaderboardCategoryCounts,
     LeaderboardPagePayload,
     LLMLeaderboardRow,
@@ -74,6 +75,7 @@ interface LeaderboardPageProps {
     initialAtmosphere?: AtmospherePhase;
     initialComparisonData?: ComparisonPayload;
     initialTrustAudits?: Record<string, PortfolioTrustAudit>;
+    initialLatestSeal?: DailyLedgerSeal | null;
     comparisonFetchFn?: () => Promise<ComparisonPayload>;
 }
 
@@ -140,6 +142,7 @@ export function LeaderboardPage({
     initialAtmosphere,
     initialComparisonData,
     initialTrustAudits = {},
+    initialLatestSeal = null,
     comparisonFetchFn,
 }: LeaderboardPageProps) {
     const [timeframe, setTimeframe] = React.useState<number | null>(30);
@@ -523,7 +526,10 @@ export function LeaderboardPage({
                     >
                         Audited Strategies
                     </h2>
-                    <LeaderboardReceiptsStrip audits={initialTrustAudits} />
+                    <LeaderboardReceiptsStrip
+                        audits={initialTrustAudits}
+                        latestSeal={initialLatestSeal}
+                    />
                     <div className="flex items-center gap-2 shrink-0">
                         <SceneHudControls
                             atmosphere={atmosphere}

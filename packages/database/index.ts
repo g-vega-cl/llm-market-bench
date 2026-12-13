@@ -114,10 +114,45 @@ export type PositionWithReasoning = Omit<PositionPnl, 'owner_id'> & {
     side?: 'LONG' | 'SHORT';
 };
 
+export interface OnchainAnchorProof {
+    tx_hash: string;
+    nonce: number;
+    block_timestamp: string;
+    anchor_lag_seconds: number;
+    is_delayed: boolean;
+    kind: 'trade' | 'void' | 'amend';
+    item_hash: string;
+    reasoning_sha256: string | null;
+}
+
+export interface DailyLedgerSeal {
+    id: string;
+    session_date: string;
+    seal_kind: 'genesis' | 'daily';
+    prev_seal_root: string | null;
+    merkle_root: string;
+    trade_count: number;
+    attestation_count: number;
+    portfolio_count: number;
+    base_tx_hash: string | null;
+    base_nonce: number | null;
+    base_block_number: number | null;
+    base_block_timestamp: string | null;
+    anchor_address: string;
+    ots_status: 'UNSTAMPED' | 'PENDING_BTC' | 'CONFIRMED';
+    ots_proof_b64: string | null;
+    btc_block_height: number | null;
+    btc_block_time: string | null;
+    github_commit_sha: string | null;
+    sealed_at: string;
+    upgraded_at: string | null;
+}
+
 export type TradeWithReasoning = Trade & {
     reasoning?: string;
     // biome-ignore lint/suspicious/noExplicitAny: Metadata is dynamic JSONB
     metadata?: Record<string, any> | null;
+    onchain_proof?: OnchainAnchorProof | null;
 };
 
 export type LeaderboardEntityType = 'llm' | 'system';

@@ -25,6 +25,12 @@ const VERIFIED_STATUSES = new Set(['SUBMITTED', 'FILLED', 'REJECTED', 'CANCELED'
 /** NO_MIRROR is structural: this lane was never meant to send an order. */
 const NOT_SENT_STATUSES = new Set(['NO_MIRROR']);
 
+function formatAnchorLag(seconds: number): string {
+    if (seconds < 60) return `+${seconds}s`;
+    const mins = Math.round(seconds / 60);
+    return `+${mins}m`;
+}
+
 interface TradesTableProps {
     trades: Trade[];
 }
@@ -148,6 +154,30 @@ export function TradesTable({ trades }: TradesTableProps) {
                                             </Badge>
                                         </span>
                                     )}
+                                    {trade.onchain_proof ? (
+                                        <a
+                                            href={`https://basescan.org/tx/${trade.onchain_proof.tx_hash}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-block transition-opacity hover:opacity-80"
+                                            aria-label={`View Base anchor transaction ${trade.onchain_proof.tx_hash}`}
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <Badge
+                                                variant="soft"
+                                                colorScheme={
+                                                    trade.onchain_proof.is_delayed
+                                                        ? 'warning'
+                                                        : 'success'
+                                                }
+                                                size="xs"
+                                            >
+                                                {trade.onchain_proof.is_delayed
+                                                    ? `BASE DELAYED ${formatAnchorLag(trade.onchain_proof.anchor_lag_seconds)}`
+                                                    : `BASE ${formatAnchorLag(trade.onchain_proof.anchor_lag_seconds)}`}
+                                            </Badge>
+                                        </a>
+                                    ) : null}
                                     {trade.audit_flag ? (
                                         <Badge variant="soft" colorScheme="warning" size="xs">
                                             {trade.audit_flag === 'NON_TRADING_DAY'
@@ -278,6 +308,56 @@ export function TradesTable({ trades }: TradesTableProps) {
                                                 </div>
                                             )}
                                         </div>
+                                        {trade.onchain_proof && (
+                                            <div className="voxel-trough flex flex-col gap-2 p-4 rounded-none min-w-0">
+                                                <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
+                                                    <span className="text-sm font-bold text-voxel-ink">
+                                                        On-Chain Anchor (Base)
+                                                    </span>
+                                                    <span
+                                                        className={`text-xs font-normal font-mono whitespace-nowrap ${
+                                                            trade.onchain_proof.is_delayed
+                                                                ? 'text-accent'
+                                                                : 'text-success'
+                                                        }`}
+                                                    >
+                                                        {trade.onchain_proof.is_delayed
+                                                            ? `DELAYED ${formatAnchorLag(trade.onchain_proof.anchor_lag_seconds)}`
+                                                            : `LIVE ${formatAnchorLag(trade.onchain_proof.anchor_lag_seconds)}`}
+                                                    </span>
+                                                </div>
+                                                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted min-w-0">
+                                                    <span className="whitespace-nowrap">
+                                                        Nonce #{trade.onchain_proof.nonce}
+                                                    </span>
+                                                    <span className="whitespace-nowrap">
+                                                        Block{' '}
+                                                        {formatEasternDateTimeWithYear(
+                                                            trade.onchain_proof.block_timestamp,
+                                                        )}{' '}
+                                                        (
+                                                        {formatEasternExactTime(
+                                                            trade.onchain_proof.block_timestamp,
+                                                        )}
+                                                        )
+                                                    </span>
+                                                    <a
+                                                        href={`https://basescan.org/tx/${trade.onchain_proof.tx_hash}`}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="text-accent hover:underline break-all"
+                                                    >
+                                                        tx {trade.onchain_proof.tx_hash}
+                                                    </a>
+                                                </div>
+                                                {trade.onchain_proof.reasoning_sha256 ? (
+                                                    <span className="text-xs font-normal font-mono text-voxel-muted break-all">
+                                                        reasoning_sha256{' '}
+                                                        {trade.onchain_proof.reasoning_sha256}
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                        )}
                                         {(trade.audit_flag ||
                                             trade.alpaca_status === 'BACKFILLED') && (
                                             <div className="voxel-trough flex flex-col gap-2 p-4 rounded-none">

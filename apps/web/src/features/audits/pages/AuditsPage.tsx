@@ -1,3 +1,4 @@
+import type { DailyLedgerSeal } from '@llm-market-bench/database';
 import {
     Button,
     ErrorCard,
@@ -13,14 +14,16 @@ import type { PaginatedAudits } from '../api/fetch-audits';
 import type { LedgerReceipt } from '../api/fetch-ledger-receipts';
 import { AuditCard } from '../components/AuditCard';
 import { LedgerReceiptsSection } from '../components/LedgerReceiptsSection';
+import { OnchainLedgerSection } from '../components/OnchainLedgerSection';
 import { auditsQueries } from '../queries/options';
 
 interface AuditsPageProps {
     fetchFn: (cursor: string | undefined) => Promise<PaginatedAudits>;
     fetchReceiptsFn?: () => Promise<LedgerReceipt[]>;
+    fetchSealsFn?: () => Promise<DailyLedgerSeal[]>;
 }
 
-export function AuditsPage({ fetchFn, fetchReceiptsFn }: AuditsPageProps) {
+export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPageProps) {
     const { data, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage, status, error } =
         useInfiniteQuery({
             ...auditsQueries.list({ fetchFn }),
@@ -32,6 +35,13 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn }: AuditsPageProps) {
         retry: false,
     });
     const receipts = receiptsQuery.data ?? [];
+
+    const sealsQuery = useQuery({
+        ...auditsQueries.dailySeals({ fetchFn: fetchSealsFn }),
+        enabled: Boolean(fetchSealsFn),
+        retry: false,
+    });
+    const seals = sealsQuery.data ?? [];
 
     const allAudits = React.useMemo(() => data?.pages.flatMap((page) => page.data) || [], [data]);
 
@@ -139,7 +149,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn }: AuditsPageProps) {
 
                     {isFetching && !isFetchingNextPage && <Skeleton variant="card" lines={3} />}
 
-                    <section>
+                    <section className="flex flex-col gap-6 min-w-0">
                         <SubHeading
                             rightElement={
                                 <span className="text-sm font-normal text-voxel-muted">
@@ -149,6 +159,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn }: AuditsPageProps) {
                         >
                             Ledger &amp; IC Receipts
                         </SubHeading>
+                        <OnchainLedgerSection seals={seals} />
                         <LedgerReceiptsSection receipts={receipts} />
                     </section>
                 </div>

@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from analysis.research_ingest import CLAIM_CHOICE as RESEARCH_CLAIM_CHOICE
+from anchoring.anchor_loop import ANCHOR_INTERVAL_SECONDS, run_anchor_loop
 from core.config import (
     ALPACA_API_KEY,
     ALPACA_ENABLED,
@@ -661,6 +662,12 @@ async def run_loop(
                 broadcaster=broadcaster,
             )
         )
+        anchor_task = asyncio.create_task(
+            run_anchor_loop(
+                interval_seconds=ANCHOR_INTERVAL_SECONDS,
+                broadcaster=broadcaster,
+            )
+        )
         await asyncio.gather(
             tape_task,
             agent_task,
@@ -670,6 +677,7 @@ async def run_loop(
             market_data_task,
             daily_session_task,
             receipt_task,
+            anchor_task,
         )
     finally:
         if server:

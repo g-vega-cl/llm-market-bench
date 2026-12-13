@@ -615,6 +615,14 @@ test('fetchTrades pages through the whole ledger so no audit flag is hidden', as
     const range = vi.fn((from: number, to: number) =>
         Promise.resolve({ data: ledger.slice(from, to + 1), error: null }),
     );
+    const emptyChain = {
+        range: vi.fn(() => Promise.resolve({ data: [], error: null })),
+        order: vi.fn(() => emptyChain),
+        select: vi.fn(() => emptyChain),
+        eq: vi.fn(() => emptyChain),
+        in: vi.fn(() => emptyChain),
+        limit: vi.fn(() => Promise.resolve({ data: [], error: null })),
+    };
     const chain = {
         range,
         order: vi.fn(() => chain),
@@ -622,7 +630,7 @@ test('fetchTrades pages through the whole ledger so no audit flag is hidden', as
         eq: vi.fn(() => chain),
         in: vi.fn(() => chain),
         limit: vi.fn(() => Promise.resolve({ data: [], error: null })),
-        from: vi.fn(() => chain),
+        from: vi.fn((table: string) => (table === 'ledger_anchor_items' ? emptyChain : chain)),
     };
     mockSupabaseClient = chain as unknown as MockSupabaseChain;
 

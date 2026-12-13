@@ -142,7 +142,6 @@ Interactive elements that drive the inspector — chart markers, data points, ta
 Beyond the primitives, the feature pages render through the same Voxel tokens and equal-height grids. Representative surfaces:
 
 - **AI Sector Predictor scoreboard** (`AIPredictionsPage.tsx`): the 4-model head-to-head grid uses `grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-6 items-stretch` with `Card` tiles (`h-full flex flex-col justify-between gap-4`), Tier 2 model names, and `text-lg font-bold font-mono tabular-nums` metric values. Every segmented control (timeframe, status, view mode, tab) is a `Button` with `variant={active ? 'solid' : 'outline'}` and `colorScheme={active ? 'accent' : 'neutral'}` inside a `gap-1` trough.
-- **Leaderboard podium** (`LeaderboardPodium.tsx`): equal-height `items-stretch` grid (no `items-end`, no arbitrary `min-h-[400px]`/`min-h-[350px]`/`min-h-[320px]`), `radius="none"` cards with rank-colored top/left bevels (`border-t-success`, `border-t-accent`, `border-t-warning`).
 - **Daily metrics overview** (`DailyMetricsOverview.tsx`): `items-stretch` grid of `Card padding="sm"` tiles with `text-lg font-bold font-mono tabular-nums` values; the active-variant badge is a solid `success` badge reading `ACTIVE` (no emoji).
 - **Hero prediction card** (`HeroPredictionCard.tsx`): `bg-voxel-surface rounded-none border-voxel-bevel-hi` card with Tier 1 direction text and Tier 3 rationale.
 - **Score calculation** (`ScoreCalculation.tsx`): `bg-voxel-surface` card, recessed `bg-voxel-trough` formula block at `text-lg font-mono font-bold`, and a fluid `minmax(min(100%,14rem),1fr)` explanation grid.
@@ -172,7 +171,6 @@ Beyond the primitives, the feature pages render through the same Voxel tokens an
    - `ErrorCard` uses `rounded-none` (no `rounded-xl`), a `text-sm font-bold` title, a `text-xs font-normal` message, and a `text-sm font-bold` Retry button (no `rounded-lg`).
    - `EmptyState` uses a Tier 1 `text-lg font-bold` title (no `text-2xl`/`text-3xl`/`font-black`), a Tier 3 `text-xs font-normal` subtitle, no `text-6xl`/`text-7xl` emoji, and no `mb-*` margins.
    - `Input`/`Select` wrappers use `rounded-none` (no `rounded-xl`) and `Label` uses `text-sm font-bold` (no `font-semibold`).
-   - `LeaderboardPodium` renders an `items-stretch` grid (no `items-end`) with no hardcoded `min-h-[...]` height classes.
    - `DailyMetricsOverview` renders an `items-stretch` grid with no `text-2xl` values.
    - `HeroPredictionCard` contains no `text-4xl`, `font-black`, `rounded-2xl`, or `mb-*` classes.
    - `ScoreCalculation` contains no `text-3xl`/`text-2xl`/`rounded-2xl`, and its formula block is `text-lg font-bold`.

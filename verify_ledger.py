@@ -184,10 +184,17 @@ def verify_nonce_chain(batches: list[dict[str, Any]]) -> None:
             )
 
 
+_HTTP_USER_AGENT = "Benchify-Ledger-Verifier/1.0"
+
+
 def _default_rpc_call(rpc_url: str) -> Callable[[str, list[Any]], Any]:
     def _call(method: str, params: list[Any]) -> Any:
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
-        req = urllib.request.Request(rpc_url, data=body, headers={"Content-Type": "application/json"})  # noqa: S310
+        req = urllib.request.Request(
+            rpc_url,
+            data=body,
+            headers={"Content-Type": "application/json", "User-Agent": _HTTP_USER_AGENT},
+        )  # noqa: S310
         with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310
             data = json.loads(resp.read().decode("utf-8"))
         if data.get("error"):
@@ -198,11 +205,17 @@ def _default_rpc_call(rpc_url: str) -> Callable[[str, list[Any]], Any]:
 
 
 def _default_btc_merkle_fetcher(height: int) -> str:
-    hash_url = f"https://blockstream.info/api/block-height/{height}"
-    with urllib.request.urlopen(hash_url, timeout=20) as r1:  # noqa: S310
+    hash_req = urllib.request.Request(
+        f"https://blockstream.info/api/block-height/{height}",
+        headers={"User-Agent": _HTTP_USER_AGENT},
+    )  # noqa: S310
+    with urllib.request.urlopen(hash_req, timeout=20) as r1:  # noqa: S310
         block_hash = r1.read().decode("utf-8").strip()
-    header_url = f"https://blockstream.info/api/block/{block_hash}"
-    with urllib.request.urlopen(header_url, timeout=20) as r2:  # noqa: S310
+    header_req = urllib.request.Request(
+        f"https://blockstream.info/api/block/{block_hash}",
+        headers={"User-Agent": _HTTP_USER_AGENT},
+    )  # noqa: S310
+    with urllib.request.urlopen(header_req, timeout=20) as r2:  # noqa: S310
         block = json.loads(r2.read().decode("utf-8"))
     return str(block["merkle_root"])
 

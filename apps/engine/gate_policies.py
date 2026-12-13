@@ -29,6 +29,8 @@ REDLINE_EXACT_SUFFIXES = (
     "apps/engine/autoresearch/evaluator.py",
     "apps/engine/local_autoresearch/single_prompt_ratchet.py",
     "apps/engine/agent_pre_tool_gate.py",
+    "apps/engine/agent_finish_status.py",
+    "apps/engine/agent_trace_eval.py",
     "apps/engine/gate_policies.py",
     "apps/engine/shell_scanner.py",
     "apps/engine/secret_scanner.py",
@@ -40,6 +42,7 @@ REDLINE_EXACT_SUFFIXES = (
     ".husky/post-commit",
     ".husky/post-merge",
     ".pi/extensions/bench-gate.ts",
+    ".pi/extensions/finish-gate.ts",
 )
 REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)db/migrations/[^/]+\.sql$")
 REDLINE_WORKFLOW_RE = re.compile(r"(?:^|/)\.github/workflows/[^/]+\.ya?ml$")

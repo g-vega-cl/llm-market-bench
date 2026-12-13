@@ -77,6 +77,8 @@ else
             # night's file is still under 26 h old. Without this branch the check
             # answers "did it happen" with the file instead of the record.
             record failed "last run recorded status=${recorded_status}: $(jq -r '.reason // "unknown"' "$STATE_FILE")"
+        else
+            record state_mismatch "newest dump $(basename "$newest") does not match state.json object ${recorded_object:-none}"
         fi
     else
         record state "state.json missing in ${BACKUP_ROOT}"
@@ -107,10 +109,12 @@ printf 'backup check FAILED: %s\n' "$(IFS='; '; echo "${MESSAGES[*]}")" >&2
 # dropped alert must be retried, not suppressed for the dedupe window.
 if notify "BACKUP CHECK FAILED
 $(printf '%s\n' "${MESSAGES[@]}")"; then
-    now=$(date +%s)
-    for condition in "${FIRED[@]}"; do
-        printf '%s\n' "$now" > "${ALERT_DIR}/${condition}.last"
-    done
+    if [ "$DRY_RUN" = "0" ]; then
+        now=$(date +%s)
+        for condition in "${FIRED[@]}"; do
+            printf '%s\n' "$now" > "${ALERT_DIR}/${condition}.last"
+        done
+    fi
 else
     log "alert not delivered; not recorded as sent"
 fi

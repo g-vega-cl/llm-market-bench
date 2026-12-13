@@ -438,3 +438,32 @@ async def test_a_week_old_expiry_is_not_re_attested_at_todays_price():
 
     assert sent == 0
     assert client.requests == []
+
+
+@pytest.mark.asyncio
+async def test_drain_suffix_receipt_increments_attempt_and_abandons_at_limit():
+    """Non-trade_id suffix receipts must count attempts from the raw cid, mint -r2, and stop at max_attempts."""
+    client = FakeClient()
+    first_expired = {
+        "client_order_id": "lane__SPY__BUY__s1",
+        "trade_id": None,
+        "symbol": "SPY",
+        "side": "buy",
+        "ledger_signal": "BUY",
+        "status": "EXPIRED",
+        "submitted_at": "2026-12-02T14:40:00+00:00",
+    }
+    sb = FakeSB(select_rows=[first_expired])
+    sent = await att.drain_pending_receipts(sb=sb, broker=SimpleNamespace(client=client))
+    assert sent == 1
+    assert client.requests[0].client_order_id == "lane__SPY__BUY__s1-r2"
+
+    client2 = FakeClient()
+    maxed = {
+        **first_expired,
+        "client_order_id": "lane__SPY__BUY__s1-r3",
+    }
+    sb2 = FakeSB(select_rows=[maxed])
+    sent2 = await att.drain_pending_receipts(sb=sb2, broker=SimpleNamespace(client=client2))
+    assert sent2 == 0
+    assert client2.requests == []

@@ -16,7 +16,6 @@ ISOLATED_FROM_AUTORESEARCH = {
     "ingest",
     "memory",
     "pipeline",
-    "recipes",
     "tools",
     "trading",
 }
@@ -82,7 +81,6 @@ LEGACY_ENGINE_LOC_CAPS: dict[str, int] = {
     "apps/engine/tests/test_alpaca_broker.py": 920,
     "apps/engine/memory/store.py": 915,
     "apps/engine/tests/test_daily_predictor.py": 895,
-    "apps/engine/recipes/test_push_runner.py": 825,
     "apps/engine/tests/test_portfolio.py": 805,
     "apps/engine/execution/sector_trading.py": 760,
 }
@@ -334,7 +332,6 @@ def test_unreferenced_symbol_scanner_catches_synthetic_dead_def():
 
 
 _SLEEP_TEST_ALLOWLIST = {
-    "apps/engine/recipes/test_runner.py",
     "apps/engine/tests/test_audit_runner.py",
     "apps/engine/tests/test_concurrency_invariants.py",
     "apps/engine/tests/test_ingest_pipeline_optimizations.py",

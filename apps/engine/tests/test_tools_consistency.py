@@ -194,3 +194,12 @@ def test_tools_json_matches_program_md_spec():
         assert tool_name in program_text, (
             f"Tool '{tool_name}' in tools.json missing from autoresearch/program.md toolbox documentation"
         )
+
+
+def test_all_canonical_tools_have_dispatch_handlers():
+    """Every tool exposed in CANONICAL_TOOLS_REGISTRY must have an active handler in TOOL_DISPATCH_TABLE."""
+    from core.llm.handlers.base import TOOL_DISPATCH_TABLE
+    from core.llm.tools import CANONICAL_TOOLS_REGISTRY
+
+    missing = sorted(name for name in CANONICAL_TOOLS_REGISTRY if name not in TOOL_DISPATCH_TABLE)
+    assert not missing, f"Canonical tools missing from TOOL_DISPATCH_TABLE: {missing}"

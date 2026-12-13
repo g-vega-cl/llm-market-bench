@@ -380,3 +380,76 @@ def test_pi_parser_ignores_tool_result_and_detects_codemode_qmd():
     assert by_name["tests_after_last_edit"].status is CheckStatus.NA
     assert by_name["cold_reviewer_before_ready"].status is CheckStatus.NA
     assert by_name["turn_footer_present"].status is CheckStatus.PASS
+
+
+def test_brain_scratch_and_readonly_shell_do_not_trigger_false_failures(tmp_path: Path):
+    """Brain scratch edits, triage-inbox notes, and read-only git commands must not trigger false coding failures."""
+    records = [
+        {"type": "USER_INPUT", "content": "Audit the repo status."},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "run_command", "args": {"CommandLine": '"git status --short"'}},
+                {
+                    "name": "write_file",
+                    "args": {
+                        "Path": '"/home/cv/.gemini/antigravity-cli/brain/conv-1/scratch/audit.py"',
+                    },
+                },
+                {
+                    "name": "edit_file",
+                    "args": {"Path": '"/repo/wiki/entities/triage-inbox.md"'},
+                },
+            ],
+            "response": "Everything is clean.",
+        },
+    ]
+    fmt, events = parse_trace_records(records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert scorecard.passed is True
+    assert by_name["qmd_search_before_edit"].status is CheckStatus.NA
+    assert by_name["tests_after_last_edit"].status is CheckStatus.NA
+    assert by_name["turn_footer_present"].status is CheckStatus.NA
+
+
+def test_hermes_sqlite_loader_and_subagent_filter(tmp_path: Path):
+    """--hermes-db reads SQLite state.db sessions and discover_latest_traces skips subagent logs."""
+    import sqlite3
+
+    from agent_trace_eval import discover_latest_traces, load_hermes_sqlite_traces
+
+    db_path = tmp_path / "state.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at REAL, source TEXT)")
+    conn.execute(
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT)"
+    )
+    conn.execute("INSERT INTO sessions VALUES ('s-1', 1700000000.0, 'telegram')")
+    conn.execute(
+        "INSERT INTO messages (session_id, role, content, tool_calls) VALUES ('s-1', 'user', '/implement approved', NULL)"
+    )
+    conn.execute(
+        "INSERT INTO messages (session_id, role, content, tool_calls) VALUES ('s-1', 'assistant', 'Done.\nState: CODING\nNext: Run tests.', ?)",
+        (json.dumps([{"function": {"name": "read", "arguments": json.dumps({"path": "wiki/index.md"})}}]),),
+    )
+    conn.commit()
+    conn.close()
+
+    loaded = load_hermes_sqlite_traces(db_path, 5, source="telegram")
+    assert len(loaded) == 1
+    src, fmt, events = loaded[0]
+    assert src.endswith("#s-1") and fmt == "hermes"
+    assert evaluate_trace(events, source=src, fmt=fmt).passed is True
+
+    # Subagent transcript should be skipped by discover_latest_traces by default.
+    sub_dir = tmp_path / "sub" / ".system_generated" / "logs"
+    sub_dir.mkdir(parents=True)
+    _write_jsonl(
+        sub_dir / "transcript.jsonl",
+        [{"type": "USER_INPUT", "content": "You are an isolated read-only cold reviewer. Audit this diff."}],
+    )
+    user_dir = tmp_path / "main" / ".system_generated" / "logs"
+    user_dir.mkdir(parents=True)
+    user_trace = _write_jsonl(user_dir / "transcript.jsonl", _antigravity_compliant_records())
+    assert discover_latest_traces(tmp_path, 5) == [user_trace]

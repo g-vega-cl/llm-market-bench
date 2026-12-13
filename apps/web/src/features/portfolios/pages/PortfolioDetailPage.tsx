@@ -97,11 +97,12 @@ export function PortfolioDetailPage({
     });
 
     React.useEffect(() => {
+        if (!portfolio) return;
         posthog.capture('portfolio_viewed', {
             portfolio_id: portfolio.id,
             owner_id: portfolio.owner_id,
         });
-    }, [portfolio.id, portfolio.owner_id, posthog]);
+    }, [portfolio, posthog]);
 
     if (!portfolio) {
         return <div>Portfolio not found</div>;

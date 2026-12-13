@@ -27,10 +27,20 @@ done
 
 if [ "$USE_SEED" = "1" ]; then
     OBJECT=$(ls -1t "${BACKUP_ROOT}"/seed-*.sql.gz 2>/dev/null | head -1 || true)
-    [ -n "$OBJECT" ] || die 2 "no seed dump found in ${BACKUP_ROOT}"
+    if [ -z "$OBJECT" ]; then
+        REASON="no seed dump found in ${BACKUP_ROOT}"
+        write_drill fail "$REASON"
+        notify "restore drill FAILED - ${REASON}" || log "notify failed"
+        die 2 "$REASON"
+    fi
 fi
 [ -n "$OBJECT" ] || OBJECT=$(ls -1t "${BACKUP_ROOT}"/market_bench_archive-*.dump.zst.gpg 2>/dev/null | head -1 || true)
-[ -n "$OBJECT" ] && [ -r "$OBJECT" ] || die 2 "no dump object to restore in ${BACKUP_ROOT}"
+if [ -z "$OBJECT" ] || [ ! -r "$OBJECT" ]; then
+    REASON="no dump object to restore in ${BACKUP_ROOT}"
+    write_drill fail "$REASON"
+    notify "restore drill FAILED - ${REASON}" || log "notify failed"
+    die 2 "$REASON"
+fi
 
 container="backup-drill-$$"
 restore_log=$(mktemp)
@@ -63,7 +73,12 @@ for _ in $(seq 1 180); do
     fi
     sleep 1
 done
-[ "$healthy" -ge 2 ] || die 20 "drill cluster never became ready"
+if [ "$healthy" -lt 2 ]; then
+    REASON="drill cluster never became ready"
+    write_drill fail "$REASON"
+    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))" || log "notify failed"
+    die 20 "$REASON"
+fi
 
 # The roles exist in production and the dump's grants reference them. Without
 # them pg_restore drops 46 of 119 policies and every grant, quietly.

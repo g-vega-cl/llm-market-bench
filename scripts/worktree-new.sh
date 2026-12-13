@@ -101,6 +101,10 @@ if [ -d "$REPO_ROOT/apps/engine/.venv" ] && [ -d "$WT_DIR/apps/engine" ]; then
   ln -sfn "$REPO_ROOT/apps/engine/.venv" "$WT_DIR/apps/engine/.venv"
 fi
 
+if [ -d "$REPO_ROOT/.husky/_" ] && [ -d "$WT_DIR/.husky" ]; then
+  ln -sfn "$REPO_ROOT/.husky/_" "$WT_DIR/.husky/_"
+fi
+
 if [ "$SKIP_PNPM" = false ]; then
   pnpm --dir "$WT_DIR" install --frozen-lockfile --prefer-offline
 fi

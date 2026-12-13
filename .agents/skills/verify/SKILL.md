@@ -102,7 +102,7 @@ Skip straight to Section 4 when `BLOCKING` is 0 and no product-behavior ambiguit
 
 ## 4. Finish Gate (verification report format)
 
-Self-check before replying (or run `python3 apps/engine/agent_finish_status.py --status`): are all acceptance checks green, `verify.sh` passing, the worktree clean, and `BLOCKING` findings at 0? End every verification run with this 6-line block plus the mandatory 2-line turn footer (add `Unverified:` only if non-empty):
+Self-check (`python3 apps/engine/agent_finish_status.py --status`): acceptance checks green, `verify.sh` passing, and `BLOCKING: 0` is `READY_TO_SHIP` (even uncommitted; no commits without asking). End with this 6-line block + 2-line footer (add `Unverified:` if non-empty):
 
 ```text
 Changed:        <short file/scope summary> (prod +X/-Y (net ±Z, N files) | tests +T/-U (M files))

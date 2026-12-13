@@ -199,8 +199,8 @@ export function RenkoAgentPageView({
                     </p>
                 </div>
                 <div className="flex flex-col md:items-end gap-1">
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-none text-sm font-bold bg-emerald-900/60 text-emerald-300 border border-emerald-700 shadow-sm w-fit">
-                        ACTIVE ● {selectedModel}
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-none text-sm font-bold bg-zinc-800 text-zinc-200 border border-zinc-700 shadow-sm w-fit">
+                        SNAPSHOT ● {selectedModel}
                     </span>
                     <p className="text-xs font-normal text-zinc-400">
                         Calculated 14d ATR: $4.87 / brick
@@ -214,10 +214,10 @@ export function RenkoAgentPageView({
                 <div className="lg:col-span-2 bg-zinc-900/80 border border-zinc-800 p-6 rounded-none shadow-sm flex flex-col justify-between gap-4">
                     <div className="flex justify-between items-center">
                         <h3 className="text-sm font-bold text-zinc-100">
-                            Authentic Renko Price Chart (FMP 2-Year Feed)
+                            Historical Renko Snapshot (Jul–Aug 2026)
                         </h3>
                         <span className="text-xs font-normal text-zinc-400">
-                            Y-Axis: Price ($475 - $550)
+                            Static 19-brick sample | Y-Axis: $475 - $550
                         </span>
                     </div>
 
@@ -293,7 +293,9 @@ export function RenkoAgentPageView({
                 {/* Agent State Summary */}
                 <div className="bg-zinc-900/80 border border-zinc-800 p-6 rounded-none shadow-sm flex flex-col justify-between gap-4">
                     <div className="flex flex-col gap-4">
-                        <h3 className="text-sm font-bold text-zinc-100">Live Renko State (LIN)</h3>
+                        <h3 className="text-sm font-bold text-zinc-100">
+                            Snapshot Renko State (LIN, Aug 2026)
+                        </h3>
                         <div className="flex flex-col gap-3 text-xs font-normal">
                             <div className="flex justify-between pb-2 border-b border-zinc-800">
                                 <span className="text-zinc-400">Active Trend:</span>

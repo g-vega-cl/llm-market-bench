@@ -42,6 +42,12 @@ def get_archive_db_url() -> str:
     return DEFAULT_LOCAL_ARCHIVE_URL
 
 
+def get_archive_service_role_key() -> str | None:
+    """Resolve the service-role JWT for authenticated PostgREST writes."""
+    key = os.getenv("ARCHIVE_DB_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    return key.strip() if key and key.strip() else None
+
+
 async def record_tool_audit(
     tool_name: str,
     tool_args: dict[str, Any],
@@ -91,10 +97,15 @@ async def record_tool_audit(
 
     base_url = get_archive_db_url()
     target_endpoint = f"{base_url}/tool_execution_logs"
+    headers: dict[str, str] = {}
+    service_key = get_archive_service_role_key()
+    if service_key:
+        headers["apikey"] = service_key
+        headers["Authorization"] = f"Bearer {service_key}"
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(POSTGREST_TIMEOUT_SECONDS)) as client:
-            resp = await client.post(target_endpoint, json=payload)
+            resp = await client.post(target_endpoint, json=payload, headers=headers)
             if resp.status_code in (200, 201, 204):
                 logger.info("Tool audit recorded for %s (%dms)", tool_name, duration_ms)
                 return True

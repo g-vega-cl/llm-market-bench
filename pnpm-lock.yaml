@@ -14,9 +14,6 @@ importers:
       husky:
         specifier: ^9.1.7
         version: 9.1.7
-      pnpm:
-        specifier: ^9.0.0
-        version: 9.15.9
 
   apps/cron-dispatcher:
     devDependencies:
@@ -4096,11 +4093,6 @@ packages:
 
   picoquery@2.5.0:
     resolution: {integrity: sha512-j1kgOFxtaCyoFCkpoYG2Oj3OdGakadO7HZ7o5CqyRazlmBekKhbDoUnNnXASE07xSY4nDImWZkrZv7toSxMi/g==}
-
-  pnpm@9.15.9:
-    resolution: {integrity: sha512-aARhQYk8ZvrQHAeSMRKOmvuJ74fiaR1p5NQO7iKJiClf1GghgbrlW1hBjDolO95lpQXsfF+UA+zlzDzTfc8lMQ==}
-    engines: {node: '>=18.12'}
-    hasBin: true
 
   postcss-values-parser@6.0.2:
     resolution: {integrity: sha512-YLJpK0N1brcNJrs9WatuJFtHaV9q5aAOj+S4DI5S7jgHlRfm0PIbDCAFRYMQD5SHq7Fy6xsDhyutgS0QOAs0qw==}
@@ -8984,8 +8976,6 @@ snapshots:
   picomatch@4.0.7: {}
 
   picoquery@2.5.0: {}
-
-  pnpm@9.15.9: {}
 
   postcss-values-parser@6.0.2(postcss@8.5.6):
     dependencies:

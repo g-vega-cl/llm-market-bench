@@ -486,18 +486,23 @@ async def drain_pending_receipts(
             _write_trade_evidence(sb_client, row.get("trade_id"), "REJECTED", None, note, now.isoformat())
             logger.warning("[Alpaca] Cannot drain %s: %s", row.get("client_order_id"), note)
             continue
-        base = _base_client_order_id(str(row["client_order_id"]))
+        raw_cid = str(row["client_order_id"])
+        base = _base_client_order_id(raw_cid)
         if row.get("status") == PENDING_OPEN:
             # Parked means never sent, so this is the first attempt: reuse the row's own
             # cid (the upsert rewrites it) instead of minting a -r2 that leaves the
             # parked row alive for the next tick to send again.
             attempts = 0
         else:
-            attempts = _attempt_count(sb_client, row) if row.get("trade_id") else _suffix_attempts(base)
+            attempts = _attempt_count(sb_client, row) if row.get("trade_id") else _suffix_attempts(raw_cid)
         if attempts >= max_attempts:
             _mark_abandoned(sb_client, row["client_order_id"])
             continue
-        cid = base if attempts == 0 else f"{base}-r{attempts + 1}"
+        if attempts == 0:
+            cid = base[:CLIENT_ORDER_ID_MAX]
+        else:
+            suffix = f"-r{attempts + 1}"
+            cid = f"{base[: CLIENT_ORDER_ID_MAX - len(suffix)]}{suffix}"
         result = await _submit(client, row["symbol"], side, ATTEST_QTY, cid)
         stamp = now.isoformat()
         _write_attestation_row(
@@ -545,8 +550,11 @@ def _attempt_count(sb: Any, row: dict[str, Any]) -> int:
         return MAX_RECEIPT_ATTEMPTS
 
 
-def _suffix_attempts(base: str) -> int:
-    return 0 if "-r" not in base else int(base.rpartition("-r")[2] or 0)
+def _suffix_attempts(raw_cid: str) -> int:
+    if "-r" not in raw_cid:
+        return 1
+    tail = raw_cid.rpartition("-r")[2]
+    return int(tail) if tail.isdigit() else 1
 
 
 def _mark_superseded(sb: Any, cid: str) -> None:

@@ -32,7 +32,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install pyyaml requests python-dotenv
+        run: pip install -r apps/engine/requirements.txt
 
       - name: Run structural lint
         run: |
@@ -43,9 +43,9 @@ jobs:
       - name: Run LLM lint
         id: llm_lint
         run: |
-          MODEL="${{ inputs.model || '~deepseek/deepseek-flash-latest' }}"
+          MODEL="${{ inputs.model || 'deepseek/deepseek-chat' }}"
           echo "Using model: $MODEL"
-          PYTHONPATH=. python apps/engine/wiki_lint_llm.py --model "$MODEL" --days 7 > /tmp/findings.json
+          PYTHONPATH=apps/engine python apps/engine/wiki_lint_llm.py --model "$MODEL" --days 7 > /tmp/findings.json
           # Use a more robust way to count findings, handling potential extra data or empty files
           FINDINGS_COUNT=$(python -c "
           import json

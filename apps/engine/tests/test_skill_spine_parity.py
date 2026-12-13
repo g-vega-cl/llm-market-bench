@@ -19,6 +19,7 @@ EXPECTED_SKILLS = (
     "last30days",
     "unslop",
     "code-hotspots",
+    "state-audit",
     "creative-ideation",
     "gemini-api-dev",
 )

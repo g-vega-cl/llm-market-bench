@@ -37,10 +37,6 @@ logger = logging.getLogger("web_search_test")
 @pytest.mark.asyncio
 async def test_anthropic_web_search():
     """Test Anthropic web search tool with mocks."""
-    logger.info("=" * 60)
-    logger.info("Testing Anthropic Web Search (MOCKED)")
-    logger.info("=" * 60)
-
     client = None
     try:
         with (
@@ -53,7 +49,6 @@ async def test_anthropic_web_search():
 
             messages = [{"role": "user", "content": "Search for the latest stock market news today."}]
 
-            # Simulate the tool loop adding a response
             async def side_effect(*args, **kwargs):
                 messages.append(
                     {"role": "assistant", "content": [{"type": "text", "text": "Mocked stock news response"}]}
@@ -67,14 +62,8 @@ async def test_anthropic_web_search():
                 raw_client=mock_client.client, model_name=ANTHROPIC_MODEL, messages=messages, enable_web_search=True
             )
 
-            # Assertions
             assert any(msg["role"] == "assistant" for msg in messages)
-            logger.info("Anthropic web search test (mocked) completed successfully!")
-            return True
-
-    except Exception as e:
-        logger.error(f"Anthropic web search test failed: {e}")
-        return False
+            mock_run_loop.assert_awaited_once()
     finally:
         if client:
             await clients.close_client(client, "anthropic")
@@ -83,10 +72,6 @@ async def test_anthropic_web_search():
 @pytest.mark.asyncio
 async def test_gemini_web_search():
     """Test Gemini Google Search grounding with mocks."""
-    logger.info("=" * 60)
-    logger.info("Testing Gemini Google Search Grounding (MOCKED)")
-    logger.info("=" * 60)
-
     client = None
     try:
         with (
@@ -99,7 +84,6 @@ async def test_gemini_web_search():
 
             messages = [{"role": "user", "content": "Who won the most recent Super Bowl?"}]
 
-            # Mock the response part
             mock_part = MagicMock()
             mock_part.text = "Mocked Gemini response"
 
@@ -116,14 +100,8 @@ async def test_gemini_web_search():
                 raw_client=mock_client.client, model_name=GEMINI_MODEL, messages=messages, enable_google_search=True
             )
 
-            # Assertions
             assert len(messages) > 1
-            logger.info("Gemini web search test (mocked) completed successfully!")
-            return True
-
-    except Exception as e:
-        logger.error(f"Gemini web search test failed: {e}")
-        return False
+            mock_run_loop.assert_awaited_once()
     finally:
         if client:
             await clients.close_client(client, "gemini")
@@ -132,10 +110,6 @@ async def test_gemini_web_search():
 @pytest.mark.asyncio
 async def test_anthropic_web_search_with_citations():
     """Test Anthropic web search and verify citation handling with mocks."""
-    logger.info("=" * 60)
-    logger.info("Testing Anthropic Web Search Citations (MOCKED)")
-    logger.info("=" * 60)
-
     client = None
     try:
         with (
@@ -148,7 +122,6 @@ async def test_anthropic_web_search_with_citations():
 
             messages = [{"role": "user", "content": "Search for Claude 3.7 Sonnet release date."}]
 
-            # Simulate response with web_search_tool_result (citations)
             async def side_effect(*args, **kwargs):
                 messages.append(
                     {
@@ -170,24 +143,27 @@ async def test_anthropic_web_search_with_citations():
                 raw_client=mock_client.client, model_name=ANTHROPIC_MODEL, messages=messages, enable_web_search=True
             )
 
-            # Check for web_search_tool_result in response
-            has_search_result = False
-            for msg in messages:
-                if msg.get("role") == "assistant":
-                    for content in msg.get("content", []):
-                        if content.get("type") == "web_search_tool_result":
-                            has_search_result = True
+            has_search_result = any(
+                content.get("type") == "web_search_tool_result"
+                for msg in messages
+                if msg.get("role") == "assistant"
+                for content in msg.get("content", [])
+            )
 
             assert has_search_result
-            logger.info("Citation handling (mocked) verified!")
-            return True
-
-    except Exception as e:
-        logger.error(f"Test failed: {e}")
-        return False
+            mock_run_loop.assert_awaited_once()
     finally:
         if client:
             await clients.close_client(client, "anthropic")
+
+
+async def _run_case(coro) -> bool:
+    try:
+        await coro
+        return True
+    except Exception:
+        logger.exception("Web search test case failed")
+        return False
 
 
 async def main():
@@ -195,12 +171,11 @@ async def main():
     logger.info("Starting Web Search Integration Tests")
     logger.info(f"ENABLE_ANTHROPIC_WEB_SEARCH: {ENABLE_ANTHROPIC_WEB_SEARCH}")
     logger.info(f"ENABLE_GEMINI_WEB_SEARCH: {ENABLE_GEMINI_WEB_SEARCH}")
-    logger.info("")
 
     results = {
-        "anthropic": await test_anthropic_web_search(),
-        "gemini": await test_gemini_web_search(),
-        "anthropic_citations": await test_anthropic_web_search_with_citations(),
+        "anthropic": await _run_case(test_anthropic_web_search()),
+        "gemini": await _run_case(test_gemini_web_search()),
+        "anthropic_citations": await _run_case(test_anthropic_web_search_with_citations()),
     }
 
     logger.info("")

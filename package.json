@@ -12,8 +12,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.15",
-    "husky": "^9.1.7",
-    "pnpm": "^9.0.0"
+    "husky": "^9.1.7"
   },
   "engines": {
     "node": ">=24"

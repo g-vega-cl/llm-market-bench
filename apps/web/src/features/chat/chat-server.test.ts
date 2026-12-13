@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleChatMessage, requireSignedInCaller } from './chat-server';
-import { executeDatabaseQueryTool, getDatabaseSchemaSummary } from './chat-tools';
+import {
+    executeChatTool,
+    executeDatabaseQueryTool,
+    executeGetMySavedThesesTool,
+    executeStockContextTool,
+    getDatabaseSchemaSummary,
+} from './chat-tools';
 
 // Mock Supabase Server Client
 const mockResolveCallerIdentity = vi.fn();
@@ -13,10 +19,11 @@ vi.mock('~/shared/auth/caller-identity', () => ({
 }));
 
 const mockFrom = vi.fn();
+const mockPublicFrom = vi.fn();
 
 vi.mock('~/lib/db', () => ({
     getDbServerClient: () => ({
-        from: mockFrom,
+        from: mockPublicFrom,
     }),
     getDbAdminClient: () => ({
         from: mockFrom,
@@ -488,5 +495,162 @@ describe('Chat Server Handler (handleChatMessage)', () => {
 
         await executeDatabaseQueryTool({ table_name: 'gov_contracts' }, mockClient);
         expect(mockOrder).toHaveBeenLastCalledWith('award_date', { ascending: false });
+    });
+
+    it('blocks non-allowlisted tables, rejects unknown tools, and never projects star or vectors', async () => {
+        const mockSelect = vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnThis(),
+            ilike: vi.fn().mockReturnThis(),
+            contains: vi.fn().mockReturnThis(),
+            order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue({
+                    data: [{ ticker: 'SPY', embedding: [1, 2], concept_vector: [3, 4] }],
+                    error: null,
+                }),
+            }),
+        });
+        const mockClient = { from: vi.fn().mockReturnValue({ select: mockSelect }) };
+
+        for (const forbidden of [
+            'chat_memories',
+            'blocked_identities',
+            'guest_sessions',
+            'llm_abuse_strikes',
+        ]) {
+            const blocked = await executeDatabaseQueryTool({ table_name: forbidden }, mockClient);
+            expect(JSON.parse(blocked.result).error).toMatch(/not allowed/i);
+        }
+        expect(mockClient.from).not.toHaveBeenCalled();
+
+        const unknown = await executeChatTool(
+            'nonexistent_sql_tool',
+            { table_name: 'trades' },
+            mockClient,
+        );
+        expect(JSON.parse(unknown.result).error).toMatch(/unknown tool/i);
+        expect(mockClient.from).not.toHaveBeenCalled();
+
+        const allowed = await executeDatabaseQueryTool(
+            { table_name: 'trades', select_columns: '*' },
+            mockClient,
+        );
+        expect(mockSelect).toHaveBeenCalledWith(expect.not.stringContaining('*'));
+        const parsed = JSON.parse(allowed.result);
+        expect(parsed.rows[0].embedding).toBeUndefined();
+        expect(parsed.rows[0].concept_vector).toBeUndefined();
+
+        // Verify schema-aligned defaults for portfolio_positions (average_cost_basis, last_updated_at)
+        const orderSpy = vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+        });
+        const posSelect = vi.fn().mockReturnValue({
+            order: orderSpy,
+        });
+        const posClient = { from: vi.fn().mockReturnValue({ select: posSelect }) };
+        await executeDatabaseQueryTool({ table_name: 'portfolio_positions' }, posClient);
+        expect(posSelect).toHaveBeenCalledWith(expect.stringContaining('average_cost_basis'));
+        expect(posSelect).toHaveBeenCalledWith(expect.not.stringContaining('average_entry_price'));
+        expect(orderSpy).toHaveBeenCalledWith('last_updated_at', { ascending: false });
+    });
+
+    it('fails closed in get_my_saved_theses when userId is missing', async () => {
+        const mockClient = { from: vi.fn() };
+        const out = await executeGetMySavedThesesTool({}, mockClient, undefined);
+        expect(JSON.parse(out.result).error).toMatch(/authentication required/i);
+        expect(mockClient.from).not.toHaveBeenCalled();
+    });
+
+    it('queries real trades and decisions columns and surfaces errors in get_stock_context_and_trades', async () => {
+        const seenSelects: Array<{ table: string; cols: string; orderCol?: string }> = [];
+        const mockClient = {
+            from: vi.fn((table: string) => ({
+                select: vi.fn((cols: string) => {
+                    const entry: { table: string; cols: string; orderCol?: string } = {
+                        table,
+                        cols,
+                    };
+                    seenSelects.push(entry);
+                    return {
+                        eq: vi.fn().mockReturnThis(),
+                        order: vi.fn((col: string) => {
+                            entry.orderCol = col;
+                            return {
+                                limit: vi.fn().mockResolvedValue(
+                                    table === 'trades'
+                                        ? {
+                                              data: [{ id: '1', ticker: 'NVDA', signal: 'BUY' }],
+                                              error: null,
+                                          }
+                                        : { data: null, error: { message: 'db timeout' } },
+                                ),
+                            };
+                        }),
+                    };
+                }),
+            })),
+        };
+
+        const out = await executeStockContextTool({ ticker: 'NVDA' }, mockClient);
+        expect(seenSelects[0].table).toBe('trades');
+        expect(seenSelects[0].cols).toContain('signal');
+        expect(seenSelects[0].cols).toContain('executed_at');
+        expect(seenSelects[0].cols).not.toContain('action');
+        expect(seenSelects[0].orderCol).toBe('executed_at');
+        expect(seenSelects[1].table).toBe('decisions');
+        expect(seenSelects[1].cols).toContain('signal');
+        expect(seenSelects[1].cols).toContain('reasoning');
+        expect(seenSelects[1].cols).not.toContain('action');
+        expect(JSON.parse(out.result).error).toContain('db timeout');
+    });
+
+    it('uses the anon RLS client (not admin) for public query_database_table tool calls', async () => {
+        mockPublicFrom.mockReturnValue({
+            select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnThis(),
+                order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue({
+                        data: [{ ticker: 'AAPL', signal: 'BUY' }],
+                        error: null,
+                    }),
+                }),
+            }),
+        });
+        (global.fetch as ReturnType<typeof vi.fn>)
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    choices: [
+                        {
+                            message: {
+                                role: 'assistant',
+                                content: null,
+                                tool_calls: [
+                                    {
+                                        id: 'call_rls_1',
+                                        type: 'function',
+                                        function: {
+                                            name: 'query_database_table',
+                                            arguments: JSON.stringify({
+                                                table_name: 'trades',
+                                                limit: 2,
+                                            }),
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                }),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    choices: [{ message: { role: 'assistant', content: 'Checked AAPL.' } }],
+                }),
+            });
+
+        await handleChatMessage({ messages: [{ role: 'user', content: 'AAPL trades' }] });
+        expect(mockPublicFrom).toHaveBeenCalledWith('trades');
+        expect(mockFrom).not.toHaveBeenCalledWith('trades');
     });
 });

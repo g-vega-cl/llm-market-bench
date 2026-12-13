@@ -161,7 +161,8 @@ describe('/renko route with LIN Renko Portfolio', () => {
 
         // Check header and Renko chart
         expect(screen.getByText(/Linde plc \(LIN\) — Hyper-Focused Renko Agent/i)).toBeDefined();
-        expect(screen.getByText(/Authentic Renko Price Chart/i)).toBeDefined();
+        expect(screen.getByText(/Historical Renko Snapshot/i)).toBeDefined();
+        expect(screen.queryByText(/Live Renko State/i)).toBeNull();
 
         // Check Portfolio Section Heading
         expect(screen.getByText(/LIN Renko Portfolio & Execution Ledger/i)).toBeDefined();

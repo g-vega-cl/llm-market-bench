@@ -7,6 +7,7 @@ import argparse
 import json
 import logging
 import re
+import sqlite3
 import sys
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -23,6 +24,25 @@ from gate_policies import FILE_TOOL_NAMES, extract_file_targets
 logger = logging.getLogger(__name__)
 
 NON_PROD_PREFIXES = ("specs/", "wiki/", ".scratch/")
+NON_REPO_SCRATCH_FRAGMENTS = (
+    "/.gemini/antigravity-cli/brain/",
+    "/.hermes/cache/scratch/",
+    "/tmp/",
+)
+NON_CODE_TRACKED_PATHS = frozenset({"wiki/entities/triage-inbox.md"})
+READ_ONLY_CMD_RE = re.compile(
+    r"^\s*(?:(?:cd\s+[^\s;&|]+\s*&&\s*)*(?:git\s+(?:status|log|diff|show|branch|rev-parse|worktree\s+list)\b|"
+    r"(?:ls|cat|head|tail|grep|rg|find|wc|pwd|stat|file|which|echo|printf|qmd|sqlite3)\b|"
+    r"[^\s]*python3?\s+apps/engine/agent_finish_status\.py\s+--status\b))",
+    re.IGNORECASE,
+)
+SUBAGENT_PROMPT_MARKERS = (
+    "you are an isolated",
+    "read-only cold reviewer",
+    "read-only audit",
+    "diff-scoped cold reviewer",
+    "<subagent_context>",
+)
 WEB_UI_PREFIXES = ("apps/web/", "packages/ui-design-system/")
 WEB_UI_SUFFIXES = (".tsx", ".css", ".html")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
@@ -241,8 +261,25 @@ def _tool_paths(ev: TraceEvent) -> list[str]:
     return [_repo_rel(p) for p in extract_file_targets({"toolCall": {"args": ev.tool_args}})]
 
 
+def _is_non_repo_scratch(raw_path: str) -> bool:
+    cleaned = raw_path.replace("\\", "/").strip()
+    if any(frag in cleaned for frag in NON_REPO_SCRATCH_FRAGMENTS):
+        return True
+    rel = _repo_rel(cleaned)
+    return rel in NON_CODE_TRACKED_PATHS
+
+
 def _edit_paths(ev: TraceEvent) -> list[str]:
-    return _tool_paths(ev) if ev.role == "tool" and ev.tool_name and ev.tool_name.lower() in FILE_TOOL_NAMES else []
+    if ev.role != "tool" or not ev.tool_name or ev.tool_name.lower() not in FILE_TOOL_NAMES:
+        return []
+    raw_targets = extract_file_targets({"toolCall": {"args": ev.tool_args}})
+    return [_repo_rel(p) for p in raw_targets if not _is_non_repo_scratch(p)]
+
+
+def _is_read_only_shell_cmd(cmd: str) -> bool:
+    if any(op in cmd for op in (">", ">>", "rm ", "mv ", "cp ", "git commit", "git push", "git add")):
+        return False
+    return bool(READ_ONLY_CMD_RE.match(cmd))
 
 
 def _is_web_ui(path: str) -> bool:
@@ -381,7 +418,10 @@ def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: s
                 prods.append(idx)
             if any(_is_web_ui(p) for p in paths):
                 webs.append(idx)
-        elif ev.role == "tool" and (ev.tool_name == "ask_question" or _extract_cmd(ev) is not None):
+        elif ev.role == "tool" and (
+            ev.tool_name == "ask_question"
+            or ((cmd := _extract_cmd(ev)) is not None and not _is_read_only_shell_cmd(cmd))
+        ):
             active = True
     texts = [ev.text for ev in events if ev.role == "assistant" and ev.text.strip()]
     last_state = parse_footer(texts[-1]).state if texts else None
@@ -403,7 +443,40 @@ def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: s
     return TraceScorecard(source=source, format=fmt, checks=checks)
 
 
-def discover_latest_traces(trace_root: Path, limit: int) -> list[Path]:
+def _is_subagent_trace(path: Path) -> bool:
+    """Return True when the first user prompt in a JSONL trace looks like an internal subagent delegation."""
+    try:
+        with path.open(encoding="utf-8") as fh:
+            for _ in range(15):
+                line = fh.readline()
+                if not line:
+                    break
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(rec, dict):
+                    continue
+                text = ""
+                if rec.get("type") == "USER_INPUT" or rec.get("role") == "user":
+                    text = str(rec.get("content") or "")
+                elif rec.get("type") == "message" and isinstance(rec.get("message"), dict):
+                    msg = rec["message"]
+                    if msg.get("role") == "user":
+                        c = msg.get("content")
+                        if isinstance(c, str):
+                            text = c
+                        elif isinstance(c, list):
+                            text = " ".join(str(b.get("text") or "") for b in c if isinstance(b, dict))
+                if text.strip():
+                    lowered = text.strip().lower()
+                    return any(marker in lowered[:300] for marker in SUBAGENT_PROMPT_MARKERS)
+    except OSError:
+        return False
+    return False
+
+
+def discover_latest_traces(trace_root: Path, limit: int, *, include_subagents: bool = False) -> list[Path]:
     """Return up to `limit` newest JSONL session traces under `trace_root`."""
     if not trace_root.exists() or limit <= 0:
         return []
@@ -413,7 +486,58 @@ def discover_latest_traces(trace_root: Path, limit: int) -> list[Path]:
         if p.name != "transcript_full.jsonl" and "chunks" not in p.parts and p.is_file()
     ]
     files.sort(key=lambda p: p.stat().st_mtime_ns, reverse=True)
-    return files[:limit]
+    if include_subagents:
+        return files[:limit]
+    selected: list[Path] = []
+    for f in files:
+        if not _is_subagent_trace(f):
+            selected.append(f)
+            if len(selected) >= limit:
+                break
+    return selected
+
+
+def load_hermes_sqlite_traces(
+    db_path: Path, limit: int, *, source: str | None = None
+) -> list[tuple[str, str, list[TraceEvent]]]:
+    """Load recent Hermes sessions from ~/.hermes/state.db SQLite storage."""
+    if not db_path.is_file() or limit <= 0:
+        return []
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        cur = conn.cursor()
+        if source:
+            session_rows = cur.execute(
+                "SELECT id FROM sessions WHERE source = ? ORDER BY started_at DESC LIMIT ?",
+                (source, limit),
+            ).fetchall()
+        else:
+            session_rows = cur.execute(
+                "SELECT id FROM sessions ORDER BY started_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        loaded: list[tuple[str, str, list[TraceEvent]]] = []
+        for (session_id,) in session_rows:
+            msg_rows = cur.execute(
+                "SELECT role, content, tool_calls FROM messages WHERE session_id = ? ORDER BY id ASC",
+                (session_id,),
+            ).fetchall()
+            records: list[dict[str, Any]] = []
+            for role, content, tool_calls_raw in msg_rows:
+                rec: dict[str, Any] = {"role": role, "content": content or ""}
+                if tool_calls_raw:
+                    try:
+                        parsed_tc = json.loads(tool_calls_raw)
+                        if isinstance(parsed_tc, list):
+                            rec["tool_calls"] = parsed_tc
+                    except json.JSONDecodeError:
+                        logger.exception("Skipping malformed Hermes tool_calls JSON in session %s", session_id)
+                records.append(rec)
+            fmt, events = parse_trace_records(records)
+            loaded.append((f"{db_path}#{session_id}", fmt, events))
+        return loaded
+    finally:
+        conn.close()
 
 
 def _format_scorecard(card: TraceScorecard) -> str:
@@ -427,15 +551,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="*", help="Explicit JSONL trace files to score.")
     parser.add_argument("--latest", type=int, default=0, help="Score the N most recent traces under --trace-root.")
     parser.add_argument("--trace-root", type=Path, default=Path.home() / ".gemini" / "antigravity-cli" / "brain")
+    parser.add_argument(
+        "--hermes-db", type=Path, default=None, help="Score recent sessions from a Hermes SQLite state.db."
+    )
+    parser.add_argument("--hermes-source", default=None, help="Optional Hermes sessions.source filter (e.g. telegram).")
+    parser.add_argument("--include-subagents", action="store_true", help="Include subagent transcripts in --latest.")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output.")
     parser.add_argument("--strict", action="store_true", help="Exit 1 if any trace fails a behavioral check.")
     args = parser.parse_args(argv)
-    targets = [Path(p) for p in args.paths] + (
-        discover_latest_traces(args.trace_root, args.latest) if args.latest > 0 else []
-    )
-    if not targets:
-        parser.error("Provide at least one trace path or --latest N.")
+    targets = [Path(p) for p in args.paths]
+    if args.latest > 0 and args.hermes_db is None:
+        targets.extend(discover_latest_traces(args.trace_root, args.latest, include_subagents=args.include_subagents))
     cards: list[TraceScorecard] = []
+    if args.hermes_db is not None:
+        if not args.hermes_db.is_file():
+            logger.error("Hermes SQLite DB not found: %s", args.hermes_db)
+            return 2
+        hermes_limit = args.latest if args.latest > 0 else 5
+        for src, fmt, events in load_hermes_sqlite_traces(args.hermes_db, hermes_limit, source=args.hermes_source):
+            cards.append(evaluate_trace(events, source=src, fmt=fmt))
+    if not targets and not cards:
+        parser.error("Provide at least one trace path, --latest N, or --hermes-db PATH.")
     for target in targets:
         if not target.is_file():
             logger.error("Trace file not found: %s", target)

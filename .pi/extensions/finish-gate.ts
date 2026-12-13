@@ -30,7 +30,7 @@ const FOOTER_PROMPT_ADDENDUM = [
     'End every planning, coding, review, or deploy reply with these exact 2 lines (omit only on pure Q&A):',
     'State: <ALIGNING|PLAN_READY|CODING|VERIFYING|BLOCKED|READY_TO_SHIP|SHIPPED>',
     'Next:  <one concrete action or exact reply needed next>',
-    'Never report READY_TO_SHIP while files are uncommitted or unverified.',
+    'Never report READY_TO_SHIP before verification passes (uncommitted verified worktrees are READY_TO_SHIP); use VERIFYING only while a check is actively running.',
 ].join('\n');
 
 interface PiCheckResult {
@@ -111,7 +111,7 @@ function fallbackGitCheck(
             .filter(Boolean).length;
 
         const tree = dirtyCount === 0 ? 'clean' : `${dirtyCount} dirty`;
-        const suffix = verifyPassed && dirtyCount === 0 ? ' | VERIFIED' : '';
+        const suffix = verifyPassed ? ' | VERIFIED' : '';
         const statusLine = `${branch} | ${tree}${suffix}`;
 
         const stateMatches = [...text.matchAll(/^\s*(?:\*\*|`)?State(?:\*\*|`)?\s*:\s*`?([A-Z_]+)`?\s*$/gm)];

@@ -46,7 +46,7 @@ Ban `text-base`, `text-2xl`..`text-7xl`, `text-[9px]`/`text-[10px]`, and `font-m
 
 ### 4a. Page titles
 
-- **Action surfaces** (`/personality`, `/build`, `/chat`): Zero visible page-title blocks above the first control; keep exactly one `sr-only` `<h1>` matching `<title>` per reachable render branch. Below-the-fold headings may keep one-line subtitles.
+- **Action surfaces** (`/chat`): Zero visible page-title blocks above the first control; keep exactly one `sr-only` `<h1>` matching `<title>` per reachable render branch. Below-the-fold headings may keep one-line subtitles.
 - **Browse surfaces**: Keep one visible `h1` or `SectionHeading` plus at most one description line (`apps/web/src/test/page-surface-conventions.test.tsx`).
 
 ### 4b. Primary action front and center
@@ -64,7 +64,7 @@ Ban `text-base`, `text-2xl`..`text-7xl`, `text-[9px]`/`text-[10px]`, and `font-m
 
 ## 6. Information density & layout budgets
 
-1. **Topbar 3-item budget**: Show strictly `B` (Home), `Recipes`, and `Lab` at uniform `h-9 w-9`, plus `Login`/`Logout` at `h-9`. No sidebars; Portfolios in `/lab`.
+1. **Topbar compact budget**: Keep navigation compact (Home, Strategies/Chat, Lab/Portfolios) at uniform `h-9`, plus `Login`/`Logout` at `h-9`. No sidebars.
 2. **Page 3-block budget**: Max 3 major vertical blocks per page.
 3. **Row 3-stat budget**: Max 3 data points per row or card slot.
 4. **Zero nested cards**: Never nest `.voxel-card` inside `.voxel-card`; use `.voxel-trough` slots inside cards.
@@ -79,7 +79,7 @@ Ban `text-base`, `text-2xl`..`text-7xl`, `text-[9px]`/`text-[10px]`, and `font-m
 5. **Anchor stability**: Keep auxiliary tab panels below primary tables and hero charts.
 6. **Query settlement**: Gate secondary CTAs/volatile badges with `isQuerySettled(queries, isTransitionPending)` (`lib/query-client.tsx`).
 7. **Core Web Vitals**: Enforce p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` via 3-tier JS loading (`[[concepts/core-web-vitals]]`).
-8. **Controls never materialize**: Don't reveal controls after first keystroke (mount disabled or omit; `/build` has no `Clear`).
+8. **Controls never materialize**: Don't reveal controls after first keystroke (mount disabled or omit).
 9. **One height tier per action group**: Never mix 36px/40px controls or wrapping labels; at most one fixed-height caption paired with its control.
 10. **Fixed-height inputs**: Scroll multi-line inputs (`h-24 overflow-y-auto`); never auto-grow textareas.
 

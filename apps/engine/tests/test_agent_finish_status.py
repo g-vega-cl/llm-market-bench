@@ -439,3 +439,32 @@ def test_verified_dirty_branch_may_report_ready_to_ship():
 
     verified = afs.evaluate_turn(dirty, text, edited=True, verify_passed=True, require_verify_on_ready=True)
     assert verified.ok is True, verified.nudge_reason
+    assert "VERIFIED" in verified.status_line
+
+
+def test_hermes_pre_verify_honors_verify_passed_and_status_never_suggests_idle_verifying(tmp_path):
+    """Hermes pre_verify allows dirty READY_TO_SHIP when verify_passed=True, and --status never emits idle VERIFYING."""
+    _init_git_repo(tmp_path, branch="feat/verified-dirty", with_worktree_marker=True)
+
+    # Clean feature branch --status must never suggest VERIFYING while idle.
+    clean_status = _run_cli(["--status", "--cwd", str(tmp_path)])
+    assert clean_status.returncode == 0
+    assert "State:  VERIFYING" not in clean_status.stdout
+
+    # Dirty branch + verify_passed=True in Hermes payload -> allowed cleanly.
+    (tmp_path / "dirty.txt").write_text("verified edit\n")
+    verified_res = _run_cli(
+        ["--hermes-pre-verify"],
+        payload={
+            "hook_event_name": "pre_verify",
+            "cwd": str(tmp_path),
+            "extra": {
+                "attempt": 0,
+                "final_response": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship to land.",
+                "changed_paths": ["dirty.txt"],
+                "verify_passed": True,
+            },
+        },
+    )
+    assert verified_res.returncode == 0
+    assert json.loads(verified_res.stdout) == {}

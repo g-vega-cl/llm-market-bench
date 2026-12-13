@@ -43,7 +43,10 @@ type SortKey = 'invested' | 'portfolio_pct' | 'pnl_usd' | 'pnl_pct';
 type SortDirection = 'asc' | 'desc';
 
 export function PositionsTable({ positions, themes, trades }: PositionsTableProps) {
-    const [expandedTicker, setExpandedTicker] = useState<string | null>(null);
+    const getPositionKey = (pos: Position) =>
+        `${pos.side ?? 'LONG'}-${pos.position_id ?? pos.ticker}`;
+
+    const [expandedKey, setExpandedKey] = useState<string | null>(null);
     const [sortKey, setSortKey] = useState<SortKey | null>(null);
     const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
@@ -183,153 +186,155 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {sortedPositions?.map((pos) => (
-                    <React.Fragment key={pos.ticker}>
-                        <TableRow
-                            className="cursor-pointer group"
-                            onClick={() =>
-                                setExpandedTicker(expandedTicker === pos.ticker ? null : pos.ticker)
-                            }
-                            data-testid={`position-row-${pos.ticker}`}
-                        >
-                            <TableCell>
-                                <div className="flex items-center gap-2">
-                                    <span
-                                        className={`transition-transform duration-200 ${expandedTicker === pos.ticker ? 'rotate-90' : ''}`}
-                                    >
-                                        <svg
-                                            className="w-4 h-4 text-zinc-400"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                            stroke="currentColor"
-                                            aria-hidden="true"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth={2}
-                                                d="M9 5l7 7-7 7"
-                                            />
-                                        </svg>
-                                    </span>
-                                    {pos.ticker}
-                                    {pos.side === 'SHORT' && (
-                                        <Badge variant="soft" size="sm" colorScheme="danger">
-                                            SHORT
-                                        </Badge>
-                                    )}
-                                    {hasAnyShorts && pos.side === 'LONG' && (
-                                        <Badge variant="soft" size="sm" colorScheme="success">
-                                            LONG
-                                        </Badge>
-                                    )}
-                                    {pos.ticker &&
-                                        tickerToThemeMap.has(pos.ticker.toUpperCase()) && (
-                                            <span className="text-xs font-normal px-2 py-0.5 rounded-none bg-zinc-800 text-zinc-300 border border-zinc-700/60 font-sans tracking-tight">
-                                                {tickerToThemeMap.get(pos.ticker.toUpperCase())}
-                                            </span>
-                                        )}
-                                </div>
-                            </TableCell>
-                            <TableCell align="right">{pos.quantity}</TableCell>
-                            <TableCell align="right">
-                                $
-                                {Number(pos.average_cost_basis).toLocaleString('en-US', {
-                                    minimumFractionDigits: 2,
-                                    maximumFractionDigits: 2,
-                                })}
-                            </TableCell>
-                            <TableCell align="right">
-                                $
-                                {Number(pos.current_price || pos.average_cost_basis).toLocaleString(
-                                    'en-US',
-                                    {
-                                        minimumFractionDigits: 2,
-                                        maximumFractionDigits: 2,
-                                    },
-                                )}
-                            </TableCell>
-                            <TableCell align="right">
-                                $
-                                {Math.abs(
-                                    (pos.quantity ?? 0) * (pos.average_cost_basis ?? 0),
-                                ).toLocaleString('en-US', {
-                                    minimumFractionDigits: 2,
-                                    maximumFractionDigits: 2,
-                                })}
-                            </TableCell>
-                            <TableCell align="right">
-                                {totalInvestedCash
-                                    ? `${(
-                                          (Math.abs(
-                                              (pos.quantity ?? 0) * (pos.average_cost_basis ?? 0),
-                                          ) /
-                                              totalInvestedCash) *
-                                              100
-                                      ).toFixed(2)}%`
-                                    : '0%'}
-                            </TableCell>
-                            <TableCell align="right" tone={signTone(pos.unrealized_pnl_usd)}>
-                                {formatPnlUsd(pos.unrealized_pnl_usd)}
-                            </TableCell>
-                            <TableCell align="right" tone={signTone(pos.unrealized_pnl_pct)}>
-                                {formatPnlPct(pos.unrealized_pnl_pct)}
-                            </TableCell>
-                        </TableRow>
-                        {expandedTicker === pos.ticker && (
+                {sortedPositions?.map((pos) => {
+                    const rowKey = getPositionKey(pos);
+                    const isExpanded = expandedKey === rowKey;
+                    return (
+                        <React.Fragment key={rowKey}>
                             <TableRow
-                                isHoverable={false}
-                                className="bg-voxel-trough"
-                                data-testid={`reasoning-row-${pos.ticker}`}
+                                className="cursor-pointer group"
+                                onClick={() => setExpandedKey(isExpanded ? null : rowKey)}
+                                data-testid={`position-row-${pos.ticker}`}
                             >
-                                <TableCell colSpan={8} className="py-4">
-                                    <div className="flex flex-col gap-4">
+                                <TableCell>
+                                    <div className="flex items-center gap-2">
+                                        <span
+                                            className={`transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`}
+                                        >
+                                            <svg
+                                                className="w-4 h-4 text-zinc-400"
+                                                fill="none"
+                                                viewBox="0 0 24 24"
+                                                stroke="currentColor"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    strokeWidth={2}
+                                                    d="M9 5l7 7-7 7"
+                                                />
+                                            </svg>
+                                        </span>
+                                        {pos.ticker}
+                                        {pos.side === 'SHORT' && (
+                                            <Badge variant="soft" size="sm" colorScheme="danger">
+                                                SHORT
+                                            </Badge>
+                                        )}
+                                        {hasAnyShorts && pos.side === 'LONG' && (
+                                            <Badge variant="soft" size="sm" colorScheme="success">
+                                                LONG
+                                            </Badge>
+                                        )}
                                         {pos.ticker &&
-                                            tickerToTradeMap.has(pos.ticker.toUpperCase()) && (
-                                                <div className="flex flex-wrap items-center gap-2 text-xs border-b border-zinc-800 pb-3">
-                                                    <span className="text-zinc-400 font-normal">
-                                                        {tickerToTradeMap
-                                                            .get(pos.ticker.toUpperCase())
-                                                            ?.signal?.toUpperCase() === 'SHORT'
-                                                            ? 'Sold Short:'
-                                                            : 'Bought:'}
-                                                    </span>
-                                                    <Badge
-                                                        variant="soft"
-                                                        colorScheme="neutral"
-                                                        size="sm"
-                                                        className="font-mono"
-                                                    >
-                                                        {formatEasternDateTimeWithYear(
-                                                            tickerToTradeMap.get(
-                                                                pos.ticker.toUpperCase(),
-                                                            )?.executed_at,
-                                                        )}{' '}
-                                                        (
-                                                        {formatEasternExactTime(
-                                                            tickerToTradeMap.get(
-                                                                pos.ticker.toUpperCase(),
-                                                            )?.executed_at,
-                                                        )}
-                                                        )
-                                                    </Badge>
-                                                </div>
+                                            tickerToThemeMap.has(pos.ticker.toUpperCase()) && (
+                                                <span className="text-xs font-normal px-2 py-0.5 rounded-none bg-zinc-800 text-zinc-300 border border-zinc-700/60 font-sans tracking-tight">
+                                                    {tickerToThemeMap.get(pos.ticker.toUpperCase())}
+                                                </span>
                                             )}
-                                        <h4 className="flex items-center gap-2 text-sm font-bold text-voxel-ink uppercase tracking-tight">
-                                            <span className="w-1.5 h-1.5 rounded-none bg-accent" />
-                                            Thinking Process
-                                        </h4>
-                                        <div className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 sm:p-6 shadow-sm">
-                                            <p className="text-voxel-muted leading-relaxed whitespace-pre-wrap text-xs font-normal">
-                                                {pos.reasoning}
-                                            </p>
-                                        </div>
                                     </div>
                                 </TableCell>
+                                <TableCell align="right">{pos.quantity}</TableCell>
+                                <TableCell align="right">
+                                    $
+                                    {Number(pos.average_cost_basis).toLocaleString('en-US', {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                    })}
+                                </TableCell>
+                                <TableCell align="right">
+                                    $
+                                    {Number(
+                                        pos.current_price || pos.average_cost_basis,
+                                    ).toLocaleString('en-US', {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                    })}
+                                </TableCell>
+                                <TableCell align="right">
+                                    $
+                                    {Math.abs(
+                                        (pos.quantity ?? 0) * (pos.average_cost_basis ?? 0),
+                                    ).toLocaleString('en-US', {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                    })}
+                                </TableCell>
+                                <TableCell align="right">
+                                    {totalInvestedCash
+                                        ? `${(
+                                              (Math.abs(
+                                                  (pos.quantity ?? 0) *
+                                                      (pos.average_cost_basis ?? 0),
+                                              ) /
+                                                  totalInvestedCash) *
+                                                  100
+                                          ).toFixed(2)}%`
+                                        : '0%'}
+                                </TableCell>
+                                <TableCell align="right" tone={signTone(pos.unrealized_pnl_usd)}>
+                                    {formatPnlUsd(pos.unrealized_pnl_usd)}
+                                </TableCell>
+                                <TableCell align="right" tone={signTone(pos.unrealized_pnl_pct)}>
+                                    {formatPnlPct(pos.unrealized_pnl_pct)}
+                                </TableCell>
                             </TableRow>
-                        )}
-                    </React.Fragment>
-                ))}
+                            {isExpanded && (
+                                <TableRow
+                                    isHoverable={false}
+                                    className="bg-voxel-trough"
+                                    data-testid={`reasoning-row-${pos.ticker}`}
+                                >
+                                    <TableCell colSpan={8} className="py-4">
+                                        <div className="flex flex-col gap-4">
+                                            {pos.ticker &&
+                                                tickerToTradeMap.has(pos.ticker.toUpperCase()) && (
+                                                    <div className="flex flex-wrap items-center gap-2 text-xs border-b border-zinc-800 pb-3">
+                                                        <span className="text-zinc-400 font-normal">
+                                                            {tickerToTradeMap
+                                                                .get(pos.ticker.toUpperCase())
+                                                                ?.signal?.toUpperCase() === 'SHORT'
+                                                                ? 'Sold Short:'
+                                                                : 'Bought:'}
+                                                        </span>
+                                                        <Badge
+                                                            variant="soft"
+                                                            colorScheme="neutral"
+                                                            size="sm"
+                                                            className="font-mono"
+                                                        >
+                                                            {formatEasternDateTimeWithYear(
+                                                                tickerToTradeMap.get(
+                                                                    pos.ticker.toUpperCase(),
+                                                                )?.executed_at,
+                                                            )}{' '}
+                                                            (
+                                                            {formatEasternExactTime(
+                                                                tickerToTradeMap.get(
+                                                                    pos.ticker.toUpperCase(),
+                                                                )?.executed_at,
+                                                            )}
+                                                            )
+                                                        </Badge>
+                                                    </div>
+                                                )}
+                                            <h4 className="flex items-center gap-2 text-sm font-bold text-voxel-ink uppercase tracking-tight">
+                                                <span className="w-1.5 h-1.5 rounded-none bg-accent" />
+                                                Thinking Process
+                                            </h4>
+                                            <div className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 sm:p-6 shadow-sm">
+                                                <p className="text-voxel-muted leading-relaxed whitespace-pre-wrap text-xs font-normal">
+                                                    {pos.reasoning}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </React.Fragment>
+                    );
+                })}
                 {(!positions || positions.length === 0) && (
                     <TableRow isHoverable={false}>
                         <TableCell colSpan={8} align="center" tone="muted" className="py-12">

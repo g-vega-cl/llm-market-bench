@@ -155,8 +155,8 @@ if [ -d "db/migrations" ]; then
   echo "--> Verifying database migration grants and RLS integrity..."
   "$ENGINE_PY" -m pytest apps/engine/tests/test_migration_grants.py -q
 
-  # Detect any modified or newly added migrations in working tree, staged, or recent commit
-  MIGRATIONS_TOUCHED=$(git diff --name-only HEAD~1 HEAD -- db/migrations/ 2>/dev/null || true)
+  # Detect any modified or newly added migrations in working tree, staged, or branch diff vs main
+  MIGRATIONS_TOUCHED=$(git diff --name-only "$BASE_REF" -- db/migrations/ 2>/dev/null || true)
   MIGRATIONS_DIRTY=$(git status --porcelain -- db/migrations/ 2>/dev/null || true)
   if [ -n "$MIGRATIONS_TOUCHED" ] || [ -n "$MIGRATIONS_DIRTY" ]; then
     echo "--> [DATABASE / REPLICA MANDATE] Database migrations detected in recent changes:"
@@ -174,6 +174,7 @@ fi
 if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
   echo "--> Running Ruff lint check..."
   "$ENGINE_RUFF" check apps/engine/
+  "$ENGINE_RUFF" check apps/free_llm_proxy/
 
   echo "--> Running Ruff format check..."
   "$ENGINE_RUFF" format --check apps/engine/
@@ -196,14 +197,14 @@ if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
   fi
 
   echo "--> Checking for shotgun surgery (production files blast radius)..."
-  TOUCHED_PROD=$(git diff --name-only "$BASE_REF" -- 'apps/' 'packages/' 2>/dev/null | grep -vE 'test|/tests/|__tests__|\.test\.|\.spec\.' || true)
+  TOUCHED_PROD=$(git diff --name-only "$BASE_REF" -- 'apps/' 'packages/' 2>/dev/null | grep -vE '(^|/)tests?/|__tests__|(^|/)test_[^/]+$|(_test|\.test|\.spec)\.[^/]+$' || true)
   TOUCHED_COUNT=$(echo "$TOUCHED_PROD" | grep -c . || true)
   if [ "$TOUCHED_COUNT" -gt 10 ]; then
     echo "WARNING [SHOTGUN SURGERY]: Diff modifies $TOUCHED_COUNT production files (>10). Tier 7 review MUST audit for leaky abstractions or coupling debt."
   fi
 
   echo "--> Checking Engine import root hygiene (zero forbidden 'apps.engine' in production code)..."
-  if git grep -nE "(from|import) apps\.engine\." apps/engine/core/ apps/engine/tasks/ apps/engine/execution/ apps/engine/analytics/ apps/engine/tools/ apps/engine/local_autoresearch/ 2>/dev/null; then
+  if git grep -nE "(from|import) apps\.engine\." apps/engine/analysis/ apps/engine/analytics/ apps/engine/attribution/ apps/engine/audit/ apps/engine/autoresearch/ apps/engine/cli/ apps/engine/core/ apps/engine/execution/ apps/engine/ingest/ apps/engine/local_autoresearch/ apps/engine/memory/ apps/engine/notifications/ apps/engine/pipeline/ apps/engine/scripts/ apps/engine/tasks/ apps/engine/tools/ apps/engine/trading/ 2>/dev/null; then
     echo "ERROR: Engine production code must use module imports relative to apps/engine (e.g. 'from core.' or 'from local_autoresearch.', NOT 'from apps.engine.') to guarantee CI/CD parity!" >&2
     exit 1
   fi

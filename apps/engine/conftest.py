@@ -6,9 +6,32 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-# Strip proxy env vars before test imports so httpx/requests/supabase cannot route through loopback proxies.
-for _proxy_var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
-    os.environ.pop(_proxy_var, None)
+# Strip proxy and outer git-hook env vars before test imports so tests cannot route through
+# loopback proxies or mutate the parent repository's .git/config during pre-commit runs.
+for _strip_var in (
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+):
+    os.environ.pop(_strip_var, None)
+
+# Neutralize ambient Alpaca credentials before core.config runs load_dotenv(override=False)
+# so live keys in apps/engine/.env never leak into hermetic tests or tracebacks.
+for _alpaca_var in (
+    "ALPACA_API_KEY",
+    "ALPACA_SECRET_KEY",
+    "ALPACA_API_KEY_ACC0002",
+    "ALPACA_SECRET_KEY_ACC0002",
+):
+    os.environ[_alpaca_var] = ""
+os.environ["ALPACA_ENABLED"] = "false"
 
 _DUMMY_ENV_VARS = {
     "ARCHIVE_DB_URL": "https://mock.supabase.co",

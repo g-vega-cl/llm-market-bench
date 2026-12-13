@@ -11,16 +11,6 @@ from typing import Any
 import yaml
 
 try:
-    from apps.engine.secret_scanner import scan_text
-    from apps.engine.wiki_graph import (
-        SCAFFOLD_FILES,
-        format_topic_map,
-        resolve_affected_pages,
-    )
-    from apps.engine.wiki_graph import (
-        build_code_to_wiki_map as _build_map,
-    )
-except ImportError:
     from secret_scanner import scan_text
     from wiki_graph import (
         SCAFFOLD_FILES,
@@ -30,13 +20,23 @@ except ImportError:
     from wiki_graph import (
         build_code_to_wiki_map as _build_map,
     )
+except ImportError:
+    from apps.engine.secret_scanner import scan_text
+    from apps.engine.wiki_graph import (
+        SCAFFOLD_FILES,
+        format_topic_map,
+        resolve_affected_pages,
+    )
+    from apps.engine.wiki_graph import (
+        build_code_to_wiki_map as _build_map,
+    )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WIKI_DIR = REPO_ROOT / "wiki"
 
-# Matches strings starting with key project directories inside backticks or links
+# Matches strings starting with key project directories inside backticks or markdown/file:// links
 PATH_RE = re.compile(
-    r"(?:`|\[.*?\]\()(apps|packages|scripts|db|wiki|\.github|\.agents|\.pi|\.husky)\/([a-zA-Z0-9_\-\.\/]+)(?:`|\))"
+    r"(?:`|\[.*?\]\((?:file://[^\)]*?/llm-market-bench/)?)(apps|packages|scripts|db|wiki|\.github|\.agents|\.pi|\.husky)\/([a-zA-Z0-9_\-\.\/]+)(?:#L[0-9\-]+)?(?:`|\))"
 )
 
 # Files to exclude from codebase path checks (their content is schemas / guidelines containing templates/examples)
@@ -120,10 +120,11 @@ def validate_config_parity(pages: dict[str, Path], repo_root: Path) -> list[str]
 
 
 MAX_AGENT_RULE_BYTES = 20_000
+MAX_SKILL_MD_BYTES = 16_000
 
 
 def validate_agent_rules_budget(repo_root: Path) -> list[str]:
-    """Validate rule byte budgets, repo/wikilink/Principle-N hygiene, and .pi/skills/* symlink parity."""
+    """Validate rule and skill byte budgets, repo/wikilink/Principle-N hygiene, and .pi/skills/* symlink parity."""
     errors = []
     rule_files = [
         repo_root / "GEMINI.md",
@@ -146,6 +147,17 @@ def validate_agent_rules_budget(repo_root: Path) -> list[str]:
                 f"Agent rule file `{rel}` is {size} bytes (exceeds {MAX_AGENT_RULE_BYTES} byte budget; "
                 "Antigravity truncates rule files at 24,000 bytes)"
             )
+
+    skills_dir = repo_root / ".agents" / "skills"
+    if skills_dir.is_dir():
+        for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
+            size = skill_md.stat().st_size
+            if size > MAX_SKILL_MD_BYTES:
+                rel = skill_md.relative_to(repo_root)
+                errors.append(
+                    f"Skill file `{rel}` is {size} bytes (exceeds {MAX_SKILL_MD_BYTES} byte budget; "
+                    "move detailed notes into references/*.md)"
+                )
 
     errors.extend(validate_agent_context(repo_root))
     return errors
@@ -171,6 +183,7 @@ def validate_agent_context(repo_root: Path) -> list[str]:
         agent_docs.extend(sorted(rules_dir.glob("*.md")))
     if skills_dir.is_dir():
         agent_docs.extend(sorted(skills_dir.glob("*/SKILL.md")))
+        agent_docs.extend(sorted(skills_dir.glob("*/references/*.md")))
 
     principle_re = re.compile(r"\bPrinciple\s+\d+\b")
     for doc in agent_docs:

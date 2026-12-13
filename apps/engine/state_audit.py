@@ -29,6 +29,8 @@ from sql_state_scan import scan_migration_tables  # noqa: E402
 SKIP_DIRS = {
     ".venv",
     "venv",
+    "market",
+    "site-packages",
     "node_modules",
     ".git",
     ".worktrees",
@@ -285,7 +287,7 @@ def scan_migrations(sql_files: list[tuple[str, str]]) -> list[StateCandidate]:
 
 
 def _domain_weight(rel_path: str) -> float:
-    high = ("db/migrations/", "apps/engine/execution/", "apps/engine/pipeline/", "apps/engine/recipes/")
+    high = ("db/migrations/", "apps/engine/execution/", "apps/engine/pipeline/")
     med = ("apps/engine/tasks/", "apps/engine/trading/", "apps/free_llm_proxy/")
     if rel_path.startswith(high):
         return 2.0
@@ -299,8 +301,8 @@ def _iter_files(root: Path, suffixes: tuple[str, ...]) -> list[Path]:
         return []
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         base = Path(dirpath)
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not (base / d / "pyvenv.cfg").exists())
         found.extend(base / name for name in sorted(filenames) if name.endswith(suffixes))
     return found
 

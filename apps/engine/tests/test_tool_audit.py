@@ -71,6 +71,28 @@ async def test_record_tool_audit_posts_expected_payload():
 
 
 @pytest.mark.asyncio
+async def test_record_tool_audit_sends_service_role_auth_headers():
+    """Verify record_tool_audit authenticates with ARCHIVE_DB_SERVICE_ROLE_KEY for RLS-protected writes."""
+    mock_post = AsyncMock(return_value=httpx.Response(201))
+
+    with (
+        patch.dict(os.environ, {"ARCHIVE_DB_SERVICE_ROLE_KEY": "test-service-role-jwt"}),
+        patch("httpx.AsyncClient.post", mock_post),
+    ):
+        success = await record_tool_audit(
+            tool_name="get_volatility_metrics",
+            tool_args={"ticker": "SPY"},
+            tool_result="ok",
+            duration_ms=12,
+        )
+
+    assert success is True
+    _, call_kwargs = mock_post.call_args
+    assert call_kwargs["headers"]["apikey"] == "test-service-role-jwt"
+    assert call_kwargs["headers"]["Authorization"] == "Bearer test-service-role-jwt"
+
+
+@pytest.mark.asyncio
 async def test_record_tool_audit_truncation_on_large_payload():
     """Verify payloads exceeding 1MB are capped and flagged in metadata."""
     huge_result = "X" * (MAX_PAYLOAD_BYTES + 5000)

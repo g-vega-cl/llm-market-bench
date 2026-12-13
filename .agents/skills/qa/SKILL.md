@@ -12,7 +12,7 @@ Use this skill whenever creating or modifying routes, components, or styles in `
 Read root `PRODUCT.md` and `.agents/rules/design-spec.md` first, then audit every touched component:
 
 1. **Product proof ("Show the receipts")**: Does the view foreground verifiable numbers, trade traces, and caveats (such as asset coverage, slippage, or pending settlement) without marketing puffery or `unslop` violations?
-2. **Action vs browse hierarchy**: On action surfaces (`/build`, `/personality`, `/chat`), is the active input and primary CTA immediately visible at the top of a 360px mobile screen with a single `sr-only` `<h1>`?
+2. **Action vs browse hierarchy**: On action surfaces (`/chat`), is the active input and primary CTA immediately visible at the top of a 360px mobile screen with a single `sr-only` `<h1>`?
 3. **Voxel geometry & tokens**: Strictly `rounded-none`, 2px directional bevels (`.voxel-card`, `.voxel-trough`, `.voxel-btn`), Matcha & Cedar / Cheddar Voxel dark tokens, WCAG AAA contrast (`text-voxel-trough` on `bg-accent`), and zero `dark:` toggles or arbitrary square-bracket escapes.
 4. **Typography & spacing budgets**: Strictly 3 typography tiers (`text-lg font-bold`, `text-sm font-bold`, `text-xs font-normal`), parent-owned `gap-2`/`gap-4`/`gap-6` spacing with zero exterior child margins, max 3 major vertical blocks per page, and zero nested `.voxel-card` inside `.voxel-card`.
 5. **Banned UI patterns**: Zero floating tooltips, popovers, HTML `title` attributes, SVG `<title>` hovers, modals, accordions, or `animate-spin` spinners. Secondary inspections sit in-flow inside recessed `.voxel-trough` slots.

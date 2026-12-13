@@ -49,6 +49,8 @@ EXCLUDED_PATTERNS = [
     re.compile(r"\.lock$"),  # poetry.lock
     re.compile(r"(^|/)\.venv/"),
     re.compile(r"(^|/)venv/"),
+    re.compile(r"(^|/)market/"),
+    re.compile(r"(^|/)\.worktrees/"),
     re.compile(r"(^|/)\.agents/"),
     re.compile(r"(^|/)\.gemini/"),
     re.compile(r"(^|/)\.husky/"),
@@ -232,13 +234,17 @@ def determine_risk_level(score: float, churn: int, fix_ratio: float) -> str:
     return "LOW"
 
 
-def calculate_hotspots(commits: list[CommitRecord], top_n: int | None = None) -> list[HotspotMetric]:
+def calculate_hotspots(
+    commits: list[CommitRecord], top_n: int | None = None, *, existing_only: bool = False
+) -> list[HotspotMetric]:
     churn_counts: dict[str, int] = defaultdict(int)
     fix_counts: dict[str, int] = defaultdict(int)
 
     for commit in commits:
         unique_files = set(commit.files)
         for f in unique_files:
+            if existing_only and not (REPO_ROOT / f).is_file():
+                continue
             churn_counts[f] += 1
             if commit.is_fix:
                 fix_counts[f] += 1
@@ -276,12 +282,14 @@ def calculate_coupling(
     min_co_commits: int = 3,
     min_ratio: float = 0.25,
     max_commit_files: int = 15,
+    *,
+    existing_only: bool = False,
 ) -> list[CouplingMetric]:
     file_churn: dict[str, int] = defaultdict(int)
     pair_counts: dict[tuple[str, str], int] = defaultdict(int)
 
     for commit in commits:
-        unique_files = sorted(set(commit.files))
+        unique_files = sorted(f for f in set(commit.files) if not existing_only or (REPO_ROOT / f).is_file())
         for f in unique_files:
             file_churn[f] += 1
 
@@ -326,14 +334,16 @@ def analyze_hotspots(
     since: str = "90 days ago",
     scopes: list[str] | None = None,
     top_n: int = 20,
+    *,
+    include_deleted: bool = False,
 ) -> HotspotReport:
     if scopes is None:
         scopes = ["apps/", "packages/"]
 
     raw_log = run_git_log(since=since, scopes=scopes)
     commits = parse_git_log(raw_log)
-    hotspots = calculate_hotspots(commits, top_n=top_n)
-    couplings = calculate_coupling(commits)
+    hotspots = calculate_hotspots(commits, top_n=top_n, existing_only=not include_deleted)
+    couplings = calculate_coupling(commits, existing_only=not include_deleted)
 
     return HotspotReport(
         since=since,
@@ -477,6 +487,11 @@ def main() -> int:
         help="Include team health forensics (bus factor, commit velocity, crisis cadence); implied by --write-wiki",
     )
     parser.add_argument(
+        "--include-deleted",
+        action="store_true",
+        help="Include historical files that no longer exist on disk",
+    )
+    parser.add_argument(
         "--write-wiki",
         action="store_true",
         help=f"Write output markdown to wiki page: {_display_path(WIKI_FILE)}",
@@ -485,7 +500,9 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        report = analyze_hotspots(since=args.since, scopes=args.scope, top_n=args.top)
+        report = analyze_hotspots(
+            since=args.since, scopes=args.scope, top_n=args.top, include_deleted=args.include_deleted
+        )
     except subprocess.CalledProcessError as e:
         sys.stderr.write(f"Git command failed: {e}\n")
         return 1

@@ -54,8 +54,10 @@ apps/engine/scratch/
 .*_state.json
 *.state.json
 
-# Backups
+# Backups & editor swap files
 *.bak
+*.swp
+*.swo
 
 # Failover sentinel (written on the MiniPC by promote_to_primary.sh, cleared by hand on demotion)
 docker/archive/.promoted

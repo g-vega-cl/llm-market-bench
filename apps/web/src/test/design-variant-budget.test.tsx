@@ -239,7 +239,6 @@ describe('Design Variant Budget (max two variants per component)', () => {
                 'apps/web/src/features/home/components/LiveAgentConsole.tsx',
                 'apps/web/src/features/memories/components/ChainMemorySwitcher.tsx',
                 'apps/web/src/features/memories/pages/EventChainPage.tsx',
-                'apps/web/src/features/recipes/components/BotCard.tsx',
             ]);
             const pulseOffenders = sourceFiles()
                 .filter((f) => /\banimate-pulse\b/.test(read(f)))

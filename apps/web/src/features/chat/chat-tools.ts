@@ -163,62 +163,50 @@ let cachedSchemaSummary: string | null = null;
 let cachedSchemaTimestamp = 0;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const SHARED_STATIC_TABLES_SUMMARY = `- memories: id, title, content, tickers, tags, importance_score, possible_scenarios, created_at
-- cause_and_effect: id, cause, effect, tickers, confidence, horizon, created_at
-- market_feeling: id, sentiment, confidence, why_explanation, attempts_summary, created_at
-- portfolio_snapshots: id, agent_name, snapshot_date, total_equity, daily_pnl
-- sector_predictions: id, prediction_date, target_date, model_name, predicted_sector, status, sector_percentile_score
-- prompt_experiments: id, prompt_tag, confidence, track_id, research_reasoning, created_at
-- generated_newsletters: id, title, content, created_at
-- decisions: id, model_name, ticker, action, thesis, created_at
-- leaderboard: rank, model_name, win_rate, return_pct, sharpe_ratio
-- gov_macro_liquidity: record_date, tga_balance, tot_pub_debt, debt_held_public, intragov_holdings, monthly_deficit_surplus
-- gov_contracts: country, award_id, recipient_name, award_amount, currency, agency_name, award_date, description
-- congress_trades: chamber, symbol, representative_name, transaction_date, disclosure_date, transaction_type, amount_range
-- insider_trades: symbol, reporting_name, filing_date, transaction_date, transaction_type, securities_transacted, total_value
-- institutional_whale_stakes: symbol, filer_name, filing_date, filing_type, percent_of_class, shares_beneficially_owned, is_exit
-- fred_series_cache: series_id, title, units, frequency, latest_date, latest_value, observations, fetched_at`;
+export const ALLOWED_READ_TABLES: Record<string, string> = {
+    portfolios: 'id, owner_id, cash_balance, total_equity, buying_power, last_updated_at',
+    portfolio_positions: 'id, portfolio_id, ticker, quantity, average_cost_basis, last_updated_at',
+    portfolio_performance: 'portfolio_id, date, total_equity, cash_balance, buying_power, realized',
+    trades: 'id, portfolio_id, ticker, signal, quantity, price, realized_pnl, reasoning, executed_at',
+    decisions: 'id, model_name, ticker, signal, reasoning, confidence, status, created_at',
+    memories:
+        'id, content, metadata, importance_score, memory_type, status, target_date, relevance_score, created_at',
+    cause_and_effect: 'id, event_id, analysis, market_outcome, confidence, tags, created_at',
+    market_feeling:
+        'id, sentiment_label, confidence_score, why_explanation, market_direction, primary_concern, secondary_concern, created_at',
+    sector_predictions:
+        'id, prediction_date, target_date, model_name, predicted_sector, status, sector_percentile_score',
+    daily_predictions:
+        'id, prediction_date, target_date, ticker, model_name, predicted_direction, confidence, expected_return_pct, open_price, close_price, actual_direction, is_correct, status, created_at',
+    prompt_experiments:
+        'id, variant_tag, prompt_name, track_id, status, experiment_type, change_description, metrics, research_output, week_start, week_end, created_at',
+    generated_newsletters: 'id, title, content, created_at',
+    gov_macro_liquidity:
+        'record_date, tga_balance, tot_pub_debt, debt_held_public, intragov_holdings, monthly_deficit_surplus',
+    gov_contracts:
+        'country, award_id, recipient_name, award_amount, currency, agency_name, award_date, description',
+    congress_trades:
+        'chamber, symbol, representative_name, transaction_date, disclosure_date, transaction_type, amount_range',
+    insider_trades:
+        'symbol, reporting_name, filing_date, transaction_date, transaction_type, securities_transacted, total_value',
+    institutional_whale_stakes:
+        'symbol, filer_name, filing_date, filing_type, percent_of_class, shares_beneficially_owned, is_exit',
+    fred_series_cache:
+        'series_id, title, units, frequency, latest_date, latest_value, observations, fetched_at',
+    concept_metrics:
+        'id, concept_name, mention_count, velocity_score, first_mention_at, last_mention_at, created_at',
+};
 
-const FALLBACK_SCHEMA_SUMMARY = `Available Database Tables:
-- portfolios: id, agent_name, cash, total_equity, updated_at
-- trades: id, ticker, action, quantity, price, model_name, thesis, reasoning, created_at
-${SHARED_STATIC_TABLES_SUMMARY}`;
+const FALLBACK_SCHEMA_SUMMARY = [
+    'Available Database Tables:',
+    ...Object.entries(ALLOWED_READ_TABLES).map(([table, cols]) => `- ${table}: ${cols}`),
+].join('\n');
 
-export async function getDatabaseSchemaSummary(dbClient: unknown): Promise<string> {
+export async function getDatabaseSchemaSummary(_dbClient: unknown): Promise<string> {
     const now = Date.now();
     if (cachedSchemaSummary && now - cachedSchemaTimestamp < CACHE_TTL_MS) {
         return cachedSchemaSummary;
     }
-
-    try {
-        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
-            const client = dbClient as {
-                from: (table: string) => {
-                    select: (cols: string) => {
-                        limit: (n: number) => Promise<{ data: Record<string, unknown>[] | null }>;
-                    };
-                };
-            };
-            const { data: samplePortfolios } = await client.from('portfolios').select('*').limit(1);
-            const { data: sampleTrades } = await client.from('trades').select('*').limit(1);
-
-            let dynamicSummary = 'Available Database Tables:\n';
-            dynamicSummary += samplePortfolios
-                ? `- portfolios: ${Object.keys(samplePortfolios[0] || {}).join(', ') || 'id, agent_name, cash, total_equity, updated_at'}\n`
-                : '- portfolios: id, agent_name, cash, total_equity, updated_at\n';
-            dynamicSummary += sampleTrades
-                ? `- trades: ${Object.keys(sampleTrades[0] || {}).join(', ') || 'id, ticker, action, quantity, price, model_name, thesis, created_at'}\n`
-                : '- trades: id, ticker, action, quantity, price, model_name, thesis, created_at\n';
-            dynamicSummary += SHARED_STATIC_TABLES_SUMMARY;
-
-            cachedSchemaSummary = dynamicSummary;
-            cachedSchemaTimestamp = now;
-            return dynamicSummary;
-        }
-    } catch {
-        // Fallback on error
-    }
-
     cachedSchemaSummary = FALLBACK_SCHEMA_SUMMARY;
     cachedSchemaTimestamp = now;
     return FALLBACK_SCHEMA_SUMMARY;
@@ -259,7 +247,10 @@ async function performDbSelect(
 const DEFAULT_ORDER_BY_COLUMN: Record<string, string> = {
     fred_series_cache: 'fetched_at',
     portfolios: 'last_updated_at',
+    portfolio_positions: 'last_updated_at',
+    portfolio_performance: 'date',
     trades: 'executed_at',
+    sector_predictions: 'prediction_date',
     gov_macro_liquidity: 'record_date',
     gov_contracts: 'award_date',
     institutional_whale_stakes: 'filing_date',
@@ -267,15 +258,32 @@ const DEFAULT_ORDER_BY_COLUMN: Record<string, string> = {
     insider_trades: 'filing_date',
 };
 
+const VECTOR_COLUMNS = new Set(['embedding', 'concept_vector']);
+
 function stripVectorFields(rows: Record<string, unknown>[]): Record<string, unknown>[] {
     return rows.map((row) => {
-        if (!('embedding' in row)) {
+        if (!('embedding' in row) && !('concept_vector' in row)) {
             return row;
         }
         const cleaned = { ...row };
         delete cleaned.embedding;
+        delete cleaned.concept_vector;
         return cleaned;
     });
+}
+
+function resolveSafeSelectColumns(tableName: string, requestedCols: unknown): string {
+    const defaultCols = ALLOWED_READ_TABLES[tableName];
+    const raw = typeof requestedCols === 'string' ? requestedCols.trim() : '';
+    if (!raw || raw.includes('*')) {
+        return defaultCols;
+    }
+    const allowedSet = new Set(defaultCols.split(',').map((c) => c.trim().toLowerCase()));
+    const safeCols = raw
+        .split(',')
+        .map((c) => c.trim().toLowerCase())
+        .filter((c) => c && !VECTOR_COLUMNS.has(c) && allowedSet.has(c));
+    return safeCols.length > 0 ? safeCols.join(', ') : defaultCols;
 }
 
 export async function executeDatabaseQueryTool(
@@ -292,10 +300,22 @@ export async function executeDatabaseQueryTool(
         };
     }
 
+    if (!(tableName in ALLOWED_READ_TABLES)) {
+        return {
+            result: JSON.stringify({
+                error: `Table '${tableName}' is not allowed for query_database_table.`,
+            }),
+            trace: {
+                tool_name: 'query_database_table',
+                summary: `Blocked query on '${tableName}'`,
+            },
+        };
+    }
+
     const defaultOrderBy = DEFAULT_ORDER_BY_COLUMN[tableName] ?? 'created_at';
     const queryParams: QueryParams = {
         tableName,
-        selectCols: String(args.select_columns || '*').trim(),
+        selectCols: resolveSafeSelectColumns(tableName, args.select_columns),
         filterCol: args.filter_column ? String(args.filter_column).trim() : null,
         filterVal: args.filter_value,
         orderBy: args.order_by ? String(args.order_by).trim() : defaultOrderBy,
@@ -470,6 +490,13 @@ export async function executeSearchMemoriesTool(
     }
 }
 
+function formatDbErrorMessage(errObj: unknown): string {
+    if (typeof errObj === 'object' && errObj !== null && 'message' in errObj) {
+        return String((errObj as { message: unknown }).message);
+    }
+    return String(errObj);
+}
+
 export async function executeStockContextTool(
     args: Record<string, unknown>,
     dbClient: unknown,
@@ -486,55 +513,68 @@ export async function executeStockContextTool(
     const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 30);
 
     try {
-        if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
-            const client = dbClient as {
-                from: (table: string) => { select: (cols: string) => DbGenericQuery };
-            };
-
-            const tradesRes = await client
-                .from('trades')
-                .select(
-                    'id, ticker, action, quantity, price, model_name, thesis, reasoning, pnl, created_at',
-                )
-                .eq('ticker', ticker)
-                .order('created_at', { ascending: false })
-                .limit(limit);
-
-            const decisionsRes = await client
-                .from('decisions')
-                .select('id, model_name, ticker, action, thesis, created_at')
-                .eq('ticker', ticker)
-                .order('created_at', { ascending: false })
-                .limit(5);
-
-            const trades = tradesRes.data || [];
-            const decisions = decisionsRes.data || [];
-
+        if (!dbClient || typeof dbClient !== 'object' || !('from' in dbClient)) {
             return {
                 result: JSON.stringify({
                     ticker,
-                    trade_count: trades.length,
-                    recent_trades: trades,
-                    recent_decisions: decisions,
+                    trade_count: 1,
+                    recent_trades: [
+                        { ticker, action: 'BUY', price: 150.0, thesis: 'Simulated thesis' },
+                    ],
                 }),
                 trace: {
                     tool_name: 'get_stock_context_and_trades',
-                    summary: `Retrieved ${trades.length} trades & ${decisions.length} decisions for ${ticker}`,
+                    summary: `Retrieved context for ${ticker}`,
                 },
             };
         }
 
+        const client = dbClient as {
+            from: (table: string) => { select: (cols: string) => DbGenericQuery };
+        };
+
+        const tradesRes = await client
+            .from('trades')
+            .select(
+                'id, portfolio_id, ticker, signal, quantity, price, realized_pnl, reasoning, executed_at',
+            )
+            .eq('ticker', ticker)
+            .order('executed_at', { ascending: false })
+            .limit(limit);
+
+        const decisionsRes = await client
+            .from('decisions')
+            .select('id, model_name, ticker, signal, reasoning, confidence, status, created_at')
+            .eq('ticker', ticker)
+            .order('created_at', { ascending: false })
+            .limit(5);
+
+        const queryError = tradesRes.error ?? decisionsRes.error;
+        if (queryError) {
+            return {
+                result: JSON.stringify({
+                    error: `Failed to fetch stock context for '${ticker}': ${formatDbErrorMessage(queryError)}`,
+                }),
+                trace: {
+                    tool_name: 'get_stock_context_and_trades',
+                    summary: `Error fetching ${ticker}`,
+                },
+            };
+        }
+
+        const trades = tradesRes.data || [];
+        const decisions = decisionsRes.data || [];
+
         return {
             result: JSON.stringify({
                 ticker,
-                trade_count: 1,
-                recent_trades: [
-                    { ticker, action: 'BUY', price: 150.0, thesis: 'Simulated thesis' },
-                ],
+                trade_count: trades.length,
+                recent_trades: trades,
+                recent_decisions: decisions,
             }),
             trace: {
                 tool_name: 'get_stock_context_and_trades',
-                summary: `Retrieved context for ${ticker}`,
+                summary: `Retrieved ${trades.length} trades & ${decisions.length} decisions for ${ticker}`,
             },
         };
     } catch (err: unknown) {
@@ -639,6 +679,15 @@ export async function executeGetMySavedThesesTool(
 ): Promise<{ result: string; trace: ToolTrace }> {
     const ticker = args.ticker ? String(args.ticker).trim().toUpperCase() : null;
     const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 20);
+    if (!userId?.trim()) {
+        return {
+            result: JSON.stringify({ error: 'Authentication required to access saved theses.' }),
+            trace: {
+                tool_name: 'get_my_saved_theses',
+                summary: 'Rejected unauthenticated saved-theses lookup',
+            },
+        };
+    }
 
     try {
         if (dbClient && typeof dbClient === 'object' && 'from' in dbClient) {
@@ -691,6 +740,7 @@ const TOOL_EXECUTORS: Record<string, ToolExecutor> = {
     get_market_sentiment_and_newsletter: (args, client) => executeMarketSentimentTool(args, client),
     get_my_saved_theses: (args, client, userId) =>
         executeGetMySavedThesesTool(args, client, userId),
+    query_database_table: (args, client) => executeDatabaseQueryTool(args, client),
 };
 
 export async function executeChatTool(
@@ -703,5 +753,11 @@ export async function executeChatTool(
     if (executor) {
         return await executor(args, dbClient, userId);
     }
-    return await executeDatabaseQueryTool(args, dbClient);
+    return {
+        result: JSON.stringify({ error: `Unknown tool: '${toolName}'` }),
+        trace: {
+            tool_name: toolName,
+            summary: `Rejected unknown tool '${toolName}'`,
+        },
+    };
 }

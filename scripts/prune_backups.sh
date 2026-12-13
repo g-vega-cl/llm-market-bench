@@ -53,7 +53,10 @@ for f in "${all[@]}"; do
     fi
 done
 mapfile -t months < <(printf '%s\n' "${!first_of_month[@]}" | sort)
-for month in "${months[@]: -$MONTHLY_KEEP}"; do
+mstart=$(( ${#months[@]} - MONTHLY_KEEP ))
+[ "$mstart" -lt 0 ] && mstart=0
+for month in "${months[@]:mstart}"; do
+    [ -n "$month" ] || continue
     keep["${first_of_month[$month]}"]=1
 done
 

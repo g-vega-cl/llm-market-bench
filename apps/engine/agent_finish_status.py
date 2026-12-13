@@ -121,7 +121,7 @@ def format_status_line(git_state: GitState, *, verify_passed: bool = False) -> s
     if not git_state.in_git_repo:
         return "non-git"
     tree = "clean" if git_state.dirty_count == 0 else f"{git_state.dirty_count} dirty"
-    suffix = " | VERIFIED" if verify_passed and git_state.dirty_count == 0 else ""
+    suffix = " | VERIFIED" if verify_passed else ""
     return f"{git_state.branch} | {tree}{suffix}"
 
 
@@ -222,9 +222,18 @@ def _handle_hermes_pre_verify() -> int:
     final_response = str(raw_response or "")
     changed_paths = extra.get("changed_paths") if "changed_paths" in extra else payload.get("changed_paths")
     edited = bool(changed_paths) if isinstance(changed_paths, list) else True
+    verify_passed = bool(
+        extra.get("verify_passed") if "verify_passed" in extra else payload.get("verify_passed", False)
+    )
 
     git_state = inspect_git_state(cwd)
-    outcome = evaluate_turn(git_state, final_response, edited=edited, require_verify_on_ready=False)
+    outcome = evaluate_turn(
+        git_state,
+        final_response,
+        edited=edited,
+        verify_passed=verify_passed,
+        require_verify_on_ready=False,
+    )
     if not outcome.ok and outcome.nudge_reason:
         print(json.dumps({"action": "continue", "message": outcome.nudge_reason}))
     else:
@@ -271,13 +280,13 @@ def _handle_status(cwd: Path) -> int:
     tree = "clean" if git_state.dirty_count == 0 else f"{git_state.dirty_count} dirty"
     if git_state.dirty_count > 0:
         suggested_state = TurnState.CODING.value
-        suggested_next = "Commit task files and run /verify."
+        suggested_next = "Run /verify; once green, report State: READY_TO_SHIP (do not commit without asking)."
     elif git_state.uses_worktree_workflow and git_state.is_main_branch:
         suggested_state = TurnState.ALIGNING.value
         suggested_next = "Create a worktree (`./scripts/worktree-new.sh <slug>`) for feature work."
     else:
-        suggested_state = TurnState.VERIFYING.value
-        suggested_next = "Run /verify if not yet green on HEAD, then reply /ship."
+        suggested_state = TurnState.CODING.value
+        suggested_next = "Run /verify if not yet green on HEAD, then report State: READY_TO_SHIP."
 
     print(f"Branch: {git_state.branch}")
     print(f"Tree:   {tree}")

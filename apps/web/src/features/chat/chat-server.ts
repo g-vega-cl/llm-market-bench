@@ -174,7 +174,8 @@ function extractOffTopicFlag(rawContent: string | null): {
 async function processToolCalls(
     assistantMsg: ChatMessage,
     messagesToSend: ChatMessage[],
-    db: unknown,
+    publicDb: unknown,
+    adminDb: unknown,
     accumulatedTraces: ToolTrace[],
     userId?: string,
 ): Promise<void> {
@@ -188,7 +189,13 @@ async function processToolCalls(
             parsedArgs = {};
         }
 
-        const { result, trace } = await executeChatTool(tc.function.name, parsedArgs, db, userId);
+        const toolDb = tc.function.name === 'get_my_saved_theses' ? adminDb : publicDb;
+        const { result, trace } = await executeChatTool(
+            tc.function.name,
+            parsedArgs,
+            toolDb,
+            userId,
+        );
         accumulatedTraces.push(trace);
 
         messagesToSend.push({
@@ -293,16 +300,17 @@ export async function handleChatMessage(
     },
     onStrike?: StrikeHandler,
 ): Promise<ChatMessage> {
-    const { getDbAdminClient } = await import('~/lib/db');
+    const { getDbAdminClient, getDbServerClient } = await import('~/lib/db');
     const callerId = caller.kind === 'user' ? caller.userId : caller.guestId;
 
     assertProxyConfigured();
 
-    const db = getDbAdminClient();
-    if (caller.kind === 'guest') await chargeGuestChatBudget(db, caller.guestId);
+    const publicDb = getDbServerClient();
+    const adminDb = getDbAdminClient();
+    if (caller.kind === 'guest') await chargeGuestChatBudget(adminDb, caller.guestId);
 
     const model = caller.kind === 'guest' ? CHAT_GUEST_PROXY_MODEL : CHAT_PROXY_MODEL;
-    const schemaSummary = await getDatabaseSchemaSummary(db);
+    const schemaSummary = await getDatabaseSchemaSummary(publicDb);
     const systemPrompt = buildSystemPrompt(schemaSummary);
 
     const messagesToSend: ChatMessage[] = [
@@ -317,7 +325,14 @@ export async function handleChatMessage(
         messagesToSend.push(assistantMsg);
 
         if (assistantMsg.tool_calls?.length) {
-            await processToolCalls(assistantMsg, messagesToSend, db, accumulatedTraces, callerId);
+            await processToolCalls(
+                assistantMsg,
+                messagesToSend,
+                publicDb,
+                adminDb,
+                accumulatedTraces,
+                callerId,
+            );
             continue;
         }
 

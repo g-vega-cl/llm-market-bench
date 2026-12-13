@@ -145,6 +145,11 @@ TOOL_DISPATCH_TABLE = {
         discount_rate=args.get("discount_rate"),
         terminal_growth=args.get("terminal_growth", 0.025),
     ),
+    "fetch_daily_newsletter": lambda ticker, args, mn, kw: tools.execute_fetch_daily_newsletter_tool(
+        session=args.get("session", "latest"),
+        target_date=args.get("target_date"),
+        include_full_content=args.get("include_full_content", True),
+    ),
     "fetch_newsletter_content": lambda ticker, args, mn, kw: tools.execute_fetch_newsletter_content_tool(
         args.get("source_ids", [])
     ),

@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
 -- Grant schema usage
 GRANT USAGE ON SCHEMA public, auth TO anon, authenticated, service_role;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO anon, authenticated, service_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth TO service_role;
 
 -- Create LLM Reasoning Logs table
 CREATE TABLE IF NOT EXISTS public.llm_reasoning_logs (
@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS public.tool_execution_logs (
 CREATE INDEX IF NOT EXISTS idx_tool_logs_tool_name ON public.tool_execution_logs(tool_name);
 CREATE INDEX IF NOT EXISTS idx_tool_logs_created_at ON public.tool_execution_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_tool_logs_model_name ON public.tool_execution_logs(model_name);
+ALTER TABLE public.tool_execution_logs ENABLE ROW LEVEL SECURITY;
 
 -- Create Gov Macro Liquidity table
 CREATE TABLE IF NOT EXISTS public.gov_macro_liquidity (
@@ -148,9 +149,11 @@ CREATE INDEX IF NOT EXISTS idx_whale_stakes_filer
 CREATE INDEX IF NOT EXISTS idx_whale_stakes_filing_date 
     ON public.institutional_whale_stakes(filing_date DESC);
 
--- Grant table access
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated, postgres;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, postgres;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO anon, authenticated, postgres;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO anon, authenticated, postgres;
+-- Grant table access (read-only by default for anon/authenticated; full DML for service_role/postgres)
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role, postgres;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role, postgres;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO service_role, postgres;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO service_role, postgres;
 

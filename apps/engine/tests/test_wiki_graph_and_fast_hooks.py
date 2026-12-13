@@ -420,6 +420,7 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
     fake_repo = tmp_path / "repo"
     (fake_repo / "scripts").mkdir(parents=True)
     (fake_repo / "apps" / "engine" / ".venv" / "bin").mkdir(parents=True)
+    (fake_repo / ".husky" / "_").mkdir(parents=True)
     shutil.copy2(script, fake_repo / "scripts" / "worktree-new.sh")
 
     log_file = tmp_path / "calls.log"
@@ -436,7 +437,7 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
         'if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "list" ]; then\n'
         f'  printf "worktree {fake_repo}\\n"\n'
         'elif [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then\n'
-        '  mkdir -p "$7/apps/engine"\n'
+        '  mkdir -p "$7/apps/engine" "$7/.husky"\n'
         "fi\n"
     )
     git_stub.chmod(0o755)
@@ -479,6 +480,9 @@ def test_ci_concurrency_ruff_safety_rules_and_worktree_new(tmp_path):
     venv_link = fake_repo / ".worktrees" / "my-task" / "apps" / "engine" / ".venv"
     assert venv_link.is_symlink()
     assert venv_link.resolve() == (fake_repo / "apps" / "engine" / ".venv").resolve()
+    husky_link = fake_repo / ".worktrees" / "my-task" / ".husky" / "_"
+    assert husky_link.is_symlink()
+    assert husky_link.resolve() == (fake_repo / ".husky" / "_").resolve()
 
     # Duplicate slug fails fast.
     dup_res = subprocess.run(

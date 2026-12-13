@@ -80,6 +80,8 @@ class TestAlpacaBrokerInit:
             patch("execution.alpaca_broker.ALPACA_ENABLED", True),
             patch("execution.alpaca_broker.ALPACA_API_KEY", "test-key"),
             patch("execution.alpaca_broker.ALPACA_SECRET_KEY", "test-secret"),
+            patch("execution.alpaca_broker.ALPACA_API_KEY_ACC0002", None),
+            patch("execution.alpaca_broker.ALPACA_SECRET_KEY_ACC0002", None),
         ):
             with patch("execution.alpaca_broker.TradingClient") as MockTC:
                 broker = AlpacaBroker()
@@ -173,6 +175,7 @@ class TestSubmitLimitOrder:
         """submit_limit_order stamps DISABLED without hitting Alpaca when _client is None."""
         broker = AlpacaBroker()
         broker._client = None
+        broker._clients = {}
         trade_id = uuid4()
 
         with patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update:
@@ -537,6 +540,7 @@ class TestMarketOrderReporting:
         """No client (missing keys / disabled) reports and persists DISABLED, never a fake success."""
         broker = AlpacaBroker()
         broker._client = None
+        broker._clients = {}
         trade_id = uuid4()
 
         with patch.object(broker, "_update_trade", new_callable=AsyncMock) as mock_update:

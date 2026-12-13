@@ -343,3 +343,55 @@ def test_new_status_text_columns_have_check_constraints():
             f"Migration {filename} adds unconstrained *status TEXT column(s) {unconstrained}. "
             "Add an explicit CHECK constraint enumerating valid states (see wiki/concepts/state-machines.md)."
         )
+
+
+def test_security_definer_mutating_rpcs_revoked_from_public_anon_authenticated():
+    """Sensitive SECURITY DEFINER mutating RPCs must revoke PUBLIC/anon/authenticated and pin search_path."""
+    migration_files = _get_migration_sql_files()
+    protected_rpcs = (
+        "open_daily_session_leg",
+        "close_daily_session_leg",
+        "pop_next_queue_item",
+        "cleanup_old_market_feelings",
+        "cleanup_old_correlation_runs",
+    )
+    for fn_name in protected_rpcs:
+        revoked = False
+        pinned_search_path = False
+        re_grant = re.compile(
+            rf"GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+(?:PUBLIC\.)?{fn_name.upper()}\s*\([^)]*\)\s+TO\s+([^;]+);",
+            re.IGNORECASE,
+        )
+        re_revoke = re.compile(
+            rf"REVOKE\s+ALL\s+ON\s+FUNCTION\s+(?:PUBLIC\.)?{fn_name.upper()}\s*\([^)]*\)\s+FROM\s+([^;]+);",
+            re.IGNORECASE,
+        )
+        re_search_path = re.compile(
+            rf"ALTER\s+FUNCTION\s+(?:PUBLIC\.)?{fn_name.upper()}\s*\([^)]*\)\s+SET\s+SEARCH_PATH\s*=",
+            re.IGNORECASE,
+        )
+        for _filename, content in migration_files:
+            if fn_name not in content.lower():
+                continue
+            upper = content.upper()
+            if (rev := re_revoke.search(upper)) and all(r in rev.group(1) for r in ("PUBLIC", "ANON", "AUTHENTICATED")):
+                revoked = True
+            for g in re_grant.finditer(upper):
+                if revoked and any(r in g.group(1) for r in ("PUBLIC", "ANON", "AUTHENTICATED")):
+                    revoked = False
+            if re_search_path.search(upper):
+                pinned_search_path = True
+        assert revoked, f"SECURITY DEFINER RPC {fn_name} must be revoked from PUBLIC, anon, authenticated"
+        assert pinned_search_path, f"SECURITY DEFINER RPC {fn_name} must pin SET search_path = public"
+
+
+def test_tool_execution_logs_managed_with_rls_in_migrations():
+    """tool_execution_logs must be captured in db/migrations with RLS enabled and explicit policy."""
+    combined = "\n".join(content for _, content in _get_migration_sql_files())
+    assert re.search(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?tool_execution_logs", combined, re.I)
+    assert re.search(
+        r"ALTER\s+TABLE\s+(?:ONLY\s+)?(?:public\.)?tool_execution_logs\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY",
+        combined,
+        re.I,
+    )
+    assert re.search(r"CREATE\s+POLICY\s+[^;]+ON\s+(?:public\.)?tool_execution_logs", combined, re.I)

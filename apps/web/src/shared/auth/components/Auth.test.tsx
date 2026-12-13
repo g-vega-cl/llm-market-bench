@@ -32,78 +32,40 @@ describe('Auth — layout and disclaimers', () => {
                 /paper trading only\. not financial advice\. no returns guaranteed\./i,
             ),
         ).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /public sample backtest/i })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: /audited leaderboard/i })).toHaveAttribute(
             'href',
-            '/recipes-demo',
+            '/leaderboard',
         );
+        expect(
+            screen.queryByRole('link', { name: /public sample backtest/i }),
+        ).not.toBeInTheDocument();
     });
 
-    it('promises real-time bot execution in the login subtitle', () => {
+    it('renders Google sign-in copy without retired recipe studio messaging', () => {
         render(<Auth />);
         expect(
             screen.getByText(
-                'Sign in with Google to run backtests, save trading bots, and run your bots in real time.',
+                'Sign in with Google to save investment theses, continue Benchify Chat sessions, and manage your profile.',
             ),
         ).toBeInTheDocument();
-    });
-});
-
-describe('Auth — recipe beta panel', () => {
-    const panelProps = {
-        actionText: 'Sign in to Benchify',
-    };
-
-    it('shows the Recipe Studio beta panel when the redirect target is /recipes', () => {
-        render(<Auth {...panelProps} redirectPath="/recipes?recipeId=rec-1" />);
-
-        expect(screen.getByText('Strategy Recipe Studio — Free Beta Access')).toBeInTheDocument();
-        expect(screen.getByText(/15 tokens a week/i)).toBeInTheDocument();
-        expect(screen.getByText(/live paper turns every 30 minutes/i)).toBeInTheDocument();
-        expect(screen.queryByText(/3 live paper turns\/day/i)).not.toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /public sample backtest/i })).toHaveAttribute(
-            'href',
-            '/recipes-demo',
-        );
+        expect(screen.queryByText(/Strategy Recipe Studio/i)).not.toBeInTheDocument();
     });
 
-    it('hides the panel for /recipes-demo and unrelated redirect targets', () => {
-        const { rerender } = render(<Auth {...panelProps} redirectPath="/recipes-demo" />);
-        expect(
-            screen.queryByText('Strategy Recipe Studio — Free Beta Access'),
-        ).not.toBeInTheDocument();
-
-        rerender(<Auth {...panelProps} redirectPath="/portfolios" />);
-        expect(
-            screen.queryByText('Strategy Recipe Studio — Free Beta Access'),
-        ).not.toBeInTheDocument();
-    });
-
-    it('shows the draft-preserved panel when redirecting back to /build and links to /signup from login', () => {
-        render(<Auth redirectPath="/build" />);
-        expect(screen.getByText('Your draft stays saved in this browser')).toBeInTheDocument();
+    it('links between login and signup while preserving redirectPath', () => {
+        const { rerender } = render(<Auth redirectPath="/chat" />);
         expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute(
             'href',
-            '/signup?redirect=%2Fbuild',
+            '/signup?redirect=%2Fchat',
         );
-    });
 
-    it('shows starter-specific copy instead of draft copy when redirecting to /build?starter=', () => {
-        render(<Auth redirectPath="/build?starter=Trump%20%26%20Chips" />);
-        expect(screen.getByText('Starter recipe selected — sign in to open')).toBeInTheDocument();
-        expect(
-            screen.queryByText('Your draft stays saved in this browser'),
-        ).not.toBeInTheDocument();
-    });
-
-    it('renders explicit create-account copy and Google signup button in signup mode', () => {
-        render(<Auth mode="signup" redirectPath="/build" />);
+        rerender(<Auth mode="signup" redirectPath="/chat" />);
         expect(
             screen.getByRole('heading', { name: /create your benchify account/i }),
         ).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /sign up with google/i })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute(
             'href',
-            '/login?redirect=%2Fbuild',
+            '/login?redirect=%2Fchat',
         );
     });
 });

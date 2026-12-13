@@ -26,30 +26,11 @@ function initialPhaseFromErrorCode(errorCode?: string): AuthPhase {
     return message ? { kind: 'error', message } : { kind: 'idle' };
 }
 
-function isRecipesPath(path: string): boolean {
-    const pathname = path.split(/[?#]/)[0]?.replace(/\/+$/, '') || '/';
-    return pathname === '/recipes' || pathname.startsWith('/recipes/');
-}
-
-function isBuildPath(path: string): boolean {
-    const pathname = path.split(/[?#]/)[0]?.replace(/\/+$/, '') || '/';
-    return pathname === '/build';
-}
-
-function hasStarterParam(path: string): boolean {
-    const query = path.split('?')[1]?.split('#')[0] ?? '';
-    return new URLSearchParams(query).has('starter');
-}
-
-function resolveAuthSubtitle(isSignup: boolean, isRecipesGate: boolean): string {
+function resolveAuthSubtitle(isSignup: boolean): string {
     if (isSignup) {
-        return isRecipesGate
-            ? 'Create a free Benchify account with Google to run backtests and live paper sessions in Strategy Recipe Studio. No separate username or password needed.'
-            : 'Create a free Benchify account with Google to build trading bots, run backtests, and track live paper results. Your account is created automatically on first sign-in.';
+        return 'Create a free Benchify account with Google to save investment theses, ask Benchify Chat, and track audited LLM strategies. No separate username or password needed.';
     }
-    return isRecipesGate
-        ? 'Sign in with Google to run backtests and live paper sessions in Strategy Recipe Studio.'
-        : 'Sign in with Google to run backtests, save trading bots, and run your bots in real time.';
+    return 'Sign in with Google to save investment theses, continue Benchify Chat sessions, and manage your profile.';
 }
 
 function GoogleIcon() {
@@ -72,39 +53,6 @@ function GoogleIcon() {
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.47 2.18 7.07 4.56l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
             />
         </svg>
-    );
-}
-
-function resolveGateCallout(returnPath: string): { title: string; body: string } | null {
-    if (isRecipesPath(returnPath)) {
-        return {
-            title: 'Strategy Recipe Studio — Free Beta Access',
-            body: 'Sign in with Google to get 15 tokens a week for 2-week paper backtests, and live paper turns every 30 minutes.',
-        };
-    }
-    if (!isBuildPath(returnPath)) {
-        return null;
-    }
-    if (hasStarterParam(returnPath)) {
-        return {
-            title: 'Starter recipe selected — sign in to open',
-            body: 'Sign in with Google to load this starter bot directly in Strategy Recipe Studio with 15 tokens a week — one buys a paper backtest or a week of live paper trading.',
-        };
-    }
-    return {
-        title: 'Your draft stays saved in this browser',
-        body: "After signing in, you'll return directly to the builder to align your strategy and run 2-week paper backtests — 15 tokens a week, one per backtest or per live bot week.",
-    };
-}
-
-function AuthGateCallout({ returnPath }: { returnPath: string }) {
-    const callout = resolveGateCallout(returnPath);
-    if (!callout) return null;
-    return (
-        <div className="voxel-trough p-4 flex flex-col gap-2 text-xs font-normal text-voxel-muted">
-            <span className="text-sm font-bold text-voxel-ink">{callout.title}</span>
-            <span className="leading-relaxed">{callout.body}</span>
-        </div>
     );
 }
 
@@ -150,7 +98,6 @@ export function Auth({
     }, []);
 
     const returnPath = redirectPath ?? browserReturnPath;
-    const isRecipesGate = isRecipesPath(returnPath);
     const isRedirecting = phase.kind === 'redirecting';
     const alternateAuthHref = `${isSignup ? '/login' : '/signup'}${
         returnPath && returnPath !== '/' ? `?redirect=${encodeURIComponent(returnPath)}` : ''
@@ -191,7 +138,7 @@ export function Auth({
                         {headingText}
                     </h1>
                     <p className="text-xs font-normal leading-relaxed text-voxel-muted">
-                        {resolveAuthSubtitle(isSignup, isRecipesGate)}
+                        {resolveAuthSubtitle(isSignup)}
                     </p>
                 </div>
 
@@ -225,8 +172,6 @@ export function Auth({
                           : 'Continue with Google'}
                 </Button>
 
-                <AuthGateCallout returnPath={returnPath} />
-
                 <div className="voxel-trough p-4 flex flex-col gap-2 text-xs font-normal text-voxel-muted">
                     <span className="text-sm font-bold text-voxel-ink">
                         Research &amp; paper trading only
@@ -256,8 +201,8 @@ export function Auth({
                         </a>
                         .
                     </p>
-                    <a href="/recipes-demo" className="text-accent hover:underline">
-                        Or inspect a public sample backtest first →
+                    <a href="/leaderboard" className="text-accent hover:underline">
+                        Or inspect the audited leaderboard first →
                     </a>
                 </div>
             </Card>

@@ -15,7 +15,6 @@ import {
     Skeleton,
 } from '@llm-market-bench/ui-design-system';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import * as React from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
@@ -37,8 +36,11 @@ import {
     type LeaderboardSortField,
 } from '../api/fetch-leaderboard';
 import { fetchLeaderboardTopPlots } from '../api/fetch-top-plots';
+import { fetchLeaderboardTopWinners } from '../api/fetch-top-winners';
 import { LeaderboardCards } from '../components/LeaderboardCards';
 import { LeaderboardPlotLegend, type PlotLegendSeries } from '../components/LeaderboardPlotLegend';
+import { LeaderboardPodium } from '../components/LeaderboardPodium';
+import { LeaderboardReceiptsStrip } from '../components/LeaderboardReceiptsStrip';
 import {
     DEFAULT_PLOTTED_SERIES,
     LEADERBOARD_PAGE_SIZE,
@@ -70,8 +72,26 @@ const getLeaderboardTopPlotsFn = createServerFn({ method: 'GET' })
         },
     );
 
+/**
+ * The winner trio. A separate read from the standings because that one follows
+ * the reader's sort, and a sort the reader picked must not reorder the cards that
+ * claim to be the best returns.
+ */
+const getLeaderboardTopWinnersFn = createServerFn({ method: 'GET' })
+    .validator((d: { timeWindowDays: number | null; category: LeaderboardCategory }) => d)
+    .handler(
+        async ({
+            data,
+        }: {
+            data: { timeWindowDays: number | null; category: LeaderboardCategory };
+        }) => {
+            return fetchLeaderboardTopWinners(data);
+        },
+    );
+
 interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
+    initialTopWinners?: LLMLeaderboardRow[];
     initialAtmosphere?: AtmospherePhase;
     initialComparisonData?: ComparisonPayload;
     initialTrustAudits?: Record<string, PortfolioTrustAudit>;
@@ -119,30 +139,17 @@ function placeholderFor(keepPrevious: boolean) {
     return keepPrevious ? keepPreviousData : undefined;
 }
 
-interface ReceiptsSummary {
-    auditedCount: number;
-    totalFills: number;
-    alpacaMatchPct: number;
-    latestDate: string;
+/**
+ * The SSR payload only answers the default query; any other window or cohort has
+ * to be read again, so the seed must not leak into it.
+ */
+function seedFor<T>(isDefault: boolean, value: T): T | undefined {
+    return isDefault ? value : undefined;
 }
 
-/** Aggregate live audit & Alpaca paper-order receipt coverage for the hero bar. */
-function summarizeReceipts(audits: Record<string, PortfolioTrustAudit>): ReceiptsSummary | null {
-    const entries = Object.values(audits);
-    if (entries.length === 0) return null;
-    const totalFills = entries.reduce((sum, a) => sum + (a.total_trades ?? 0), 0);
-    const alpacaMatchPct =
-        totalFills > 0
-            ? entries.reduce(
-                  (sum, a) => sum + (a.alpaca_match_pct ?? 0) * (a.total_trades ?? 0),
-                  0,
-              ) / totalFills
-            : entries.reduce((sum, a) => sum + (a.alpaca_match_pct ?? 0), 0) / entries.length;
-    const latestDate = entries.reduce(
-        (latest, a) => (a.as_of_date > latest ? a.as_of_date : latest),
-        entries[0]?.as_of_date ?? '',
-    );
-    return { auditedCount: entries.length, totalFills, alpacaMatchPct, latestDate };
+/** The window the trio was read for, printed on the cards so a stale set says so. */
+function windowLabelFor(timeframe: number | null): string {
+    return WINDOWS.find((w) => w.value === timeframe)?.label ?? 'ALL';
 }
 
 /** Percent change across the window slice, the same anchor the cards read. */
@@ -156,6 +163,7 @@ function benchmarkReturn(points: { price: number }[] | undefined): number | null
 
 export function LeaderboardPage({
     initialData,
+    initialTopWinners = [],
     initialAtmosphere,
     initialComparisonData,
     initialTrustAudits = {},
@@ -198,7 +206,7 @@ export function LeaderboardPage({
             });
             return result ?? EMPTY_LEADERBOARD_PAGE;
         },
-        initialData: isDefaultQuery ? initialData : undefined,
+        initialData: seedFor(isDefaultQuery, initialData),
         staleTime: 60_000,
         refetchOnWindowFocus: false,
         placeholderData: placeholderFor(keepPreviousRef.current),
@@ -215,6 +223,22 @@ export function LeaderboardPage({
         initialData: isDefaultQuery ? (initialData?.rows ?? []) : undefined,
         staleTime: 60_000,
         refetchOnWindowFocus: false,
+    });
+
+    const topWinnersQuery = useQuery<LLMLeaderboardRow[]>({
+        queryKey: ['leaderboard-top-winners', timeframe, category],
+        queryFn: async () => {
+            const winners = await getLeaderboardTopWinnersFn({
+                data: { timeWindowDays: timeframe, category },
+            });
+            return winners ?? [];
+        },
+        initialData: seedFor(isDefaultQuery, initialTopWinners),
+        staleTime: 60_000,
+        refetchOnWindowFocus: false,
+        // Keep the previous window's cards on screen, dimmed, rather than
+        // dropping the block and shifting the chart under the reader.
+        placeholderData: keepPreviousData,
     });
 
     const comparisonQuery = useQuery<ComparisonPayload>({
@@ -395,44 +419,10 @@ export function LeaderboardPage({
                         <div className="flex flex-col gap-1 min-w-0 flex-1 basis-72">
                             <h1 className="text-lg font-bold text-voxel-ink">Audited Strategies</h1>
                             <p className="text-xs font-normal text-voxel-muted leading-relaxed">
-                                Live LLM and systematic trading portfolios benchmarked against SPY
-                                with full trade ledgers and external Alpaca paper-order receipts.
+                                Live LLM and systematic portfolios benchmarked against SPY, with
+                                full ledgers and external Alpaca receipts.
                             </p>
-                            {(() => {
-                                const receipts = summarizeReceipts(initialTrustAudits);
-                                return (
-                                    <div
-                                        data-testid="receipts-summary"
-                                        className="voxel-trough px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-normal font-mono text-voxel-muted"
-                                    >
-                                        {receipts ? (
-                                            <>
-                                                <span className="text-voxel-ink whitespace-nowrap">
-                                                    {receipts.auditedCount} audited
-                                                </span>
-                                                <span className="whitespace-nowrap">
-                                                    {receipts.totalFills.toLocaleString('en-US')}{' '}
-                                                    fills · Alpaca{' '}
-                                                    {receipts.alpacaMatchPct.toFixed(0)}%
-                                                </span>
-                                                <span className="whitespace-nowrap">
-                                                    As of {receipts.latestDate}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            <span className="whitespace-nowrap">
-                                                Live SPY audit pending post-close run
-                                            </span>
-                                        )}
-                                        <Link
-                                            to="/audits"
-                                            className="text-accent hover:underline whitespace-nowrap ml-auto"
-                                        >
-                                            Ledger receipts →
-                                        </Link>
-                                    </div>
-                                );
-                            })()}
+                            <LeaderboardReceiptsStrip audits={initialTrustAudits} />
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <SceneHudControls
@@ -490,64 +480,78 @@ export function LeaderboardPage({
                     <Skeleton variant="block" className="h-96" />
                 ) : (
                     <>
-                        <div className="flex flex-wrap items-center justify-between gap-4 min-w-0">
-                            <div className="flex flex-wrap items-end gap-2 ml-auto">
-                                <div className="flex flex-col gap-1 min-w-0">
-                                    <Label htmlFor="benchmark-select">Benchmark</Label>
-                                    <Select
-                                        id="benchmark-select"
-                                        aria-label="Benchmark"
-                                        value={benchmark}
-                                        onChange={(e) => setBenchmark(e.target.value)}
-                                        options={BENCHMARK_OPTIONS.map((opt) => ({
-                                            label: `${opt.label} (${opt.ticker})`,
-                                            value: opt.ticker,
-                                        }))}
-                                    />
-                                </div>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    colorScheme="neutral"
-                                    onClick={handlePlotTop}
-                                >
-                                    Top {DEFAULT_PLOTTED_SERIES}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    colorScheme="neutral"
-                                    onClick={handleClearPlot}
-                                >
-                                    Clear
-                                </Button>
-                            </div>
-                        </div>
+                        <section
+                            aria-label="Top winners and performance comparison"
+                            className="flex flex-col gap-4 min-w-0"
+                        >
+                            <LeaderboardPodium
+                                rows={topWinnersQuery.data}
+                                benchmarkTicker={benchmark}
+                                benchmarkReturnPct={benchmarkReturnPct}
+                                periodLabel={windowLabelFor(timeframe)}
+                                isUpdating={topWinnersQuery.isFetching}
+                                hasError={topWinnersQuery.isError}
+                            />
 
-                        <PortfolioComparisonChart
-                            data={slice.portfolios}
-                            benchmarkData={slice.benchmarkData}
-                            selectedBenchmark={benchmark}
-                            timeframe={timeframeKey(timeframe)}
-                            hideSelector
-                            selectedIds={plottedIds}
-                            onSelectionChange={(ids) =>
-                                setManualSelection({ key: selectionKey, ids })
-                            }
-                            maxSelected={MAX_PLOTTED_SERIES}
-                            legend={
-                                <LeaderboardPlotLegend
-                                    series={legendSeries}
-                                    benchmarkTicker={benchmark}
-                                    benchmarkLabel={benchmarkLabel}
-                                    benchmarkReturnPct={benchmarkReturnPct}
-                                    hasPlottableRows={rows.some((row) => !!row.portfolio_id)}
-                                    onToggle={handleTogglePlot}
-                                />
-                            }
-                        />
+                            <div className="flex flex-wrap items-center justify-between gap-4 min-w-0">
+                                <div className="flex flex-wrap items-end gap-2 ml-auto">
+                                    <div className="flex flex-col gap-1 min-w-0">
+                                        <Label htmlFor="benchmark-select">Benchmark</Label>
+                                        <Select
+                                            id="benchmark-select"
+                                            aria-label="Benchmark"
+                                            value={benchmark}
+                                            onChange={(e) => setBenchmark(e.target.value)}
+                                            options={BENCHMARK_OPTIONS.map((opt) => ({
+                                                label: `${opt.label} (${opt.ticker})`,
+                                                value: opt.ticker,
+                                            }))}
+                                        />
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        colorScheme="neutral"
+                                        onClick={handlePlotTop}
+                                    >
+                                        Top {DEFAULT_PLOTTED_SERIES}
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        colorScheme="neutral"
+                                        onClick={handleClearPlot}
+                                    >
+                                        Clear
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <PortfolioComparisonChart
+                                data={slice.portfolios}
+                                benchmarkData={slice.benchmarkData}
+                                selectedBenchmark={benchmark}
+                                timeframe={timeframeKey(timeframe)}
+                                hideSelector
+                                selectedIds={plottedIds}
+                                onSelectionChange={(ids) =>
+                                    setManualSelection({ key: selectionKey, ids })
+                                }
+                                maxSelected={MAX_PLOTTED_SERIES}
+                                legend={
+                                    <LeaderboardPlotLegend
+                                        series={legendSeries}
+                                        benchmarkTicker={benchmark}
+                                        benchmarkLabel={benchmarkLabel}
+                                        benchmarkReturnPct={benchmarkReturnPct}
+                                        hasPlottableRows={rows.some((row) => !!row.portfolio_id)}
+                                        onToggle={handleTogglePlot}
+                                    />
+                                }
+                            />
+                        </section>
 
                         <LeaderboardCards
                             rows={rows}

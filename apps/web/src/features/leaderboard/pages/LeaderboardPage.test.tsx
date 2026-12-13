@@ -232,10 +232,11 @@ vi.mock('~/features/portfolios/components/PortfolioComparisonChart', () => ({
     ),
 }));
 
-function renderPage(initialData: typeof payload = payload) {
+function renderPage(initialData: typeof payload = payload, topWinners: LLMLeaderboardRow[] = []) {
     return render(
         <LeaderboardPage
             initialData={initialData}
+            initialTopWinners={topWinners}
             initialComparisonData={comparison}
             comparisonFetchFn={async () => comparison}
         />,
@@ -316,6 +317,42 @@ describe('LeaderboardPage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Top 3' }));
         expect(chartIds()).toBe('p-1,p-2,p-3');
+    });
+
+    it('puts the winning trio above the chart', () => {
+        const winner = makeRow({
+            model_name: 'sys-winner',
+            display_name: 'Sys Winner',
+            portfolio_id: 'p-win',
+            return_pct: 9.87,
+            win_rate: 66.7,
+            total_trades: 21,
+        });
+
+        renderPage(payload, [winner]);
+
+        const podium = screen.getByText('RANK 1').closest('ul');
+        const chart = screen.getByTestId('comparison-chart');
+        expect(podium).not.toBeNull();
+        // Source order is what the reader sees: the cards must precede the curves.
+        const relation = (podium as Node).compareDocumentPosition(chart as Node);
+        expect(relation & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByText('+9.87%')).toBeInTheDocument();
+        expect(screen.getByText(/66\.7% win · 21 trades/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Sys Winner/ })).toHaveAttribute(
+            'href',
+            '/portfolios/p-win',
+        );
+    });
+
+    it('re-queries the trio for the window the reader picked', () => {
+        renderPage();
+        capturedKeys.length = 0;
+
+        fireEvent.click(screen.getByRole('button', { name: '7D' }));
+
+        const winnerKeys = capturedKeys.filter((key) => key[0] === 'leaderboard-top-winners');
+        expect(winnerKeys[0]?.[1]).toBe(7);
     });
 
     it('re-queries the standings under the new window', () => {

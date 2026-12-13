@@ -1,0 +1,78 @@
+import type { PortfolioTrustAudit } from '@llm-market-bench/database';
+import { Link } from '@tanstack/react-router';
+
+export interface ReceiptsSummary {
+    auditedCount: number;
+    totalFills: number;
+    alpacaMatchPct: number;
+    latestDate: string;
+}
+
+/**
+ * Aggregate external proof across every audit: how many strategies were audited,
+ * how many fills they hold, and what share of those fills the venue itself
+ * matched. Fills weight the match percentage, so a strategy with 300 fills moves
+ * it more than one with 3.
+ */
+export function summarizeReceipts(
+    audits: Record<string, PortfolioTrustAudit>,
+): ReceiptsSummary | null {
+    const entries = Object.values(audits);
+    if (entries.length === 0) return null;
+
+    const totalFills = entries.reduce((sum, a) => sum + (a.total_trades ?? 0), 0);
+    const alpacaMatchPct =
+        totalFills > 0
+            ? entries.reduce(
+                  (sum, a) => sum + (a.alpaca_match_pct ?? 0) * (a.total_trades ?? 0),
+                  0,
+              ) / totalFills
+            : entries.reduce((sum, a) => sum + (a.alpaca_match_pct ?? 0), 0) / entries.length;
+    const latestDate = entries.reduce(
+        (latest, a) => (a.as_of_date > latest ? a.as_of_date : latest),
+        entries[0]?.as_of_date ?? '',
+    );
+
+    return { auditedCount: entries.length, totalFills, alpacaMatchPct, latestDate };
+}
+
+/**
+ * The one-line evidence strip under the page title: audited strategies, verified
+ * fills, venue match rate, the audit date, and the way to the full ledger.
+ */
+export function LeaderboardReceiptsStrip({
+    audits,
+}: {
+    audits: Record<string, PortfolioTrustAudit>;
+}) {
+    const receipts = summarizeReceipts(audits);
+
+    return (
+        <div
+            data-testid="receipts-summary"
+            className="voxel-trough px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-normal font-mono text-voxel-muted"
+        >
+            {receipts ? (
+                <>
+                    <span className="text-voxel-ink whitespace-nowrap">
+                        {receipts.auditedCount} audited
+                    </span>
+                    <span className="whitespace-nowrap">
+                        {receipts.totalFills.toLocaleString('en-US')} fills · Alpaca{' '}
+                        {receipts.alpacaMatchPct.toFixed(0)}%
+                    </span>
+                    <span className="whitespace-nowrap">As of {receipts.latestDate}</span>
+                </>
+            ) : (
+                <span className="whitespace-nowrap">Live SPY audit pending post-close run</span>
+            )}
+            <Link
+                to="/audits"
+                className="text-accent hover:underline whitespace-nowrap ml-auto"
+                aria-label="Open the full ledger of audit receipts"
+            >
+                Ledger receipts →
+            </Link>
+        </div>
+    );
+}

@@ -54,7 +54,7 @@ def validate_codebase_references(content: str, repo_root: Path, file_rel: str) -
         relative_path = f"{prefix}/{subpath}"
         cleaned_path = relative_path.rstrip(".,;")
 
-        # Skip placeholders, temp-broken test fixtures, runtime env files, or git-ignored dist outputs
+        # Skip placeholders, temp-broken fixtures, or git-ignored generated/runtime artifacts
         if (
             "YYYY-MM" in cleaned_path
             or "nonexistent" in cleaned_path
@@ -62,6 +62,8 @@ def validate_codebase_references(content: str, repo_root: Path, file_rel: str) -
             or "APPEND_SYSTEM.md" in cleaned_path
             or ".env" in cleaned_path
             or ".venv" in cleaned_path
+            or ".husky/_" in cleaned_path
+            or "node_modules" in cleaned_path
             or cleaned_path.endswith("/dist")
             or "/dist/" in cleaned_path
         ):

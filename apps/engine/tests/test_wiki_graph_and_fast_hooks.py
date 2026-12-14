@@ -621,3 +621,14 @@ def test_wiki_lint_validate_agent_context_catches_broken_refs_and_symlinks(tmp_p
     assert "cites retired 'Principle N'" in joined
     assert ".pi/skills/demo: missing or broken symlink" in joined
     assert ".pi/skills/stale: stale or unexpected entry" in joined
+
+    # Clean CI checkouts lack gitignored .husky/_ and node_modules; referencing them must not fail.
+    (tmp_path / ".agents" / "skills" / "demo" / "references").mkdir(parents=True)
+    (tmp_path / ".agents" / "skills" / "demo" / "SKILL.md").write_text("See `.husky/_` hooks.\n")
+    (tmp_path / ".agents" / "skills" / "demo" / "references" / "env.md").write_text(
+        "Install `apps/web/node_modules` first.\n"
+    )
+    (tmp_path / ".pi" / "skills" / "stale").rmdir()
+    (tmp_path / ".pi" / "skills" / "demo").symlink_to(tmp_path / ".agents" / "skills" / "demo")
+    ci_errs = wiki_lint.validate_agent_context(tmp_path)
+    assert ci_errs == []

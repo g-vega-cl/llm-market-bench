@@ -28,7 +28,10 @@ interface LeaderboardPageProps {
 }
 
 const INTRO_SWEEP_MS = 3500;
-const BASE_STEP_MS = 220;
+const MANUAL_BASE_MS = 9000;
+
+const useIsomorphicLayoutEffect =
+    typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
 
 export function LeaderboardPage({
     initialData,
@@ -53,16 +56,21 @@ export function LeaderboardPage({
     const totalSessions = arenaPayload.sessions.length;
     const finalIndex = Math.max(0, totalSessions - 1);
 
-    const [sessionIndex, setSessionIndex] = React.useState<number>(finalIndex);
+    const [playheadProgress, setPlayheadProgress] = React.useState<number>(finalIndex);
     const [playbackMode, setPlaybackMode] = React.useState<'idle' | 'intro' | 'manual'>('idle');
     const [speed, setSpeed] = React.useState<1 | 2 | 5>(1);
     const [tapeMode, setTapeMode] = React.useState<'playhead' | 'latest'>('playhead');
     const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
 
     const hasStartedIntroRef = React.useRef(false);
+    const progressRef = React.useRef<number>(finalIndex);
+    const speedRef = React.useRef<1 | 2 | 5>(speed);
+    speedRef.current = speed;
 
-    // One-shot ~3.5s intro sweep on client hydration (skipped for reduced motion).
-    React.useEffect(() => {
+    const sessionIndex = Math.min(finalIndex, Math.max(0, Math.floor(playheadProgress + 1e-6)));
+
+    // Start the one-shot 3.5s intro sweep before browser paint (skipped for SSR / reduced motion).
+    useIsomorphicLayoutEffect(() => {
         if (hasStartedIntroRef.current || totalSessions <= 1) return;
         hasStartedIntroRef.current = true;
         if (typeof window === 'undefined') return;
@@ -71,62 +79,67 @@ export function LeaderboardPage({
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (reduced) return;
 
-        setSessionIndex(0);
+        progressRef.current = 0;
+        setPlayheadProgress(0);
         setPlaybackMode('intro');
     }, [totalSessions]);
 
-    // Drive intro RAF sweep or manual Play/Replay stepping based on single playbackMode state.
+    // Drive intro and manual Play/Replay via one delta-time RAF clock without resetting on frame updates.
     React.useEffect(() => {
         if (playbackMode === 'idle' || totalSessions <= 1) return;
-
-        if (playbackMode === 'intro') {
-            let rafId = 0;
-            const startTs = performance.now();
-            const tick = (now: number) => {
-                const progress = Math.min(1, (now - startTs) / INTRO_SWEEP_MS);
-                const nextIdx = Math.round(progress * finalIndex);
-                setSessionIndex((prev) => (prev === nextIdx ? prev : nextIdx));
-                if (progress < 1) {
-                    rafId = window.requestAnimationFrame(tick);
-                } else {
-                    setPlaybackMode('idle');
-                }
-            };
-            rafId = window.requestAnimationFrame(tick);
-            return () => window.cancelAnimationFrame(rafId);
-        }
-
-        if (sessionIndex >= finalIndex) {
+        if (progressRef.current >= finalIndex) {
             setPlaybackMode('idle');
             return;
         }
-        const intervalMs = Math.max(35, Math.round(BASE_STEP_MS / speed));
-        const timer = window.setInterval(() => {
-            setSessionIndex((prev) => Math.min(finalIndex, prev + 1));
-        }, intervalMs);
-        return () => window.clearInterval(timer);
-    }, [playbackMode, speed, sessionIndex, finalIndex, totalSessions]);
+
+        let rafId = 0;
+        let lastTs = performance.now();
+        const tick = (now: number) => {
+            const dt = Math.max(0, now - lastTs);
+            lastTs = now;
+            const durationMs =
+                playbackMode === 'intro' ? INTRO_SWEEP_MS : MANUAL_BASE_MS / speedRef.current;
+            const deltaProgress = durationMs > 0 ? (dt / durationMs) * finalIndex : finalIndex;
+            const nextProgress = Math.min(finalIndex, progressRef.current + deltaProgress);
+            progressRef.current = nextProgress;
+            setPlayheadProgress(nextProgress);
+            if (nextProgress < finalIndex) {
+                rafId = window.requestAnimationFrame(tick);
+            } else {
+                setPlaybackMode('idle');
+            }
+        };
+        rafId = window.requestAnimationFrame(tick);
+        return () => window.cancelAnimationFrame(rafId);
+    }, [playbackMode, finalIndex, totalSessions]);
 
     const frame = React.useMemo(
         () => buildArenaFrame(arenaPayload, sessionIndex, tapeMode, selectedPortfolioId),
         [arenaPayload, sessionIndex, tapeMode, selectedPortfolioId],
     );
 
-    const handleScrub = React.useCallback((nextIdx: number) => {
-        setPlaybackMode('idle');
-        setSessionIndex(nextIdx);
-    }, []);
+    const handleScrub = React.useCallback(
+        (nextIdx: number) => {
+            if (!Number.isFinite(nextIdx)) return;
+            const clamped = Math.max(0, Math.min(finalIndex, nextIdx));
+            setPlaybackMode('idle');
+            progressRef.current = clamped;
+            setPlayheadProgress(clamped);
+        },
+        [finalIndex],
+    );
 
     const handleTogglePlay = React.useCallback(() => {
         if (playbackMode !== 'idle') {
             setPlaybackMode('idle');
             return;
         }
-        if (sessionIndex >= finalIndex) {
-            setSessionIndex(0);
+        if (progressRef.current >= finalIndex) {
+            progressRef.current = 0;
+            setPlayheadProgress(0);
         }
         setPlaybackMode('manual');
-    }, [playbackMode, sessionIndex, finalIndex]);
+    }, [playbackMode, finalIndex]);
 
     const handleCycleSpeed = React.useCallback(() => {
         setSpeed((prev) => (prev === 1 ? 2 : prev === 2 ? 5 : 1));
@@ -134,6 +147,10 @@ export function LeaderboardPage({
 
     const handleSelectPortfolio = React.useCallback((portfolioId: string | null) => {
         setSelectedPortfolioId(portfolioId);
+    }, []);
+
+    const handleClearModelFilter = React.useCallback(() => {
+        setSelectedPortfolioId(null);
     }, []);
 
     return (
@@ -160,7 +177,7 @@ export function LeaderboardPage({
                             frame={frame}
                             trustAudits={initialTrustAudits}
                             isPlaying={playbackMode !== 'idle'}
-                            isIntroSweep={playbackMode === 'intro'}
+                            playheadProgress={playheadProgress}
                             speed={speed}
                             selectedPortfolioId={selectedPortfolioId}
                             onTogglePlay={handleTogglePlay}
@@ -177,7 +194,7 @@ export function LeaderboardPage({
                             selectedPortfolioId={selectedPortfolioId}
                             latestSeal={initialLatestSeal}
                             onTapeModeChange={setTapeMode}
-                            onClearModelFilter={() => setSelectedPortfolioId(null)}
+                            onClearModelFilter={handleClearModelFilter}
                         />
                     </div>
                 </div>

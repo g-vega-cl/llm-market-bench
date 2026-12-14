@@ -10,7 +10,7 @@ interface ArenaChartPanelProps {
     frame: ArenaFrame;
     trustAudits: Record<string, PortfolioTrustAudit>;
     isPlaying: boolean;
-    isIntroSweep?: boolean;
+    playheadProgress?: number;
     speed: 1 | 2 | 5;
     selectedPortfolioId: string | null;
     onTogglePlay: () => void;
@@ -40,9 +40,63 @@ function formatShortDate(isoDate: string): string {
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
+interface PlotCoord {
+    idx: number;
+    x: number;
+    y: number;
+}
+
+function resolveInterpolatedHeadCoord(
+    coords: PlotCoord[],
+    playheadProgress: number,
+    shouldInterpolate: boolean,
+): PlotCoord {
+    const lastCoord = coords[coords.length - 1];
+    if (!shouldInterpolate) return lastCoord;
+
+    let prevIdx = -1;
+    for (let i = 0; i < coords.length; i++) {
+        if (coords[i].idx <= playheadProgress) {
+            prevIdx = i;
+        } else {
+            break;
+        }
+    }
+    if (prevIdx < 0) return coords[0];
+
+    const prevPt = coords[prevIdx];
+    const nextPt = coords[prevIdx + 1];
+    if (!nextPt || nextPt.idx <= prevPt.idx) return prevPt;
+
+    const t = Math.max(0, Math.min(1, (playheadProgress - prevPt.idx) / (nextPt.idx - prevPt.idx)));
+    return {
+        idx: playheadProgress,
+        x: prevPt.x + (nextPt.x - prevPt.x) * t,
+        y: prevPt.y + (nextPt.y - prevPt.y) * t,
+    };
+}
+
+function buildCurveCoords(
+    pathSource: Array<{ date: string; excessPct: number }>,
+    dateToIndex: Map<string, number>,
+    xForIndex: (idx: number) => number,
+    yForValue: (val: number) => number,
+): PlotCoord[] {
+    const coords: PlotCoord[] = [];
+    for (const pt of pathSource) {
+        const idx = dateToIndex.get(pt.date);
+        if (idx !== undefined) {
+            coords.push({ idx, x: xForIndex(idx), y: yForValue(pt.excessPct) });
+        }
+    }
+    return coords;
+}
+
 function ArenaCurveSvg({
     curve,
     fullPoints,
+    playheadProgress,
+    clipPathId,
     dateToIndex,
     xForIndex,
     yForValue,
@@ -50,32 +104,25 @@ function ArenaCurveSvg({
 }: {
     curve: ArenaCurveState;
     fullPoints?: Array<{ date: string; excessPct: number }>;
+    playheadProgress: number;
+    clipPathId?: string;
     dateToIndex: Map<string, number>;
     xForIndex: (idx: number) => number;
     yForValue: (val: number) => number;
     selectedPortfolioId: string | null;
 }) {
-    const pathSource = fullPoints && fullPoints.length > 0 ? fullPoints : curve.points;
+    const isExiting = curve.status === 'exiting';
+    const shouldInterpolate = Boolean(fullPoints?.length && !isExiting);
+    const pathSource = shouldInterpolate && fullPoints ? fullPoints : curve.points;
     if (pathSource.length === 0 || curve.points.length === 0) return null;
-    const coords = pathSource
-        .map((pt) => {
-            const idx = dateToIndex.get(pt.date);
-            return idx === undefined ? null : { x: xForIndex(idx), y: yForValue(pt.excessPct) };
-        })
-        .filter((pt): pt is { x: number; y: number } => pt !== null);
 
-    const headPoint = curve.points[curve.points.length - 1];
-    const headIdx = headPoint ? dateToIndex.get(headPoint.date) : undefined;
-    const headCoord =
-        headIdx !== undefined
-            ? { x: xForIndex(headIdx), y: yForValue(headPoint.excessPct) }
-            : coords[coords.length - 1];
+    const coords = buildCurveCoords(pathSource, dateToIndex, xForIndex, yForValue);
+    if (coords.length === 0) return null;
 
-    if (coords.length === 0 || !headCoord) return null;
+    const headCoord = resolveInterpolatedHeadCoord(coords, playheadProgress, shouldInterpolate);
     const dAttr = coords
         .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
         .join(' ');
-    const isExiting = curve.status === 'exiting';
     const isSelected = selectedPortfolioId === curve.portfolioId;
     const isDimmed = selectedPortfolioId !== null && !isSelected;
 
@@ -85,15 +132,17 @@ function ArenaCurveSvg({
             opacity={isExiting || isDimmed ? 0.25 : 1}
             className="transition-opacity duration-300"
         >
-            <path
-                d={dAttr}
-                fill="none"
-                stroke={curve.color.stroke}
-                strokeWidth={isSelected ? 3 : isExiting ? 1.5 : 2}
-                strokeDasharray={isExiting ? '4 4' : undefined}
-                strokeLinecap="square"
-                strokeLinejoin="miter"
-            />
+            <g clipPath={clipPathId && !isExiting ? `url(#${clipPathId})` : undefined}>
+                <path
+                    d={dAttr}
+                    fill="none"
+                    stroke={curve.color.stroke}
+                    strokeWidth={isSelected ? 3 : isExiting ? 1.5 : 2}
+                    strokeDasharray={isExiting ? '4 4' : undefined}
+                    strokeLinecap="square"
+                    strokeLinejoin="miter"
+                />
+            </g>
             <rect
                 x={headCoord.x - 3}
                 y={headCoord.y - 3}
@@ -164,7 +213,7 @@ export function ArenaChartPanel({
     frame,
     trustAudits,
     isPlaying,
-    isIntroSweep = false,
+    playheadProgress,
     speed,
     selectedPortfolioId,
     onTogglePlay,
@@ -180,6 +229,10 @@ export function ArenaChartPanel({
     const plotH = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
     const totalSessions = payload.sessions.length;
+    const effectiveProgress =
+        playheadProgress !== undefined && Number.isFinite(playheadProgress)
+            ? Math.max(0, Math.min(Math.max(0, totalSessions - 1), playheadProgress))
+            : frame.sessionIndex;
     const dateToIndex = React.useMemo(() => {
         const map = new Map<string, number>();
         payload.sessions.forEach((d, idx) => {
@@ -216,7 +269,8 @@ export function ArenaChartPanel({
 
     const xTicks = React.useMemo(() => buildXTicks(payload.sessions), [payload.sessions]);
     const zeroY = yForValue(0);
-    const playheadX = xForIndex(frame.sessionIndex);
+    const playheadX = xForIndex(effectiveProgress);
+    const showSubSession = isPlaying || effectiveProgress > frame.sessionIndex + 1e-6;
     const atEnd = totalSessions > 0 && frame.sessionIndex >= totalSessions - 1;
     const playLabel = isPlaying ? 'Pause' : atEnd ? 'Replay' : 'Play';
 
@@ -335,24 +389,31 @@ export function ArenaChartPanel({
                             </text>
                         ))}
 
-                        {isIntroSweep ? (
+                        {showSubSession ? (
                             <defs>
                                 <clipPath id={clipId}>
-                                    <rect x={0} y={0} width={playheadX + 4} height={CHART_HEIGHT} />
+                                    <rect
+                                        x={0}
+                                        y={0}
+                                        width={Math.max(0, playheadX)}
+                                        height={CHART_HEIGHT}
+                                    />
                                 </clipPath>
                             </defs>
                         ) : null}
 
-                        <g clipPath={isIntroSweep ? `url(#${clipId})` : undefined}>
+                        <g>
                             {frame.curves.map((curve) => (
                                 <ArenaCurveSvg
                                     key={curve.portfolioId}
                                     curve={curve}
                                     fullPoints={
-                                        isIntroSweep
+                                        showSubSession
                                             ? payload.excessSeries[curve.portfolioId]
                                             : undefined
                                     }
+                                    playheadProgress={effectiveProgress}
+                                    clipPathId={showSubSession ? clipId : undefined}
                                     dateToIndex={dateToIndex}
                                     xForIndex={xForIndex}
                                     yForValue={yForValue}
@@ -393,47 +454,51 @@ export function ArenaChartPanel({
                 )}
             </div>
 
-            <div
-                data-testid="arena-top5-legend"
-                className="flex flex-wrap items-center gap-2 min-w-0"
-            >
-                {frame.curves
-                    .filter((c) => c.status !== 'exiting')
-                    .map((curve) => {
-                        const isSelected = selectedPortfolioId === curve.portfolioId;
-                        return (
-                            <Button
-                                key={curve.portfolioId}
-                                type="button"
-                                size="sm"
-                                variant={isSelected ? 'solid' : 'outline'}
-                                colorScheme={isSelected ? 'accent' : 'neutral'}
-                                aria-pressed={isSelected}
-                                onClick={() =>
-                                    onSelectPortfolio(isSelected ? null : curve.portfolioId)
-                                }
-                                className="font-mono"
-                            >
-                                <span
-                                    className={`inline-block w-2 h-2 shrink-0 ${curve.color.swatchClass}`}
-                                    aria-hidden="true"
-                                />
-                                <span>
-                                    #{curve.trustRank} {curve.name}{' '}
-                                    {formatSignedExcess(curve.latestExcessPct)}
-                                    {curve.status === 'entering' ? ' [IN]' : ''}
-                                </span>
-                            </Button>
-                        );
-                    })}
-                {frame.exitingIds.length > 0 ? (
-                    <span className="text-xs font-normal font-mono text-voxel-muted whitespace-nowrap">
-                        Exited Top 5:{' '}
-                        {frame.exitingIds
-                            .map((id) => payload.portfolios[id]?.name ?? id.slice(0, 8))
-                            .join(', ')}
-                    </span>
-                ) : null}
+            <div className="flex flex-col gap-2 min-w-0">
+                <div
+                    data-testid="arena-top5-legend"
+                    className="flex flex-wrap items-start content-start gap-2 min-h-32 min-w-0"
+                >
+                    {frame.curves
+                        .filter((c) => c.status !== 'exiting')
+                        .map((curve) => {
+                            const isSelected = selectedPortfolioId === curve.portfolioId;
+                            return (
+                                <Button
+                                    key={curve.portfolioId}
+                                    type="button"
+                                    size="sm"
+                                    variant={isSelected ? 'solid' : 'outline'}
+                                    colorScheme={isSelected ? 'accent' : 'neutral'}
+                                    aria-pressed={isSelected}
+                                    onClick={() =>
+                                        onSelectPortfolio(isSelected ? null : curve.portfolioId)
+                                    }
+                                    className="font-mono max-w-full"
+                                >
+                                    <span
+                                        className={`inline-block w-2 h-2 shrink-0 ${curve.color.swatchClass}`}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="truncate max-w-64">
+                                        #{curve.trustRank} {curve.name}{' '}
+                                        {formatSignedExcess(curve.latestExcessPct)}
+                                        {curve.status === 'entering' ? ' [IN]' : ''}
+                                    </span>
+                                </Button>
+                            );
+                        })}
+                </div>
+                <p
+                    data-testid="arena-exit-status"
+                    className="text-xs font-normal font-mono text-voxel-muted truncate min-h-4"
+                >
+                    {frame.exitingIds.length > 0
+                        ? `Exited Top 5: ${frame.exitingIds
+                              .map((id) => payload.portfolios[id]?.name ?? id.slice(0, 8))
+                              .join(', ')}`
+                        : 'Exited Top 5 books remain dashed for one session'}
+                </p>
             </div>
 
             <div className="voxel-trough px-3 py-2 flex flex-wrap items-center gap-3 mt-auto min-w-0">
@@ -476,9 +541,10 @@ export function ArenaChartPanel({
                         type="range"
                         min={0}
                         max={Math.max(0, totalSessions - 1)}
-                        value={frame.sessionIndex}
+                        step="any"
+                        value={effectiveProgress}
                         disabled={totalSessions <= 1}
-                        onChange={(e) => onScrub(Number.parseInt(e.target.value, 10))}
+                        onChange={(e) => onScrub(Math.round(Number.parseFloat(e.target.value)))}
                         className="w-full accent-accent cursor-pointer"
                     />
                 </div>

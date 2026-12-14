@@ -3,9 +3,9 @@ import type {
     DailyLedgerSeal,
     PortfolioTrustAudit,
 } from '@llm-market-bench/database';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type * as React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LeaderboardPage } from './LeaderboardPage';
 
 const mockNavigate = vi.fn();
@@ -253,5 +253,167 @@ describe('LeaderboardPage live Top-5 arena', () => {
             'href',
             '/how-it-works',
         );
+    });
+});
+
+function buildMultiSessionPayload(count: number): ArenaPayload {
+    const sessions = Array.from({ length: count }, (_, idx) => {
+        const day = String(idx + 1).padStart(2, '0');
+        return `2026-10-${day}`;
+    });
+    const dailyTop5: ArenaPayload['dailyTop5'] = {};
+    const p1Series: Array<{ date: string; excessPct: number }> = [];
+    const p2Series: Array<{ date: string; excessPct: number }> = [];
+
+    sessions.forEach((date, idx) => {
+        p1Series.push({ date, excessPct: idx * 0.8 });
+        p2Series.push({ date, excessPct: idx * 0.3 });
+        dailyTop5[date] = [
+            {
+                session_date: date,
+                portfolio_id: 'p1',
+                trust_rank: 1,
+                verdict: 'COLLECTING DATA',
+                live_days: idx + 1,
+                days_needed: 163,
+                total_trades: idx + 1,
+                excess_return_pct: idx * 0.8,
+                p_seq: 0.796,
+                q_bh: 0.584,
+                alpaca_match_pct: 74,
+            },
+            {
+                session_date: date,
+                portfolio_id: 'p2',
+                trust_rank: 2,
+                verdict: 'NO EDGE',
+                live_days: idx + 20,
+                days_needed: 210,
+                total_trades: idx + 5,
+                excess_return_pct: idx * 0.3,
+                p_seq: 0.412,
+                q_bh: 0.584,
+                alpaca_match_pct: 72,
+            },
+        ];
+    });
+
+    return {
+        sessions,
+        dailyTop5,
+        excessSeries: { p1: p1Series, p2: p2Series },
+        trades: ARENA_PAYLOAD.trades,
+        portfolios: ARENA_PAYLOAD.portfolios,
+    };
+}
+
+describe('LeaderboardPage smooth multi-session RAF playback', () => {
+    let nowMs = 0;
+    let nextRafId = 1;
+    let rafQueue = new Map<number, FrameRequestCallback>();
+
+    beforeEach(() => {
+        nowMs = 0;
+        nextRafId = 1;
+        rafQueue = new Map();
+        Object.defineProperty(window, 'matchMedia', {
+            writable: true,
+            value: vi.fn().mockImplementation((query: string) => ({
+                matches: false,
+                media: query,
+                onchange: null,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+                addListener: vi.fn(),
+                removeListener: vi.fn(),
+                dispatchEvent: vi.fn(),
+            })),
+        });
+        vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            const id = nextRafId++;
+            rafQueue.set(id, cb);
+            return id;
+        });
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            rafQueue.delete(id);
+        });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    const stepRaf = (deltaMs: number) => {
+        nowMs += deltaMs;
+        const batch = Array.from(rafQueue.entries());
+        rafQueue.clear();
+        for (const [, cb] of batch) {
+            cb(nowMs);
+        }
+    };
+
+    it('advances monotonically across 15 sessions during intro and Replay without snapping back', () => {
+        const payload = buildMultiSessionPayload(15);
+        render(
+            <LeaderboardPage
+                initialAtmosphere="dusk"
+                initialTrustAudits={{
+                    p1: makeTrustAudit({ portfolio_id: 'p1', excess_return_pct: 11.2 }),
+                    p2: makeTrustAudit({ portfolio_id: 'p2', excess_return_pct: 4.2 }),
+                }}
+                initialLatestSeal={SEAL}
+                initialArenaPayload={payload}
+            />,
+        );
+
+        expect(screen.getByTestId('arena-session-readout')).toHaveTextContent('Session 1 / 15');
+
+        const observedIndices: number[] = [];
+        const readSessionNumber = () => {
+            const text = screen.getByTestId('arena-session-readout').textContent ?? '';
+            const match = text.match(/Session (\d+) \/ 15/);
+            return match ? Number.parseInt(match[1], 10) : -1;
+        };
+
+        // Advance in 250ms steps across the 3500ms intro sweep; must never regress.
+        for (let step = 0; step < 16; step++) {
+            act(() => {
+                stepRaf(250);
+            });
+            observedIndices.push(readSessionNumber());
+        }
+
+        for (let i = 1; i < observedIndices.length; i++) {
+            expect(observedIndices[i]).toBeGreaterThanOrEqual(observedIndices[i - 1]);
+        }
+        expect(observedIndices[observedIndices.length - 1]).toBe(15);
+        expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
+
+        // Start Replay (1x = 9000ms), advance partway, switch speed to 5x mid-flight without resetting.
+        fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
+        expect(readSessionNumber()).toBe(1);
+
+        act(() => {
+            stepRaf(1500);
+        });
+        const midBeforeSpeed = readSessionNumber();
+        expect(midBeforeSpeed).toBeGreaterThan(2);
+        expect(midBeforeSpeed).toBeLessThan(15);
+
+        fireEvent.click(screen.getByRole('button', { name: '1x' }));
+        fireEvent.click(screen.getByRole('button', { name: '2x' }));
+        expect(screen.getByRole('button', { name: '5x' })).toBeInTheDocument();
+
+        act(() => {
+            stepRaf(250);
+        });
+        expect(readSessionNumber()).toBeGreaterThanOrEqual(midBeforeSpeed);
+
+        act(() => {
+            stepRaf(2000);
+        });
+        expect(readSessionNumber()).toBe(15);
+        expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
     });
 });

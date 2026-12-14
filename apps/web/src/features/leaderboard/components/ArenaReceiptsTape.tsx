@@ -1,6 +1,7 @@
 import type { ArenaPayload, ArenaTradeReceipt, DailyLedgerSeal } from '@llm-market-bench/database';
 import { Badge, Button } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
+import * as React from 'react';
 import { formatEasternExactTime, formatEasternShortDateWithYear } from '~/utils/date';
 import { type ArenaFrame, assignArenaColors } from '../lib/arena-timeline';
 
@@ -131,7 +132,7 @@ function TradeReceiptCard({
     );
 }
 
-export function ArenaReceiptsTape({
+export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     payload,
     frame,
     tapeMode,
@@ -217,14 +218,14 @@ export function ArenaReceiptsTape({
             ) : null}
 
             {frame.visibleTrades.length === 0 ? (
-                <div className="voxel-trough p-4 text-xs font-normal text-voxel-muted flex-1">
+                <div className="voxel-trough p-4 text-xs font-normal text-voxel-muted h-128 overflow-y-auto">
                     No executed fills recorded for this Top 5 selection up to{' '}
                     {frame.currentDate || 'this session'}.
                 </div>
             ) : (
                 <ul
                     data-testid="arena-receipts-list"
-                    className="flex flex-col gap-3 flex-1 overflow-y-auto max-h-128 min-w-0"
+                    className="flex flex-col gap-3 h-128 overflow-y-auto min-w-0"
                 >
                     {frame.visibleTrades.map((trade) => (
                         <TradeReceiptCard
@@ -254,4 +255,4 @@ export function ArenaReceiptsTape({
             </div>
         </section>
     );
-}
+});

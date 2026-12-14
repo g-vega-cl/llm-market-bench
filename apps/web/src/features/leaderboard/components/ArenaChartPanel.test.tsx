@@ -178,5 +178,61 @@ describe('ArenaChartPanel', () => {
             target: { value: '0' },
         });
         expect(onScrub).toHaveBeenCalledWith(0);
+        expect(screen.getByTestId('arena-exit-status')).toBeInTheDocument();
+    });
+
+    it('uses SVG clipPath and smoothly interpolated head marker during active Replay playback', () => {
+        const frame = buildArenaFrame(PAYLOAD, 0, 'playhead', null);
+        const { container } = render(
+            <ArenaChartPanel
+                payload={PAYLOAD}
+                frame={frame}
+                trustAudits={AUDITS}
+                isPlaying={true}
+                playheadProgress={0.5}
+                speed={1}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onCycleSpeed={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        expect(container.querySelector('clipPath')).toBeTruthy();
+        const rects = Array.from(container.querySelectorAll('g[data-curve-status="active"] rect'));
+        expect(rects.length).toBeGreaterThan(0);
+        const playheadLine = container.querySelector('line[stroke="#f0a830"]');
+        expect(playheadLine).toBeTruthy();
+        const playheadX = Number(playheadLine?.getAttribute('x1'));
+        const headCenterX = Number(rects[0]?.getAttribute('x')) + 3;
+        expect(Math.abs(headCenterX - playheadX)).toBeLessThan(0.5);
+    });
+
+    it('keeps SVG clipPath and interpolated head marker aligned when paused mid-session', () => {
+        const frame = buildArenaFrame(PAYLOAD, 0, 'playhead', null);
+        const { container } = render(
+            <ArenaChartPanel
+                payload={PAYLOAD}
+                frame={frame}
+                trustAudits={AUDITS}
+                isPlaying={false}
+                playheadProgress={0.5}
+                speed={1}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onCycleSpeed={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        expect(container.querySelector('clipPath')).toBeTruthy();
+        const rects = Array.from(container.querySelectorAll('g[data-curve-status="active"] rect'));
+        expect(rects.length).toBeGreaterThan(0);
+        const playheadLine = container.querySelector('line[stroke="#f0a830"]');
+        const playheadX = Number(playheadLine?.getAttribute('x1'));
+        const headCenterX = Number(rects[0]?.getAttribute('x')) + 3;
+        expect(Math.abs(headCenterX - playheadX)).toBeLessThan(0.5);
     });
 });

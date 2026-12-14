@@ -26,6 +26,9 @@ ls specs/<slug>/ 2>/dev/null; git worktree list
 ## 1. Pre-ship verification gate
 
 1. Confirm `./.agents/skills/verify/scripts/verify.sh` (or targeted `--engine`/`--web` suites plus strict `wiki_lint.py`) is green on the final diff and the Tier 7 cold-context reviewer (1 default, max 2 for high-stakes diffs per `.agents/skills/verify/SKILL.md`) has finished with **0 open `BLOCKING` findings** (`WARN` with only `NON-BLOCKING` or `OUT-OF-SCOPE` items is shippable). Never commit or push while a cold reviewer is still running.
+   - **Docs/wiki-only diff**: when every changed path is under `wiki/` (or is a `.md` outside `apps/`), the gate is strict `wiki_lint.py` plus the commit hooks — engine/web suites measure nothing here, and step 3's MiniPC deploy is skipped. Name the skipped gates in the report instead of leaving them unexplained.
+   - `verify.sh --fast` runs wiki_lint, ruff and biome only — it skips pytest completely. Use `--engine` for the engine plus `apps/free_llm_proxy` suites; a proxy-only change signed off with `--fast` is unverified.
+   - Ask the cold reviewer to leave its reproduction probes (e.g. under `.scratch/`) and re-run them after the fixes; they are the acceptance evidence for each `BLOCKING` finding, and a hand-rolled probe catches what the repo suite does not assert.
    - Hand cold reviewers the live working tree or fresh `git diff` (including untracked files), never a stale exported patch file.
    - If the branch touches a Red-Line path (`apps/engine/gate_policies.py`), `verify.sh` and `.husky/pre-commit` abort with `ERROR [RED-LINE PROTECTED PATH]`. Re-run with `ALLOW_REDLINE_EDIT=1` only after explicit user sign-off in this conversation, and state in the ship report why the flag was set.
    - Never symlink or copy `.env` into a worktree (blocked by the secret-protection gate). Use `scripts/run_spec_in_worktree.py` when an acceptance script needs main-checkout credentials in-process.
@@ -72,7 +75,12 @@ Otherwise:
    ```bash
    ./docker/archive/deploy_secondary.sh cv-minipc@minipc
    ```
-6. Probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` (or OpenAPI `/rest/v1/` for RPCs) and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors. Confirm updated container timestamps and startup logs rather than assuming restart equals healthy loop execution.
+6. **Check env parity after the sync.** `deploy_secondary.sh` excludes `.env` from the rsyncs and then copies `apps/engine/.env` and `apps/free_llm_proxy/.env` wholesale in step [3] — so a key added for a service that runs only on this workstation (a local sidecar's bearer token, say) arrives on the edge and makes that provider look active where it can never answer. Strip such keys inside the script immediately after the sync, and prove it after the deploy:
+   ```bash
+   ssh cv-minipc@minipc 'docker exec free-llm-proxy-secondary printenv <KEY> | wc -c'   # expect 0
+   ```
+   Read a secret from the container environment (`docker exec <container> printenv <KEY>`) instead of grepping `.env`: the secret-protection gate blocks dumping env files, and the container view is what the service actually uses.
+7. Probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` (or OpenAPI `/rest/v1/` for RPCs) and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors. Confirm updated container timestamps and startup logs rather than assuming restart equals healthy loop execution.
 
 ## 4. Report shape
 

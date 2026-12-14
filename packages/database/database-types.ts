@@ -3830,6 +3830,43 @@ export type Database = {
                 };
                 Relationships: [];
             };
+            tool_execution_logs: {
+                Row: {
+                    created_at: string | null;
+                    duration_ms: number | null;
+                    id: string;
+                    metadata: Json | null;
+                    model_name: string | null;
+                    status: string | null;
+                    tool_args: NonNullable<Json>;
+                    tool_name: string;
+                    tool_result: string | null;
+                };
+                ComputedFields: never;
+                Insert: {
+                    created_at?: string | null;
+                    duration_ms?: number | null;
+                    id?: string;
+                    metadata?: Json | null;
+                    model_name?: string | null;
+                    status?: string | null;
+                    tool_args?: NonNullable<Json>;
+                    tool_name: string;
+                    tool_result?: string | null;
+                };
+                Update: {
+                    created_at?: string | null;
+                    duration_ms?: number | null;
+                    id?: string;
+                    metadata?: Json | null;
+                    model_name?: string | null;
+                    status?: string | null;
+                    tool_args?: NonNullable<Json>;
+                    tool_name?: string;
+                    tool_result?: string | null;
+                };
+                Relationships: [];
+            };
             trade_broadcast_pacer: {
                 Row: {
                     discord_next_at: string | null;

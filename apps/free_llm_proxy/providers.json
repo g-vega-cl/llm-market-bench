@@ -167,7 +167,7 @@
       "tier": 4,
       "vision": false,
       "billing": "paid",
-      "auto_aliases": ["auto-go", "auto-go-grok"],
+      "auto_aliases": ["auto-go", "auto-grok", "auto-go-grok"],
       "requires_auth": true,
       "models_endpoint": "/models",
       "max_output_tokens": 65536,
@@ -192,9 +192,11 @@
     "strata": ["*"],
     "free-fast": ["*-20b*", "*:20b*", "*8b*", "*flash-lite*", "*7b*", "*"],
     "free-reasoning": ["*r1*", "*reasoning*", "*flint*", "*beam*", "*"],
+    "auto-grok": ["*grok-4.7*", "*grok-4.6*", "*grok-4.5*", "*composer*", "*"],
     "auto-go-grok": ["*grok-4.7*", "*grok-4.6*", "*grok-4.5*", "*composer*", "*"]
   },
   "alias_providers": {
+    "auto-grok": ["grok-plan"],
     "auto-go-grok": ["grok-plan"]
   }
 }

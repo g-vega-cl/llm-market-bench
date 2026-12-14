@@ -22,7 +22,8 @@ def test_paid_and_only_reachable_through_auto_go() -> None:
     cfg = entry()
     assert cfg["billing"] == "paid"
     # Both aliases are paid, so neither can be reached from a free one.
-    assert set(cfg["auto_aliases"]) == {"auto-go", "auto-go-grok"}
+    # ``auto-go-grok`` stays as a deprecated alias for ``auto-grok``.
+    assert set(cfg["auto_aliases"]) == {"auto-go", "auto-go-grok", "auto-grok"}
     assert "free_model_patterns" not in cfg, "plan usage must never enter free aliases"
     assert cfg.get("enabled_in_auto") is not True
 
@@ -58,6 +59,18 @@ def test_grok_only_alias_resolves_to_grok_plan_alone(monkeypatch) -> None:
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "go_test_key")
     chain = [p[0] for p in Router().get_candidate_chain("auto-go-grok")]
     assert chain == ["grok-plan"], chain
+
+
+def test_auto_grok_alias_resolves_to_grok_plan_alone(monkeypatch) -> None:
+    monkeypatch.setenv("GROK_GATEWAY_TOKEN", "test-gateway-token")
+    monkeypatch.setenv("OPENCODE_GO_API_KEY", "go_test_key")
+    chain = [p[0] for p in Router().get_candidate_chain("auto-grok")]
+    assert chain == ["grok-plan"], chain
+
+
+def test_auto_grok_alias_fails_closed_without_a_token(monkeypatch) -> None:
+    monkeypatch.delenv("GROK_GATEWAY_TOKEN", raising=False)
+    assert Router().get_candidate_chain("auto-grok") == []
 
 
 def test_empty_alias_restriction_serves_nothing(monkeypatch) -> None:

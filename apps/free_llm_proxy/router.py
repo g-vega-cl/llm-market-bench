@@ -372,12 +372,10 @@ class Router:
         model_lower = requested_model.lower().strip()
 
         # Aliases that name their providers are strict: a caller asking for
-        # "auto-go-grok" wants Grok, not a free model that happened to be listed
+        # "auto-grok" (and its deprecated alias "auto-go-grok") wants Grok, not a free model that happened to be listed
         # first. Missing/empty restriction means the alias is unavailable, so the
         # request fails closed instead of quietly spending somewhere else.
-        active = self._apply_alias_restriction(
-            model_lower, self.get_active_providers()
-        )
+        active = self._apply_alias_restriction(model_lower, self.get_active_providers())
         if not active:
             return []
 

@@ -31,6 +31,7 @@ class ValidationResult:
     passed: bool
     reason: str | None = None
     max_affordable_shares: int = 0
+    reason_code: str | None = None
 
 
 def calculate_reg_t_metrics(
@@ -157,6 +158,7 @@ def validate_trade_compliance(
                 f"Available Cash: ${portfolio_metrics.buying_power:,.2f}"
             ),
             max_affordable_shares=int(portfolio_metrics.buying_power // price) if price > 0 else 0,
+            reason_code="buying_power",
         )
 
     # --- Dynamic Minimum Trade Value Guardrail (BUY only) ---
@@ -174,6 +176,7 @@ def validate_trade_compliance(
                     f"(10% of Equity). Proposed cost: ${estimated_trade_cost:,.2f}. "
                     "Consider increasing quantity to meet the meaningful position size requirement."
                 ),
+                reason_code="min_ticket",
             )
     elif signal == "SELL":
         # For SELL, we still enforce the absolute MIN_TRADE_VALUE ($1,000) to avoid dust trades
@@ -186,6 +189,7 @@ def validate_trade_compliance(
                     f"Proposed proceeds: ${estimated_trade_cost:,.2f}. "
                     "Bypass this guardrail by using a specific sell percentage tool (e.g., sell 25%)."
                 ),
+                reason_code="min_ticket",
             )
 
     return ValidationResult(passed=True)

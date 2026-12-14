@@ -319,7 +319,8 @@ Rejected decisions are never discarded — they're saved to the `decisions` tabl
 
 | Status | Trigger |
 |--------|---------|
-| `REJECTED_MARGIN` | Reg T validation failed: cost > buying power, SMA floor breach, or min trade value not met |
+| `REJECTED_MARGIN` | Reg T validation failed: cost > buying power |
+| `REJECTED_MIN_TICKET` | Trade value below the dynamic 10% equity / $1,000 minimum floor |
 | `REJECTED_OWNERSHIP` | SELL signal for a ticker not held in the portfolio |
 | `REJECTED_REDUNDANCY` | Per-agent semantic overlap with a recent trade (overtrading prevention) |
 | `REJECTED_TOOL_USAGE` | Required calculation tool (`calculate_buy/sell_quantity`) not actually invoked |

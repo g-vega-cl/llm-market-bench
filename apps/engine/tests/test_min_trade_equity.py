@@ -121,6 +121,51 @@ def test_min_trade_with_higher_equity():
     assert result.passed, f"Expected valid but got: {result.reason}"
 
 
+def test_rejection_reason_codes():
+    """Sub-floor tickets and cash shortfalls carry distinct reason codes."""
+    metrics = RegTMetrics(
+        total_equity=9665.62,
+        initial_margin_req=0.0,
+        maintenance_margin_req=0.0,
+        available_funds=3619.66,
+        excess_liquidity=3619.66,
+        sma=3619.66,
+        realized=9665.62,
+        buying_power=3619.66,
+    )
+
+    small_buy = validate_trade_compliance(
+        portfolio_metrics=metrics,
+        estimated_trade_cost=502.79,
+        ticker="SGOV",
+        price=100.56,
+        signal="BUY",
+    )
+    assert not small_buy.passed
+    assert small_buy.reason_code == "min_ticket"
+
+    cash_short = validate_trade_compliance(
+        portfolio_metrics=metrics,
+        estimated_trade_cost=5000.00,
+        ticker="SGOV",
+        price=100.56,
+        signal="BUY",
+    )
+    assert not cash_short.passed
+    assert cash_short.reason_code == "buying_power"
+
+    small_sell = validate_trade_compliance(
+        portfolio_metrics=metrics,
+        estimated_trade_cost=500.00,
+        ticker="AAPL",
+        price=250.00,
+        signal="SELL",
+        is_sell_tool_used=False,
+    )
+    assert not small_sell.passed
+    assert small_sell.reason_code == "min_ticket"
+
+
 if __name__ == "__main__":
     test_min_trade_uses_equity_not_buying_power()
     test_min_trade_still_enforces_floor()

@@ -27,7 +27,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 - **Source Files**: [`apps/engine/execution/validation.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/execution/validation.py), [`apps/engine/pipeline/decision_processor.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/pipeline/decision_processor.py)
 - **Type Implementations**:
   - `ValidationStatus(Enum)` in `apps/engine/execution/validation.py`: `PASSED`, `REJECTED_HALLUCINATION`, `REJECTED_LIQUIDITY`, `REJECTED_REDUNDANCY`, `REJECTED_MARKET_CLOSED`, `REJECTED_STALE_QUOTE`, `ERROR_PROVIDER`
-  - Downstream pipeline statuses in `apps/engine/pipeline/decision_processor.py`: `REJECTED_MARGIN` (insufficient cash/buying power), `REJECTED_POSITION_CAP`, `REJECTED_OWNERSHIP`
+  - Downstream pipeline statuses in `apps/engine/pipeline/decision_processor.py`: `REJECTED_MARGIN` (insufficient cash/buying power), `REJECTED_MIN_TICKET` (trade value below the dynamic minimum floor), `REJECTED_POSITION_CAP`, `REJECTED_OWNERSHIP`
 
 ```text
                         [Proposed Trade Signal]
@@ -52,7 +52,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
                  │
         ┌────────┴──────────────────────────┐
         ▼                                   ▼
-   [Margin OK]                    [REJECTED_MARGIN]
+   [Margin OK]                              [REJECTED_MARGIN | REJECTED_MIN_TICKET]
         │                                   │
         ▼                                   ▼
 [Order Dispatched to Alpaca]         [Order Blocked]

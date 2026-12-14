@@ -12,6 +12,13 @@ from execution.validation import ValidationStatus, validate_decision, validate_s
 from pipeline.resolver import resolve_dep
 
 
+def _validation_rejection_status(validation_res) -> str:
+    """Map a compliance failure to its decision status."""
+    if getattr(validation_res, "reason_code", None) == "min_ticket":
+        return "REJECTED_MIN_TICKET"
+    return "REJECTED_MARGIN"
+
+
 async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn, counters, dry_run: bool):
     """Execute trading decision via the specialized MiniMax execution path."""
     from execution.market_data import MarketDataManager
@@ -83,11 +90,12 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
 
     validation_res = portfolio.validate_trade(d.ticker, qty, exec_price, d.signal, is_sell_tool_used=True)
     if not validation_res.passed:
-        log.warning(f"[MiniMax][{d.ticker}] REJECTED (Margin): {validation_res.reason}")
+        rejection_status = _validation_rejection_status(validation_res)
+        log.warning(f"[MiniMax][{d.ticker}] REJECTED ({rejection_status}): {validation_res.reason}")
         record_fn(
             sb_client,
             d,
-            status="REJECTED_MARGIN",
+            status=rejection_status,
             metadata={"reason": validation_res.reason},
         )
         async with counters["lock"]:
@@ -459,8 +467,9 @@ async def _execute_standard_order(
         d.ticker, qty, exec_price, d.signal, is_sell_tool_used=getattr(d, "sell_tool_called", False)
     )
     if not validation_res.passed:
-        log.warning(f"[{d.ticker}] REJECTED (Margin JIT): {validation_res.reason}")
-        record_fn(sb_client, d, status="REJECTED_MARGIN", metadata={"reason": validation_res.reason})
+        rejection_status = _validation_rejection_status(validation_res)
+        log.warning(f"[{d.ticker}] REJECTED ({rejection_status} JIT): {validation_res.reason}")
+        record_fn(sb_client, d, status=rejection_status, metadata={"reason": validation_res.reason})
         async with counters["lock"]:
             counters["rejected"] += 1
         return False

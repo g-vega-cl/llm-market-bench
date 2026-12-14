@@ -30,8 +30,9 @@ actively counterproductive:
    Haiku the rejection rate exceeded 80%.
 2. **Allocation floor trap.** A resize typically halved the position, pushing the order under
    the dynamic 10% equity floor ($1,000 minimum). `decision_processor.py` overwrote `qty`
-   with `adjusted_quantity` *after* the floor clamp, so the trade then failed as
-   `REJECTED_MARGIN` — a guaranteed rejection on valid ETF allocations (XLV, XLE, IEF).
+   with `adjusted_quantity` *after* the floor clamp, so the trade then failed the minimum
+   trade value guardrail, now recorded as `REJECTED_MIN_TICKET`; before the status split it
+   was logged as `REJECTED_MARGIN`. That was a guaranteed rejection on valid ETF allocations (XLV, XLE, IEF).
 3. **Data-quality sensitivity.** The verifier prompt depended on `audit_financial_valuation`
    DCF output; when FMP returned HTTP 402 tier limits, fallback calculations with mis-scaled
    share counts rejected valid mega-cap trades.

@@ -111,7 +111,7 @@ async def test_conviction_priority_double_buy(mock_deps):
 
     def side_effect_validate(ticker, qty, price, signal, **kwargs):
         if get_metrics().buying_power < (qty * price):
-            return ComplianceResult(passed=False, reason="Insufficient Buying Power")
+            return ComplianceResult(passed=False, reason="Insufficient Buying Power", reason_code="buying_power")
         return ComplianceResult(passed=True)
 
     portfolio.validate_trade.side_effect = side_effect_validate

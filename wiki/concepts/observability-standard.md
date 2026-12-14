@@ -31,7 +31,7 @@ Logs captured during the pipeline run (e.g., in `main.py`) are saved to the `ing
 #### System Audit Valid Decision Statuses
 Decision status checks (`invalid_decision_status`) enforce a strict set of valid decision statuses to flag data corruption:
 - `CREATED`, `EXECUTED`, `VALIDATED`
-- Rejection statuses: `REJECTED_MARGIN`, `REJECTED_OWNERSHIP`, `REJECTED_REDUNDANCY`, `REJECTED_TOOL_USAGE`, `REJECTED_VERIFICATION`, `REJECTED_HALLUCINATION`, `REJECTED_PRICE_DEVIATION`, `REJECTED_LIQUIDITY`, `REJECTED_MARKET_CLOSED`, `REJECTED_LIMIT_PRICE`, `REJECTED_STALE_QUOTE`
+- Rejection statuses: `REJECTED_MARGIN`, `REJECTED_MIN_TICKET`, `REJECTED_OWNERSHIP`, `REJECTED_REDUNDANCY`, `REJECTED_TOOL_USAGE`, `REJECTED_VERIFICATION`, `REJECTED_HALLUCINATION`, `REJECTED_PRICE_DEVIATION`, `REJECTED_LIQUIDITY`, `REJECTED_MARKET_CLOSED`, `REJECTED_LIMIT_PRICE`, `REJECTED_STALE_QUOTE`
 - Provider error: `ERROR_PROVIDER`
 
 ### 5. Enriched Diagnostic Context on Rejection

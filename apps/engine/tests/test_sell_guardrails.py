@@ -90,18 +90,19 @@ async def test_run_ingest_rejected_small_sell(mock_dependencies):
     from execution.reg_t_validation import ValidationResult as ComplianceResult
 
     md["portfolio"].validate_trade.return_value = ComplianceResult(
-        passed=False, reason="SELL Trade value below minimum threshold of $1,000.00."
+        passed=False,
+        reason="SELL Trade value below minimum threshold of $1,000.00.",
+        reason_code="min_ticket",
     )
 
     await run_ingest(force=True)
     # Verify rejection logic in main.py loop
     md["portfolio"].execute_trade.assert_not_called()
 
-    # Verify save_decision called with REJECTED_MARGIN
-    # The fix ensures SELL calls validate_trade, which should fail if below 1000
+    # Sub-floor rejections are not margin failures and get their own status
     assert md["save"].called
     kwargs = md["save"].call_args[1]
-    assert kwargs.get("status") == "REJECTED_MARGIN"
+    assert kwargs.get("status") == "REJECTED_MIN_TICKET"
     assert "below minimum threshold" in kwargs.get("metadata", {}).get("reason", "")
 
 

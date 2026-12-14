@@ -4,11 +4,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from apps.free_llm_proxy import config
-from apps.free_llm_proxy.server import app
 from apps.free_llm_proxy.circuit_breaker import CircuitBreaker
 from apps.free_llm_proxy.config import load_providers_config
 from apps.free_llm_proxy.db import AuditDB
 from apps.free_llm_proxy.router import Router
+from apps.free_llm_proxy.server import app
 
 
 @pytest.fixture
@@ -701,6 +701,7 @@ def test_strata_auto_bypasses_strata_when_cooling():
 async def test_execute_completion_catches_connect_error(monkeypatch):
     """Verify execute_completion catches httpx.RequestError and returns HTTP 503 gracefully."""
     import httpx
+
     from apps.free_llm_proxy.client import execute_completion
 
     provider_cfg = {
@@ -1068,14 +1069,15 @@ def test_nvidia_in_provider_cascade_on_404(client, monkeypatch):
 
 
 def test_auto_go_includes_go_as_last_resort_and_excludes_strata(monkeypatch):
-    """auto-go must include OpenCode Go only as the final fallback tier, never Strata."""
+    """auto-go must end with the paid tier — Go, then the CLI-backed Grok plan — never Strata."""
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "go_test_key")
     router = Router()
 
     chain = [p[0] for p in router.get_candidate_chain("auto-go")]
 
     assert "opencode-go" in chain
-    assert chain[-1] == "opencode-go"
+    # grok-plan is tier 4: one serialized ~6s CLI process, so it trails Go.
+    assert chain[-2:] == ["opencode-go", "grok-plan"]
     assert "strata" not in chain
 
 
@@ -1210,7 +1212,8 @@ def test_auto_go_exhausts_cooling_free_pool_before_paid_provider(monkeypatch):
     chain = [p[0] for p in router.get_candidate_chain("auto-go")]
 
     assert chain[0] != "opencode-go"
-    assert chain[-1] == "opencode-go"
+    # The paid block stays at the tail; grok-plan (tier 4) is the final resort.
+    assert chain[-2:] == ["opencode-go", "grok-plan"]
     assert set(free_ids).issubset(chain)
 
 
@@ -1432,6 +1435,7 @@ def test_explicit_paid_model_not_dispatched_when_catalog_unavailable(client, mon
 def test_cloud_provider_timeout_triggers_504_failover(client, monkeypatch):
     """Non-Strata cloud attempts exceeding CLOUD_REQUEST_TIMEOUT_SECONDS fail over with 504."""
     import asyncio
+
     from apps.free_llm_proxy.server import audit_db, circuit_breaker, config, router
 
     monkeypatch.setattr(config, "CLOUD_REQUEST_TIMEOUT_SECONDS", 0.01, raising=False)
@@ -1514,6 +1518,7 @@ def test_cloud_provider_timeout_triggers_504_failover(client, monkeypatch):
 def test_strata_provider_exempt_from_cloud_wall_clock_timeout(client, monkeypatch):
     """Local Strata must not be cancelled by CLOUD_REQUEST_TIMEOUT_SECONDS."""
     import asyncio
+
     from apps.free_llm_proxy.server import config, router
 
     monkeypatch.setattr(config, "CLOUD_REQUEST_TIMEOUT_SECONDS", 0.001, raising=False)

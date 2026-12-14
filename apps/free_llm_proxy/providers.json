@@ -159,6 +159,29 @@
         "*qwen*",
         "*"
       ]
+    },
+    "grok-plan": {
+      "name": "Grok Build (Plus plan, CLI gateway)",
+      "base_url": "http://host.docker.internal:8788/v1",
+      "env_key": "GROK_GATEWAY_TOKEN",
+      "tier": 4,
+      "vision": false,
+      "billing": "paid",
+      "auto_aliases": ["auto-go", "auto-go-grok"],
+      "requires_auth": true,
+      "models_endpoint": "/models",
+      "max_output_tokens": 65536,
+      "thinking_params": ["reasoning_effort"],
+      "extra_headers": {
+        "User-Agent": "free-llm-proxy/1.0 (llm.clvg.uk)"
+      },
+      "preferred_patterns": [
+        "*grok-4.7*",
+        "*grok-4.6*",
+        "*grok-4.5*",
+        "*composer-2.5*"
+      ],
+      "notes": "Plan-funded usage through the local grok CLI gateway. No API ledger; runs are serialized and slow, so tier 4 keeps it the last auto-go resort."
     }
   },
   "virtual_aliases": {
@@ -168,6 +191,10 @@
     "auto-go": ["*120b*", "*70b*", "*flash*", "*27b*", "*"],
     "strata": ["*"],
     "free-fast": ["*-20b*", "*:20b*", "*8b*", "*flash-lite*", "*7b*", "*"],
-    "free-reasoning": ["*r1*", "*reasoning*", "*flint*", "*beam*", "*"]
+    "free-reasoning": ["*r1*", "*reasoning*", "*flint*", "*beam*", "*"],
+    "auto-go-grok": ["*grok-4.7*", "*grok-4.6*", "*grok-4.5*", "*composer*", "*"]
+  },
+  "alias_providers": {
+    "auto-go-grok": ["grok-plan"]
   }
 }

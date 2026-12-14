@@ -89,3 +89,5 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [[entities/verify-skill]]
 - [[entities/open-operations-followups]]
 - [[concepts/agentic-worktree-spine]]
+- [ ] [UNVERIFIED] `apps/web/.env`, `apps/ibkr-proxy/.env` — mode 644 (world-readable) while holding provider/API keys; `apps/engine/.env` and `apps/free_llm_proxy/.env` are 600 (noticed 2026-12-13 during `feat/grok-cli-gateway`; modes checked with `stat`, left unchanged).
+- [ ] [UNVERIFIED] `apps/free_llm_proxy/router.py`:104 — `_resolve_explicit_provider` lets `model: "<paid-provider>"` reach a paid provider without matching `auto_aliases` (pre-existing, shared with `opencode-go`) (noticed 2026-12-13 during `feat/grok-cli-gateway`; reproduced by probe).

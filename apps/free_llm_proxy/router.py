@@ -139,6 +139,15 @@ def _tier_for_provider(
     return None
 
 
+def _over_context_limit(p_cfg: dict, prompt_tokens: int | None) -> bool:
+    max_prompt = p_cfg.get("max_prompt_tokens")
+    return (
+        prompt_tokens is not None
+        and isinstance(max_prompt, int)
+        and prompt_tokens > max_prompt
+    )
+
+
 class Router:
     def __init__(
         self,
@@ -152,6 +161,15 @@ class Router:
         self.config_data = config.load_providers_config()
         self.providers = self.config_data.get("providers", {})
         self.virtual_aliases = self.config_data.get("virtual_aliases", {})
+        self.alias_providers = self.config_data.get("alias_providers", {})
+        unknown_aliases = sorted(set(self.alias_providers) - set(self.virtual_aliases))
+        if unknown_aliases:
+            # Fail at startup: a typo'd key would otherwise be dead config that
+            # looks like a restriction and enforces nothing.
+            raise ValueError(
+                "alias_providers references undefined virtual_aliases: "
+                + ", ".join(unknown_aliases)
+            )
         self.discovery.configure_allowed_patterns(self.providers)
 
         # Round-robin iterators for load balancing within tiers (created lazily)
@@ -172,6 +190,20 @@ class Router:
                     cfg_copy["api_key"] = key_val
                     active[p_id] = cfg_copy
         return active
+
+    def _apply_alias_restriction(
+        self, model_lower: str, active: dict[str, dict]
+    ) -> dict[str, dict]:
+        """Narrows the active set for aliases that name their providers.
+
+        `[]` is a deliberate "this alias serves nothing"; a missing key is the
+        ordinary unrestricted case. Treating them alike would make a
+        misconfigured restriction silently route over the whole pool.
+        """
+        restricted = self.alias_providers.get(model_lower)
+        if restricted is None:
+            return active
+        return {p_id: cfg for p_id, cfg in active.items() if p_id in restricted}
 
     def _fallback_model(
         self,
@@ -337,11 +369,17 @@ class Router:
         supplied, otherwise round-robin balanced), then Tier 2 healthy providers.
         If all are in cooldown, includes cooling-down providers as last resort.
         """
-        active = self.get_active_providers()
+        model_lower = requested_model.lower().strip()
+
+        # Aliases that name their providers are strict: a caller asking for
+        # "auto-go-grok" wants Grok, not a free model that happened to be listed
+        # first. Missing/empty restriction means the alias is unavailable, so the
+        # request fails closed instead of quietly spending somewhere else.
+        active = self._apply_alias_restriction(
+            model_lower, self.get_active_providers()
+        )
         if not active:
             return []
-
-        model_lower = requested_model.lower().strip()
 
         # Strict local Strata targeting (never falls back to free pool)
         if _is_strict_strata_target(model_lower):
@@ -367,15 +405,10 @@ class Router:
         paid_buckets: dict[int, list[tuple[str, dict]]] = {}
 
         for p_id, p_cfg in active.items():
-            # Skip providers whose documented context ceiling is below this prompt.
-            # A 413 on a big prompt is deterministic; excluding before dispatch
-            # avoids a guaranteed-wasted round trip on every oversized request.
-            max_prompt = p_cfg.get("max_prompt_tokens")
-            if (
-                prompt_tokens is not None
-                and isinstance(max_prompt, int)
-                and prompt_tokens > max_prompt
-            ):
+            # Skip providers whose documented context ceiling is below this
+            # prompt; a 413 is deterministic and pre-filtering avoids a wasted
+            # round trip on every oversized request.
+            if _over_context_limit(p_cfg, prompt_tokens):
                 continue
             tier = _tier_for_provider(
                 p_id, p_cfg, model_lower, explicit_provider, include_strata_in_auto

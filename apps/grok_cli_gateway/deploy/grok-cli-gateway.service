@@ -1,0 +1,26 @@
+[Unit]
+Description=Grok CLI gateway (OpenAI-compatible face over the grok CLI)
+Documentation=file://%h/Documents/Code/llm-market-bench/apps/grok_cli_gateway/README.md
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/Code/llm-market-bench
+EnvironmentFile=%h/.config/grok-cli-gateway/env
+ExecStart=%h/Documents/Code/llm-market-bench/apps/grok_cli_gateway/.venv/bin/python -m apps.grok_cli_gateway.main
+Restart=on-failure
+RestartSec=5
+
+# The CLI runs as this user because the plan login lives in ~/.grok. Everything
+# else is read-only, and the sandbox plus auth file are the only writable paths.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/grok-cli-gateway
+ReadWritePaths=%h/.grok
+MemoryMax=2G
+TasksMax=128
+
+[Install]
+WantedBy=default.target

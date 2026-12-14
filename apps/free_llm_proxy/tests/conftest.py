@@ -1,8 +1,8 @@
 """Hermetic pytest fixtures for Free LLM Proxy tests."""
 
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,6 +21,7 @@ os.environ["GROQ_API_KEY"] = "gsk_test_key"
 os.environ["GEMINI_API_KEY_FREE"] = "gemini_test_key"
 os.environ["OPENROUTER_API_KEY"] = "or_test_key"
 os.environ["NVIDIA_API_KEY"] = "nvapi_test_key"
+os.environ["GROK_GATEWAY_TOKEN"] = "test-gateway-token"
 
 from apps.free_llm_proxy.server import app  # noqa: E402
 

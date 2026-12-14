@@ -37,9 +37,6 @@ The proxy binds by default to `http://0.0.0.0:8086` and accepts standard `POST /
        │           │ all free candidates exhausted                   │
        │           ▼ (*-go aliases only)                             │
        │  Tier 3: [OpenCode Go] (paid)                               │
-       │           │ (*-go aliases only)                             │
-       │           ▼                                                 │
-       │  Tier 4: [Grok plan CLI] (plan usage, local :8788 gateway)  │
        └──────────────────────────────┬──────────────────────────────┘
                                       │
                                       ▼
@@ -92,7 +89,7 @@ Before dispatch, requests routed to any non-Strata (cloud) provider are rewritte
 
 ### Removed: Plan-Funded Grok CLI Tier (`grok-plan`) — 2026-12-14
 
-Removed because the gateway rejects any request carrying a `tools` array (`400 tool calling is not supported by the Grok CLI gateway`, surfaced by the proxy as 502), so tool-driven clients (Pi, Hermes) could never use it: every agentic call failed deterministically. The `grok-plan` provider, the `auto-grok`/`auto-go-grok` virtual aliases, and the `auto-go` fallthrough are deleted from `providers.json`; both names remain as empty-list `alias_providers` tombstones so direct calls fail closed instead of silently serving a free model. The Pi `grok` provider and the Hermes `grok` provider/alias were removed at the same time. `apps/grok_cli_gateway` code remains in-repo but dormant (no longer wired into the proxy) pending a deletion decision. OpenCode Go's own tool-capable `grok-4.7` rides the `opencode-go` provider and is unaffected — only the Cursor/Grok-CLI plan path is gone.
+Removed because the gateway rejects any request carrying a `tools` array (`400 tool calling is not supported by the Grok CLI gateway`, surfaced by the proxy as 502), so tool-driven clients (Pi, Hermes) could never use it: every agentic call failed deterministically. The `grok-plan` provider, the `auto-grok`/`auto-go-grok` virtual aliases, and the `auto-go` fallthrough are deleted from `providers.json`; both names remain as empty-list `alias_providers` tombstones so direct calls fail closed instead of silently serving a free model. The Pi `grok` provider and the Hermes `grok` provider/alias were removed at the same time. The Grok CLI gateway app is deleted outright along with its systemd unit, bearer token, deploy wiring and sandbox dirs: no HTTP face over the grok CLI exists and nothing in the proxy can reach one. The `grok` CLI stays installed as a personal tool on the workstation — never routed through this proxy. OpenCode Go's own tool-capable `grok-4.7` rides the `opencode-go` provider and is unaffected.
 
 ### Failover Policy Module (`apps/free_llm_proxy/failover.py`)
 

@@ -21,7 +21,6 @@ os.environ["GROQ_API_KEY"] = "gsk_test_key"
 os.environ["GEMINI_API_KEY_FREE"] = "gemini_test_key"
 os.environ["OPENROUTER_API_KEY"] = "or_test_key"
 os.environ["NVIDIA_API_KEY"] = "nvapi_test_key"
-os.environ["GROK_GATEWAY_TOKEN"] = "test-gateway-token"
 
 from apps.free_llm_proxy.server import app  # noqa: E402
 

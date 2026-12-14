@@ -162,10 +162,16 @@ class Router:
         self.providers = self.config_data.get("providers", {})
         self.virtual_aliases = self.config_data.get("virtual_aliases", {})
         self.alias_providers = self.config_data.get("alias_providers", {})
-        unknown_aliases = sorted(set(self.alias_providers) - set(self.virtual_aliases))
+        unknown_aliases = sorted(
+            alias
+            for alias, restricted in self.alias_providers.items()
+            if restricted and alias not in self.virtual_aliases
+        )
         if unknown_aliases:
             # Fail at startup: a typo'd key would otherwise be dead config that
-            # looks like a restriction and enforces nothing.
+            # looks like a restriction and enforces nothing. An empty list is
+            # exempt: it is a tombstone that fails closed for a removed alias
+            # without advertising it in virtual_aliases (hence /v1/models).
             raise ValueError(
                 "alias_providers references undefined virtual_aliases: "
                 + ", ".join(unknown_aliases)
@@ -371,10 +377,11 @@ class Router:
         """
         model_lower = requested_model.lower().strip()
 
-        # Aliases that name their providers are strict: a caller asking for
-        # "auto-grok" (and its deprecated alias "auto-go-grok") wants Grok, not a free model that happened to be listed
-        # first. Missing/empty restriction means the alias is unavailable, so the
-        # request fails closed instead of quietly spending somewhere else.
+        # Aliases that name their providers are strict: a caller asking for a
+        # provider-scoped alias wants that provider, not a free model that
+        # happened to be listed first. Missing/empty restriction means the
+        # alias is unavailable, so the request fails closed instead of quietly
+        # spending somewhere else.
         active = self._apply_alias_restriction(model_lower, self.get_active_providers())
         if not active:
             return []

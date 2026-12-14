@@ -1069,15 +1069,17 @@ def test_nvidia_in_provider_cascade_on_404(client, monkeypatch):
 
 
 def test_auto_go_includes_go_as_last_resort_and_excludes_strata(monkeypatch):
-    """auto-go must end with the paid tier — Go, then the CLI-backed Grok plan — never Strata."""
+    """auto-go must end with the paid tier — Go — never Strata, never grok-plan."""
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "go_test_key")
     router = Router()
 
     chain = [p[0] for p in router.get_candidate_chain("auto-go")]
 
     assert "opencode-go" in chain
-    # grok-plan is tier 4: one serialized ~6s CLI process, so it trails Go.
-    assert chain[-2:] == ["opencode-go", "grok-plan"]
+    # grok-plan was removed: the CLI gateway cannot call tools, so no chain
+    # may route to it (OpenCode Go's own grok models ride opencode-go instead).
+    assert chain[-1] == "opencode-go"
+    assert "grok-plan" not in chain
     assert "strata" not in chain
 
 
@@ -1212,8 +1214,9 @@ def test_auto_go_exhausts_cooling_free_pool_before_paid_provider(monkeypatch):
     chain = [p[0] for p in router.get_candidate_chain("auto-go")]
 
     assert chain[0] != "opencode-go"
-    # The paid block stays at the tail; grok-plan (tier 4) is the final resort.
-    assert chain[-2:] == ["opencode-go", "grok-plan"]
+    # The paid block stays at the tail; opencode-go is the final resort.
+    assert chain[-1] == "opencode-go"
+    assert "grok-plan" not in chain
     assert set(free_ids).issubset(chain)
 
 

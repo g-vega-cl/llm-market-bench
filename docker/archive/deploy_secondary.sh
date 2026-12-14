@@ -112,11 +112,6 @@ fi
 if [[ -f "${REPO_ROOT}/apps/free_llm_proxy/.env" ]]; then
     echo "Syncing apps/free_llm_proxy/.env..."
     rsync -avz "${REPO_ROOT}/apps/free_llm_proxy/.env" "${TARGET_HOST}:${REMOTE_DIR}/apps/free_llm_proxy/.env"
-    # The grok-plan provider talks to a CLI gateway that only exists on the
-    # workstation (the plan login lives there). A synced token would leave the
-    # edge trying host.docker.internal:8788 on every exhausted free pass, so
-    # drop it: an undefined key keeps the provider inactive by construction.
-    ssh "${TARGET_HOST}" "sed -i '/^GROK_GATEWAY_TOKEN=/d' ${REMOTE_DIR}/apps/free_llm_proxy/.env"
 fi
 
 echo "=== [4/6] Setting execution permissions on remote helper scripts ==="

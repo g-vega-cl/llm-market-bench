@@ -33,6 +33,7 @@ Added in `db/migrations/20261212003000_leaderboard_sort_trust.sql`, left-joining
 - **Route & Page (`apps/web/src/routes/index.tsx`, `LeaderboardPage.tsx`)**:
   - Prehydrates page 1 (`pageSize = 10`, `sortBy = 'trust'`), `resolveAtmospherePhase(new Date(), 'market-et')`, `trustAudits`, and the 4-hour comparison payload in the SSR loader.
   - **Receipts hero strip**: Summarizes audited strategy count, total verified fills, aggregate Alpaca match %, and `as_of_date`, linking to `/audits`.
+  - **Significance strip (`LeaderboardSignificanceStrip`)**: Beside the receipts strip in the same evidence band, states how many audited strategies clear the promotion bar (`PROMOTED`) and the strongest candidate by lowest `p_seq` — excess vs SPY, beta, `p_seq`, `q_bh`, and `live_days/days_needed` sessions — read verbatim from `portfolio_trust_audits` (no frontend statistics; see `specs/hero-significance/SPEC.md`).
   - **Chart & Equal-Width Legend**: Pre-plots the window+category top 3 trustworthy portfolios (`getLeaderboardTopPlotsFn`) against `SPY` (cap 5 series, 16 selectable benchmarks) with `LeaderboardPlotLegend` using `repeat(auto-fit, minmax(min(100%, 12rem), 1fr))` and in-flow `.voxel-trough` crosshair inspection.
   - **Full-Width Standings Cards (`LeaderboardCards`)**: Stacked `grid-cols-1` cards displaying rank, verdict badge, return, excess vs. `SPY`, realized P&L, `p_seq`, `q_bh`, Alpaca match %, live days, and max drawdown inside aligned `.voxel-trough` slots. Idle rows sort at the bottom with `rank = NULL` and `"No trades this window"`.
 

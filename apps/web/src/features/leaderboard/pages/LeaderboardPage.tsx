@@ -39,6 +39,7 @@ import { fetchLeaderboardTopPlots } from '../api/fetch-top-plots';
 import { LeaderboardCards } from '../components/LeaderboardCards';
 import { LeaderboardPlotLegend, type PlotLegendSeries } from '../components/LeaderboardPlotLegend';
 import { LeaderboardReceiptsStrip } from '../components/LeaderboardReceiptsStrip';
+import { LeaderboardSignificanceStrip } from '../components/LeaderboardSignificanceStrip';
 import {
     DEFAULT_PLOTTED_SERIES,
     LEADERBOARD_PAGE_SIZE,
@@ -505,6 +506,7 @@ export function LeaderboardPage({
                     >
                         Audited Strategies
                     </h2>
+                    <LeaderboardSignificanceStrip audits={initialTrustAudits} />
                     <LeaderboardReceiptsStrip
                         audits={initialTrustAudits}
                         latestSeal={initialLatestSeal}

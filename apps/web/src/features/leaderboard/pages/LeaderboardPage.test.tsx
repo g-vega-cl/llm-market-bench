@@ -1,4 +1,4 @@
-import type { LLMLeaderboardRow } from '@llm-market-bench/database';
+import type { LLMLeaderboardRow, PortfolioTrustAudit } from '@llm-market-bench/database';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type * as React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -128,6 +128,40 @@ const comparison = {
     startDate: '',
     endDate: '',
 };
+
+const makeTrustAudit = (over: Partial<PortfolioTrustAudit>): PortfolioTrustAudit => ({
+    portfolio_id: 'p-test',
+    as_of_date: '2026-12-12',
+    computed_at: '2026-12-12T05:10:20Z',
+    verdict: 'COLLECTING DATA',
+    verdict_reason: '',
+    live_days: 42,
+    days_needed: 163,
+    total_trades: 10,
+    last_trade_at: null,
+    portfolio_return_pct: 0,
+    spy_return_pct: 0,
+    excess_return_pct: 0,
+    max_drawdown_pct: 0,
+    info_ratio: 0,
+    capm_alpha_annualized: 0,
+    capm_beta: 0,
+    p_hac: 0.5,
+    p_boot: 0.5,
+    p_seq: 0.5,
+    q_bh: 0.5,
+    p_holm: 0.5,
+    cohort_size: 1,
+    is_decaying: false,
+    cusum_z: 0,
+    rolling_60d_excess_pct: 0,
+    up_day_excess_bps: 0,
+    down_day_excess_bps: 0,
+    alpaca_match_pct: 95,
+    auditor_passed: true,
+    auditor_checked_at: null,
+    ...over,
+});
 
 beforeEach(() => {
     capturedKeys.length = 0;
@@ -318,6 +352,43 @@ describe('LeaderboardPage', () => {
 
         expect(screen.getByTestId('receipts-summary').textContent).toContain(
             'Live SPY audit pending post-close run',
+        );
+        expect(screen.queryByTestId('significance-summary')).toBeNull();
+    });
+
+    it('states the promotion count and picks the strongest audit for the band', () => {
+        render(
+            <LeaderboardPage
+                initialData={payload}
+                initialComparisonData={comparison}
+                comparisonFetchFn={async () => comparison}
+                initialTrustAudits={{
+                    best: makeTrustAudit({
+                        portfolio_id: 'best',
+                        excess_return_pct: 13.5535,
+                        capm_beta: -0.0022,
+                        p_seq: 0.796112,
+                        q_bh: 0.584226,
+                        live_days: 42,
+                        days_needed: 163,
+                    }),
+                    worse: makeTrustAudit({
+                        portfolio_id: 'worse',
+                        verdict: 'NO EDGE',
+                        excess_return_pct: 2,
+                        p_seq: 0.9,
+                        q_bh: 0.9,
+                        live_days: 20,
+                        days_needed: null,
+                    }),
+                }}
+            />,
+        );
+
+        const significance = screen.getByTestId('significance-summary');
+        expect(significance.textContent).toContain('0 of 2 pass the promotion bar');
+        expect(significance.textContent).toContain(
+            'Best of 2: +13.6% vs SPY · β 0.00 · p-seq 0.796 · q-BH 0.584 · 42/163 sessions',
         );
     });
 
@@ -537,7 +608,7 @@ describe('LeaderboardPage', () => {
     });
 
     it('renders the mirror bar summary and in-flow trust audit verdict on cards', () => {
-        render(
+        const { container } = render(
             <LeaderboardPage
                 initialData={payload}
                 initialComparisonData={comparison}
@@ -579,7 +650,20 @@ describe('LeaderboardPage', () => {
         );
 
         expect(screen.queryByText(/pass the mirror bar/i)).toBeNull();
+        const significance = screen.getByTestId('significance-summary');
+        expect(significance.textContent).toContain('1 of 1 pass the promotion bar');
+        expect(significance.textContent).toContain(
+            'Best of 1: +12.0% vs SPY · β 0.85 · p-seq 0.019 · q-BH 0.024 · 260/180 sessions',
+        );
+        const bandSection = container.querySelector(
+            'section[aria-labelledby="summary-heading"]',
+        ) as HTMLElement;
+        expect(bandSection.contains(significance)).toBe(true);
         const receiptsSummary = screen.getByTestId('receipts-summary');
+        expect(
+            significance.compareDocumentPosition(receiptsSummary) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
         expect(receiptsSummary.textContent).toContain('1 audited');
         expect(receiptsSummary.textContent).toContain('45 fills');
         expect(receiptsSummary.textContent).toContain('Alpaca 99%');
@@ -587,7 +671,7 @@ describe('LeaderboardPage', () => {
         const ledgerLink = within(receiptsSummary).getByRole('link', { name: /Ledger receipts/ });
         expect(ledgerLink.getAttribute('href')).toBe('/audits');
         expect(screen.getByText('PROMOTED')).toBeTruthy();
-        expect(screen.getByText(/p-seq 0\.019/)).toBeTruthy();
+        expect(screen.getAllByText(/p-seq 0\.019/).length).toBeGreaterThanOrEqual(2);
         expect(screen.getAllByText(/Alpaca 99%/).length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText(/DD -6\.4%/)).toBeTruthy();
     });

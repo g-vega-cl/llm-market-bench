@@ -222,8 +222,8 @@ async def test_openai_reasoning_effort_none_passed():
 
 
 @pytest.mark.asyncio
-async def test_minimax_max_completion_tokens_and_conciseness_note():
-    """Verify that MiniMax chat_with_json_response receives max_completion_tokens=8192 and conciseness note."""
+async def test_minimax_max_completion_tokens_and_reasoning_word_cap():
+    """Verify MiniMax receives max_completion_tokens=8192 and a bounded reasoning instruction."""
     mock_client = MagicMock()
     mock_chain = MagicMock()
     mock_client.table.return_value = mock_chain
@@ -273,8 +273,18 @@ async def test_minimax_max_completion_tokens_and_conciseness_note():
 
     minimax_calls = []
 
-    async def mock_minimax_json_call(messages, model=None, max_completion_tokens=None):
-        minimax_calls.append({"messages": messages, "model": model, "max_completion_tokens": max_completion_tokens})
+    async def mock_minimax_json_call(
+        messages, model=None, max_completion_tokens=None, reasoning_effort=None, required_keys=None
+    ):
+        minimax_calls.append(
+            {
+                "messages": messages,
+                "model": model,
+                "max_completion_tokens": max_completion_tokens,
+                "reasoning_effort": reasoning_effort,
+                "required_keys": required_keys,
+            }
+        )
         return {"predicted_sector": "XLK", "predicted_pair": ["XLK", "XLV"], "reasoning": "r"}
 
     mock_minimax_client = MagicMock()
@@ -294,8 +304,10 @@ async def test_minimax_max_completion_tokens_and_conciseness_note():
     assert len(minimax_calls) == 4, f"Expected 4 MiniMax calls across 4 timeframes, got {len(minimax_calls)}"
     for call_info in minimax_calls:
         assert call_info.get("max_completion_tokens") == 8192
+        assert call_info.get("reasoning_effort") == "low"
+        assert call_info.get("required_keys", {}).get("predicted_sector") is str
         user_msg = next((m["content"] for m in call_info["messages"] if m["role"] == "user"), "")
-        assert "concise" in user_msg.lower()
+        assert "45 words" in user_msg.lower()
 
 
 @pytest.mark.asyncio
@@ -324,7 +336,9 @@ async def test_sector_predictor_injects_fred_macro_and_yield_regime():
 
     captured_user_msgs = []
 
-    async def mock_minimax_json_call(messages, model=None, max_completion_tokens=None):
+    async def mock_minimax_json_call(
+        messages, model=None, max_completion_tokens=None, reasoning_effort=None, required_keys=None
+    ):
         user_msg = next((m["content"] for m in messages if m["role"] == "user"), "")
         captured_user_msgs.append(user_msg)
         return {"predicted_sector": "XLK", "predicted_pair": ["XLK", "XLV"], "reasoning": "r"}

@@ -208,6 +208,13 @@ async def _execute_single_sector_prediction(
             messages,
             model=model["name"],
             max_completion_tokens=8192,
+            reasoning_effort="low",
+            required_keys={
+                "predicted_sector": str,
+                "predicted_worst_sector": str,
+                "predicted_pair": list,
+                "confidence": float,
+            },
         )
     return {}
 
@@ -294,7 +301,11 @@ async def run_sector_predictions(target_model: str | None = None, date_anchor: d
                         f"Predict the best sector, worst sector, and pair for the next {tf}."
                     )
                     if model["type"] == "minimax":
-                        user_msg += "\nNote: Output only the required JSON response. Keep any internal reasoning concise to avoid token truncation."
+                        user_msg += (
+                            "\nNote: Output only the required JSON object. The `reasoning` field "
+                            "must be at most 45 words — longer prose is truncated mid-JSON and "
+                            "the prediction is lost."
+                        )
 
                     result = await _execute_single_sector_prediction(model, prompt_content, user_msg)
 

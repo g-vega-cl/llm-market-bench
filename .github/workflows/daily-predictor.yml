@@ -1,9 +1,8 @@
 name: Daily S&P Predictor and Autoresearch
 
 on:
-  schedule:
-    # Sunday 10 PM UTC (6 PM EDT) - Prompt Autoresearch
-    - cron: '0 22 * * SUN'
+  # The weekly prompt autoresearch now runs locally (llm-bench-predictor-daily-ar.timer);
+  # weekday runs arrive via workflow_dispatch from the newsletter chain.
   workflow_dispatch:
     inputs:
       action:
@@ -48,9 +47,6 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             COMMAND="${{ inputs.action }}"
-          elif [ "${{ github.event_name }}" = "schedule" ]; then
-            # The only native schedule trigger in this workflow is Sunday 10 PM UTC for prompt autoresearch
-            COMMAND="daily-autoresearch"
           else
             COMMAND="daily-predictor"
           fi

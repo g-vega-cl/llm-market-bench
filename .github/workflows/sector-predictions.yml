@@ -1,9 +1,8 @@
 name: Sector Predictions and Arena
 
 on:
-  schedule:
-    # Sunday 9 PM UTC = 5 PM ET
-    - cron: '0 21 * * SUN'
+  # The weekly cycle now runs locally (llm-bench-predictor-sector.timer) so the
+  # Sunday slot cannot drift into Monday morning; manual dispatch stays available.
   workflow_dispatch:
 
 jobs:

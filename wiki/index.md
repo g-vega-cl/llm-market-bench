@@ -111,6 +111,7 @@
 - [[entities/autoresearch]] — Karpathy-style autonomous prompt improvement loop
 - [[entities/macro-tracker]] — 23-ticker global macro regime monitoring
 - [[entities/sector-predictor-arena]] — Weekly top and worst sector predictions with S&P 500 alpha scoring and model arena dashboard
+- [[entities/local-predictor-lane]] — systemd user timers, receipt and Monday watchdog that replaced the late GitHub `schedule:` triggers for the three weekly predictor jobs
 - [[entities/llm-leaderboard]] — Historical unified leaderboard RPC spec (superseded by [[entities/leaderboard]]; `user_bot` excluded and `/` defaults to trust sort)
 - [[entities/agent-rules]] — Canonical agent instructions, precedence directives, and GEMINI.md pointer
 

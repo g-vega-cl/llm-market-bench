@@ -46,37 +46,41 @@ def test_update_prices_workflow_removed():
         assert owned in runner_src, f"runner.py must own {owned}"
 
 
-def test_daily_predictor_workflow_schedule():
-    """Verify daily-predictor.yml has native Sunday 10 PM UTC schedule for autoresearch."""
-    root = Path(__file__).resolve().parent.parent.parent.parent
-    predictor_yml_path = root / ".github" / "workflows" / "daily-predictor.yml"
-
-    assert predictor_yml_path.exists(), f"Could not find workflow file at {predictor_yml_path}"
-
-    with open(predictor_yml_path) as f:
+def _schedule_crons(workflow_path: Path) -> list[str]:
+    with open(workflow_path) as f:
         config = yaml.safe_load(f)
-
     on_key = "on" if "on" in config else True
-    schedule = config.get(on_key, {}).get("schedule", [])
-    cron_triggers = [trigger.get("cron") for trigger in schedule if isinstance(trigger, dict) and "cron" in trigger]
-    assert "0 22 * * SUN" in cron_triggers, (
-        f"Expected '0 22 * * SUN' in cron triggers for daily-predictor.yml, found: {cron_triggers}"
-    )
+    schedule = config.get(on_key, {}).get("schedule", []) or []
+    return [str(trigger["cron"]) for trigger in schedule if isinstance(trigger, dict) and "cron" in trigger]
+
+
+def test_weekly_predictor_workflows_are_dispatch_only():
+    """The weekly predictor lanes run on local systemd timers, not GitHub's scheduler.
+
+    GitHub's ``schedule:`` trigger drifted up to ten hours late on this repo, so the
+    three weekly lanes were moved to ``llm-bench-predictor-*.timer``. Their workflows
+    must stay dispatch-only or the work runs twice.
+    """
+    root = Path(__file__).resolve().parent.parent.parent.parent
+    for name in ("sector-predictions.yml", "daily-predictor.yml", "autoresearch.yml"):
+        workflow = root / ".github" / "workflows" / name
+        assert workflow.exists(), f"Could not find workflow file at {workflow}"
+        assert _schedule_crons(workflow) == [], (
+            f"{name} must not carry a schedule trigger; found {_schedule_crons(workflow)}"
+        )
 
 
 def test_daily_predictor_schedule_routes_to_autoresearch():
-    """Verify daily-predictor.yml routes schedule events to daily-autoresearch without fragile hour checks."""
+    """Verify daily-predictor.yml no longer routes schedule events and has no fragile hour check."""
     root = Path(__file__).resolve().parent.parent.parent.parent
     predictor_yml_path = root / ".github" / "workflows" / "daily-predictor.yml"
 
     content = predictor_yml_path.read_text()
-    # When event is schedule, it must set daily-autoresearch
-    assert 'elif [ "${{ github.event_name }}" = "schedule" ]; then' in content or (
-        'COMMAND="daily-autoresearch"' in content and "github.event_name" in content
-    )
+    # The schedule branch is gone with the trigger: every run is a dispatch now.
+    assert 'elif [ "${{ github.event_name }}" = "schedule" ]; then' not in content
     # Must NOT have fragile HOUR=22 check that defaults to daily-predictor on runner delay
     assert '[ "$HOUR" = "22" ]' not in content, (
-        'Found fragile \'[ "$HOUR" = "22" ]\' check in daily-predictor.yml which fails on runner queue delays.'
+        'Found fragile \'[ "HOUR" = "22" ]\' check in daily-predictor.yml which fails on runner queue delays.'
     )
 
 

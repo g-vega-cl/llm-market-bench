@@ -1,9 +1,8 @@
 name: Auto-Research
 
 on:
-  schedule:
-    # Sunday 10 PM UTC = 6 PM ET
-    - cron: '0 22 * * SUN'
+  # The weekly autoresearch cycle runs locally (llm-bench-predictor-autoresearch.timer);
+  # GitHub's schedule trigger drifted hours late, so it is dispatch-only now.
   workflow_dispatch:
 
 jobs:

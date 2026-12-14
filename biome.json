@@ -85,8 +85,7 @@
                 "**/MarketOverviewPage.tsx",
                 "**/MemoryFlow.tsx",
                 "**/ConceptMap.tsx",
-                "**/EventChainPage.tsx",
-                "**/fetch-portfolios.ts"
+                "**/EventChainPage.tsx"
             ],
             "linter": {
                 "rules": {

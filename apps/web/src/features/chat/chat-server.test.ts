@@ -653,4 +653,85 @@ describe('Chat Server Handler (handleChatMessage)', () => {
         expect(mockPublicFrom).toHaveBeenCalledWith('trades');
         expect(mockFrom).not.toHaveBeenCalledWith('trades');
     });
+
+    it('executeMarketSentimentTool selects schema columns, propagates DB errors, and validates table query filters', async () => {
+        const { executeMarketSentimentTool, executeDatabaseQueryTool, QUERY_DATABASE_TABLE_TOOL } =
+            await import('./chat-tools');
+
+        expect(QUERY_DATABASE_TABLE_TOOL.function.description).not.toContain('leaderboard');
+
+        let feelingSelect = '';
+        const clientOk = {
+            from: vi.fn((table: string) => {
+                if (table === 'market_feeling') {
+                    return {
+                        select: (cols: string) => {
+                            feelingSelect = cols;
+                            return {
+                                order: () => ({
+                                    limit: async () => ({
+                                        data: [
+                                            {
+                                                id: '1',
+                                                sentiment_label: 'GREED',
+                                                confidence_score: 0.72,
+                                            },
+                                        ],
+                                        error: null,
+                                    }),
+                                }),
+                            };
+                        },
+                    };
+                }
+                return {
+                    select: () => ({
+                        order: () => ({
+                            limit: async () => ({
+                                data: [
+                                    {
+                                        id: 'n1',
+                                        title: 'Daily',
+                                        content: 'Summary',
+                                        created_at: '2026-01-01',
+                                    },
+                                ],
+                                error: null,
+                            }),
+                        }),
+                    }),
+                };
+            }),
+        };
+
+        const res = await executeMarketSentimentTool({}, clientOk);
+        expect(feelingSelect).toContain('sentiment_label');
+        expect(feelingSelect).toContain('confidence_score');
+        expect(feelingSelect).not.toMatch(/\bsentiment\b(?!_)/);
+        expect(res.trace.summary).toContain('GREED');
+
+        const clientErr = {
+            from: vi.fn(() => ({
+                select: () => ({
+                    order: () => ({
+                        limit: async () => ({ data: null, error: 'DB failure' }),
+                    }),
+                }),
+            })),
+        };
+        const errRes = await executeMarketSentimentTool({}, clientErr);
+        expect(JSON.parse(errRes.result).error).toContain('DB failure');
+
+        const badFilter = await executeDatabaseQueryTool(
+            { table_name: 'trades', filter_column: 'embedding', filter_value: 'x' },
+            clientOk,
+        );
+        expect(JSON.parse(badFilter.result).error).toMatch(/not allowed/i);
+
+        const badOrder = await executeDatabaseQueryTool(
+            { table_name: 'trades', order_by: 'nonexistent_col' },
+            clientOk,
+        );
+        expect(JSON.parse(badOrder.result).error).toMatch(/not allowed/i);
+    });
 });

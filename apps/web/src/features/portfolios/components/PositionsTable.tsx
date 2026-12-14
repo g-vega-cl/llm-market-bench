@@ -65,8 +65,12 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
         if (trades) {
             for (const t of trades) {
                 const sig = t.signal?.toUpperCase();
-                if ((sig === 'BUY' || sig === 'SHORT') && !map.has(t.ticker.toUpperCase())) {
-                    map.set(t.ticker.toUpperCase(), t);
+                if (sig === 'BUY' || sig === 'SHORT') {
+                    const sideKey = sig === 'SHORT' ? 'SHORT' : 'LONG';
+                    const key = `${t.ticker.toUpperCase()}:${sideKey}`;
+                    if (!map.has(key)) {
+                        map.set(key, t);
+                    }
                 }
             }
         }
@@ -288,13 +292,19 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                                 >
                                     <TableCell colSpan={8} className="py-4">
                                         <div className="flex flex-col gap-4">
-                                            {pos.ticker &&
-                                                tickerToTradeMap.has(pos.ticker.toUpperCase()) && (
+                                            {(() => {
+                                                const tradeKey = pos.ticker
+                                                    ? `${pos.ticker.toUpperCase()}:${pos.side === 'SHORT' ? 'SHORT' : 'LONG'}`
+                                                    : '';
+                                                const entryTrade = tradeKey
+                                                    ? tickerToTradeMap.get(tradeKey)
+                                                    : undefined;
+                                                if (!entryTrade) return null;
+                                                return (
                                                     <div className="flex flex-wrap items-center gap-2 text-xs border-b border-zinc-800 pb-3">
                                                         <span className="text-zinc-400 font-normal">
-                                                            {tickerToTradeMap
-                                                                .get(pos.ticker.toUpperCase())
-                                                                ?.signal?.toUpperCase() === 'SHORT'
+                                                            {entryTrade.signal?.toUpperCase() ===
+                                                            'SHORT'
                                                                 ? 'Sold Short:'
                                                                 : 'Bought:'}
                                                         </span>
@@ -305,20 +315,17 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                                                             className="font-mono"
                                                         >
                                                             {formatEasternDateTimeWithYear(
-                                                                tickerToTradeMap.get(
-                                                                    pos.ticker.toUpperCase(),
-                                                                )?.executed_at,
+                                                                entryTrade.executed_at,
                                                             )}{' '}
                                                             (
                                                             {formatEasternExactTime(
-                                                                tickerToTradeMap.get(
-                                                                    pos.ticker.toUpperCase(),
-                                                                )?.executed_at,
+                                                                entryTrade.executed_at,
                                                             )}
                                                             )
                                                         </Badge>
                                                     </div>
-                                                )}
+                                                );
+                                            })()}
                                             <h4 className="flex items-center gap-2 text-sm font-bold text-voxel-ink uppercase tracking-tight">
                                                 <span className="w-1.5 h-1.5 rounded-none bg-accent" />
                                                 Thinking Process

@@ -183,3 +183,31 @@ def test_find_matching_wiki_pages(tmp_path):
 
     assert "predictor.md" in matched
     assert "unrelated.md" not in matched
+
+
+def test_main_uses_valid_default_model(monkeypatch):
+    import sys
+    from unittest.mock import patch
+
+    import apps.engine.wiki_lint_llm as wll
+
+    monkeypatch.delenv("WIKI_LINT_MODEL", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(sys, "argv", ["wiki_lint_llm.py", "--days", "1"])
+
+    captured_models = []
+
+    def fake_call_openrouter(content, model, api_key, commits_summary=""):
+        captured_models.append(model)
+        return {"findings": [], "summary": "Clean"}
+
+    with (
+        patch.object(wll, "get_recent_commits", return_value=("abc", {"apps/engine/tasks/daily_predictor.py"})),
+        patch.object(wll, "find_matching_wiki_pages", return_value=["overview.md"]),
+        patch.object(wll, "collect_wiki_content", return_value="wiki body"),
+        patch.object(wll, "call_openrouter", side_effect=fake_call_openrouter),
+    ):
+        wll.main()
+
+    assert captured_models == ["deepseek/deepseek-chat"]
+    assert not captured_models[0].startswith("~")

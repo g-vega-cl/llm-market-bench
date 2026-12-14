@@ -1,3 +1,4 @@
+import type { TradeWithReasoning } from '@llm-market-bench/database';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { type Position, PositionsTable } from './PositionsTable';
@@ -242,6 +243,99 @@ describe('PositionsTable', () => {
         const xhbRow = screen.getByTestId('position-row-XHB');
         fireEvent.click(xhbRow);
 
+        expect(screen.getByText(/Sold Short:/i)).toBeInTheDocument();
+        expect(screen.getByText(/9:35:00 AM ET/)).toBeInTheDocument();
+    });
+
+    it('keeps separate entry timestamps for simultaneous LONG and SHORT lots of the same ticker', () => {
+        const dualPositions: Position[] = [
+            {
+                position_id: 'pos-long-1',
+                portfolio_id: 'p1',
+                owner_id: 'owner1',
+                ticker: 'XHB',
+                side: 'LONG',
+                quantity: 10,
+                average_cost_basis: 95.0,
+                current_price: 96.0,
+                price_fetched_at: '2026-10-02',
+                unrealized_pnl_usd: 10.0,
+                unrealized_pnl_pct: 1.05,
+                reasoning: 'Long core thesis.',
+            },
+            {
+                position_id: 'pos-short-1',
+                portfolio_id: 'p1',
+                owner_id: 'owner1',
+                ticker: 'XHB',
+                side: 'SHORT',
+                quantity: 10,
+                average_cost_basis: 97.0,
+                current_price: 96.0,
+                price_fetched_at: '2026-10-02',
+                unrealized_pnl_usd: 10.0,
+                unrealized_pnl_pct: 1.03,
+                reasoning: 'Short hedge thesis.',
+            },
+        ];
+
+        const dualTrades: TradeWithReasoning[] = [
+            {
+                id: 't-long-1',
+                portfolio_id: 'p1',
+                ticker: 'XHB',
+                signal: 'BUY',
+                quantity: 10,
+                price: 95.0,
+                total_cost: 950.0,
+                alpaca_note: null,
+                idempotency_key: null,
+                reasoning_trace: null,
+                executed_at: '2026-10-02T14:05:00Z',
+                alpaca_status: null,
+                alpaca_order_id: null,
+                alpaca_submitted_at: null,
+                alpaca_filled_at: null,
+                audit_flag: null,
+                audit_note: null,
+                realized_pnl: null,
+                realized_pnl_pct: null,
+                decision_id: null,
+                reasoning: 'Long core thesis.',
+            },
+            {
+                id: 't-short-1',
+                portfolio_id: 'p1',
+                ticker: 'XHB',
+                signal: 'SHORT',
+                quantity: 10,
+                price: 97.0,
+                total_cost: 970.0,
+                alpaca_note: null,
+                idempotency_key: null,
+                reasoning_trace: null,
+                executed_at: '2026-10-02T13:35:00Z',
+                alpaca_status: null,
+                alpaca_order_id: null,
+                alpaca_submitted_at: null,
+                alpaca_filled_at: null,
+                audit_flag: null,
+                audit_note: null,
+                realized_pnl: null,
+                realized_pnl_pct: null,
+                decision_id: null,
+                reasoning: 'Short hedge thesis.',
+            },
+        ];
+
+        render(<PositionsTable positions={dualPositions} trades={dualTrades} />);
+
+        const rows = screen.getAllByTestId('position-row-XHB');
+        fireEvent.click(rows[0]);
+        expect(screen.getByText(/Bought:/i)).toBeInTheDocument();
+        expect(screen.getByText(/10:05:00 AM ET/)).toBeInTheDocument();
+
+        fireEvent.click(rows[1]);
         expect(screen.getByText(/Sold Short:/i)).toBeInTheDocument();
         expect(screen.getByText(/9:35:00 AM ET/)).toBeInTheDocument();
     });

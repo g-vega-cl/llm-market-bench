@@ -295,7 +295,7 @@ def main():
     parser.add_argument("--days", type=int, default=7, help="Number of days of git history to audit (default: 7)")
     args = parser.parse_args()
 
-    model = args.model or os.getenv("WIKI_LINT_MODEL") or "~deepseek/deepseek-flash-latest"
+    model = args.model or os.getenv("WIKI_LINT_MODEL") or "deepseek/deepseek-chat"
     free_model = os.getenv("WIKI_LINT_FREE_MODEL") or "openrouter/free"
     api_key = os.getenv("OPENROUTER_API_KEY")
 

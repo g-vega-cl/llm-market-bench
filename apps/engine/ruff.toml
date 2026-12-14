@@ -89,7 +89,6 @@ max-complexity = 15
 "tools/earnings_alpha_tools.py" = ["DTZ007", "S110"]
 "tools/valuation.py" = ["DTZ005"]
 "trading/intraday_portfolio.py" = ["DTZ011"]
-"trading/live_intraday_agent.py" = ["S110"]
 "trading/tape_stream.py" = ["S110"]
 "trading/test_market_calendar.py" = ["DTZ001"]
 "trading/test_runner.py" = ["DTZ001"]

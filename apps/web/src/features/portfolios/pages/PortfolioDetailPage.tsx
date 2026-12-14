@@ -96,13 +96,15 @@ export function PortfolioDetailPage({
         benchmarkFetchFn,
     });
 
+    const portfolioId = portfolio?.id;
+    const portfolioOwnerId = portfolio?.owner_id;
     React.useEffect(() => {
-        if (!portfolio) return;
+        if (!portfolioId || !portfolioOwnerId) return;
         posthog.capture('portfolio_viewed', {
-            portfolio_id: portfolio.id,
-            owner_id: portfolio.owner_id,
+            portfolio_id: portfolioId,
+            owner_id: portfolioOwnerId,
         });
-    }, [portfolio, posthog]);
+    }, [portfolioId, portfolioOwnerId, posthog]);
 
     if (!portfolio) {
         return <div>Portfolio not found</div>;

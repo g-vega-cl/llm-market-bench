@@ -177,20 +177,51 @@ def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
     deleted by the retired `--fix` heal. The receipt is still evidence the order was
     sent, so it lands with `trade_id` NULL instead of being dropped: losing the row
     would erase the only record that the venue ever saw it.
+
+    Batched: one request per identical key-set, at most 200 rows each, because 500
+    per-row upserts took ~4 minutes per account and the local sync timer's 300 s timeout
+    killed the run before the second account (2026-12-14: 17 secondary receipts stayed
+    SUBMITTED all evening). A batch failure falls back to the per-row path with the FK
+    repair.
     """
+    if not rows:
+        return 0
     known_orphans = _orphan_client_order_ids(sb, rows)
-    written = 0
+    payloads: list[dict[str, Any]] = []
     orphans = 0
     for row in rows:
         payload = {k: v for k, v in row.items() if v is not None}
         if payload.get("trade_id") and str(payload.get("client_order_id")) in known_orphans:
             payload.pop("trade_id", None)
             orphans += 1
+        payloads.append(payload)
+    if orphans:
+        logger.info("%d receipt(s) written without a trade link (ledger row is gone)", orphans)
+
+    try:
+        # One request per identical key-set, never one mixed batch: postgrest-py turns a
+        # list payload into `?columns=<union of all keys>` (default_to_null=True, no
+        # `missing=default`), so PostgREST would NULL any column a given row's object
+        # omits — a fill row sharing a chunk with an unfilled row loses `activity_id`.
+        groups: dict[frozenset[str], list[dict[str, Any]]] = {}
+        for payload in payloads:
+            groups.setdefault(frozenset(payload), []).append(payload)
+        for group in groups.values():
+            for start in range(0, len(group), 200):
+                chunk = group[start : start + 200]
+                sb.table("order_attestations").upsert(chunk, on_conflict="client_order_id").execute()
+        return len(payloads)
+    except Exception:
+        logger.exception("Batch attestation upsert failed; falling back to per-row writes")
+
+    written = 0
+    for payload in payloads:
         try:
             sb.table("order_attestations").upsert(payload, on_conflict="client_order_id").execute()
             written += 1
         except Exception as exc:
             if _is_missing_trade(exc) and payload.get("trade_id"):
+                payload = dict(payload)
                 payload.pop("trade_id", None)
                 try:
                     sb.table("order_attestations").upsert(payload, on_conflict="client_order_id").execute()
@@ -203,12 +234,10 @@ def upsert_rows(sb: Any, rows: list[dict[str, Any]]) -> int:
                 except Exception:
                     logger.exception(
                         "Failed to upsert attestation row %s even without trade_id",
-                        row.get("client_order_id"),
+                        payload.get("client_order_id"),
                     )
                     continue
-            logger.exception("Failed to upsert attestation row %s", row.get("client_order_id"))
-    if orphans:
-        logger.info("%d receipt(s) written without a trade link (ledger row is gone)", orphans)
+            logger.exception("Failed to upsert attestation row %s", payload.get("client_order_id"))
     return written
 
 

@@ -40,11 +40,13 @@ async def run_receipt_loop(
             if close_et is not None and in_flatten_window(now_et, close_et):
                 # No new trade receipts inside the flatten window: the flatten cancels
                 # live orders for the symbol, and a cancelled exit reads as mirrored.
-                await flatten_receipts()
+                await flatten_receipts(close_et=close_et)
             else:
                 await drain_unattested_trades()
                 await drain_pending_receipts()
-            if close_et is not None and now_et >= close_et - timedelta(seconds=90):
+            # One bounded tail after the close: the sweep names post-cutoff legs, but it
+            # is not a loop-forever check (2026-12-14: four lanes re-alerted per tick).
+            if close_et is not None and close_et - timedelta(seconds=90) <= now_et < close_et + timedelta(minutes=15):
                 sb = get_db_client()
                 await asyncio.to_thread(alert_unmirrored_session, sb)
             if broadcaster:

@@ -51,7 +51,10 @@ Description=Local Alpaca order-status sync (fills reach the archive DB without G
 Type=oneshot
 WorkingDirectory=$REPO_ROOT
 ExecStart=/usr/bin/flock -w 120 $LOCK $PYTHON $LAUNCHER --local-db $TARGET
-TimeoutStartSec=300
+# The refresh polls both accounts and stamps the recent trades; a 300 s ceiling killed
+# the run before the second account on 2026-12-14. Batched upserts cut it far below
+# this; the ceiling is only headroom.
+TimeoutStartSec=600
 Nice=10
 EOF
 

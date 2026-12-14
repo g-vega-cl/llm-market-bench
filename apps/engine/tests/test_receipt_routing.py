@@ -38,6 +38,7 @@ class FakeClient:
         positions: list[tuple[str, float]] | None = None,
         open_orders: list[tuple[str, str]] | None = None,
         raises: Exception | None = None,
+        shortable: bool = True,
     ) -> None:
         self.account = account
         self.requests: list = []
@@ -45,6 +46,7 @@ class FakeClient:
         self._positions = positions or []
         self._open_orders = open_orders or []
         self._raises = raises
+        self._shortable = shortable
 
     # --- orders -----------------------------------------------------------
     def submit_order(self, request):
@@ -83,6 +85,9 @@ class FakeClient:
             account_blocked=False,
             shorting_enabled=True,
         )
+
+    def get_asset(self, symbol):
+        return SimpleNamespace(symbol=symbol, shortable=self._shortable)
 
 
 class FakeQuery:
@@ -140,6 +145,8 @@ class FakeQuery:
             return SimpleNamespace(data=[dict(r) for r in self.sb.dropped])
         if self.filters.get("like"):
             return SimpleNamespace(data=[dict(r) for r in self.sb.flatten_rows])
+        if self.kind == "trade":
+            return SimpleNamespace(data=[dict(r) for r in self.sb.recent_trades])
         return SimpleNamespace(data=[])
 
 
@@ -152,10 +159,12 @@ class FakeSB:
         parked: list[dict] | None = None,
         dropped: list[dict] | None = None,
         flatten_rows: list[dict] | None = None,
+        recent_trades: list[dict] | None = None,
     ) -> None:
         self.parked = parked or []
         self.dropped = dropped or []
         self.flatten_rows = flatten_rows or []
+        self.recent_trades = recent_trades or []
         self.written: list[dict] = []
         self.updated: list[dict] = []
         self.on_conflict: str | None = None
@@ -409,9 +418,86 @@ async def test_flatten_budget_is_per_account():
     assert _sides(secondary) == {"buy"}, "the secondary has its own budget"
 
 
+async def test_short_receipt_is_refused_when_the_asset_is_not_shortable():
+    primary = FakeClient(account="PA3PRIMARY")
+    secondary = FakeClient(account="PA3SECOND", shortable=False)
+    broker = await _broker(primary, secondary)
+    sb = FakeSB()
+
+    result = await att.attest_trade(
+        lane="sys-picks-x", ticker="USO", signal="SHORT", trade_id="t1", broker=broker, sb=sb
+    )
+
+    assert result["status"] == "REJECTED"
+    assert secondary.requests == [], "no venue call for a non-shortable asset"
+    rejected = [r for r in sb.written if r.get("ledger_signal") == "SHORT" and r.get("status") == "REJECTED"]
+    assert rejected, sb.written
+    assert "not shortable" in (rejected[0].get("raw") or {}).get("note", "").lower()
+
+
+async def test_flatten_stops_at_the_pre_close_deadline():
+    primary = FakeClient(account="PA3PRIMARY", positions=[("AAPL", 1), ("MSFT", 1), ("NVDA", 1)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    # clock: pre-loop, post-cancel, pre-submit (all before close-5s), then a late tick.
+    ticks = iter([_at("15:59:30"), _at("15:59:31"), _at("15:59:35"), _at("15:59:56")])
+
+    results = await att.flatten_receipts(
+        broker=broker,
+        sb=FakeSB(),
+        now_utc=_at("15:58"),
+        close_et=_at("16:00"),
+        clock=lambda: next(ticks),
+    )
+
+    assert [r["ticker"] for r in results] == ["AAPL"], "once the deadline hits, no further order is sent"
+    assert len(primary.requests) == 1
+
+
+async def test_flatten_rechecks_the_clock_before_submitting():
+    primary = FakeClient(account="PA3PRIMARY", positions=[("AAPL", 1)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    ticks = iter([_at("15:59:50"), _at("15:59:51"), _at("15:59:56")])
+
+    results = await att.flatten_receipts(
+        broker=broker,
+        sb=FakeSB(),
+        now_utc=_at("15:58"),
+        close_et=_at("16:00"),
+        clock=lambda: next(ticks),
+    )
+
+    assert results == []
+    assert primary.requests == [], "the clock is checked again immediately before the submit"
+
+
+async def test_flatten_skips_a_symbol_with_a_receipt_in_flight():
+    primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2), ("QQQ", 1)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    sb = FakeSB(
+        recent_trades=[
+            {
+                "symbol": "SPY",
+                "venue_account": "PA3PRIMARY",
+                "submitted_at": "2026-12-07T20:57:55+00:00",
+            }
+        ]
+    )
+
+    results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58"))
+
+    assert [r["ticker"] for r in results] == ["QQQ"]
+    request_symbols = [str(getattr(r, "symbol", "")) for r in primary.requests]
+    assert request_symbols == ["QQQ"], "a receipt submitted in the last minute owns the symbol"
+
+
 def _et(hhmm: str) -> datetime:
-    hour, minute = (int(p) for p in hhmm.split(":"))
-    return datetime(2026, 12, 7, hour, minute, tzinfo=UTC)
+    parts = [int(p) for p in hhmm.split(":")]
+    hour, minute = parts[0], parts[1]
+    second = parts[2] if len(parts) > 2 else 0
+    return datetime(2026, 12, 7, hour, minute, second, tzinfo=UTC)
 
 
 def _at(hhmm: str) -> datetime:

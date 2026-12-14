@@ -112,33 +112,38 @@ export function TradesTable({ trades }: TradesTableProps) {
                                     {VERIFIED_STATUSES.has(
                                         (trade.alpaca_status ?? '').toUpperCase(),
                                     ) ? (
-                                        <a
-                                            href="https://paper.alpaca.markets/orders"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-block transition-opacity hover:opacity-80"
-                                            aria-label={
-                                                trade.alpaca_order_id
-                                                    ? `Verified venue order ${trade.alpaca_order_id}`
-                                                    : 'Alpaca orders'
-                                            }
-                                            onClick={(e) => e.stopPropagation()}
-                                        >
-                                            <Badge
-                                                variant="soft"
-                                                colorScheme={
-                                                    trade.alpaca_status === 'FILLED'
-                                                        ? 'success'
-                                                        : trade.alpaca_status === 'SUBMITTED' ||
-                                                            trade.alpaca_status === 'PENDING'
-                                                          ? 'warning'
-                                                          : 'danger'
+                                        <>
+                                            <a
+                                                href="https://paper.alpaca.markets/orders"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-block transition-opacity hover:opacity-80"
+                                                aria-label={
+                                                    trade.alpaca_order_id
+                                                        ? `Verified 1-share venue receipt ${trade.alpaca_order_id}`
+                                                        : 'Alpaca orders'
                                                 }
-                                                size="sm"
+                                                onClick={(e) => e.stopPropagation()}
                                             >
-                                                {trade.alpaca_status}
-                                            </Badge>
-                                        </a>
+                                                <Badge
+                                                    variant="soft"
+                                                    colorScheme={
+                                                        trade.alpaca_status === 'FILLED'
+                                                            ? 'success'
+                                                            : trade.alpaca_status === 'SUBMITTED' ||
+                                                                trade.alpaca_status === 'PENDING'
+                                                              ? 'warning'
+                                                              : 'danger'
+                                                    }
+                                                    size="sm"
+                                                >
+                                                    {trade.alpaca_status}
+                                                </Badge>
+                                            </a>
+                                            <span className="text-xs font-normal text-zinc-400">
+                                                1-share receipt
+                                            </span>
+                                        </>
                                     ) : NOT_SENT_STATUSES.has(
                                           (trade.alpaca_status ?? '').toUpperCase(),
                                       ) ? (

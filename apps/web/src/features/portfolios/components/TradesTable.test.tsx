@@ -231,4 +231,9 @@ describe('TradesTable audit annotations', () => {
         expect(screen.getByText(note)).toBeInTheDocument();
         expect(document.querySelector('[title]')).toBeNull();
     });
+
+    it('labels a venue order as a 1-share receipt so intent and evidence are distinct', () => {
+        render(<TradesTable trades={mockTrades} />);
+        expect(screen.getAllByText('1-share receipt').length).toBe(2);
+    });
 });

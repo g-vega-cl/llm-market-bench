@@ -123,7 +123,60 @@ def test_upsert_rows_keys_on_client_order_id_and_drops_none_fields():
     assert written == 1
     _, conflict, payload = sb.upserts[0]
     assert conflict == "client_order_id"
+    payload = payload[0] if isinstance(payload, list) else payload
     assert "activity_id" not in payload
+
+
+class _BulkSB:
+    """Records each upsert call's payload; serves empty reads."""
+
+    def __init__(self):
+        self.calls: list = []
+
+    def table(self, _name):
+        store = self
+
+        class _Q:
+            def upsert(self, payload, on_conflict=None):
+                store.calls.append(payload)
+                return self
+
+            def select(self, *_a, **_k):
+                return self
+
+            def in_(self, *_a, **_k):
+                return self
+
+            def is_(self, *_a, **_k):
+                return self
+
+            def execute(self):
+                return SimpleNamespace(data=None)
+
+        return _Q()
+
+
+def test_upsert_rows_writes_in_batches():
+    sb = _BulkSB()
+    rows = [{"client_order_id": f"c{i}", "symbol": "SPY"} for i in range(450)]
+
+    assert upsert_rows(sb, rows) == 450
+    assert [len(call) for call in sb.calls] == [200, 200, 50], "one request per 200 rows"
+
+
+def test_upsert_rows_never_mixes_key_sets_in_one_batch():
+    """A mixed batch would NULL columns absent from a row (postgrest ?columns=union)."""
+    sb = _BulkSB()
+    rows = [
+        {"client_order_id": "c1", "symbol": "SPY", "activity_id": "a1", "filled_price": 10.0},
+        {"client_order_id": "c2", "symbol": "QQQ"},
+        {"client_order_id": "c3", "symbol": "IWM", "activity_id": "a3", "filled_price": 11.0},
+    ]
+
+    assert upsert_rows(sb, rows) == 3
+    assert sorted(len(call) for call in sb.calls) == [1, 2]
+    for call in sb.calls:
+        assert len({frozenset(row) for row in call}) == 1, "one key-set per request"
 
 
 def test_refresh_attestations_accepts_injected_venue_records():
@@ -136,7 +189,9 @@ def test_refresh_attestations_accepts_injected_venue_records():
         now=NOW,
     )
     assert counts["venue_records"] == 1 and counts["written"] == 1
-    assert sb.upserts[0][2]["symbol"] == "SPY"
+    payload = sb.upserts[0][2]
+    payload = payload[0] if isinstance(payload, list) else payload
+    assert payload["symbol"] == "SPY"
 
 
 @pytest.mark.parametrize("status", ["filled", "rejected", "expired", "canceled"])
@@ -156,7 +211,10 @@ class _FkFailingSB:
 
         class _Q:
             def upsert(self, payload, on_conflict=None):
-                store.calls.append(dict(payload))
+                if isinstance(payload, list):
+                    store.calls.extend(dict(row) for row in payload)
+                else:
+                    store.calls.append(dict(payload))
                 return self
 
             def execute(self):
@@ -175,5 +233,5 @@ def test_a_receipt_for_a_deleted_ledger_row_lands_without_the_trade_link():
     written = upsert_rows(sb, [{"client_order_id": "c1", "trade_id": "gone", "symbol": "AAA"}])
 
     assert written == 1
-    assert len(sb.calls) == 2
-    assert sb.calls[1].get("trade_id") is None
+    assert sb.calls[-1].get("trade_id") is None
+    assert sb.calls[-2].get("trade_id") == "gone"

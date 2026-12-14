@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -141,6 +141,33 @@ def test_alert_upserts_one_digest_per_lane_session():
     assert sb.rows[0]["meta"]["trade_ids"] == ["t1", "t2"]
     assert sb.rows[0]["status"] == "pending"
     assert sb.rows[0]["deliver_by"] > now.isoformat()
+
+
+def test_alert_does_not_resend_the_same_legs():
+    sb = Capture()
+    trade = {"id": "t1", "portfolio_id": "p1", "ticker": "SPY", "signal": "BUY"}
+    now = datetime(2026, 12, 14, 21, 1, tzinfo=UTC)
+
+    assert att.enqueue_mirror_alert(sb, lane="sys-picks-x", trade=trade, now=now)
+    sb.rows[0]["status"] = "sent"
+
+    assert att.enqueue_mirror_alert(sb, lane="sys-picks-x", trade=trade, now=now + timedelta(seconds=30)) is False
+    assert len(sb.rows) == 1, "a sent digest already names this leg"
+
+
+def test_alert_opens_a_new_generation_only_for_a_new_leg():
+    sb = Capture()
+    first = {"id": "t1", "portfolio_id": "p1", "ticker": "SPY", "signal": "BUY"}
+    second = {"id": "t2", "portfolio_id": "p1", "ticker": "QQQ", "signal": "SELL"}
+    now = datetime(2026, 12, 14, 21, 1, tzinfo=UTC)
+
+    assert att.enqueue_mirror_alert(sb, lane="sys-picks-x", trade=first, now=now)
+    sb.rows[0]["status"] = "sent"
+
+    assert att.enqueue_mirror_alert(sb, lane="sys-picks-x", trade=second, now=now + timedelta(seconds=30))
+    assert len(sb.rows) == 2
+    assert sb.rows[1]["trade_id"] != sb.rows[0]["trade_id"]
+    assert sb.rows[1]["meta"]["trade_ids"] == ["t1", "t2"]
 
 
 def test_guard_logs_then_enforces(monkeypatch):

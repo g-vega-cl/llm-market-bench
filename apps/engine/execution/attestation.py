@@ -316,6 +316,27 @@ async def attest_trade(
         )
         return {"status": status, "order_id": None, "client_order_id": cid, "side": side, "note": note}
 
+    if side == "sell" and str(signal).upper() == "SHORT" and _not_shortable(venue_client, ticker):
+        note = f"asset {ticker} is not shortable at the venue (preflight)"
+        logger.warning("[Alpaca] Receipt %s %s refused: %s", side, ticker, note)
+        _write_trade_evidence(sb, trade_id, "REJECTED", None, note, stamp)
+        _write_attestation_row(
+            sb,
+            _row(
+                cid,
+                ticker,
+                side,
+                signal,
+                trade_id,
+                "REJECTED",
+                None,
+                note,
+                stamp,
+                venue_account=venue_account,
+            ),
+        )
+        return {"status": "REJECTED", "order_id": None, "client_order_id": cid, "side": side, "note": note}
+
     result = await _submit(venue_client, ticker, side, ATTEST_QTY, cid)
     _write_trade_evidence(sb, trade_id, result["status"], result["order_id"], result["note"], stamp)
     _write_attestation_row(
@@ -334,6 +355,27 @@ async def attest_trade(
         ),
     )
     return {**result, "client_order_id": cid, "side": side, "venue_account": venue_account}
+
+
+def _not_shortable(client: Any, ticker: str) -> bool:
+    """True only when the venue says the asset cannot be shorted right now.
+
+    A read failure is not a verdict: fall through and let the venue answer (it will
+    reject a non-shortable asset with 42210000, which is the record we want if the
+    check is unavailable).
+    """
+    getter = getattr(client, "get_asset", None)
+    if getter is None:
+        return False
+    try:
+        asset = getter(ticker)
+    except Exception:
+        logger.warning("[Alpaca] Shortability preflight could not read %s; letting the venue decide", ticker)
+        return False
+    shortable = getattr(asset, "shortable", None)
+    if shortable is None:
+        return False
+    return not bool(shortable)
 
 
 def _row(

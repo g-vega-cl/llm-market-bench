@@ -38,13 +38,16 @@ def enqueue_mirror_alert(
     The row is a broadcast, not a trade: `kind='mirror_alert'`, a pre-rendered `body`,
     and `meta.trade_ids` so the close check can join it. A deterministic trade_id makes
     `(trade_id, channel)` dedupe the digest; a sent digest is immutable, so a later
-    failure opens the next generation instead of being lost.
+    failure opens the next generation instead of being lost. The same legs never open a
+    second generation: a sent digest already names them (2026-12-14: four lanes re-sent
+    the same alert, because the generation came from the leg count and the sweep ran
+    every 30 s).
     """
     if sb is None:
         return False
     now = now or datetime.now(UTC)
     session = _et_session_date(now)
-    ids = [str(t) for t in (trade_ids or [trade.get("id")]) if t]
+    ids = sorted({str(t) for t in (trade_ids or [trade.get("id")]) if t})
     marker = f"{ALERT_TICKER_PREFIX}{str(slot).upper()}"
     try:
         from core.time_utils import EASTERN_TZ
@@ -65,23 +68,36 @@ def enqueue_mirror_alert(
             .eq("ticker", marker)
             .gte("executed_at", session_start)
             .order("created_at", desc=True)
-            .limit(1)
+            .limit(50)
             .execute()
         )
-        last = (getattr(prior, "data", None) or [None])[0]
+        history = list(getattr(prior, "data", None) or [])
     except Exception:
         logger.exception("[Alpaca] Could not read prior mirror alerts for %s", lane)
-        last = None
+        history = []
+
+    pending = next((row for row in history if row.get("status") == "pending"), None)
+    already_named: set[str] = set()
+    for row in history:
+        if row.get("status") != "sent":
+            continue
+        meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+        already_named |= {str(leg) for leg in meta.get("trade_ids", [])}
 
     merged: list[str] = list(ids)
     digest_id: str
-    if last and last.get("status") == "pending":
-        digest_id = str(last["trade_id"])
-        old_meta = last.get("meta") if isinstance(last.get("meta"), dict) else {}
+    if pending is not None:
+        digest_id = str(pending["trade_id"])
+        old_meta = pending.get("meta") if isinstance(pending.get("meta"), dict) else {}
         merged = sorted({*old_meta.get("trade_ids", []), *ids})
+    elif set(ids) <= already_named:
+        logger.info("[Alpaca] Mirror alert for %s already names these legs; not resending", lane)
+        return False
     else:
-        generation = int((last or {}).get("quantity") or 0) + 1 if last else 1
+        generation = len(history) + 1
         digest_id = str(uuid5(NAMESPACE_URL, f"{lane}|{session}|{slot}|{generation}"))
+        # A new generation names everything so far, not only the newly found leg.
+        merged = sorted({*already_named, *ids})
 
     prices = [t.get("ticker") for t in [trade] if t.get("ticker")]
     body = f"Mirror alert [{lane}] {len(merged)} leg(s) without a venue order — {', '.join(str(p) for p in prices)}"

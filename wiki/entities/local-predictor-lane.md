@@ -17,6 +17,10 @@ The three weekly predictor jobs run on this workstation's systemd user timers in
 
 `scripts/install-predictor-lane-units.sh` writes `~/.config/systemd/user/llm-bench-predictor-*.{service,timer}` pointing at the main checkout and enables the timers. `Persistent=true` re-runs a slot missed while the host was down; `TimeoutStartSec=5400` covers a whole lane (the runner caps each step at 2100 s), replacing the 15-minute GitHub job cap that killed the MiniMax generation step.
 
+## Order-status sync
+
+`sync-alpaca.yml` had the same problem: its `*/15 13-21 * * 1-5` cron fired **zero times** on 2026-12-14 while the session was open, so eleven filled sector orders read `SUBMITTED` on the site until a manual dispatch. `scripts/install-sync-alpaca-units.sh` writes `llm-bench-sync-alpaca.{service,timer}` — Mon-Fri 09:00-16:45 ET every 15 minutes, `AccuracySec=30s`, `Persistent=true`, and `flock` so two local runs cannot overlap (a GitHub dispatch runs on another host and cannot take that lock; the sync is a compare-and-set, so overlap only double-polls Alpaca). The service runs `scripts/run_engine_task.py --local-db apps/engine/scripts/sync_alpaca_orders.py`: the launcher loads `apps/engine/.env` (never an `EnvironmentFile`, whose secrets `systemctl show` would print) and execs the engine interpreter, so the unit has no credential of its own. The workflow keeps `workflow_dispatch` only.
+
 ## Runner and receipt
 
 `scripts/predictor_lane_runner.py --lane <lane>` loads `apps/engine/.env` (or the main checkout's copy when run from a worktree), forces `ARCHIVE_DB_URL=http://127.0.0.1:3001` so writes go to the local PostgREST instead of the Cloudflare tunnel, waits up to 60 s for that PostgREST after a boot catch-up, and runs each step as its own subprocess. A file lock serialises the three lanes, because `Persistent=true` can start all of them at once.
@@ -25,11 +29,11 @@ Each lane writes `~/.hermes/state/predictor_lane_<lane>.json` twice: a `running`
 
 ## Watchdog
 
-`scripts/predictor_lane_watch.py` is a script-only Hermes cron job (Monday 07:30 ET) that stays silent while healthy. It reports: a cycle older than 3 days or short of 4 models × 4 timeframes, any prediction still `pending` past its target date, a lane timer that is not `enabled`, a lane receipt missing / failed / `running` for over 2 hours / older than 48 hours (shorter than the weekly cadence, so one missed Sunday speaks on the Monday), a sector receipt claiming fewer than 16 rows, and a `fred_series_cache` older than 5 days — the keyless macro fallback freezes once no keyed lane refreshes it.
+`scripts/predictor_lane_watch.py` is a script-only Hermes cron job (Monday 07:30 ET) that stays silent while healthy. It reports: a cycle older than 3 days or short of 4 models × 4 timeframes, any prediction still `pending` past its target date, a lane timer that is not `enabled`, a lane receipt missing / failed / `running` for over 2 hours / older than 48 hours (shorter than the weekly cadence, so one missed Sunday speaks on the Monday), a sector receipt claiming fewer than 16 rows, a `fred_series_cache` older than 5 days — the keyless macro fallback freezes once no keyed lane refreshes it — and, while the session is open, an `llm-bench-sync-alpaca.service` whose last successful run is over 90 minutes old.
 
 ## GitHub side
 
-`sector-predictions.yml`, `daily-predictor.yml` and `autoresearch.yml` keep `workflow_dispatch` only; `apps/engine/tests/test_workflow_schedule.py` asserts they carry no schedule trigger so the work cannot run twice. The weekday daily predictor still arrives via the [[entities/cron-dispatcher]] newsletter chain.
+`sector-predictions.yml`, `daily-predictor.yml`, `autoresearch.yml` and `sync-alpaca.yml` keep `workflow_dispatch` only; `apps/engine/tests/test_workflow_schedule.py` asserts they carry no schedule trigger so the work cannot run twice. The weekday daily predictor still arrives via the [[entities/cron-dispatcher]] newsletter chain.
 
 ## Rollback
 

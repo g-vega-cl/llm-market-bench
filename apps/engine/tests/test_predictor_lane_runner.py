@@ -11,6 +11,7 @@ import json
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from subprocess import CompletedProcess
 
 import pytest
 import yaml
@@ -365,6 +366,109 @@ def test_receipt_check_flags_a_sector_ok_without_counts(monkeypatch, tmp_path):
     problems = watch.check_receipts()
 
     assert any("no row count" in p for p in problems)
+
+
+def _sync_systemctl(
+    exit_mono_us: int,
+    status: str = "0",
+    enabled: str = "enabled",
+    active: str = "inactive",
+    seen: list | None = None,
+):
+    def fake(*args: str):
+        if seen is not None:
+            seen.append(args)
+        if args[0] == "is-enabled":
+            return CompletedProcess(args, 0, f"{enabled}\n", "")
+        return CompletedProcess(
+            args,
+            0,
+            f"ActiveState={active}\nExecMainExitTimestampMonotonic={exit_mono_us}\nExecMainStatus={status}\n",
+            "",
+        )
+
+    return fake
+
+
+def test_sync_check_reports_a_stale_run_inside_the_session(monkeypatch):
+    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(90_000_000_000))
+    monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
+    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
+
+    problems = watch.check_sync(noon_et)
+
+    assert any("last ran" in problem for problem in problems)
+
+
+def test_sync_check_asks_the_timer_not_the_oneshot_service(monkeypatch):
+    """The oneshot service has no [Install] and answers `static`; the timer is enabled."""
+    seen = []
+    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(99_600_000_000, seen=seen))
+    monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
+
+    watch.check_sync(datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET))
+
+    queried = [call for call in seen if call[0] == "is-enabled"]
+    assert queried == [("is-enabled", watch.SYNC_TIMER)]
+
+
+def test_sync_check_is_silent_while_a_run_is_in_flight(monkeypatch):
+    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(0, active="activating"))
+    monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
+
+    assert watch.check_sync(datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)) == []
+
+
+def test_sync_check_is_silent_for_a_recent_run(monkeypatch):
+    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(99_600_000_000))
+    monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
+    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
+
+    assert watch.check_sync(noon_et) == []
+
+
+def test_sync_check_is_silent_outside_the_session(monkeypatch):
+    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(90_000_000_000))
+    monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
+    saturday = datetime(2026, 12, 19, 12, 30, tzinfo=watch._ET)
+
+    assert watch.check_sync(saturday) == []
+
+
+def test_sync_check_reports_a_disabled_timer(monkeypatch):
+    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(0, enabled="disabled"))
+    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
+
+    problems = watch.check_sync(noon_et)
+
+    assert any("timer is disabled" in problem for problem in problems)
+
+
+def test_sync_check_reports_a_failed_last_run(monkeypatch):
+    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(99_600_000_000, status="1"))
+    monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
+    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
+
+    problems = watch.check_sync(noon_et)
+
+    assert any("exited 1" in problem for problem in problems)
+
+
+def test_installer_enables_the_timer_and_leaves_the_service_static():
+    """The watchdog checks `is-enabled` on the timer, so the installer must enable it."""
+    import re
+
+    installer = (REPO_ROOT / "scripts" / "install-sync-alpaca-units.sh").read_text()
+
+    assert "systemctl --user enable --now llm-bench-sync-alpaca.timer" in installer
+
+    def unit_body(unit: str) -> str:
+        match = re.search(rf'llm-bench-sync-alpaca\.{unit}" <<EOF\n(.*?)\nEOF', installer, re.DOTALL)
+        assert match is not None, f"no heredoc for llm-bench-sync-alpaca.{unit}"
+        return match.group(1)
+
+    assert "[Install]" not in unit_body("service")
+    assert "WantedBy=timers.target" in unit_body("timer")
 
 
 def test_receipt_check_reports_a_disabled_timer(monkeypatch, tmp_path):

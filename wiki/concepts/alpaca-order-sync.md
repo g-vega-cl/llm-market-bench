@@ -96,7 +96,7 @@ Skipped orders are recorded via `_update_trade` with the sentinel status `SKIPPE
 
 ## Reconciliation Cadence
 
-`.github/workflows/sync-alpaca.yml` runs every 15 minutes across the US session (`*/15 13-21 * * 1-5`, covering 09:30–16:00 ET in both EDT and EST) so a rejected order does not read `SUBMITTED` until after the close. The workflow declares `concurrency: { group: sync-alpaca, cancel-in-progress: false }`, so a manual dispatch cannot overlap the scheduled run — the repair pass is a compare-and-set, but two concurrent full syncs would still double-poll Alpaca.
+`.github/workflows/sync-alpaca.yml` runs between 09:00 and 16:45 ET on weekdays, every 15 minutes, from the workstation's `llm-bench-sync-alpaca.timer`. Its old `*/15 13-21 * * 1-5` cron equalled 08:00-16:45 ET in winter and 09:00-17:45 ET in summer; the timer fixes the window in ET, which still covers the whole 09:30-16:00 session in both DST regimes, and no order is ever placed outside it. GitHub's scheduler stopped firing the workflow altogether: it ran zero times on 2026-12-14 while the session was open and eleven fills read `SUBMITTED` until a manual dispatch. The workflow keeps `workflow_dispatch` and its `concurrency: { group: sync-alpaca, cancel-in-progress: false }` for that repair path; the local service takes a `flock` against other local runs (a dispatch runs on another host and cannot take it).
 
 ## Related
 

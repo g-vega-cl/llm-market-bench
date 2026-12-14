@@ -1,14 +1,15 @@
 name: Sync Alpaca Orders
 
 on:
-  schedule:
-    # Every 15 min across the US session (13:00-21:45 UTC covers 09:30-16:00 ET
-    # in both EDT and EST) so a rejected order does not read SUBMITTED until after the close.
-    - cron: "*/15 13-21 * * 1-5"
+  # Scheduling moved to the workstation: `llm-bench-sync-alpaca.timer` runs this
+  # every 15 minutes from 09:00 to 16:45 ET (Mon-Fri). GitHub's cron fired zero
+  # times on 2026-12-14 while the session was open, leaving eleven fills reading
+  # SUBMITTED on the site. This workflow stays for manual repair dispatches only.
   workflow_dispatch:
 
-# A manual dispatch must not overlap the scheduled run: the repair pass is a
+# A manual dispatch must not overlap another GitHub run: the repair pass is a
 # compare-and-set, but two concurrent full syncs would still double-poll Alpaca.
+# The local timer holds its own flock; it cannot serialise with a runner host.
 concurrency:
   group: sync-alpaca
   cancel-in-progress: false

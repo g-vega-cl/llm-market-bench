@@ -70,6 +70,27 @@ def test_weekly_predictor_workflows_are_dispatch_only():
         )
 
 
+def test_sync_alpaca_workflow_is_dispatch_only():
+    """The order-status sync runs on ``llm-bench-sync-alpaca.timer``.
+
+    GitHub's ``*/15 13-21 * * 1-5`` cron fired zero times on 2026-12-14 while the
+    session was open, so eleven fills read SUBMITTED on the site until a manual
+    dispatch repaired them. The timer owns the cadence now; the workflow stays for
+    that repair path only, and must not carry a schedule or the work runs twice.
+    """
+    root = Path(__file__).resolve().parent.parent.parent.parent
+    workflow = root / ".github" / "workflows" / "sync-alpaca.yml"
+    assert workflow.exists(), f"Could not find workflow file at {workflow}"
+    assert _schedule_crons(workflow) == [], (
+        f"sync-alpaca.yml must not carry a schedule trigger; found {_schedule_crons(workflow)}"
+    )
+
+    with open(workflow) as f:
+        config = yaml.safe_load(f)
+    on_key = "on" if "on" in config else True
+    assert "workflow_dispatch" in config[on_key], "the manual repair dispatch must stay"
+
+
 def test_daily_predictor_schedule_routes_to_autoresearch():
     """Verify daily-predictor.yml no longer routes schedule events and has no fragile hour check."""
     root = Path(__file__).resolve().parent.parent.parent.parent

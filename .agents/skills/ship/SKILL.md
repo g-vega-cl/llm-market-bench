@@ -28,8 +28,11 @@ ls specs/<slug>/ 2>/dev/null; git worktree list
 1. Confirm `./.agents/skills/verify/scripts/verify.sh` (or targeted `--engine`/`--web` suites plus strict `wiki_lint.py`) is green on the final diff and the Tier 7 cold-context reviewer (1 default, max 2 for high-stakes diffs per `.agents/skills/verify/SKILL.md`) has finished with **0 open `BLOCKING` findings** (`WARN` with only `NON-BLOCKING` or `OUT-OF-SCOPE` items is shippable). Never commit or push while a cold reviewer is still running.
    - **Docs/wiki-only diff**: when every changed path is under `wiki/` (or is a `.md` outside `apps/`), the gate is strict `wiki_lint.py` plus the commit hooks — engine/web suites measure nothing here, and step 3's MiniPC deploy is skipped. Name the skipped gates in the report instead of leaving them unexplained.
    - `verify.sh --fast` runs wiki_lint, ruff and biome only — it skips pytest completely. Use `--engine` for the engine plus `apps/free_llm_proxy` suites; a proxy-only change signed off with `--fast` is unverified.
+   - Format before gating: run the engine venv's `ruff format` over every Python file the diff touches. `verify.sh` runs `ruff format --check` as well as `ruff check`, so line-length churn left by a patch fails the gate *after* the tests pass, and the failure names files rather than the rule.
    - Ask the cold reviewer to leave its reproduction probes (e.g. under `.scratch/`) and re-run them after the fixes; they are the acceptance evidence for each `BLOCKING` finding, and a hand-rolled probe catches what the repo suite does not assert.
    - Hand cold reviewers the live working tree or fresh `git diff` (including untracked files), never a stale exported patch file.
+   - A fresh task worktree has no `node_modules`: run `pnpm install --frozen-lockfile` inside it before `vitest`, `tsc`, or `biome`; editor "Cannot find module" diagnostics in a new worktree are just that missing install.
+   - When a cold reviewer returns PASS with only NON-BLOCKING findings and you fix them, the reviewed diff is now stale: amend the single feature commit, then re-run `verify.sh` and quote that final run — never the pre-fix green.
    - If the branch touches a Red-Line path (`apps/engine/gate_policies.py`), `verify.sh` and `.husky/pre-commit` abort with `ERROR [RED-LINE PROTECTED PATH]`. Re-run with `ALLOW_REDLINE_EDIT=1` only after explicit user sign-off in this conversation, and state in the ship report why the flag was set.
    - Never symlink or copy `.env` into a worktree (blocked by the secret-protection gate). Use `scripts/run_spec_in_worktree.py` when an acceptance script needs main-checkout credentials in-process.
    - Before cutting a final diff or landing, check `git fetch origin main && git log --oneline main..origin/main`. If `main` moved, rebase onto `origin/main` and re-verify before pushing.
@@ -46,7 +49,7 @@ ls specs/<slug>/ 2>/dev/null; git worktree list
   git rebase origin/main
   git push origin HEAD:main
   ```
-  - Pushing web/package changes triggers `docker/archive/watch_web_deploy.sh`. Check `docker inspect market-bench-web-app` (`APP_COMMIT` and health) plus `journalctl --user -u benchify-web-deploy.service` if verifying live web rollout.
+  - Pushing web/package changes queues `docker/archive/watch_web_deploy.sh` via the user timer (about a minute between polls; the docker build and recreate takes several minutes). The status file `~/.config/benchify/last-web-deploy` is written as `<sha> failed` at the START of each attempt and flips to `<sha> ok` only after the container reports the matching `APP_COMMIT` — a `failed` line while the journal is still building is not a failed deploy. Verify the rollout with `docker inspect market-bench-web-app` (`APP_COMMIT` equal to the pushed SHA, healthy), wait for the `ok` line, then fetch the live page and grep its HTML for the new copy; a matching chunk or `APP_COMMIT` alone does not prove the feature rendered.
   - Fast-forward the main checkout (`git -C "$(git worktree list --porcelain | awk 'NR==1{print $2}')" pull --ff-only origin main`) when it is clean. Never reset, rebase, or stage unrelated edits or commits made by another session in the main checkout; report any divergence plainly.
 - **Pull request path (when requested or for Red-Line review)**:
   ```bash
@@ -59,7 +62,7 @@ ls specs/<slug>/ 2>/dev/null; git worktree list
 Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, or `docker/archive/`. If none appear, say so explicitly and skip the deploy.
 
 Otherwise:
-1. Check where the changed code runs (`pipeline/` and `core/llm/` run in GitHub Actions from `origin/main`; MiniPC containers `market-bench-live-spy-trader`, `free-llm-proxy-secondary`, `market-bench-trade-broadcast`, and `archive-postgrest` run from rsynced `REPO_ROOT`). Avoid unnecessary restarts of `live-spy-trader` during the 14:30-21:00 UTC trading window when only config or already-applied DDL changed.
+1. Check where the changed code runs (`pipeline/` runs in GitHub Actions from `origin/main`; `core/llm/` runs there too but is also imported inside `market-bench-live-spy-trader` for sentiment, so a client change reaches the edge only at the next `deploy_secondary.sh` — name that lag when the fix is meant to affect live turns. MiniPC containers `market-bench-live-spy-trader`, `free-llm-proxy-secondary`, `market-bench-trade-broadcast`, and `archive-postgrest` run from rsynced `REPO_ROOT`). Avoid unnecessary restarts of `live-spy-trader` during the 14:30-21:00 UTC trading window when only config or already-applied DDL changed.
 2. Fast-forward the clean **main checkout** first so `deploy_secondary.sh` rsyncs the landed commit (inspect `git status --short` first so uncommitted files from another session are not synced).
 3. Verify non-interactive Tailscale SSH:
    ```bash

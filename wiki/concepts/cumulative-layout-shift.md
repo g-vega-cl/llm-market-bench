@@ -42,7 +42,7 @@ Benchify mandates the following design and querying rules to eliminate layout sh
 
 ### 1. Silent Suspense Fallbacks for Hydrated Boundaries
 
-When components are wrapped in React `<Suspense>` alongside SSR pre-hydration (e.g., [`apps/web/src/features/today/pages/TodayPage.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/today/pages/TodayPage.tsx)), use silent fallbacks so server-hydrated markup renders without double-render flicker:
+When components are wrapped in React `<Suspense>` alongside SSR pre-hydration, use silent fallbacks so server-hydrated markup renders without double-render flicker:
 
 ```tsx
 {/* Silent Suspense for SSR-hydrated sections */}
@@ -99,7 +99,7 @@ const { data, isLoading } = useQuery({
 
 Network interruptions, offline states, or server database timeouts must never wipe out hydrated client views:
 
-- Server fetch functions (e.g. [`apps/web/src/features/today/api/fetch-today-data.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/today/api/fetch-today-data.ts), [`apps/web/src/features/concepts/api/fetch-concepts.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/concepts/api/fetch-concepts.ts), [`apps/web/src/features/home/api/fetch-barometer.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/home/api/fetch-barometer.ts)) retain their last valid in-memory payload (`cachedTodayData`, `cachedConcepts`, `cachedMarketFeeling`).
+- Server fetch functions (e.g. [`apps/web/src/features/concepts/api/fetch-concepts.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/concepts/api/fetch-concepts.ts), [`apps/web/src/features/home/api/fetch-barometer.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/home/api/fetch-barometer.ts)) retain their last valid in-memory payload (`cachedConcepts`, `cachedLatestBarometer`, `cachedMarketFeeling`).
 - If an upstream query fails, the function returns the cached state rather than returning an empty array (`[]`) or `null`.
 - On cold starts with no cache available, functions throw an error so TanStack Query retries via exponential backoff rather than treating network failure as an empty database.
 
@@ -153,7 +153,7 @@ Mutations must wait for confirmed server responses with in-flow pending feedback
 Routes must **never** render one visual state during SSR and then switch to another on client hydration inside `useEffect` (whether layout geometry, time-of-day palettes, `localStorage` preferences, or asynchronously sized canvases). Post-hydration state jumps count as avoidable SSR/CSR visual instability (CLS when DOM dimensions, controls, or copy shift; visible sky/theme flash even on fixed stages):
 
 - **Resolve initial visual state in the route loader**: Compute time-sensitive or deterministic state on the server inside the route `loader` and seed client state via lazy `useState` initialization rather than mutating inside a mount `useEffect` (e.g., `initialAtmosphere = resolveAtmospherePhase(new Date(), 'market-et')` in `apps/web/src/routes/index.tsx` and apps/web/src/routes/personality.tsx, consumed by `useDioramaStage(initialAtmosphere)` in `apps/web/src/features/home/backdrop/useDioramaStage.ts`).
-- **Match SSR CSS pixel-for-pixel to canvas/JS layers**: Background gradients rendered by SSR CSS classes (`.scene-atmosphere-*` in `apps/web/src/styles/app.css`) must match the exact linear stops, horizon glow, and vignette stops painted by `bakeSky` in `apps/web/src/features/home/backdrop/garden-renderer.ts` so canvas reveal never flashes a different sky color.
+- **Match SSR CSS pixel-for-pixel to backdrop layers**: Background gradients rendered by SSR CSS classes (`.scene-atmosphere-*` in `apps/web/src/styles/app.css`) must stay aligned with `CedarRidgeBackdrop` and `PersonalityBackdrop` so canvas/DOM layers never flash a mismatched sky color.
 - **Contain canvases inside SSR-sized boxes**: Mount interactive canvas layers as `position: absolute; inset: 0` inside SSR-constrained `SceneStage` containers (using Tailwind `min-h-80` / `min-h-svh` and standard `<body className="min-h-svh flex flex-col">` flow, never `dvh` or custom CSS `calc(...)` height rules) and transition `opacity` (`opacity-0` -> `opacity-100`, disabled under `prefers-reduced-motion`) after the first frame paints so canvas readiness never alters document flow.
 
 ## Related

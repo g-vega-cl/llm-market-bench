@@ -215,9 +215,9 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 - **Status**: Retired on `2026-12-10` when the `/personality`, `/build`, and `/recipes` surfaces were removed from the web and engine codebases. Historical design notes remain in `[[entities/personality-quiz]]`, `[[concepts/recipe-builder-compiler]]`, `[[concepts/recipe-compile-queue]]`, and `[[entities/recipe-studio]]`.
 
-### 2.10 Cedar Sanctuary Backdrop (`MotionState` & `EntranceState`)
+### 2.10 Retired Cedar Sanctuary Backdrop (`MotionState` & `EntranceState`)
 
-- **Source Files**: [`apps/web/src/features/home/backdrop/GardenBackdrop.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/home/backdrop/GardenBackdrop.tsx), [`apps/web/src/features/home/backdrop/garden-scene.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/home/backdrop/garden-scene.ts)
+- **Status**: Retired when the unused `GardenBackdrop` voxel diorama canvas was removed (replaced by CSS/SVG [[concepts/living-scene-backdrops]]).
 - **Entity Page**: [[concepts/living-scene-backdrops]]
 - **States**:
   - `MotionState = 'running' | 'idle' | 'paused'` (eliminates illegal simultaneous `{ running: true, reduced: true }` flags)

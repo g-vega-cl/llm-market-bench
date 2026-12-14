@@ -83,6 +83,9 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `apps/engine/wiki_lint_llm.py`:298 — CLI model fallback still defaults to invalid `"~deepseek/deepseek-flash-latest"` when `--model` and `WIKI_LINT_MODEL` are unset (noticed 2026-12-13 during `fix/audit-p0-and-harness`; verified by reading the file).
 - [ ] `apps/web/src/features/chat/chat-tools.ts`:606 — pre-existing `executeMarketSentimentTool` projects nonexistent `market_feeling` columns (`sentiment`, `confidence` instead of `sentiment_label`, `confidence_score`) and ignores query errors (noticed 2026-12-13 during `fix/audit-p0-and-harness`; verified against `packages/database/database-types.ts`).
 - [ ] `apps/web/src/features/portfolios/components/PositionsTable.tsx`:63 — pre-existing `tickerToTradeMap` is keyed only by ticker rather than side, so simultaneous `LONG` and `SHORT` lots on one ticker share one entry timestamp (noticed 2026-12-13 during `fix/audit-p0-and-harness`; verified by reading the file).
+- [ ] [UNVERIFIED] `wiki/entities/biome-linter.md`:29-30 - still lists retired Today component overrides (`FutureCatalysts`, `MarketStatusHero`, `AgentInsights`, `TradeActivity`) (noticed 2026-12-13 during `feat/prune-garden-and-today`; verified on lines 29-30, left out of diff).
+- [ ] [UNVERIFIED] `wiki/concepts/core-web-vitals.md`:86 - still cites retired `fetch-today-data.test.ts` (noticed 2026-12-13 during `feat/prune-garden-and-today`; verified on line 86, left out of diff).
+- [ ] [UNVERIFIED] `wiki/concepts/performance-auditing-strategy.md`:220,247 - still cites retired `fetch-today-data.test.ts` and `MarketStatusHero` (noticed 2026-12-13 during `feat/prune-garden-and-today`; verified on lines 220 and 247, left out of diff).
 
 ## Related
 

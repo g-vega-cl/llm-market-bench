@@ -1,4 +1,3 @@
-import type { Memory } from '@llm-market-bench/database';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentProps, Suspense } from 'react';
 import ReactDOMServer from 'react-dom/server';
@@ -9,9 +8,6 @@ import { MarketOverviewPage } from '~/features/market-overview/pages/MarketOverv
 import { EventChainPage } from '~/features/memories/pages/EventChainPage';
 import { MemoriesPage } from '~/features/memories/pages/MemoriesPage';
 import { ReasoningPage } from '~/features/reasoning/pages/ReasoningPage';
-import { FutureCatalysts } from '~/features/today/components/FutureCatalysts';
-import { MarketStatusHero } from '~/features/today/components/MarketStatusHero';
-import { TodayPage } from '~/features/today/pages/TodayPage';
 import { Route as HowItWorksRoute } from '~/routes/how-it-works';
 import { assertHydrationSymmetry } from './hydration-test-helper';
 
@@ -63,105 +59,6 @@ function BrokenMismatchComponent() {
 // -------------------------------------------------------------
 // Page-Level Mock Payloads
 // -------------------------------------------------------------
-const mockTodayData = {
-    newsletters: [
-        {
-            id: 'n1',
-            newsletter_name: 'Market Brief',
-            subject: 'Opening Bell Insights',
-            content_summary: 'Brief overview of expectations.',
-            received_at: '2026-05-30T12:00:00Z',
-            sender: 'Briefing AI',
-            status: 'PROCESSED' as const,
-            importance_score: 80,
-            primary_topic: 'Markets',
-            actionable_insights: [],
-            key_metrics: {},
-            created_at: '2026-05-30T12:00:00Z',
-            updated_at: '2026-05-30T12:00:00Z',
-        },
-    ],
-    trades: [
-        {
-            id: 't1',
-            portfolio_id: 'p1',
-            ticker: 'SPY',
-            signal: 'BUY' as const,
-            shares: 10,
-            price: 520.0,
-            reasoning: 'Strong bullish trend.',
-            executed_at: '2026-05-30T13:45:00Z',
-            portfolios: { owner_id: 'user1' },
-            created_at: '2026-05-30T13:45:00Z',
-        },
-    ],
-    decisions: [],
-    memories: [
-        {
-            id: 'm1',
-            content: 'Consensus shift to defensive posturing.',
-            created_at: '2026-05-30T10:00:00Z',
-            memory_type: 'LESSON_LEARNED' as const,
-            status: 'ACTIVE' as const,
-            parent_id: null,
-            relationship_type: null,
-            relevance_score: 90,
-            importance_score: 85,
-            target_date: null,
-            metadata: { model_name: 'gemini-2.5-pro' },
-        },
-    ],
-    priceUpdates: [],
-    futureEvents: [
-        {
-            id: 'fe1',
-            content: 'US FOMC Interest Rate Decision and economic projections.',
-            created_at: '2026-05-30T10:00:00Z',
-            memory_type: 'MARKET_EVENT' as const,
-            status: 'ACTIVE' as const,
-            parent_id: null,
-            relationship_type: null,
-            relevance_score: 95,
-            importance_score: 9,
-            target_date: '2026-06-15',
-            formattedTargetMonthDay: 'Jun 15',
-            formattedTargetYear: '2026',
-            metadata: {
-                importance_score: 9,
-                future_date_note: 'June FOMC',
-                event_time: '14:00 ET',
-                tickers: ['SPY', 'QQQ', 'TLT'],
-                scenario_analysis:
-                    'Bullish scenario: 0.25% cut (65% probability) -> SPY +1.5%\nBearish scenario: Pause (35% probability) -> SPY -1.2%',
-            },
-        },
-    ],
-    marketFeeling: {
-        id: 'f1',
-        sentiment_label: 'Bullish',
-        sentiment_emoji: '🚀',
-        market_direction: 'BULLISH',
-        confidence_score: 85,
-        why_explanation: 'Macro indicators are positive and volumes support the run.',
-        primary_concern: 'Fed rate cuts timeline.',
-        created_at: '2026-05-30T11:00:00Z',
-    },
-    macroStats: [
-        {
-            ticker: 'SPY',
-            name: 'S&P 500 ETF',
-            price: 520.5,
-            change: 1.25,
-            changePercent: 0.24,
-            direction: 'up' as const,
-        },
-    ],
-    serverTime: '2026-05-30T12:00:00Z',
-    isMarketOpen: true,
-    isSentimentStale: false,
-    todayDateString: '2026-05-30',
-};
-
 const mockMemories = [
     {
         id: 'm1',
@@ -297,91 +194,6 @@ describe('SSR Hydration Symmetry Regression Suite', () => {
             ).toBe(true);
         });
 
-        it('should hydrate flawlessly even if client-side toLocaleDateString has narrow non-breaking spaces', () => {
-            const originalToLocaleDateString = Date.prototype.toLocaleDateString;
-            let isHydration = false;
-
-            // Spy on renderToString to set the hydration flag right after SSR completes
-            const originalRender = ReactDOMServer.renderToString;
-            const renderSpy = vi
-                .spyOn(ReactDOMServer, 'renderToString')
-                .mockImplementation((el) => {
-                    isHydration = false;
-                    const res = originalRender(el);
-                    isHydration = true;
-                    return res;
-                });
-
-            // Spy on toLocaleDateString to return narrow non-breaking spaces only during client hydration
-            const toLocaleDateStringSpy = vi
-                .spyOn(Date.prototype, 'toLocaleDateString')
-                .mockImplementation(function (
-                    this: Date,
-                    ...args: Parameters<typeof Date.prototype.toLocaleDateString>
-                ) {
-                    const res = originalToLocaleDateString.apply(this, args);
-                    if (isHydration) {
-                        // Simulate modern browser locale formatting with narrow non-breaking spaces
-                        return res.replace(/\s+/g, '\u202f');
-                    }
-                    return res;
-                });
-
-            try {
-                const errors = assertHydrationSymmetry(
-                    <FutureCatalysts events={mockTodayData.futureEvents as unknown as Memory[]} />,
-                );
-                // With whitespace normalization in place, this must hydrate flawlessly with zero errors!
-                expect(errors).toEqual([]);
-            } finally {
-                renderSpy.mockRestore();
-                toLocaleDateStringSpy.mockRestore();
-            }
-        });
-
-        it('should detect a timezone mismatch when client-side toLocaleDateString returns a different calendar day than server-side', () => {
-            let isHydration = false;
-            const originalRender = ReactDOMServer.renderToString;
-
-            // Spy on renderToString to set the hydration flag right after SSR completes
-            const renderSpy = vi
-                .spyOn(ReactDOMServer, 'renderToString')
-                .mockImplementation((el) => {
-                    isHydration = false;
-                    const res = originalRender(el);
-                    isHydration = true;
-                    return res;
-                });
-
-            // Spy on toLocaleDateString to shift the date by 1 day only during client hydration
-            const originalToLocaleDateString = Date.prototype.toLocaleDateString;
-            const toLocaleDateStringSpy = vi
-                .spyOn(Date.prototype, 'toLocaleDateString')
-                .mockImplementation(function (
-                    this: Date,
-                    ...args: Parameters<typeof Date.prototype.toLocaleDateString>
-                ) {
-                    const res = originalToLocaleDateString.apply(this, args);
-                    if (isHydration) {
-                        // Simulate a timezone-induced calendar day mismatch
-                        if (res.includes('Jun 15')) return res.replace('Jun 15', 'Jun 14');
-                    }
-                    return res;
-                });
-
-            try {
-                const errors = assertHydrationSymmetry(
-                    <FutureCatalysts events={mockTodayData.futureEvents as unknown as Memory[]} />,
-                );
-                // Under our new Zero-Date architecture, client components render static, pre-formatted strings
-                // and NEVER execute Date parses or toLocaleDateString, yielding 100% flawless hydration!
-                expect(errors).toEqual([]);
-            } finally {
-                renderSpy.mockRestore();
-                toLocaleDateStringSpy.mockRestore();
-            }
-        });
-
         it('should hydrate EventChainPage flawlessly under Zero-Date architecture with zero mismatches', () => {
             let isHydration = false;
             const originalRender = ReactDOMServer.renderToString;
@@ -482,27 +294,7 @@ describe('SSR Hydration Symmetry Regression Suite', () => {
     });
 
     describe('Sitemap Hydration Verification (All Pages)', () => {
-        it('1. Today Index Page: hydrates flawlessly', () => {
-            const errors = assertHydrationSymmetry(
-                <QueryClientProvider client={createTestQueryClient()}>
-                    <TodayPage
-                        initialData={
-                            mockTodayData as unknown as ComponentProps<
-                                typeof TodayPage
-                            >['initialData']
-                        }
-                        fetchFn={async () =>
-                            mockTodayData as unknown as ComponentProps<
-                                typeof TodayPage
-                            >['initialData']
-                        }
-                    />
-                </QueryClientProvider>,
-            );
-            expect(errors).toEqual([]);
-        });
-
-        it('2. How It Works Page: hydrates flawlessly', () => {
+        it('1. How It Works Page: hydrates flawlessly', () => {
             const HowItWorksComponent = HowItWorksRoute.options.component as React.ComponentType;
             expect(HowItWorksComponent).toBeDefined();
             const errors = assertHydrationSymmetry(<HowItWorksComponent />);
@@ -600,17 +392,6 @@ describe('SSR Hydration Symmetry Regression Suite', () => {
                         }
                     />
                 </QueryClientProvider>,
-            );
-            expect(errors).toEqual([]);
-        });
-
-        it('7. MarketStatusHero Component: hydrates flawlessly', () => {
-            const errors = assertHydrationSymmetry(
-                <MarketStatusHero
-                    data={
-                        mockTodayData as unknown as ComponentProps<typeof MarketStatusHero>['data']
-                    }
-                />,
             );
             expect(errors).toEqual([]);
         });

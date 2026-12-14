@@ -1,7 +1,10 @@
 import { usePostHog } from '@posthog/react';
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
-import { fetchLatestMarketBarometer } from '~/features/home/api/fetch-barometer';
+import {
+    fetchLatestMarketBarometer,
+    fetchLatestMarketFeeling,
+} from '~/features/home/api/fetch-barometer';
 import {
     buildAgentState,
     fetchLatestIntradayBars,
@@ -22,7 +25,6 @@ import {
     type PortfolioPerformanceItem,
 } from '~/features/portfolios/api/fetch-portfolios';
 import { isAutoresearchPortfolio, isSystemPortfolio } from '~/features/portfolios/lib/config';
-import { fetchLatestMarketFeeling } from '~/features/today/api/fetch-today-data';
 import { seo } from '~/lib/seo';
 import { formatEasternTime, getEasternDate } from '~/utils/date';
 

@@ -78,8 +78,6 @@
                 "**/PositionsTable.tsx",
                 "**/TradesTable.tsx",
                 "**/UncorrelatedPairs.tsx",
-                "**/FutureCatalysts.tsx",
-                "**/MarketStatusHero.tsx",
                 "**/HumanFriendlyPrompt.tsx",
                 "**/HumanFriendlyResponse.tsx",
                 "**/ReasoningPage.tsx",
@@ -88,8 +86,7 @@
                 "**/MemoryFlow.tsx",
                 "**/ConceptMap.tsx",
                 "**/EventChainPage.tsx",
-                "**/fetch-portfolios.ts",
-                "**/AgentInsights.tsx"
+                "**/fetch-portfolios.ts"
             ],
             "linter": {
                 "rules": {

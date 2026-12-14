@@ -19,22 +19,9 @@ Each feature defines a single source-of-truth constant for its column projection
 
 Defined in `apps/web/src/features/memories/api/fetch-memories.ts` and imported wherever `memories` rows are read (e.g. `fetch-today-data.ts`). Lists only the scalar columns the UI consumes (`id`, `content`, `created_at`, `status`, `importance_score`, `metadata`, …) and deliberately omits `embedding`.
 
-### `DECISION_SCALAR_COLUMNS`
+### `DECISION_SCALAR_COLUMNS` & `TRADES_TODAY_SELECT` (Retired with `/today`)
 
-Defined in `apps/web/src/features/today/api/fetch-today-data.ts`:
-
-```ts
-export const DECISION_SCALAR_COLUMNS =
-    'id, source_id, ticker, signal, confidence, reasoning, model_provider, model_name, created_at, price, status, trade_id, limit_price, metadata';
-```
-
-### `TRADES_TODAY_SELECT`
-
-Composes the trades projection with a nested, explicitly-projected decision join instead of `decisions(*)`:
-
-```ts
-export const TRADES_TODAY_SELECT = `*, portfolios(owner_id), decisions(${DECISION_SCALAR_COLUMNS})`;
-```
+Previously defined in `fetch-today-data.ts` (removed alongside the retired `/today` dashboard), projecting explicit `decisions` columns rather than `decisions(*)` or wildcard memory selects.
 
 ### `CAUSE_AND_EFFECT_SELECT`
 
@@ -46,7 +33,6 @@ export const CAUSE_AND_EFFECT_SELECT = '*, event:memories(id, content, created_a
 
 ## Affected Call Sites
 
-- `apps/web/src/features/today/api/fetch-today-data.ts` — `trades`, `decisions`, and both `memories` queries (recent feed and future-catalyst feed) now use the projection constants instead of `*`.
 - `apps/web/src/features/cause-and-effect/api/fetch-cause-and-effect.ts` — both `fetchCauseAndEffect` and `fetchCauseAndEffectByEventId` use `CAUSE_AND_EFFECT_SELECT`.
 
 ## TDD Enforcement

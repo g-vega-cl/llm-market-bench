@@ -11,12 +11,12 @@ import {
 } from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { useState } from 'react';
-import { ExecutionTraceView } from '~/features/today/components/ExecutionTraceView';
 import {
     formatEasternDateTimeWithYear,
     formatEasternExactTime,
     formatEasternShortDateWithYear,
 } from '~/utils/date';
+import { ExecutionTraceView } from './ExecutionTraceView';
 
 export type Trade = TradeWithReasoning;
 

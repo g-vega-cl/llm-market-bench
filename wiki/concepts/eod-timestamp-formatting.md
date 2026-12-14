@@ -35,11 +35,9 @@ When a timestamp is classified as EOD, `formatEODDateClose` renders it as `Mon D
 
 Intraday timestamps continue to use `formatEasternTime` / `formatEasternDateTime`. `computeMacroLastUpdated` in `fetch-today-data.ts` compares the timestamp's Eastern calendar date against today's Eastern date to decide between a time-only and a date+time rendering.
 
-## Consumers
+## Historical Today Consumers (Retired)
 
-- `computeMacroStatistics` / `buildMacroStat` in `apps/web/src/features/today/api/fetch-today-data.ts` — sets `formattedTime` only for non-EOD timestamps, leaving it `undefined` for EOD bars.
-- `calculateMacroStats` in `apps/web/src/features/today/lib/macro-tickers.ts` — same guard when deriving per-ticker display times.
-- `computeMacroLastUpdated` — returns `formatEODDateClose` for EOD bars and `null` for unparseable timestamps.
+- `computeMacroStatistics` / `buildMacroStat` / `calculateMacroStats` previously formatted EOD macro tiles for the retired `TodayPage` view (`apps/web/src/routes/today.tsx` now redirects to `/`), setting `formattedTime` only for non-EOD timestamps.
 
 ## Backend Alignment
 

@@ -22,7 +22,6 @@ const IGNORED_GENERATED_FILES = new Set(['apps/web/src/routeTree.gen.ts']);
 const LEGACY_WEB_LOC_CAPS: Record<string, number> = {
     'apps/web/src/features/daily-predictions/pages/DailyPredictionsPage.test.tsx': 1075,
     'apps/web/src/features/memories/components/MemoryCard.tsx': 1060,
-    'apps/web/src/features/home/backdrop/garden-renderer.ts': 925,
 };
 
 const SKIP_OR_ONLY_RE = /\b(?:it|test|describe)\.(?:skip|only)\s*\(/;

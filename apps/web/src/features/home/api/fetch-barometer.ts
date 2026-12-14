@@ -1,4 +1,4 @@
-import type { MarketBarometer } from '@llm-market-bench/database';
+import type { MarketBarometer, MarketFeeling } from '@llm-market-bench/database';
 import { getDbServerClient } from '~/lib/db';
 
 let cachedLatestBarometer: MarketBarometer | null = null;
@@ -78,5 +78,35 @@ export async function fetchMarketBarometerForDate(date: string): Promise<MarketB
             err,
         );
         return null;
+    }
+}
+
+let cachedMarketFeeling: MarketFeeling | null = null;
+
+/**
+ * Fetches the latest market feeling snapshot with last-known good fallback.
+ */
+export async function fetchLatestMarketFeeling(): Promise<MarketFeeling | null> {
+    try {
+        const db = getDbServerClient();
+        const { data, error } = await db
+            .from('market_feeling')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(1);
+
+        if (error) {
+            console.error('Error fetching latest market feeling:', error);
+            return cachedMarketFeeling;
+        }
+
+        const feeling = (data?.[0] || null) as MarketFeeling | null;
+        if (feeling) {
+            cachedMarketFeeling = feeling;
+        }
+        return feeling ?? cachedMarketFeeling;
+    } catch (err) {
+        console.warn('Network or database timeout fetching latest market feeling:', err);
+        return cachedMarketFeeling;
     }
 }

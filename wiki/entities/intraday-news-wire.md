@@ -9,9 +9,7 @@ The Intraday News Wire (`IntradayNewsWire`) is the Today-page component that sur
 
 ## Data Flow
 
-- `fetchIntradayNews(limit=50)` (`apps/web/src/features/today/api/fetch-intraday-news.ts`) queries the `intraday_market_news` table ordered by `event_timestamp` descending and attaches `formattedTime`/`formattedDate` in Eastern time.
-- `fetchTodayData()` loads up to 50 intraday items for the current day into the `TodayData.intradayNews` field, so both vetted catalysts and filtered noise items are part of the single Today-page payload.
-- `TodayPage` lazy-loads `IntradayNewsWire` and renders it full-width (`lg:col-span-3`) in the Row 2 grid. The page's empty-state check now also considers `intradayNews`.
+- Historical module note: `fetchIntradayNews(limit=50)` and `TodayPage` were retired with the legacy `/today` route (`apps/web/src/routes/today.tsx` now redirects to `/`). They previously queried `intraday_market_news` ordered by `event_timestamp` descending with Eastern-time formatting.
 
 ## Rendering & Tabs
 

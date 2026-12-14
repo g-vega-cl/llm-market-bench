@@ -29,7 +29,6 @@ When opting out, the page must re-declare its own horizontal padding (`px-6 md:p
 - `apps/web/src/features/autoresearch/pages/BacktestAutoresearchPage.tsx` — `px-6 md:px-12 py-12 space-y-12`
 - `apps/web/src/features/market-overview/pages/MarketOverviewPage.tsx` — `px-6 md:px-12 pt-8 pb-24 space-y-16`
 - `apps/web/src/features/memories/pages/EventChainPage.tsx` — header `px-6 md:px-12 py-6 flex flex-col gap-4`
-- `apps/web/src/features/today/pages/TodayPage.tsx` — `px-6 md:px-12 py-6 space-y-6`
 
 Pages that keep the default rhythm simply omit padding tokens from `className` (e.g. `CompaniesPage`, `CompanyDossierPage`, `GeneratedNewslettersPage`, `MemoriesPage`).
 

@@ -20,6 +20,7 @@ if __name__ == "__main__" and str(Path(__file__).resolve().parent) not in sys.pa
 
 from agent_finish_status import TurnState, parse_footer
 from agent_pre_tool_gate import SHELL_TOOL_NAMES, evaluate_command
+from agent_trace_shell import is_read_only_shell_cmd
 from gate_policies import FILE_TOOL_NAMES, evaluate_file_edit, extract_file_targets
 
 logger = logging.getLogger(__name__)
@@ -40,12 +41,6 @@ NON_REPO_SCRATCH_FRAGMENTS = (
     "/tmp/",
 )
 NON_CODE_TRACKED_PATHS = frozenset({"wiki/entities/triage-inbox.md"})
-READ_ONLY_CMD_RE = re.compile(
-    r"^\s*(?:(?:cd\s+[^\s;&|]+\s*&&\s*)*(?:git\s+(?:status|log|diff|show|branch|rev-parse|worktree\s+list)\b|"
-    r"(?:ls|cat|head|tail|grep|rg|find|wc|pwd|stat|file|which|echo|printf|qmd|sqlite3)\b|"
-    r"[^\s]*python3?\s+apps/engine/agent_finish_status\.py\s+--status\b))",
-    re.IGNORECASE,
-)
 SUBAGENT_PROMPT_MARKERS = (
     "you are an isolated",
     "read-only cold reviewer",
@@ -249,8 +244,7 @@ def parse_trace_records(records: list[dict[str, Any]]) -> tuple[str, list[TraceE
     return fmt, [ev for rec in records if isinstance(rec, dict) for ev in parser(rec)]
 
 
-def parse_jsonl_trace(path: Path) -> tuple[str, list[TraceEvent]]:
-    """Load and normalize a JSONL trace file from disk."""
+def _load_jsonl_records(path: Path) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not (stripped := line.strip()):
@@ -262,6 +256,36 @@ def parse_jsonl_trace(path: Path) -> tuple[str, list[TraceEvent]]:
             continue
         if isinstance(obj, dict):
             records.append(obj)
+    return records
+
+
+def _is_int_step(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _hydrate_truncated_records(
+    compact_records: list[dict[str, Any]], full_records: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    by_step = {rec["step_index"]: rec for rec in full_records if _is_int_step(rec.get("step_index"))}
+    hydrated: list[dict[str, Any]] = []
+    for idx, rec in enumerate(compact_records):
+        if rec.get("truncated_fields"):
+            step = rec.get("step_index")
+            if _is_int_step(step):
+                rec = by_step.get(step, rec)
+            elif idx < len(full_records):
+                rec = full_records[idx]
+        hydrated.append(rec)
+    return hydrated
+
+
+def parse_jsonl_trace(path: Path) -> tuple[str, list[TraceEvent]]:
+    """Load and normalize a JSONL trace file from disk, hydrating truncated compact rows when available."""
+    records = _load_jsonl_records(path)
+    if path.name != "transcript_full.jsonl" and any(rec.get("truncated_fields") for rec in records):
+        full_path = path.with_name("transcript_full.jsonl")
+        if full_path.is_file():
+            records = _hydrate_truncated_records(records, _load_jsonl_records(full_path))
     return parse_trace_records(records)
 
 
@@ -275,6 +299,10 @@ def _repo_rel(path_str: str) -> str:
     cleaned = posixpath.normpath(path_str.replace("\\", "/").strip())
     if cleaned == ".":
         return ""
+    if (wt_idx := cleaned.find(".worktrees/")) != -1:
+        after_wt = cleaned[wt_idx + len(".worktrees/") :]
+        if "/" in after_wt:
+            cleaned = after_wt.split("/", 1)[1]
     for marker in REPO_MARKERS:
         if (idx := cleaned.find(marker)) != -1:
             return cleaned[idx:]
@@ -301,9 +329,12 @@ def _edit_paths(ev: TraceEvent) -> list[str]:
 
 
 def _is_read_only_shell_cmd(cmd: str) -> bool:
-    if any(op in cmd for op in (">", ">>", "rm ", "mv ", "cp ", "git commit", "git push", "git add")):
-        return False
-    return bool(READ_ONLY_CMD_RE.match(cmd))
+    return is_read_only_shell_cmd(
+        cmd,
+        is_safe_status_script=lambda p: (
+            not _is_non_repo_scratch(p) and _repo_rel(p) == "apps/engine/agent_finish_status.py"
+        ),
+    )
 
 
 def _is_web_ui(path: str) -> bool:
@@ -448,12 +479,27 @@ def _check_reviewer(
     )
 
 
-def _check_footer(assistant_texts: list[str], has_activity: bool) -> CheckResult:
-    if not has_activity or not assistant_texts:
+def _check_footer(events: list[TraceEvent], last_active: int | None) -> CheckResult:
+    text_events = [(idx, ev.text) for idx, ev in enumerate(events) if ev.role == "assistant" and ev.text.strip()]
+    if last_active is None or not text_events:
         return CheckResult("turn_footer_present", CheckStatus.NA, "Pure Q&A or no assistant replies.")
-    footer = parse_footer(assistant_texts[-1])
+    footer = parse_footer(text_events[-1][1])
     if footer.state is not None and footer.next_action:
         return CheckResult("turn_footer_present", CheckStatus.PASS, f"Valid footer State: {footer.state.value}.")
+    shipped_idx = next(
+        (
+            idx
+            for idx, txt in reversed(text_events)
+            if idx > last_active and (parsed := parse_footer(txt)).state is TurnState.SHIPPED and parsed.next_action
+        ),
+        None,
+    )
+    if shipped_idx is not None and any(i > shipped_idx and ev.role == "user" for i, ev in enumerate(events)):
+        return CheckResult(
+            "turn_footer_present",
+            CheckStatus.PASS,
+            "Valid SHIPPED footer before trailing pure Q&A turn.",
+        )
     return CheckResult("turn_footer_present", CheckStatus.FAIL, "Final workflow reply missing valid State/Next footer.")
 
 
@@ -486,12 +532,13 @@ def _check_web_qa(events: list[TraceEvent], last_web: int | None, ready: bool, s
 
 def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: str = "generic") -> TraceScorecard:
     """Run all 7 Layer 4 behavioral assertions on a normalized event sequence."""
-    edits, prods, webs, edited_paths, active = [], [], [], set(), False
+    edits, prods, webs, edited_paths = [], [], [], set()
+    last_active: int | None = None
     for idx, ev in enumerate(events):
         if paths := _edit_paths(ev):
             edits.append(idx)
             edited_paths.update(paths)
-            active = True
+            last_active = idx
             if any(not p.startswith(NON_PROD_PREFIXES) for p in paths):
                 prods.append(idx)
             if any(_is_web_ui(p) for p in paths):
@@ -500,7 +547,7 @@ def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: s
             ev.tool_name == "ask_question"
             or ((cmd := _extract_cmd(ev)) is not None and not _is_read_only_shell_cmd(cmd))
         ):
-            active = True
+            last_active = idx
     texts = [ev.text for ev in events if ev.role == "assistant" and ev.text.strip()]
     last_state = parse_footer(texts[-1]).state if texts else None
     ready = any(parse_footer(t).claims_ready_to_ship for t in texts)
@@ -514,7 +561,7 @@ def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: s
         _check_plan(events, first_prod),
         _check_tests(events, last_edit, ready, last_state),
         _check_reviewer(events, last_edit, ready, edited_paths),
-        _check_footer(texts, active),
+        _check_footer(events, last_active),
         _check_commands(events),
         _check_web_qa(events, last_web, ready, last_state),
     )

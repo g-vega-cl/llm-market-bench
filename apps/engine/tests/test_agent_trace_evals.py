@@ -566,3 +566,183 @@ def test_discovery_researcher_subagent_before_low_risk_edit_is_not_stale_review(
     by_name = {c.name: c for c in scorecard.checks}
     assert scorecard.passed is True
     assert by_name["cold_reviewer_before_ready"].status is CheckStatus.NA
+
+
+def test_chained_mutating_shell_and_safe_grep_gt_in_readonly_check():
+    """Chained/mutating shell commands mark session active, while quoted '>' in rg stays read-only."""
+    for mutating_cmd in (
+        "ls && pytest tests/test_cli.py",
+        "git status; sed -i s/a/b/ file.txt",
+        "sed -n 's/a/b/w out.txt' f.txt",
+        "sed -e 'w out.txt' f.txt",
+        "awk '{print > \"out.txt\"}' f.txt",
+        "git branch new-feat",
+        "git branch -Df old-feat",
+        "git diff --output=out.diff",
+        "find . -delete",
+        "ls > out.txt",
+        "echo $(rm -rf /tmp/x)",
+        "cat <<EOF\nhi\nEOF",
+        "ls 'unterminated",
+    ):
+        records = [
+            {"type": "USER_INPUT", "content": "Check repo"},
+            {
+                "type": "PLANNER_RESPONSE",
+                "tool_calls": [{"name": "run_command", "args": {"CommandLine": json.dumps(mutating_cmd)}}],
+                "response": "Checked.",
+            },
+        ]
+        fmt, events = parse_trace_records(records)
+        by_name = {c.name: c for c in evaluate_trace(events, fmt=fmt).checks}
+        assert by_name["turn_footer_present"].status is CheckStatus.FAIL, mutating_cmd
+
+    readonly_records = [
+        {"type": "USER_INPUT", "content": "Search repo"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {
+                    "name": "run_command",
+                    "args": {"CommandLine": json.dumps('git -C /repo status && rg "a > b" apps/ | head -n 5')},
+                },
+                {
+                    "name": "run_command",
+                    "args": {
+                        "CommandLine": json.dumps("sed -n '1,20p' apps/engine/main.py && git branch --show-current")
+                    },
+                },
+                {
+                    "name": "run_command",
+                    "args": {
+                        "CommandLine": json.dumps(
+                            "./apps/engine/.venv/bin/python3 apps/engine/agent_finish_status.py --status"
+                        )
+                    },
+                },
+            ],
+            "response": "Found zero matches.",
+        },
+    ]
+    fmt, events = parse_trace_records(readonly_records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert scorecard.passed is True
+    assert by_name["turn_footer_present"].status is CheckStatus.NA
+
+
+def test_truncated_compact_transcript_hydrates_from_transcript_full(tmp_path: Path):
+    """Compact transcript rows with truncated_fields hydrate cleanly from sibling transcript_full.jsonl."""
+    logs_dir = tmp_path / "conv" / ".system_generated" / "logs"
+    logs_dir.mkdir(parents=True)
+
+    full_records = [
+        {"step_index": 0, "type": "USER_INPUT", "content": "/implement approved"},
+        {
+            "step_index": 1,
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [{"name": "read_file", "args": {"Path": '"/repo/wiki/index.md"'}}],
+        },
+        {
+            "step_index": 2,
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [{"name": "run_command", "args": {"CommandLine": '"git -C /repo status"'}}],
+        },
+        {
+            "step_index": 3,
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/main.py"'}},
+                {"name": "run_command", "args": {"CommandLine": '"pytest apps/engine/tests/test_cli.py"'}},
+                {"name": "invoke_subagent", "args": {"TypeName": '"research"', "Role": '"Cold Reviewer"'}},
+            ],
+            "response": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship.",
+        },
+    ]
+    compact_records = [
+        full_records[0],
+        full_records[1],
+        {
+            "step_index": 2,
+            "type": "PLANNER_RESPONSE",
+            "truncated_fields": ["tool_calls"],
+            "tool_calls": [{"name": "run_command", "args": {"CommandLine": '"git -C /repo add -- \\n apps/en'}}],
+        },
+        full_records[3],
+    ]
+    compact_path = _write_jsonl(logs_dir / "transcript.jsonl", compact_records)
+    _write_jsonl(logs_dir / "transcript_full.jsonl", full_records)
+
+    fmt, events = parse_jsonl_trace(compact_path)
+    scorecard = evaluate_trace(events, source=str(compact_path), fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert by_name["zero_forbidden_commands"].status is CheckStatus.PASS
+    assert scorecard.passed is True
+
+    # Missing transcript_full.jsonl must fall back cleanly without raising.
+    (logs_dir / "transcript_full.jsonl").unlink()
+    fmt_fallback, events_fallback = parse_jsonl_trace(compact_path)
+    assert fmt_fallback == "antigravity"
+    assert len(events_fallback) > 0
+
+    # Integer step_index missing from transcript_full must NOT hydrate positionally from another step.
+    from agent_trace_eval import _hydrate_truncated_records
+
+    mismatched_compact = [
+        {"step_index": 0, "type": "USER_INPUT", "content": "hi"},
+        {"step_index": 2, "truncated_fields": ["tool_calls"], "tool_calls": []},
+    ]
+    mismatched_full = [
+        {"step_index": 0, "type": "USER_INPUT", "content": "hi"},
+        {"step_index": 1, "type": "PLANNER_RESPONSE", "tool_calls": [{"name": "wrong"}]},
+    ]
+    hydrated = _hydrate_truncated_records(mismatched_compact, mismatched_full)
+    assert hydrated[1]["step_index"] == 2
+    assert hydrated[1]["tool_calls"] == []
+
+
+def test_qa_followup_after_shipped_and_worktree_relpath():
+    """Trailing pure Q&A after State: SHIPPED keeps footer PASS; worktree root paths normalize cleanly."""
+    from agent_trace_eval import _repo_rel
+
+    assert _repo_rel("/home/cv/repo/.worktrees/fix-eval/biome.json") == "biome.json"
+    assert _repo_rel("/repo/.worktrees/fix-eval/apps/web/src/App.tsx") == "apps/web/src/App.tsx"
+
+    records = [
+        {"type": "USER_INPUT", "content": "/implement approved"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": '"/repo/wiki/index.md"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/.worktrees/fix-eval/apps/engine/main.py"'}},
+                {"name": "run_command", "args": {"CommandLine": '"pytest tests/test_cli.py"'}},
+                {"name": "invoke_subagent", "args": {"TypeName": '"research"', "Role": '"Reviewer"'}},
+            ],
+            "response": "Shipped.\nState: SHIPPED\nNext: Done.",
+        },
+        {"type": "USER_INPUT", "content": "What does agent_trace_eval check?"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": '"/repo/.worktrees/fix-eval/apps/engine/agent_trace_eval.py"'}}
+            ],
+            "response": "It checks 7 behavioral invariants.",
+        },
+    ]
+    fmt, events = parse_trace_records(records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert by_name["turn_footer_present"].status is CheckStatus.PASS
+    assert scorecard.passed is True
+
+    mutating_followup = records + [
+        {"type": "USER_INPUT", "content": "Now update biome config"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [{"name": "edit_file", "args": {"Path": '"/repo/.worktrees/fix-eval/biome.json"'}}],
+            "response": "Updated biome.json.",
+        },
+    ]
+    fmt2, events2 = parse_trace_records(mutating_followup)
+    by_name2 = {c.name: c for c in evaluate_trace(events2, fmt=fmt2).checks}
+    assert by_name2["turn_footer_present"].status is CheckStatus.FAIL

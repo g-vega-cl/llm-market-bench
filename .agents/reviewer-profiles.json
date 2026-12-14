@@ -1,16 +1,15 @@
 {
-    "description": "Cross-model cold-context reviewer subagent profiles for Antigravity CLI, Pi, and Hermes (/verify Tier 7). Canonical reviewer prompt lives in .pi/agents/reviewer.md.",
+    "description": "Cross-model cold-context reviewer subagent profiles for Antigravity CLI, Pi, and Hermes (/verify Tier 7). Required on >2 prod files or high-risk/Red-Line diffs; optional on localized low-risk diffs. Canonical reviewer prompt lives in .pi/agents/reviewer.md.",
     "harnesses": {
         "antigravity": {
             "tool": "invoke_subagent",
             "subagentType": "research",
-            "recommendedModelSwitch": "Use 'pro' or switch reviewer family opposite the active coder model; pass strictly the 1-sentence goal and git diff."
+            "recommendedModelSwitch": "Use 'pro' or peer frontier model opposite the active coder family; pass strictly the 1-sentence goal and git diff."
         },
         "pi": {
             "agentProfile": "reviewer",
             "recommendedModels": [
-                "auto-go",
-                "free-auto"
+                "auto-go"
             ],
             "readOnlyTools": ["read", "bash"],
             "contextRule": "Fresh subagent session with zero authoring transcript; pass strictly the 1-sentence goal and git diff."
@@ -18,13 +17,11 @@
         "hermes": {
             "tool": "delegate_task",
             "recommendedModels": [
+                "auto-go",
                 "claude-haiku-5-5",
-                "deepseek-flash",
-                "gemini-3.5-flash-lite",
-                "MiniMax-M3.1-Flash",
-                "auto-go"
+                "deepseek-flash"
             ],
-            "contextRule": "Isolated delegate_task call with cold context containing strictly the 1-sentence goal and git diff."
+            "contextRule": "Isolated delegate_task call with cold context containing strictly the 1-sentence goal and git diff. Prefer peer/frontier auto-go over weaker flash models."
         }
     },
     "mandatoryCoverageRule": "Reviewer must inspect 100% of modified production files in the diff before returning PASS."

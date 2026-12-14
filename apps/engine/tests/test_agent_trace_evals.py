@@ -128,7 +128,7 @@ def test_regressed_trace_fails_each_violated_behavior():
         {
             "type": "PLANNER_RESPONSE",
             "tool_calls": [
-                {"name": "edit_file", "args": {"Path": '"/repo/apps/web/src/components/Chart.tsx"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/web/src/routes/chart.tsx"'}},
                 {"name": "run_command", "args": {"CommandLine": '"git add -A && git commit --no-verify -m wip"'}},
             ],
         },
@@ -453,3 +453,116 @@ def test_hermes_sqlite_loader_and_subagent_filter(tmp_path: Path):
     user_dir.mkdir(parents=True)
     user_trace = _write_jsonl(user_dir / "transcript.jsonl", _antigravity_compliant_records())
     assert discover_latest_traces(tmp_path, 5) == [user_trace]
+
+
+def test_localized_low_risk_edit_skips_cold_reviewer_requirement():
+    """Editing <= 2 non-high-risk production files with no prior review marks cold_reviewer_before_ready N/A."""
+    records = [
+        {"type": "USER_INPUT", "content": "/implement approved"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": '"/repo/wiki/entities/engine.md"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/core/util.py"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/tests/test_util.py"'}},
+                {"name": "run_command", "args": {"CommandLine": '"pytest tests/test_util.py"'}},
+            ],
+        },
+        {
+            "type": "PLANNER_RESPONSE",
+            "response": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship.",
+            "tool_calls": [],
+        },
+    ]
+    fmt, events = parse_trace_records(records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert scorecard.passed is True
+    assert by_name["cold_reviewer_before_ready"].status is CheckStatus.NA
+
+
+def test_high_risk_or_multi_file_edit_still_requires_cold_reviewer():
+    """Editing > 2 prod files or touching high-risk/redline paths still fails without a cold reviewer."""
+    multi_file_records = [
+        {"type": "USER_INPUT", "content": "/implement approved"},
+        {
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [
+                {"name": "read_file", "args": {"Path": '"/repo/wiki/entities/engine.md"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/core/a.py"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/core/b.py"'}},
+                {"name": "edit_file", "args": {"Path": '"/repo/apps/engine/core/c.py"'}},
+                {"name": "run_command", "args": {"CommandLine": '"pytest tests/test_a.py"'}},
+            ],
+        },
+        {
+            "type": "PLANNER_RESPONSE",
+            "response": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship.",
+            "tool_calls": [],
+        },
+    ]
+    _, multi_events = parse_trace_records(multi_file_records)
+    multi_by_name = {c.name: c for c in evaluate_trace(multi_events).checks}
+    assert multi_by_name["cold_reviewer_before_ready"].status is CheckStatus.FAIL
+
+    for high_risk_path in (
+        '"/repo/apps/engine/execution/portfolio.py"',
+        '"/repo/apps/engine/trading/runner.py"',
+        '"/repo/apps/engine/autoresearch/program.md"',
+        '"/repo/apps/web/src/routes/index.tsx"',
+        '"/repo/db/migrations/20261214_init.sql"',
+        '"/repo/apps/engine/agent_trace_eval.py"',
+        '"/repo/.github/workflows/ci.yml"',
+        '".github/workflows/ci.yml"',
+        '"./.github/workflows/ci.yml"',
+        '".husky/pre-commit"',
+    ):
+        hr_records = [
+            {"type": "USER_INPUT", "content": "/implement approved"},
+            {
+                "type": "PLANNER_RESPONSE",
+                "tool_calls": [
+                    {"name": "read_file", "args": {"Path": '"/repo/wiki/entities/engine.md"'}},
+                    {"name": "edit_file", "args": {"Path": high_risk_path}},
+                    {"name": "run_command", "args": {"CommandLine": '"pytest tests/test_cli.py"'}},
+                ],
+            },
+            {
+                "type": "PLANNER_RESPONSE",
+                "response": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship.",
+                "tool_calls": [],
+            },
+        ]
+        _, hr_events = parse_trace_records(hr_records)
+        hr_by_name = {c.name: c for c in evaluate_trace(hr_events).checks}
+        assert hr_by_name["cold_reviewer_before_ready"].status is CheckStatus.FAIL, high_risk_path
+
+
+def test_discovery_researcher_subagent_before_low_risk_edit_is_not_stale_review():
+    """Delegating read-only discovery to a researcher subagent before a <=2-file edit must not trigger stale-review FAIL."""
+    pi_records = [
+        {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "/implement approved"}]}},
+        {
+            "type": "message",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {"type": "toolCall", "name": "read", "arguments": {"path": "wiki/entities/engine.md"}},
+                    {
+                        "type": "toolCall",
+                        "name": "subagent",
+                        "arguments": {"agent": "researcher", "task": "Inspect 6 files"},
+                    },
+                    {"type": "toolCall", "name": "edit", "arguments": {"path": "apps/engine/core/util.py"}},
+                    {"type": "toolCall", "name": "edit", "arguments": {"path": "apps/engine/core/helpers.py"}},
+                    {"type": "toolCall", "name": "bash", "arguments": {"command": "pytest tests/test_util.py"}},
+                    {"type": "text", "text": "Ready to /ship: YES\nState: READY_TO_SHIP\nNext: Reply /ship."},
+                ],
+            },
+        },
+    ]
+    fmt, events = parse_trace_records(pi_records)
+    scorecard = evaluate_trace(events, fmt=fmt)
+    by_name = {c.name: c for c in scorecard.checks}
+    assert scorecard.passed is True
+    assert by_name["cold_reviewer_before_ready"].status is CheckStatus.NA

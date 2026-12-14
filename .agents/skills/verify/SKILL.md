@@ -13,9 +13,9 @@ Match your diff to the row below, then always finish with Tier 7 (cold reviewer)
 
 | What changed | Required commands |
 | :--- | :--- |
-| Docs, skills, hooks, config only | `./.agents/skills/verify/scripts/verify.sh --fast` + cold reviewer |
-| `apps/engine/**` | `./.agents/skills/verify/scripts/verify.sh --engine` + cold reviewer |
-| `apps/web/**` or `packages/ui-design-system/**` | `./.agents/skills/verify/scripts/verify.sh --web` + `/qa` (if visual/flow changed) + cold reviewer |
+| Docs, skills, hooks, config only | `./.agents/skills/verify/scripts/verify.sh --fast` (+ cold reviewer if Red-Line) |
+| `apps/engine/**` | `./.agents/skills/verify/scripts/verify.sh --engine` (+ cold reviewer if `> 2` prod files or high-risk) |
+| `apps/web/**` or `packages/ui-design-system/**` | `./.agents/skills/verify/scripts/verify.sh --web` + `/qa` (if visual/flow changed) (+ cold reviewer if `> 2` prod files or `apps/web/src/routes/`) |
 | Full-stack or `db/migrations/**` | `./.agents/skills/verify/scripts/verify.sh` + MiniPC replica reload check + cold reviewer |
 
 ```bash
@@ -58,9 +58,7 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 
 ### Tier 3. Hermetic testing and coverage
 1. **Speed & isolation**: Tests run `< 100ms` with zero live sockets/DNS (`conftest.py`), zero unmocked sleep (`[[concepts/test-latency-guards]]`), and zero reliance on ambient secrets. Mock external I/O boundaries only.
-2. **Coverage & TDD**: Engine `>= 70%`, Web `>= 40%`. Include a test that fails without the fix and passes from `apps/engine` cwd.
-   **A guard is only proven where it is applied.** Helper-only assertions miss call-site clamps: assert through the sizing/execution function and drive **every** sizing branch (standard + provider-specific, e.g. MiniMax), since duplicated sizing logic can keep an old fallback (`qty <= 0 → 1 share`). If async orchestration is too heavy to drive cheaply, name the gap in the Finish Gate instead of claiming coverage.
-   **Prove the mutants too:** `.agents/skills/verify/references/mutation-harness.md` — baseline, both lock halves, per-branch mutants.
+2. **Coverage & TDD**: Engine `>= 70%`, Web `>= 40%`. Include a test that fails without the fix and passes from `apps/engine` cwd, asserting through the real call site and every sizing/execution branch. For high-stakes security, lock, or financial-gate changes, also run the mutation checks in `.agents/skills/verify/references/mutation-harness.md`.
 
 ### Tier 4. Domain, API, and database invariants (`apps/engine/AGENTS.md`)
 1. **Financial & calendar bounds**: Non-negative IV, positive spot prices, valid option deltas, non-zero Put/Call ratios, spot VIX separate from VIX futures ETFs, HTTP `400`/`401`/`403`/`429` + holiday handling, and `America/New_York` localization (never naive `datetime.now()`).
@@ -79,7 +77,7 @@ Log tracebacks with `logger.exception("Context")` in `except` blocks; never swal
 ### Tier 7. Principal / Distinguished Engineer / Technical Fellow critical review
 Audit the diff and its direct callers/callees (`[[concepts/staff-engineer-verification]]`): *"Can diff code be deleted or configured instead?"*, *"What breaks on crash or 10x?"*
 
-1. **Mandatory automatic isolated reviewer**: Spawn **1** read-only diff-scoped subagent by default (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`, per `.agents/reviewer-profiles.json`). For high-stakes diffs (DB migrations, money/order execution, auth/RLS, or `> 300` non-test lines), you may spawn at most **2** specialized non-overlapping reviewers (e.g. logic/state-machine vs SQL/RLS/deploy contracts). Never spawn 5 overlapping generalist reviewers at finish time. Use `.pi/agents/reviewer.md`, pass strictly the 1-sentence goal and `git diff` (zero author rationalizations; on new routes or layout refactors, also pass `.scratch/qa/*.png` screenshot paths for decoupled multimodal critique), and require `VERDICT (PASS | WARN | FAIL)`, `BLOCKING` (with `Repro:`), `NON-BLOCKING`, `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, and optional 2-line advisory `SIMPLER DESIGN`.
+1. **Risk-tiered isolated reviewer**: Mandatory for `> 2` production files, `db/migrations/`, `.github/workflows/`, `apps/engine/execution/`, `apps/engine/trading/`, `apps/engine/autoresearch/`, `apps/web/src/routes/`, or Red-Line paths (`.agents/reviewer-profiles.json`); optional for localized low-risk diffs (`<= 2` prod files). Spawn **1** read-only diff-scoped subagent by default (`invoke_subagent` `research` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes; `Role: "Principal / Distinguished Engineer / Technical Fellow Reviewer"`), or at most **2** specialized non-overlapping reviewers on high-stakes diffs (`> 300` non-test lines or migrations/execution). Use `.pi/agents/reviewer.md`, pass strictly the 1-sentence goal and `git diff` (plus `.scratch/qa/*.png` screenshots on new routes or layout refactors), and require `VERDICT (PASS | WARN | FAIL)`, `BLOCKING` (with `Repro:`), `NON-BLOCKING`, `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, and optional 2-line advisory `SIMPLER DESIGN`.
 2. **2-round review cap & `OUT-OF-SCOPE` sanity check**:
    - Fix `BLOCKING` items only in Round 1. Do not auto-fix `NON-BLOCKING` or `OUT-OF-SCOPE` items, and do not start an extra loop for an advisory `SIMPLER DESIGN`.
    - **Round 2** verifies only the Round 1 fixes. If Round 2 still returns `FAIL`, **stop looping** and escalate to the user (architecture change or stronger model tier).

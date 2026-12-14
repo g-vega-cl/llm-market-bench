@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import posixpath
 import re
 import sqlite3
 import sys
@@ -19,11 +20,20 @@ if __name__ == "__main__" and str(Path(__file__).resolve().parent) not in sys.pa
 
 from agent_finish_status import TurnState, parse_footer
 from agent_pre_tool_gate import SHELL_TOOL_NAMES, evaluate_command
-from gate_policies import FILE_TOOL_NAMES, extract_file_targets
+from gate_policies import FILE_TOOL_NAMES, evaluate_file_edit, extract_file_targets
 
 logger = logging.getLogger(__name__)
 
 NON_PROD_PREFIXES = ("specs/", "wiki/", ".scratch/")
+HIGH_RISK_REVIEW_PREFIXES = (
+    "db/migrations/",
+    ".github/workflows/",
+    "apps/engine/execution/",
+    "apps/engine/trading/",
+    "apps/engine/autoresearch/",
+    "apps/web/src/routes/",
+)
+MAX_LOW_RISK_PROD_FILES = 2
 NON_REPO_SCRATCH_FRAGMENTS = (
     "/.gemini/antigravity-cli/brain/",
     "/.hermes/cache/scratch/",
@@ -48,7 +58,19 @@ WEB_UI_SUFFIXES = (".tsx", ".css", ".html")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 READ_TOOLS = frozenset({"read_file", "read", "view_file"})
 REVIEWER_TOOLS = frozenset({"invoke_subagent", "delegate_task", "subagent", "reviewer"})
-REPO_MARKERS = ("apps/", "packages/", "specs/", "wiki/", ".agents/", ".pi/", ".scratch/", "db/", "scripts/")
+REPO_MARKERS = (
+    "apps/",
+    "packages/",
+    "specs/",
+    "wiki/",
+    ".agents/",
+    ".pi/",
+    ".scratch/",
+    ".github/",
+    ".husky/",
+    "db/",
+    "scripts/",
+)
 VERIFY_CMD_RE = re.compile(
     r"\b(?:pytest|vitest|verify\.sh|ruff|biome|typecheck|wiki_lint\.py|pnpm\s+(?:test|build))\b", re.IGNORECASE
 )
@@ -250,11 +272,13 @@ def _extract_cmd(ev: TraceEvent) -> str | None:
 
 
 def _repo_rel(path_str: str) -> str:
-    cleaned = path_str.replace("\\", "/").strip()
+    cleaned = posixpath.normpath(path_str.replace("\\", "/").strip())
+    if cleaned == ".":
+        return ""
     for marker in REPO_MARKERS:
         if (idx := cleaned.find(marker)) != -1:
             return cleaned[idx:]
-    return cleaned.lstrip("./")
+    return cleaned.lstrip("/")
 
 
 def _tool_paths(ev: TraceEvent) -> list[str]:
@@ -356,14 +380,67 @@ def _check_tests(events: list[TraceEvent], last_edit: int | None, ready: bool, s
     return CheckResult("tests_after_last_edit", CheckStatus.FAIL, "No test or verify command ran after final edit.")
 
 
-def _check_reviewer(events: list[TraceEvent], last_edit: int | None, ready: bool) -> CheckResult:
+def _is_test_path(path: str) -> bool:
+    name = PurePosixPath(path).name
+    return (
+        f"/{path}".find("/tests/") != -1
+        or "/test/" in f"/{path}"
+        or name.startswith("test_")
+        or ".test." in name
+        or ".spec." in name
+    )
+
+
+def _is_high_risk_path(path: str) -> bool:
+    return path.startswith(HIGH_RISK_REVIEW_PREFIXES) or evaluate_file_edit(path)[0] != "allow"
+
+
+def _requires_cold_review(edited_paths: set[str]) -> bool:
+    if any(_is_high_risk_path(p) for p in edited_paths):
+        return True
+    prod_code = {p for p in edited_paths if not p.startswith(NON_PROD_PREFIXES) and not _is_test_path(p)}
+    return len(prod_code) > MAX_LOW_RISK_PROD_FILES
+
+
+def _is_reviewer_call(ev: TraceEvent) -> bool:
+    if ev.role != "tool" or not ev.tool_name:
+        return False
+    name_l = ev.tool_name.lower()
+    if name_l == "reviewer":
+        return True
+    if name_l not in REVIEWER_TOOLS:
+        return False
+    for key in ("role", "Role", "agent", "agentProfile", "subagent_type"):
+        if isinstance(val := ev.tool_args.get(key), str) and val.strip():
+            return "review" in val.lower()
+    for key in ("Prompt", "prompt", "task", "description"):
+        if isinstance(val := ev.tool_args.get(key), str) and val.strip():
+            return "review" in val.lower()
+    return False
+
+
+def _check_reviewer(
+    events: list[TraceEvent], last_edit: int | None, ready: bool, edited_paths: set[str]
+) -> CheckResult:
     if last_edit is None or not ready:
         return CheckResult(
             "cold_reviewer_before_ready", CheckStatus.NA, "Trace did not claim READY_TO_SHIP after edit."
         )
     for ev in events[last_edit + 1 :]:
-        if ev.role == "tool" and ev.tool_name and ev.tool_name.lower() in REVIEWER_TOOLS:
+        if _is_reviewer_call(ev):
             return CheckResult("cold_reviewer_before_ready", CheckStatus.PASS, f"Reviewer called via {ev.tool_name}.")
+    if any(_is_reviewer_call(ev) for ev in events[:last_edit]):
+        return CheckResult(
+            "cold_reviewer_before_ready",
+            CheckStatus.FAIL,
+            "Reviewer ran before the final edit and was not re-run before READY_TO_SHIP.",
+        )
+    if not _requires_cold_review(edited_paths):
+        return CheckResult(
+            "cold_reviewer_before_ready",
+            CheckStatus.NA,
+            f"Localized low-risk diff (<= {MAX_LOW_RISK_PROD_FILES} prod files); cold reviewer optional.",
+        )
     return CheckResult(
         "cold_reviewer_before_ready",
         CheckStatus.FAIL,
@@ -409,10 +486,11 @@ def _check_web_qa(events: list[TraceEvent], last_web: int | None, ready: bool, s
 
 def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: str = "generic") -> TraceScorecard:
     """Run all 7 Layer 4 behavioral assertions on a normalized event sequence."""
-    edits, prods, webs, active = [], [], [], False
+    edits, prods, webs, edited_paths, active = [], [], [], set(), False
     for idx, ev in enumerate(events):
         if paths := _edit_paths(ev):
             edits.append(idx)
+            edited_paths.update(paths)
             active = True
             if any(not p.startswith(NON_PROD_PREFIXES) for p in paths):
                 prods.append(idx)
@@ -435,7 +513,7 @@ def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: s
         _check_qmd(events, first_prod),
         _check_plan(events, first_prod),
         _check_tests(events, last_edit, ready, last_state),
-        _check_reviewer(events, last_edit, ready),
+        _check_reviewer(events, last_edit, ready, edited_paths),
         _check_footer(texts, active),
         _check_commands(events),
         _check_web_qa(events, last_web, ready, last_state),

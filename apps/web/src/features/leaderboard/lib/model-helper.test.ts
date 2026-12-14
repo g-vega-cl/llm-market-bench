@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatUpDays, formatWinRate } from './model-helper';
+import { formatUpDays, formatWinRate, getModelDisplayInfo } from './model-helper';
 
 describe('formatUpDays', () => {
     it('renders the raw counts beside the smoothed rate', () => {
@@ -15,6 +15,21 @@ describe('formatUpDays', () => {
         expect(formatUpDays(null, null, 64)).toBe('64.0%');
         expect(formatUpDays(undefined, undefined, 64)).toBe('64.0%');
         expect(formatUpDays(Number.NaN, 4, 64)).toBe('64.0%');
+    });
+});
+
+describe('getModelDisplayInfo system portfolio names', () => {
+    it('keeps the strategy prefix for namespaced Jev daily portfolios', () => {
+        expect(getModelDisplayInfo('sys-daily-spy-close-~typesafe/jev-latest').name).toBe(
+            'Daily SPY Close Jev',
+        );
+        expect(getModelDisplayInfo('sys-daily-tlt-close-~typesafe/jev-latest').name).toBe(
+            'Daily TLT Close Jev',
+        );
+    });
+
+    it('leaves other system portfolio names unchanged', () => {
+        expect(getModelDisplayInfo('sys-max-pain').name).toBe('Sys Max Pain');
     });
 });
 

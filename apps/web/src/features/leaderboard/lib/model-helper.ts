@@ -1,6 +1,7 @@
 import type { LeaderboardEntityType, LLMLeaderboardRow } from '@llm-market-bench/database';
 import { legacyModelLabel } from '~/config/model-aliases';
 import { MODELS } from '~/config/models';
+import { portfolioLabel } from '~/features/home/lib/portfolio-label';
 import { getSystemPortfolioSubtitle, isSystemPortfolio } from '~/features/portfolios/lib/config';
 
 export const modelDisplayConfig: Record<
@@ -77,7 +78,13 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
     if (isSystemPortfolio(ownerId)) {
         const subtitle = getSystemPortfolioSubtitle(ownerId) || ownerId;
         return {
-            name: formatFallbackOwnerName(ownerId),
+            // Namespaced ids (`sys-daily-spy-close-~typesafe/jev-latest`) would
+            // collapse to just the model segment under formatFallbackOwnerName,
+            // making the SPY and TLT Jev portfolios indistinguishable. Keep the
+            // strategy prefix for those; leave plain `sys-*` names untouched.
+            name: ownerId.includes('/')
+                ? portfolioLabel(ownerId)
+                : formatFallbackOwnerName(ownerId),
             subtitle,
             entityType: 'system',
             categoryLabel: 'System',

@@ -382,6 +382,18 @@ def test_handle_audit_trust_dispatches():
         mock_run.assert_called_once_with()
 
 
+def test_handle_audit_trust_backfill_days_dispatches():
+    """Verify handle_audit_trust dispatches backfill_trust_history when --backfill-days > 0."""
+    with (
+        patch("audit.strategy_trust.run_strategy_trust_audit") as mock_run,
+        patch("audit.strategy_trust.backfill_trust_history") as mock_backfill,
+    ):
+        args = argparse.Namespace(backfill_days=90)
+        handle_audit_trust(args)
+        mock_run.assert_called_once_with()
+        mock_backfill.assert_called_once_with(days=90)
+
+
 def test_handle_cleanup_dispatches():
     """Verify handle_cleanup invokes run_cleanup."""
     with patch("core.cleanup.run_cleanup", new_callable=AsyncMock) as mock_run:

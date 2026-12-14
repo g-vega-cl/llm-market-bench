@@ -5,7 +5,7 @@ category: entity
 
 # Strategy Trust & Decay Engine
 
-The post-close statistical trust engine (`apps/engine/audit/strategy_trust.py`, CLI `python main.py audit-trust`) evaluates every live LLM and systematic portfolio against `SPY` using forward-only live returns, detects regime decay via CUSUM, checks external Alpaca receipt parity, and materializes one verdict row per portfolio in `portfolio_trust_audits`.
+The post-close statistical trust engine (`apps/engine/audit/strategy_trust.py`, CLI `python main.py audit-trust`) evaluates every live LLM and systematic portfolio against `SPY` using forward-only live returns, detects regime decay via CUSUM, checks external Alpaca receipt parity, and materializes one verdict row per portfolio in `portfolio_trust_audits` plus daily point-in-time `trust_rank` snapshots in `portfolio_trust_audit_history` (clamped to the latest `SPY` trading session `<= target_date`, with `--backfill-days N` for historical backfills).
 
 ## Statistical Pipeline
 

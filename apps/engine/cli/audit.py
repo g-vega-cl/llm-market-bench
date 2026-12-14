@@ -35,11 +35,14 @@ def handle_audit_portfolios(args: argparse.Namespace) -> None:
     )
 
 
-def handle_audit_trust(_args: argparse.Namespace) -> None:
+def handle_audit_trust(args: argparse.Namespace) -> None:
     """Compute live SPY significance, CUSUM decay, and mirror trust verdicts."""
-    from audit.strategy_trust import run_strategy_trust_audit
+    from audit.strategy_trust import backfill_trust_history, run_strategy_trust_audit
 
     run_strategy_trust_audit()
+    backfill_days = int(getattr(args, "backfill_days", 0) or 0)
+    if backfill_days > 0:
+        backfill_trust_history(days=backfill_days)
 
 
 def handle_cleanup(args: argparse.Namespace) -> None:

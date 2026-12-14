@@ -85,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument("--lookback-days", type=int, default=5, help="Number of trading days to look back for audit")
+    parser.add_argument("--backfill-days", type=int, default=0, help="Backfill N SPY sessions of trust history")
     parser.add_argument("--force", action="store_true", help="Force ingestion even outside market hours")
     parser.add_argument("--dry-run", action="store_true", help="Run auto-research without writing to database")
     parser.add_argument(

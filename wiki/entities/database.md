@@ -128,6 +128,7 @@ All five enable RLS with public `SELECT` and `service_role` full access. The fis
 ### Leaderboard & Trust Audit Tables
 
 - **`portfolio_trust_audits`** (`db/migrations/20261211231000_create_portfolio_trust_audits.sql`) — Daily post-close statistical significance, CUSUM decay, Alpaca receipt coverage (`alpaca_match_pct`), and mutually exclusive trust verdict (`PROMOTED`, `DECAYING`, `COLLECTING DATA`, `NO EDGE`) per `portfolio_id` written by `apps/engine/audit/strategy_trust.py`. Public `SELECT` to `anon`/`authenticated`; write restricted to `service_role`.
+- **`portfolio_trust_audit_history`** (`db/migrations/20261214170000_portfolio_trust_audit_history.sql`) — Point-in-time daily `portfolio_trust_audits` snapshots keyed by `(session_date, portfolio_id)` with canonical `trust_rank` for the 90D homepage Top-5 Trustworthy arena (supports `--backfill-days`). Public `SELECT` to `anon`/`authenticated`; write restricted to `service_role`.
 - **`order_attestations`** (`db/migrations/20261202100000_order_attestations.sql`, `venue_account` two-account split) — Venue receipt book locking `SUBMITTING` rows via `client_order_id` before 1-share Alpaca paper order submission (`[[concepts/external-order-attestation]]`).
 - **`user_bot_leaderboard_stats`** *(legacy, retained non-destructively)* — Pre-materialized metrics for retired user bots (`20261125010000`). Since `20261211224500_leaderboard_exclude_user_bots.sql`, `user_bot` rows are excluded from leaderboard RPCs and the `recipes` stats materializer was deleted.
 

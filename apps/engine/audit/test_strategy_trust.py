@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
 from audit.strategy_trust import (
+    TRUST_HISTORY_TABLE,
+    TRUST_TABLE,
     adjust_p_values,
     always_valid_seq_p,
+    build_daily_trust_history,
     classify_verdict,
     compute_active_returns,
     compute_capm_hac,
@@ -17,6 +21,8 @@ from audit.strategy_trust import (
     detect_cusum_decay,
     evaluate_portfolio_cohort,
     moving_block_bootstrap_p,
+    rank_trust_cohort,
+    run_strategy_trust_audit,
 )
 
 
@@ -221,3 +227,260 @@ def test_evaluate_portfolio_cohort_produces_promoted_and_no_edge_rows():
     assert by_id["p-win"]["cohort_size"] == 2
     assert by_id["p-win"]["q_bh"] < 0.05
     assert by_id["p-win"]["p_seq"] < 0.05
+
+
+def test_rank_trust_cohort_matches_canonical_sql_order():
+    rows = [
+        {
+            "portfolio_id": "p-decay",
+            "verdict": "DECAYING",
+            "p_seq": 0.01,
+            "excess_return_pct": 20.0,
+            "alpaca_match_pct": 100.0,
+            "live_days": 80,
+        },
+        {
+            "portfolio_id": "p-no-edge",
+            "verdict": "NO EDGE",
+            "p_seq": 0.20,
+            "excess_return_pct": 5.0,
+            "alpaca_match_pct": 100.0,
+            "live_days": 70,
+        },
+        {
+            "portfolio_id": "p-collect-slow",
+            "verdict": "COLLECTING DATA",
+            "p_seq": 0.80,
+            "excess_return_pct": 3.0,
+            "alpaca_match_pct": 95.0,
+            "live_days": 40,
+        },
+        {
+            "portfolio_id": "p-collect-fast",
+            "verdict": "COLLECTING DATA",
+            "p_seq": 0.50,
+            "excess_return_pct": 12.0,
+            "alpaca_match_pct": 95.0,
+            "live_days": 30,
+        },
+        {
+            "portfolio_id": "p-promoted",
+            "verdict": "PROMOTED",
+            "p_seq": 0.02,
+            "excess_return_pct": 9.0,
+            "alpaca_match_pct": 98.0,
+            "live_days": 90,
+        },
+    ]
+
+    ranked = rank_trust_cohort(rows)
+    assert [r["portfolio_id"] for r in ranked] == [
+        "p-promoted",
+        "p-collect-fast",
+        "p-collect-slow",
+        "p-no-edge",
+        "p-decay",
+    ]
+    assert [r["trust_rank"] for r in ranked] == [1, 2, 3, 4, 5]
+
+
+def test_build_daily_trust_history_is_strictly_point_in_time_and_tracks_top5_turnover():
+    dates = _trading_dates(30)
+    spy_closes = {d: 500.0 * (1.0005**i) for i, d in enumerate(dates)}
+
+    # 6 portfolios; p-late starts at day 10 and rallies strongly to overtake early leaders
+    portfolios_raw: list[dict] = []
+    for idx in range(5):
+        drift = 0.001 + idx * 0.0004
+        eq = [(d, 10000.0 * ((1.0 + drift) ** i)) for i, d in enumerate(dates)]
+        trades = [
+            {"id": f"t-{idx}-{j}", "executed_at": f"{dates[j * 2].isoformat()}T15:00:00+00:00"} for j in range(10)
+        ]
+        portfolios_raw.append(
+            {
+                "portfolio_id": f"p-{idx}",
+                "equity_series": eq,
+                "trades": trades,
+                "auditor_passed": True,
+                "auditor_checked_at": None,
+            }
+        )
+
+    late_eq = [(d, 10000.0 * (1.012 ** (i - 10))) for i, d in enumerate(dates) if i >= 10]
+    late_trades = [
+        {"id": f"t-late-{j}", "executed_at": f"{dates[10 + j].isoformat()}T15:00:00+00:00"} for j in range(10)
+    ]
+    portfolios_raw.append(
+        {
+            "portfolio_id": "p-late",
+            "equity_series": late_eq,
+            "trades": late_trades,
+            "auditor_passed": True,
+            "auditor_checked_at": None,
+        }
+    )
+
+    history = build_daily_trust_history(
+        portfolios_raw=portfolios_raw,
+        spy_closes=spy_closes,
+        filled_trade_ids=set(),
+        session_dates=[dates[5], dates[25]],
+    )
+
+    day5 = [r for r in history if r["session_date"] == dates[5].isoformat()]
+    day25 = [r for r in history if r["session_date"] == dates[25].isoformat()]
+
+    # Day 5 is strictly point-in-time: p-late has zero trades/equity yet, so absent on day 5
+    day5_ids = {r["portfolio_id"] for r in day5}
+    assert "p-late" not in day5_ids
+    assert all(r["live_days"] <= 5 for r in day5)
+    assert all(r["total_trades"] <= 3 for r in day5)
+
+    # By day 25, p-late has overtaken into Top 5
+    day25_top5 = {r["portfolio_id"] for r in day25 if r["trust_rank"] <= 5}
+    assert "p-late" in day25_top5
+
+
+def test_run_strategy_trust_audit_upserts_latest_and_daily_history():
+    dates = _trading_dates(12)
+
+    class _TableStub:
+        def __init__(self, name: str, data: list[dict], calls: list[tuple[str, list[dict], str]]):
+            self._name = name
+            self._data = data
+            self._calls = calls
+
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, *_args, **_kwargs):
+            return self
+
+        def range(self, start: int, end: int):
+            self._slice = (start, end)
+            return self
+
+        def upsert(self, payload: list[dict], on_conflict: str = ""):
+            self._calls.append((self._name, payload, on_conflict))
+            return self
+
+        def execute(self):
+            res = MagicMock()
+            if hasattr(self, "_slice"):
+                s, e = self._slice
+                res.data = self._data[s : e + 1]
+            else:
+                res.data = self._data
+            return res
+
+    upserts: list[tuple[str, list[dict], str]] = []
+    tables = {
+        "price_history": [
+            {"fetched_at": f"{d.isoformat()}T20:00:00+00:00", "close": 500.0 + i} for i, d in enumerate(dates)
+        ],
+        "portfolios": [{"id": "p-1", "owner_id": "owner-1"}],
+        "portfolio_performance": [
+            {"portfolio_id": "p-1", "date": d.isoformat(), "total_equity": 10000.0 + i * 50}
+            for i, d in enumerate(dates)
+        ],
+        "trades": [{"id": "tr-1", "portfolio_id": "p-1", "executed_at": f"{dates[-1].isoformat()}T15:55:00+00:00"}],
+        "order_attestations": [{"trade_id": "tr-1", "status": "FILLED", "kind": "trade"}],
+        "system_audits": [],
+        TRUST_TABLE: [],
+        TRUST_HISTORY_TABLE: [],
+    }
+    sb = MagicMock()
+    sb.table.side_effect = lambda name: _TableStub(name, tables.get(name, []), upserts)
+
+    evaluated = run_strategy_trust_audit(client=sb, as_of_date=dates[-1])
+    assert len(evaluated) == 1
+    assert [u[0] for u in upserts] == [TRUST_TABLE, TRUST_HISTORY_TABLE]
+    assert upserts[1][2] == "session_date,portfolio_id"
+    assert upserts[1][1][0]["trust_rank"] == 1
+    assert upserts[1][1][0]["session_date"] == dates[-1].isoformat()
+
+
+def test_run_strategy_trust_audit_enforces_as_of_date_and_clamps_weekend_session_date():
+    # 2025-01-02 (Thu) .. 2025-01-17 (Fri) = 12 trading days; 2025-01-18 is Saturday
+    dates = _trading_dates(12)
+    saturday = dates[-1] + timedelta(days=1)
+
+    class _TableStub:
+        def __init__(self, name: str, data: list[dict], calls: list[tuple[str, list[dict], str]]):
+            self._name = name
+            self._data = data
+            self._calls = calls
+
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, *_args, **_kwargs):
+            return self
+
+        def range(self, start: int, end: int):
+            self._slice = (start, end)
+            return self
+
+        def upsert(self, payload: list[dict], on_conflict: str = ""):
+            self._calls.append((self._name, payload, on_conflict))
+            return self
+
+        def execute(self):
+            res = MagicMock()
+            if hasattr(self, "_slice"):
+                s, e = self._slice
+                res.data = self._data[s : e + 1]
+            else:
+                res.data = self._data
+            return res
+
+    tables = {
+        "price_history": [
+            {"fetched_at": f"{d.isoformat()}T20:00:00+00:00", "close": 500.0 + i} for i, d in enumerate(dates)
+        ],
+        "portfolios": [{"id": "p-1", "owner_id": "owner-1"}],
+        "portfolio_performance": [
+            {"portfolio_id": "p-1", "date": d.isoformat(), "total_equity": 10000.0 + i * 50}
+            for i, d in enumerate(dates)
+        ],
+        "trades": [
+            {"id": "tr-early", "portfolio_id": "p-1", "executed_at": f"{dates[2].isoformat()}T15:55:00+00:00"},
+            {"id": "tr-future", "portfolio_id": "p-1", "executed_at": f"{dates[10].isoformat()}T15:55:00+00:00"},
+        ],
+        "order_attestations": [{"trade_id": "tr-early", "status": "FILLED", "kind": "trade"}],
+        "system_audits": [],
+        TRUST_TABLE: [],
+        TRUST_HISTORY_TABLE: [],
+    }
+
+    # Case 1: historical as_of_date=dates[5] must ignore dates[6..11] equity/trades/SPY
+    upserts_hist: list[tuple[str, list[dict], str]] = []
+    sb_hist = MagicMock()
+    sb_hist.table.side_effect = lambda name: _TableStub(name, tables.get(name, []), upserts_hist)
+    run_strategy_trust_audit(client=sb_hist, as_of_date=dates[5])
+    hist_row = upserts_hist[1][1][0]
+    assert hist_row["session_date"] == dates[5].isoformat()
+    assert hist_row["live_days"] == 5
+    assert hist_row["total_trades"] == 1
+
+    # Case 2: weekend as_of_date clamps history session_date to Friday's SPY close (dates[-1])
+    upserts_wknd: list[tuple[str, list[dict], str]] = []
+    sb_wknd = MagicMock()
+    sb_wknd.table.side_effect = lambda name: _TableStub(name, tables.get(name, []), upserts_wknd)
+    run_strategy_trust_audit(client=sb_wknd, as_of_date=saturday)
+    wknd_row = upserts_wknd[1][1][0]
+    assert wknd_row["session_date"] == dates[-1].isoformat()
+    assert wknd_row["live_days"] == 11
+    assert wknd_row["total_trades"] == 2

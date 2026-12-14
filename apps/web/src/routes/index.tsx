@@ -1,56 +1,53 @@
 import { resolveAtmospherePhase } from '@llm-market-bench/ui-design-system';
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn, useServerFn } from '@tanstack/react-start';
+import { createServerFn } from '@tanstack/react-start';
 import { fetchDailyLedgerSeals } from '~/features/audits/api/fetch-daily-seals';
+import { fetchArenaPayload } from '~/features/leaderboard/api/fetch-arena-data';
 import { fetchLeaderboardPage } from '~/features/leaderboard/api/fetch-leaderboard';
 import { fetchTrustAudits } from '~/features/leaderboard/api/fetch-trust-audits';
-import { LEADERBOARD_PAGE_SIZE } from '~/features/leaderboard/lib/constants';
 import { LeaderboardPage } from '~/features/leaderboard/pages/LeaderboardPage';
 import { fetchCachedComparisonData } from '~/features/portfolios/api/fetch-portfolios';
 import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSelector';
 import { seo } from '~/lib/seo';
 
-const getAuditedStrategiesData = createServerFn({ method: 'GET' }).handler(async () => {
-    const [initialData, initialAtmosphere, trustAudits, seals] = await Promise.all([
+const getHomepageData = createServerFn({ method: 'GET' }).handler(async () => {
+    const benchmarks = BENCHMARK_OPTIONS.map((opt) => opt.ticker);
+    const [initialData, initialAtmosphere, trustAudits, seals, comparisonData] = await Promise.all([
         fetchLeaderboardPage({
-            timeWindowDays: 30,
+            timeWindowDays: 90,
             category: 'all',
             page: 1,
-            pageSize: LEADERBOARD_PAGE_SIZE,
+            pageSize: 50,
         }),
         Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
         fetchTrustAudits(),
         fetchDailyLedgerSeals().catch(() => []),
+        fetchCachedComparisonData(benchmarks, 36500),
     ]);
+
+    const arenaPayload = await fetchArenaPayload({
+        comparison: comparisonData,
+        trustAudits,
+    });
+
     return {
         initialData,
         initialAtmosphere,
         trustAudits,
         latestSeal: seals[0] ?? null,
+        comparisonData,
+        arenaPayload,
     };
 });
 
-// The chart rides in the same loader as the table so the first paint carries
-// both halves of the page; the payload is the 4-hour-cached comparison precompute.
-const getComparisonData = createServerFn({ method: 'GET' }).handler(async () => {
-    const benchmarks = BENCHMARK_OPTIONS.map((opt) => opt.ticker);
-    return fetchCachedComparisonData(benchmarks, 36500);
-});
-
 export const Route = createFileRoute('/')({
-    loader: async () => {
-        const [board, comparisonData] = await Promise.all([
-            getAuditedStrategiesData(),
-            getComparisonData(),
-        ]);
-        return { ...board, comparisonData };
-    },
+    loader: async () => getHomepageData(),
     head: () => ({
         meta: [
             ...seo({
-                title: 'Benchify — Audited live trading strategies',
+                title: 'Benchify — Live LLM Market Benchmarking',
                 description:
-                    'Live AI and systematic trading portfolios benchmarked against SPY with full trade ledgers, Alpaca paper-order receipts, and postmortem audits.',
+                    'Watch frontier LLMs and systematic portfolios compete vs SPY on live Alpaca paper accounts with Base and Bitcoin OTS receipts and sequential significance audits.',
             }),
         ],
     }),
@@ -58,9 +55,14 @@ export const Route = createFileRoute('/')({
 });
 
 function RouteComponent() {
-    const { initialData, initialAtmosphere, comparisonData, trustAudits, latestSeal } =
-        Route.useLoaderData();
-    const getComparisonDataFn = useServerFn(getComparisonData);
+    const {
+        initialData,
+        initialAtmosphere,
+        comparisonData,
+        trustAudits,
+        latestSeal,
+        arenaPayload,
+    } = Route.useLoaderData();
 
     return (
         <LeaderboardPage
@@ -69,7 +71,7 @@ function RouteComponent() {
             initialComparisonData={comparisonData}
             initialTrustAudits={trustAudits}
             initialLatestSeal={latestSeal}
-            comparisonFetchFn={() => getComparisonDataFn()}
+            initialArenaPayload={arenaPayload}
         />
     );
 }

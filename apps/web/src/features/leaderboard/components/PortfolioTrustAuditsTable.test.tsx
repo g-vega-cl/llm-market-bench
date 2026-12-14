@@ -1,0 +1,130 @@
+import type { ArenaPortfolioMeta, PortfolioTrustAudit } from '@llm-market-bench/database';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type * as React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { PortfolioTrustAuditsTable } from './PortfolioTrustAuditsTable';
+
+const mockNavigate = vi.fn();
+
+vi.mock('@tanstack/react-router', () => ({
+    useNavigate: () => mockNavigate,
+    Link: ({
+        children,
+        to,
+        params,
+        className,
+    }: {
+        children: React.ReactNode;
+        to: string;
+        params?: { portfolioId?: string };
+        className?: string;
+    }) => (
+        <a
+            href={params?.portfolioId ? to.replace('$portfolioId', params.portfolioId) : to}
+            className={className}
+        >
+            {children}
+        </a>
+    ),
+}));
+
+const makeAudit = (over: Partial<PortfolioTrustAudit>): PortfolioTrustAudit => ({
+    portfolio_id: 'p1',
+    as_of_date: '2026-12-12',
+    computed_at: '2026-12-12T21:00:00Z',
+    verdict: 'COLLECTING DATA',
+    verdict_reason: '',
+    live_days: 42,
+    days_needed: 163,
+    total_trades: 28,
+    last_trade_at: '2026-12-12T15:50:00Z',
+    portfolio_return_pct: 15,
+    spy_return_pct: 1.45,
+    excess_return_pct: 13.55,
+    max_drawdown_pct: 3,
+    info_ratio: 1.9,
+    capm_alpha_annualized: 30,
+    capm_beta: 0.1,
+    p_hac: 0.055,
+    p_boot: 0.06,
+    p_seq: 0.796,
+    q_bh: 0.584,
+    p_holm: 0.9,
+    cohort_size: 2,
+    is_decaying: false,
+    cusum_z: 0,
+    rolling_60d_excess_pct: 13.55,
+    up_day_excess_bps: 10,
+    down_day_excess_bps: 2,
+    alpaca_match_pct: 74,
+    auditor_passed: true,
+    auditor_checked_at: null,
+    ...over,
+});
+
+const METAS: Record<string, ArenaPortfolioMeta> = {
+    p1: {
+        portfolio_id: 'p1',
+        owner_id: 'google/gemini-3.5-flash-lite',
+        name: 'Gemini 3.5 Flash Lite',
+        entity_type: 'llm',
+        category_label: 'LLM',
+    },
+    p2: {
+        portfolio_id: 'p2',
+        owner_id: 'sys-sector-uncorr-7d',
+        name: 'Sys Sector Uncorr 7d',
+        entity_type: 'system',
+        category_label: 'System',
+    },
+};
+
+describe('PortfolioTrustAuditsTable', () => {
+    it('filters by verdict gate and category, sorts by excess return, and navigates on row click', () => {
+        mockNavigate.mockClear();
+        const audits = {
+            p1: makeAudit({
+                portfolio_id: 'p1',
+                verdict: 'COLLECTING DATA',
+                live_days: 42,
+                days_needed: 163,
+                excess_return_pct: 13.55,
+                p_seq: 0.796,
+            }),
+            p2: makeAudit({
+                portfolio_id: 'p2',
+                verdict: 'NO EDGE',
+                live_days: 73,
+                days_needed: 210,
+                excess_return_pct: 4.52,
+                p_seq: 0.412,
+            }),
+        };
+
+        render(
+            <PortfolioTrustAuditsTable
+                trustAudits={audits}
+                portfoliosMeta={METAS}
+                leaderboardRows={[]}
+            />,
+        );
+
+        expect(screen.getByText('42 / 163d')).toBeInTheDocument();
+        expect(screen.getByText('+13.55%')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'No Edge (1)' }));
+        expect(screen.queryByText('Gemini 3.5 Flash Lite')).not.toBeInTheDocument();
+        expect(screen.getByText('Sys Sector Uncorr 7d')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'All (2)' }));
+        fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
+        expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+        expect(screen.queryByText('Sys Sector Uncorr 7d')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('42 / 163d'));
+        expect(mockNavigate).toHaveBeenCalledWith({
+            to: '/portfolios/$portfolioId',
+            params: { portfolioId: 'p1' },
+        });
+    });
+});

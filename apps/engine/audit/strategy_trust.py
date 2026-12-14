@@ -26,6 +26,13 @@ MSPRT_TAU = 1.0 / math.sqrt(TRADING_DAYS_PER_YEAR)
 # drag the mirror bar down for the lane that fixed it.
 ATTESTATION_INCEPTION = "2026-12-14T00:00:00+00:00"
 TRUST_TABLE = "portfolio_trust_audits"
+TRUST_HISTORY_TABLE = "portfolio_trust_audit_history"
+TRUST_VERDICT_TIER = {
+    "PROMOTED": 0,
+    "COLLECTING DATA": 1,
+    "NO EDGE": 2,
+    "DECAYING": 3,
+}
 
 
 def one_sided_normal_p(t_stat: float) -> float:
@@ -244,7 +251,13 @@ def classify_verdict(
     return "NO EDGE", "Does not yet beat SPY past luck and audit requirements."
 
 
-def _evaluate_single_raw(entry: dict[str, Any], spy_closes: dict[date, float], as_of_date: date) -> dict[str, Any]:
+def _evaluate_single_raw(
+    entry: dict[str, Any],
+    spy_closes: dict[date, float],
+    as_of_date: date,
+    *,
+    include_bootstrap: bool = True,
+) -> dict[str, Any]:
     eq_series = entry.get("equity_series") or []
     aligned = compute_active_returns(eq_series, spy_closes)
     live_days = len(aligned)
@@ -263,7 +276,7 @@ def _evaluate_single_raw(entry: dict[str, Any], spy_closes: dict[date, float], a
     se_d = _newey_west_mean_se(d) if live_days >= 5 else 0.0
     p_hac = one_sided_normal_p(float(np.mean(d)) / se_d) if se_d > 1e-12 else 1.0
     capm_alpha, capm_beta, _ = compute_capm_hac(r_p, r_spy)
-    p_boot = moving_block_bootstrap_p(d, seed=42)
+    p_boot = moving_block_bootstrap_p(d, seed=42) if include_bootstrap else 1.0
     p_seq = always_valid_seq_p(d)
     is_decaying, cusum_z, rolling_60d = detect_cusum_decay(d)
 
@@ -312,11 +325,14 @@ def evaluate_portfolio_cohort(
     portfolios: list[dict[str, Any]],
     spy_closes: dict[date, float],
     as_of_date: date,
+    include_bootstrap: bool = True,
 ) -> list[dict[str, Any]]:
     """Compute cohort-adjusted significance and promotion verdicts for all portfolios."""
     if not portfolios:
         return []
-    raw_rows = [_evaluate_single_raw(p, spy_closes, as_of_date) for p in portfolios]
+    raw_rows = [
+        _evaluate_single_raw(p, spy_closes, as_of_date, include_bootstrap=include_bootstrap) for p in portfolios
+    ]
     q_bh, p_holm = adjust_p_values([r["p_hac"] for r in raw_rows])
     computed_at = datetime.now(UTC).isoformat()
     cohort_size = len(raw_rows)
@@ -392,12 +408,108 @@ def _fetch_spy_closes(sb: Any) -> dict[date, float]:
     return out
 
 
-def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | None = None) -> list[dict[str, Any]]:
-    """Fetch live portfolio histories, compute trust verdicts, and upsert to PostgreSQL."""
-    sb = client or get_db_client()
-    target_date = as_of_date or datetime.now(UTC).date()
-    spy_closes = _fetch_spy_closes(sb)
+def rank_trust_cohort(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rank audited portfolios identically to get_leaderboard_page(p_sort_by='trust')."""
+    ordered = sorted(
+        rows,
+        key=lambda r: (
+            TRUST_VERDICT_TIER.get(str(r.get("verdict") or ""), 4),
+            float(r.get("p_seq", 1.0)),
+            -float(r.get("excess_return_pct", -999999.0)),
+            -float(r.get("alpaca_match_pct", 0.0)),
+            -int(r.get("live_days", 0)),
+            str(r.get("portfolio_id") or ""),
+        ),
+    )
+    return [{**row, "trust_rank": idx + 1} for idx, row in enumerate(ordered)]
 
+
+def _to_history_rows(evaluated: list[dict[str, Any]], session_date: date) -> list[dict[str, Any]]:
+    ranked = rank_trust_cohort(evaluated)
+    iso_date = session_date.isoformat()
+    return [
+        {
+            "session_date": iso_date,
+            "portfolio_id": row["portfolio_id"],
+            "trust_rank": row["trust_rank"],
+            "verdict": row["verdict"],
+            "live_days": row["live_days"],
+            "days_needed": row["days_needed"],
+            "total_trades": row["total_trades"],
+            "excess_return_pct": row["excess_return_pct"],
+            "p_seq": row["p_seq"],
+            "q_bh": row["q_bh"],
+            "alpaca_match_pct": row["alpaca_match_pct"],
+            "computed_at": row["computed_at"],
+        }
+        for row in ranked
+    ]
+
+
+def _alpaca_match_pct(trades: list[dict[str, Any]], filled_trade_ids: set[str]) -> float:
+    att_trades = [t for t in trades if str(t.get("executed_at") or "") >= ATTESTATION_INCEPTION]
+    if not att_trades:
+        return 100.0
+    matched = sum(1 for t in att_trades if t.get("id") in filled_trade_ids)
+    return (matched / len(att_trades)) * 100.0
+
+
+def _build_cohort_as_of(
+    portfolios_raw: list[dict[str, Any]],
+    filled_trade_ids: set[str],
+    as_of_date: date,
+) -> list[dict[str, Any]]:
+    """Slice equity and trades strictly to <= as_of_date so daily audits have zero lookahead."""
+    day_iso = as_of_date.isoformat()
+    cohort: list[dict[str, Any]] = []
+    for entry in portfolios_raw:
+        day_trades = [t for t in entry.get("trades") or [] if str(t.get("executed_at") or "")[:10] <= day_iso]
+        if not day_trades:
+            continue
+        day_eq = [(d, v) for d, v in (entry.get("equity_series") or []) if d <= as_of_date]
+        if not day_eq:
+            continue
+        last_trade_at = max((str(t.get("executed_at") or "") for t in day_trades), default=None) or None
+        cohort.append(
+            {
+                "portfolio_id": entry["portfolio_id"],
+                "equity_series": day_eq,
+                "total_trades": len(day_trades),
+                "last_trade_at": last_trade_at,
+                "alpaca_match_pct": _alpaca_match_pct(day_trades, filled_trade_ids),
+                "auditor_passed": bool(entry.get("auditor_passed", True)),
+                "auditor_checked_at": entry.get("auditor_checked_at"),
+            }
+        )
+    return cohort
+
+
+def build_daily_trust_history(
+    *,
+    portfolios_raw: list[dict[str, Any]],
+    spy_closes: dict[date, float],
+    filled_trade_ids: set[str],
+    session_dates: list[date],
+) -> list[dict[str, Any]]:
+    """Build strictly point-in-time daily trust history across session_dates (zero lookahead)."""
+    history_rows: list[dict[str, Any]] = []
+    for session_day in sorted(session_dates):
+        day_spy = {d: px for d, px in spy_closes.items() if d <= session_day}
+        cohort = _build_cohort_as_of(portfolios_raw, filled_trade_ids, session_day)
+        if not cohort:
+            continue
+        evaluated = evaluate_portfolio_cohort(
+            portfolios=cohort,
+            spy_closes=day_spy,
+            as_of_date=session_day,
+            include_bootstrap=False,
+        )
+        history_rows.extend(_to_history_rows(evaluated, session_day))
+    return history_rows
+
+
+def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]], set[str]]:
+    spy_closes = _fetch_spy_closes(sb)
     port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id")
     perf_rows = _fetch_all_rows(sb, "portfolio_performance", "portfolio_id, date, total_equity", order_col="date")
     trade_rows = _fetch_all_rows(sb, "trades", "id, portfolio_id, executed_at")
@@ -432,7 +544,7 @@ def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | No
         if pid and pid not in latest_audit_by_port:
             latest_audit_by_port[str(pid)] = (str(a.get("status") or "").upper() != "OPEN", a.get("created_at"))
 
-    cohort: list[dict[str, Any]] = []
+    portfolios_raw: list[dict[str, Any]] = []
     for p in port_rows:
         pid = p.get("id")
         if not pid:
@@ -440,28 +552,64 @@ def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | No
         p_trades = trades_by_port.get(pid, [])
         if not p_trades:
             continue
-        last_trade_at = max((str(t.get("executed_at") or "") for t in p_trades), default=None) or None
-        att_trades = [t for t in p_trades if str(t.get("executed_at") or "") >= ATTESTATION_INCEPTION]
-        if att_trades:
-            matched = sum(1 for t in att_trades if t.get("id") in filled_trade_ids)
-            match_pct = (matched / len(att_trades)) * 100.0
-        else:
-            match_pct = 100.0
         auditor_ok, auditor_ts = latest_audit_by_port.get(pid, (True, None))
-        cohort.append(
+        portfolios_raw.append(
             {
                 "portfolio_id": pid,
                 "equity_series": eq_by_port.get(pid, []),
-                "total_trades": len(p_trades),
-                "last_trade_at": last_trade_at,
-                "alpaca_match_pct": match_pct,
+                "trades": p_trades,
                 "auditor_passed": auditor_ok,
                 "auditor_checked_at": auditor_ts,
             }
         )
+    return spy_closes, portfolios_raw, filled_trade_ids
 
-    evaluated = evaluate_portfolio_cohort(portfolios=cohort, spy_closes=spy_closes, as_of_date=target_date)
+
+def _upsert_history_chunks(sb: Any, rows: list[dict[str, Any]], chunk_size: int = 500) -> None:
+    for idx in range(0, len(rows), chunk_size):
+        sb.table(TRUST_HISTORY_TABLE).upsert(
+            rows[idx : idx + chunk_size],
+            on_conflict="session_date,portfolio_id",
+        ).execute()
+
+
+def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | None = None) -> list[dict[str, Any]]:
+    """Fetch live portfolio histories, compute trust verdicts, and upsert latest + daily history."""
+    sb = client or get_db_client()
+    target_date = as_of_date or datetime.now(UTC).date()
+    spy_closes, portfolios_raw, filled_trade_ids = _load_trust_inputs(sb)
+
+    day_spy = {d: px for d, px in spy_closes.items() if d <= target_date}
+    latest_spy_session = max(day_spy.keys(), default=None)
+    effective_date = latest_spy_session or target_date
+    cohort = _build_cohort_as_of(portfolios_raw, filled_trade_ids, effective_date)
+
+    evaluated = evaluate_portfolio_cohort(portfolios=cohort, spy_closes=day_spy, as_of_date=effective_date)
     if evaluated:
         sb.table(TRUST_TABLE).upsert(evaluated, on_conflict="portfolio_id").execute()
-    logger.info("Upserted %d strategy trust audit row(s) for %s", len(evaluated), target_date.isoformat())
+        if latest_spy_session is not None:
+            _upsert_history_chunks(sb, _to_history_rows(evaluated, latest_spy_session))
+    logger.info("Upserted %d strategy trust audit row(s) for %s", len(evaluated), effective_date.isoformat())
     return evaluated
+
+
+def backfill_trust_history(client: Any | None = None, *, days: int = 90) -> list[dict[str, Any]]:
+    """Backfill strictly point-in-time daily trust snapshots for the latest `days` SPY sessions."""
+    if days <= 0:
+        return []
+    sb = client or get_db_client()
+    spy_closes, portfolios_raw, filled_trade_ids = _load_trust_inputs(sb)
+    all_spy_dates = sorted(spy_closes.keys())
+    target_dates = all_spy_dates[-days:]
+    if not target_dates:
+        return []
+    history_rows = build_daily_trust_history(
+        portfolios_raw=portfolios_raw,
+        spy_closes=spy_closes,
+        filled_trade_ids=filled_trade_ids,
+        session_dates=target_dates,
+    )
+    if history_rows:
+        _upsert_history_chunks(sb, history_rows)
+    logger.info("Backfilled %d trust history row(s) across %d session(s)", len(history_rows), len(target_dates))
+    return history_rows

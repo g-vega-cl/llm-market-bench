@@ -233,6 +233,51 @@ export interface PortfolioTrustAudit {
     auditor_checked_at: string | null;
 }
 
+export interface PortfolioTrustHistoryRow {
+    session_date: string;
+    portfolio_id: string;
+    trust_rank: number;
+    verdict: StrategyTrustVerdict;
+    live_days: number;
+    days_needed: number | null;
+    total_trades: number;
+    excess_return_pct: number;
+    p_seq: number;
+    q_bh: number;
+    alpaca_match_pct: number;
+}
+
+export interface ArenaTradeReceipt {
+    id: string;
+    portfolio_id: string;
+    ticker: string;
+    signal: string;
+    quantity: number;
+    price: number;
+    executed_at: string;
+    alpaca_status: string | null;
+    alpaca_order_id: string | null;
+    base_tx_hash: string | null;
+    anchor_lag_seconds: number | null;
+    reasoning_excerpt: string;
+}
+
+export interface ArenaPortfolioMeta {
+    portfolio_id: string;
+    owner_id: string;
+    name: string;
+    entity_type: LeaderboardEntityType;
+    category_label: 'LLM' | 'System' | 'User Bot';
+}
+
+export interface ArenaPayload {
+    sessions: string[];
+    dailyTop5: Record<string, PortfolioTrustHistoryRow[]>;
+    excessSeries: Record<string, Array<{ date: string; excessPct: number }>>;
+    trades: ArenaTradeReceipt[];
+    portfolios: Record<string, ArenaPortfolioMeta>;
+}
+
 export type CongressTrade = Database['public']['Tables']['congress_trades']['Row'];
 export type CongressTradeInsert = Database['public']['Tables']['congress_trades']['Insert'];
 export type CongressTradeUpdate = Database['public']['Tables']['congress_trades']['Update'];

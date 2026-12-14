@@ -1,75 +1,21 @@
 import type {
+    ArenaPayload,
     DailyLedgerSeal,
-    LeaderboardCategoryCounts,
     LeaderboardPagePayload,
-    LLMLeaderboardRow,
     PortfolioTrustAudit,
 } from '@llm-market-bench/database';
-import {
-    type AtmospherePhase,
-    Button,
-    Label,
-    PageLayout,
-    SceneStage,
-    Select,
-    Skeleton,
-} from '@llm-market-bench/ui-design-system';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { createServerFn } from '@tanstack/react-start';
+import { type AtmospherePhase, PageLayout, SceneStage } from '@llm-market-bench/ui-design-system';
+import { Link } from '@tanstack/react-router';
 import * as React from 'react';
 import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
 import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
 import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
-import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSelector';
-import {
-    assignPortfolioColors,
-    PORTFOLIO_COLORS,
-    PortfolioComparisonChart,
-} from '~/features/portfolios/components/PortfolioComparisonChart';
-import { precomputeAllTimeframes } from '~/features/portfolios/lib/comparison-timeframes';
-import {
-    type FetchLeaderboardPageParams,
-    fetchLeaderboardPage,
-    type LeaderboardCategory,
-    type LeaderboardSortDir,
-    type LeaderboardSortField,
-} from '../api/fetch-leaderboard';
-import { fetchLeaderboardTopPlots } from '../api/fetch-top-plots';
-import { LeaderboardCards } from '../components/LeaderboardCards';
-import { LeaderboardPlotLegend, type PlotLegendSeries } from '../components/LeaderboardPlotLegend';
+import { ArenaChartPanel } from '../components/ArenaChartPanel';
+import { ArenaReceiptsTape } from '../components/ArenaReceiptsTape';
 import { LeaderboardReceiptsStrip } from '../components/LeaderboardReceiptsStrip';
-import { LeaderboardSignificanceStrip } from '../components/LeaderboardSignificanceStrip';
-import {
-    DEFAULT_PLOTTED_SERIES,
-    LEADERBOARD_PAGE_SIZE,
-    MAX_PLOTTED_SERIES,
-    pickDefaultPlots,
-} from '../lib/constants';
-import { getLeaderboardDisplayInfo } from '../lib/model-helper';
-
-const getLeaderboardPageFn = createServerFn({ method: 'GET' })
-    .validator((d: FetchLeaderboardPageParams) => d)
-    .handler(async ({ data }: { data: FetchLeaderboardPageParams }) => {
-        return fetchLeaderboardPage(data);
-    });
-
-/**
- * The chart's opening set: the window+category leaders by trustworthiness.
- * Separate from the standings read because that one follows the reader's sort,
- * and sorting must not move the curves.
- */
-const getLeaderboardTopPlotsFn = createServerFn({ method: 'GET' })
-    .validator((d: { timeWindowDays: number | null; category: LeaderboardCategory }) => d)
-    .handler(
-        async ({
-            data,
-        }: {
-            data: { timeWindowDays: number | null; category: LeaderboardCategory };
-        }) => {
-            return fetchLeaderboardTopPlots(data);
-        },
-    );
+import { PortfolioTrustAuditsTable } from '../components/PortfolioTrustAuditsTable';
+import { buildArenaFrame, buildFallbackArenaPayload } from '../lib/arena-timeline';
 
 interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
@@ -77,60 +23,12 @@ interface LeaderboardPageProps {
     initialComparisonData?: ComparisonPayload;
     initialTrustAudits?: Record<string, PortfolioTrustAudit>;
     initialLatestSeal?: DailyLedgerSeal | null;
+    initialArenaPayload?: ArenaPayload;
     comparisonFetchFn?: () => Promise<ComparisonPayload>;
 }
 
-const EMPTY_LEADERBOARD_PAGE: LeaderboardPagePayload = {
-    rows: [],
-    podium: [],
-    totalCount: 0,
-    counts: { all: 0, llm: 0, system: 0 },
-};
-
-/** Swatches in the chart's colour order, so a chip can never borrow a series' hue. */
-const SWATCH_CLASSES = [
-    'bg-sky-500',
-    'bg-emerald-500',
-    'bg-violet-500',
-    'bg-pink-500',
-    'bg-cyan-500',
-];
-
-const WINDOWS: { label: string; value: number | null }[] = [
-    { label: '7D', value: 7 },
-    { label: '30D', value: 30 },
-    { label: '90D', value: 90 },
-    { label: 'ALL', value: null },
-];
-
-function timeframeKey(days: number | null): '7d' | '30d' | '90d' | 'all' {
-    if (days === 7) return '7d';
-    if (days === 90) return '90d';
-    if (days === null) return 'all';
-    return '30d';
-}
-
-// Window/category switches replay no previous rows; page/sort changes do.
-function placeholderFor(keepPrevious: boolean) {
-    return keepPrevious ? keepPreviousData : undefined;
-}
-
-/**
- * The SSR payload only answers the default query; any other window or cohort has
- * to be read again, so the seed must not leak into it.
- */
-function seedFor<T>(isDefault: boolean, value: T): T | undefined {
-    return isDefault ? value : undefined;
-}
-
-/** Percent change across the window slice, the same anchor the cards read. */
-function benchmarkReturn(points: { price: number }[] | undefined): number | null {
-    if (!points || points.length < 2) return null;
-    const first = points[0].price;
-    const last = points[points.length - 1].price;
-    if (!Number.isFinite(first) || !Number.isFinite(last) || first === 0) return null;
-    return ((last - first) / first) * 100;
-}
+const INTRO_SWEEP_MS = 3500;
+const BASE_STEP_MS = 220;
 
 export function LeaderboardPage({
     initialData,
@@ -138,220 +36,105 @@ export function LeaderboardPage({
     initialComparisonData,
     initialTrustAudits = {},
     initialLatestSeal = null,
-    comparisonFetchFn,
+    initialArenaPayload,
 }: LeaderboardPageProps) {
-    const [timeframe, setTimeframe] = React.useState<number | null>(30);
-    const [category, setCategory] = React.useState<LeaderboardCategory>('all');
-    const [sortField, setSortField] = React.useState<LeaderboardSortField>('trust');
-    const [sortOrder, setSortOrder] = React.useState<LeaderboardSortDir>('desc');
-    const [currentPage, setCurrentPage] = React.useState<number>(1);
-    const [manualSelection, setManualSelection] = React.useState<{
-        key: string;
-        ids: string[];
-    } | null>(null);
-    const [benchmark, setBenchmark] = React.useState<string>('SPY');
-    const keepPreviousRef = React.useRef(true);
-
     const { atmosphere, motion, cycleAtmosphere, toggleMotion } =
         useDioramaStage(initialAtmosphere);
 
-    const isDefaultQuery =
-        timeframe === 30 &&
-        category === 'all' &&
-        sortField === 'trust' &&
-        sortOrder === 'desc' &&
-        currentPage === 1;
-
-    const { data, isLoading, isFetching } = useQuery<LeaderboardPagePayload>({
-        queryKey: ['leaderboard', timeframe, category, sortField, sortOrder, currentPage],
-        queryFn: async () => {
-            const result = await getLeaderboardPageFn({
-                data: {
-                    timeWindowDays: timeframe,
-                    category,
-                    sortBy: sortField,
-                    sortDir: sortOrder,
-                    page: currentPage,
-                    pageSize: LEADERBOARD_PAGE_SIZE,
-                },
-            });
-            return result ?? EMPTY_LEADERBOARD_PAGE;
-        },
-        initialData: seedFor(isDefaultQuery, initialData),
-        staleTime: 60_000,
-        refetchOnWindowFocus: false,
-        placeholderData: placeholderFor(keepPreviousRef.current),
-    });
-
-    const plotDefaultsQuery = useQuery<LLMLeaderboardRow[]>({
-        queryKey: ['leaderboard-top-plots', timeframe, category],
-        queryFn: async () => {
-            const topRows = await getLeaderboardTopPlotsFn({
-                data: { timeWindowDays: timeframe, category },
-            });
-            return topRows ?? [];
-        },
-        initialData: isDefaultQuery ? (initialData?.rows ?? []) : undefined,
-        staleTime: 60_000,
-        refetchOnWindowFocus: false,
-    });
-
-    const comparisonQuery = useQuery<ComparisonPayload>({
-        queryKey: ['leaderboard-comparison'],
-        queryFn: () => {
-            if (!comparisonFetchFn) throw new Error('comparison fetch is not wired');
-            return comparisonFetchFn();
-        },
-        initialData: initialComparisonData,
-        staleTime: 4 * 60 * 60 * 1000,
-        refetchOnWindowFocus: false,
-    });
-
-    // Cohort counts are window-level totals that do not depend on the
-    // selected category, so keep the last known counts while a
-    // window/category switch is in flight instead of flashing (0).
-    const lastCountsRef = React.useRef<LeaderboardCategoryCounts | null>(null);
-    React.useEffect(() => {
-        if (data?.counts) {
-            lastCountsRef.current = data.counts;
-        }
-    }, [data?.counts]);
-
-    const pageData = data ?? EMPTY_LEADERBOARD_PAGE;
-    const rows = pageData.rows;
-    const counts = data?.counts ?? lastCountsRef.current ?? EMPTY_LEADERBOARD_PAGE.counts;
-    const topRows = plotDefaultsQuery.data ?? [];
-
-    const slice = React.useMemo(
-        () => precomputeAllTimeframes(comparisonQuery.data)[timeframeKey(timeframe)],
-        [comparisonQuery.data, timeframe],
-    );
-
-    // Window and category own the plotted set; a manual pick survives paging
-    // and sorting, but not a window or category it was not made in.
-    const selectionKey = `${timeframe ?? 'all'}|${category}`;
-
-    // Keep each window's derived set after it has loaded once, so returning to
-    // 30D re-plots 30D's top 3 on the first paint instead of a benchmark-only
-    // chart while the read is in flight.
-    const defaultsCacheRef = React.useRef<Record<string, string[]>>({});
-    React.useEffect(() => {
-        if (plotDefaultsQuery.data) {
-            defaultsCacheRef.current[selectionKey] = pickDefaultPlots(plotDefaultsQuery.data);
-        }
-    }, [plotDefaultsQuery.data, selectionKey]);
-
-    const defaultPlottedIds =
-        defaultsCacheRef.current[selectionKey] ??
-        (plotDefaultsQuery.data ? pickDefaultPlots(plotDefaultsQuery.data) : []);
-
-    const plottedIds =
-        manualSelection && manualSelection.key === selectionKey
-            ? manualSelection.ids
-            : defaultPlottedIds;
-
-    // Rows the page has rendered, so a chip keeps its standings number after
-    // the reader pages away from the card it came from.
-    const seenRowsRef = React.useRef<Record<string, LLMLeaderboardRow>>({});
-    React.useEffect(() => {
-        for (const row of [...rows, ...topRows]) {
-            if (row.portfolio_id) seenRowsRef.current[row.portfolio_id] = row;
-        }
-    }, [rows, topRows]);
-
-    const rowByPortfolioId = React.useMemo(() => {
-        const lookup: Record<string, LLMLeaderboardRow> = { ...seenRowsRef.current };
-        for (const row of [...rows, ...topRows]) {
-            if (row.portfolio_id) lookup[row.portfolio_id] = row;
-        }
-        return lookup;
-    }, [rows, topRows]);
-
-    const benchmarkLabel =
-        BENCHMARK_OPTIONS.find((option) => option.ticker === benchmark)?.label ?? benchmark;
-    const benchmarkReturnPct = React.useMemo(
-        () => benchmarkReturn(slice.benchmarkData?.[benchmark]),
-        [slice, benchmark],
-    );
-
-    const legendSeries = React.useMemo<PlotLegendSeries[]>(() => {
-        const active = slice.portfolios.filter((portfolio) =>
-            plottedIds.includes(portfolio.portfolioId),
-        );
-        const colors = assignPortfolioColors(active.map((portfolio) => portfolio.portfolioId));
-        return active.map((portfolio) => {
-            const swatchIndex = PORTFOLIO_COLORS.indexOf(colors[portfolio.portfolioId]);
-            const row = rowByPortfolioId[portfolio.portfolioId];
-            return {
-                portfolioId: portfolio.portfolioId,
-                name: row ? getLeaderboardDisplayInfo(row).name : portfolio.portfolioId.slice(0, 8),
-                returnPct: row ? row.return_pct : null,
-                colorClass: SWATCH_CLASSES[swatchIndex] ?? SWATCH_CLASSES[0],
-            };
+    const arenaPayload = React.useMemo<ArenaPayload>(() => {
+        if (initialArenaPayload) return initialArenaPayload;
+        return buildFallbackArenaPayload({
+            comparison: initialComparisonData,
+            trustAudits: initialTrustAudits,
+            trades: [],
         });
-    }, [slice, plottedIds, rowByPortfolioId]);
+    }, [initialArenaPayload, initialComparisonData, initialTrustAudits]);
 
-    const handleSortChange = (field: LeaderboardSortField) => {
-        keepPreviousRef.current = true;
-        if (sortField === field) {
-            setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-        } else {
-            setSortField(field);
-            setSortOrder('desc');
+    const totalSessions = arenaPayload.sessions.length;
+    const finalIndex = Math.max(0, totalSessions - 1);
+
+    const [sessionIndex, setSessionIndex] = React.useState<number>(finalIndex);
+    const [playbackMode, setPlaybackMode] = React.useState<'idle' | 'intro' | 'manual'>('idle');
+    const [speed, setSpeed] = React.useState<1 | 2 | 5>(1);
+    const [tapeMode, setTapeMode] = React.useState<'playhead' | 'latest'>('playhead');
+    const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
+
+    const hasStartedIntroRef = React.useRef(false);
+
+    // One-shot ~3.5s intro sweep on client hydration (skipped for reduced motion).
+    React.useEffect(() => {
+        if (hasStartedIntroRef.current || totalSessions <= 1) return;
+        hasStartedIntroRef.current = true;
+        if (typeof window === 'undefined') return;
+        const reduced =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduced) return;
+
+        setSessionIndex(0);
+        setPlaybackMode('intro');
+    }, [totalSessions]);
+
+    // Drive intro RAF sweep or manual Play/Replay stepping based on single playbackMode state.
+    React.useEffect(() => {
+        if (playbackMode === 'idle' || totalSessions <= 1) return;
+
+        if (playbackMode === 'intro') {
+            let rafId = 0;
+            const startTs = performance.now();
+            const tick = (now: number) => {
+                const progress = Math.min(1, (now - startTs) / INTRO_SWEEP_MS);
+                const nextIdx = Math.round(progress * finalIndex);
+                setSessionIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+                if (progress < 1) {
+                    rafId = window.requestAnimationFrame(tick);
+                } else {
+                    setPlaybackMode('idle');
+                }
+            };
+            rafId = window.requestAnimationFrame(tick);
+            return () => window.cancelAnimationFrame(rafId);
         }
-        setCurrentPage(1);
-    };
 
-    const handleWindowChange = (next: number | null) => {
-        if (next === timeframe) return;
-        keepPreviousRef.current = false;
-        setManualSelection(null);
-        setTimeframe(next);
-        setCurrentPage(1);
-    };
-
-    const handlePageChange = (next: number) => {
-        keepPreviousRef.current = true;
-        setCurrentPage(next);
-    };
-
-    const handleCategoryChange = (next: LeaderboardCategory) => {
-        if (next === category) return;
-        keepPreviousRef.current = false;
-        setManualSelection(null);
-        setCategory(next);
-        setCurrentPage(1);
-    };
-
-    const handleTogglePlot = (portfolioId: string) => {
-        const current = plottedIds;
-        if (current.includes(portfolioId)) {
-            setManualSelection({
-                key: selectionKey,
-                ids: current.filter((id) => id !== portfolioId),
-            });
+        if (sessionIndex >= finalIndex) {
+            setPlaybackMode('idle');
             return;
         }
-        if (current.length >= MAX_PLOTTED_SERIES) return;
-        const row = rowByPortfolioId[portfolioId];
-        if (row) seenRowsRef.current[portfolioId] = row;
-        setManualSelection({ key: selectionKey, ids: [...current, portfolioId] });
-    };
+        const intervalMs = Math.max(35, Math.round(BASE_STEP_MS / speed));
+        const timer = window.setInterval(() => {
+            setSessionIndex((prev) => Math.min(finalIndex, prev + 1));
+        }, intervalMs);
+        return () => window.clearInterval(timer);
+    }, [playbackMode, speed, sessionIndex, finalIndex, totalSessions]);
 
-    const handlePlotTop = () => {
-        // While the derived set is still loading — or when this cohort ranks
-        // nothing with a portfolio — do not pin an empty manual set: it would
-        // suppress the top three that lands a moment later.
-        if (defaultPlottedIds.length === 0) {
-            setManualSelection(null);
+    const frame = React.useMemo(
+        () => buildArenaFrame(arenaPayload, sessionIndex, tapeMode, selectedPortfolioId),
+        [arenaPayload, sessionIndex, tapeMode, selectedPortfolioId],
+    );
+
+    const handleScrub = React.useCallback((nextIdx: number) => {
+        setPlaybackMode('idle');
+        setSessionIndex(nextIdx);
+    }, []);
+
+    const handleTogglePlay = React.useCallback(() => {
+        if (playbackMode !== 'idle') {
+            setPlaybackMode('idle');
             return;
         }
-        setManualSelection({ key: selectionKey, ids: defaultPlottedIds });
-    };
+        if (sessionIndex >= finalIndex) {
+            setSessionIndex(0);
+        }
+        setPlaybackMode('manual');
+    }, [playbackMode, sessionIndex, finalIndex]);
 
-    const handleClearPlot = () => {
-        setManualSelection({ key: selectionKey, ids: [] });
-    };
+    const handleCycleSpeed = React.useCallback(() => {
+        setSpeed((prev) => (prev === 1 ? 2 : prev === 2 ? 5 : 1));
+    }, []);
+
+    const handleSelectPortfolio = React.useCallback((portfolioId: string | null) => {
+        setSelectedPortfolioId(portfolioId);
+    }, []);
 
     return (
         <div className="min-h-svh bg-voxel-canvas text-voxel-ink flex flex-col">
@@ -360,130 +143,55 @@ export function LeaderboardPage({
                 withPadding={false}
                 className="relative z-10 flex flex-col gap-6 px-6 pt-4 pb-8"
             >
-                {/* The title closes the page, so the heading has to lead it here: an h1
-                    after the "Standings" h2 would invert the outline and leave the skip
-                    target with no heading in reach. The band repeats the words as h2. */}
-                <h1 className="sr-only">Audited Strategies</h1>
+                <header className="flex flex-col gap-1 min-w-0">
+                    <h1 className="text-lg font-bold text-voxel-ink">
+                        Live LLM Market Benchmarking
+                    </h1>
+                    <p className="text-xs font-normal text-voxel-muted">
+                        Frontier LLMs and systematic books trading live Alpaca paper accounts vs
+                        SPY, with every fill anchored to Base and Bitcoin OpenTimestamps.
+                    </p>
+                </header>
 
-                {isLoading && rows.length === 0 ? (
-                    <Skeleton variant="block" className="h-96" />
-                ) : (
-                    <>
-                        <section
-                            aria-label="Performance comparison"
-                            className="flex flex-col gap-4 min-w-0"
-                        >
-                            <div className="flex flex-wrap items-end justify-between gap-4 min-w-0">
-                                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                                        {WINDOWS.map((w) => (
-                                            <Button
-                                                key={w.label}
-                                                type="button"
-                                                size="sm"
-                                                variant={
-                                                    timeframe === w.value ? 'solid' : 'outline'
-                                                }
-                                                colorScheme={
-                                                    timeframe === w.value ? 'accent' : 'neutral'
-                                                }
-                                                aria-pressed={timeframe === w.value}
-                                                onClick={() => handleWindowChange(w.value)}
-                                                className="font-mono"
-                                            >
-                                                {w.label}
-                                            </Button>
-                                        ))}
-                                    </div>
-                                </div>
-                                <div className="flex flex-wrap items-end gap-2 ml-auto">
-                                    <div className="flex flex-col gap-1 min-w-0">
-                                        <Label htmlFor="benchmark-select">Benchmark</Label>
-                                        <Select
-                                            id="benchmark-select"
-                                            aria-label="Benchmark"
-                                            value={benchmark}
-                                            onChange={(e) => setBenchmark(e.target.value)}
-                                            options={BENCHMARK_OPTIONS.map((opt) => ({
-                                                label: `${opt.label} (${opt.ticker})`,
-                                                value: opt.ticker,
-                                            }))}
-                                        />
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        colorScheme="neutral"
-                                        onClick={handlePlotTop}
-                                    >
-                                        Top {DEFAULT_PLOTTED_SERIES}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        colorScheme="neutral"
-                                        onClick={handleClearPlot}
-                                    >
-                                        Clear
-                                    </Button>
-                                </div>
-                            </div>
-
-                            <PortfolioComparisonChart
-                                data={slice.portfolios}
-                                benchmarkData={slice.benchmarkData}
-                                selectedBenchmark={benchmark}
-                                timeframe={timeframeKey(timeframe)}
-                                hideSelector
-                                selectedIds={plottedIds}
-                                onSelectionChange={(ids) =>
-                                    setManualSelection({ key: selectionKey, ids })
-                                }
-                                maxSelected={MAX_PLOTTED_SERIES}
-                                legend={
-                                    <LeaderboardPlotLegend
-                                        series={legendSeries}
-                                        benchmarkTicker={benchmark}
-                                        benchmarkLabel={benchmarkLabel}
-                                        benchmarkReturnPct={benchmarkReturnPct}
-                                        hasPlottableRows={rows.some((row) => !!row.portfolio_id)}
-                                        onToggle={handleTogglePlot}
-                                    />
-                                }
-                            />
-                        </section>
-
-                        <LeaderboardCards
-                            category={category}
-                            counts={counts}
-                            rows={rows}
-                            plottedIds={plottedIds}
-                            benchmarkTicker={benchmark}
-                            benchmarkReturnPct={benchmarkReturnPct}
+                <div className="flex flex-wrap items-stretch gap-6 min-w-0 w-full">
+                    <div className="w-full flex-[7] basis-96 min-w-0 flex flex-col">
+                        <ArenaChartPanel
+                            payload={arenaPayload}
+                            frame={frame}
                             trustAudits={initialTrustAudits}
-                            currentPage={currentPage}
-                            pageSize={LEADERBOARD_PAGE_SIZE}
-                            totalCount={pageData.totalCount}
-                            sortField={sortField}
-                            sortOrder={sortOrder}
-                            isFetching={isFetching}
-                            onCategoryChange={handleCategoryChange}
-                            onSortChange={handleSortChange}
-                            onPageChange={handlePageChange}
-                            onTogglePlot={handleTogglePlot}
+                            isPlaying={playbackMode !== 'idle'}
+                            isIntroSweep={playbackMode === 'intro'}
+                            speed={speed}
+                            selectedPortfolioId={selectedPortfolioId}
+                            onTogglePlay={handleTogglePlay}
+                            onCycleSpeed={handleCycleSpeed}
+                            onScrub={handleScrub}
+                            onSelectPortfolio={handleSelectPortfolio}
                         />
-                    </>
-                )}
+                    </div>
+                    <div className="w-full flex-[5] basis-80 min-w-0 flex flex-col">
+                        <ArenaReceiptsTape
+                            payload={arenaPayload}
+                            frame={frame}
+                            tapeMode={tapeMode}
+                            selectedPortfolioId={selectedPortfolioId}
+                            latestSeal={initialLatestSeal}
+                            onTapeModeChange={setTapeMode}
+                            onClearModelFilter={() => setSelectedPortfolioId(null)}
+                        />
+                    </div>
+                </div>
+
+                <PortfolioTrustAuditsTable
+                    trustAudits={initialTrustAudits}
+                    portfoliosMeta={arenaPayload.portfolios}
+                    leaderboardRows={initialData?.rows ?? []}
+                />
             </PageLayout>
 
-            {/* Identity and evidence close the page rather than open it: the point of
-                the page is the ranking, and the audit counts read as a summary of what
-                was just read. The scene controls live here with their scene. */}
             <SceneStage
                 variant="footer"
-                backdropMode="page"
+                backdropMode="stage"
                 atmosphere={atmosphere}
                 motionRole="reactive"
                 backdrop={
@@ -494,23 +202,28 @@ export function LeaderboardPage({
                     />
                 }
             >
-                {/* `scene-scrim` is load-bearing: the band sits on the fixed page-mode
-                    backdrop, and muted text on the raw ridge gradient measures ~3.5:1. */}
                 <section
                     aria-labelledby="summary-heading"
-                    className="scene-scrim flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0 px-4 py-3"
+                    className="scene-scrim flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-w-0 px-6 py-4"
                 >
-                    <h2
-                        id="summary-heading"
-                        className="text-lg font-bold text-voxel-ink whitespace-nowrap"
-                    >
-                        Audited Strategies
-                    </h2>
-                    <LeaderboardSignificanceStrip audits={initialTrustAudits} />
-                    <LeaderboardReceiptsStrip
-                        audits={initialTrustAudits}
-                        latestSeal={initialLatestSeal}
-                    />
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
+                        <h2
+                            id="summary-heading"
+                            className="text-lg font-bold text-voxel-ink whitespace-nowrap"
+                        >
+                            Audited Ledger
+                        </h2>
+                        <LeaderboardReceiptsStrip
+                            audits={initialTrustAudits}
+                            latestSeal={initialLatestSeal}
+                        />
+                        <Link
+                            to="/how-it-works"
+                            className="voxel-trough px-2 py-1 text-xs font-normal font-mono text-accent hover:underline whitespace-nowrap"
+                        >
+                            Methodology →
+                        </Link>
+                    </div>
                     <div className="flex items-center gap-2 shrink-0">
                         <SceneHudControls
                             atmosphere={atmosphere}

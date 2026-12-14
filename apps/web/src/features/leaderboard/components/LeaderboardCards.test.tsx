@@ -54,6 +54,8 @@ const makeRow = (over: Partial<LLMLeaderboardRow>): LLMLeaderboardRow =>
 function renderCards(overrides: Partial<React.ComponentProps<typeof LeaderboardCards>> = {}) {
     return render(
         <LeaderboardCards
+            category="all"
+            counts={{ all: 1, llm: 0, system: 1 }}
             rows={[makeRow({ portfolio_id: 'p-1', display_name: 'Jev Latest', return_pct: 5.84 })]}
             plottedIds={[]}
             benchmarkTicker="SPY"
@@ -63,6 +65,7 @@ function renderCards(overrides: Partial<React.ComponentProps<typeof LeaderboardC
             totalCount={1}
             sortField="return_pct"
             sortOrder="desc"
+            onCategoryChange={() => undefined}
             onSortChange={() => undefined}
             onPageChange={() => undefined}
             onTogglePlot={() => undefined}

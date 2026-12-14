@@ -1,15 +1,22 @@
 import type {
+    LeaderboardCategoryCounts,
     LLMLeaderboardRow,
     PortfolioTrustAudit,
     StrategyTrustVerdict,
 } from '@llm-market-bench/database';
 import { Badge, Button } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
-import type { LeaderboardSortDir, LeaderboardSortField } from '../api/fetch-leaderboard';
+import type {
+    LeaderboardCategory,
+    LeaderboardSortDir,
+    LeaderboardSortField,
+} from '../api/fetch-leaderboard';
 import { MAX_PLOTTED_SERIES } from '../lib/constants';
 import { getLeaderboardDisplayInfo } from '../lib/model-helper';
 
 interface LeaderboardCardsProps {
+    category: LeaderboardCategory;
+    counts: LeaderboardCategoryCounts;
     rows: LLMLeaderboardRow[];
     plottedIds: string[];
     benchmarkTicker: string;
@@ -21,10 +28,17 @@ interface LeaderboardCardsProps {
     sortField: LeaderboardSortField;
     sortOrder: LeaderboardSortDir;
     isFetching?: boolean;
+    onCategoryChange: (category: LeaderboardCategory) => void;
     onSortChange: (field: LeaderboardSortField) => void;
     onPageChange: (page: number) => void;
     onTogglePlot: (portfolioId: string) => void;
 }
+
+const COHORTS: { id: LeaderboardCategory; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'llm', label: 'LLMs' },
+    { id: 'system', label: 'System' },
+];
 
 const SORT_FIELDS: { field: LeaderboardSortField; label: string }[] = [
     { field: 'trust', label: 'Trustworthy' },
@@ -83,6 +97,8 @@ function rankColorScheme(rank: number | null | undefined) {
  * and realized P&L — so a phone reader never scrolls sideways to find them.
  */
 export function LeaderboardCards({
+    category,
+    counts,
     rows,
     plottedIds,
     benchmarkTicker,
@@ -94,6 +110,7 @@ export function LeaderboardCards({
     sortField,
     sortOrder,
     isFetching = false,
+    onCategoryChange,
     onSortChange,
     onPageChange,
     onTogglePlot,
@@ -115,6 +132,22 @@ export function LeaderboardCards({
                         {totalCount} competitors
                         {isFetching ? ' · updating…' : ''}
                     </span>
+                </div>
+
+                <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                    {COHORTS.map((tab) => (
+                        <Button
+                            key={tab.id}
+                            type="button"
+                            size="sm"
+                            variant={category === tab.id ? 'solid' : 'outline'}
+                            colorScheme={category === tab.id ? 'accent' : 'neutral'}
+                            aria-pressed={category === tab.id}
+                            onClick={() => onCategoryChange(tab.id)}
+                        >
+                            {tab.label} ({counts[tab.id]})
+                        </Button>
+                    ))}
                 </div>
 
                 <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">

@@ -322,6 +322,8 @@ describe('Design Standardization: Typography & Box Sizing', () => {
             });
             const { container } = render(
                 <LeaderboardCards
+                    category="all"
+                    counts={{ all: 2, llm: 0, system: 2 }}
                     rows={
                         [
                             row({
@@ -349,6 +351,7 @@ describe('Design Standardization: Typography & Box Sizing', () => {
                     totalCount={2}
                     sortField="return_pct"
                     sortOrder="desc"
+                    onCategoryChange={() => undefined}
                     onSortChange={() => undefined}
                     onPageChange={() => undefined}
                     onTogglePlot={() => undefined}

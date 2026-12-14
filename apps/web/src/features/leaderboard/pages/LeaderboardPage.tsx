@@ -102,12 +102,6 @@ const WINDOWS: { label: string; value: number | null }[] = [
     { label: 'ALL', value: null },
 ];
 
-const COHORTS: { id: LeaderboardCategory; label: string }[] = [
-    { id: 'all', label: 'All' },
-    { id: 'llm', label: 'LLMs' },
-    { id: 'system', label: 'System' },
-];
-
 function timeframeKey(days: number | null): '7d' | '30d' | '90d' | 'all' {
     if (days === 7) return '7d';
     if (days === 90) return '90d';
@@ -381,24 +375,6 @@ export function LeaderboardPage({
                             <div className="flex flex-wrap items-end justify-between gap-4 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                                     <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                                        {COHORTS.map((tab) => (
-                                            <Button
-                                                key={tab.id}
-                                                type="button"
-                                                size="sm"
-                                                variant={category === tab.id ? 'solid' : 'outline'}
-                                                colorScheme={
-                                                    category === tab.id ? 'accent' : 'neutral'
-                                                }
-                                                aria-pressed={category === tab.id}
-                                                onClick={() => handleCategoryChange(tab.id)}
-                                            >
-                                                {tab.label} ({counts[tab.id]})
-                                            </Button>
-                                        ))}
-                                    </div>
-
-                                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
                                         {WINDOWS.map((w) => (
                                             <Button
                                                 key={w.label}
@@ -479,6 +455,8 @@ export function LeaderboardPage({
                         </section>
 
                         <LeaderboardCards
+                            category={category}
+                            counts={counts}
                             rows={rows}
                             plottedIds={plottedIds}
                             benchmarkTicker={benchmark}
@@ -490,6 +468,7 @@ export function LeaderboardPage({
                             sortField={sortField}
                             sortOrder={sortOrder}
                             isFetching={isFetching}
+                            onCategoryChange={handleCategoryChange}
                             onSortChange={handleSortChange}
                             onPageChange={handlePageChange}
                             onTogglePlot={handleTogglePlot}

@@ -378,7 +378,7 @@ describe('LeaderboardPage', () => {
         expect(chartIds()).toBe('p-1,p-2,p-3');
     });
 
-    it('opens on the chart: no rank cards, filters live in the chart section', () => {
+    it('opens on the chart: no rank cards, window in the chart, cohort in the standings', () => {
         const { container } = renderPage();
 
         // The RANK podium is gone; nothing on the page may claim a top three.
@@ -389,10 +389,18 @@ describe('LeaderboardPage', () => {
         const chart = screen.getByTestId('comparison-chart');
         expect(section?.contains(chart)).toBe(true);
 
-        // The cohort filter moved into the chart's controls row, directly
-        // above the curves — not a separate strip at the top of the page.
-        expect(section?.contains(screen.getByRole('button', { name: 'All (6)' }))).toBe(true);
+        // The window filter stays with the chart; the cohort filter lives
+        // in the Standings header, between the competitor count and the
+        // sort chips — not at the top of the page.
         expect(section?.contains(screen.getByRole('button', { name: '30D' }))).toBe(true);
+        const cohortButton = screen.getByRole('button', { name: 'All (6)' });
+        expect(section?.contains(cohortButton)).toBe(false);
+        const standingsSection = screen.getByRole('region', { name: 'Standings' });
+        expect(standingsSection.contains(cohortButton)).toBe(true);
+        const sortRelation = cohortButton.compareDocumentPosition(
+            screen.getByRole('button', { name: 'Sort by Win' }),
+        );
+        expect(sortRelation & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
         // And the chart section is what the reader meets first: it precedes
         // the standings block in source order.

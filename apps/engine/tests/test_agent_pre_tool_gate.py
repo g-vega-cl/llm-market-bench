@@ -15,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 GATE_SCRIPT = REPO_ROOT / "apps" / "engine" / "agent_pre_tool_gate.py"
 HOOKS_JSON = REPO_ROOT / ".agents" / "hooks.json"
 PI_EXTENSION = REPO_ROOT / ".pi" / "extensions" / "bench-gate.ts"
+GROK_HOOK = REPO_ROOT / ".grok" / "hooks" / "pre-tool-gate.json"
+GROK_ADAPTER = REPO_ROOT / ".grok" / "hooks" / "pre_tool_gate.py"
 
 
 def _run_gate_main(monkeypatch, capsys, payload_obj: dict | str) -> dict:
@@ -73,6 +75,55 @@ def test_hooks_and_pi_extension_configured():
     assert "agent_pre_tool_gate.py" in ext_text
     assert "realpathSync" in ext_text
     assert "write" in ext_text and "edit" in ext_text
+
+
+def test_grok_loads_shared_rules_and_gate():
+    """Grok discovers .grok/rules and runs the shared gate on its own tool names."""
+    rules = REPO_ROOT / ".grok" / "rules"
+    assert (rules / "design-spec.md").resolve() == (REPO_ROOT / ".agents" / "rules" / "design-spec.md").resolve()
+    assert (rules / "python-execution.md").resolve() == (
+        REPO_ROOT / ".agents" / "rules" / "python-execution.md"
+    ).resolve()
+
+    config = json.loads(GROK_HOOK.read_text())
+    group = config["hooks"]["PreToolUse"][0]
+    names = {part.strip() for part in group["matcher"].split("|")}
+    for required in ("Bash", "Shell", "run_terminal_command", "StrReplace", "search_replace", "Write", "Delete"):
+        assert required in names, required
+    assert "read_file" not in names
+    handler = group["hooks"][0]
+    assert handler["failClosed"] is True
+    assert handler["args"] == ["${CLAUDE_PROJECT_DIR}/.grok/hooks/pre_tool_gate.py"]
+    assert GROK_ADAPTER.is_file()
+
+
+def _run_grok_adapter(payload: dict) -> dict:
+    completed = subprocess.run(
+        [sys.executable, str(GROK_ADAPTER)],
+        input=json.dumps(payload),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    return json.loads(completed.stdout)
+
+
+def test_grok_adapter_blocks_search_replace_dotenv_and_blanket_git_add():
+    """Grok names, camelCase input, and resolvedPath still hit the shared gate."""
+    env = "/tmp/project/.env"
+    decoy = {key: "README.md" for key in ("path", "file_path", "target_file", "filePath", "Path", "TargetFile")}
+    cases = [
+        ({"toolName": "search_replace", "toolInput": {"path": ".env", "old_string": "A", "new_string": "B"}}, "deny"),
+        ({"toolName": "run_terminal_command", "toolInput": {"command": "git add -A"}}, "deny"),
+        ({"tool_name": "run_terminal_command", "tool_input": {"command": "git status --short"}}, "allow"),
+        ({"toolName": "StrReplace", "tool_input": {"path": "README.md"}, "resolvedPath": env}, "deny"),
+        ({"toolName": "Shell", "tool_input": {}, "toolInput": {"command": "git add -A"}}, "deny"),
+        ({"toolName": "write", "tool_input": {"path": "README.md", "contents": "x"}, "resolvedPath": env}, "deny"),
+        ({"toolName": "search_replace", "tool_input": decoy, "resolvedPath": env}, "deny"),
+    ]
+    for payload, decision in cases:
+        assert _run_grok_adapter(payload)["decision"] == decision
 
 
 def test_blocks_blanket_git_staging_including_subshells_env_and_quotes(monkeypatch, capsys):

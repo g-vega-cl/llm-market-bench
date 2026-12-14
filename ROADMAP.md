@@ -34,6 +34,7 @@ Full detail and commands in [[entities/open-operations-followups]].
 - [x] - Benchify: use unlightouse to audit our whole site and fix.
  - Do consistently, last time Done 2026/11/06
 - [ ] - Benchify: consider adding a small leaderboard module to the homepage as social proof (the data already exists at /leaderboard).
+- [ ] - Benchify: **run the new feature path every time we build a new feature** — Playwright in a real browser walks the changed feature's flow before it ships, fails the change if any step breaks (assertions + zero console/network errors), screenshot/trace attached as evidence.
 
 ### Marketing & Building in Public
 

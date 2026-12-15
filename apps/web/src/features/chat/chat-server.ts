@@ -21,6 +21,15 @@ export type {
 
 const MAX_TOOL_STEPS = 4;
 
+/** Per-completion ceiling so a stalled gateway can fail the turn instead of spinning forever. */
+export const LLM_CALL_TIMEOUT_MS = 60_000;
+const LLM_CALL_TIMEOUT_MESSAGE =
+    'The model gateway took longer than 60 seconds to respond. Please try again.';
+
+/** How long a finished turn stays recoverable by a retry carrying the same request id. */
+const CHAT_TURN_TTL_MS = 5 * 60_000;
+const CHAT_TURN_MAX_ENTRIES = 200;
+
 const DEFAULT_PROXY_URL = 'https://llm.clvg.uk/v1';
 const CHAT_PROXY_MODEL = 'auto-go';
 const CHAT_GUEST_PROXY_MODEL = 'free-fast';
@@ -38,6 +47,16 @@ function assertProxyConfigured(): void {
     }
 }
 
+/** AbortSignal.timeout rejects fetch with a DOMException named TimeoutError (not always an Error). */
+function isTimeoutError(err: unknown): boolean {
+    return (
+        typeof err === 'object' &&
+        err !== null &&
+        'name' in err &&
+        (err as { name?: unknown }).name === 'TimeoutError'
+    );
+}
+
 async function callProxy(opts: {
     messages: ChatMessage[];
     tools?: typeof EXPOSED_CHAT_READ_TOOLS;
@@ -49,26 +68,35 @@ async function callProxy(opts: {
         throw new Error('Free LLM proxy authentication is not configured');
     }
 
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-            'x-purpose': 'chat',
-        },
-        body: JSON.stringify({
-            model: opts.model ?? CHAT_PROXY_MODEL,
-            messages: opts.messages.map((m) => ({
-                role: m.role,
-                content: m.content,
-                name: m.name,
-                tool_call_id: m.tool_call_id,
-                tool_calls: m.tool_calls,
-            })),
-            ...(opts.tools ? { tools: opts.tools } : {}),
-            temperature: opts.temperature ?? 0.7,
-        }),
-    });
+    let response: Response;
+    try {
+        response = await fetch(`${baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${apiKey}`,
+                'x-purpose': 'chat',
+            },
+            body: JSON.stringify({
+                model: opts.model ?? CHAT_PROXY_MODEL,
+                messages: opts.messages.map((m) => ({
+                    role: m.role,
+                    content: m.content,
+                    name: m.name,
+                    tool_call_id: m.tool_call_id,
+                    tool_calls: m.tool_calls,
+                })),
+                ...(opts.tools ? { tools: opts.tools } : {}),
+                temperature: opts.temperature ?? 0.7,
+            }),
+            signal: AbortSignal.timeout(LLM_CALL_TIMEOUT_MS),
+        });
+    } catch (err) {
+        if (isTimeoutError(err)) {
+            throw new Error(LLM_CALL_TIMEOUT_MESSAGE);
+        }
+        throw err;
+    }
 
     if (!response.ok) {
         const errorText = await response.text();
@@ -342,6 +370,79 @@ export async function handleChatMessage(
     return exhaustedReply(messagesToSend, accumulatedTraces);
 }
 
+export interface ChatTurnPayload {
+    messages: ChatMessage[];
+    /** Client-generated id for one user turn; a retry reuses it to attach to the running job. */
+    requestId?: string;
+    turnstileToken?: string | null;
+    fingerprint?: string | null;
+}
+
+interface ChatTurn {
+    promise: Promise<ChatMessage>;
+    settledAt: number | null;
+}
+
+const chatTurns = new Map<string, ChatTurn>();
+
+function pruneChatTurns(now: number): void {
+    for (const [key, turn] of chatTurns) {
+        if (turn.settledAt !== null && now - turn.settledAt > CHAT_TURN_TTL_MS) {
+            chatTurns.delete(key);
+        }
+    }
+    while (chatTurns.size > CHAT_TURN_MAX_ENTRIES) {
+        const oldest = chatTurns.keys().next().value;
+        if (oldest === undefined) break;
+        chatTurns.delete(oldest);
+    }
+}
+
+/**
+ * Runs one user turn at most once per (caller, requestId).
+ *
+ * A dropped browser connection closes the HTTP response but does not cancel this promise
+ * (the gateway calls carry no request signal), so a retry that reuses the requestId
+ * attaches to the job already in flight — or collects an answer that finished after the
+ * socket died — instead of paying for a second run of the tool loop.
+ */
+export function sendChatTurnOnce(
+    payload: ChatTurnPayload,
+    caller: CallerIdentity = {
+        kind: 'user',
+        userId: 'user-1',
+        ownerKey: 'user:user-1',
+        email: null,
+    },
+    onStrike?: StrikeHandler,
+): Promise<ChatMessage> {
+    const requestId = payload.requestId?.trim().slice(0, 128);
+    if (!requestId) return handleChatMessage(payload, caller, onStrike);
+
+    const now = Date.now();
+    pruneChatTurns(now);
+
+    const key = `${caller.ownerKey}:${requestId}`;
+    const existing = chatTurns.get(key);
+    if (existing) return existing.promise;
+
+    const turn: ChatTurn = {
+        promise: handleChatMessage(payload, caller, onStrike),
+        settledAt: null,
+    };
+    chatTurns.set(key, turn);
+    turn.promise.then(
+        () => {
+            turn.settledAt = Date.now();
+        },
+        () => {
+            // A failed turn is not recoverable — let the next attempt start fresh.
+            if (chatTurns.get(key) === turn) chatTurns.delete(key);
+        },
+    );
+    return turn.promise;
+}
+
 function parseJsonFromText<T>(text: string): T | null {
     try {
         return JSON.parse(text) as T;
@@ -507,13 +608,7 @@ export function requireSignedInCaller(caller: CallerIdentity): CallerIdentity {
 }
 
 export const sendChatMessageFn = createServerFn({ method: 'POST' })
-    .validator(
-        (d: {
-            messages: ChatMessage[];
-            turnstileToken?: string | null;
-            fingerprint?: string | null;
-        }) => d,
-    )
+    .validator((d: ChatTurnPayload) => d)
     .handler(async ({ data }) => {
         const { recordAbuseStrike, resolveCallerIdentity } = await import(
             '~/shared/auth/caller-identity'
@@ -524,7 +619,7 @@ export const sendChatMessageFn = createServerFn({ method: 'POST' })
                 fingerprint: data.fingerprint,
             }),
         );
-        return handleChatMessage(data, caller, recordAbuseStrike);
+        return sendChatTurnOnce(data, caller, recordAbuseStrike);
     });
 
 export const distillChatMemoryFn = createServerFn({ method: 'POST' })

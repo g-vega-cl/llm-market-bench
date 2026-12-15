@@ -23,7 +23,60 @@ import { PromoteMemoryModal } from './PromoteMemoryModal';
 
 const STORAGE_KEY = 'benchify_chat_messages_v2';
 
+/**
+ * Gaps before re-sending a turn whose browser connection dropped. The server keeps the
+ * running job under the turn's request id, so each retry attaches to it (see sendChatTurnOnce).
+ */
+export const CHAT_NETWORK_RETRY_DELAYS_MS = [700, 1500, 3000] as const;
+
+export const CHAT_NETWORK_LOST_MESSAGE =
+    'Connection lost while the assistant was working. Your question is saved below — press Send to pick the answer back up.';
+
 let messageSequence = 0;
+let turnSequence = 0;
+
+function newTurnRequestId(): string {
+    turnSequence += 1;
+    const random = Math.random().toString(36).slice(2, 10);
+    return `turn-${Date.now().toString(36)}-${turnSequence}-${random}`;
+}
+
+/** A severed fetch surfaces in the browser as a TypeError; server responses arrive as Error. */
+export function isConnectionDrop(err: unknown): boolean {
+    return (
+        err instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(err.message)
+    );
+}
+
+function waitForRetry(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+        setTimeout(resolve, ms);
+    });
+}
+
+/** Sends one turn, re-attaching with the same requestId while the connection keeps dropping. */
+async function sendTurnWithRetry(
+    messages: ChatMessage[],
+    requestId: string,
+    onReconnecting: (reconnecting: boolean) => void,
+): Promise<ChatMessage> {
+    for (let attempt = 0; ; attempt += 1) {
+        try {
+            return await sendChatMessageFn({ data: { messages, requestId } });
+        } catch (err) {
+            const delay = CHAT_NETWORK_RETRY_DELAYS_MS[attempt];
+            if (!isConnectionDrop(err) || delay === undefined) throw err;
+            onReconnecting(true);
+            await waitForRetry(delay);
+        }
+    }
+}
+
+function chatErrorText(err: unknown): string {
+    if (isConnectionDrop(err)) return CHAT_NETWORK_LOST_MESSAGE;
+    if (err instanceof Error) return err.message;
+    return 'Failed to retrieve response';
+}
 
 /**
  * Client-side identity for a message. Two identical prompts must not collide on a React
@@ -313,6 +366,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
     const [messages, setMessages] = useState<ChatMessage[]>(readStoredMessages);
     const [input, setInput] = useState(initialPrompt || '');
     const [isLoading, setIsLoading] = useState(false);
+    const [isReconnecting, setIsReconnecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [expandedTraces, setExpandedTraces] = useState<Record<number, boolean>>({});
     const [distillingIdx, setDistillingIdx] = useState<number | null>(null);
@@ -327,6 +381,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
     const transcriptRef = useRef<HTMLDivElement | null>(null);
     const messageCountRef = useRef(messages.length);
+    const retryTurnRef = useRef<{ question: string; requestId: string } | null>(null);
 
     // Persist the conversation; an empty list is a cleared terminal, so drop the key.
     useEffect(() => {
@@ -381,6 +436,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
         setInput('');
         setError(null);
         setExpandedTraces({});
+        retryTurnRef.current = null;
         if (typeof window !== 'undefined') {
             window.localStorage.removeItem(STORAGE_KEY);
         }
@@ -435,6 +491,13 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
         const trimmed = messageText.trim();
         if (!trimmed || isLoading) return;
 
+        // A previous attempt for this same question lost its socket: reuse the request id so
+        // the server attaches to the job it already started instead of running the tool loop again.
+        const requestId =
+            retryTurnRef.current?.question === trimmed
+                ? retryTurnRef.current.requestId
+                : newTurnRequestId();
+
         const userMsg: ChatMessage = { id: nextMessageId('u'), role: 'user', content: trimmed };
         const previousMessages = messages;
         const updatedMessages = [...messages, userMsg];
@@ -444,18 +507,23 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
         setError(null);
 
         try {
-            const assistantMsg = await sendChatMessageFn({
-                data: { messages: updatedMessages },
-            });
+            const assistantMsg = await sendTurnWithRetry(
+                updatedMessages,
+                requestId,
+                setIsReconnecting,
+            );
+            retryTurnRef.current = null;
+            setIsReconnecting(false);
             setMessages((prev) => [...prev, { ...assistantMsg, id: nextMessageId('a') }]);
         } catch (err) {
-            const errText = err instanceof Error ? err.message : 'Failed to retrieve response';
-            setError(errText);
+            retryTurnRef.current = { question: trimmed, requestId };
+            setError(chatErrorText(err));
             // Roll the optimistic turn back and hand the question to the composer: keeping
             // it would persist an unanswered message, and a retry would send it twice.
             setMessages(previousMessages);
             setInput(trimmed);
         } finally {
+            setIsReconnecting(false);
             setIsLoading(false);
         }
     };
@@ -573,7 +641,9 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                             <div className="flex items-center gap-2 rounded-none border border-voxel-bevel-hi bg-voxel-trough px-4 py-3 text-xs font-normal text-info">
                                 <span className="h-2 w-2 animate-pulse rounded-none bg-accent motion-reduce:animate-none" />
                                 <span>
-                                    Benchify AI is querying database & analyzing memories...
+                                    {isReconnecting
+                                        ? 'Connection dropped — reconnecting to Benchify AI...'
+                                        : 'Benchify AI is querying database & analyzing memories...'}
                                 </span>
                             </div>
                         )}

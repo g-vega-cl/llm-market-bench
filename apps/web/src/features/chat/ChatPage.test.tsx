@@ -1,7 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_INPUT_BOX_CLASS, chatFrameClass } from './ChatFrame';
-import { INITIAL_GREETING } from './ChatInterface';
+import {
+    CHAT_NETWORK_LOST_MESSAGE,
+    CHAT_NETWORK_RETRY_DELAYS_MS,
+    INITIAL_GREETING,
+    isConnectionDrop,
+} from './ChatInterface';
 import { ChatPage } from './ChatPage';
 
 vi.mock('./chat-types', () => ({
@@ -345,6 +350,7 @@ describe('ChatPage Component', () => {
                 messages: expect.arrayContaining([
                     expect.objectContaining({ content: 'Keyboard question' }),
                 ]),
+                requestId: expect.any(String),
             },
         });
 
@@ -402,6 +408,91 @@ describe('ChatPage Component', () => {
             data: { messages: Array<{ role: string; content: string }> };
         };
         expect(retried.data.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+    });
+
+    it('counts a dropped connection as a network error, not a server error', () => {
+        expect(isConnectionDrop(new TypeError('Failed to fetch'))).toBe(true);
+        expect(
+            isConnectionDrop(new TypeError('NetworkError when attempting to fetch resource.')),
+        ).toBe(true);
+        expect(isConnectionDrop(new Error('Proxy unavailable'))).toBe(false);
+        expect(isConnectionDrop(new TypeError('Cannot read properties of undefined'))).toBe(false);
+    });
+
+    it('retries a dropped connection with the same requestId and recovers the answer', async () => {
+        vi.useFakeTimers();
+        try {
+            const send = sendChatMessageFn as unknown as ReturnType<typeof vi.fn>;
+            send.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({
+                role: 'assistant',
+                content: 'Recovered after the drop.',
+            });
+
+            render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+            fireEvent.change(composer(), {
+                target: { value: 'Did the connection survive?' },
+            });
+            fireEvent.click(screen.getByRole('button', SEND));
+
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(send).toHaveBeenCalledTimes(1);
+            expect(screen.getByText(/reconnecting to benchify ai/i)).toBeInTheDocument();
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(700);
+            });
+
+            expect(send).toHaveBeenCalledTimes(2);
+            expect(screen.getByText('Recovered after the drop.')).toBeInTheDocument();
+            expect(screen.queryByRole('alert')).toBeNull();
+            const requestIds = send.mock.calls.map(
+                ([arg]) => (arg as { data: { requestId: string } }).data.requestId,
+            );
+            expect(requestIds[1]).toBe(requestIds[0]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('gives up after the retry budget with a readable message and reuses the turn on manual send', async () => {
+        vi.useFakeTimers();
+        try {
+            const send = sendChatMessageFn as unknown as ReturnType<typeof vi.fn>;
+            send.mockRejectedValue(new TypeError('Failed to fetch'));
+
+            render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+            fireEvent.change(composer(), { target: { value: 'Still there?' } });
+            fireEvent.click(screen.getByRole('button', SEND));
+
+            for (const delay of CHAT_NETWORK_RETRY_DELAYS_MS) {
+                await act(async () => {
+                    await Promise.resolve();
+                    await vi.advanceTimersByTimeAsync(delay);
+                });
+            }
+
+            expect(send).toHaveBeenCalledTimes(CHAT_NETWORK_RETRY_DELAYS_MS.length + 1);
+            expect(screen.getByRole('alert')).toHaveTextContent(CHAT_NETWORK_LOST_MESSAGE);
+            expect(composer().value).toBe('Still there?');
+
+            const failedRequestId = (send.mock.calls[0][0] as { data: { requestId: string } }).data
+                .requestId;
+
+            send.mockResolvedValueOnce({ role: 'assistant', content: 'Picked back up.' });
+            fireEvent.click(screen.getByRole('button', SEND));
+
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(screen.getByText('Picked back up.')).toBeInTheDocument();
+            const lastRequestId = (send.mock.calls.at(-1)?.[0] as { data: { requestId: string } })
+                .data.requestId;
+            expect(lastRequestId).toBe(failedRequestId);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('scrolls only the transcript on first paint, never the document', () => {

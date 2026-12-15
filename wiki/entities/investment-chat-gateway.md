@@ -57,6 +57,14 @@ Users can promote assistant answers into structured private theses instead of sa
 4. **MAX_TOOL_STEPS = 4**: Up to 4 back-and-forth rounds of tool calls allowed.
 5. **ToolTraces and Suggested Questions** are extracted and returned with the final assistant message for interactive UI display.
 
+### Dropped connections, turn deduplication, and the LLM timeout
+
+A chat turn is one long POST (2–4 sequential `auto-go` completions, 15–30 s) and mobile browsers can sever the connection mid-flight (nginx logs 499, cloudflared `context canceled`). The turn is therefore idempotent:
+
+- **`requestId` per turn**: `ChatInterface` generates `turn-<base36 time>-<n>-<random>` and sends it with `messages`. `sendChatTurnOnce` keys an in-memory registry by `ownerKey:requestId` (ids are capped at 128 chars), so a retry with the same id attaches to the job already running — or collects an answer that finished after the socket died — without paying for a second tool loop. Settled turns stay recoverable for 5 minutes; rejected turns are dropped so the next attempt starts fresh.
+- **Client retry**: a `TypeError` matching `Failed to fetch` / `NetworkError` / `Load failed` is retried after 700 ms, 1.5 s and 3 s while the status row reads "Connection dropped — reconnecting to Benchify AI...". After the budget is spent the alert shows `CHAT_NETWORK_LOST_MESSAGE` (never the raw browser string), the question returns to the composer, and the next manual Send reuses that turn's `requestId`.
+- **60 s per-call ceiling**: `callProxy` passes `AbortSignal.timeout(LLM_CALL_TIMEOUT_MS)` on every gateway fetch; a `TimeoutError` becomes "The model gateway took longer than 60 seconds to respond. Please try again." (not retried). The registry is process-local, so a web-app restart or failover forgets in-flight turns; the next Send then starts a new run.
+
 ## Related
 
 - [[entities/web-app]] — Parent web application

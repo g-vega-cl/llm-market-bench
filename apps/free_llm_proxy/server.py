@@ -64,7 +64,11 @@ router = Router(circuit_breaker=circuit_breaker, discovery=discovery)
 
 # One-time relabel of rows written before call_logs carried a billing column.
 try:
-    _PAID_PROVIDERS = [pid for pid, cfg in (router.providers or {}).items() if cfg.get("billing") == "paid"]
+    _PAID_PROVIDERS = [
+        pid
+        for pid, cfg in (router.providers or {}).items()
+        if cfg.get("billing") == "paid"
+    ]
     audit_db.backfill_paid_billing(_PAID_PROVIDERS)
 except Exception:  # pragma: no cover - startup hygiene must never block serving
     logger.exception("Failed to backfill paid billing column on startup")
@@ -168,7 +172,9 @@ async def _dispatch_candidate_attempts(
 
     for attempt_model, metered in attempt_models:
         if metered and metered_used >= 1:
-            failover_log.append(f"{p_id} ({attempt_model} skipped: metered attempt already spent)")
+            failover_log.append(
+                f"{p_id} ({attempt_model} skipped: metered attempt already spent)"
+            )
             break
         budget = UNCAPPED if stream else attempt_budget(p_cfg, remaining_fn())
         if budget.skip:
@@ -225,7 +231,9 @@ async def _cascade_in_provider(
     limits from the circuit breaker.
     """
     initial_status, initial_body, initial_headers = result
-    fallbacks = cascade_candidates(provider_id, provider_cfg, initial_status, target_model, available_models)
+    fallbacks = cascade_candidates(
+        provider_id, provider_cfg, initial_status, target_model, available_models
+    )
     if not fallbacks:
         return initial_status, initial_body, initial_headers, target_model
 
@@ -437,6 +445,7 @@ async def _build_streaming_response(
     user_agent: str,
     purpose: str | None,
     prompt_preview: str | None,
+    thinking_effort: str | None = None,
 ) -> tuple[StreamingResponse | None, dict[str, Any] | None]:
     primed: list[Any] = []
     upstream: Any | None = None
@@ -488,6 +497,7 @@ async def _build_streaming_response(
             duration_ms=float(result.get("duration_ms") or elapsed_ms),
             stream_completed=bool(result.get("completed")),
             billing=str(p_cfg.get("billing") or "free"),
+            thinking_effort=thinking_effort,
         )
 
     return (
@@ -516,6 +526,7 @@ def _build_json_response(
     user_agent: str,
     purpose: str | None,
     prompt_preview: str | None,
+    thinking_effort: str | None = None,
 ) -> JSONResponse:
     circuit_breaker.record_success(p_id)
     normalize_non_streaming_choices(body_or_gen)
@@ -538,6 +549,7 @@ def _build_json_response(
         duration_ms=elapsed_ms,
         stream_completed=True,
         billing=str(p_cfg.get("billing") or "free"),
+        thinking_effort=thinking_effort,
     )
     return JSONResponse(content=body_or_gen, status_code=200)
 
@@ -550,10 +562,13 @@ def _record_candidate_failure(
     failover_log: list[str],
 ) -> Any:
     retry_after = resp_headers.get("retry-after") or resp_headers.get("ratelimit-reset")
-    circuit_breaker.record_failure(p_id, status_code=status_code, retry_after=retry_after)
+    circuit_breaker.record_failure(
+        p_id, status_code=status_code, retry_after=retry_after
+    )
     reason = (
         "empty completion"
-        if isinstance(body_or_gen, dict) and (body_or_gen.get("error") or {}).get("type") == "empty_completion"
+        if isinstance(body_or_gen, dict)
+        and (body_or_gen.get("error") or {}).get("type") == "empty_completion"
         else f"HTTP {status_code}"
     )
     failover_log.append(f"{p_id} ({reason})")
@@ -564,7 +579,8 @@ def _has_image_part(messages: list[Any] | None) -> bool:
     for message in messages or []:
         content = message.get("content") if isinstance(message, dict) else None
         if isinstance(content, list) and any(
-            isinstance(part, dict) and part.get("type") == "image_url" for part in content
+            isinstance(part, dict) and part.get("type") == "image_url"
+            for part in content
         ):
             return True
     return False
@@ -623,6 +639,7 @@ async def _chat_completions_impl(
 
     client_ip, user_agent = extract_client_info(request)
     purpose = extract_purpose(request)
+    applied_effort = None
     prompt_preview = extract_prompt_preview(req.messages, max_length=60)
 
     # Estimate prompt size so providers with a context ceiling below it are
@@ -697,8 +714,14 @@ async def _chat_completions_impl(
             }
             continue
 
-        headers = {"Authorization": f"Bearer {p_cfg['api_key']}"} if p_cfg.get("api_key") else {}
-        available_models = await discovery.fetch_live_models(p_id, p_cfg["base_url"], headers)
+        headers = (
+            {"Authorization": f"Bearer {p_cfg['api_key']}"}
+            if p_cfg.get("api_key")
+            else {}
+        )
+        available_models = await discovery.fetch_live_models(
+            p_id, p_cfg["base_url"], headers
+        )
         target_model, skip_reason, skip_err = resolve_candidate_model(
             router, p_id, p_cfg, req.model, available_models, is_paid=is_paid
         )
@@ -708,10 +731,13 @@ async def _chat_completions_impl(
             last_error = last_error if last_error is not None else skip_err
             continue
 
-        dispatch_cfg = _build_dispatch_cfg(p_id, p_cfg, raw_body, client_ip, user_agent, request)
+        dispatch_cfg = _build_dispatch_cfg(
+            p_id, p_cfg, raw_body, client_ip, user_agent, request
+        )
         payload = {**raw_body, "model": target_model}
+        applied_effort = None
         if p_id != "strata":
-            apply_thinking_params(payload, p_cfg, req.model)
+            applied_effort = apply_thinking_params(payload, p_cfg, req.model)
             apply_output_ceiling(payload, p_cfg)
 
         attempt_models: list[tuple[str, bool]] = (
@@ -761,7 +787,9 @@ async def _chat_completions_impl(
 
         elapsed_ms = round((time.perf_counter() - start_time) * 1000, 1)
         if status_code != 200:
-            last_error = _record_candidate_failure(p_id, status_code, body_or_gen, resp_headers, failover_log)
+            last_error = _record_candidate_failure(
+                p_id, status_code, body_or_gen, resp_headers, failover_log
+            )
             continue
 
         if req.stream:
@@ -778,6 +806,7 @@ async def _chat_completions_impl(
                 user_agent=user_agent,
                 purpose=purpose,
                 prompt_preview=prompt_preview,
+                thinking_effort=applied_effort,
             )
             if stream_resp is not None:
                 return stream_resp
@@ -796,6 +825,7 @@ async def _chat_completions_impl(
             user_agent=user_agent,
             purpose=purpose,
             prompt_preview=prompt_preview,
+            thinking_effort=applied_effort,
         )
 
     # If all candidates in chain failed

@@ -132,6 +132,7 @@ def apply_thinking_params(
         reasoning = dict(payload.get("reasoning") or {})
         reasoning.setdefault("effort", effort)
         payload["reasoning"] = reasoning
+    return effort or None
 
 
 def apply_output_ceiling(payload: dict[str, Any], p_cfg: dict[str, Any]) -> None:

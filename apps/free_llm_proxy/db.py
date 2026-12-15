@@ -83,6 +83,7 @@ class AuditDB:
             if col not in existing_cols:
                 conn.execute(f"ALTER TABLE call_logs ADD COLUMN {col} TEXT")
         migrations = {
+            "thinking_effort": "TEXT",
             "is_stream": "INTEGER DEFAULT 0",
             "usage_available": "INTEGER DEFAULT 0",
             "ttft_ms": "REAL DEFAULT 0",
@@ -137,6 +138,7 @@ class AuditDB:
         duration_ms: float | None = None,
         stream_completed: bool = False,
         billing: str = "free",
+        thinking_effort: str | None = None,
     ) -> str:
         call_id = f"call_{uuid.uuid4().hex[:12]}"
         now_iso = datetime.now(UTC).isoformat()
@@ -151,8 +153,9 @@ class AuditDB:
                 prompt_tokens, completion_tokens, total_tokens, latency_ms,
                 status_code, failover_chain, error_message,
                 client_ip, user_agent, purpose, prompt_preview,
-                is_stream, usage_available, ttft_ms, duration_ms, stream_completed, billing
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                is_stream, usage_available, ttft_ms, duration_ms, stream_completed, billing,
+                thinking_effort
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 call_id,
@@ -177,6 +180,7 @@ class AuditDB:
                 duration_ms,
                 int(stream_completed),
                 billing,
+                thinking_effort,
             ),
         )
         conn.commit()
@@ -387,7 +391,8 @@ class AuditDB:
                    prompt_tokens, completion_tokens, total_tokens, latency_ms,
                    status_code, failover_chain, error_message, client_ip,
                    user_agent, purpose, prompt_preview, is_stream,
-                   usage_available, ttft_ms, duration_ms, stream_completed, billing
+                   usage_available, ttft_ms, duration_ms, stream_completed, billing,
+                   thinking_effort
             FROM call_logs
             {where_sql}
             ORDER BY timestamp DESC, rowid DESC

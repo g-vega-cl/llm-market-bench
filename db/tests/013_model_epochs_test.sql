@@ -1,6 +1,7 @@
 -- Assertions for 013_model_epochs_test.sql (run by scripts/test_model_epochs.sh
--- after applying 20261215130000_rename_model_portfolios.sql and
--- 20261215140000_model_epochs_and_trade_version.sql on a throwaway PostgreSQL).
+-- after applying 20261215130000_rename_model_portfolios.sql,
+-- 20261215140000_model_epochs_and_trade_version.sql, and
+-- 20261215160000_portfolio_epoch_provider_revision.sql on a throwaway PostgreSQL).
 --
 -- Seeded pre-migration:
 --   P_DS 11111111... owner deepseek-flash            (slot unchanged)
@@ -21,13 +22,14 @@ BEGIN
     SELECT count(*) INTO n FROM public.portfolios
      WHERE id IN ('22222222-2222-2222-2222-222222222222',
                   '33333333-3333-3333-3333-333333333333',
-                  '66666666-6666-6666-6666-666666666666')
-       AND owner_id IN ('minimax-flash', 'sys-picks-gpt-luna', 'claude-haiku');
-    IF n <> 3 THEN
-        RAISE EXCEPTION 'expected 3 renamed portfolios with unchanged ids, found %', n;
+                  '66666666-6666-6666-6666-666666666666',
+                  '88888888-8888-8888-8888-888888888888')
+       AND owner_id IN ('minimax-flash', 'sys-picks-gpt-luna', 'claude-haiku', 'gemini-flash-lite');
+    IF n <> 4 THEN
+        RAISE EXCEPTION 'expected 4 renamed portfolios with unchanged ids, found %', n;
     END IF;
     SELECT count(*) INTO n FROM public.portfolios
-     WHERE owner_id IN ('MiniMax-M3.1-Flash', 'sys-picks-gpt-6-luna', 'claude-haiku-5-5');
+     WHERE owner_id IN ('MiniMax-M3.1-Flash', 'sys-picks-gpt-6-luna', 'claude-haiku-5-5', 'gemini-3.5-flash-lite');
     IF n <> 0 THEN
         RAISE EXCEPTION 'versioned owner ids still present: %', n;
     END IF;
@@ -45,15 +47,16 @@ BEGIN
         RAISE EXCEPTION 'is_anchored_benchmark_owner slot whitelist mismatch';
     END IF;
 
-    -- 3. Epochs seeded: four active model-driven books open, archived closed, non-model none.
+    -- 3. Epochs seeded: five active model-driven books open, archived closed, non-model none.
     SELECT count(*) INTO n FROM public.portfolio_model_epochs
      WHERE ended_at IS NULL
        AND portfolio_id IN ('11111111-1111-1111-1111-111111111111',
                             '22222222-2222-2222-2222-222222222222',
                             '33333333-3333-3333-3333-333333333333',
-                            '66666666-6666-6666-6666-666666666666');
-    IF n <> 4 THEN
-        RAISE EXCEPTION 'expected 4 open epochs for active model books, found %', n;
+                            '66666666-6666-6666-6666-666666666666',
+                            '88888888-8888-8888-8888-888888888888');
+    IF n <> 5 THEN
+        RAISE EXCEPTION 'expected 5 open epochs for active model books, found %', n;
     END IF;
     SELECT count(*) INTO n FROM public.portfolio_model_epochs
      WHERE ended_at IS NOT NULL AND portfolio_id = '55555555-5555-5555-5555-555555555555';
@@ -79,6 +82,23 @@ BEGIN
      WHERE portfolio_id = '44444444-4444-4444-4444-444444444444';
     IF n <> 0 THEN
         RAISE EXCEPTION 'non-model portfolio got an epoch: %', n;
+    END IF;
+
+    -- 3b. Provider revisions backfilled for open Gemini / DeepSeek epochs only.
+    SELECT provider_revision INTO v FROM public.portfolio_model_epochs
+     WHERE portfolio_id = '11111111-1111-1111-1111-111111111111' AND ended_at IS NULL;
+    IF v IS DISTINCT FROM 'DeepSeek-V4.1-Flash' THEN
+        RAISE EXCEPTION 'DeepSeek open epoch provider_revision wrong: %', v;
+    END IF;
+    SELECT provider_revision INTO v FROM public.portfolio_model_epochs
+     WHERE portfolio_id = '88888888-8888-8888-8888-888888888888' AND ended_at IS NULL;
+    IF v IS DISTINCT FROM '3.5-flash-lite-07-2026' THEN
+        RAISE EXCEPTION 'Gemini open epoch provider_revision wrong: %', v;
+    END IF;
+    SELECT provider_revision INTO v FROM public.portfolio_model_epochs
+     WHERE portfolio_id = '55555555-5555-5555-5555-555555555555';
+    IF v IS NOT NULL THEN
+        RAISE EXCEPTION 'closed archived epoch provider_revision expected NULL, got %', v;
     END IF;
 
     -- 4. Backfilled trades: decision first, then the covering epoch, null for non-model.

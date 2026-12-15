@@ -2564,6 +2564,7 @@ export type Database = {
                     id: string;
                     model_id: string;
                     portfolio_id: string;
+                    provider_revision: string | null;
                     started_at: string;
                 };
                 ComputedFields: never;
@@ -2573,6 +2574,7 @@ export type Database = {
                     id?: string;
                     model_id: string;
                     portfolio_id: string;
+                    provider_revision?: string | null;
                     started_at: string;
                 };
                 Update: {
@@ -2581,6 +2583,7 @@ export type Database = {
                     id?: string;
                     model_id?: string;
                     portfolio_id?: string;
+                    provider_revision?: string | null;
                     started_at?: string;
                 };
                 Relationships: [

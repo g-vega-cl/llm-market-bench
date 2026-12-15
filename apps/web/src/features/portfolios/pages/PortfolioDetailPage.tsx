@@ -14,8 +14,13 @@ import {
 import { usePostHog } from '@posthog/react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import * as React from 'react';
-import { formatEasternDateTime } from '~/utils/date';
-import type { BenchmarkDataPoint, FrontierTheme, FutureForce } from '../api/fetch-portfolios';
+import { formatEasternDateTime, getEasternDate } from '~/utils/date';
+import type {
+    BenchmarkDataPoint,
+    FrontierTheme,
+    FutureForce,
+    PortfolioModelEpochSummary,
+} from '../api/fetch-portfolios';
 import { BenchmarkSelector } from '../components/BenchmarkSelector';
 import { FrontierThemeCards } from '../components/FrontierThemeCards';
 import { FutureForceCards } from '../components/FutureForceCards';
@@ -33,6 +38,7 @@ interface PortfolioDetailData {
     trades: TradeWithReasoning[];
     themes?: FrontierTheme[];
     forces?: FutureForce[];
+    modelEpoch?: PortfolioModelEpochSummary | null;
 }
 
 interface PortfolioDetailPageProps {
@@ -54,6 +60,18 @@ function PortfolioLastUpdatedText({ timestamp }: { timestamp?: string | null }) 
     );
 }
 
+function formatModelEpoch(epoch: PortfolioModelEpochSummary): string {
+    const parts = [epoch.model_id];
+    if (epoch.provider_revision) parts.push(epoch.provider_revision);
+    const start = getEasternDate(epoch.started_at);
+    if (epoch.ended_at) {
+        parts.push(`${start} → ${getEasternDate(epoch.ended_at)}`);
+    } else {
+        parts.push(`since ${start}`);
+    }
+    return parts.join(' · ');
+}
+
 export function PortfolioDetailPage({
     initialData,
     fetchFn,
@@ -69,7 +87,7 @@ export function PortfolioDetailPage({
         initialData,
     });
 
-    const { portfolio, positions, history, trades, themes, forces } = data;
+    const { portfolio, positions, history, trades, themes, forces, modelEpoch } = data;
 
     const todayPct = React.useMemo(() => {
         if (!history || history.length < 2) return null;
@@ -120,6 +138,14 @@ export function PortfolioDetailPage({
                         </div>
                         <p className="text-voxel-muted text-xs font-normal">
                             Portfolio analysis and performance timeline.
+                            {modelEpoch && (
+                                <>
+                                    {' '}
+                                    <span className="font-mono" data-testid="portfolio-model-epoch">
+                                        {formatModelEpoch(modelEpoch)}
+                                    </span>
+                                </>
+                            )}
                         </p>
                         <PortfolioLastUpdatedText timestamp={portfolio.last_updated_at} />
                     </div>

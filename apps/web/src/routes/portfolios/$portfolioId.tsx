@@ -6,6 +6,7 @@ import {
     fetchFutureForces,
     fetchPerformanceHistory,
     fetchPortfolioById,
+    fetchPortfolioModelEpoch,
     fetchPositions,
     fetchTrades,
 } from '~/features/portfolios/api/fetch-portfolios';
@@ -14,16 +15,18 @@ import { PortfolioDetailPage } from '~/features/portfolios/pages/PortfolioDetail
 const getPortfolioData = createServerFn({ method: 'GET' })
     .validator((d: string) => d)
     .handler(async ({ data: portfolioId }: { data: string }) => {
-        const [portfolio, positions, history, trades, themes, forces] = await Promise.all([
-            fetchPortfolioById(portfolioId),
-            fetchPositions(portfolioId),
-            fetchPerformanceHistory(portfolioId),
-            fetchTrades(portfolioId),
-            fetchFrontierThemes(portfolioId),
-            fetchFutureForces(portfolioId),
-        ]);
+        const [portfolio, positions, history, trades, themes, forces, modelEpoch] =
+            await Promise.all([
+                fetchPortfolioById(portfolioId),
+                fetchPositions(portfolioId),
+                fetchPerformanceHistory(portfolioId),
+                fetchTrades(portfolioId),
+                fetchFrontierThemes(portfolioId),
+                fetchFutureForces(portfolioId),
+                fetchPortfolioModelEpoch(portfolioId),
+            ]);
 
-        return { portfolio, positions, history, trades, themes, forces };
+        return { portfolio, positions, history, trades, themes, forces, modelEpoch };
     });
 
 export const Route = createFileRoute('/portfolios/$portfolioId')({

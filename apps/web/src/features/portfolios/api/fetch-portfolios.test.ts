@@ -23,6 +23,7 @@ import {
     fetchBenchmarkHistory,
     fetchCachedComparisonData,
     fetchLatestBenchmarkQuote,
+    fetchPortfolioModelEpoch,
     fetchPortfolios,
     fetchPositions,
     fetchTrades,
@@ -640,4 +641,46 @@ test('fetchTrades pages through the whole ledger so no audit flag is hidden', as
     expect(range).toHaveBeenCalledTimes(2);
     expect(range).toHaveBeenNthCalledWith(1, 0, 499);
     expect(range).toHaveBeenNthCalledWith(2, 500, 999);
+});
+
+test('fetchPortfolioModelEpoch reads the latest epoch with its provider revision', async () => {
+    const epoch = {
+        model_id: 'gemini-3.5-flash-lite',
+        provider_revision: '3.5-flash-lite-07-2026',
+        started_at: '2026-10-26T00:00:00+00:00',
+        ended_at: null,
+    };
+    const maybeSingle = vi.fn(() => Promise.resolve({ data: epoch, error: null }));
+    const limit = vi.fn(() => ({ maybeSingle }));
+    const order = vi.fn(() => ({ limit }));
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    const from = vi.fn(() => ({ select }));
+    mockSupabaseClient = { from } as unknown as MockSupabaseChain;
+
+    const result = await fetchPortfolioModelEpoch('port-1');
+
+    expect(from).toHaveBeenCalledWith('portfolio_model_epochs');
+    expect(select).toHaveBeenCalledWith('model_id, started_at, ended_at, provider_revision');
+    expect(eq).toHaveBeenCalledWith('portfolio_id', 'port-1');
+    expect(order).toHaveBeenCalledWith('started_at', { ascending: false });
+    expect(limit).toHaveBeenCalledWith(1);
+    expect(result).toEqual(epoch);
+});
+
+test('fetchPortfolioModelEpoch surfaces PostgREST read errors', async () => {
+    const maybeSingle = vi.fn(() =>
+        Promise.resolve({ data: null, error: { code: 'PGRST205', message: 'missing cache' } }),
+    );
+    const limit = vi.fn(() => ({ maybeSingle }));
+    const order = vi.fn(() => ({ limit }));
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    const from = vi.fn(() => ({ select }));
+    mockSupabaseClient = { from } as unknown as MockSupabaseChain;
+
+    await expect(fetchPortfolioModelEpoch('port-1')).rejects.toEqual({
+        code: 'PGRST205',
+        message: 'missing cache',
+    });
 });

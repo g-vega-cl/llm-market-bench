@@ -7,8 +7,9 @@
 # CI has no database, so the pytest tests only assert SQL text and the Python bump
 # command against a fake client. This script boots postgres:16, seeds pre-rename
 # portfolios / decisions / trades / performance rows, applies
-# 20261215130000_rename_model_portfolios.sql and
-# 20261215140000_model_epochs_and_trade_version.sql, and runs
+# 20261215130000_rename_model_portfolios.sql,
+# 20261215140000_model_epochs_and_trade_version.sql, and
+# 20261215160000_portfolio_epoch_provider_revision.sql, and runs
 # db/tests/013_model_epochs_test.sql, whose assertions fail the script.
 #
 # It never touches the real database and needs no credentials.
@@ -21,6 +22,7 @@ PSQL=(docker exec -i -e PGPASSWORD=test "${CONTAINER}" psql -U postgres -d postg
 MIGRATIONS=(
     20261215130000_rename_model_portfolios.sql
     20261215140000_model_epochs_and_trade_version.sql
+    20261215160000_portfolio_epoch_provider_revision.sql
 )
 
 cleanup() { docker rm -f "${CONTAINER}" >/dev/null 2>&1 || true; }
@@ -91,7 +93,8 @@ INSERT INTO public.portfolios (id, owner_id) VALUES
     ('44444444-4444-4444-4444-444444444444', 'sys-max-pain'),
     ('55555555-5555-5555-5555-555555555555', 'gpt-5.6-luna'),
     ('66666666-6666-6666-6666-666666666666', 'claude-haiku-5-5'),
-    ('77777777-7777-7777-7777-777777777777', 'sys-daily-spy-close-jev-local-autoresearched');
+    ('77777777-7777-7777-7777-777777777777', 'sys-daily-spy-close-jev-local-autoresearched'),
+    ('88888888-8888-8888-8888-888888888888', 'gemini-3.5-flash-lite');
 
 INSERT INTO public.decisions (id, model_name) VALUES
     ('bbbbbbbb-0000-0000-0000-000000000001', 'MiniMax-M3.1-Flash'),

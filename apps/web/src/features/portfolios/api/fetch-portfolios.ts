@@ -61,6 +61,29 @@ export async function fetchPortfolioById(
     };
 }
 
+export interface PortfolioModelEpochSummary {
+    model_id: string;
+    provider_revision: string | null;
+    started_at: string;
+    ended_at: string | null;
+}
+
+export async function fetchPortfolioModelEpoch(
+    portfolioId: string,
+): Promise<PortfolioModelEpochSummary | null> {
+    const db = getDbServerClient();
+    const { data, error } = await db
+        .from('portfolio_model_epochs')
+        .select('model_id, started_at, ended_at, provider_revision')
+        .eq('portfolio_id', portfolioId)
+        .order('started_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (error) throw error;
+    return data ?? null;
+}
+
 export async function fetchPortfolioByOwnerId(
     ownerId: string,
 ): Promise<(Portfolio & { is_autoresearch: boolean }) | null> {

@@ -8,6 +8,7 @@ idempotent `main.py model-epoch --slot <slot>` run.
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 from pathlib import Path
@@ -24,6 +25,7 @@ MIGRATION_DIR = REPO_ROOT / "db" / "migrations"
 RENAME_SQL = MIGRATION_DIR / "20261215130000_rename_model_portfolios.sql"
 EPOCH_SQL = MIGRATION_DIR / "20261215140000_model_epochs_and_trade_version.sql"
 BOARD_SQL = MIGRATION_DIR / "20261215150000_leaderboard_metrics_portfolio_slots.sql"
+REVISION_SQL = MIGRATION_DIR / "20261215160000_portfolio_epoch_provider_revision.sql"
 
 
 class _FakeTable:
@@ -205,6 +207,118 @@ def test_bump_command_closes_old_epoch_and_opens_new_without_touching_portfolios
     assert opened[0]["model_id"] == "MiniMax-M4-Flash"
     assert opened[0]["ended_at"] is None
     assert portfolios == [{"id": "p-llm", "owner_id": "minimax-flash"}]
+
+
+def test_revision_migration_adds_nullable_column_and_backfills_open_epochs():
+    sql = REVISION_SQL.read_text(encoding="utf-8")
+    assert "ADD COLUMN IF NOT EXISTS provider_revision TEXT" in sql
+    assert "gemini-3.5-flash-lite" in sql and "3.5-flash-lite-07-2026" in sql
+    assert "deepseek-flash" in sql and "DeepSeek-V4.1-Flash" in sql
+    normalized = " ".join(sql.lower().split())
+    assert normalized.count("and ended_at is null") == 2
+    assert "notify pgrst, 'reload schema'" in normalized
+
+
+def test_bump_command_reopens_epoch_when_provider_revision_changes():
+    portfolios = [{"id": "p-gem", "owner_id": "gemini-flash-lite"}]
+    epochs = [
+        {
+            "id": "e1",
+            "portfolio_id": "p-gem",
+            "model_id": "gemini-3.5-flash-lite",
+            "started_at": "2026-10-26T00:00:00+00:00",
+            "ended_at": None,
+            "provider_revision": "3.5-flash-lite-07-2026",
+        }
+    ]
+    client = _FakeClient(portfolios, epochs)
+
+    same = sync_model_epochs(
+        "gemini-flash-lite",
+        client=client,
+        now="2026-12-15T12:00:00+00:00",
+        provider_revision="3.5-flash-lite-07-2026",
+    )
+    assert same["unchanged"] == ["gemini-flash-lite"]
+    assert len(epochs) == 1
+
+    bumped = sync_model_epochs(
+        "gemini-flash-lite",
+        client=client,
+        now="2026-12-20T00:00:00+00:00",
+        provider_revision="3.5-flash-lite-08-2026",
+    )
+    assert bumped["closed"] == ["gemini-flash-lite"]
+    assert bumped["opened"] == ["gemini-flash-lite"]
+    assert epochs[0]["ended_at"] == "2026-12-20T00:00:00+00:00"
+    opened = [e for e in epochs if e["id"] != "e1"]
+    assert len(opened) == 1
+    assert opened[0]["model_id"] == "gemini-3.5-flash-lite"
+    assert opened[0]["provider_revision"] == "3.5-flash-lite-08-2026"
+    assert opened[0]["ended_at"] is None
+
+
+def test_bump_command_stores_provider_revision_on_new_epoch():
+    client = _FakeClient(
+        [{"id": "p-ds", "owner_id": "deepseek-flash"}],
+        [],
+    )
+    sync_model_epochs(
+        "deepseek-flash",
+        client=client,
+        now="2026-12-15T12:00:00+00:00",
+        provider_revision="DeepSeek-V4.1-Flash",
+    )
+    epochs = client.tables["portfolio_model_epochs"]
+    assert len(epochs) == 1
+    assert epochs[0]["provider_revision"] == "DeepSeek-V4.1-Flash"
+
+
+def test_bump_command_ignores_absent_provider_revision():
+    epochs = [
+        {
+            "id": "e1",
+            "portfolio_id": "p-gem",
+            "model_id": "gemini-3.5-flash-lite",
+            "started_at": "2026-10-26T00:00:00+00:00",
+            "ended_at": None,
+            "provider_revision": "3.5-flash-lite-07-2026",
+        }
+    ]
+    client = _FakeClient([{"id": "p-gem", "owner_id": "gemini-flash-lite"}], epochs)
+
+    summary = sync_model_epochs(
+        "gemini-flash-lite",
+        client=client,
+        now="2026-12-20T00:00:00+00:00",
+        provider_revision=None,
+    )
+
+    assert summary["unchanged"] == ["gemini-flash-lite"]
+    assert len(epochs) == 1
+    assert epochs[0]["ended_at"] is None
+
+
+def test_handle_model_epoch_resolves_provider_revision(monkeypatch, capsys):
+    import cli.audit as audit
+
+    captured: dict[str, object] = {}
+
+    def fake_sync(slot, *, provider_revision=None, **_kwargs):
+        captured["slot"] = slot
+        captured["provider_revision"] = provider_revision
+        return {"slot": slot, "provider_revision": provider_revision}
+
+    monkeypatch.setattr(
+        "core.llm.model_catalog.resolve_provider_revision",
+        lambda model_id: "3.5-flash-lite-07-2026" if model_id == "gemini-3.5-flash-lite" else None,
+    )
+    monkeypatch.setattr(audit, "sync_model_epochs", fake_sync)
+
+    audit.handle_model_epoch(argparse.Namespace(slot="gemini-flash-lite"))
+
+    assert captured == {"slot": "gemini-flash-lite", "provider_revision": "3.5-flash-lite-07-2026"}
+    assert '"provider_revision": "3.5-flash-lite-07-2026"' in capsys.readouterr().out
 
 
 def test_bump_command_rejects_unknown_slot():

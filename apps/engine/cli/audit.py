@@ -46,11 +46,19 @@ def handle_audit_trust(args: argparse.Namespace) -> None:
         backfill_trust_history(days=backfill_days)
 
 
-def sync_model_epochs(slot: str, *, client=None, now: str | None = None) -> dict:
+def sync_model_epochs(
+    slot: str,
+    *,
+    client=None,
+    now: str | None = None,
+    provider_revision: str | None = None,
+) -> dict:
     """Close/open model epochs so one slot's portfolios follow the current model version.
 
-    Idempotent: portfolios whose open epoch already records the slot's current model are
-    left alone. Never creates, renames or deletes a portfolio row.
+    Idempotent: portfolios whose open epoch already records the slot's current model
+    and provider revision are left alone. A changed provider revision for the same
+    model id closes the old epoch and opens a new one. Never creates, renames or
+    deletes a portfolio row.
     """
     from datetime import UTC, datetime
 
@@ -74,15 +82,27 @@ def sync_model_epochs(slot: str, *, client=None, now: str | None = None) -> dict
     summary: dict[str, Any] = {
         "slot": normalized,
         "model_id": model_id,
+        "provider_revision": provider_revision,
         "closed": [],
         "opened": [],
         "unchanged": [],
     }
+
+    def open_epoch(portfolio_id: str) -> None:
+        payload: dict[str, Any] = {
+            "portfolio_id": portfolio_id,
+            "model_id": model_id,
+            "started_at": stamp,
+        }
+        if provider_revision:
+            payload["provider_revision"] = provider_revision
+        client.table("portfolio_model_epochs").insert(payload).execute()
+
     for portfolio in owned:
         owner_id = str(portfolio["owner_id"])
         epochs = (
             client.table("portfolio_model_epochs")
-            .select("id, model_id, started_at, ended_at")
+            .select("id, model_id, started_at, ended_at, provider_revision")
             .eq("portfolio_id", portfolio["id"])
             .order("started_at", desc=True)
             .execute()
@@ -91,19 +111,17 @@ def sync_model_epochs(slot: str, *, client=None, now: str | None = None) -> dict
         )
         open_epochs = [e for e in epochs if not e.get("ended_at")]
         if not open_epochs:
-            client.table("portfolio_model_epochs").insert(
-                {"portfolio_id": portfolio["id"], "model_id": model_id, "started_at": stamp}
-            ).execute()
+            open_epoch(portfolio["id"])
             summary["opened"].append(owner_id)
             continue
         current = open_epochs[0]
-        if current.get("model_id") == model_id:
+        model_changed = current.get("model_id") != model_id
+        revision_changed = bool(provider_revision) and provider_revision != current.get("provider_revision")
+        if not model_changed and not revision_changed:
             summary["unchanged"].append(owner_id)
             continue
         client.table("portfolio_model_epochs").update({"ended_at": stamp}).eq("id", current["id"]).execute()
-        client.table("portfolio_model_epochs").insert(
-            {"portfolio_id": portfolio["id"], "model_id": model_id, "started_at": stamp}
-        ).execute()
+        open_epoch(portfolio["id"])
         summary["closed"].append(owner_id)
         summary["opened"].append(owner_id)
     return summary
@@ -113,7 +131,13 @@ def handle_model_epoch(args: argparse.Namespace) -> None:
     """Close/open model epochs for a slot's portfolios after a model version bump."""
     import json
 
-    summary = sync_model_epochs(args.slot)
+    from core.config import PORTFOLIO_MODELS
+    from core.llm.model_catalog import resolve_provider_revision
+
+    slot = str(getattr(args, "slot", "") or "").strip()
+    model_id = PORTFOLIO_MODELS.get(slot)
+    revision = resolve_provider_revision(model_id) if model_id else None
+    summary = sync_model_epochs(slot, provider_revision=revision)
     print(json.dumps(summary, sort_keys=True))
 
 

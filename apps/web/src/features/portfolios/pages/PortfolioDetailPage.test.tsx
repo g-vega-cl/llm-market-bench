@@ -196,4 +196,111 @@ describe('PortfolioDetailPage Daily Move', () => {
 
         expect(screen.queryByText('No Verifier')).toBeNull();
     });
+
+    it('renders the raw model id and since date from an open epoch', () => {
+        const initialData = {
+            portfolio: mockPortfolio,
+            positions: [],
+            history: mockHistory,
+            trades: [],
+            modelEpoch: {
+                model_id: 'claude-haiku-5-5',
+                provider_revision: null,
+                started_at: '2026-10-26T00:00:00+00:00',
+                ended_at: null,
+            },
+        };
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <PortfolioDetailPage
+                    initialData={initialData}
+                    fetchFn={vi.fn().mockResolvedValue(initialData)}
+                    benchmarkFetchFn={vi.fn().mockResolvedValue({})}
+                />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText('claude-haiku-5-5 · since 2026-10-26')).toBeDefined();
+        expect(screen.getByText(/Portfolio analysis and performance timeline./)).toBeDefined();
+    });
+
+    it('renders the provider revision alongside the model id when present', () => {
+        const initialData = {
+            portfolio: mockPortfolio,
+            positions: [],
+            history: mockHistory,
+            trades: [],
+            modelEpoch: {
+                model_id: 'gemini-3.5-flash-lite',
+                provider_revision: '3.5-flash-lite-07-2026',
+                started_at: '2026-10-26T00:00:00+00:00',
+                ended_at: null,
+            },
+        };
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <PortfolioDetailPage
+                    initialData={initialData}
+                    fetchFn={vi.fn().mockResolvedValue(initialData)}
+                    benchmarkFetchFn={vi.fn().mockResolvedValue({})}
+                />
+            </QueryClientProvider>,
+        );
+
+        expect(
+            screen.getByText('gemini-3.5-flash-lite · 3.5-flash-lite-07-2026 · since 2026-10-26'),
+        ).toBeDefined();
+    });
+
+    it('renders a closed epoch as a start and end date range', () => {
+        const initialData = {
+            portfolio: mockPortfolio,
+            positions: [],
+            history: mockHistory,
+            trades: [],
+            modelEpoch: {
+                model_id: 'deepseek-v4-flash',
+                provider_revision: null,
+                started_at: '2026-11-18T00:00:00+00:00',
+                ended_at: '2026-12-09T19:00:00+00:00',
+            },
+        };
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <PortfolioDetailPage
+                    initialData={initialData}
+                    fetchFn={vi.fn().mockResolvedValue(initialData)}
+                    benchmarkFetchFn={vi.fn().mockResolvedValue({})}
+                />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText('deepseek-v4-flash · 2026-11-18 → 2026-12-09')).toBeDefined();
+        expect(screen.queryByText(/since 2026-11-18/)).toBeNull();
+    });
+
+    it('keeps the plain subtitle when the portfolio has no epoch', () => {
+        const initialData = {
+            portfolio: mockPortfolio,
+            positions: [],
+            history: mockHistory,
+            trades: [],
+            modelEpoch: null,
+        };
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <PortfolioDetailPage
+                    initialData={initialData}
+                    fetchFn={vi.fn().mockResolvedValue(initialData)}
+                    benchmarkFetchFn={vi.fn().mockResolvedValue({})}
+                />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText('Portfolio analysis and performance timeline.')).toBeDefined();
+    });
 });

@@ -61,8 +61,11 @@ FREE_PASS_DEADLINE_SECONDS = float(
 PAID_PASS_DEADLINE_SECONDS = float(os.environ.get("PAID_PASS_DEADLINE_SECONDS", "45.0"))
 # Optional global reasoning effort for the *-go aliases. Empty keeps the
 # provider default (Gemini 3 = dynamic/high) instead of forcing a floor.
+# Default to the maximum reasoning effort for *-go aliases. An explicit empty
+# env value keeps the provider default instead of forcing a floor.
+_raw_auto_go_effort = os.environ.get("AUTO_GO_DEFAULT_REASONING_EFFORT", "high")
 AUTO_GO_DEFAULT_REASONING_EFFORT = (
-    os.environ.get("AUTO_GO_DEFAULT_REASONING_EFFORT", "").strip().lower()
+    _raw_auto_go_effort.strip().lower() if _raw_auto_go_effort is not None else "high"
 )
 # reasoning_budget_tokens (Strata-style) bands mapped onto effort levels.
 REASONING_BUDGET_BANDS = ((8192, "high"), (4096, "medium"))

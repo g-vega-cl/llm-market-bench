@@ -144,14 +144,14 @@ function ArenaLegendGrid({
                         colorScheme={colorScheme}
                         aria-pressed={isSelected}
                         onClick={() => onSelectPortfolio(isSelected ? null : curve.portfolioId)}
-                        className="font-mono w-full min-h-14 justify-between items-center text-left gap-2"
+                        className="font-mono w-full min-h-14 !justify-between items-center text-left gap-2"
                     >
                         <span className="flex items-center gap-2 min-w-0">
                             <span
                                 className={`inline-block w-2 h-2 shrink-0 ${curve.color.swatchClass}`}
                                 aria-hidden="true"
                             />
-                            <span className="break-words">
+                            <span className="break-words text-left">
                                 #{curve.trustRank} {curve.name}
                             </span>
                         </span>

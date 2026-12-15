@@ -151,14 +151,26 @@ def flatten_alert(rows_today: int | None, positions: int | str) -> str | None:
     if isinstance(positions, int) and positions == 0:
         return None
     if rows_today is None:
-        return "flatten row count unreadable after the close"
+        return "flatten row count unreadable for today's session"
     if not isinstance(positions, int):
         if not rows_today:
-            return "no flatten rows after the close today (position count unknown)"
-        return "flatten rows landed after the close but the venue position count is unreadable"
+            return "no flatten rows for today's session (position count unknown)"
+        return "flatten rows landed for today's session but the venue position count is unreadable"
     if not rows_today:
-        return f"no flatten rows after the close today ({positions} position(s) still open at the venue)"
-    return f"{rows_today} flatten row(s) after the close but {positions} position(s) still open at the venue"
+        return f"no flatten rows for today's session ({positions} position(s) still open at the venue)"
+    return f"{rows_today} flatten row(s) for today's session but {positions} position(s) still open at the venue"
+
+
+def flatten_day_params(day_iso: str) -> list[tuple[str, str]]:
+    """Session-date filter for the flatten count, keyed on the client_order_id's own date.
+
+    ``submitted_at`` cannot name the session: the venue re-stamps an overnight-queued
+    flatten order at 04:01 ET the next day, which moved 31 of 2026-12-14's flatten rows
+    into the next day's ``attestation_feed.day`` bucket. The cid embeds the session date
+    (``flatten__<TICKER>__<YYYYMMDD>__<A|B>__<seq>``), so it is the only stable key.
+    """
+    day_key = day_iso.replace("-", "")
+    return [("kind", "eq.flatten"), ("client_order_id", f"like.flatten__%__{day_key}__%")]
 
 
 def stuck_claim_params(now_utc: datetime, age_minutes: int = 10) -> list[tuple[str, str]]:
@@ -461,7 +473,7 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     # 8b. the flatten sweep must have run once the session is over --------------------
     flatten = "pre-window"
     if now_et.weekday() < 5 and now_et.hour >= 16:
-        n_flat = count("attestation_feed", [("kind", "eq.flatten"), ("day", f"eq.{today}")], column="client_order_id")
+        n_flat = count("order_attestations", flatten_day_params(today), column="client_order_id")
         flatten = f"rows_today={n_flat if n_flat is not None else '?'}"
         verdict = flatten_alert(n_flat, venue_positions)
         if verdict:

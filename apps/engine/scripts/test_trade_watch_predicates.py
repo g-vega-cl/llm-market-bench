@@ -224,6 +224,15 @@ def test_a_flat_book_passes_even_when_the_row_count_is_unreadable():
     assert tw.flatten_alert(None, 0) is None
 
 
+def test_flatten_rows_are_counted_by_the_session_date_in_the_client_order_id():
+    """Overnight-queued orders are re-stamped at 04:01 ET the next day; the cid keeps the session."""
+    params = tw.flatten_day_params("2026-12-15")
+
+    assert ("kind", "eq.flatten") in params
+    assert any(column == "client_order_id" and "20261215" in value for column, value in params)
+    assert all(column != "day" for column, _ in params), "submitted_at::date is the next day for a queued order"
+
+
 # --- both accounts, and a broken read is not an empty account --------------------
 
 

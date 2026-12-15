@@ -10,6 +10,9 @@ from core.config import logger
 from trading.tape_stream import TapeBroadcaster
 
 RECEIPT_INTERVAL_SECONDS = 30
+# Inside the 150 s flatten window the idle sleep is the difference between one pass and
+# two: a pass is bounded by the venue calls, so re-enter as soon as it finishes.
+FLATTEN_INTERVAL_SECONDS = 5
 
 
 async def run_receipt_loop(
@@ -34,12 +37,15 @@ async def run_receipt_loop(
     logger.info(f"Starting receipt loop (interval={interval_seconds}s)")
     while True:
         now_et = datetime.now(ZoneInfo("America/New_York"))
+        in_window = False
         try:
             session = get_market_calendar().session_for(now_et.date())
             close_et = session[1] if session else None
-            if close_et is not None and in_flatten_window(now_et, close_et):
-                # No new trade receipts inside the flatten window: the flatten cancels
-                # live orders for the symbol, and a cancelled exit reads as mirrored.
+            in_window = close_et is not None and in_flatten_window(now_et, close_et)
+            if in_window:
+                # No new trade receipts inside the flatten window: the flatten refuses
+                # a symbol with a live order, so a receipt submitted now waits for the
+                # next session instead of being cancelled.
                 await flatten_receipts(close_et=close_et)
             else:
                 await drain_unattested_trades()
@@ -55,4 +61,4 @@ async def run_receipt_loop(
             logger.exception("Receipt loop failed")
             if broadcaster:
                 broadcaster.record_loop_error("receipts", type(exc).__name__, interval_seconds)
-        await asyncio.sleep(interval_seconds)
+        await asyncio.sleep(min(interval_seconds, FLATTEN_INTERVAL_SECONDS) if in_window else interval_seconds)

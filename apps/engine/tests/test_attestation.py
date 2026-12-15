@@ -33,6 +33,11 @@ class FakeClient:
         if self._raises is not None:
             raise self._raises
         self.requests.append(request)
+        # Market orders fill at once: a repeat flatten round must see the position it
+        # closed, not the same snapshot twice.
+        side = getattr(getattr(request, "side", None), "value", getattr(request, "side", ""))
+        delta = float(request.qty) * (1 if str(side).lower() == "buy" else -1)
+        self._positions = [(s, q + (delta if s == request.symbol else 0)) for s, q in self._positions]
         return SimpleNamespace(id=f"order-{len(self.requests)}")
 
     def get_all_positions(self):
@@ -78,6 +83,13 @@ class FakeQuery:
 
     def gte(self, column=None, value=None, *_a, **_k):
         self.gte_calls.append((column, value))
+        return self
+
+    def is_(self, *_a, **_k):
+        return self
+
+    @property
+    def not_(self):
         return self
 
     def order(self, *_a, **_k):
@@ -286,7 +298,13 @@ async def test_flatten_closes_every_non_zero_position():
 async def test_flatten_stops_after_max_attempts_per_ticker():
     client = FakeClient(positions=[("SPY", 1)])
     existing = [
-        {"symbol": "SPY", "client_order_id": f"flatten__SPY__20261202__A__{i}", "venue_account": "primary"}
+        {
+            "symbol": "SPY",
+            "client_order_id": f"flatten__SPY__20261202__A__{i}",
+            "venue_account": "primary",
+            "kind": "flatten",
+            "status": "FILLED",
+        }
         for i in (1, 2, 3)
     ]
     sb = FakeSB(select_rows=existing)

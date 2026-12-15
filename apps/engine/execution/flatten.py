@@ -8,24 +8,31 @@ import back into attestation would be circular.
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.config import logger
 from core.db import get_db_client
+from core.time_utils import EASTERN_TZ
 from execution.alpaca_broker import AlpacaBroker
 from execution.receipt_book import write_row as _write_attestation_row
-from execution.venue_side import PRIMARY
+from execution.venue_side import PRIMARY, venue_side
 
 FLATTEN_PREFIX = "flatten"
 FLATTEN_MAX_ATTEMPTS = 3
+FLATTEN_MAX_ROUNDS = 3
 # Stop this many seconds before the bell: a market order that arrives after it is
 # accepted and fills at the next open (2026-12-14: 31 buys queued overnight). Sized for
 # one REST round-trip after the last clock check, not just a tick boundary.
 FLATTEN_CLOSE_MARGIN_SECONDS = 5
-# A symbol with a trade receipt submitted this recently is still in flight (the picks
-# exits write up to close-2min). Flattening it now would cancel or wash-collide with it.
-FLATTEN_RECENT_RECEIPT_SECONDS = 60
+# A receipt book status that cannot have a live order behind it. SUBMITTED is absent on
+# purpose: the book's copy of a submitted receipt lags the venue's fill by the sync
+# cadence, so a submitted order is settled by the venue's open-orders read instead.
+_SETTLED_RECEIPT_STATUSES = frozenset(
+    {"FILLED", "REJECTED", "CANCELED", "EXPIRED", "ABANDONED", "SUPERSEDED", "DUPLICATE", "DISABLED"}
+)
+_FLATTEN_CID = re.compile(r"^flatten__.+__\d{8}__[AB]__\d+$")
 
 
 async def flatten_receipts(  # noqa: C901 - per-account, per-symbol recovery; each branch fails closed
@@ -41,12 +48,12 @@ async def flatten_receipts(  # noqa: C901 - per-account, per-symbol recovery; ea
 
     A flatten must send the opposite side to close, so it is the one order that can
     recreate the wash-trade condition. Three things keep it safe: it runs only after
-    the last exit family (``[close-150s, close)``), it cancels and re-reads that
-    account's open orders for the symbol before submitting, and its budget and
-    client_order_id both carry the account so two accounts cannot starve or
-    overwrite each other. The pass is time-boxed: each account stops at
-    ``close - 5s`` and skips a symbol whose account has a receipt from the last
-    minute, because a picks exit can still be in flight there.
+    the last exit family (``[close-150s, close)``), it skips a symbol with any open
+    order on that account (a live order may be a trade's own receipt, which is not the
+    flatten's to cancel), and it sizes from a position read made after the book is quiet.
+    The pass is time-boxed: each account stops at ``close - 5s`` and skips a symbol whose
+    trade receipt or ledger leg has not settled yet. Rounds repeat while something was
+    submitted, so a position that lands mid-pass is closed in the same call.
     """
     broker = broker or AlpacaBroker()
 
@@ -80,27 +87,43 @@ async def flatten_receipts(  # noqa: C901 - per-account, per-symbol recovery; ea
     sb_client = sb if sb is not None else get_db_client()
     used = _flatten_attempts(sb_client, now)
 
-    accounts = [(label, client) for label, client in clients.items() if client is not None]
     # The two accounts are independent, so one slow account must not starve the other
     # of the 150 s window (2026-12-14: the primary pass took 127 s and the secondary
     # then crossed the bell).
-    chunks = await asyncio.gather(
-        *[
-            _flatten_account(
-                broker=broker,
-                sb=sb_client,
-                label=label,
-                client=client,
-                used=used,
-                now=now,
-                deadline=deadline,
-                clock=_clock,
-                max_attempts=max_attempts,
-            )
-            for label, client in accounts
-        ]
-    )
-    results: list[dict[str, Any]] = [row for chunk in chunks for row in chunk]
+    accounts = [(label, client) for label, client in clients.items() if client is not None]
+    results: list[dict[str, Any]] = []
+    submitted_now: set[tuple[str, str]] = set()
+    for _round in range(FLATTEN_MAX_ROUNDS):
+        unsettled = _read_unsettled_trades(sb_client, now)
+        if isinstance(unsettled, str):
+            # Fail closed: a receipt book we cannot read is not a book with nothing live.
+            logger.error("[Alpaca] Flatten skipped: %s", unsettled)
+            break
+        chunks = await asyncio.gather(
+            *[
+                _flatten_account(
+                    broker=broker,
+                    sb=sb_client,
+                    label=label,
+                    client=client,
+                    used=used,
+                    now=now,
+                    deadline=deadline,
+                    clock=_clock,
+                    max_attempts=max_attempts,
+                    submitted_now=submitted_now,
+                    unsettled=unsettled,
+                )
+                for label, client in accounts
+            ]
+        )
+        round_results: list[dict[str, Any]] = [row for chunk in chunks for row in chunk]
+        results.extend(round_results)
+        # A round that submitted nothing is waiting on a live receipt, an open order or a
+        # spent budget; another read of the same state would only burn REST calls. A round
+        # that did submit re-reads the book: a receipt can land mid-pass (2026-12-15: V).
+        if not round_results:
+            break
     if not results:
         # Nothing submitted is a state worth naming: on 2026-12-10/11 the same silence also
         # meant "this function was never reached", and the two are indistinguishable in the log.
@@ -119,6 +142,8 @@ async def _flatten_account(
     deadline: datetime | None,
     clock: Any,
     max_attempts: int,
+    submitted_now: set[tuple[str, str]],
+    unsettled: list[tuple[str, str, str]],
 ) -> list[dict[str, Any]]:
     """Flatten one account's positions, stopping at ``deadline`` and before live legs."""
     from execution.attestation import _row, _submit, flatten_client_order_id
@@ -143,12 +168,14 @@ async def _flatten_account(
             continue
         if not ticker or qty == 0:
             continue
-        if _has_recent_receipt(sb, now, account_number or label, ticker):
-            logger.info(
-                "[Alpaca] Flatten %s on %s skipped: a trade receipt is still in flight",
-                ticker,
-                budget_key,
-            )
+        if (budget_key, ticker) in submitted_now:
+            # This pass already sent the closing order; let it fill before re-reading.
+            continue
+        reason = _receipt_conflict(sb, now, account_number or label, ticker) or _unsettled_reason(
+            unsettled, ticker, _side_for_label(label)
+        )
+        if reason:
+            logger.info("[Alpaca] Flatten %s on %s skipped: %s", ticker, budget_key, reason)
             continue
 
         seq = used.get((budget_key, ticker), 0) + 1
@@ -161,23 +188,17 @@ async def _flatten_account(
             )
             continue
 
-        leftover = await _cancel_open_orders_for_symbol(client, ticker)
-        if leftover:
-            logger.error(
-                "[Alpaca] Flatten %s on %s skipped: %d open order(s) still live",
-                ticker,
-                budget_key,
-                leftover,
-            )
+        conflict = await _open_order_conflict(client, ticker)
+        if conflict:
+            logger.info("[Alpaca] Flatten %s on %s skipped: %s", ticker, budget_key, conflict)
             continue
         if deadline is not None and clock() >= deadline:
             logger.warning("[Alpaca] Flatten %s stopped: past the pre-close deadline", label)
             break
 
-        # Re-read after the cancel. The quantity read before it includes orders the
-        # cancel just killed, and a fill landing between two REST reads is either
-        # counted twice or not at all — so the flatten sizes from one read, after the
-        # book is quiet.
+        # Re-read the position right before sizing: a fill landing between the list read
+        # and the submit is either counted twice or not at all, so size from one fresh
+        # read.
         try:
             held = await asyncio.to_thread(client.get_open_position, ticker)
             qty = int(float(getattr(held, "qty", 0) or 0))
@@ -193,6 +214,7 @@ async def _flatten_account(
         cid = flatten_client_order_id(ticker, now, seq, "A" if label == PRIMARY else "B")
         result = await _submit(client, ticker, side, abs(qty), cid)
         used[(budget_key, ticker)] = seq
+        submitted_now.add((budget_key, ticker))
         _write_attestation_row(
             sb,
             _row(
@@ -230,52 +252,136 @@ async def _flatten_account(
     return results
 
 
-def _has_recent_receipt(sb: Any, now: datetime, account: str, ticker: str) -> bool:
-    """Whether that account has a trade receipt for ``ticker`` submitted in the last minute."""
+def _day_start_utc(now: datetime) -> str:
+    """Midnight ET today in UTC: the oldest receipt or leg worth reading for a flatten."""
+    midnight = now.astimezone(EASTERN_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight.astimezone(UTC).isoformat()
+
+
+def _receipt_conflict(sb: Any, now: datetime, account: str, ticker: str) -> str | None:
+    """A trade receipt for (account, ticker) that is not settled enough to flatten over.
+
+    Only the receipt book's own transient states block: SUBMITTING (claimed, order may
+    be live), PENDING_OPEN (parked for the open), ERROR (may be retried) and UNKNOWN
+    (delivery unknown). A FILLED / REJECTED / CANCELED / EXPIRED row cannot collide with
+    the flatten, and SUBMITTED is settled by the venue's open-orders read instead — the
+    book's copy of a submitted receipt lags the fill until the next sync tick. The read
+    is per symbol because it happens right before the order: a stale snapshot would not
+    see a receipt claimed since the pass started.
+
+    Only today's rows count. A transient row from an earlier session is a permanent
+    gap the monitor already names (an ERROR that was never retried, a crashed claim);
+    letting it suppress every later close would quietly retire the flatten for that
+    account+symbol. The day bound reads ``submitted_at or refreshed_at`` because a
+    claim row is written before the order gets a stamp (submitted_at stays NULL).
+    """
     if sb is None:
-        return False
-    cutoff = (now - timedelta(seconds=FLATTEN_RECENT_RECEIPT_SECONDS)).isoformat()
+        return "receipt book unreadable"
+    day_start = now.astimezone(EASTERN_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
     try:
         res = (
             sb.table("order_attestations")
-            .select("symbol,venue_account,submitted_at")
+            .select("symbol,venue_account,status,submitted_at,refreshed_at")
             .eq("kind", "trade")
-            .gte("submitted_at", cutoff)
+            .eq("symbol", ticker)
+            .not_.in_("status", sorted(_SETTLED_RECEIPT_STATUSES | {"SUBMITTED"}))
+            .order("submitted_at", desc=True)
+            .limit(20)
             .execute()
         )
     except Exception:
-        logger.exception("[Alpaca] Could not read recent receipts before flattening %s", ticker)
-        return False
+        logger.exception("[Alpaca] Could not read receipts before flattening %s", ticker)
+        return "receipt book unreadable"
     for row in getattr(res, "data", None) or []:
         row_account = str(row.get("venue_account") or "")
         if row_account and row_account != str(account):
             continue
-        if str(row.get("symbol") or "").upper() == ticker:
-            return True
-    return False
+        status = str(row.get("status") or "").upper()
+        if status in _SETTLED_RECEIPT_STATUSES or status == "SUBMITTED":
+            continue
+        if not _stamped_today(row, day_start):
+            continue
+        return f"receipt {status or '?'} submitted {row.get('submitted_at') or '?'}"
+    return None
+
+
+def _stamped_today(row: dict[str, Any], day_start: datetime) -> bool:
+    """Whether a receipt row belongs to today's session (claim rows have no submitted_at)."""
+    stamp = row.get("submitted_at") or row.get("refreshed_at")
+    if not stamp:
+        return False
+    try:
+        when = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return when >= day_start
+
+
+def _read_unsettled_trades(sb: Any, now: datetime) -> list[tuple[str, str, str]] | str:
+    """Today's ledger legs whose receipt has not been claimed yet, read once per pass.
+
+    ``execute_trade`` inserts the trade with a NULL ``alpaca_status`` and only then
+    submits the receipt, so that gap is the one moment a leg exists with no receipt row
+    to read. Returns ``(ticker, side, reason)`` rows, or a string when the read failed.
+    """
+    if sb is None:
+        return "trades unreadable"
+    try:
+        res = (
+            sb.table("trades")
+            .select("id,ticker,signal,alpaca_status")
+            .is_("alpaca_status", "null")
+            .gte("executed_at", _day_start_utc(now))
+            .execute()
+        )
+    except Exception:
+        logger.exception("[Alpaca] Could not read today's trades before flattening")
+        return "trades unreadable"
+    unsettled: list[tuple[str, str, str]] = []
+    for row in getattr(res, "data", None) or []:
+        try:
+            side = venue_side(str(row.get("signal") or ""))
+        except ValueError:
+            continue
+        unsettled.append(
+            (str(row.get("ticker") or "").upper(), side, f"trade {row.get('id') or '?'} has no receipt yet")
+        )
+    return unsettled
+
+
+def _unsettled_reason(unsettled: list[tuple[str, str, str]], ticker: str, side: str) -> str | None:
+    for symbol, row_side, reason in unsettled:
+        if symbol == ticker and row_side == side:
+            return reason
+    return None
 
 
 def _side_for_label(label: str) -> str:
     return "buy" if label == PRIMARY else "sell"
 
 
-async def _cancel_open_orders_for_symbol(client: Any, ticker: str) -> int:
-    """Cancel every open order for ``ticker`` on one account and re-read to confirm."""
+async def _open_order_conflict(client: Any, ticker: str) -> str | None:
+    """An open order for ``ticker`` on this account; the flatten never cancels one.
+
+    A resting order may be another lane's trade receipt: cancelling it would rewrite
+    that trade's evidence as CANCELED, and sending the opposite side while it is live is
+    the wash condition Alpaca rejects. A leftover flatten order means this position is
+    already being closed. Either way the symbol waits for the next pass.
+    """
     try:
         from alpaca.trading.enums import QueryOrderStatus
         from alpaca.trading.requests import GetOrdersRequest
 
         req = GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[ticker])
         open_orders = await asyncio.to_thread(client.get_orders, filter=req)
-        for order in open_orders:
-            await asyncio.to_thread(client.cancel_order_by_id, order.id)
-        if not open_orders:
-            return 0
-        remaining = await asyncio.to_thread(client.get_orders, filter=req)
-        return len(remaining or [])
     except Exception:
-        logger.exception("[Alpaca] Could not cancel open orders for %s before flattening", ticker)
-        return 1
+        logger.exception("[Alpaca] Could not read open orders for %s before flattening", ticker)
+        return "open orders unreadable"
+    if open_orders:
+        first = str(getattr(open_orders[0], "client_order_id", "") or "?")
+        what = "flatten order" if _FLATTEN_CID.match(first) else "trade order"
+        return f"{len(open_orders)} open {what}(s) still live ({first})"
+    return None
 
 
 def _flatten_attempts(sb: Any, day: datetime) -> dict[tuple[str, str], int]:

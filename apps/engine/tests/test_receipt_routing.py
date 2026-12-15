@@ -53,12 +53,19 @@ class FakeClient:
         if self._raises is not None:
             raise self._raises
         self.requests.append(request)
+        # Market orders fill at once: a repeat flatten round must see the position it
+        # closed, not the same snapshot twice.
+        side = getattr(getattr(request, "side", None), "value", getattr(request, "side", ""))
+        delta = float(request.qty) * (1 if str(side).lower() == "buy" else -1)
+        self._positions = [(s, q + (delta if s == request.symbol else 0)) for s, q in self._positions]
         return SimpleNamespace(id=f"{self.account}-order-{len(self.requests)}")
 
     def get_orders(self, filter=None):
+        symbols = getattr(filter, "symbols", None)
         return [
             SimpleNamespace(id=f"open-{i}", client_order_id=cid, symbol=sym)
             for i, (sym, cid) in enumerate(self._open_orders)
+            if not symbols or sym in symbols
         ]
 
     def cancel_order_by_id(self, order_id):
@@ -96,8 +103,10 @@ class FakeQuery:
         self.table_name = table
         self.filters: dict[str, object] = {}
         self.kind: str | None = None
+        self.is_select = False
 
     def select(self, *_a, **_k):
+        self.is_select = True
         return self
 
     def eq(self, column=None, value=None, **_k):
@@ -107,7 +116,16 @@ class FakeQuery:
         return self
 
     def in_(self, column=None, values=None, **_k):
-        self.filters[column] = list(values or [])
+        if getattr(self, "negate_next", False):
+            self.negate_next = False
+            self.filters[f"not.in.{column or ''}"] = list(values or [])
+        else:
+            self.filters[column or ""] = list(values or [])
+        return self
+
+    @property
+    def not_(self):
+        self.negate_next = True
         return self
 
     def like(self, *_a, **_k):
@@ -115,6 +133,10 @@ class FakeQuery:
         return self
 
     def gte(self, *_a, **_k):
+        return self
+
+    def is_(self, column=None, value=None, **_k):
+        self.filters[f"is.{column}"] = value
         return self
 
     def limit(self, *_a, **_k):
@@ -138,6 +160,12 @@ class FakeQuery:
         if getattr(self, "_upserted", None) is not None:
             # The claim's `resolution=ignore-duplicates` insert returns the row it wrote.
             return SimpleNamespace(data=[self._upserted])
+        if self.is_select and self.table_name == "trades":
+            rows = [dict(r) for r in self.sb.day_trades]
+            ticker = self.filters.get("ticker")
+            if ticker:
+                rows = [r for r in rows if r.get("ticker") == ticker]
+            return SimpleNamespace(data=rows)
         status = self.filters.get("status")
         if status == att.PENDING_OPEN:
             return SimpleNamespace(data=[dict(r) for r in self.sb.parked])
@@ -146,7 +174,15 @@ class FakeQuery:
         if self.filters.get("like"):
             return SimpleNamespace(data=[dict(r) for r in self.sb.flatten_rows])
         if self.kind == "trade":
-            return SimpleNamespace(data=[dict(r) for r in self.sb.recent_trades])
+            rows = [dict(r) for r in self.sb.recent_trades]
+            symbol = self.filters.get("symbol")
+            if symbol:
+                rows = [r for r in rows if r.get("symbol") == symbol]
+            excluded = self.filters.get("not.in.status")
+            if isinstance(excluded, list) and excluded:
+                excluded_set = {str(s).upper() for s in excluded}
+                rows = [r for r in rows if str(r.get("status") or "").upper() not in excluded_set]
+            return SimpleNamespace(data=rows)
         return SimpleNamespace(data=[])
 
 
@@ -160,11 +196,13 @@ class FakeSB:
         dropped: list[dict] | None = None,
         flatten_rows: list[dict] | None = None,
         recent_trades: list[dict] | None = None,
+        day_trades: list[dict] | None = None,
     ) -> None:
         self.parked = parked or []
         self.dropped = dropped or []
         self.flatten_rows = flatten_rows or []
         self.recent_trades = recent_trades or []
+        self.day_trades = day_trades or []
         self.written: list[dict] = []
         self.updated: list[dict] = []
         self.on_conflict: str | None = None
@@ -387,19 +425,36 @@ async def test_flatten_submits_on_the_account_holding_the_position():
     assert {r["venue_account"] for r in sb.rows("flatten")} == {"PA3PRIMARY", "PA3SECOND"}
 
 
-async def test_flatten_cancels_that_accounts_open_orders_first():
+async def test_flatten_never_cancels_a_trade_order_and_skips_that_symbol():
     primary = FakeClient(
         account="PA3PRIMARY",
-        positions=[("SPY", 2)],
+        positions=[("SPY", 2), ("QQQ", 1)],
         open_orders=[("SPY", "sector__SPY__SELL__abc")],
     )
     secondary = FakeClient(account="PA3SECOND")
     broker = await _broker(primary, secondary)
 
-    await att.flatten_receipts(broker=broker, sb=FakeSB(), now_utc=_at("15:58"))
+    results = await att.flatten_receipts(broker=broker, sb=FakeSB(), now_utc=_at("15:58"))
 
-    assert primary.cancelled == ["open-0"]
-    assert len(primary.requests) == 1
+    assert primary.cancelled == [], "a trade receipt's order is not the flatten's to cancel"
+    assert [r["ticker"] for r in results] == ["QQQ"]
+    assert [str(r.symbol) for r in primary.requests] == ["QQQ"]
+
+
+async def test_flatten_skips_a_symbol_with_its_own_order_still_open():
+    primary = FakeClient(
+        account="PA3PRIMARY",
+        positions=[("SPY", 2), ("QQQ", 1)],
+        open_orders=[("SPY", "flatten__SPY__20261207__A__1")],
+    )
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+
+    results = await att.flatten_receipts(broker=broker, sb=FakeSB(), now_utc=_at("15:58"))
+
+    assert primary.cancelled == [], "a retiring flatten order is already closing the position"
+    assert [r["ticker"] for r in results] == ["QQQ"]
+    assert [str(r.symbol) for r in primary.requests] == ["QQQ"]
 
 
 async def test_flatten_budget_is_per_account():
@@ -440,7 +495,7 @@ async def test_flatten_stops_at_the_pre_close_deadline():
     secondary = FakeClient(account="PA3SECOND")
     broker = await _broker(primary, secondary)
     # clock: pre-loop, post-cancel, pre-submit (all before close-5s), then a late tick.
-    ticks = iter([_at("15:59:30"), _at("15:59:31"), _at("15:59:35"), _at("15:59:56")])
+    ticks = iter([_at("15:59:30"), _at("15:59:31"), _at("15:59:35"), _at("15:59:56"), _at("15:59:57")])
 
     results = await att.flatten_receipts(
         broker=broker,
@@ -472,7 +527,7 @@ async def test_flatten_rechecks_the_clock_before_submitting():
     assert primary.requests == [], "the clock is checked again immediately before the submit"
 
 
-async def test_flatten_skips_a_symbol_with_a_receipt_in_flight():
+async def test_flatten_skips_a_symbol_with_an_unsettled_receipt():
     primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2), ("QQQ", 1)])
     secondary = FakeClient(account="PA3SECOND")
     broker = await _broker(primary, secondary)
@@ -481,6 +536,7 @@ async def test_flatten_skips_a_symbol_with_a_receipt_in_flight():
             {
                 "symbol": "SPY",
                 "venue_account": "PA3PRIMARY",
+                "status": "SUBMITTING",
                 "submitted_at": "2026-12-07T20:57:55+00:00",
             }
         ]
@@ -490,7 +546,147 @@ async def test_flatten_skips_a_symbol_with_a_receipt_in_flight():
 
     assert [r["ticker"] for r in results] == ["QQQ"]
     request_symbols = [str(getattr(r, "symbol", "")) for r in primary.requests]
-    assert request_symbols == ["QQQ"], "a receipt submitted in the last minute owns the symbol"
+    assert request_symbols == ["QQQ"], "a receipt still being submitted owns the symbol"
+
+
+async def test_a_stale_transient_receipt_from_a_prior_session_does_not_block():
+    """2026-12-01 ERROR left behind must not retire every later close for SPY."""
+    primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    sb = FakeSB(
+        recent_trades=[
+            {
+                "symbol": "SPY",
+                "venue_account": "PA3PRIMARY",
+                "status": "ERROR",
+                "submitted_at": "2026-12-04T20:57:55+00:00",
+                "refreshed_at": "2026-12-04T20:57:55+00:00",
+            }
+        ]
+    )
+
+    results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58"))
+
+    assert [r["ticker"] for r in results] == ["SPY"]
+
+
+async def test_a_claim_row_with_no_submitted_at_is_judged_by_refreshed_at():
+    """A SUBMITTING claim has submitted_at NULL; today's claim blocks, a stale one does not."""
+    primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2), ("QQQ", 1)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    today = FakeSB(
+        recent_trades=[
+            {
+                "symbol": "SPY",
+                "venue_account": "PA3PRIMARY",
+                "status": "SUBMITTING",
+                "submitted_at": None,
+                "refreshed_at": "2026-12-07T20:57:55+00:00",
+            }
+        ]
+    )
+
+    results = await att.flatten_receipts(broker=broker, sb=today, now_utc=_at("15:58"))
+    assert [r["ticker"] for r in results] == ["QQQ"]
+
+    stale_primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2)])
+    stale_secondary = FakeClient(account="PA3SECOND")
+    stale_broker = await _broker(stale_primary, stale_secondary)
+    stale = FakeSB(
+        recent_trades=[
+            {
+                "symbol": "SPY",
+                "venue_account": "PA3PRIMARY",
+                "status": "PENDING_OPEN",
+                "submitted_at": None,
+                "refreshed_at": "2026-12-04T20:57:55+00:00",
+            }
+        ]
+    )
+
+    results = await att.flatten_receipts(broker=stale_broker, sb=stale, now_utc=_at("15:58"))
+    assert [r["ticker"] for r in results] == ["SPY"]
+
+
+async def test_flatten_does_not_skip_a_symbol_after_its_receipt_filled():
+    primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    sb = FakeSB(
+        recent_trades=[
+            {
+                "symbol": "SPY",
+                "venue_account": "PA3PRIMARY",
+                "status": "FILLED",
+                "submitted_at": "2026-12-07T20:57:55+00:00",
+            }
+        ]
+    )
+
+    results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58"))
+
+    assert [r["ticker"] for r in results] == ["SPY"], "a filled receipt cannot collide with the flatten"
+
+
+async def test_flatten_skips_a_ledger_trade_whose_receipt_is_not_claimed_yet():
+    primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2), ("QQQ", 1)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    sb = FakeSB(
+        day_trades=[{"id": "t-live", "ticker": "SPY", "signal": "BUY", "alpaca_status": None}],
+    )
+
+    results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58"))
+
+    assert [r["ticker"] for r in results] == ["QQQ"]
+    assert [str(r.symbol) for r in primary.requests] == ["QQQ"]
+
+
+async def test_flatten_re_reads_positions_and_catches_a_late_position():
+    primary = FakeClient(account="PA3PRIMARY", positions=[("AAPL", 1)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    original_submit = primary.submit_order
+
+    def submit_and_a_late_trade_lands(request):
+        order = original_submit(request)
+        # A late receipt fills after the first round read the book.
+        primary._positions = [("V", -1.0)]
+        return order
+
+    primary.submit_order = submit_and_a_late_trade_lands
+
+    results = await att.flatten_receipts(broker=broker, sb=FakeSB(), now_utc=_at("15:58"))
+
+    assert [r["ticker"] for r in results] == ["AAPL", "V"], "a second round catches what landed mid-pass"
+
+
+async def test_flatten_never_sends_a_second_order_for_the_same_symbol_in_one_pass():
+    primary = FakeClient(account="PA3PRIMARY", positions=[("SPY", 2)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+
+    def submit_without_fill(request):
+        primary.requests.append(request)
+        return SimpleNamespace(id=f"no-fill-{len(primary.requests)}")
+
+    primary.submit_order = submit_without_fill
+
+    results = await att.flatten_receipts(broker=broker, sb=FakeSB(), now_utc=_at("15:58"))
+
+    assert [r["ticker"] for r in results] == ["SPY"]
+    assert len(primary.requests) == 1, "a position is not sold twice while its order is settling"
+
+
+async def test_a_null_trade_blocks_only_its_own_side():
+    from execution import flatten as fl
+
+    unsettled = [("SPY", "buy", "trade t1 has no receipt yet")]
+
+    assert fl._unsettled_reason(unsettled, "SPY", "sell") is None
+    assert fl._unsettled_reason(unsettled, "SPY", "buy") == "trade t1 has no receipt yet"
 
 
 def _et(hhmm: str) -> datetime:

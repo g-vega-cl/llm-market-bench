@@ -277,8 +277,121 @@ def _write_receipt(tmp_path: Path, lane: str, payload: dict) -> None:
     (tmp_path / f"predictor_lane_{lane}.json").write_text(json.dumps(payload))
 
 
-def _quiet_timers(monkeypatch):
+def _quiet_timers(monkeypatch, times=(None, None)):
     monkeypatch.setattr(watch, "timer_enabled", lambda lane: None)
+    monkeypatch.setattr(watch, "timer_times", lambda lane: times)
+
+
+def test_receipt_check_is_silent_before_the_first_timer_fire(monkeypatch, tmp_path):
+    """A freshly installed lane has no receipt yet; the next elapse is still ahead."""
+    monkeypatch.setattr(watch, "STATE_DIR", tmp_path)
+    now = datetime(2026, 12, 15, 12, 30, tzinfo=watch._ET)
+    next_elapse = datetime(2026, 12, 20, 19, 0, tzinfo=watch._ET).astimezone(UTC)
+    _quiet_timers(monkeypatch, (None, next_elapse))
+
+    assert watch.check_receipts(now=now) == []
+
+
+def test_receipt_check_reports_a_missing_receipt_after_the_first_slot(monkeypatch, tmp_path):
+    monkeypatch.setattr(watch, "STATE_DIR", tmp_path)
+    now = datetime(2026, 12, 21, 7, 30, tzinfo=watch._ET)
+    first_slot = datetime(2026, 12, 20, 19, 0, tzinfo=watch._ET).astimezone(UTC)
+    _quiet_timers(monkeypatch, (first_slot, first_slot + timedelta(days=7)))
+
+    problems = watch.check_receipts(now=now)
+
+    assert any("never recorded a run" in p for p in problems)
+
+
+def test_receipt_check_is_silent_midweek_after_a_healthy_sunday(monkeypatch, tmp_path):
+    finished = datetime(2026, 12, 13, 21, 0, tzinfo=watch._ET).astimezone(UTC)
+    for lane in watch.LANES:
+        _write_receipt(
+            tmp_path,
+            lane,
+            {
+                "status": "ok",
+                "finished_at": finished.isoformat(),
+                "steps": [],
+                "counts": {"rows": 16},
+            },
+        )
+    monkeypatch.setattr(watch, "STATE_DIR", tmp_path)
+    _quiet_timers(monkeypatch)
+
+    now = datetime(2026, 12, 16, 7, 30, tzinfo=watch._ET)
+    assert watch.check_receipts(now=now) == []
+
+
+def test_receipt_check_reports_a_missed_sunday_on_the_monday(monkeypatch, tmp_path):
+    finished = datetime(2026, 12, 13, 21, 0, tzinfo=watch._ET).astimezone(UTC)
+    for lane in watch.LANES:
+        _write_receipt(
+            tmp_path,
+            lane,
+            {
+                "status": "ok",
+                "finished_at": finished.isoformat(),
+                "steps": [],
+                "counts": {"rows": 16},
+            },
+        )
+    monkeypatch.setattr(watch, "STATE_DIR", tmp_path)
+    _quiet_timers(monkeypatch)
+
+    now = datetime(2026, 12, 21, 7, 30, tzinfo=watch._ET)
+    problems = watch.check_receipts(now=now)
+
+    assert any("no run for 2026-12-20 19:00 ET slot" in p for p in problems), problems
+
+
+def test_receipt_check_waits_for_grace_after_the_slot(monkeypatch, tmp_path):
+    finished = datetime(2026, 12, 13, 21, 0, tzinfo=watch._ET).astimezone(UTC)
+    for lane in watch.LANES:
+        _write_receipt(
+            tmp_path,
+            lane,
+            {
+                "status": "ok",
+                "finished_at": finished.isoformat(),
+                "steps": [],
+                "counts": {"rows": 16},
+            },
+        )
+    monkeypatch.setattr(watch, "STATE_DIR", tmp_path)
+    _quiet_timers(monkeypatch)
+
+    now = datetime(2026, 12, 20, 19, 30, tzinfo=watch._ET)
+    assert watch.check_receipts(now=now) == []
+
+
+def test_timer_times_parses_systemctl_unix_timestamps(monkeypatch):
+    seen = []
+
+    def fake_run(args, **kwargs):
+        seen.append(args)
+        return CompletedProcess(
+            args,
+            0,
+            "LastTriggerUSec=@1766181000\nNextElapseUSecRealtime=@1797811200\n",
+            "",
+        )
+
+    monkeypatch.setattr(watch.subprocess, "run", fake_run)
+
+    last_trigger, next_elapse = watch.timer_times("sector")
+
+    assert last_trigger == datetime.fromtimestamp(1766181000, UTC)
+    assert next_elapse == datetime.fromtimestamp(1797811200, UTC)
+    assert "--timestamp=unix" in seen[0]
+
+
+def test_last_expected_slot_uses_the_previous_week_before_the_slot():
+    sunday_before = datetime(2026, 12, 20, 18, 0, tzinfo=watch._ET)
+    sunday_at = datetime(2026, 12, 20, 19, 0, tzinfo=watch._ET)
+
+    assert watch.last_expected_slot("sector", sunday_before).date().isoformat() == "2026-12-13"
+    assert watch.last_expected_slot("sector", sunday_at).date().isoformat() == "2026-12-20"
 
 
 def test_receipt_check_reports_missing_lane(monkeypatch, tmp_path):
@@ -291,13 +404,14 @@ def test_receipt_check_reports_missing_lane(monkeypatch, tmp_path):
 
 
 def test_receipt_check_reports_a_missed_week(monkeypatch, tmp_path):
-    stale = (datetime.now(UTC) - timedelta(hours=60)).isoformat()
+    now = datetime(2026, 12, 21, 7, 30, tzinfo=watch._ET)
+    stale = (now - timedelta(days=8)).astimezone(UTC).isoformat()
     for lane in watch.LANES:
         _write_receipt(tmp_path, lane, {"status": "ok", "finished_at": stale, "steps": []})
     monkeypatch.setattr(watch, "STATE_DIR", tmp_path)
     _quiet_timers(monkeypatch)
 
-    problems = watch.check_receipts()
+    problems = watch.check_receipts(now=now)
 
     assert any("h ago" in p for p in problems), problems
 

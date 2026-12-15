@@ -8,8 +8,10 @@ Checks, in order of what actually costs money:
 4. the FRED series cache is fresh enough for the keyless macro path,
 5. the order-status sync ran within the last 90 minutes while the session is open.
 
-The receipt age limit is deliberately shorter than the weekly cadence: a lane
-that misses one Sunday must speak on the Monday, not a week later.
+Receipt freshness is judged against each lane's own weekly slot, not a fixed
+hour age: a healthy Sunday run must stay quiet all week, while a missed Sunday
+speaks on the Monday. A timer that has never triggered and whose first elapse
+is still ahead is pending install, not a failure.
 
 Any failed check prints one line and the process exits 0, so a Hermes
 ``no_agent`` job stays quiet unless something is wrong.
@@ -38,12 +40,19 @@ DEFAULT_DB_URL = "http://127.0.0.1:3001"
 
 MAX_CYCLE_AGE_DAYS = 3
 MAX_CACHE_AGE_DAYS = 5
-MAX_RECEIPT_AGE_HOURS = 48
 MAX_RUNNING_HOURS = 2
 EXPECTED_MODELS = 4
 EXPECTED_TIMEFRAMES = 4
 EXPECTED_SECTOR_ROWS = EXPECTED_MODELS * EXPECTED_TIMEFRAMES
 LANES = ("sector", "daily-ar", "autoresearch")
+# Mirrors OnCalendar in scripts/install-predictor-lane-units.sh:
+# weekday (Monday=0), hour, minute, all America/New_York.
+LANE_SCHEDULES = {
+    "sector": (6, 19, 0),
+    "daily-ar": (6, 19, 30),
+    "autoresearch": (6, 20, 0),
+}
+SLOT_GRACE_HOURS = 3
 
 
 def receipt_path(lane: str) -> Path:
@@ -170,7 +179,64 @@ def timer_enabled(lane: str) -> str | None:
     return None if state == "enabled" else f"{unit} is {state or 'missing'}"
 
 
-def check_receipts() -> list[str]:
+def _parse_systemd_timestamp(value: str | None) -> datetime | None:
+    """Parse `systemctl --timestamp=unix` output ('@1765...' or empty)."""
+    if not value:
+        return None
+    raw = value.strip().lstrip("@")
+    try:
+        return datetime.fromtimestamp(int(raw), UTC)
+    except (TypeError, ValueError):
+        return None
+
+
+def timer_times(lane: str) -> tuple[datetime | None, datetime | None]:
+    """(last trigger, next elapse) for a lane timer; both None when unknown.
+
+    ``LastTriggerUSec`` is empty until the timer fires at least once, which is
+    how a freshly installed lane is told apart from one that fired and wrote no
+    receipt.
+    """
+    unit = f"llm-bench-predictor-{lane}.timer"
+    try:
+        proc = subprocess.run(
+            [
+                "systemctl",
+                "--user",
+                "show",
+                "--timestamp=unix",
+                unit,
+                "-p",
+                "LastTriggerUSec",
+                "-p",
+                "NextElapseUSecRealtime",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    props = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+    return (
+        _parse_systemd_timestamp(props.get("LastTriggerUSec")),
+        _parse_systemd_timestamp(props.get("NextElapseUSecRealtime")),
+    )
+
+
+def last_expected_slot(lane: str, now: datetime | None = None) -> datetime:
+    """Most recent scheduled start for a lane, in America/New_York."""
+    now = (now or datetime.now(_ET)).astimezone(_ET)
+    weekday, hour, minute = LANE_SCHEDULES[lane]
+    slot = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    slot -= timedelta(days=(now.weekday() - weekday) % 7)
+    if slot > now:
+        slot -= timedelta(days=7)
+    return slot
+
+
+def check_receipts(now: datetime | None = None) -> list[str]:
+    now = now or datetime.now(UTC)
     problems = []
     for lane in LANES:
         timer_problem = timer_enabled(lane)
@@ -179,6 +245,9 @@ def check_receipts() -> list[str]:
 
         path = receipt_path(lane)
         if not path.exists():
+            last_trigger, next_elapse = timer_times(lane)
+            if last_trigger is None and next_elapse is not None and next_elapse > now:
+                continue  # installed, but its first slot has not arrived yet
             problems.append(f"lane {lane}: never recorded a run ({path.name})")
             continue
         try:
@@ -191,7 +260,7 @@ def check_receipts() -> list[str]:
         if status == "running":
             started = receipt.get("started_at")
             if started:
-                age = datetime.now(UTC) - parse_ts(str(started))
+                age = now - parse_ts(str(started))
                 if age > timedelta(hours=MAX_RUNNING_HOURS):
                     problems.append(
                         f"lane {lane}: stuck in running for {age.total_seconds() / 3600:.1f}h"
@@ -207,10 +276,13 @@ def check_receipts() -> list[str]:
 
         finished = receipt.get("finished_at")
         if finished:
-            age = datetime.now(UTC) - parse_ts(str(finished))
-            if age > timedelta(hours=MAX_RECEIPT_AGE_HOURS):
+            finished_at = parse_ts(str(finished))
+            slot = last_expected_slot(lane, now)
+            if finished_at < slot and now > slot + timedelta(hours=SLOT_GRACE_HOURS):
+                age_hours = (now - finished_at).total_seconds() / 3600
                 problems.append(
-                    f"lane {lane}: last run {age.total_seconds() / 3600:.0f}h ago"
+                    f"lane {lane}: no run for {slot:%Y-%m-%d %H:%M} ET slot "
+                    f"(last finished {age_hours:.0f}h ago)"
                 )
         elif status != "running":
             problems.append(f"lane {lane}: receipt has no finished_at")
@@ -355,7 +427,7 @@ def main() -> int:
     if args.verbose:
         print(
             "PREDICTOR LANE: healthy — cycle complete, no overdue rows, every timer enabled, "
-            "receipts and FRED cache fresh, order sync current"
+            "receipts current or not yet due, FRED cache fresh, order sync current"
         )
     return 0
 

@@ -13,6 +13,7 @@ from audit.strategy_trust import (
     TRUST_TABLE,
     adjust_p_values,
     always_valid_seq_p,
+    backfill_trust_history,
     build_daily_trust_history,
     classify_verdict,
     compute_active_returns,
@@ -484,3 +485,10 @@ def test_run_strategy_trust_audit_enforces_as_of_date_and_clamps_weekend_session
     assert wknd_row["session_date"] == dates[-1].isoformat()
     assert wknd_row["live_days"] == 11
     assert wknd_row["total_trades"] == 2
+
+
+def test_backfill_trust_history_defaults_to_180_sessions():
+    """Backfill window should cover the expanded 180D arena horizon by default."""
+    import inspect
+
+    assert inspect.signature(backfill_trust_history).parameters["days"].default == 180

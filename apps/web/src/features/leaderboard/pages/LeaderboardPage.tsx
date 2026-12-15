@@ -15,7 +15,11 @@ import { ArenaChartPanel } from '../components/ArenaChartPanel';
 import { ArenaReceiptsTape } from '../components/ArenaReceiptsTape';
 import { LeaderboardReceiptsStrip } from '../components/LeaderboardReceiptsStrip';
 import { PortfolioTrustAuditsTable } from '../components/PortfolioTrustAuditsTable';
-import { buildArenaFrame, buildFallbackArenaPayload } from '../lib/arena-timeline';
+import {
+    buildAlignedSpyReturnSeries,
+    buildArenaFrame,
+    buildFallbackArenaPayload,
+} from '../lib/arena-timeline';
 
 interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
@@ -27,8 +31,108 @@ interface LeaderboardPageProps {
     comparisonFetchFn?: () => Promise<ComparisonPayload>;
 }
 
-const INTRO_SWEEP_MS = 3500;
-const MANUAL_BASE_MS = 9000;
+const SWEEP_DURATION_MS = 16_000;
+const SWAP_DWELL_MS = 900;
+const END_DWELL_MS = 4_000;
+
+type PlaybackPhase =
+    | { kind: 'sweep' }
+    | { kind: 'swap_dwell'; remainingMs: number; sessionIdx: number }
+    | { kind: 'end_dwell'; remainingMs: number };
+
+function findFirstCrossedSwap(
+    prevProgress: number,
+    nextProgress: number,
+    swapSessions: Set<number>,
+    lastDwelledIdx: number,
+): number | null {
+    const startIdx = Math.max(Math.floor(prevProgress) + 1, lastDwelledIdx + 1);
+    const endIdx = Math.floor(nextProgress + 1e-6);
+    for (let idx = startIdx; idx <= endIdx; idx++) {
+        if (swapSessions.has(idx)) return idx;
+    }
+    return null;
+}
+
+interface StepResult {
+    phase: PlaybackPhase;
+    progress: number;
+    dwelledSessionIdx: number;
+    dwelling: boolean;
+}
+
+function advancePlaybackStep({
+    dt,
+    phase,
+    progress,
+    dwelledSessionIdx,
+    finalIndex,
+    swapSessions,
+}: {
+    dt: number;
+    phase: PlaybackPhase;
+    progress: number;
+    dwelledSessionIdx: number;
+    finalIndex: number;
+    swapSessions: Set<number>;
+}): StepResult {
+    let remainingDt = dt;
+    let activePhase = phase;
+    const dwelling = false;
+
+    if (activePhase.kind === 'swap_dwell') {
+        const nextRemain = activePhase.remainingMs - remainingDt;
+        if (nextRemain > 0) {
+            return {
+                phase: { ...activePhase, remainingMs: nextRemain },
+                progress,
+                dwelledSessionIdx,
+                dwelling: true,
+            };
+        }
+        activePhase = { kind: 'sweep' };
+        remainingDt = -nextRemain;
+    }
+
+    if (activePhase.kind === 'end_dwell') {
+        const nextRemain = activePhase.remainingMs - remainingDt;
+        if (nextRemain > 0) {
+            return {
+                phase: { kind: 'end_dwell', remainingMs: nextRemain },
+                progress,
+                dwelledSessionIdx,
+                dwelling: false,
+            };
+        }
+        return {
+            phase: { kind: 'sweep' },
+            progress: 0,
+            dwelledSessionIdx: -1,
+            dwelling: false,
+        };
+    }
+
+    const rawNext = Math.min(finalIndex, progress + (remainingDt / SWEEP_DURATION_MS) * finalIndex);
+    const swapIdx = findFirstCrossedSwap(progress, rawNext, swapSessions, dwelledSessionIdx);
+    if (swapIdx !== null) {
+        return {
+            phase: { kind: 'swap_dwell', remainingMs: SWAP_DWELL_MS, sessionIdx: swapIdx },
+            progress: swapIdx,
+            dwelledSessionIdx: swapIdx,
+            dwelling: true,
+        };
+    }
+
+    return {
+        phase:
+            rawNext >= finalIndex
+                ? { kind: 'end_dwell', remainingMs: END_DWELL_MS }
+                : { kind: 'sweep' },
+        progress: rawNext,
+        dwelledSessionIdx,
+        dwelling,
+    };
+}
 
 const useIsomorphicLayoutEffect =
     typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
@@ -53,23 +157,45 @@ export function LeaderboardPage({
         });
     }, [initialArenaPayload, initialComparisonData, initialTrustAudits]);
 
+    const spySeries = React.useMemo(
+        () =>
+            buildAlignedSpyReturnSeries(
+                arenaPayload.sessions,
+                initialComparisonData?.benchmarkData?.SPY ?? [],
+            ),
+        [arenaPayload.sessions, initialComparisonData],
+    );
+
     const totalSessions = arenaPayload.sessions.length;
     const finalIndex = Math.max(0, totalSessions - 1);
 
+    const swapSessionIndices = React.useMemo(() => {
+        const indices = new Set<number>();
+        for (let idx = 1; idx < totalSessions; idx++) {
+            const candidate = buildArenaFrame(arenaPayload, idx, 'playhead', null);
+            if (candidate.exitingIds.length > 0 || candidate.enteringIds.length > 0) {
+                indices.add(idx);
+            }
+        }
+        return indices;
+    }, [arenaPayload, totalSessions]);
+
     const [playheadProgress, setPlayheadProgress] = React.useState<number>(finalIndex);
-    const [playbackMode, setPlaybackMode] = React.useState<'idle' | 'intro' | 'manual'>('idle');
-    const [speed, setSpeed] = React.useState<1 | 2 | 5>(1);
+    const [isPlaying, setIsPlaying] = React.useState<boolean>(false);
+    const [isSwapDwelling, setIsSwapDwelling] = React.useState<boolean>(false);
     const [tapeMode, setTapeMode] = React.useState<'playhead' | 'latest'>('playhead');
     const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
 
     const hasStartedIntroRef = React.useRef(false);
     const progressRef = React.useRef<number>(finalIndex);
-    const speedRef = React.useRef<1 | 2 | 5>(speed);
-    speedRef.current = speed;
+    const phaseRef = React.useRef<PlaybackPhase>({ kind: 'sweep' });
+    const dwelledSessionRef = React.useRef<number>(-1);
+    const swapSessionsRef = React.useRef<Set<number>>(swapSessionIndices);
+    swapSessionsRef.current = swapSessionIndices;
 
     const sessionIndex = Math.min(finalIndex, Math.max(0, Math.floor(playheadProgress + 1e-6)));
 
-    // Start the one-shot 3.5s intro sweep before browser paint (skipped for SSR / reduced motion).
+    // Start the initial 16s loop before paint (skipped on SSR or prefers-reduced-motion).
     useIsomorphicLayoutEffect(() => {
         if (hasStartedIntroRef.current || totalSessions <= 1) return;
         hasStartedIntroRef.current = true;
@@ -80,74 +206,91 @@ export function LeaderboardPage({
         if (reduced) return;
 
         progressRef.current = 0;
+        dwelledSessionRef.current = -1;
+        phaseRef.current = { kind: 'sweep' };
         setPlayheadProgress(0);
-        setPlaybackMode('intro');
+        setIsSwapDwelling(false);
+        setIsPlaying(true);
     }, [totalSessions]);
 
-    // Drive intro and manual Play/Replay via one delta-time RAF clock without resetting on frame updates.
+    // Drive continuous 16s sweep, 900ms swap dwells, and 4s end-hold auto-replay via one RAF clock.
     React.useEffect(() => {
-        if (playbackMode === 'idle' || totalSessions <= 1) return;
-        if (progressRef.current >= finalIndex) {
-            setPlaybackMode('idle');
-            return;
-        }
+        if (!isPlaying || totalSessions <= 1) return;
 
         let rafId = 0;
         let lastTs = performance.now();
         const tick = (now: number) => {
             const dt = Math.max(0, now - lastTs);
             lastTs = now;
-            const durationMs =
-                playbackMode === 'intro' ? INTRO_SWEEP_MS : MANUAL_BASE_MS / speedRef.current;
-            const deltaProgress = durationMs > 0 ? (dt / durationMs) * finalIndex : finalIndex;
-            const nextProgress = Math.min(finalIndex, progressRef.current + deltaProgress);
-            progressRef.current = nextProgress;
-            setPlayheadProgress(nextProgress);
-            if (nextProgress < finalIndex) {
-                rafId = window.requestAnimationFrame(tick);
-            } else {
-                setPlaybackMode('idle');
+            const next = advancePlaybackStep({
+                dt,
+                phase: phaseRef.current,
+                progress: progressRef.current,
+                dwelledSessionIdx: dwelledSessionRef.current,
+                finalIndex,
+                swapSessions: swapSessionsRef.current,
+            });
+            phaseRef.current = next.phase;
+            dwelledSessionRef.current = next.dwelledSessionIdx;
+            if (next.progress !== progressRef.current) {
+                progressRef.current = next.progress;
+                setPlayheadProgress(next.progress);
             }
+            setIsSwapDwelling(next.dwelling);
+            rafId = window.requestAnimationFrame(tick);
         };
         rafId = window.requestAnimationFrame(tick);
         return () => window.cancelAnimationFrame(rafId);
-    }, [playbackMode, finalIndex, totalSessions]);
+    }, [isPlaying, finalIndex, totalSessions]);
 
     const frame = React.useMemo(
         () => buildArenaFrame(arenaPayload, sessionIndex, tapeMode, selectedPortfolioId),
         [arenaPayload, sessionIndex, tapeMode, selectedPortfolioId],
     );
 
+    const stopPlayback = React.useCallback(() => {
+        setIsPlaying(false);
+        setIsSwapDwelling(false);
+        phaseRef.current = { kind: 'sweep' };
+    }, []);
+
     const handleScrub = React.useCallback(
         (nextIdx: number) => {
             if (!Number.isFinite(nextIdx)) return;
             const clamped = Math.max(0, Math.min(finalIndex, nextIdx));
-            setPlaybackMode('idle');
+            stopPlayback();
             progressRef.current = clamped;
+            dwelledSessionRef.current = Math.floor(clamped);
             setPlayheadProgress(clamped);
         },
-        [finalIndex],
+        [finalIndex, stopPlayback],
     );
 
     const handleTogglePlay = React.useCallback(() => {
-        if (playbackMode !== 'idle') {
-            setPlaybackMode('idle');
+        if (totalSessions <= 1) return;
+        if (isPlaying) {
+            stopPlayback();
             return;
         }
         if (progressRef.current >= finalIndex) {
             progressRef.current = 0;
+            dwelledSessionRef.current = -1;
             setPlayheadProgress(0);
         }
-        setPlaybackMode('manual');
-    }, [playbackMode, finalIndex]);
+        phaseRef.current = { kind: 'sweep' };
+        setIsSwapDwelling(false);
+        setIsPlaying(true);
+    }, [isPlaying, finalIndex, totalSessions, stopPlayback]);
 
-    const handleCycleSpeed = React.useCallback(() => {
-        setSpeed((prev) => (prev === 1 ? 2 : prev === 2 ? 5 : 1));
-    }, []);
-
-    const handleSelectPortfolio = React.useCallback((portfolioId: string | null) => {
-        setSelectedPortfolioId(portfolioId);
-    }, []);
+    const handleSelectPortfolio = React.useCallback(
+        (portfolioId: string | null) => {
+            setSelectedPortfolioId(portfolioId);
+            if (portfolioId !== null) {
+                stopPlayback();
+            }
+        },
+        [stopPlayback],
+    );
 
     const handleClearModelFilter = React.useCallback(() => {
         setSelectedPortfolioId(null);
@@ -175,13 +318,13 @@ export function LeaderboardPage({
                         <ArenaChartPanel
                             payload={arenaPayload}
                             frame={frame}
+                            spySeries={spySeries}
                             trustAudits={initialTrustAudits}
-                            isPlaying={playbackMode !== 'idle'}
+                            isPlaying={isPlaying}
+                            isSwapDwelling={isSwapDwelling}
                             playheadProgress={playheadProgress}
-                            speed={speed}
                             selectedPortfolioId={selectedPortfolioId}
                             onTogglePlay={handleTogglePlay}
-                            onCycleSpeed={handleCycleSpeed}
                             onScrub={handleScrub}
                             onSelectPortfolio={handleSelectPortfolio}
                         />

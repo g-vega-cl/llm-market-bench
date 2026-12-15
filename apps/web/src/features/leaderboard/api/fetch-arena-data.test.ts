@@ -198,7 +198,39 @@ describe('fetchArenaPayload', () => {
                     rolling_60d_excess_pct: 4.5,
                     up_day_excess_bps: 4,
                     down_day_excess_bps: 2,
-                    alpaca_match_pct: 72,
+                    alpaca_match_pct: 98,
+                    auditor_passed: true,
+                    auditor_checked_at: null,
+                },
+                pIneligible: {
+                    portfolio_id: 'pIneligible',
+                    as_of_date: '2026-10-02',
+                    computed_at: '2026-10-02T21:00:00Z',
+                    verdict: 'COLLECTING DATA',
+                    verdict_reason: '',
+                    live_days: 42,
+                    days_needed: 163,
+                    total_trades: 28,
+                    last_trade_at: '2026-10-02T15:50:00Z',
+                    portfolio_return_pct: 15,
+                    spy_return_pct: 1.5,
+                    excess_return_pct: 13.5,
+                    max_drawdown_pct: 3,
+                    info_ratio: 1.5,
+                    capm_alpha_annualized: 18,
+                    capm_beta: 0.9,
+                    p_hac: 0.2,
+                    p_boot: 0.2,
+                    p_seq: 0.796,
+                    q_bh: 0.584,
+                    p_holm: 0.9,
+                    cohort_size: 43,
+                    is_decaying: false,
+                    cusum_z: 0,
+                    rolling_60d_excess_pct: 13.5,
+                    up_day_excess_bps: 10,
+                    down_day_excess_bps: 2,
+                    alpaca_match_pct: 100,
                     auditor_passed: true,
                     auditor_checked_at: null,
                 },
@@ -206,7 +238,115 @@ describe('fetchArenaPayload', () => {
         });
 
         expect(payload.sessions).toEqual(['2026-10-01', '2026-10-02']);
-        expect(payload.dailyTop5['2026-10-02']?.[0]?.portfolio_id).toBe('p1');
+        expect(payload.dailyTop5['2026-10-02']?.map((r) => r.portfolio_id)).toEqual(['p1']);
+    });
+
+    it('filters trust history rows to eligible portfolios and spans 180 calendar days', async () => {
+        const historyRows = Array.from({ length: 110 }, (_, idx) => {
+            const d = new Date(Date.UTC(2026, 7, 1 + idx)).toISOString().slice(0, 10);
+            return [
+                {
+                    session_date: d,
+                    portfolio_id: 'p-short',
+                    trust_rank: 1,
+                    verdict: 'COLLECTING DATA',
+                    live_days: 40,
+                    days_needed: 160,
+                    total_trades: 25,
+                    excess_return_pct: 12,
+                    p_seq: 0.6,
+                    q_bh: 0.5,
+                    alpaca_match_pct: 100,
+                },
+                {
+                    session_date: d,
+                    portfolio_id: 'p-mature',
+                    trust_rank: 6,
+                    verdict: 'NO EDGE',
+                    live_days: 65,
+                    days_needed: 200,
+                    total_trades: 30,
+                    excess_return_pct: 4.5,
+                    p_seq: 0.4,
+                    q_bh: 0.5,
+                    alpaca_match_pct: 99,
+                },
+            ];
+        }).flat();
+
+        let capturedLimit: number | undefined;
+        let capturedInValues: unknown[] | undefined;
+        mockFrom.mockImplementation((table: string) => {
+            if (table === 'portfolio_trust_audit_history') {
+                const chain = makeQueryChain({ data: historyRows, error: null });
+                chain.in = vi.fn((_col: string, vals: unknown[]) => {
+                    capturedInValues = vals;
+                    return chain;
+                });
+                chain.limit = vi.fn((n: number) => {
+                    capturedLimit = n;
+                    return chain;
+                });
+                return chain;
+            }
+            return makeQueryChain({ data: [], error: null });
+        });
+
+        const baseAudit = {
+            as_of_date: '2026-11-18',
+            computed_at: '2026-11-18T21:00:00Z',
+            verdict_reason: '',
+            days_needed: 200,
+            last_trade_at: '2026-11-18T15:50:00Z',
+            portfolio_return_pct: 6,
+            spy_return_pct: 1.5,
+            excess_return_pct: 4.5,
+            max_drawdown_pct: 3,
+            info_ratio: 0.7,
+            capm_alpha_annualized: 5,
+            capm_beta: 0.9,
+            p_hac: 0.3,
+            p_boot: 0.3,
+            p_seq: 0.4,
+            q_bh: 0.5,
+            p_holm: 0.9,
+            cohort_size: 43,
+            is_decaying: false,
+            cusum_z: 0,
+            rolling_60d_excess_pct: 4.5,
+            up_day_excess_bps: 4,
+            down_day_excess_bps: 2,
+            alpaca_match_pct: 99,
+            auditor_passed: true,
+            auditor_checked_at: null,
+        } as const;
+
+        const payload = await fetchArenaPayload({
+            comparison: undefined,
+            trustAudits: {
+                'p-short': {
+                    ...baseAudit,
+                    portfolio_id: 'p-short',
+                    verdict: 'COLLECTING DATA',
+                    live_days: 40,
+                    total_trades: 25,
+                },
+                'p-mature': {
+                    ...baseAudit,
+                    portfolio_id: 'p-mature',
+                    verdict: 'NO EDGE',
+                    live_days: 65,
+                    total_trades: 30,
+                },
+            },
+        });
+
+        expect(capturedInValues).toEqual(['p-mature']);
+        expect(capturedLimit).toBeGreaterThanOrEqual(1000);
+        expect(payload.sessions).toHaveLength(110);
+        expect(payload.dailyTop5['2026-11-18']?.map((r) => [r.portfolio_id, r.trust_rank])).toEqual(
+            [['p-mature', 1]],
+        );
     });
 
     it('never attributes another model decision reasoning to an unrelated portfolio trade', async () => {
@@ -286,5 +426,106 @@ describe('fetchArenaPayload', () => {
         });
 
         expect(payload.trades[0]?.reasoning_excerpt).not.toContain('Unrelated model thesis');
+    });
+
+    it('ranks eligible historical snapshots using canonical VERDICT_TIER without promoting DECAYING rows', async () => {
+        mockFrom.mockImplementation((table: string) => {
+            if (table === 'portfolio_trust_audit_history') {
+                return makeQueryChain({
+                    data: [
+                        {
+                            session_date: '2026-10-02',
+                            portfolio_id: 'p-decay',
+                            trust_rank: 4,
+                            verdict: 'DECAYING',
+                            live_days: 65,
+                            days_needed: 180,
+                            total_trades: 30,
+                            excess_return_pct: 9,
+                            p_seq: 0.01,
+                            q_bh: 0.2,
+                            alpaca_match_pct: 99,
+                        },
+                        {
+                            session_date: '2026-10-02',
+                            portfolio_id: 'p-noedge',
+                            trust_rank: 3,
+                            verdict: 'NO EDGE',
+                            live_days: 65,
+                            days_needed: 210,
+                            total_trades: 30,
+                            excess_return_pct: 4,
+                            p_seq: 0.3,
+                            q_bh: 0.5,
+                            alpaca_match_pct: 99,
+                        },
+                        {
+                            session_date: '2026-10-02',
+                            portfolio_id: 'p-collect',
+                            trust_rank: 2,
+                            verdict: 'COLLECTING DATA',
+                            live_days: 40,
+                            days_needed: 190,
+                            total_trades: 20,
+                            excess_return_pct: 5,
+                            p_seq: 0.7,
+                            q_bh: 0.6,
+                            alpaca_match_pct: 99,
+                        },
+                    ],
+                    error: null,
+                });
+            }
+            return makeQueryChain({ data: [], error: null });
+        });
+
+        const baseAudit = {
+            as_of_date: '2026-11-18',
+            computed_at: '2026-11-18T21:00:00Z',
+            verdict: 'NO EDGE' as const,
+            verdict_reason: '',
+            live_days: 70,
+            days_needed: 200,
+            total_trades: 35,
+            last_trade_at: '2026-11-18T15:50:00Z',
+            portfolio_return_pct: 6,
+            spy_return_pct: 1.5,
+            excess_return_pct: 4.5,
+            max_drawdown_pct: 3,
+            info_ratio: 0.7,
+            capm_alpha_annualized: 5,
+            capm_beta: 0.9,
+            p_hac: 0.3,
+            p_boot: 0.3,
+            p_seq: 0.4,
+            q_bh: 0.5,
+            p_holm: 0.9,
+            cohort_size: 43,
+            is_decaying: false,
+            cusum_z: 0,
+            rolling_60d_excess_pct: 4.5,
+            up_day_excess_bps: 4,
+            down_day_excess_bps: 2,
+            alpaca_match_pct: 99,
+            auditor_passed: true,
+            auditor_checked_at: null,
+        };
+
+        const payload = await fetchArenaPayload({
+            comparison: undefined,
+            trustAudits: {
+                'p-decay': { ...baseAudit, portfolio_id: 'p-decay' },
+                'p-noedge': { ...baseAudit, portfolio_id: 'p-noedge' },
+                'p-collect': { ...baseAudit, portfolio_id: 'p-collect' },
+            },
+        });
+
+        expect(payload.dailyTop5['2026-10-02']?.map((r) => [r.portfolio_id, r.trust_rank])).toEqual(
+            [
+                ['p-collect', 1],
+                ['p-noedge', 2],
+                ['p-decay', 3],
+            ],
+        );
     });
 });

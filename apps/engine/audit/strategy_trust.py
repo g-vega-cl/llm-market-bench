@@ -593,7 +593,7 @@ def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | No
     return evaluated
 
 
-def backfill_trust_history(client: Any | None = None, *, days: int = 90) -> list[dict[str, Any]]:
+def backfill_trust_history(client: Any | None = None, *, days: int = 180) -> list[dict[str, Any]]:
     """Backfill strictly point-in-time daily trust snapshots for the latest `days` SPY sessions."""
     if days <= 0:
         return []

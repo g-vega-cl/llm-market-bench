@@ -137,51 +137,81 @@ const AUDITS: Record<string, PortfolioTrustAudit> = {
 };
 
 describe('ArenaChartPanel', () => {
-    it('renders above-the-fold significance gate, SPY 0% baseline, and entering/exiting Top 5 cues', () => {
+    it('renders 180D framing, SPY = 0.0% baseline, synchronized SPY strip, grid legend, swap pulse, and zero speed toggle', () => {
         const onScrub = vi.fn();
         const onSelectPortfolio = vi.fn();
         const onTogglePlay = vi.fn();
-        const onCycleSpeed = vi.fn();
+        const spySeries = [
+            { date: '2026-10-01', price: 500, cumReturnPct: 0 },
+            { date: '2026-10-02', price: 525, cumReturnPct: 5 },
+        ];
+        const auditsWithEligible: Record<string, PortfolioTrustAudit> = {
+            ...AUDITS,
+            p2: {
+                ...AUDITS.p1,
+                portfolio_id: 'p2',
+                verdict: 'NO EDGE',
+                live_days: 72,
+                total_trades: 40,
+                alpaca_match_pct: 98,
+                excess_return_pct: 4.1,
+                p_seq: 0.45,
+            },
+        };
 
         const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);
         const { container } = render(
             <ArenaChartPanel
                 payload={PAYLOAD}
                 frame={frame}
-                trustAudits={AUDITS}
-                isPlaying={false}
-                speed={1}
+                spySeries={spySeries}
+                trustAudits={auditsWithEligible}
+                isPlaying={true}
+                isSwapDwelling={true}
                 selectedPortfolioId={null}
                 onTogglePlay={onTogglePlay}
-                onCycleSpeed={onCycleSpeed}
                 onScrub={onScrub}
                 onSelectPortfolio={onSelectPortfolio}
             />,
         );
 
-        expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/1 PROMOTED');
-        expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('p_seq 0.796');
-        expect(screen.getByText('SPY 0.0%')).toBeInTheDocument();
-        expect(screen.getByText(/DeepSeek V4.*\+0\.0% \[IN\]/)).toBeInTheDocument();
-        expect(screen.getByText(/Exited Top 5: Sys Sector Uncorr 7d/)).toBeInTheDocument();
+        expect(screen.getByText('180D Top 5 Trustworthy vs SPY')).toBeInTheDocument();
+        expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/2 PROMOTED');
+        expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent(
+            '1/2 cleared Arena bar',
+        );
+        expect(screen.getByText('SPY = 0.0% BENCHMARK')).toBeInTheDocument();
+        expect(screen.getByTestId('arena-spy-strip')).toBeInTheDocument();
+        expect(screen.getByTestId('arena-spy-readout')).toHaveTextContent('SPY ACTUAL +5.0%');
+        expect(screen.queryByRole('button', { name: /^[125]x$/ })).not.toBeInTheDocument();
+
+        const legend = screen.getByTestId('arena-top5-legend');
+        expect(legend.className).toContain('grid');
+        expect(legend.innerHTML).not.toContain('max-w-64');
+        expect(screen.getByText('#2 DeepSeek V4')).toBeInTheDocument();
+        expect(screen.getByText('+0.0% [IN]')).toBeInTheDocument();
+
+        const exitStatus = screen.getByTestId('arena-exit-status');
+        expect(exitStatus).toHaveTextContent('SWAP: OUT Sys Sector Uncorr 7d -> IN DeepSeek V4');
+        expect(exitStatus.className).toContain('text-accent');
 
         const exitingGroup = container.querySelector('[data-curve-status="exiting"]');
         expect(exitingGroup).toBeTruthy();
+        expect(screen.getByText('[OUT]')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /#1 Gemini 3.5 Flash Lite/ }));
         expect(onSelectPortfolio).toHaveBeenCalledWith('p1');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
         expect(onTogglePlay).toHaveBeenCalledTimes(1);
 
-        fireEvent.change(screen.getByLabelText('Scrub 90-day trading session'), {
+        fireEvent.change(screen.getByLabelText('Scrub 180-day trading session'), {
             target: { value: '0' },
         });
         expect(onScrub).toHaveBeenCalledWith(0);
-        expect(screen.getByTestId('arena-exit-status')).toBeInTheDocument();
     });
 
-    it('uses SVG clipPath and smoothly interpolated head marker during active Replay playback', () => {
+    it('uses SVG clipPath and smoothly interpolated head marker during active playback', () => {
         const frame = buildArenaFrame(PAYLOAD, 0, 'playhead', null);
         const { container } = render(
             <ArenaChartPanel
@@ -190,10 +220,8 @@ describe('ArenaChartPanel', () => {
                 trustAudits={AUDITS}
                 isPlaying={true}
                 playheadProgress={0.5}
-                speed={1}
                 selectedPortfolioId={null}
                 onTogglePlay={vi.fn()}
-                onCycleSpeed={vi.fn()}
                 onScrub={vi.fn()}
                 onSelectPortfolio={vi.fn()}
             />,
@@ -218,10 +246,8 @@ describe('ArenaChartPanel', () => {
                 trustAudits={AUDITS}
                 isPlaying={false}
                 playheadProgress={0.5}
-                speed={1}
                 selectedPortfolioId={null}
                 onTogglePlay={vi.fn()}
-                onCycleSpeed={vi.fn()}
                 onScrub={vi.fn()}
                 onSelectPortfolio={vi.fn()}
             />,
@@ -234,5 +260,38 @@ describe('ArenaChartPanel', () => {
         const playheadX = Number(playheadLine?.getAttribute('x1'));
         const headCenterX = Number(rects[0]?.getAttribute('x')) + 3;
         expect(Math.abs(headCenterX - playheadX)).toBeLessThan(0.5);
+    });
+
+    it('never leaks future SPY points past the playhead when paused on an integer session', () => {
+        const frame = buildArenaFrame(PAYLOAD, 0, 'playhead', null);
+        const spySeries = [
+            { date: '2026-10-01', price: 500, cumReturnPct: 0 },
+            { date: '2026-10-02', price: 525, cumReturnPct: 5 },
+        ];
+        const { container } = render(
+            <ArenaChartPanel
+                payload={PAYLOAD}
+                frame={frame}
+                spySeries={spySeries}
+                trustAudits={AUDITS}
+                isPlaying={false}
+                playheadProgress={0}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        const spyStrip = screen.getByTestId('arena-spy-strip');
+        expect(screen.getByTestId('arena-spy-readout')).toHaveTextContent('SPY ACTUAL +0.0%');
+        expect(screen.getByTestId('arena-spy-readout')).not.toHaveTextContent('+5.0%');
+        expect(spyStrip.querySelector('g[clip-path]')?.getAttribute('clip-path')).toBeTruthy();
+        const clipRect = container.querySelector('clipPath rect');
+        const playheadLine = container.querySelector('line[stroke="#f0a830"]');
+        expect(Number(clipRect?.getAttribute('width'))).toBeCloseTo(
+            Number(playheadLine?.getAttribute('x1')),
+            1,
+        );
     });
 });

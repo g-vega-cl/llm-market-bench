@@ -234,7 +234,7 @@ describe('LeaderboardPage live Top-5 arena', () => {
         expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('SPY');
 
         // Scrubbing back to Session 1 switches Top 5 to p2 and swaps the synced trade tape to MSFT.
-        fireEvent.change(screen.getByLabelText('Scrub 90-day trading session'), {
+        fireEvent.change(screen.getByLabelText('Scrub 180-day trading session'), {
             target: { value: '0' },
         });
         expect(screen.getByTestId('arena-session-readout')).toHaveTextContent(
@@ -307,7 +307,42 @@ function buildMultiSessionPayload(count: number): ArenaPayload {
     };
 }
 
-describe('LeaderboardPage smooth multi-session RAF playback', () => {
+function buildMultiSessionWithSwapPayload(count: number, swapIdx: number): ArenaPayload {
+    const base = buildMultiSessionPayload(count);
+    const p3Series = base.sessions.slice(swapIdx).map((date, idx) => ({
+        date,
+        excessPct: idx * 0.6,
+    }));
+    const dailyTop5 = { ...base.dailyTop5 };
+    base.sessions.forEach((date, idx) => {
+        if (idx >= swapIdx) {
+            dailyTop5[date] = [
+                base.dailyTop5[date][0],
+                {
+                    ...base.dailyTop5[date][1],
+                    portfolio_id: 'p3',
+                },
+            ];
+        }
+    });
+    return {
+        ...base,
+        dailyTop5,
+        excessSeries: { ...base.excessSeries, p3: p3Series },
+        portfolios: {
+            ...base.portfolios,
+            p3: {
+                portfolio_id: 'p3',
+                owner_id: 'deepseek/deepseek-v4',
+                name: 'DeepSeek V4',
+                entity_type: 'llm',
+                category_label: 'LLM',
+            },
+        },
+    };
+}
+
+describe('LeaderboardPage smooth 16s RAF playback, swap dwell, and auto-replay', () => {
     let nowMs = 0;
     let nextRafId = 1;
     let rafQueue = new Map<number, FrameRequestCallback>();
@@ -353,14 +388,21 @@ describe('LeaderboardPage smooth multi-session RAF playback', () => {
         }
     };
 
-    it('advances monotonically across 15 sessions during intro and Replay without snapping back', () => {
-        const payload = buildMultiSessionPayload(15);
+    const readSessionNumber = () => {
+        const text = screen.getByTestId('arena-session-readout').textContent ?? '';
+        const match = text.match(/Session (\d+) \/ 15/);
+        return match ? Number.parseInt(match[1], 10) : -1;
+    };
+
+    it('sweeps monotonically over 16s without speed selector, dwells on swaps, holds 4s, then auto-replays until user stops it', () => {
+        const payload = buildMultiSessionWithSwapPayload(15, 5);
         render(
             <LeaderboardPage
                 initialAtmosphere="dusk"
                 initialTrustAudits={{
                     p1: makeTrustAudit({ portfolio_id: 'p1', excess_return_pct: 11.2 }),
                     p2: makeTrustAudit({ portfolio_id: 'p2', excess_return_pct: 4.2 }),
+                    p3: makeTrustAudit({ portfolio_id: 'p3', excess_return_pct: 6.0 }),
                 }}
                 initialLatestSeal={SEAL}
                 initialArenaPayload={payload}
@@ -368,52 +410,57 @@ describe('LeaderboardPage smooth multi-session RAF playback', () => {
         );
 
         expect(screen.getByTestId('arena-session-readout')).toHaveTextContent('Session 1 / 15');
+        expect(screen.queryByRole('button', { name: /^[125]x$/ })).not.toBeInTheDocument();
 
-        const observedIndices: number[] = [];
-        const readSessionNumber = () => {
-            const text = screen.getByTestId('arena-session-readout').textContent ?? '';
-            const match = text.match(/Session (\d+) \/ 15/);
-            return match ? Number.parseInt(match[1], 10) : -1;
-        };
-
-        // Advance in 250ms steps across the 3500ms intro sweep; must never regress.
-        for (let step = 0; step < 16; step++) {
+        // Advance smoothly until the playhead crosses swap session index 5 (Session 6 / 15).
+        const observed: number[] = [];
+        for (let step = 0; step < 30; step++) {
             act(() => {
-                stepRaf(250);
+                stepRaf(400);
             });
-            observedIndices.push(readSessionNumber());
+            observed.push(readSessionNumber());
+            if (screen.getByTestId('arena-exit-status').textContent?.includes('SWAP:')) break;
         }
-
-        for (let i = 1; i < observedIndices.length; i++) {
-            expect(observedIndices[i]).toBeGreaterThanOrEqual(observedIndices[i - 1]);
+        for (let i = 1; i < observed.length; i++) {
+            expect(observed[i]).toBeGreaterThanOrEqual(observed[i - 1]);
         }
-        expect(observedIndices[observedIndices.length - 1]).toBe(15);
-        expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
+        expect(readSessionNumber()).toBe(6);
+        expect(screen.getByTestId('arena-exit-status')).toHaveTextContent(
+            'SWAP: OUT Sys Sector Uncorr 7d -> IN DeepSeek V4',
+        );
 
-        // Start Replay (1x = 9000ms), advance partway, switch speed to 5x mid-flight without resetting.
-        fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
-        expect(readSessionNumber()).toBe(1);
-
+        // During the 900ms swap dwell, advancing 500ms keeps the playhead pinned at Session 6.
         act(() => {
-            stepRaf(1500);
+            stepRaf(500);
         });
-        const midBeforeSpeed = readSessionNumber();
-        expect(midBeforeSpeed).toBeGreaterThan(2);
-        expect(midBeforeSpeed).toBeLessThan(15);
+        expect(readSessionNumber()).toBe(6);
 
-        fireEvent.click(screen.getByRole('button', { name: '1x' }));
-        fireEvent.click(screen.getByRole('button', { name: '2x' }));
-        expect(screen.getByRole('button', { name: '5x' })).toBeInTheDocument();
+        // After the remaining dwell finishes, playback resumes forward cleanly to Session 15.
+        for (let step = 0; step < 30; step++) {
+            act(() => {
+                stepRaf(500);
+            });
+            if (readSessionNumber() === 15) break;
+        }
+        expect(readSessionNumber()).toBe(15);
 
-        act(() => {
-            stepRaf(250);
-        });
-        expect(readSessionNumber()).toBeGreaterThanOrEqual(midBeforeSpeed);
-
+        // During the 4000ms end dwell, chart stays at Session 15 and still auto-replays after 4s.
         act(() => {
             stepRaf(2000);
         });
         expect(readSessionNumber()).toBe(15);
-        expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
+        act(() => {
+            stepRaf(2500);
+        });
+        expect(readSessionNumber()).toBe(1);
+
+        // Clicking a portfolio filter pill pauses auto-replay cleanly.
+        fireEvent.click(screen.getByRole('button', { name: /#1 Gemini 3.5 Flash Lite/ }));
+        expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+        const frozenSession = readSessionNumber();
+        act(() => {
+            stepRaf(3000);
+        });
+        expect(readSessionNumber()).toBe(frozenSession);
     });
 });

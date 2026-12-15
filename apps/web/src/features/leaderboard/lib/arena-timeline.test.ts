@@ -1,9 +1,12 @@
 import type { ArenaPayload, PortfolioTrustAudit } from '@llm-market-bench/database';
 import { describe, expect, it } from 'vitest';
 import {
+    buildAlignedSpyReturnSeries,
     buildArenaFrame,
     buildExcessReturnSeries,
     buildFallbackArenaPayload,
+    filterSessionsToCalendarWindow,
+    isArenaEligible,
     rankTrustAudits,
 } from './arena-timeline';
 
@@ -296,15 +299,96 @@ describe('arena-timeline', () => {
                 },
             },
             trustAudits: {
-                promoted: makeAudit({ portfolio_id: 'promoted', verdict: 'PROMOTED', p_seq: 0.02 }),
+                promoted: makeAudit({
+                    portfolio_id: 'promoted',
+                    verdict: 'PROMOTED',
+                    live_days: 75,
+                    total_trades: 24,
+                    alpaca_match_pct: 99,
+                    p_seq: 0.02,
+                }),
+                immature: makeAudit({
+                    portfolio_id: 'immature',
+                    verdict: 'COLLECTING DATA',
+                    live_days: 45,
+                    total_trades: 30,
+                    alpaca_match_pct: 100,
+                }),
             },
             trades: [],
         });
         expect(fallback.sessions).toEqual(['2026-10-01', '2026-10-02']);
-        expect(fallback.dailyTop5['2026-10-02']?.[0]?.portfolio_id).toBe('promoted');
+        expect(fallback.dailyTop5['2026-10-02']?.map((r) => r.portfolio_id)).toEqual(['promoted']);
         expect(fallback.excessSeries.promoted).toEqual([
             { date: '2026-10-01', excessPct: 0 },
             { date: '2026-10-02', excessPct: 1 },
+        ]);
+    });
+
+    it('enforces the Arena trustworthiness eligibility bar and 180D calendar window', () => {
+        const baseAudit: PortfolioTrustAudit = {
+            portfolio_id: 'eligible',
+            as_of_date: '2026-12-14',
+            computed_at: '2026-12-14T21:00:00Z',
+            verdict: 'NO EDGE',
+            verdict_reason: '',
+            live_days: 60,
+            days_needed: 180,
+            total_trades: 10,
+            last_trade_at: '2026-12-14T15:50:00Z',
+            portfolio_return_pct: 5,
+            spy_return_pct: 2,
+            excess_return_pct: 3,
+            max_drawdown_pct: 3,
+            info_ratio: 0.6,
+            capm_alpha_annualized: 4,
+            capm_beta: 0.9,
+            p_hac: 0.3,
+            p_boot: 0.3,
+            p_seq: 0.4,
+            q_bh: 0.5,
+            p_holm: 0.8,
+            cohort_size: 43,
+            is_decaying: false,
+            cusum_z: 0,
+            rolling_60d_excess_pct: 3,
+            up_day_excess_bps: 3,
+            down_day_excess_bps: 2,
+            alpaca_match_pct: 95,
+            auditor_passed: true,
+            auditor_checked_at: null,
+        };
+
+        expect(isArenaEligible(baseAudit)).toBe(true);
+        expect(isArenaEligible({ ...baseAudit, live_days: 59 })).toBe(false);
+        expect(isArenaEligible({ ...baseAudit, total_trades: 9 })).toBe(false);
+        expect(isArenaEligible({ ...baseAudit, alpaca_match_pct: 94.9 })).toBe(false);
+        expect(isArenaEligible({ ...baseAudit, auditor_passed: false })).toBe(false);
+        expect(isArenaEligible({ ...baseAudit, verdict: 'COLLECTING DATA' })).toBe(false);
+        expect(isArenaEligible({ ...baseAudit, verdict: 'DECAYING' })).toBe(false);
+
+        const sessions = filterSessionsToCalendarWindow([
+            '2026-06-01',
+            '2026-06-18',
+            '2026-08-21',
+            '2026-12-14',
+        ]);
+        expect(sessions).toEqual(['2026-06-18', '2026-08-21', '2026-12-14']);
+
+        expect(
+            buildAlignedSpyReturnSeries(
+                ['2026-08-21', '2026-10-01', '2026-12-14'],
+                [
+                    { date: '2026-08-01', price: 480 },
+                    { date: '2026-08-21', price: 500 },
+                    { date: '2026-10-01', price: 515 },
+                    { date: '2026-12-14', price: 550 },
+                ],
+            ),
+        ).toEqual([
+            { date: '2026-08-21', price: 500, cumReturnPct: 0 },
+            { date: '2026-10-01', price: 515, cumReturnPct: 3 },
+            { date: '2026-12-14', price: 550, cumReturnPct: 10 },
         ]);
     });
 });

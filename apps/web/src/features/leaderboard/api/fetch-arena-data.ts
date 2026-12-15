@@ -8,14 +8,33 @@ import type {
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
 import { getDbServerClient } from '~/lib/db';
 import {
+    ARENA_WINDOW_CALENDAR_DAYS,
     buildExcessReturnSeries,
     buildFallbackArenaPayload,
+    compareTrustMetrics,
+    filterArenaEligibleAudits,
+    filterSessionsToCalendarWindow,
     rankTrustAudits,
 } from '../lib/arena-timeline';
 import { getModelDisplayInfo } from '../lib/model-helper';
 
-const ARENA_HISTORY_SESSIONS = 90;
 const MAX_REASONING_CHARS = 200;
+const ARENA_HISTORY_QUERY_LIMIT = 4000;
+const ARENA_TRADES_QUERY_LIMIT = 1200;
+const IN_FILTER_CHUNK_SIZE = 100;
+
+async function fetchInChunks<T>(
+    ids: string[],
+    fetcher: (chunk: string[]) => Promise<T[]>,
+): Promise<T[]> {
+    if (ids.length === 0) return [];
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += IN_FILTER_CHUNK_SIZE) {
+        chunks.push(ids.slice(i, i + IN_FILTER_CHUNK_SIZE));
+    }
+    const batches = await Promise.all(chunks.map(fetcher));
+    return batches.flat();
+}
 
 interface RawTradeRow {
     id: string;
@@ -53,19 +72,25 @@ function excerptReasoning(raw: string | null | undefined): string {
     return `${compact.slice(0, MAX_REASONING_CHARS - 1).trimEnd()}…`;
 }
 
-async function fetchTrustHistoryRows(): Promise<PortfolioTrustHistoryRow[]> {
+async function fetchTrustHistoryRows(
+    eligibleIds: string[],
+    hasAuditGate: boolean,
+): Promise<PortfolioTrustHistoryRow[]> {
     try {
         const db = getDbServerClient();
-        const { data, error } = await db
+        let query = db
             // biome-ignore lint/suspicious/noExplicitAny: Table lands with migration 20261214170000
             .from('portfolio_trust_audit_history' as any)
             .select(
                 'session_date, portfolio_id, trust_rank, verdict, live_days, days_needed, total_trades, excess_return_pct, p_seq, q_bh, alpaca_match_pct',
-            )
-            .lte('trust_rank', 5)
+            );
+
+        query = hasAuditGate ? query.in('portfolio_id', eligibleIds) : query.lte('trust_rank', 5);
+
+        const { data, error } = await query
             .order('session_date', { ascending: false })
             .order('trust_rank', { ascending: true })
-            .limit(ARENA_HISTORY_SESSIONS * 5);
+            .limit(ARENA_HISTORY_QUERY_LIMIT);
 
         if (error || !Array.isArray(data)) {
             return [];
@@ -213,7 +238,7 @@ async function fetchArenaTradeReceipts(
 
         const { data: rawTrades, error: tradesErr } = await tradesQuery
             .order('executed_at', { ascending: false })
-            .limit(400);
+            .limit(ARENA_TRADES_QUERY_LIMIT);
         if (tradesErr || !Array.isArray(rawTrades) || rawTrades.length === 0) {
             return [];
         }
@@ -225,17 +250,21 @@ async function fetchArenaTradeReceipts(
             new Set(trades.map((t) => t.decision_id).filter((id): id is string => Boolean(id))),
         );
 
-        const [decByIdRes, decByTradeRes, decByTickerRes, anchorRes] = await Promise.all([
-            decisionIds.length > 0
-                ? db
-                      .from('decisions')
-                      .select('id, trade_id, ticker, signal, model_name, reasoning, created_at')
-                      .in('id', decisionIds)
-                : Promise.resolve({ data: [], error: null }),
-            db
-                .from('decisions')
-                .select('id, trade_id, ticker, signal, model_name, reasoning, created_at')
-                .in('trade_id', tradeIds),
+        const [decByIdRows, decByTradeRows, decByTickerRes, anchorRows] = await Promise.all([
+            fetchInChunks(decisionIds, async (chunk) => {
+                const { data } = await db
+                    .from('decisions')
+                    .select('id, trade_id, ticker, signal, model_name, reasoning, created_at')
+                    .in('id', chunk);
+                return (data ?? []) as unknown as RawDecisionRow[];
+            }),
+            fetchInChunks(tradeIds, async (chunk) => {
+                const { data } = await db
+                    .from('decisions')
+                    .select('id, trade_id, ticker, signal, model_name, reasoning, created_at')
+                    .in('trade_id', chunk);
+                return (data ?? []) as unknown as RawDecisionRow[];
+            }),
             tickers.length > 0
                 ? db
                       .from('decisions')
@@ -244,19 +273,22 @@ async function fetchArenaTradeReceipts(
                       .order('created_at', { ascending: false })
                       .limit(250)
                 : Promise.resolve({ data: [], error: null }),
-            db
-                // biome-ignore lint/suspicious/noExplicitAny: Table lands with migration 20261214000000
-                .from('ledger_anchor_items' as any)
-                .select('trade_id, tx_hash, anchor_lag_seconds')
-                .in('trade_id', tradeIds),
+            fetchInChunks(tradeIds, async (chunk) => {
+                const { data } = await db
+                    // biome-ignore lint/suspicious/noExplicitAny: Table lands with migration 20261214000000
+                    .from('ledger_anchor_items' as any)
+                    .select('trade_id, tx_hash, anchor_lag_seconds')
+                    .in('trade_id', chunk);
+                return (data ?? []) as unknown as RawAnchorRow[];
+            }),
         ]);
 
         const reasons = indexDecisionReasonings(
-            (decByIdRes.data ?? []) as unknown as RawDecisionRow[],
-            (decByTradeRes.data ?? []) as unknown as RawDecisionRow[],
+            decByIdRows,
+            decByTradeRows,
             (decByTickerRes.data ?? []) as unknown as RawDecisionRow[],
         );
-        const anchors = indexAnchors((anchorRes.data ?? []) as unknown as RawAnchorRow[]);
+        const anchors = indexAnchors(anchorRows);
         return trades.map((t) =>
             toArenaTradeReceipt(t, portfolios[t.portfolio_id]?.owner_id ?? '', reasons, anchors),
         );
@@ -266,27 +298,36 @@ async function fetchArenaTradeReceipts(
     }
 }
 
-function groupDailyTop5(historyRows: PortfolioTrustHistoryRow[]): {
+function groupDailyTop5(
+    historyRows: PortfolioTrustHistoryRow[],
+    eligibleSet: Set<string> | null,
+): {
     sessions: string[];
     dailyTop5: Record<string, PortfolioTrustHistoryRow[]>;
     unionIds: string[];
 } {
     const grouped: Record<string, PortfolioTrustHistoryRow[]> = {};
     for (const row of historyRows) {
+        if (eligibleSet && !eligibleSet.has(row.portfolio_id)) continue;
         const list = grouped[row.session_date] ?? [];
-        if (list.length < 5) {
-            list.push(row);
-            grouped[row.session_date] = list;
-        }
+        list.push(row);
+        grouped[row.session_date] = list;
     }
 
-    const sessions = Object.keys(grouped).sort().slice(-ARENA_HISTORY_SESSIONS);
+    const sessions = filterSessionsToCalendarWindow(
+        Object.keys(grouped),
+        ARENA_WINDOW_CALENDAR_DAYS,
+    );
     const dailyTop5: Record<string, PortfolioTrustHistoryRow[]> = {};
     const unionSet = new Set<string>();
     for (const sessionDate of sessions) {
-        const rows = (grouped[sessionDate] ?? []).sort((a, b) => a.trust_rank - b.trust_rank);
-        dailyTop5[sessionDate] = rows;
-        for (const row of rows) unionSet.add(row.portfolio_id);
+        const sorted = [...(grouped[sessionDate] ?? [])].sort(compareTrustMetrics);
+        const top5 = sorted.slice(0, 5).map((row, idx) => ({
+            ...row,
+            trust_rank: idx + 1,
+        }));
+        dailyTop5[sessionDate] = top5;
+        for (const row of top5) unionSet.add(row.portfolio_id);
     }
     return { sessions, dailyTop5, unionIds: Array.from(unionSet) };
 }
@@ -366,26 +407,46 @@ export async function fetchArenaPayload({
     trustAudits: Record<string, PortfolioTrustAudit>;
 }): Promise<ArenaPayload> {
     const auditIds = Object.keys(trustAudits);
+    const hasAuditGate = auditIds.length > 0;
+    const eligibleAudits = filterArenaEligibleAudits(trustAudits);
+    const eligibleIds = eligibleAudits.map((a) => a.portfolio_id);
+
+    if (hasAuditGate && eligibleIds.length === 0) {
+        const spySessions = filterSessionsToCalendarWindow(
+            (comparison?.benchmarkData?.SPY ?? []).map((p) => p.date),
+            ARENA_WINDOW_CALENDAR_DAYS,
+        );
+        return {
+            sessions: spySessions,
+            dailyTop5: {},
+            excessSeries: {},
+            trades: [],
+            portfolios: buildPortfolioMeta(comparison, []),
+        };
+    }
+
     const [historyRows, dbPortfolios] = await Promise.all([
-        fetchTrustHistoryRows(),
-        fetchAllPortfolioOwners(auditIds),
+        fetchTrustHistoryRows(eligibleIds, hasAuditGate),
+        fetchAllPortfolioOwners(hasAuditGate ? eligibleIds : auditIds),
     ]);
     const portfolios = buildPortfolioMeta(comparison, dbPortfolios);
 
     if (historyRows.length === 0) {
-        const top5Ids = rankTrustAudits(Object.values(trustAudits))
+        const top5Ids = rankTrustAudits(eligibleAudits)
             .slice(0, 5)
             .map((a) => a.portfolio_id);
-        const spyDates = (comparison?.benchmarkData?.SPY ?? [])
-            .map((p) => p.date.slice(0, 10))
-            .sort();
-        const sinceDate = spyDates.slice(-ARENA_HISTORY_SESSIONS)[0] ?? '';
+        const spySessions = filterSessionsToCalendarWindow(
+            (comparison?.benchmarkData?.SPY ?? []).map((p) => p.date),
+            ARENA_WINDOW_CALENDAR_DAYS,
+        );
+        const sinceDate = spySessions[0] ?? '';
         const trades = await fetchArenaTradeReceipts(top5Ids, sinceDate, portfolios);
         const fallback = buildFallbackArenaPayload({ comparison, trustAudits, trades });
         return { ...fallback, portfolios: { ...portfolios, ...fallback.portfolios } };
     }
 
-    const { sessions, dailyTop5, unionIds } = groupDailyTop5(historyRows);
+    const eligibleSet = hasAuditGate ? new Set(eligibleIds) : null;
+    const { sessions, dailyTop5, unionIds } = groupDailyTop5(historyRows, eligibleSet);
     const excessSeries: Record<string, Array<{ date: string; excessPct: number }>> = {};
     for (const pid of unionIds) {
         excessSeries[pid] = buildSeriesForPortfolio(pid, comparison, sessions, dailyTop5);

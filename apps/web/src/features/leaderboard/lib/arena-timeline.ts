@@ -53,7 +53,18 @@ export interface ArenaFrame {
     yMax: number;
 }
 
-const VERDICT_TIER: Record<StrategyTrustVerdict, number> = {
+export const ARENA_WINDOW_CALENDAR_DAYS = 180;
+export const ARENA_MIN_LIVE_DAYS = 60;
+export const ARENA_MIN_TRADES = 10;
+export const ARENA_MIN_ALPACA_MATCH_PCT = 95;
+
+export interface SpyBenchmarkPoint {
+    date: string;
+    price: number;
+    cumReturnPct: number;
+}
+
+export const VERDICT_TIER: Record<StrategyTrustVerdict, number> = {
     PROMOTED: 0,
     'COLLECTING DATA': 1,
     'NO EDGE': 2,
@@ -64,19 +75,92 @@ function compareNumbersDesc(a: number, b: number): number {
     return b - a;
 }
 
+export interface TrustRankComparable {
+    portfolio_id: string;
+    verdict: StrategyTrustVerdict;
+    p_seq: number;
+    excess_return_pct: number;
+    alpaca_match_pct: number;
+    live_days: number;
+}
+
+/** Shared canonical rank comparator aligned with strategy_trust.rank_trust_cohort. */
+export function compareTrustMetrics(a: TrustRankComparable, b: TrustRankComparable): number {
+    const tierA = VERDICT_TIER[a.verdict] ?? 4;
+    const tierB = VERDICT_TIER[b.verdict] ?? 4;
+    return (
+        tierA - tierB ||
+        a.p_seq - b.p_seq ||
+        compareNumbersDesc(a.excess_return_pct, b.excess_return_pct) ||
+        compareNumbersDesc(a.alpaca_match_pct, b.alpaca_match_pct) ||
+        compareNumbersDesc(a.live_days, b.live_days) ||
+        a.portfolio_id.localeCompare(b.portfolio_id)
+    );
+}
+
+/** Arena cohort gate: 60+ live sessions (~90 calendar days), 10+ trades, >=95% Alpaca receipt match, auditor pass, non-collecting/non-decaying. */
+export function isArenaEligible(audit: PortfolioTrustAudit): boolean {
+    return (
+        audit.live_days >= ARENA_MIN_LIVE_DAYS &&
+        audit.total_trades >= ARENA_MIN_TRADES &&
+        audit.alpaca_match_pct >= ARENA_MIN_ALPACA_MATCH_PCT &&
+        audit.auditor_passed !== false &&
+        audit.verdict !== 'COLLECTING DATA' &&
+        audit.verdict !== 'DECAYING'
+    );
+}
+
+export function filterArenaEligibleAudits(
+    trustAudits: Record<string, PortfolioTrustAudit>,
+): PortfolioTrustAudit[] {
+    return Object.values(trustAudits).filter(isArenaEligible);
+}
+
+/** Keep unique sorted YYYY-MM-DD sessions within the inclusive `windowDays` calendar span ending at the latest session. */
+export function filterSessionsToCalendarWindow(
+    sessions: string[],
+    windowDays: number = ARENA_WINDOW_CALENDAR_DAYS,
+): string[] {
+    const sorted = Array.from(new Set(sessions.map((d) => d.slice(0, 10)).filter(Boolean))).sort();
+    if (sorted.length === 0) return [];
+    const latestMs = Date.parse(`${sorted[sorted.length - 1]}T00:00:00Z`);
+    if (!Number.isFinite(latestMs)) return sorted;
+    const cutoffIso = new Date(latestMs - Math.max(0, windowDays - 1) * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    return sorted.filter((d) => d >= cutoffIso);
+}
+
+/** Build cumulative SPY return (%) aligned to arena sessions and anchored at 0.00% on the first session. */
+export function buildAlignedSpyReturnSeries(
+    sessions: string[],
+    spySeries: BenchmarkDataPoint[],
+): SpyBenchmarkPoint[] {
+    if (sessions.length === 0 || spySeries.length === 0) return [];
+    const priceByDate = new Map<string, number>();
+    for (const pt of spySeries) {
+        const iso = pt.date?.slice(0, 10);
+        if (iso && Number.isFinite(pt.price) && pt.price > 0) {
+            priceByDate.set(iso, pt.price);
+        }
+    }
+    const aligned = sessions
+        .map((date) => {
+            const price = priceByDate.get(date);
+            return price !== undefined ? { date, price } : null;
+        })
+        .filter((pt): pt is { date: string; price: number } => pt !== null);
+    if (aligned.length === 0) return [];
+    const basePrice = aligned[0].price;
+    return aligned.map((pt) => ({
+        date: pt.date,
+        price: pt.price,
+        cumReturnPct: Math.round(((pt.price - basePrice) / basePrice) * 10000) / 100,
+    }));
+}
+
 export function rankTrustAudits(audits: PortfolioTrustAudit[]): PortfolioTrustAudit[] {
-    return [...audits].sort((a, b) => {
-        const tierA = VERDICT_TIER[a.verdict] ?? 4;
-        const tierB = VERDICT_TIER[b.verdict] ?? 4;
-        return (
-            tierA - tierB ||
-            a.p_seq - b.p_seq ||
-            compareNumbersDesc(a.excess_return_pct, b.excess_return_pct) ||
-            compareNumbersDesc(a.alpaca_match_pct, b.alpaca_match_pct) ||
-            compareNumbersDesc(a.live_days, b.live_days) ||
-            a.portfolio_id.localeCompare(b.portfolio_id)
-        );
-    });
+    return [...audits].sort(compareTrustMetrics);
 }
 
 /**
@@ -300,12 +384,11 @@ export function buildFallbackArenaPayload({
     trades: ArenaTradeReceipt[];
 }): ArenaPayload {
     const spySeries = comparison?.benchmarkData?.SPY ?? [];
-    const spyDates = spySeries
-        .map((pt) => pt.date.slice(0, 10))
-        .filter(Boolean)
-        .sort();
-    const sessions = Array.from(new Set(spyDates)).slice(-90);
-    const ranked = rankTrustAudits(Object.values(trustAudits));
+    const sessions = filterSessionsToCalendarWindow(
+        spySeries.map((pt) => pt.date.slice(0, 10)),
+        ARENA_WINDOW_CALENDAR_DAYS,
+    );
+    const ranked = rankTrustAudits(filterArenaEligibleAudits(trustAudits));
     const top5 = ranked.slice(0, 5);
 
     const portfolios: Record<string, ArenaPortfolioMeta> = {};

@@ -57,3 +57,19 @@ Recovery from the watcher's deploy checkout (`~/.local/share/benchify-deploy-rep
 The no-cache build gets this commit live; it does not prove the corrupt cache
 record was repaired. If the next ordinary watcher deploy fails the same way,
 repeat the no-cache run or clear the builder cache when there is a quiet window.
+
+
+## Narrow delivery when the shared main checkout is dirty
+
+`deploy_secondary.sh` rsyncs the working tree (including colocated `apps/engine/execution/test_*.py`, which its `tests` exclude does not cover), so another session's uncommitted files would ride along. Attribute by md5 first: compare the edge's copy (`docker exec market-bench-live-spy-trader md5sum /app/apps/engine/execution/<file>`) with the working tree and with `git show HEAD:<path> | md5sum`. Matching working-tree bytes mean the foreign edit is already on the edge and only the other dirty files can be new. When every dirty runtime path is already on the edge and the rest are tests or non-imported files, skip the full script and ship only the changed runtime files:
+
+```bash
+ssh cv-minipc@<lan-ip> 'echo $HOME'   # remote home, e.g. /home/cv-minipc
+rsync -avz --exclude '__pycache__' apps/engine/execution/<file> [<file> …] \
+  cv-minipc@<lan-ip>:<remote-home>/llm-market-bench/apps/engine/execution/
+ssh cv-minipc@<lan-ip> 'cd <remote-home>/llm-market-bench/docker/archive && \
+  docker compose -f docker-compose.secondary.yml build <service> && \
+  docker compose -f docker-compose.secondary.yml up -d <service>'
+```
+
+Then verify md5 inside the container matches the worktree, `docker ps` shows the recreated container, `docker logs` shows the loop start line (`Starting receipt loop` for the trader), and `curl -s http://<lan-ip>:8090/api/tape/health?check=1` reports every loop `ok`. If a changed module belongs to a different service or the dirty tree has unrelated runtime edits, stop and put hold / include / skip to the user instead.

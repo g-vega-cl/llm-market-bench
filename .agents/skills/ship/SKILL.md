@@ -62,7 +62,7 @@ ls specs/<slug>/ 2>/dev/null; git worktree list
 
 ## 3. MiniPC edge & PostgREST replica parity (`PGRST205` guard)
 
-Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, or `docker/archive/`. If none appear, say so explicitly and skip the deploy.
+Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, `apps/engine/execution/`, or `docker/archive/`. If none run on the MiniPC, skip the deploy and say so.
 
 Otherwise:
 1. Check where the changed code runs (`pipeline/` runs in GitHub Actions from `origin/main`; `core/llm/` runs there too but is also imported inside `market-bench-live-spy-trader` for sentiment, so a client change reaches the edge only at the next `deploy_secondary.sh` — name that lag when the fix is meant to affect live turns. MiniPC containers `market-bench-live-spy-trader`, `free-llm-proxy-secondary`, `market-bench-trade-broadcast`, and `archive-postgrest` run from rsynced `REPO_ROOT`). Avoid unnecessary restarts of `live-spy-trader` during the 14:30-21:00 UTC trading window when only config or already-applied DDL changed.
@@ -82,6 +82,7 @@ Otherwise:
    ```bash
    ./docker/archive/deploy_secondary.sh cv-minipc@minipc
    ```
+   **Dirty shared checkout?** See `references/web-deploy-recovery.md` (narrow delivery).
 6. **Check env parity after the sync.** `deploy_secondary.sh` excludes `.env` from the rsyncs and then copies `apps/engine/.env` and `apps/free_llm_proxy/.env` wholesale in step [3] — so a key added for a service that runs only on this workstation (a local sidecar's bearer token, say) arrives on the edge and makes that provider look active where it can never answer. Strip such keys inside the script immediately after the sync, and prove it after the deploy:
    ```bash
    ssh cv-minipc@minipc 'docker exec free-llm-proxy-secondary printenv <KEY> | wc -c'   # expect 0

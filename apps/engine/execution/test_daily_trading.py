@@ -323,7 +323,7 @@ async def test_execute_system_daily_trade_target_flow():
         res = await execute_system_daily_trade(pred, intraday)
 
     assert res["status"] == "success"
-    assert res["owner_id"] == "sys-daily-spy-MiniMax-M3.1-Flash"
+    assert res["owner_id"] == "sys-daily-spy-minimax-flash"
     assert res["execution"]["target_hit"] is True
     # Profit target exit: exit price = 760 * (1 + 0.004) = 763.04
     assert res["execution"]["exit_price"] == pytest.approx(763.04)
@@ -477,8 +477,8 @@ async def test_get_or_create_system_portfolio_blocks_unapproved_daily_spy_owners
         patch("execution.portfolio.Portfolio.initialize", new_callable=AsyncMock),
     ):
         for bad_owner in (
-            "sys-daily-spy-gpt-6-luna",
-            "sys-daily-spy-close-gpt-6-luna",
+            "sys-daily-spy-gpt-luna",
+            "sys-daily-spy-close-gpt-luna",
             "sys-daily-spy-~typesafe/jev-latest",
             "sys-daily-spy-MiniMax-M3",
             "sys-daily-spy-close-unknown-model",
@@ -504,19 +504,19 @@ def test_is_allowed_daily_spy_owner_allows_only_active_spy_arena_models():
     for good_owner in (
         "sys-daily-spy-deepseek-flash",
         "sys-daily-spy-close-deepseek-flash",
-        "sys-daily-spy-MiniMax-M3.1-Flash",
-        "sys-daily-spy-close-MiniMax-M3.1-Flash",
+        "sys-daily-spy-minimax-flash",
+        "sys-daily-spy-close-minimax-flash",
         "sys-daily-spy-close-~typesafe/jev-latest",
     ):
         assert is_allowed_daily_spy_owner(good_owner) is True, good_owner
 
     for bad_owner in (
-        "sys-daily-spy-gpt-6-luna",
-        "sys-daily-spy-close-gpt-6-luna",
+        "sys-daily-spy-gpt-luna",
+        "sys-daily-spy-close-gpt-luna",
         "sys-daily-spy-~typesafe/jev-latest",
         "sys-daily-spy-MiniMax-M3",
         "sys-daily-spy-close-deepseek-v4-flash",
-        "sys-daily-tlt-close-gpt-6-luna",
+        "sys-daily-tlt-close-gpt-luna",
         "",
         None,
     ):
@@ -536,7 +536,7 @@ async def test_get_or_create_system_portfolio_still_allows_non_spy_portfolios():
         patch("execution.system_portfolios.get_db_client", return_value=mock_client),
         patch("execution.portfolio.Portfolio.initialize", new_callable=AsyncMock),
     ):
-        p = await sp_get_or_create("sys-daily-tlt-close-gpt-6-luna")
+        p = await sp_get_or_create("sys-daily-tlt-close-gpt-luna")
 
     assert str(p.id) == uid
     mock_client.table.return_value.insert.assert_called_once()
@@ -549,13 +549,13 @@ async def test_portfolio_initialize_and_whitespace_guard_block_unapproved_spy_ow
     from execution.portfolio import Portfolio
 
     for bad_owner in (
-        " sys-daily-spy-gpt-6-luna",
+        " sys-daily-spy-gpt-luna",
         " sys-daily-spy-deepseek-flash",
         "sys-daily-spy- deepseek-flash",
         "sys-daily-spy-deepseek-flash ",
         "sys-daily-spy",
         "sys-daily-spy2",
-        "sys-daily-spy-gpt-6-luna ",
+        "sys-daily-spy-gpt-luna ",
     ):
         with pytest.raises(ValueError, match="daily SPY"):
             assert_allowed_daily_spy_owner(bad_owner)
@@ -563,7 +563,7 @@ async def test_portfolio_initialize_and_whitespace_guard_block_unapproved_spy_ow
     mock_client = MagicMock()
     mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
     with patch("execution.portfolio.get_db_client", return_value=mock_client):
-        p = Portfolio("sys-daily-spy-gpt-6-luna")
+        p = Portfolio("sys-daily-spy-gpt-luna")
         with pytest.raises(ValueError, match="daily SPY"):
             await p.initialize()
 

@@ -99,7 +99,7 @@ def test_entry_window_bounds():
 
 def test_owner_id_preserves_model_case():
     assert SYS_PICKS_OWNER_PREFIX == "sys-picks-"
-    assert picks_owner_id("MiniMax-M3.1-Flash") == "sys-picks-MiniMax-M3.1-Flash"
+    assert picks_owner_id("MiniMax-M3.1-Flash") == "sys-picks-minimax-flash"
     assert picks_owner_id("consensus") == "sys-picks-consensus"
     assert SYS_PICKS_START_DATE == "2026-11-19"
 

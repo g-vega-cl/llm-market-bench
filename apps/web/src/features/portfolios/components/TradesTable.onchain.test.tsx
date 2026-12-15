@@ -17,6 +17,7 @@ function makeTrade(overrides: Partial<Trade> = {}): Trade {
         alpaca_submitted_at: '2026-12-14T14:31:01Z',
         alpaca_filled_at: '2026-12-14T14:31:02Z',
         alpaca_note: null,
+        model_version: null,
         audit_flag: null,
         audit_note: null,
         decision_id: null,

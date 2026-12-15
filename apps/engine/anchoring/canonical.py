@@ -12,11 +12,11 @@ from core.config import ARCHIVED_PORTFOLIO_OWNER_IDS
 
 ACTIVE_LLM_ANCHOR_OWNERS = frozenset(
     {
-        "gpt-6-luna",
-        "claude-haiku-5-5",
-        "gemini-3.5-flash-lite",
+        "gpt-luna",
+        "claude-haiku",
+        "gemini-flash-lite",
         "deepseek-flash",
-        "MiniMax-M3.1-Flash",
+        "minimax-flash",
         "live-spy-trader",
     }
 )

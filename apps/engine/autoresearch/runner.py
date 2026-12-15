@@ -19,6 +19,7 @@ from core.config import AUTORESEARCH_EXPERIMENT_OWNER_IDS
 from core.db import get_async_db_client
 
 from .evaluator import evaluate_week
+from .metrics import portfolio_slot_filter
 from .prompt_store import (
     get_active_variant,
     get_all_time_baseline,
@@ -99,7 +100,7 @@ async def _check_safety(
     trade_res = await (
         sb_client.table("trades")
         .select("id, portfolios!inner(owner_id)")
-        .in_("portfolios.owner_id", owner_list)
+        .in_("portfolios.owner_id", portfolio_slot_filter(owner_list))
         .gte("executed_at", week_start.isoformat())
         .lte("executed_at", f"{week_end.isoformat()}T23:59:59")
         .execute()

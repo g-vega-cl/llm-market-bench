@@ -8,10 +8,21 @@ from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from core.config import logger
+from core.config import logger, model_for_portfolio, portfolio_owner_for_model
 
 SYS_PICKS_OWNER_PREFIX = "sys-picks-"
-PICKS_MODEL_TRACKS = ("deepseek-flash", "MiniMax-M3.1-Flash", "gpt-6-luna", "consensus")
+# Version-free model families that run picks books; consensus is an RRF blend, not a
+# model. Model ids are resolved from PORTFOLIO_MODELS at call time so a model bump
+# needs no code edit here (daily_stock_* rows are keyed by the model version id).
+PICKS_MODEL_SLOTS = ("deepseek-flash", "minimax-flash", "gpt-luna")
+
+
+def picks_model_tracks() -> tuple[str, ...]:
+    """Current model-id track list for the picks baskets, plus consensus."""
+    return (*(model_for_portfolio(slot) for slot in PICKS_MODEL_SLOTS), "consensus")
+
+
+PICKS_MODEL_TRACKS = picks_model_tracks()
 SYS_PICKS_START_DATE = "2026-11-19"
 SESSION_OPEN_ET = time(9, 30)
 SESSION_CLOSE_ET = time(16, 0)
@@ -28,8 +39,8 @@ def exit_stamp_time(now_et: datetime, session_date: str) -> time:
 
 
 def picks_owner_id(model_name: str) -> str:
-    """Owner id for a model track, preserving the model's original case."""
-    return f"{SYS_PICKS_OWNER_PREFIX}{model_name}"
+    """Owner id for a model track (version-free slot; consensus stays `sys-picks-consensus`)."""
+    return f"{SYS_PICKS_OWNER_PREFIX}{portfolio_owner_for_model(model_name)}"
 
 
 def trade_timestamp(session_date: str, at: time) -> str:
@@ -281,7 +292,7 @@ async def _picks_entry_tickers(client: Any, session_date: str) -> list[str]:
         client.table("daily_stock_baskets")
         .select("id")
         .eq("target_date", session_date)
-        .in_("model_name", list(PICKS_MODEL_TRACKS))
+        .in_("model_name", list(picks_model_tracks()))
         .execute()
         .data
         or []
@@ -301,7 +312,7 @@ async def _picks_open_leg_tickers(client: Any) -> list[str]:
     portfolios = (
         client.table("portfolios")
         .select("id")
-        .in_("owner_id", [picks_owner_id(m) for m in PICKS_MODEL_TRACKS])
+        .in_("owner_id", [picks_owner_id(m) for m in picks_model_tracks()])
         .execute()
         .data
         or []
@@ -328,7 +339,7 @@ async def get_picks_portfolios_status_impl(
     client = get_db_fn()
     summary: dict[str, Any] = {}
 
-    for model_name in PICKS_MODEL_TRACKS:
+    for model_name in picks_model_tracks():
         owner_id = picks_owner_id(model_name)
         portfolio = await get_portfolio_fn(owner_id)
         if not portfolio.id:

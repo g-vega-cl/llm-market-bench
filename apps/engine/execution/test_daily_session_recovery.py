@@ -190,7 +190,7 @@ async def test_one_broken_portfolio_does_not_block_the_rest():
 
     store = FakeSupabase()
     created, getter = stored_portfolio_getter(store)
-    broken = await getter("sys-daily-spy-MiniMax-M3.1-Flash")
+    broken = await getter("sys-daily-spy-minimax-flash")
     healthy = await getter(OWNER)
     seed_open_long(store, healthy.id)
     store.rows.setdefault("portfolio_positions", []).append(
@@ -235,8 +235,8 @@ async def test_a_skipped_owner_is_still_closed():
 
     store = FakeSupabase()
     created, getter = stored_portfolio_getter(store)
-    retired = await getter("sys-daily-spy-gpt-6-luna")  # not allowlisted
-    seed_open_long(store, retired.id, owner="sys-daily-spy-gpt-6-luna")
+    retired = await getter("sys-daily-spy-gpt-luna")  # not allowlisted
+    seed_open_long(store, retired.id, owner="sys-daily-spy-gpt-luna")
 
     with (
         patch.multiple(
@@ -256,7 +256,7 @@ async def test_a_skipped_owner_is_still_closed():
     ):
         result = await execute_daily_session_exit(now_et=now_et(SESSION, 15, 57))
 
-    assert [e["owner_id"] for e in result["exits"]] == ["sys-daily-spy-gpt-6-luna"]
+    assert [e["owner_id"] for e in result["exits"]] == ["sys-daily-spy-gpt-luna"]
     assert store.count("portfolio_positions") == 0
 
 

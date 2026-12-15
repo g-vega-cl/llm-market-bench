@@ -105,7 +105,7 @@ describe('fetchArenaPayload', () => {
             }
             if (table === 'portfolios') {
                 return makeQueryChain({
-                    data: [{ id: 'p1', owner_id: 'google/gemini-3.5-flash-lite' }],
+                    data: [{ id: 'p1', owner_id: 'google/gemini-flash-lite' }],
                     error: null,
                 });
             }
@@ -117,7 +117,7 @@ describe('fetchArenaPayload', () => {
                 portfolios: [
                     {
                         portfolioId: 'p1',
-                        ownerId: 'google/gemini-3.5-flash-lite',
+                        ownerId: 'google/gemini-flash-lite',
                         performance: [
                             { date: '2026-10-01', value: 0, totalEquity: 10000 },
                             { date: '2026-10-02', value: 3, totalEquity: 10300 },

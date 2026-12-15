@@ -65,8 +65,8 @@ const makeAudit = (over: Partial<PortfolioTrustAudit>): PortfolioTrustAudit => (
 const METAS: Record<string, ArenaPortfolioMeta> = {
     p1: {
         portfolio_id: 'p1',
-        owner_id: 'google/gemini-3.5-flash-lite',
-        name: 'Gemini 3.5 Flash Lite',
+        owner_id: 'google/gemini-flash-lite',
+        name: 'Gemini (flash-lite)',
         entity_type: 'llm',
         category_label: 'LLM',
     },
@@ -113,12 +113,12 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.getByText('+13.55%')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'No Edge (1)' }));
-        expect(screen.queryByText('Gemini 3.5 Flash Lite')).not.toBeInTheDocument();
+        expect(screen.queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
         expect(screen.getByText('Sys Sector Uncorr 7d')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'All (2)' }));
         fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
-        expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+        expect(screen.getByText('Gemini (flash-lite)')).toBeInTheDocument();
         expect(screen.queryByText('Sys Sector Uncorr 7d')).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByText('42 / 163d'));
@@ -144,7 +144,7 @@ describe('PortfolioTrustAuditsTable', () => {
         });
 
         const metas: Record<string, ArenaPortfolioMeta> = {
-            pLlm: makeMeta('pLlm', 'google/gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite'),
+            pLlm: makeMeta('pLlm', 'google/gemini-flash-lite', 'Gemini (flash-lite)'),
             pSys: makeMeta(
                 'pSys',
                 'sys-sector-uncorr-7d',
@@ -192,13 +192,13 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.getByText('a1b2c3d4-0000-4000-8000-000000000009')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
-        expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+        expect(screen.getByText('Gemini (flash-lite)')).toBeInTheDocument();
         expect(screen.queryByText('Live Spy Trader')).not.toBeInTheDocument();
         expect(screen.queryByText('Lin Renko Agent Deepseek Flash')).not.toBeInTheDocument();
         expect(screen.queryByText('Claude Haiku 4.5')).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'System' }));
-        expect(screen.queryByText('Gemini 3.5 Flash Lite')).not.toBeInTheDocument();
+        expect(screen.queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
         expect(screen.getByText('Live Spy Trader')).toBeInTheDocument();
         expect(screen.getByText('Lin Renko Agent Deepseek Flash')).toBeInTheDocument();
         expect(screen.getByText('Claude Haiku 4.5')).toBeInTheDocument();

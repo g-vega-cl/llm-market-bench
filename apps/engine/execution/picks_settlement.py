@@ -62,10 +62,10 @@ def _portfolio_id(client: Any, owner_id: str) -> str | None:
 
 def _legs_by_owner(client: Any, before_date: str, tradable: bool) -> dict[str, list[dict[str, Any]]]:
     """Open entry legs stamped before ``before_date``, split by whether their session traded."""
-    from execution.stock_picks_trading import PICKS_MODEL_TRACKS, picks_owner_id
+    from execution.stock_picks_trading import picks_model_tracks, picks_owner_id
 
     found: dict[str, list[dict[str, Any]]] = {}
-    for model_name in PICKS_MODEL_TRACKS:
+    for model_name in picks_model_tracks():
         owner_id = picks_owner_id(model_name)
         portfolio_id = _portfolio_id(client, owner_id)
         if not portfolio_id:
@@ -258,9 +258,9 @@ def _repair_flat_cash(client: Any, session_date: str, portfolio_getter: Any | No
     from types import SimpleNamespace
 
     from execution.picks_close import reconcile_flat_cash
-    from execution.stock_picks_trading import PICKS_MODEL_TRACKS, picks_owner_id
+    from execution.stock_picks_trading import picks_model_tracks, picks_owner_id
 
-    for model_name in PICKS_MODEL_TRACKS:
+    for model_name in picks_model_tracks():
         owner_id = picks_owner_id(model_name)
         portfolio_id = _portfolio_id(client, owner_id)
         if not portfolio_id:

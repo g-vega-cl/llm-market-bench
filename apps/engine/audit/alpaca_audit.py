@@ -17,6 +17,7 @@ from core.config import (
     ALPACA_API_KEY,
     ALPACA_PAPER_ENDPOINT,
     ALPACA_SECRET_KEY,
+    portfolio_owner_for_model,
 )
 from core.db import get_db_client
 from execution.market_data import MarketDataManager
@@ -76,11 +77,14 @@ class AlpacaAuditReconciler:
 
         try:
             orders = self._alpaca.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, limit=500))
+            # Orders carry the version-free slot after continuous portfolios; older ones
+            # carry the model id. Accept both prefixes for the same family.
+            prefixes = (f"{model_name}__", f"{portfolio_owner_for_model(model_name)}__")
             for ord_obj in orders:
                 oid = str(ord_obj.id)
                 alpaca_orders_by_id[oid] = ord_obj
                 cid = getattr(ord_obj, "client_order_id", "") or ""
-                if f"{model_name}__" in cid:
+                if any(cid.startswith(prefix) for prefix in prefixes):
                     parts = cid.split("__")
                     if len(parts) >= 4:
                         alpaca_orders_by_trade_id[parts[3]] = ord_obj
@@ -209,8 +213,14 @@ class AlpacaAuditReconciler:
 
     async def audit_model_portfolio(self, model_name: str, days: int = 7) -> dict:
         """Run a full reconciliation audit for a specific model."""
-        # 1. Fetch Portfolio
-        res_p = self.supabase.table("portfolios").select("*").eq("owner_id", model_name).single().execute()
+        # 1. Fetch Portfolio (model id -> version-free family slot owner)
+        res_p = (
+            self.supabase.table("portfolios")
+            .select("*")
+            .eq("owner_id", portfolio_owner_for_model(model_name))
+            .single()
+            .execute()
+        )
         portfolio = res_p.data
         if not portfolio:
             raise ValueError(f"Portfolio for model '{model_name}' not found in Supabase.")

@@ -16,7 +16,7 @@ def row(idx: int, channel: str):
         "trade_id": f"00000000-0000-0000-0000-00000000aa{idx:02d}",
         "channel": channel,
         "portfolio_id": "11111111-1111-1111-1111-111111111111",
-        "owner_id": "sys-picks-gpt-6-luna",
+        "owner_id": "sys-picks-gpt-luna",
         "ticker": f"T{idx}",
         "signal": "BUY",
         "quantity": 4,

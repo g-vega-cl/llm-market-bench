@@ -7,7 +7,7 @@ creating an audit trail that links decisions to source newsletters.
 import inspect
 from typing import Any
 
-from core.config import logger
+from core.config import logger, model_for_portfolio
 from core.db import DbClient
 from core.models import DecisionObject
 from memory.embeddings import get_embedding
@@ -124,11 +124,12 @@ async def get_active_ledger_xml(sb_client: DbClient, owner_id: str) -> str:
 
     tickers = [h["ticker"] for h in holdings]
 
-    # 3. Get recent executed decisions for these tickers
+    # 3. Get recent executed decisions for these tickers (decisions key on the model
+    # version, not the version-free portfolio slot)
     dec_res = await _exec(
         sb_client.table("decisions")
         .select("ticker, signal, reasoning, metadata, created_at")
-        .eq("model_name", owner_id)
+        .eq("model_name", model_for_portfolio(owner_id))
         .eq("status", "EXECUTED")
         .in_("ticker", tickers)
         .order("created_at", desc=True)

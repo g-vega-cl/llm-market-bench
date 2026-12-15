@@ -4,7 +4,7 @@ import asyncio
 
 from analysis.analyze import analyze_chunks
 from analysis.pca_utils import update_pca_coordinates
-from core.config import logger
+from core.config import logger, portfolio_owner_for_model
 from core.db import bulk_upsert_newsletter_snapshots, get_db_client, upsert_newsletter_snapshot
 from execution.portfolio import Portfolio
 from ingest.newsletter import ingest_newsletters
@@ -83,7 +83,7 @@ async def _stage_dust_cleanup(sb_client, dry_run: bool = False):
     for config in MODELS:
         model = config["model"]
         try:
-            portfolio = portfolio_cls(owner_id=model)
+            portfolio = portfolio_cls(owner_id=portfolio_owner_for_model(model))
             await portfolio.initialize()
 
             if not portfolio.positions:

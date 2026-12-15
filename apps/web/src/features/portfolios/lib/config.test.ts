@@ -7,6 +7,10 @@ vi.mock('@repo/config/models.json', () => ({
         ANTHROPIC_MODEL: 'claude-haiku-5-5',
         GEMINI_MODEL: 'gemini-3.5-flash-lite',
         DEEPSEEK_MODEL: 'deepseek-v4-pro',
+        PORTFOLIO_MODELS: {
+            'claude-haiku': 'claude-haiku-5-5',
+            'minimax-flash': 'MiniMax-M3.1-Flash',
+        },
         AUTORESEARCH_EXPERIMENT_OWNER_IDS: ['gemini-3.5-flash-lite', 'deepseek-v4-pro'],
     },
 }));
@@ -22,6 +26,10 @@ describe('Portfolio Config Utils', () => {
                 ANTHROPIC_MODEL: 'claude-haiku-5-5',
                 GEMINI_MODEL: 'gemini-3.5-flash-lite',
                 DEEPSEEK_MODEL: 'deepseek-v4-pro',
+                PORTFOLIO_MODELS: {
+                    'claude-haiku': 'claude-haiku-5-5',
+                    'minimax-flash': 'MiniMax-M3.1-Flash',
+                },
                 AUTORESEARCH_EXPERIMENT_OWNER_IDS: ['gemini-3.5-flash-lite', 'deepseek-v4-pro'],
             },
         }));
@@ -71,13 +79,50 @@ describe('Portfolio Config Utils', () => {
     });
 
     describe('getActiveOwnerIds', () => {
-        it('filters out non-string values (like the experiment array)', () => {
+        it('filters out non-string values (like the experiment array) and adds PORTFOLIO_MODELS slots', () => {
             const activeIds = configModule.getActiveOwnerIds();
             expect(activeIds).toContain('gpt-5.4-nano');
             expect(activeIds).toContain('claude-haiku-5-5');
             expect(activeIds).toContain('gemini-3.5-flash-lite');
             expect(activeIds).toContain('deepseek-v4-pro');
-            expect(activeIds.length).toBe(4);
+            expect(activeIds).toContain('claude-haiku');
+            expect(activeIds).toContain('minimax-flash');
+            expect(activeIds.length).toBe(6);
+        });
+
+        it('treats version-free LLM slots as active owners', async () => {
+            vi.resetModules();
+            vi.doMock('@repo/config/models.json', () => ({
+                default: {
+                    PORTFOLIO_MODELS: {
+                        'gpt-luna': 'gpt-6-luna',
+                        'claude-haiku': 'claude-haiku-5-5',
+                    },
+                },
+            }));
+            const freshModule = await import('./config');
+            expect(freshModule.isActiveOwnerId('gpt-luna')).toBe(true);
+            expect(freshModule.isActiveOwnerId('claude-haiku')).toBe(true);
+            expect(freshModule.isActiveOwnerId('sys-max-pain')).toBe(true);
+            expect(freshModule.isActiveOwnerId('someone-else')).toBe(false);
+        });
+
+        it('resolves AUTORESEARCH track membership for a version-free slot owner', async () => {
+            vi.resetModules();
+            vi.doMock('@repo/config/models.json', () => ({
+                default: {
+                    PORTFOLIO_MODELS: { 'gemini-flash-lite': 'gemini-3.5-flash-lite' },
+                    AUTORESEARCH_TRACKS: { track_gemini: ['gemini-3.5-flash-lite'] },
+                },
+            }));
+            const freshModule = await import('./config');
+            expect(freshModule.isAutoresearchPortfolio('gemini-flash-lite')).toBe(true);
+            expect(freshModule.isAutoresearchPortfolio('gemini-3.5-flash-lite')).toBe(true);
+            expect(freshModule.getPortfolioTrack('gemini-flash-lite')).toEqual({
+                trackId: 'track_gemini',
+                trackLabel: 'Gemini',
+            });
+            expect(freshModule.isAutoresearchPortfolio('sys-max-pain')).toBe(false);
         });
 
         it('returns cached values on subsequent calls', () => {

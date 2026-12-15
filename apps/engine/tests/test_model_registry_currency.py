@@ -212,3 +212,24 @@ def test_retired_id_allowlist_is_display_only():
         assert retired in text.lower(), f"alias map lost {retired}: historical rows would render raw"
     assert "fetch(" not in text and "db" not in text, "alias map must not perform I/O"
     assert "from '~/config/models'" not in text, "alias map must not import the live registry"
+
+
+def test_portfolio_models_map_matches_the_five_family_slots():
+    """PORTFOLIO_MODELS: version-free slot -> current model version id."""
+    registry = _registry()
+    assert registry["PORTFOLIO_MODELS"] == {
+        "claude-haiku": registry["ANTHROPIC_MODEL"],
+        "gpt-luna": registry["OPENAI_MODEL"],
+        "gemini-flash-lite": registry["GEMINI_MODEL"],
+        "deepseek-flash": registry["DEEPSEEK_MODEL"],
+        "minimax-flash": registry["MINIMAX_MODEL"],
+    }
+    assert len(set(registry["PORTFOLIO_MODELS"])) == 5
+
+
+def test_web_models_ts_mirrors_portfolio_models_map():
+    registry = _registry()
+    source = WEB_MODELS_TS.read_text()
+    assert "PORTFOLIO_MODELS" in source
+    for slot, model in registry["PORTFOLIO_MODELS"].items():
+        assert f"'{slot}': '{model}'" in source, (slot, model)

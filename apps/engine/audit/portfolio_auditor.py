@@ -17,7 +17,7 @@ from typing import Any
 from uuid import UUID
 
 from audit.max_pain_auditor import audit_max_pain_portfolio
-from core.config import SYS_DAILY_TLT_CLOSE_OWNER_PREFIX, logger, resolve_daily_spy_owners
+from core.config import SYS_DAILY_TLT_CLOSE_OWNER_PREFIX, logger, portfolio_owner_for_model, resolve_daily_spy_owners
 from core.db import get_db_client
 from execution.daily_trading import INITIAL_PORTFOLIO_CASH
 from execution.portfolio import Portfolio
@@ -362,7 +362,7 @@ async def _audit_picks_portfolios(
     now_ny: datetime,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Flag and liquidate daily stock pick legs left open past their session close."""
-    from execution.stock_picks_trading import PICKS_MODEL_TRACKS, picks_owner_id
+    from execution.stock_picks_trading import picks_model_tracks, picks_owner_id
 
     anomalies: list[dict[str, Any]] = []
     healed: list[dict[str, Any]] = []
@@ -371,7 +371,7 @@ async def _audit_picks_portfolios(
     today = now_ny.date().isoformat()
     after_close = now_ny.hour * 60 + now_ny.minute >= 965  # 16:05 ET
 
-    for model_name in PICKS_MODEL_TRACKS:
+    for model_name in picks_model_tracks():
         owner_id = picks_owner_id(model_name)
         portfolio = port_by_owner.get(owner_id)
         if not portfolio:
@@ -465,7 +465,7 @@ async def audit_system_portfolios(
             ticker = str(pred.get("ticker", "SPY")).upper()
 
             if ticker == "TLT":
-                target_owners = [f"{SYS_DAILY_TLT_CLOSE_OWNER_PREFIX}{model_name}"]
+                target_owners = [f"{SYS_DAILY_TLT_CLOSE_OWNER_PREFIX}{portfolio_owner_for_model(model_name)}"]
             elif ticker == "SPY":
                 target_owners = resolve_daily_spy_owners(model_name, exp_ret_raw)
             else:

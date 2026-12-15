@@ -8,7 +8,7 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
-from core.config import ALLOWED_DAILY_SPY_MODELS, is_allowed_daily_spy_owner, logger
+from core.config import ALLOWED_DAILY_SPY_MODELS, is_allowed_daily_spy_owner, logger, portfolio_owner_for_model
 from core.db import get_db_client
 from execution.daily_trading import (
     DEFAULT_DAILY_CLOSE_SLIPPAGE_BPS,
@@ -54,13 +54,15 @@ async def backfill_daily_close_portfolios(
             str(p["model_name"]).strip()
             for p in predictions
             if p.get("model_name")
-            and is_allowed_daily_spy_owner(f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{str(p['model_name']).strip()}")
+            and is_allowed_daily_spy_owner(
+                f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{portfolio_owner_for_model(str(p['model_name']).strip())}"
+            )
         }
     )
     results = {}
 
     for model in models:
-        owner_id = f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{model}"
+        owner_id = f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{portfolio_owner_for_model(model)}"
         portfolio = await get_or_create_system_portfolio(owner_id)
 
         # Clean existing trades and performance for a clean backfill replay

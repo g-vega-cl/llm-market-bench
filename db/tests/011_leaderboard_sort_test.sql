@@ -9,11 +9,11 @@ SET client_min_messages = notice;
 
 -- 1. Fixtures ---------------------------------------------------------------
 INSERT INTO public.portfolios (id, owner_id, total_equity) VALUES
-    ('a0000000-0000-4000-8000-000000000001', 'gpt-6-luna', 11500.00),
-    ('a0000000-0000-4000-8000-000000000002', 'claude-haiku-5-5', 10500.00),
-    ('a0000000-0000-4000-8000-000000000003', 'gemini-3.5-flash-lite', 9800.00),
+    ('a0000000-0000-4000-8000-000000000001', 'gpt-luna', 11500.00),
+    ('a0000000-0000-4000-8000-000000000002', 'claude-haiku', 10500.00),
+    ('a0000000-0000-4000-8000-000000000003', 'gemini-flash-lite', 9800.00),
     ('a0000000-0000-4000-8000-000000000004', 'deepseek-flash', 10200.00),
-    ('a0000000-0000-4000-8000-000000000005', 'MiniMax-M3.1-Flash', 10050.00),
+    ('a0000000-0000-4000-8000-000000000005', 'minimax-flash', 10050.00),
     ('a0000000-0000-4000-8000-000000000006', 'sys-daily-spy-test', 12000.00),
     ('a0000000-0000-4000-8000-000000000007', 'sys-idle-test', 10000.00);
 
@@ -334,7 +334,7 @@ BEGIN
     FROM public.get_leaderboard_page(30, 'all', 'trust', 'desc', 50, 0) lb
     WHERE lb.is_page_row AND lb.is_active;
 
-    IF v_order IS DISTINCT FROM 'deepseek-flash,MiniMax-M3.1-Flash,claude-haiku-5-5,sys-daily-spy-test,gpt-6-luna,gemini-3.5-flash-lite' THEN
+    IF v_order IS DISTINCT FROM 'deepseek-flash,minimax-flash,claude-haiku,sys-daily-spy-test,gpt-luna,gemini-flash-lite' THEN
         RAISE EXCEPTION 'trust sort order mismatch: got %', v_order;
     END IF;
 
@@ -343,7 +343,7 @@ BEGIN
     FROM public.get_leaderboard_page(30) lb
     WHERE lb.is_page_row AND lb.is_active;
 
-    IF v_order IS DISTINCT FROM 'deepseek-flash,MiniMax-M3.1-Flash,claude-haiku-5-5,sys-daily-spy-test,gpt-6-luna,gemini-3.5-flash-lite' THEN
+    IF v_order IS DISTINCT FROM 'deepseek-flash,minimax-flash,claude-haiku,sys-daily-spy-test,gpt-luna,gemini-flash-lite' THEN
         RAISE EXCEPTION 'default sort order mismatch (expected trust): got %', v_order;
     END IF;
 
@@ -352,7 +352,7 @@ BEGIN
     FROM public.get_leaderboard_page(30, 'all', 'unknown_col', 'desc', 50, 0) lb
     WHERE lb.is_page_row AND lb.is_active;
 
-    IF v_order IS DISTINCT FROM 'deepseek-flash,MiniMax-M3.1-Flash,claude-haiku-5-5,sys-daily-spy-test,gpt-6-luna,gemini-3.5-flash-lite' THEN
+    IF v_order IS DISTINCT FROM 'deepseek-flash,minimax-flash,claude-haiku,sys-daily-spy-test,gpt-luna,gemini-flash-lite' THEN
         RAISE EXCEPTION 'invalid sort fallback mismatch (expected trust): got %', v_order;
     END IF;
 

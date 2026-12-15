@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from typing import Any
 
 
 def handle_audit(args: argparse.Namespace) -> None:
@@ -43,6 +44,77 @@ def handle_audit_trust(args: argparse.Namespace) -> None:
     backfill_days = int(getattr(args, "backfill_days", 0) or 0)
     if backfill_days > 0:
         backfill_trust_history(days=backfill_days)
+
+
+def sync_model_epochs(slot: str, *, client=None, now: str | None = None) -> dict:
+    """Close/open model epochs so one slot's portfolios follow the current model version.
+
+    Idempotent: portfolios whose open epoch already records the slot's current model are
+    left alone. Never creates, renames or deletes a portfolio row.
+    """
+    from datetime import UTC, datetime
+
+    from core.config import PORTFOLIO_MODELS
+    from core.db import get_db_client
+
+    normalized = str(slot or "").strip()
+    if normalized not in PORTFOLIO_MODELS:
+        raise ValueError(f"Unknown model slot '{slot}'. Known slots: {sorted(PORTFOLIO_MODELS)}")
+    model_id = PORTFOLIO_MODELS[normalized]
+    stamp = now or datetime.now(UTC).isoformat()
+    client = client or get_db_client()
+
+    portfolios_res = client.table("portfolios").select("id, owner_id").execute()
+    owned = [
+        row
+        for row in (portfolios_res.data or [])
+        if str(row.get("owner_id", "")) == normalized or str(row.get("owner_id", "")).endswith(f"-{normalized}")
+    ]
+
+    summary: dict[str, Any] = {
+        "slot": normalized,
+        "model_id": model_id,
+        "closed": [],
+        "opened": [],
+        "unchanged": [],
+    }
+    for portfolio in owned:
+        owner_id = str(portfolio["owner_id"])
+        epochs = (
+            client.table("portfolio_model_epochs")
+            .select("id, model_id, started_at, ended_at")
+            .eq("portfolio_id", portfolio["id"])
+            .order("started_at", desc=True)
+            .execute()
+            .data
+            or []
+        )
+        open_epochs = [e for e in epochs if not e.get("ended_at")]
+        if not open_epochs:
+            client.table("portfolio_model_epochs").insert(
+                {"portfolio_id": portfolio["id"], "model_id": model_id, "started_at": stamp}
+            ).execute()
+            summary["opened"].append(owner_id)
+            continue
+        current = open_epochs[0]
+        if current.get("model_id") == model_id:
+            summary["unchanged"].append(owner_id)
+            continue
+        client.table("portfolio_model_epochs").update({"ended_at": stamp}).eq("id", current["id"]).execute()
+        client.table("portfolio_model_epochs").insert(
+            {"portfolio_id": portfolio["id"], "model_id": model_id, "started_at": stamp}
+        ).execute()
+        summary["closed"].append(owner_id)
+        summary["opened"].append(owner_id)
+    return summary
+
+
+def handle_model_epoch(args: argparse.Namespace) -> None:
+    """Close/open model epochs for a slot's portfolios after a model version bump."""
+    import json
+
+    summary = sync_model_epochs(args.slot)
+    print(json.dumps(summary, sort_keys=True))
 
 
 def handle_cleanup(args: argparse.Namespace) -> None:

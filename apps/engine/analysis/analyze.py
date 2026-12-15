@@ -7,7 +7,15 @@ multiple LLM providers (OpenAI, Claude, Gemini, DeepSeek).
 import asyncio
 
 from core import llm
-from core.config import ANTHROPIC_MODEL, DEEPSEEK_MODEL, GEMINI_MODEL, MINIMAX_MODEL, OPENAI_MODEL, logger
+from core.config import (
+    ANTHROPIC_MODEL,
+    DEEPSEEK_MODEL,
+    GEMINI_MODEL,
+    MINIMAX_MODEL,
+    OPENAI_MODEL,
+    logger,
+    portfolio_owner_for_model,
+)
 from core.db import get_db_client
 from core.models import DecisionObject, MacroEvent
 from execution.market_data import MarketDataManager
@@ -155,7 +163,7 @@ async def _init_portfolios_and_market_data(
     all_holdings = set()
     for config in MODELS:
         model = config["model"]
-        portfolio = Portfolio(owner_id=model)
+        portfolio = Portfolio(owner_id=portfolio_owner_for_model(model))
         await portfolio.initialize()
         portfolios[model] = portfolio
         all_holdings.update(portfolio.positions.keys())

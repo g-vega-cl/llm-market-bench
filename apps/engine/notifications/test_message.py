@@ -19,7 +19,7 @@ def row(**overrides):
         "id": "00000000-0000-0000-0000-000000000001",
         "trade_id": "00000000-0000-0000-0000-0000000000aa",
         "portfolio_id": "11111111-1111-1111-1111-111111111111",
-        "owner_id": "sys-picks-gpt-6-luna",
+        "owner_id": "sys-picks-gpt-luna",
         "ticker": "XLV",
         "signal": "SELL",
         "quantity": 13,

@@ -6,6 +6,13 @@
   "DEEPSEEK_MODEL": "deepseek-flash",
   "DEEPSEEK_FLASH_MODEL": "deepseek-flash",
   "MINIMAX_MODEL": "MiniMax-M3.1-Flash",
+  "PORTFOLIO_MODELS": {
+    "claude-haiku": "claude-haiku-5-5",
+    "gpt-luna": "gpt-6-luna",
+    "gemini-flash-lite": "gemini-3.5-flash-lite",
+    "deepseek-flash": "deepseek-flash",
+    "minimax-flash": "MiniMax-M3.1-Flash"
+  },
   "JEV_MODEL": "~typesafe/jev-latest",
   "LIVE_TRADER_OWNER_ID": "live-spy-trader",
   "AUTORESEARCH_EXPERIMENT_OWNER_IDS": [

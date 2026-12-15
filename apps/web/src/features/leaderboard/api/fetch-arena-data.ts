@@ -5,6 +5,7 @@ import type {
     PortfolioTrustAudit,
     PortfolioTrustHistoryRow,
 } from '@llm-market-bench/database';
+import { modelForPortfolioSlot } from '~/config/models';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
 import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
 import { getDbServerClient } from '~/lib/db';
@@ -182,7 +183,7 @@ function resolveReasoningForTrade(
         (t.decision_id ? reasons.byDecisionId.get(t.decision_id) : undefined) ??
         reasons.byTradeId.get(t.id);
     if (direct) return direct;
-    const normOwner = ownerId.toLowerCase();
+    const normOwner = (modelForPortfolioSlot(ownerId) ?? ownerId).toLowerCase();
     const candidates = reasons.byTicker.get(t.ticker) ?? [];
     if (!normOwner || candidates.length === 0) return undefined;
     const tradeTs = new Date(t.executed_at).getTime();

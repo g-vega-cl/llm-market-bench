@@ -2557,6 +2557,42 @@ export type Database = {
                     },
                 ];
             };
+            portfolio_model_epochs: {
+                Row: {
+                    created_at: string;
+                    ended_at: string | null;
+                    id: string;
+                    model_id: string;
+                    portfolio_id: string;
+                    started_at: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    created_at?: string;
+                    ended_at?: string | null;
+                    id?: string;
+                    model_id: string;
+                    portfolio_id: string;
+                    started_at: string;
+                };
+                Update: {
+                    created_at?: string;
+                    ended_at?: string | null;
+                    id?: string;
+                    model_id?: string;
+                    portfolio_id?: string;
+                    started_at?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: 'portfolio_model_epochs_portfolio_id_fkey';
+                        columns: ['portfolio_id'];
+                        isOneToOne: false;
+                        referencedRelation: 'portfolios';
+                        referencedColumns: ['id'];
+                    },
+                ];
+            };
             portfolio_performance: {
                 Row: {
                     available_funds: number | null;
@@ -2643,6 +2679,60 @@ export type Database = {
                 Relationships: [
                     {
                         foreignKeyName: 'portfolio_positions_portfolio_id_fkey';
+                        columns: ['portfolio_id'];
+                        isOneToOne: false;
+                        referencedRelation: 'portfolios';
+                        referencedColumns: ['id'];
+                    },
+                ];
+            };
+            portfolio_trust_audit_history: {
+                Row: {
+                    alpaca_match_pct: number;
+                    computed_at: string;
+                    days_needed: number | null;
+                    excess_return_pct: number;
+                    live_days: number;
+                    p_seq: number;
+                    portfolio_id: string;
+                    q_bh: number;
+                    session_date: string;
+                    total_trades: number;
+                    trust_rank: number;
+                    verdict: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    alpaca_match_pct?: number;
+                    computed_at?: string;
+                    days_needed?: number | null;
+                    excess_return_pct?: number;
+                    live_days?: number;
+                    p_seq?: number;
+                    portfolio_id: string;
+                    q_bh?: number;
+                    session_date: string;
+                    total_trades?: number;
+                    trust_rank: number;
+                    verdict: string;
+                };
+                Update: {
+                    alpaca_match_pct?: number;
+                    computed_at?: string;
+                    days_needed?: number | null;
+                    excess_return_pct?: number;
+                    live_days?: number;
+                    p_seq?: number;
+                    portfolio_id?: string;
+                    q_bh?: number;
+                    session_date?: string;
+                    total_trades?: number;
+                    trust_rank?: number;
+                    verdict?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: 'portfolio_trust_audit_history_portfolio_id_fkey';
                         columns: ['portfolio_id'];
                         isOneToOne: false;
                         referencedRelation: 'portfolios';
@@ -3987,6 +4077,7 @@ export type Database = {
                     executed_at: string | null;
                     id: string;
                     idempotency_key: string | null;
+                    model_version: string | null;
                     portfolio_id: string;
                     price: number;
                     quantity: number;
@@ -4011,6 +4102,7 @@ export type Database = {
                     executed_at?: string | null;
                     id?: string;
                     idempotency_key?: string | null;
+                    model_version?: string | null;
                     portfolio_id: string;
                     price: number;
                     quantity: number;
@@ -4034,6 +4126,7 @@ export type Database = {
                     executed_at?: string | null;
                     id?: string;
                     idempotency_key?: string | null;
+                    model_version?: string | null;
                     portfolio_id?: string;
                     price?: number;
                     quantity?: number;

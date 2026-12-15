@@ -190,7 +190,7 @@ def _sample_outbox_row(executed_at: datetime) -> dict[str, Any]:
         "id": "outbox-1",
         "trade_id": "trade-1",
         "portfolio_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-        "owner_id": "gpt-6-luna",
+        "owner_id": "gpt-luna",
         "kind": "trade",
         "ticker": "SPY",
         "signal": "BUY",
@@ -284,7 +284,7 @@ def test_enqueue_void_anchors_writes_explicit_void_outbox_row():
     ]
     count = enqueue_void_anchors(
         sb,
-        owner_id="sys-picks-gpt-6-luna",
+        owner_id="sys-picks-gpt-luna",
         portfolio_id="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
         legs=legs,
         reason="Holiday phantom leg voided",

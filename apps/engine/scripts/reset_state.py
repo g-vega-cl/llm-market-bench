@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from core.config import model_for_portfolio
 from core.db import get_db_client
 
 logging.basicConfig(level=logging.INFO)
@@ -44,7 +45,7 @@ async def reset_database(llm_only: bool = True):
     if llm_only:
         logger.info(f"Resetting decisions for {len(target_owners)} LLM models...")
         for owner in target_owners:
-            db.table("decisions").delete().eq("model_name", owner).execute()
+            db.table("decisions").delete().eq("model_name", model_for_portfolio(owner)).execute()
     else:
         logger.info("Resetting all decisions...")
         db.table("decisions").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()

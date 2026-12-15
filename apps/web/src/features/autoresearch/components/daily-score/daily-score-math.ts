@@ -1,4 +1,5 @@
 import { legacyModelLabel } from '~/config/model-aliases';
+import { modelForPortfolioSlot } from '~/config/models';
 
 export interface ActualReturns {
     [ownerId: string]: {
@@ -63,7 +64,9 @@ export function getAgentDisplayName(ownerId: string | null | undefined): string 
     // Retired ids still back historical rows — label them as what actually ran.
     const legacy = legacyModelLabel(ownerId);
     if (legacy) return legacy;
-    const normalized = ownerId.toLowerCase().replace(/[\s_-]+/g, '-');
+    // Portfolio owners are version-free slots; label them by the family version.
+    const resolved = modelForPortfolioSlot(ownerId) ?? ownerId;
+    const normalized = resolved.toLowerCase().replace(/[\s_-]+/g, '-');
     if (normalized.includes('gemini-3.5-flash-lite')) return 'Gemini 3.5 Flash Lite';
     if (normalized.includes('gemini-3.1-flash-lite')) return 'Gemini 3.1 Flash Lite';
     if (normalized.includes('deepseek-v4-pro')) return 'DeepSeek V4 Pro';

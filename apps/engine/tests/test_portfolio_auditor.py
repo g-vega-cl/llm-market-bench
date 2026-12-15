@@ -71,13 +71,13 @@ async def test_audit_clean_portfolio(mock_db):
                 data=[
                     {
                         "id": "p-1",
-                        "owner_id": "sys-daily-spy-close-MiniMax-M3.1-Flash",
+                        "owner_id": "sys-daily-spy-close-minimax-flash",
                         "cash_balance": 10000.0,
                         "total_equity": 10000.0,
                     },
                     {
                         "id": "p-2",
-                        "owner_id": "sys-daily-spy-MiniMax-M3.1-Flash",
+                        "owner_id": "sys-daily-spy-minimax-flash",
                         "cash_balance": 10000.0,
                         "total_equity": 10000.0,
                     },
@@ -155,7 +155,7 @@ async def test_audit_detects_missing_daily_spy_trade(mock_db):
                 data=[
                     {
                         "id": "p-1",
-                        "owner_id": "sys-daily-spy-close-MiniMax-M3.1-Flash",
+                        "owner_id": "sys-daily-spy-close-minimax-flash",
                         "cash_balance": 10000.0,
                         "total_equity": 10000.0,
                     },
@@ -182,7 +182,7 @@ async def test_audit_detects_missing_daily_spy_trade(mock_db):
     assert len(report["anomalies"]) >= 1
     anomaly = report["anomalies"][0]
     assert anomaly["type"] == "MISSING_DAILY_SPY_TRADE"
-    assert anomaly["owner_id"] == "sys-daily-spy-close-MiniMax-M3.1-Flash"
+    assert anomaly["owner_id"] == "sys-daily-spy-close-minimax-flash"
     assert anomaly["date"] == target_date
 
 
@@ -479,7 +479,7 @@ async def test_audit_skips_archived_and_non_spy_daily_portfolios(mock_db):
                     },
                     {
                         "id": "luna-1",
-                        "owner_id": "sys-daily-spy-gpt-6-luna",
+                        "owner_id": "sys-daily-spy-gpt-luna",
                         "cash_balance": 10000.0,
                         "total_equity": 10000.0,
                     },
@@ -585,7 +585,7 @@ async def test_missing_daily_spy_trade_is_reported_and_never_reconstructed():
             "portfolios": [
                 {
                     "id": "p-1",
-                    "owner_id": "sys-daily-spy-close-MiniMax-M3.1-Flash",
+                    "owner_id": "sys-daily-spy-close-minimax-flash",
                     "cash_balance": 10000.0,
                     "total_equity": 10000.0,
                 }
@@ -838,7 +838,7 @@ async def test_audit_keeps_the_open_based_check_for_the_bond_lane(mock_db):
                 data=[
                     {
                         "id": "p-tlt",
-                        "owner_id": "sys-daily-tlt-close-gpt-6-luna",
+                        "owner_id": "sys-daily-tlt-close-gpt-luna",
                         "cash_balance": 1e4,
                         "total_equity": 1e4,
                     }

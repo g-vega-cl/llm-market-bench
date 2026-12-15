@@ -7,9 +7,19 @@ Computes portfolio return and max drawdown from portfolio_performance data.
 import logging
 from datetime import date
 
+from core.config import portfolio_owner_for_model
 from core.db import get_async_db_client
 
 logger = logging.getLogger("engine")
+
+
+def portfolio_slot_filter(owner_ids) -> list[str]:
+    """Portfolio owner ids (version-free slots) for a list of model-version ids.
+
+    `portfolios.owner_id` is the family slot; decisions/daily predictions stay keyed
+    by the model version id, so only portfolio-table queries translate.
+    """
+    return sorted({portfolio_owner_for_model(owner_id) for owner_id in owner_ids})
 
 
 async def _daily_returns(sb_client, owner_ids: frozenset | set, week_start: date, week_end: date) -> list[float]:
@@ -23,7 +33,7 @@ async def _daily_returns(sb_client, owner_ids: frozenset | set, week_start: date
     """
     from collections import defaultdict
 
-    owner_list = list(owner_ids)
+    owner_list = portfolio_slot_filter(owner_ids)
     res = (
         sb_client.table("portfolio_performance")
         .select("date, total_equity, portfolios!inner(owner_id)")
@@ -92,6 +102,7 @@ async def _spy_returns(sb_client, week_start: date, week_end: date) -> list[floa
 
 
 async def _fetch_initial_portfolio_states(sb_client, owner_list: list[str], week_start: date, week_end: date) -> dict:
+    owner_list = portfolio_slot_filter(owner_list)
     res_pre = (
         sb_client.table("portfolio_performance")
         .select("portfolio_id, total_equity, cash_balance, date, portfolios!inner(owner_id)")
@@ -135,6 +146,7 @@ async def _fetch_initial_portfolio_states(sb_client, owner_list: list[str], week
 async def _fetch_pre_week_positions(sb_client, owner_list: list[str], week_start: date) -> dict[str, dict[str, int]]:
     from collections import defaultdict
 
+    owner_list = portfolio_slot_filter(owner_list)
     res_trades = (
         sb_client.table("trades")
         .select("portfolio_id, ticker, signal, quantity, portfolios!inner(owner_id)")

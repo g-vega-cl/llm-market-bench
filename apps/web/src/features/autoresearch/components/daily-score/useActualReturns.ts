@@ -1,5 +1,6 @@
 import modelsConfig from '@repo/config/models.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { portfolioSlotForModel } from '~/config/models';
 import { type DbClient, getDbBrowserClient } from '~/lib/db';
 import {
     type ActualReturns,
@@ -84,7 +85,11 @@ async function fetchResolvedActuals(args: {
         (modelsConfig as { AUTORESEARCH_TRACKS?: Record<string, string[]> }).AUTORESEARCH_TRACKS ||
         {};
     const ownerIds =
-        args.portfolioIds.length === 0 ? tracks[args.trackId || 'track_default'] || [] : [];
+        args.portfolioIds.length === 0
+            ? (tracks[args.trackId || 'track_default'] || []).map(
+                  (modelId) => portfolioSlotForModel(modelId) ?? modelId,
+              )
+            : [];
 
     const [data, spyRes] = await fetchActiveWeekData(
         args.portfolioIds,

@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
+import { portfolioSlotForModel } from '~/config/models';
 import { fetchLeaderboard } from '~/features/leaderboard/api/fetch-leaderboard';
 import { getDbServerClient } from '~/lib/db';
 import { modelLabel, resolveTraderTrack, TRADER_TRACKS, type TraderTrack } from './traders';
@@ -26,14 +27,22 @@ export function promptExcerpt(text: string, max = 180): string {
     return collapsed.length > max ? `${collapsed.slice(0, max - 3)}...` : collapsed;
 }
 
-/** Model -> 30-day return, from the same RPC the leaderboard reads. */
+/** Model slot -> 30-day return, from the same RPC the leaderboard reads.
+ *
+ * The leaderboard RPC now keys LLM rows by their version-free portfolio slot while
+ * `TRADER_TRACKS` still lists model version ids, so both sides resolve through
+ * `portfolioSlotForModel`.
+ */
 async function readTraderReturns(): Promise<Map<string, number>> {
     const returns = new Map<string, number>();
     try {
         const rows = await fetchLeaderboard(30);
         for (const row of rows) {
             if (typeof row.model_name === 'string' && typeof row.return_pct === 'number') {
-                returns.set(row.model_name, row.return_pct);
+                returns.set(
+                    portfolioSlotForModel(row.model_name) ?? row.model_name,
+                    row.return_pct,
+                );
             }
         }
     } catch (error) {
@@ -46,7 +55,7 @@ function toTraderModels(track: TraderTrack, returns: Map<string, number>): Trade
     return track.models.map((modelName) => ({
         modelName,
         label: modelLabel(modelName),
-        returnPct: returns.get(modelName) ?? null,
+        returnPct: returns.get(portfolioSlotForModel(modelName) ?? modelName) ?? null,
     }));
 }
 

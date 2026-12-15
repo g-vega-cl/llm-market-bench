@@ -71,12 +71,13 @@ describe('prompt library server reads', () => {
             ],
             error: null,
         });
+        // The RPC returns version-free slots; TRADER_TRACKS lists model version ids.
         mockFetchLeaderboard.mockResolvedValue([
-            { model_name: 'gpt-6-luna', return_pct: 5.5 },
-            { model_name: 'claude-haiku-5-5', return_pct: 2.0 },
+            { model_name: 'gpt-luna', return_pct: 5.5 },
+            { model_name: 'claude-haiku', return_pct: 2.0 },
             { model_name: 'deepseek-flash', return_pct: -1.0 },
-            { model_name: 'MiniMax-M3.1-Flash', return_pct: 3.0 },
-            { model_name: 'gemini-3.5-flash-lite', return_pct: 0.5 },
+            { model_name: 'minimax-flash', return_pct: 3.0 },
+            { model_name: 'gemini-flash-lite', return_pct: 0.5 },
         ]);
 
         const payload = await loadPromptIndex();
@@ -120,7 +121,7 @@ describe('prompt library server reads', () => {
 
     it('shows a missing return as null and flags a track with no active prompt', async () => {
         arrange({ data: [traderRow('track_openai')], error: null });
-        mockFetchLeaderboard.mockResolvedValue([{ model_name: 'gpt-6-luna', return_pct: 1.0 }]);
+        mockFetchLeaderboard.mockResolvedValue([{ model_name: 'gpt-luna', return_pct: 1.0 }]);
 
         const payload = await loadPromptIndex();
         const claude = payload.traders.tracks.find((track) => track.trackId === 'track_claude');

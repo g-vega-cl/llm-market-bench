@@ -4,7 +4,7 @@ import type {
     LLMLeaderboardRow,
 } from '@llm-market-bench/database';
 import { legacyModelLabel } from '~/config/model-aliases';
-import { isLlmOwnerId, MODELS } from '~/config/models';
+import { isLlmOwnerId, portfolioSlotForModel } from '~/config/models';
 import { portfolioLabel } from '~/features/home/lib/portfolio-label';
 import { getSystemPortfolioSubtitle, isSystemPortfolio } from '~/features/portfolios/lib/config';
 
@@ -17,32 +17,32 @@ export const modelDisplayConfig: Record<
         gradient: 'electric' | 'success' | 'alert' | 'catalyst' | 'ai';
     }
 > = {
-    [MODELS.OPENAI]: {
-        name: 'OpenAI (gpt-6-luna)',
+    'gpt-luna': {
+        name: 'OpenAI (gpt-luna)',
         color: 'text-emerald-400',
         bgColor: 'bg-emerald-500',
         gradient: 'success',
     },
-    [MODELS.ANTHROPIC]: {
-        name: 'Claude (haiku-5-5)',
+    'claude-haiku': {
+        name: 'Claude (haiku)',
         color: 'text-amber-500',
         bgColor: 'bg-amber-500',
         gradient: 'catalyst',
     },
-    [MODELS.GEMINI]: {
-        name: 'Gemini (3.5-flash-lite)',
+    'gemini-flash-lite': {
+        name: 'Gemini (flash-lite)',
         color: 'text-blue-400',
         bgColor: 'bg-blue-500',
         gradient: 'electric',
     },
-    [MODELS.DEEPSEEK]: {
+    'deepseek-flash': {
         name: 'DeepSeek (flash)',
         color: 'text-purple-400',
         bgColor: 'bg-purple-500',
         gradient: 'ai',
     },
-    [MODELS.MINIMAX]: {
-        name: 'MiniMax (M3.1)',
+    'minimax-flash': {
+        name: 'MiniMax (flash)',
         color: 'text-pink-400',
         bgColor: 'bg-pink-500',
         gradient: 'catalyst',
@@ -113,10 +113,8 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
         };
     }
 
-    const normalized = ownerId.toLowerCase().trim();
-    const matchedConfig = Object.entries(modelDisplayConfig).find(
-        ([key]) => key.toLowerCase() === normalized,
-    )?.[1];
+    const slot = portfolioSlotForModel(ownerId);
+    const matchedConfig = slot ? modelDisplayConfig[slot] : undefined;
     if (matchedConfig) {
         return {
             ...matchedConfig,
@@ -148,7 +146,7 @@ export function getLeaderboardDisplayInfo(row: LLMLeaderboardRow): LeaderboardDi
 }
 
 /**
- * Arena meta for one portfolio: only the five `MODELS` owner ids are `LLM`; every
+ * Arena meta for one portfolio: only the five `PORTFOLIO_MODELS` slot owner ids are `LLM`; every
  * other owner (including `live-spy-trader` and `lin-renko-agent-deepseek-flash`) is `System`.
  */
 export function getArenaPortfolioMeta(portfolioId: string, ownerId: string): ArenaPortfolioMeta {

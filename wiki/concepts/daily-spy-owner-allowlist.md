@@ -11,19 +11,19 @@ The Daily SPY arena runs a fixed set of models. To prevent phantom portfolios, a
 
 `apps/engine/core/config.py` exports:
 
-- `ALLOWED_DAILY_SPY_MODELS` — the set of active Daily SPY arena model names (e.g. `deepseek-flash`, `MiniMax-M3.1-Flash`, `~typesafe/jev-latest`).
+- `ALLOWED_DAILY_SPY_MODELS` — the set of active Daily SPY arena model versions (e.g. `deepseek-flash`, `MiniMax-M3.1-Flash`, `~typesafe/jev-latest`); owner suffixes come from `portfolio_owner_for_model` slots via `PORTFOLIO_MODELS`.
 - `SYS_DAILY_SPY_OWNER_PREFIX = "sys-daily-spy-"` — owner prefix for target (directional) portfolios.
 - `SYS_DAILY_SPY_CLOSE_OWNER_PREFIX = "sys-daily-spy-close-"` — owner prefix for close-exit portfolios.
-- `is_allowed_daily_spy_model(model_name) -> bool` — true when the model is in the allowlist.
-- `is_allowed_daily_spy_owner(owner_id) -> bool` — true when the owner ID is a well-formed `sys-daily-spy[-close]-<allowed-model>` string.
+- `is_allowed_daily_spy_model(model_name) -> bool` — true when the model version is in the allowlist.
+- `is_allowed_daily_spy_owner(owner_id) -> bool` — true when the owner ID is a well-formed `sys-daily-spy[-close]-<slot>` string for an allowed model's slot.
 - `assert_allowed_daily_spy_owner(owner_id)` — raises `ValueError` for unapproved owners.
-- `resolve_daily_spy_owners(model_name, expected_return_pct) -> set[str]` — resolves which owner IDs should be created/traded for a given model and prediction.
+- `resolve_daily_spy_owners(model_name, expected_return_pct) -> set[str]` — resolves which owner IDs should be created/traded for a given model version and prediction (resolved through the family slot).
 
 ### Owner ID Format
 
-Owners are `sys-daily-spy-{model}` (target) and `sys-daily-spy-close-{model}` (close). The allowlist rejects:
+Owners are `sys-daily-spy-{slot}` (target) and `sys-daily-spy-close-{slot}` (close), where the slot is the version-free `PORTFOLIO_MODELS` key (`deepseek-flash`, `minimax-flash`, `~typesafe/jev-latest` for Jev). The allowlist rejects:
 
-- Non-SPY arena models (e.g. `gpt-6-luna`, `laya-local-autoresearched`).
+- Non-SPY arena models (e.g. `gpt-luna`, `laya-local-autoresearched`).
 - Archived/retired models (e.g. `MiniMax-M3`, `deepseek-v4-flash`, `jev-four-regime-champion`).
 - Whitespace-padded or malformed names (`" sys-daily-spy-..."`, `sys-daily-spy`, `sys-daily-spy2`).
 - Empty/`None` owners.

@@ -124,6 +124,7 @@ describe('/renko route with LIN Renko Portfolio', () => {
             price: 485.74,
             total_cost: 5343.14,
             alpaca_note: null,
+            model_version: null,
             idempotency_key: null,
             reasoning_trace: null,
             executed_at: '2026-08-05T14:30:00.000Z',

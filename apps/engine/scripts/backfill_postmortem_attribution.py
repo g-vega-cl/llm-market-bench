@@ -19,7 +19,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.config import logger
+from core.config import logger, model_for_portfolio
 from core.db import get_db_client
 
 
@@ -64,7 +64,8 @@ def resolve_model_name_for_trade(
     if portfolio_id and portfolio_id in portfolios_by_id:
         owner_id = portfolios_by_id[portfolio_id].get("owner_id")
         if owner_id and str(owner_id).strip().lower() != "unknown":
-            return str(owner_id).strip()
+            # Portfolio owners are version-free slots; memories attribute model ids.
+            return model_for_portfolio(str(owner_id).strip())
 
     # 2. Check if trade has an embedded decision model_name
     decisions = trade.get("decisions") or []

@@ -33,6 +33,29 @@ describe('getModelDisplayInfo system portfolio names', () => {
     });
 });
 
+describe('getModelDisplayInfo LLM family labels', () => {
+    it('names the five version-free slots by family, not by version', () => {
+        expect(getModelDisplayInfo('claude-haiku').name).toBe('Claude (haiku)');
+        expect(getModelDisplayInfo('gpt-luna').name).toBe('OpenAI (gpt-luna)');
+        expect(getModelDisplayInfo('gemini-flash-lite').name).toBe('Gemini (flash-lite)');
+        expect(getModelDisplayInfo('deepseek-flash').name).toBe('DeepSeek (flash)');
+        expect(getModelDisplayInfo('minimax-flash').name).toBe('MiniMax (flash)');
+    });
+
+    it('resolves a model version id to its family slot label and keeps the slot as subtitle', () => {
+        expect(getModelDisplayInfo('MiniMax-M3.1-Flash').name).toBe('MiniMax (flash)');
+        expect(getModelDisplayInfo('claude-haiku-5-5').name).toBe('Claude (haiku)');
+        const info = getModelDisplayInfo('claude-haiku');
+        expect(info.subtitle).toBe('claude-haiku');
+        expect(info.categoryLabel).toBe('LLM');
+        expect(info.entityType).toBe('llm');
+    });
+
+    it('keeps a retired version on its legacy label instead of the family slot', () => {
+        expect(getModelDisplayInfo('gpt-5.6-luna').name).not.toBe('OpenAI (gpt-luna)');
+    });
+});
+
 describe('formatWinRate', () => {
     it('keeps the em dash for untraded competitors', () => {
         expect(formatWinRate(null)).toBe('—');

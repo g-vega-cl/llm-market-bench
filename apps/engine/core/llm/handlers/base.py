@@ -2,6 +2,7 @@ import logging
 import re
 import time
 
+from core.config import portfolio_owner_for_model
 from core.llm import tools
 from core.tool_audit import async_record_tool_audit
 
@@ -96,16 +97,18 @@ TICKER_REQUIRED_TOOLS = {
 TOOL_DISPATCH_TABLE = {
     "get_stock_quote": lambda ticker, args, mn, kw: tools.execute_stock_tool(ticker),
     "get_price_history": lambda ticker, args, mn, kw: tools.execute_price_history_tool(ticker, args.get("days", 7)),
-    "get_position_pnl": lambda ticker, args, mn, kw: tools.execute_position_pnl_tool(ticker, owner_id=mn),
+    "get_position_pnl": lambda ticker, args, mn, kw: tools.execute_position_pnl_tool(
+        ticker, owner_id=portfolio_owner_for_model(mn)
+    ),
     "get_volatility_metrics": lambda ticker, args, mn, kw: tools.execute_volatility_metrics_tool(
         ticker, args.get("days", 14)
     ),
     "get_sector_alternatives": lambda ticker, args, mn, kw: tools.execute_sector_alternatives_tool(ticker),
     "calculate_buy_quantity": lambda ticker, args, mn, kw: tools.execute_buy_quantity_tool(
-        ticker, owner_id=mn, percentage=args.get("percentage", 20)
+        ticker, owner_id=portfolio_owner_for_model(mn), percentage=args.get("percentage", 20)
     ),
     "calculate_sell_quantity": lambda ticker, args, mn, kw: tools.execute_sell_quantity_tool(
-        ticker, owner_id=mn, percentage=args.get("percentage", 100)
+        ticker, owner_id=portfolio_owner_for_model(mn), percentage=args.get("percentage", 100)
     ),
     "search_related_tickers": lambda ticker, args, mn, kw: tools.execute_search_related_tickers_tool(args["theme"]),
     "run_stock_screener": lambda ticker, args, mn, kw: tools.execute_stock_screener_tool(**args),
@@ -156,7 +159,9 @@ TOOL_DISPATCH_TABLE = {
     "search_past_memories": lambda ticker, args, mn, kw: tools.execute_search_past_memories_tool(
         args.get("query", ""), limit=args.get("limit", 5), model_name=mn
     ),
-    "get_portfolio_ledger": lambda ticker, args, mn, kw: tools.execute_get_portfolio_ledger_tool(owner_id=mn),
+    "get_portfolio_ledger": lambda ticker, args, mn, kw: tools.execute_get_portfolio_ledger_tool(
+        owner_id=portfolio_owner_for_model(mn)
+    ),
     "get_todays_news_menu": lambda ticker, args, mn, kw: tools.execute_get_todays_news_menu_tool(),
     "get_market_feeling": lambda ticker, args, mn, kw: tools.execute_get_market_feeling_tool(),
     "get_global_macro_context": lambda ticker, args, mn, kw: tools.execute_get_global_macro_context_tool(),

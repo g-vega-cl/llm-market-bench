@@ -3,6 +3,7 @@
  */
 
 import modelsConfig from '@repo/config/models.json';
+import { modelForPortfolioSlot } from '~/config/models';
 
 export function normalizeOwnerId(ownerId: string | null): string {
     if (!ownerId) return '';
@@ -26,10 +27,19 @@ export function getActiveOwnerIds(): string[] {
 
     try {
         const values = Object.values(modelsConfig as Record<string, unknown>);
-        // Normalize all owner IDs for consistent comparison, filtering for strings only
-        cachedActiveOwnerIds = values
-            .filter((val): val is string => typeof val === 'string')
-            .map((id) => normalizeOwnerId(id));
+        const portfolioModels = (modelsConfig as Record<string, unknown>).PORTFOLIO_MODELS;
+        const slotKeys =
+            portfolioModels && typeof portfolioModels === 'object'
+                ? Object.keys(portfolioModels as Record<string, unknown>)
+                : [];
+        // Normalize all owner IDs for consistent comparison, filtering for strings only.
+        // The version-free portfolio slots (PORTFOLIO_MODELS keys) are active owners too.
+        cachedActiveOwnerIds = Array.from(
+            new Set([
+                ...values.filter((val): val is string => typeof val === 'string'),
+                ...slotKeys,
+            ]),
+        ).map((id) => normalizeOwnerId(id));
         return cachedActiveOwnerIds;
     } catch (error) {
         console.error('Failed to load models.json:', error);
@@ -140,13 +150,21 @@ export function formatTrackLabel(trackId?: string | null): string {
 }
 
 /**
+ * AUTORESEARCH_* lists stay keyed by model version ids while portfolio owners are
+ * version-free slots; resolve a slot to its current model before matching.
+ */
+function autoresearchLookupId(ownerId: string): string {
+    return normalizeOwnerId(modelForPortfolioSlot(ownerId) ?? ownerId);
+}
+
+/**
  * Returns the track metadata for a given portfolio owner ID, if assigned.
  */
 export function getPortfolioTrack(
     ownerId: string | null,
 ): { trackId: string; trackLabel: string } | null {
     if (!ownerId) return null;
-    const normalized = normalizeOwnerId(ownerId);
+    const normalized = autoresearchLookupId(ownerId);
     try {
         const tracks = (modelsConfig as Record<string, unknown>).AUTORESEARCH_TRACKS as
             | Record<string, string[]>
@@ -177,8 +195,7 @@ export function getPortfolioTrack(
  */
 export function isAutoresearchPortfolio(ownerId: string | null): boolean {
     if (!ownerId) return false;
-    const normalized = normalizeOwnerId(ownerId);
-    return getAutoresearchOwnerIds().includes(normalized);
+    return getAutoresearchOwnerIds().includes(autoresearchLookupId(ownerId));
 }
 
 const SYSTEM_PORTFOLIO_SUBTITLES: Record<string, string> = {

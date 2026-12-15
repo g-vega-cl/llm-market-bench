@@ -194,6 +194,7 @@ async def _backfill_daily_prediction_trades(
                 SYS_DAILY_SPY_CLOSE_OWNER_PREFIX,
                 SYS_DAILY_SPY_OWNER_PREFIX,
                 is_allowed_daily_spy_model,
+                portfolio_owner_for_model,
                 resolve_daily_spy_owners,
             )
             from execution.daily_trading import (
@@ -207,10 +208,11 @@ async def _backfill_daily_prediction_trades(
                 return
 
             allowed_owners = set(resolve_daily_spy_owners(raw_model, expected_return_pct))
+            owner_suffix = portfolio_owner_for_model(raw_model)
             trade_coros = []
-            if f"{SYS_DAILY_SPY_OWNER_PREFIX}{raw_model}" in allowed_owners:
+            if f"{SYS_DAILY_SPY_OWNER_PREFIX}{owner_suffix}" in allowed_owners:
                 trade_coros.append(execute_system_daily_trade(prediction=pred, intraday_data=intraday_data))
-            if f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{raw_model}" in allowed_owners:
+            if f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{owner_suffix}" in allowed_owners:
                 trade_coros.append(execute_system_daily_close_trade(prediction=pred, intraday_data=intraday_data))
             if trade_coros:
                 await asyncio.gather(*trade_coros)

@@ -34,6 +34,7 @@ from execution.picks_legs import (
     _write_close_legs,
     exit_stamp_time,
     get_picks_portfolios_status_impl,
+    picks_model_tracks,
     picks_owner_id,
     trade_timestamp,
     within_entry_window,
@@ -47,6 +48,7 @@ __all__ = [
     "LONG_BUDGET_FRACTION",
     "PICKS_EXIT_ET",
     "PICKS_MODEL_TRACKS",
+    "picks_model_tracks",
     "SESSION_CLOSE_ET",
     "SESSION_OPEN_ET",
     "SYS_PICKS_OWNER_PREFIX",
@@ -121,7 +123,7 @@ async def execute_picks_exits(
     closed: dict[str, Any] = {}
     skipped: dict[str, str] = {}
 
-    for model_name in PICKS_MODEL_TRACKS:
+    for model_name in picks_model_tracks():
         owner_id = picks_owner_id(model_name)
         portfolio = await portfolio_getter(owner_id)
         portfolio_id = str(getattr(portfolio, "id", "") or "")

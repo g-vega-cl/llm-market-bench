@@ -12,7 +12,7 @@ from execution.picks_void import (
 )
 
 HOLIDAY = "2026-11-26"
-OWNER = "sys-picks-gpt-6-luna"
+OWNER = "sys-picks-gpt-luna"
 PORTFOLIO = "pf-luna"
 
 

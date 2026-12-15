@@ -158,8 +158,10 @@ class PromptFactory:
             from core.db import get_async_db_client
 
             try:
+                from core.config import portfolio_owner_for_model
+
                 sb_client = await get_async_db_client()
-                ledger_xml = await get_active_ledger_xml(sb_client, owner_id)
+                ledger_xml = await get_active_ledger_xml(sb_client, portfolio_owner_for_model(owner_id))
                 if ledger_xml:
                     system_prompt = system_prompt + f"\n\n{ledger_xml}"
             except Exception as e:

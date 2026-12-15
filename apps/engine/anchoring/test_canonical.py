@@ -24,6 +24,14 @@ from core.config import ARCHIVED_PORTFOLIO_OWNER_IDS
 MIGRATION = Path(__file__).resolve().parents[3] / "db" / "migrations" / "20261214000000_onchain_ledger_anchors.sql"
 
 
+def _latest_anchor_owner_migration() -> Path:
+    candidates = sorted(
+        p for p in MIGRATION.parent.glob("*.sql") if "anchor_archived_owner_ids_begin" in p.read_text(encoding="utf-8")
+    )
+    assert candidates
+    return candidates[-1]
+
+
 def test_migration_archived_list_matches_config_and_no_fk():
     body = MIGRATION.read_text(encoding="utf-8")
     start = body.index("anchor_archived_owner_ids_begin")
@@ -125,10 +133,28 @@ def test_session_manifest_chains_previous_root():
 
 
 def test_is_anchored_owner_matches_public_cohort():
-    assert is_anchored_owner("gpt-6-luna") is True
-    assert is_anchored_owner("sys-daily-spy-gpt-6-luna") is True
+    assert is_anchored_owner("gpt-luna") is True
+    assert is_anchored_owner("claude-haiku") is True
+    assert is_anchored_owner("gemini-flash-lite") is True
+    assert is_anchored_owner("minimax-flash") is True
+    assert is_anchored_owner("sys-daily-spy-gpt-luna") is True
     assert is_anchored_owner("live-spy-trader") is True
+    assert is_anchored_owner("gpt-6-luna") is False
     assert is_anchored_owner("test_model") is False
     assert is_anchored_owner("user-bot-12345") is False
     for archived in ARCHIVED_PORTFOLIO_OWNER_IDS:
         assert is_anchored_owner(archived) is False
+
+
+def test_latest_is_anchored_benchmark_owner_accepts_slot_ids():
+    body = _latest_anchor_owner_migration().read_text(encoding="utf-8")
+    fn_start = body.index("CREATE OR REPLACE FUNCTION public.is_anchored_benchmark_owner")
+    fn_end = body.index("REVOKE ALL ON FUNCTION public.is_anchored_benchmark_owner")
+    fn = body[fn_start:fn_end]
+    for slot in ("gpt-luna", "claude-haiku", "gemini-flash-lite", "deepseek-flash", "minimax-flash"):
+        assert f"'{slot}'" in fn, slot
+    for versioned in ("gpt-6-luna", "claude-haiku-5-5", "gemini-3.5-flash-lite", "MiniMax-M3.1-Flash"):
+        assert f"'{versioned}'" not in fn, versioned
+    start = fn.index("anchor_archived_owner_ids_begin")
+    end = fn.index("anchor_archived_owner_ids_end")
+    assert set(re.findall(r"'([^']+)'", fn[start:end])) == set(ARCHIVED_PORTFOLIO_OWNER_IDS)

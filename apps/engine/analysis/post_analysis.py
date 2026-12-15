@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from core.config import AUTO_GO_MODEL, logger
+from core.config import AUTO_GO_MODEL, logger, model_for_portfolio
 from core.db import get_db_client
 from core.llm import get_auto_go_client
 from core.llm.clients import close_client
@@ -48,7 +48,8 @@ def _resolve_trade_context(trade: dict[str, Any]) -> tuple[str, str, str]:
     if dec_model and dec_model.strip().lower() != "unknown":
         model_name = dec_model.strip()
     elif portfolio_owner and portfolio_owner.strip().lower() != "unknown":
-        model_name = portfolio_owner.strip()
+        # Portfolio owner is a version-free slot; attribute the current model version.
+        model_name = model_for_portfolio(portfolio_owner.strip())
     else:
         model_name = "system"
 

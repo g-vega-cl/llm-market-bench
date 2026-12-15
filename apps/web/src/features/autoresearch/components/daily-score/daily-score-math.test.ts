@@ -31,6 +31,14 @@ describe('daily-score-math', () => {
             expect(getAgentDisplayName('MiniMax-M3')).toBe('MiniMax M3');
         });
 
+        it('resolves version-free portfolio slots to family display labels', () => {
+            expect(getAgentDisplayName('gemini-flash-lite')).toBe('Gemini 3.5 Flash Lite');
+            expect(getAgentDisplayName('claude-haiku')).toBe('Claude Haiku 5.5');
+            expect(getAgentDisplayName('gpt-luna')).toBe('GPT 6 Luna');
+            expect(getAgentDisplayName('minimax-flash')).toBe('MiniMax-M3.1-Flash');
+            expect(getAgentDisplayName('deepseek-flash')).toBe('DeepSeek Flash');
+        });
+
         it('returns fallback for unknown or empty IDs', () => {
             expect(getAgentDisplayName(null)).toBe('Unknown Agent');
             expect(getAgentDisplayName(undefined)).toBe('Unknown Agent');

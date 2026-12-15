@@ -161,7 +161,7 @@ const BASE_PAYLOAD: ArenaPayload = {
     portfolios: {
         p1: {
             portfolio_id: 'p1',
-            owner_id: 'google/gemini-3.5-flash-lite',
+            owner_id: 'google/gemini-flash-lite',
             name: 'Gemini 3.5 Flash Lite',
             entity_type: 'llm',
             category_label: 'LLM',
@@ -282,7 +282,7 @@ describe('arena-timeline', () => {
                 portfolios: [
                     {
                         portfolioId: 'promoted',
-                        ownerId: 'google/gemini-3.5-flash-lite',
+                        ownerId: 'google/gemini-flash-lite',
                         performance: [
                             { date: '2026-10-01', value: 0, totalEquity: 10000 },
                             { date: '2026-10-02', value: 2, totalEquity: 10200 },

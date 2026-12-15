@@ -42,6 +42,7 @@ from core.config import (
     SYS_DAILY_TLT_CLOSE_OWNER_PREFIX,
     is_allowed_daily_spy_model,
     logger,
+    portfolio_owner_for_model,
     resolve_daily_spy_owners,
 )
 from core.db import get_db_client
@@ -97,7 +98,7 @@ class Lane:
     def owners(self, model_name: str, expected_return_pct: float | None) -> list[str]:
         if self.owners_for is not None:
             return self.owners_for(model_name, expected_return_pct)
-        return [f"{self.owner_prefix}{model_name}"]
+        return [f"{self.owner_prefix}{portfolio_owner_for_model(model_name)}"]
 
 
 def _spy_exit_minutes(owner_id: str) -> int:

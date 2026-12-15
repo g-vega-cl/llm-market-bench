@@ -24,6 +24,7 @@ from core.config import (
     is_allowed_daily_spy_model,
     is_allowed_daily_spy_owner,
     logger,
+    portfolio_owner_for_model,
 )
 from core.db import get_db_client
 from execution.portfolio import Portfolio
@@ -177,7 +178,7 @@ async def execute_daily_spy_trade(
     portfolio_getter = get_or_create_system_portfolio_fn or get_or_create_system_portfolio
 
     model_name = str(prediction.get("model_name") or "unknown").strip()
-    owner_id = f"{owner_prefix}{model_name}"
+    owner_id = f"{owner_prefix}{portfolio_owner_for_model(model_name)}"
     target_date_str = prediction.get("target_date") or date.today().isoformat()
     ticker = prediction.get("ticker", "SPY").upper()
 

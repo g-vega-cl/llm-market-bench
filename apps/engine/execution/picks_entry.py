@@ -9,13 +9,13 @@ from zoneinfo import ZoneInfo
 
 from core.config import logger
 from execution.picks_legs import (
-    PICKS_MODEL_TRACKS,
     SESSION_OPEN_ET,
     SYS_PICKS_START_DATE,
     _budgets,
     _open_basket_legs,
     _prior_open_dates,
     _split_legs,
+    picks_model_tracks,
     picks_owner_id,
     trade_timestamp,
 )
@@ -63,7 +63,7 @@ async def execute_picks_entries_impl(
         client.table("daily_stock_baskets")
         .select("*")
         .eq("target_date", session_date)
-        .in_("model_name", list(PICKS_MODEL_TRACKS))
+        .in_("model_name", list(picks_model_tracks()))
         .execute()
         .data
         or []

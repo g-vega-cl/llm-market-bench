@@ -131,7 +131,7 @@ class _FakeDB:
     def __init__(self) -> None:
         self.tables: dict[str, list[dict[str, Any]]] = {
             "portfolios": [
-                {"id": "p-1", "owner_id": "gpt-6-luna"},
+                {"id": "p-1", "owner_id": "gpt-luna"},
                 {"id": "p-2", "owner_id": "user-bot-999"},
             ],
             "trades": [

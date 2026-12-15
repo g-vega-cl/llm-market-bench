@@ -6,7 +6,7 @@ from collections import defaultdict
 from analysis.consensus import process_consensus
 from analysis.momentum import analyze_momentum, decay_stale_concepts
 from attribution.service import save_decision
-from core.config import logger
+from core.config import logger, portfolio_owner_for_model
 from execution.portfolio import Portfolio
 from execution.validation import ValidationStatus, validate_decision, validate_semantic_overlap
 from pipeline.resolver import resolve_dep
@@ -146,7 +146,7 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
                     quantity=qty,
                     signal=d.signal,
                     limit_price=alpaca_limit,
-                    agent_id=d.model_name,
+                    agent_id=portfolio_owner_for_model(d.model_name),
                 )
             )
         else:
@@ -548,7 +548,7 @@ async def _process_single_decision(
 
             async with lock:
                 if d.signal.upper() in ["BUY", "SELL"]:
-                    portfolio = portfolio_cls(owner_id=d.model_name)
+                    portfolio = portfolio_cls(owner_id=portfolio_owner_for_model(d.model_name))
                     await portfolio.initialize()
 
                     if d.model_provider == "minimax":

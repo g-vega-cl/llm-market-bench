@@ -71,6 +71,31 @@ DEEPSEEK_FLASH_MODEL: str = _models["DEEPSEEK_FLASH_MODEL"]
 MINIMAX_MODEL: str = _models["MINIMAX_MODEL"]
 JEV_MODEL: str = _models.get("JEV_MODEL", "~typesafe/jev-latest")
 
+# Version-free portfolio owner id per model family. A model version bump edits the
+# `*_MODEL` value plus this map; the portfolio row (owner_id, UUID, equity, history)
+# continues and the version is recorded per trade (`trades.model_version` / epochs).
+PORTFOLIO_MODELS: dict[str, str] = dict(_models.get("PORTFOLIO_MODELS", {}))
+MODEL_TO_PORTFOLIO_OWNER: dict[str, str] = {model: slot for slot, model in PORTFOLIO_MODELS.items()}
+
+
+def portfolio_owner_for_model(model_name: str | None) -> str:
+    """Return the version-free portfolio owner id for a model id (slots and unknown ids pass through)."""
+    clean = str(model_name or "").strip()
+    if not clean:
+        return ""
+    if clean in PORTFOLIO_MODELS:
+        return clean
+    return MODEL_TO_PORTFOLIO_OWNER.get(clean, clean)
+
+
+def model_for_portfolio(owner_id: str | None) -> str:
+    """Return the model version currently mapped to a portfolio owner (unmapped owners pass through)."""
+    clean = str(owner_id or "").strip()
+    if not clean:
+        return ""
+    return PORTFOLIO_MODELS.get(clean, clean)
+
+
 # Weights for consensus protocol (higher = more influence)
 # Explicitly covers all models in packages/config/models.json — see P1 fix
 MODEL_WEIGHTS = {
@@ -159,6 +184,7 @@ COMMAND_DAILY_TRADE = "daily-trade"
 COMMAND_PICKS_TRADE = "picks-trade"
 COMMAND_AUDIT_PORTFOLIOS = "audit-portfolios"
 COMMAND_AUDIT_TRUST = "audit-trust"
+COMMAND_MODEL_EPOCH = "model-epoch"
 COMMAND_EARNINGS_PREDICTOR = "earnings-predictor"
 COMMAND_EVALUATE_EARNINGS_PREDICTIONS = "evaluate-earnings-predictions"
 COMMAND_STOCK_PICKER = "stock-picker"
@@ -282,18 +308,23 @@ def is_allowed_daily_spy_model(model_name: str | None) -> bool:
     return model_name in ALLOWED_DAILY_SPY_MODELS
 
 
+def _allowed_daily_spy_owner_suffixes() -> frozenset[str]:
+    """Portfolio owner suffixes allowed in the Daily SPY arena (slots for the allowed models)."""
+    return frozenset(portfolio_owner_for_model(model_name) for model_name in ALLOWED_DAILY_SPY_MODELS)
+
+
 def is_allowed_daily_spy_owner(owner_id: str | None) -> bool:
     """Return True when owner_id is an active, canonical Daily SPY system portfolio."""
     if not isinstance(owner_id, str) or not owner_id or owner_id != owner_id.strip():
         return False
     if is_archived_portfolio(owner_id):
         return False
+    suffixes = _allowed_daily_spy_owner_suffixes()
     if owner_id.startswith(SYS_DAILY_SPY_CLOSE_OWNER_PREFIX):
-        model_name = owner_id.removeprefix(SYS_DAILY_SPY_CLOSE_OWNER_PREFIX)
-        return is_allowed_daily_spy_model(model_name)
+        return owner_id.removeprefix(SYS_DAILY_SPY_CLOSE_OWNER_PREFIX) in suffixes
     if owner_id.startswith(SYS_DAILY_SPY_OWNER_PREFIX):
-        model_name = owner_id.removeprefix(SYS_DAILY_SPY_OWNER_PREFIX)
-        return is_allowed_daily_spy_model(model_name) and "jev" not in model_name.lower()
+        suffix = owner_id.removeprefix(SYS_DAILY_SPY_OWNER_PREFIX)
+        return suffix in suffixes and "jev" not in suffix.lower()
     return False
 
 
@@ -312,10 +343,11 @@ def resolve_daily_spy_owners(model_name: str | None, expected_return_pct: float 
     clean_model = str(model_name or "").strip()
     if not is_allowed_daily_spy_model(clean_model):
         return []
+    owner_suffix = portfolio_owner_for_model(clean_model)
     target_pct = abs(float(expected_return_pct)) if expected_return_pct is not None else 0.0
-    candidates = [f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{clean_model}"]
+    candidates = [f"{SYS_DAILY_SPY_CLOSE_OWNER_PREFIX}{owner_suffix}"]
     if target_pct > 0.0:
-        candidates.append(f"{SYS_DAILY_SPY_OWNER_PREFIX}{clean_model}")
+        candidates.append(f"{SYS_DAILY_SPY_OWNER_PREFIX}{owner_suffix}")
     return [oid for oid in candidates if is_allowed_daily_spy_owner(oid)]
 
 

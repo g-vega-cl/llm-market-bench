@@ -11,6 +11,7 @@ MIGRATIONS=(
     "$ROOT/db/migrations/20261210120000_leaderboard_active_first_rank.sql"
     "$ROOT/db/migrations/20261211224500_leaderboard_exclude_user_bots.sql"
     "$ROOT/db/migrations/20261212003000_leaderboard_sort_trust.sql"
+    "$ROOT/db/migrations/20261215150000_leaderboard_metrics_portfolio_slots.sql"
 )
 STUB="$ROOT/db/tests/010_leaderboard_stub_schema.sql"
 CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"

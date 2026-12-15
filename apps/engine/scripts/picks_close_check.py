@@ -35,8 +35,8 @@ HEADERS = {
 }
 PICKS_OWNERS = (
     "sys-picks-deepseek-flash",
-    "sys-picks-MiniMax-M3.1-Flash",
-    "sys-picks-gpt-6-luna",
+    "sys-picks-minimax-flash",
+    "sys-picks-gpt-luna",
     "sys-picks-consensus",
 )
 WINDOW_START = time(15, 57)

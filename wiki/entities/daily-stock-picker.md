@@ -200,7 +200,7 @@ Regression coverage lives in `apps/engine/tests/test_stock_picker_arena.py` and 
 
 Each basket is also paper-executed as a mechanical long/short portfolio by `apps/engine/execution/stock_picks_trading.py`, so the arena's picks produce an equity curve rather than only a grading ledger:
 
-* **Portfolios**: `sys-picks-deepseek-flash`, `sys-picks-MiniMax-M3.1-Flash`, `sys-picks-gpt-6-luna`, and `sys-picks-consensus` (id = `sys-picks-` + the basket's `model_name`, case preserved). Inception `SYS_PICKS_START_DATE = 2026-11-19`; earlier sessions are never backfilled.
+* **Portfolios**: `sys-picks-deepseek-flash`, `sys-picks-minimax-flash`, `sys-picks-gpt-luna`, and `sys-picks-consensus` (model-track owner id = `sys-picks-` + the version-free `PORTFOLIO_MODELS` slot; `picks_model_tracks()` resolves current model ids from the map). Inception `SYS_PICKS_START_DATE = 2026-11-19`; earlier sessions are never backfilled.
 * **Sizing**: 50% long / 50% short of equity, equal weight per leg (16.67% notional), 5 bps slippage per side, gross 100% / net 0.
 * **Prices**: entry at the official RTH open print (09:31–10:00 ET window, hard cutoff) and exit at the official closing print (16:00–16:05 ET) — the same basis `evaluate_stock_picks.py` grades on, so portfolio PnL and `ls_spread_alpha_pct` reconcile.
 * **Ledger**: longs write `BUY` + `portfolio_positions`; shorts write `SHORT`/`COVER` only. `trades.decision_id` = originating basket id. Exits write `portfolio_performance` `(portfolio_id, date)`.

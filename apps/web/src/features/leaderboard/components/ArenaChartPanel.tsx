@@ -155,7 +155,11 @@ function ArenaLegendGrid({
                                 #{curve.trustRank} {curve.name}
                             </span>
                         </span>
-                        <span className="shrink-0 whitespace-nowrap tabular-nums">
+                        <span
+                            className={`shrink-0 whitespace-nowrap tabular-nums ${
+                                (curve.latestExcessPct ?? 0) >= 0 ? 'text-success' : 'text-danger'
+                            }`}
+                        >
                             {formatSignedPct(curve.latestExcessPct)}
                             {curve.status === 'entering' ? ' [IN]' : ''}
                         </span>

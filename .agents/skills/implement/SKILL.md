@@ -44,6 +44,8 @@ Never code directly on a shared dirty checkout. Create or enter a dedicated work
 ./scripts/worktree-new.sh <slug>
 ```
 
+**A feature already live from uncommitted main-checkout files**: `worktree-new.sh` branches from `HEAD`, so the dirty files do not follow. Copy the tracked-modified files and untracked module(s) from the main checkout into `.worktrees/<slug>` at the same relative paths, confirm `git -C .worktrees/<slug> status --short`, then restore only those paths in main (`git checkout -- <tracked paths>`, `rm` the copied untracked files) so main is clean for the later fast-forward and unrelated uncommitted edits stay untouched. Do not commit in main because that copy happens to be the deployed one — the worktree branch is the one that gets verified and lands.
+
 **A fresh worktree has none of the untracked runtime state**: no `apps/engine/.env`, no `apps/engine/.venv`, no `node_modules`. A `specs/<slug>/verify_*.py` acceptance check or repair script re-run there resolves its credentials from that path, so it dies in the worktree even when the code under test is correct. Do not copy or symlink the env file — the secret-protection gate refuses writes into `.env` paths, and a second copy of credentials is what that gate exists to prevent. Run the worktree's file with the main checkout's interpreter, injecting the values into the child process only:
 
 ```bash

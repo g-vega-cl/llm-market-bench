@@ -52,6 +52,7 @@
 - [[entities/qwen-training]] — standalone Qwen 3.8 27B QLoRA fine-tuning workbench for SPY intraday direction prediction
 - [[entities/laya-training-workbench]] — standalone workbench for fine-tuning Laya on pre-market macro contexts
 - [[entities/market-data]] — market data facade and its cache, session, and transform modules
+- [[entities/mtm-loop]] — 5-minute MiniPC quote loop marking held portfolio tickers to market during US hours
 - [[entities/cli]] — CLI package: argparse schema, command dispatch map, and per-domain sub-command routers
 - [[entities/analysis-pipeline]] — vertical-slice package for prompt assembly, response parsing, and validation in the LLM analysis flow
 - [[entities/portfolio-auditor]] — health-check and auto-heal reconciliation island for systematic portfolios

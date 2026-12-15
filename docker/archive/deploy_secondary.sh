@@ -118,8 +118,8 @@ echo "=== [4/6] Setting execution permissions on remote helper scripts ==="
 ssh "${TARGET_HOST}" "chmod +x ${REMOTE_DIR}/docker/archive/*.sh"
 
 echo "=== [5/6] Rebuilding, launching Docker containers, and reloading PostgREST schema cache on ${TARGET_HOST} ==="
-BUILD_SERVICES="free-llm-proxy proxy-db-maintenance live-spy-trader trade-broadcast"
-UP_SERVICES="archive-db-replica archive-postgrest archive-proxy free-llm-proxy proxy-db-maintenance live-spy-trader trade-broadcast"
+BUILD_SERVICES="free-llm-proxy proxy-db-maintenance live-spy-trader trade-broadcast mtm-loop"
+UP_SERVICES="archive-db-replica archive-postgrest archive-proxy free-llm-proxy proxy-db-maintenance live-spy-trader trade-broadcast mtm-loop"
 ssh "${TARGET_HOST}" "cd ${REMOTE_DIR}/docker/archive && bash ensure_proxy_config.sh --validate-only docker-compose.secondary.yml archive-proxy market-bench-archive-proxy-replica nginx.secondary.conf && docker compose -f docker-compose.secondary.yml build ${BUILD_SERVICES} && docker compose -f docker-compose.secondary.yml run --rm -T --no-deps -u 0 --entrypoint chown free-llm-proxy -R 1000:1000 /app/apps/free_llm_proxy/data && docker compose -f docker-compose.secondary.yml up -d ${UP_SERVICES} && bash ensure_proxy_config.sh docker-compose.secondary.yml archive-proxy market-bench-archive-proxy-replica nginx.secondary.conf && bash ensure_proxy_config.sh docker-compose.secondary.yml web-proxy market-bench-web-proxy-secondary nginx.web.secondary.conf && docker compose -f docker-compose.secondary.yml restart archive-postgrest && docker compose -f docker-compose.secondary.yml ps"
 
 echo "=== [6/6] Verifying local read replica endpoint health on ${TARGET_HOST} ==="
@@ -181,5 +181,32 @@ then
 fi
 echo "trade-broadcast on ${TARGET_HOST} is healthy (RestartCount 0) and can read the outbox."
 
+# mtm-loop health check
+if ! ssh "${TARGET_HOST}" bash -s <<'REMOTE_PROBE'
+set -u
+TARGET=market-bench-mtm-loop
+status=missing
+for _ in $(seq 1 30); do
+    status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-health{{end}}' "$TARGET" 2>/dev/null || echo missing)
+    [ "$status" = healthy ] && break
+    sleep 2
+done
+if [ "$status" != healthy ]; then
+    echo "mtm-loop health is ${status:-unknown}" >&2
+    docker logs --tail 50 "$TARGET" >&2
+    exit 1
+fi
+if [ "$(docker inspect --format '{{.State.Status}}' "$TARGET")" != running ]; then
+    echo "mtm-loop is not running" >&2
+    docker logs --tail 50 "$TARGET" >&2
+    exit 1
+fi
+REMOTE_PROBE
+then
+    echo "ERROR: mtm-loop on ${TARGET_HOST} is unhealthy, restarting, or not running." >&2
+    echo "       Inspect 'docker logs market-bench-mtm-loop'." >&2
+    exit 1
+fi
+echo "mtm-loop on ${TARGET_HOST} is healthy and running."
 
 echo "=== Deployment to ${TARGET_HOST} complete and services started! ==="

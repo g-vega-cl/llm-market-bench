@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS call_logs (
     ttft_ms REAL DEFAULT 0,
     duration_ms REAL DEFAULT 0,
     stream_completed INTEGER DEFAULT 0,
-    billing TEXT DEFAULT 'free'
+    billing TEXT DEFAULT 'free',
+    thinking_effort TEXT
 )
 """
 

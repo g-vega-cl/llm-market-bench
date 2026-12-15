@@ -10,7 +10,8 @@ import type {
     BenchmarkDataPoint,
     ComparisonPayload,
 } from '~/features/portfolios/api/fetch-portfolios';
-import { getModelDisplayInfo } from './model-helper';
+import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
+import { getArenaPortfolioMeta } from './model-helper';
 
 export interface ArenaSeriesColor {
     stroke: string;
@@ -394,14 +395,8 @@ export function buildFallbackArenaPayload({
     const portfolios: Record<string, ArenaPortfolioMeta> = {};
     const compById = new Map((comparison?.portfolios ?? []).map((p) => [p.portfolioId, p]));
     for (const p of comparison?.portfolios ?? []) {
-        const info = getModelDisplayInfo(p.ownerId);
-        portfolios[p.portfolioId] = {
-            portfolio_id: p.portfolioId,
-            owner_id: p.ownerId,
-            name: info.name,
-            entity_type: info.entityType,
-            category_label: info.categoryLabel,
-        };
+        if (!p.portfolioId || !p.ownerId || isArchivedPortfolio(p.ownerId)) continue;
+        portfolios[p.portfolioId] = getArenaPortfolioMeta(p.portfolioId, p.ownerId);
     }
 
     const windowStart = sessions[0] ?? '';

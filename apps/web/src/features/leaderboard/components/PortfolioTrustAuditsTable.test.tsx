@@ -127,4 +127,81 @@ describe('PortfolioTrustAuditsTable', () => {
             params: { portfolioId: 'p1' },
         });
     });
+
+    it('hides an archived owner and classes non-MODELS owners as System', () => {
+        const makeMeta = (
+            portfolioId: string,
+            ownerId: string,
+            name: string,
+            entityType: 'llm' | 'system' = 'llm',
+            categoryLabel: 'LLM' | 'System' = 'LLM',
+        ): ArenaPortfolioMeta => ({
+            portfolio_id: portfolioId,
+            owner_id: ownerId,
+            name,
+            entity_type: entityType,
+            category_label: categoryLabel,
+        });
+
+        const metas: Record<string, ArenaPortfolioMeta> = {
+            pLlm: makeMeta('pLlm', 'google/gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite'),
+            pSys: makeMeta(
+                'pSys',
+                'sys-sector-uncorr-7d',
+                'Sys Sector Uncorr 7d',
+                'system',
+                'System',
+            ),
+            pArchived: makeMeta('pArchived', 'deepseek-v4-flash', 'Archived DeepSeek'),
+            // Deliberately wrong meta labels: classification must come from owner_id, not meta.
+            pSpy: makeMeta('pSpy', 'live-spy-trader', 'Live Spy Trader'),
+            pRenko: makeMeta(
+                'pRenko',
+                'lin-renko-agent-deepseek-flash',
+                'Lin Renko Agent Deepseek Flash',
+            ),
+            pLegacy: makeMeta('pLegacy', 'claude-haiku-4-5', 'Claude Haiku 4.5'),
+        };
+        const auditFor = (portfolioId: string) =>
+            makeAudit({ portfolio_id: portfolioId, total_trades: 28 });
+        const audits = {
+            pLlm: auditFor('pLlm'),
+            pSys: auditFor('pSys'),
+            pArchived: auditFor('pArchived'),
+            pSpy: auditFor('pSpy'),
+            pRenko: auditFor('pRenko'),
+            pLegacy: auditFor('pLegacy'),
+            'a1b2c3d4-0000-4000-8000-000000000009': auditFor(
+                'a1b2c3d4-0000-4000-8000-000000000009',
+            ),
+        };
+
+        render(
+            <PortfolioTrustAuditsTable
+                trustAudits={audits}
+                portfoliosMeta={metas}
+                leaderboardRows={[]}
+            />,
+        );
+
+        // 7 audits minus 1 archived = 6 rows (incl. the no-meta row).
+        expect(screen.getByRole('button', { name: 'All (6)' })).toBeInTheDocument();
+        expect(screen.queryByText('Archived DeepSeek')).not.toBeInTheDocument();
+        expect(screen.queryByText('38f1d477')).not.toBeInTheDocument();
+        // No-meta row keeps its full id, never an 8-char slice, and counts as System.
+        expect(screen.getByText('a1b2c3d4-0000-4000-8000-000000000009')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
+        expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+        expect(screen.queryByText('Live Spy Trader')).not.toBeInTheDocument();
+        expect(screen.queryByText('Lin Renko Agent Deepseek Flash')).not.toBeInTheDocument();
+        expect(screen.queryByText('Claude Haiku 4.5')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'System' }));
+        expect(screen.queryByText('Gemini 3.5 Flash Lite')).not.toBeInTheDocument();
+        expect(screen.getByText('Live Spy Trader')).toBeInTheDocument();
+        expect(screen.getByText('Lin Renko Agent Deepseek Flash')).toBeInTheDocument();
+        expect(screen.getByText('Claude Haiku 4.5')).toBeInTheDocument();
+        expect(screen.getAllByText('System · 28 trades').length).toBe(5);
+    });
 });

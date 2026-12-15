@@ -157,3 +157,27 @@ def test_latest_leaderboard_rpc_sql_matches_models_json_allowlist_and_archived_o
         assert f"'{owner}'" in sql, f"{candidates[-1].name} missing active LLM '{owner}'"
     for archived in ARCHIVED_PORTFOLIO_OWNER_IDS:
         assert f"'{archived}'" in sql, f"{candidates[-1].name} missing archived owner '{archived}'"
+
+
+PURGE_MIGRATION = BOARD_MIGRATION_DIR / "20261215120000_purge_archived_trust_history.sql"
+
+
+def test_purge_migration_deletes_only_archived_history_rows():
+    """The purge may delete derived history rows only, keyed by portfolios.owner_id."""
+    sql = PURGE_MIGRATION.read_text()
+    lower = sql.lower()
+    deletes = [d.lower() for d in re.findall(r"(?i)\bdelete\s+from\s+([a-z_.]+)", sql)]
+    assert deletes == ["public.portfolio_trust_audit_history"]
+    assert "using public.portfolios" in lower
+    assert re.search(r"h\.portfolio_id\s*=\s*p\.id", lower)
+    assert re.search(r"p\.owner_id\s+in\s*\(", lower)
+    for table in ("portfolios", "portfolio_performance", "portfolio_trust_audits", "trades"):
+        assert not re.search(rf"(?i)\b(update|delete\s+from|truncate)\s+public\.{table}\b", sql), table
+    start = sql.index("purge_list_begin")
+    end = sql.index("purge_list_end")
+    inlined = set(re.findall(r"'([^']+)'", sql[start:end]))
+    assert inlined == set(ARCHIVED_PORTFOLIO_OWNER_IDS)
+    # The trade-broadcast drift guard must still resolve to the outbox function, not this purge file.
+    from tests.test_trade_broadcast_scope import archived_array_sql
+
+    assert "purge_list_begin" not in archived_array_sql()

@@ -29,9 +29,15 @@ def archived_array_sql() -> str:
     Each revision of `enqueue_trade_broadcasts` carries the archived-owner array
     inline, and only the last one runs, so parity must be checked against the
     newest definition — not the original outbox migration, which keeps its own
-    (now historical) copy.
+    (now historical) copy. Match on the function name too so other migrations
+    that inline archived ids for their own purpose (anchoring, trust-history
+    purge) don't hijack this guard.
     """
-    defining = sorted(p for p in MIGRATIONS_DIR.glob("*.sql") if "archived_owner_ids_begin" in p.read_text())
+    defining = sorted(
+        p
+        for p in MIGRATIONS_DIR.glob("*.sql")
+        if "archived_owner_ids_begin" in p.read_text() and "enqueue_trade_broadcasts" in p.read_text()
+    )
     assert defining, "no migration inlines the archived-owner guard"
     return defining[-1].read_text()
 

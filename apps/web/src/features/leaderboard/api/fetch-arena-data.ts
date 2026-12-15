@@ -6,6 +6,7 @@ import type {
     PortfolioTrustHistoryRow,
 } from '@llm-market-bench/database';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
+import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
 import { getDbServerClient } from '~/lib/db';
 import {
     ARENA_WINDOW_CALENDAR_DAYS,
@@ -16,7 +17,7 @@ import {
     filterSessionsToCalendarWindow,
     rankTrustAudits,
 } from '../lib/arena-timeline';
-import { getModelDisplayInfo } from '../lib/model-helper';
+import { getArenaPortfolioMeta } from '../lib/model-helper';
 
 const MAX_REASONING_CHARS = 200;
 const ARENA_HISTORY_QUERY_LIMIT = 4000;
@@ -95,7 +96,7 @@ async function fetchTrustHistoryRows(
         if (error || !Array.isArray(data)) {
             return [];
         }
-        return (data as unknown as PortfolioTrustHistoryRow[]).map((row) => ({
+        const mapped = (data as unknown as PortfolioTrustHistoryRow[]).map((row) => ({
             ...row,
             session_date: String(row.session_date).slice(0, 10),
             trust_rank: Number(row.trust_rank),
@@ -107,6 +108,18 @@ async function fetchTrustHistoryRows(
             q_bh: Number(row.q_bh),
             alpaca_match_pct: Number(row.alpaca_match_pct),
         }));
+        if (hasAuditGate) return mapped;
+
+        // Degraded fallback (no trust audits): rank <= 5 rows may still include archived owners.
+        // Fail closed when the owner lookup fails or cannot resolve a row's owner.
+        const ids = Array.from(new Set(mapped.map((row) => row.portfolio_id).filter(Boolean)));
+        const owners = await fetchAllPortfolioOwners(ids);
+        if (owners === null) return [];
+        const ownerById = new Map(owners.map((o) => [o.id, o.owner_id]));
+        return mapped.filter((row) => {
+            const owner = ownerById.get(row.portfolio_id);
+            return Boolean(owner) && !isArchivedPortfolio(owner ?? null);
+        });
     } catch (err) {
         console.error('Error in fetchTrustHistoryRows:', err);
         return [];
@@ -334,16 +347,16 @@ function groupDailyTop5(
 
 async function fetchAllPortfolioOwners(
     ids: string[],
-): Promise<Array<{ id: string; owner_id: string }>> {
+): Promise<Array<{ id: string; owner_id: string }> | null> {
     if (ids.length === 0) return [];
     try {
         const db = getDbServerClient();
         const { data, error } = await db.from('portfolios').select('id, owner_id').in('id', ids);
-        if (error || !Array.isArray(data)) return [];
+        if (error || !Array.isArray(data)) return null;
         return data as unknown as Array<{ id: string; owner_id: string }>;
     } catch (err) {
         console.error('Error in fetchAllPortfolioOwners:', err);
-        return [];
+        return null;
     }
 }
 
@@ -353,27 +366,55 @@ function buildPortfolioMeta(
 ): Record<string, ArenaPortfolioMeta> {
     const portfolios: Record<string, ArenaPortfolioMeta> = {};
     for (const row of dbPortfolios) {
-        if (!row.id || !row.owner_id) continue;
-        const info = getModelDisplayInfo(row.owner_id);
-        portfolios[row.id] = {
-            portfolio_id: row.id,
-            owner_id: row.owner_id,
-            name: info.name,
-            entity_type: info.entityType,
-            category_label: info.categoryLabel,
-        };
+        if (!row.id || !row.owner_id || isArchivedPortfolio(row.owner_id)) continue;
+        portfolios[row.id] = getArenaPortfolioMeta(row.id, row.owner_id);
     }
     for (const p of comparison?.portfolios ?? []) {
-        const info = getModelDisplayInfo(p.ownerId);
-        portfolios[p.portfolioId] = {
-            portfolio_id: p.portfolioId,
-            owner_id: p.ownerId,
-            name: info.name,
-            entity_type: info.entityType,
-            category_label: info.categoryLabel,
-        };
+        if (!p.portfolioId || !p.ownerId || isArchivedPortfolio(p.ownerId)) continue;
+        portfolios[p.portfolioId] = getArenaPortfolioMeta(p.portfolioId, p.ownerId);
     }
     return portfolios;
+}
+
+function archivedPortfolioIds(rows: Array<{ id: string; owner_id: string }>): Set<string> {
+    const ids = new Set<string>();
+    for (const row of rows) {
+        if (row.id && row.owner_id && isArchivedPortfolio(row.owner_id)) ids.add(row.id);
+    }
+    return ids;
+}
+
+function dropArchivedAudits(
+    trustAudits: Record<string, PortfolioTrustAudit>,
+    archivedIds: Set<string>,
+): Record<string, PortfolioTrustAudit> {
+    if (archivedIds.size === 0) return trustAudits;
+    const out: Record<string, PortfolioTrustAudit> = {};
+    for (const [portfolioId, audit] of Object.entries(trustAudits)) {
+        if (!archivedIds.has(portfolioId)) out[portfolioId] = audit;
+    }
+    return out;
+}
+
+function stripArchivedFromPayload(payload: ArenaPayload, archivedIds: Set<string>): ArenaPayload {
+    if (archivedIds.size === 0) return payload;
+    const dailyTop5: Record<string, PortfolioTrustHistoryRow[]> = {};
+    for (const [date, rows] of Object.entries(payload.dailyTop5)) {
+        dailyTop5[date] = rows.filter((row) => !archivedIds.has(row.portfolio_id));
+    }
+    const excessSeries = Object.fromEntries(
+        Object.entries(payload.excessSeries).filter(([id]) => !archivedIds.has(id)),
+    );
+    const portfolios = Object.fromEntries(
+        Object.entries(payload.portfolios).filter(([id]) => !archivedIds.has(id)),
+    );
+    return {
+        ...payload,
+        dailyTop5,
+        excessSeries,
+        portfolios,
+        trades: payload.trades.filter((trade) => !archivedIds.has(trade.portfolio_id)),
+    };
 }
 
 function buildSeriesForPortfolio(
@@ -408,28 +449,35 @@ export async function fetchArenaPayload({
 }): Promise<ArenaPayload> {
     const auditIds = Object.keys(trustAudits);
     const hasAuditGate = auditIds.length > 0;
-    const eligibleAudits = filterArenaEligibleAudits(trustAudits);
+    const dbPortfolios = await fetchAllPortfolioOwners(auditIds);
+    if (dbPortfolios === null) {
+        // Fail closed: without owners we cannot prove which portfolios are archived.
+        return { sessions: [], dailyTop5: {}, excessSeries: {}, trades: [], portfolios: {} };
+    }
+    const archivedIds = archivedPortfolioIds(dbPortfolios);
+    const activeAudits = dropArchivedAudits(trustAudits, archivedIds);
+    const eligibleAudits = filterArenaEligibleAudits(activeAudits);
     const eligibleIds = eligibleAudits.map((a) => a.portfolio_id);
+    const portfolios = buildPortfolioMeta(comparison, dbPortfolios);
 
     if (hasAuditGate && eligibleIds.length === 0) {
         const spySessions = filterSessionsToCalendarWindow(
             (comparison?.benchmarkData?.SPY ?? []).map((p) => p.date),
             ARENA_WINDOW_CALENDAR_DAYS,
         );
-        return {
-            sessions: spySessions,
-            dailyTop5: {},
-            excessSeries: {},
-            trades: [],
-            portfolios: buildPortfolioMeta(comparison, []),
-        };
+        return stripArchivedFromPayload(
+            {
+                sessions: spySessions,
+                dailyTop5: {},
+                excessSeries: {},
+                trades: [],
+                portfolios,
+            },
+            archivedIds,
+        );
     }
 
-    const [historyRows, dbPortfolios] = await Promise.all([
-        fetchTrustHistoryRows(eligibleIds, hasAuditGate),
-        fetchAllPortfolioOwners(hasAuditGate ? eligibleIds : auditIds),
-    ]);
-    const portfolios = buildPortfolioMeta(comparison, dbPortfolios);
+    const historyRows = await fetchTrustHistoryRows(eligibleIds, hasAuditGate);
 
     if (historyRows.length === 0) {
         const top5Ids = rankTrustAudits(eligibleAudits)
@@ -441,8 +489,15 @@ export async function fetchArenaPayload({
         );
         const sinceDate = spySessions[0] ?? '';
         const trades = await fetchArenaTradeReceipts(top5Ids, sinceDate, portfolios);
-        const fallback = buildFallbackArenaPayload({ comparison, trustAudits, trades });
-        return { ...fallback, portfolios: { ...portfolios, ...fallback.portfolios } };
+        const fallback = buildFallbackArenaPayload({
+            comparison,
+            trustAudits: activeAudits,
+            trades,
+        });
+        return stripArchivedFromPayload(
+            { ...fallback, portfolios: { ...portfolios, ...fallback.portfolios } },
+            archivedIds,
+        );
     }
 
     const eligibleSet = hasAuditGate ? new Set(eligibleIds) : null;
@@ -453,5 +508,8 @@ export async function fetchArenaPayload({
     }
 
     const trades = await fetchArenaTradeReceipts(unionIds, sessions[0] ?? '', portfolios);
-    return { sessions, dailyTop5, excessSeries, trades, portfolios };
+    return stripArchivedFromPayload(
+        { sessions, dailyTop5, excessSeries, trades, portfolios },
+        archivedIds,
+    );
 }

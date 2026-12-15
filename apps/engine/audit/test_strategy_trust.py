@@ -492,3 +492,135 @@ def test_backfill_trust_history_defaults_to_180_sessions():
     import inspect
 
     assert inspect.signature(backfill_trust_history).parameters["days"].default == 180
+
+
+class _TrustTableStub:
+    """Minimal PostgREST-chain double recording upserts/deletes and honouring range()."""
+
+    def __init__(self, name: str, data: list[dict], log: list[tuple]):
+        self._name = name
+        self._data = data
+        self._log = log
+        self._slice: tuple[int, int] | None = None
+
+    def select(self, *_args, **_kwargs):
+        return self
+
+    def eq(self, *_args, **_kwargs):
+        return self
+
+    def order(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    def range(self, start: int, end: int):
+        self._slice = (start, end)
+        return self
+
+    def upsert(self, payload: list[dict], on_conflict: str = ""):
+        self._log.append(("upsert", self._name, payload, on_conflict))
+        return self
+
+    def delete(self):
+        self._log.append(("delete", self._name, None, ""))
+        return self
+
+    def in_(self, column: str, values: list[str]):
+        self._log.append(("in", self._name, (column, list(values)), ""))
+        return self
+
+    def execute(self):
+        res = MagicMock()
+        if self._slice is not None:
+            start, end = self._slice
+            res.data = self._data[start : end + 1]
+        else:
+            res.data = self._data
+        return res
+
+
+def _trust_tables(dates: list[date]) -> dict[str, list[dict]]:
+    return {
+        "price_history": [
+            {"fetched_at": f"{d.isoformat()}T20:00:00+00:00", "close": 500.0 + i} for i, d in enumerate(dates)
+        ],
+        "portfolios": [
+            {"id": "p-active", "owner_id": "sys-max-pain"},
+            {"id": "p-arch", "owner_id": "deepseek-v4-flash"},
+        ],
+        "portfolio_performance": [
+            {"portfolio_id": "p-active", "date": d.isoformat(), "total_equity": 10000.0 + i * 50}
+            for i, d in enumerate(dates)
+        ]
+        + [
+            {"portfolio_id": "p-arch", "date": d.isoformat(), "total_equity": 10000.0 + i * 10}
+            for i, d in enumerate(dates)
+        ],
+        "trades": [
+            {"id": "tr-active", "portfolio_id": "p-active", "executed_at": f"{dates[-1].isoformat()}T15:55:00+00:00"},
+            {"id": "tr-arch", "portfolio_id": "p-arch", "executed_at": f"{dates[-1].isoformat()}T15:55:00+00:00"},
+        ],
+        "order_attestations": [
+            {"trade_id": "tr-active", "status": "FILLED", "kind": "trade"},
+            {"trade_id": "tr-arch", "status": "FILLED", "kind": "trade"},
+        ],
+        "system_audits": [],
+        TRUST_TABLE: [],
+        TRUST_HISTORY_TABLE: [],
+    }
+
+
+def _trust_client(tables: dict[str, list[dict]], log: list[tuple]) -> MagicMock:
+    sb = MagicMock()
+    sb.table.side_effect = lambda name: _TrustTableStub(name, tables.get(name, []), log)
+    return sb
+
+
+def test_load_trust_inputs_excludes_archived_owner():
+    from audit.strategy_trust import _load_trust_inputs
+
+    dates = _trading_dates(12)
+    log: list[tuple] = []
+    _, portfolios_raw, _ = _load_trust_inputs(_trust_client(_trust_tables(dates), log))
+
+    assert [p["portfolio_id"] for p in portfolios_raw] == ["p-active"]
+
+
+def test_backfill_trust_history_skips_archived_owner():
+    dates = _trading_dates(12)
+    log: list[tuple] = []
+    sb = _trust_client(_trust_tables(dates), log)
+
+    rows = backfill_trust_history(client=sb, days=5)
+
+    assert rows, "expected active history rows"
+    assert {r["portfolio_id"] for r in rows} == {"p-active"}
+    by_session: dict[str, list[int]] = {}
+    for r in rows:
+        by_session.setdefault(r["session_date"], []).append(r["trust_rank"])
+    assert all(sorted(ranks) == list(range(1, len(ranks) + 1)) for ranks in by_session.values())
+
+    deletes = [entry for entry in log if entry[0] == "delete" and entry[1] == TRUST_HISTORY_TABLE]
+    in_calls = [entry[2] for entry in log if entry[0] == "in" and entry[1] == TRUST_HISTORY_TABLE]
+    assert deletes, "backfill must clear archived history snapshots before upserting"
+    assert any(col == "portfolio_id" and vals == ["p-arch"] for col, vals in in_calls)
+
+    upserts = [entry[2] for entry in log if entry[0] == "upsert" and entry[1] == TRUST_HISTORY_TABLE]
+    assert upserts
+    assert all(r["portfolio_id"] == "p-active" for payload in upserts for r in payload)
+
+
+def test_run_audit_upsert_excludes_archived():
+    dates = _trading_dates(12)
+    log: list[tuple] = []
+    sb = _trust_client(_trust_tables(dates), log)
+
+    evaluated = run_strategy_trust_audit(client=sb, as_of_date=dates[-1])
+
+    assert [r["portfolio_id"] for r in evaluated] == ["p-active"]
+    for table in (TRUST_TABLE, TRUST_HISTORY_TABLE):
+        upserts = [entry[2] for entry in log if entry[0] == "upsert" and entry[1] == table]
+        assert upserts, table
+        assert all(r["portfolio_id"] == "p-active" for payload in upserts for r in payload), table

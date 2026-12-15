@@ -1,6 +1,10 @@
-import type { LeaderboardEntityType, LLMLeaderboardRow } from '@llm-market-bench/database';
+import type {
+    ArenaPortfolioMeta,
+    LeaderboardEntityType,
+    LLMLeaderboardRow,
+} from '@llm-market-bench/database';
 import { legacyModelLabel } from '~/config/model-aliases';
-import { MODELS } from '~/config/models';
+import { isLlmOwnerId, MODELS } from '~/config/models';
 import { portfolioLabel } from '~/features/home/lib/portfolio-label';
 import { getSystemPortfolioSubtitle, isSystemPortfolio } from '~/features/portfolios/lib/config';
 
@@ -141,6 +145,22 @@ export function getLeaderboardDisplayInfo(row: LLMLeaderboardRow): LeaderboardDi
     }
 
     return getModelDisplayInfo(row.model_name);
+}
+
+/**
+ * Arena meta for one portfolio: only the five `MODELS` owner ids are `LLM`; every
+ * other owner (including `live-spy-trader` and `lin-renko-agent-deepseek-flash`) is `System`.
+ */
+export function getArenaPortfolioMeta(portfolioId: string, ownerId: string): ArenaPortfolioMeta {
+    const info = getModelDisplayInfo(ownerId);
+    const isLlm = isLlmOwnerId(ownerId);
+    return {
+        portfolio_id: portfolioId,
+        owner_id: ownerId,
+        name: info.name,
+        entity_type: isLlm ? 'llm' : 'system',
+        category_label: isLlm ? 'LLM' : 'System',
+    };
 }
 
 export function formatWinRate(winRate: number | null | undefined): string {

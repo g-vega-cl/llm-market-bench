@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from core.config import logger
+from core.config import is_archived_portfolio, logger
 from core.db import get_db_client
 
 MIN_LIVE_DAYS_FOR_VERDICT = 60
@@ -549,6 +549,8 @@ def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]]
         pid = p.get("id")
         if not pid:
             continue
+        if is_archived_portfolio(p.get("owner_id")):
+            continue
         p_trades = trades_by_port.get(pid, [])
         if not p_trades:
             continue
@@ -571,6 +573,14 @@ def _upsert_history_chunks(sb: Any, rows: list[dict[str, Any]], chunk_size: int 
             rows[idx : idx + chunk_size],
             on_conflict="session_date,portfolio_id",
         ).execute()
+
+
+def _delete_archived_history(sb: Any) -> None:
+    """Drop derived history snapshots for archived owners so a re-archive cannot leave stale ranks."""
+    port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id")
+    archived_ids = [str(p["id"]) for p in port_rows if p.get("id") and is_archived_portfolio(p.get("owner_id"))]
+    if archived_ids:
+        sb.table(TRUST_HISTORY_TABLE).delete().in_("portfolio_id", archived_ids).execute()
 
 
 def run_strategy_trust_audit(client: Any | None = None, *, as_of_date: date | None = None) -> list[dict[str, Any]]:
@@ -598,6 +608,7 @@ def backfill_trust_history(client: Any | None = None, *, days: int = 180) -> lis
     if days <= 0:
         return []
     sb = client or get_db_client()
+    _delete_archived_history(sb)
     spy_closes, portfolios_raw, filled_trade_ids = _load_trust_inputs(sb)
     all_spy_dates = sorted(spy_closes.keys())
     target_dates = all_spy_dates[-days:]

@@ -159,12 +159,12 @@ A separate `trade-broadcast` container (`notifications.relay --loop`) polls the 
 
 ### Statistical trust and decay engine (`apps/engine/audit/strategy_trust.py`)
 
-Every US trading day after market close (`.github/workflows/post-analysis.yml`), `python main.py audit-trust` evaluates every LLM and System portfolio (excluding 0-trade dummy rows, while retaining retired traded portfolios to prevent survivorship bias) on forward-only live daily returns $d_t = r_{p,t} - r_{\text{SPY},t}$:
+Every US trading day after market close (`.github/workflows/post-analysis.yml`), `python main.py audit-trust` evaluates every active LLM and System portfolio (excluding 0-trade dummy rows and archived portfolios in `ARCHIVED_PORTFOLIO_OWNER_IDS`) on forward-only live daily returns $d_t = r_{p,t} - r_{\text{SPY},t}$:
 
 1. **Performance & power**: Cumulative overlapping return vs. `SPY`, annualized Information Ratio ($\text{IR}$), estimated days needed for 80% power at $\alpha = 0.05$, and unmasked peak-to-trough max drawdown.
 2. **Factor & HAC testing**: CAPM $\alpha$ and $\beta$ with Newey-West heteroskedasticity- and autocorrelation-consistent (HAC) standard errors (`p_hac`), plus a 2,000-draw moving-block bootstrap (`p_boot`).
 3. **Peeking-safe sequential testing**: Mixture Sequential Probability Ratio Test (mSPRT) producing an always-valid p-value $p_{\text{seq}}$ using an expanding-window volatility estimate (so checking the leaderboard daily never inflates false positives above $\alpha$).
-4. **Multiple-testing correction**: Cohort-wide Benjamini-Hochberg ($q_{\text{bh}}$) and Holm-Bonferroni ($p_{\text{holm}}$) adjustments across all live and retired traded portfolios.
+4. **Multiple-testing correction**: Cohort-wide Benjamini-Hochberg ($q_{\text{bh}}$) and Holm-Bonferroni ($p_{\text{holm}}$) adjustments across all active traded portfolios.
 5. **CUSUM regime decay**: Tracks cumulative active return $S_t$ drawdown from peak $M_t$, $D_t = (M_t - S_t) / (\hat{\sigma}_d \sqrt{\max(20, t - t_{\text{peak}})})$. Flags `is_decaying = true` when $D_t \ge 2.0$ and rolling 60-day excess return turns negative. Also splits mean active return across `SPY` up days vs. down days (`up_day_excess_bps`, `down_day_excess_bps`).
 
 Each portfolio receives one mutually exclusive verdict persisted to `portfolio_trust_audits`:

@@ -9,7 +9,7 @@ The post-close statistical trust engine (`apps/engine/audit/strategy_trust.py`, 
 
 ## Statistical Pipeline
 
-Scheduled daily after market close inside `.github/workflows/post-analysis.yml`, `run_strategy_trust_audit` reads `portfolio_performance` (`total_equity`), `price_history` (`SPY` closes), `trades`, `order_attestations` (`kind = 'trade'`, `status = 'FILLED'` since `ATTESTATION_INCEPTION = 2026-11-20`), and `system_audits` (`portfolio_auditor.py`). Zero-trade dummy rows are excluded; retired portfolios with `total_trades > 0` remain in the cohort to prevent survivorship bias.
+Scheduled daily after market close inside `.github/workflows/post-analysis.yml`, `run_strategy_trust_audit` reads `portfolio_performance` (`total_equity`), `price_history` (`SPY` closes), `trades`, `order_attestations` (`kind = 'trade'`, `status = 'FILLED'` since `ATTESTATION_INCEPTION = 2026-11-20`), and `system_audits` (`portfolio_auditor.py`). Zero-trade dummy rows and archived portfolios (`ARCHIVED_PORTFOLIO_OWNER_IDS`) are excluded from the cohort; archived `portfolio_trust_audits` rows stay frozen for auditing and their derived `portfolio_trust_audit_history` rows are purged (`20261215120000_purge_archived_trust_history.sql`) and deleted before each backfill upsert.
 
 For each portfolio with overlapping dates against `SPY`, active daily returns are $d_t = r_{p,t} - r_{\text{SPY},t}$:
 

@@ -17,6 +17,8 @@ import {
 } from '@llm-market-bench/ui-design-system';
 import { Link, useNavigate } from '@tanstack/react-router';
 import * as React from 'react';
+import { isLlmOwnerId } from '~/config/models';
+import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
 import { rankTrustAudits } from '../lib/arena-timeline';
 import { getModelDisplayInfo } from '../lib/model-helper';
 
@@ -35,6 +37,55 @@ interface EnrichedAuditRow {
     name: string;
     entityType: LeaderboardEntityType;
     categoryLabel: 'LLM' | 'System' | 'User Bot';
+}
+
+function classifyOwner(ownerId: string): Pick<EnrichedAuditRow, 'entityType' | 'categoryLabel'> {
+    const isLlm = isLlmOwnerId(ownerId);
+    return isLlm
+        ? { entityType: 'llm', categoryLabel: 'LLM' }
+        : { entityType: 'system', categoryLabel: 'System' };
+}
+
+function buildEnrichedAuditRows(
+    trustAudits: Record<string, PortfolioTrustAudit>,
+    portfoliosMeta: Record<string, ArenaPortfolioMeta>,
+    leaderboardRows: LLMLeaderboardRow[],
+): EnrichedAuditRow[] {
+    const rowByPortfolioId = new Map<string, LLMLeaderboardRow>();
+    for (const r of leaderboardRows) {
+        if (r.portfolio_id) rowByPortfolioId.set(r.portfolio_id, r);
+    }
+
+    const rows: EnrichedAuditRow[] = [];
+    for (const audit of rankTrustAudits(Object.values(trustAudits))) {
+        const meta = portfoliosMeta[audit.portfolio_id];
+        const lbRow = rowByPortfolioId.get(audit.portfolio_id);
+        const ownerId = meta?.owner_id ?? lbRow?.model_name ?? null;
+        if (ownerId && isArchivedPortfolio(ownerId)) continue;
+
+        if (meta) {
+            rows.push({
+                audit,
+                name: meta.name,
+                ...classifyOwner(meta.owner_id),
+            });
+        } else if (lbRow) {
+            rows.push({
+                audit,
+                name: getModelDisplayInfo(lbRow.model_name).name,
+                ...classifyOwner(lbRow.model_name),
+            });
+        } else {
+            // No owner metadata: label as System and never render a bare 8-char id slice.
+            rows.push({
+                audit,
+                name: audit.portfolio_id,
+                entityType: 'system',
+                categoryLabel: 'System',
+            });
+        }
+    }
+    return rows;
 }
 
 function verdictBadgeColor(
@@ -136,33 +187,10 @@ export function PortfolioTrustAuditsTable({
     const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>('all');
     const [sortBy, setSortBy] = React.useState<AuditSort>('trust');
 
-    const enrichedRows = React.useMemo<EnrichedAuditRow[]>(() => {
-        const rowByPortfolioId = new Map<string, LLMLeaderboardRow>();
-        for (const r of leaderboardRows) {
-            if (r.portfolio_id) rowByPortfolioId.set(r.portfolio_id, r);
-        }
-
-        const canonical = rankTrustAudits(Object.values(trustAudits));
-        return canonical.map((audit) => {
-            const meta = portfoliosMeta[audit.portfolio_id];
-            if (meta) {
-                return {
-                    audit,
-                    name: meta.name,
-                    entityType: meta.entity_type,
-                    categoryLabel: meta.category_label,
-                };
-            }
-            const lbRow = rowByPortfolioId.get(audit.portfolio_id);
-            const info = getModelDisplayInfo(lbRow?.model_name ?? audit.portfolio_id);
-            return {
-                audit,
-                name: lbRow ? info.name : audit.portfolio_id.slice(0, 8),
-                entityType: info.entityType,
-                categoryLabel: info.categoryLabel,
-            };
-        });
-    }, [trustAudits, portfoliosMeta, leaderboardRows]);
+    const enrichedRows = React.useMemo<EnrichedAuditRow[]>(
+        () => buildEnrichedAuditRows(trustAudits, portfoliosMeta, leaderboardRows),
+        [trustAudits, portfoliosMeta, leaderboardRows],
+    );
 
     const counts = React.useMemo(() => {
         return {

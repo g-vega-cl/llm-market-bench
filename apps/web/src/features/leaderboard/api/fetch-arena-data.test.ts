@@ -103,6 +103,12 @@ describe('fetchArenaPayload', () => {
                     error: null,
                 });
             }
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [{ id: 'p1', owner_id: 'google/gemini-3.5-flash-lite' }],
+                    error: null,
+                });
+            }
             return makeQueryChain({ data: [], error: null });
         });
 
@@ -403,6 +409,12 @@ describe('fetchArenaPayload', () => {
                             created_at: '2026-10-02T15:00:00-04:00',
                         },
                     ],
+                    error: null,
+                });
+            }
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [{ id: 'p-sys', owner_id: 'sys-daily-spy-close-jev' }],
                     error: null,
                 });
             }

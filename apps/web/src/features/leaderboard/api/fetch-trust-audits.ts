@@ -1,4 +1,5 @@
 import type { PortfolioTrustAudit } from '@llm-market-bench/database';
+import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
 import { getDbServerClient } from '~/lib/db';
 
 const TRUST_AUDIT_COLUMNS = [
@@ -34,6 +35,20 @@ const TRUST_AUDIT_COLUMNS = [
     'auditor_checked_at',
 ].join(', ');
 
+export function filterOutArchivedAudits(
+    audits: Record<string, PortfolioTrustAudit>,
+    ownerById: Record<string, string>,
+): Record<string, PortfolioTrustAudit> {
+    const out: Record<string, PortfolioTrustAudit> = {};
+    for (const [portfolioId, audit] of Object.entries(audits)) {
+        const ownerId = ownerById[portfolioId];
+        // Fail closed: an audit whose owner we cannot resolve is not proven active.
+        if (!ownerId || isArchivedPortfolio(ownerId)) continue;
+        out[portfolioId] = audit;
+    }
+    return out;
+}
+
 export async function fetchTrustAudits(): Promise<Record<string, PortfolioTrustAudit>> {
     try {
         const db = getDbServerClient();
@@ -47,13 +62,33 @@ export async function fetchTrustAudits(): Promise<Record<string, PortfolioTrustA
             return {};
         }
 
-        const out: Record<string, PortfolioTrustAudit> = {};
+        const audits: Record<string, PortfolioTrustAudit> = {};
         for (const row of (data ?? []) as unknown as PortfolioTrustAudit[]) {
             if (row && typeof row.portfolio_id === 'string') {
-                out[row.portfolio_id] = row;
+                audits[row.portfolio_id] = row;
             }
         }
-        return out;
+
+        const auditIds = Object.keys(audits);
+        if (auditIds.length === 0) return audits;
+
+        const { data: portfolioRows, error: portfoliosError } = await db
+            .from('portfolios')
+            .select('id, owner_id')
+            .in('id', auditIds);
+        if (portfoliosError || !Array.isArray(portfolioRows)) {
+            // Fail closed like an audits fetch error: without owners we cannot hide archived rows.
+            console.error('Error loading portfolio owners for trust audits:', portfoliosError);
+            return {};
+        }
+
+        const ownerById: Record<string, string> = {};
+        for (const row of portfolioRows as unknown as Array<{ id: string; owner_id: string }>) {
+            if (row && typeof row.id === 'string' && typeof row.owner_id === 'string') {
+                ownerById[row.id] = row.owner_id;
+            }
+        }
+        return filterOutArchivedAudits(audits, ownerById);
     } catch (err) {
         console.error('Unexpected error in fetchTrustAudits:', err);
         return {};

@@ -6,15 +6,34 @@ Handles:
 3. Generating execution rebalance orders with transaction slippage.
 """
 
+from datetime import date, timedelta
 from typing import Any
 
 from core.config import logger
+from trading.market_calendar import is_us_trading_day
 
 SYS_PEAD_DRIFT_OWNER_ID = "sys-pead-drift"
 DEFAULT_MAX_HOLDINGS = 12
 DEFAULT_MAX_HOLDING_DAYS = 30
 DEFAULT_SLIPPAGE_BPS = 5.0  # 5 bps = 0.05%
 DEFAULT_TRAILING_STOP_PCT = 5.0
+
+
+def trading_days_between(opened: date, today: date) -> int:
+    """US sessions elapsed after ``opened`` through ``today`` (the entry day counts as 0).
+
+    The 30-day horizon is documented in trading days, so weekends and exchange
+    holidays do not consume it. ``is_us_trading_day`` is the offline session gate.
+    """
+    if today <= opened:
+        return 0
+    sessions = 0
+    day = opened
+    while day < today:
+        day += timedelta(days=1)
+        if is_us_trading_day(day):
+            sessions += 1
+    return sessions
 
 
 def evaluate_holding_exit(

@@ -25,10 +25,10 @@ A systematic, non-LLM-driven portfolio that captures the multi-week institutiona
 
 `evaluate_holding_exit` returns an exit signal when either trigger fires:
 
-- **Horizon expiration** — holding days exceed the max (default **30 trading days**, the empirical drift window).
-- **Trailing stop** — drawdown from peak price exceeds the trailing threshold (default **5%**).
+- **Horizon expiration** — holding days exceed the max (default **30 trading days**, the empirical drift window). `tasks/pead_drift_task.py` derives a long's open date from the last flat-to-positive transition in the portfolio's `trades` and counts US sessions with `execution/pead_drift.py::trading_days_between`; an open short uses its `executed_at`.
+- **Trailing stop** — drawdown from the post-entry peak exceeds the trailing threshold (default **5%**) for a long, or a bounce from the post-entry trough for a short.
 
-The peak price is recalculated on each evaluation (`max(peak_price, current_price)`) to maintain a true trailing reference.
+`_load_pead_holding_context` supplies the age and `peak_price` / `trough_price` from `price_history` daily bars strictly after the open date (the entry price is the initial extreme), so the stop is a true trailing reference rather than entry-based.
 
 ## Sizing & Defaults
 

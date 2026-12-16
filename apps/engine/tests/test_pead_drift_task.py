@@ -195,3 +195,181 @@ async def test_run_pead_drift_task_live_execution():
         mock_portfolio.execute_trade.assert_called_once()
         mock_portfolio.save_metrics.assert_called_once()
         assert mock_db.table.return_value.upsert.called
+
+
+def _position(quantity, average_cost_basis):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(quantity=quantity, average_cost_basis=average_cost_basis)
+
+
+def test_load_pead_holding_context_uses_ledger_age_and_price_extremes():
+    """Long age comes from the last flat-to-long transition; peak/trough from daily bars after it."""
+    from datetime import date
+    from types import SimpleNamespace
+
+    from execution.picks_fakes import FakeSupabase
+    from tasks.pead_drift_task import _load_pead_holding_context
+
+    store = FakeSupabase(
+        {
+            "trades": [
+                {
+                    "ticker": "PLD",
+                    "signal": "BUY",
+                    "quantity": 34,
+                    "executed_at": "2026-10-16T14:30:00Z",
+                    "portfolio_id": "pf-1",
+                },
+                {
+                    "ticker": "LOW",
+                    "signal": "BUY",
+                    "quantity": 5,
+                    "executed_at": "2026-11-20T14:35:00Z",
+                    "portfolio_id": "pf-1",
+                },
+                {
+                    "ticker": "LOW",
+                    "signal": "BUY",
+                    "quantity": 5,
+                    "executed_at": "2026-11-25T14:35:00Z",
+                    "portfolio_id": "pf-1",
+                },
+                {
+                    "ticker": "LOW",
+                    "signal": "SELL",
+                    "quantity": 5,
+                    "executed_at": "2026-11-26T14:35:00Z",
+                    "portfolio_id": "pf-1",
+                },
+                {
+                    "ticker": "CEG",
+                    "signal": "BUY",
+                    "quantity": 5,
+                    "executed_at": "2026-11-20T14:35:00Z",
+                    "portfolio_id": "pf-1",
+                },
+                {
+                    "ticker": "CEG",
+                    "signal": "SELL",
+                    "quantity": 5,
+                    "executed_at": "2026-11-25T14:35:00Z",
+                    "portfolio_id": "pf-1",
+                },
+                {
+                    "ticker": "CEG",
+                    "signal": "BUY",
+                    "quantity": 5,
+                    "executed_at": "2026-11-25T14:35:01Z",
+                    "portfolio_id": "pf-1",
+                },
+            ],
+            "price_history": [
+                {"ticker": "PLD", "high": 132.6, "low": 118.0, "fetched_at": "2026-10-17T00:00:00Z"},
+                {"ticker": "LOW", "high": 243.48, "low": 212.46, "fetched_at": "2026-11-27T00:00:00Z"},
+                {"ticker": "LOW", "high": 250.0, "low": 200.0, "fetched_at": "2026-11-20T00:00:00Z"},
+                {"ticker": "CEG", "high": 269.38, "low": 225.43, "fetched_at": "2026-11-26T00:00:00Z"},
+            ],
+        }
+    )
+    portfolio = SimpleNamespace(
+        id="pf-1",
+        positions={
+            "PLD": _position(34, 125.81),
+            "LOW": _position(5, 225.28),
+            "CEG": _position(5, 232.92),
+        },
+    )
+
+    ctx = _load_pead_holding_context(store, portfolio, [], today=date(2026, 12, 16))
+
+    assert ctx["PLD"]["holding_days"] == 42
+    assert ctx["PLD"]["peak_price"] == 132.6
+    assert ctx["LOW"]["holding_days"] == 17  # never went flat; the entry day stays 2026-11-20
+    assert ctx["LOW"]["peak_price"] == 243.48  # bars before the entry date are excluded
+    assert ctx["CEG"]["holding_days"] == 14  # sold flat on 11-25 and re-opened the same day
+    assert ctx["CEG"]["peak_price"] == 269.38
+
+
+def test_evaluate_pead_holdings_uses_context_age_and_true_peak(monkeypatch):
+    """The task's exit evaluation must apply the real holding age and post-entry peak."""
+    from datetime import date
+    from types import SimpleNamespace
+
+    from execution.picks_fakes import FakeSupabase
+    from tasks import pead_drift_task as task
+
+    store = FakeSupabase(
+        {
+            "trades": [
+                {
+                    "ticker": "PLD",
+                    "signal": "BUY",
+                    "quantity": 34,
+                    "executed_at": "2026-10-16T14:30:00Z",
+                    "portfolio_id": "pf-1",
+                },
+            ],
+            "price_history": [
+                {"ticker": "PLD", "high": 132.6, "low": 118.0, "fetched_at": "2026-10-17T00:00:00Z"},
+            ],
+        }
+    )
+    portfolio = SimpleNamespace(id="pf-1", positions={"PLD": _position(34, 125.81)})
+    ctx = task._load_pead_holding_context(store, portfolio, [], today=date(2026, 12, 16))
+    monkeypatch.setattr(task, "fetch_current_price", lambda *args, **kwargs: 126.0)
+
+    holdings, evaluations, _ = task._evaluate_pead_holdings(
+        object(),
+        portfolio,
+        [],
+        max_holding_days=30,
+        trailing_stop_pct=5.0,
+        holding_context=ctx,
+    )
+
+    assert holdings[0]["holding_days"] == 42
+    assert holdings[0]["peak_price"] == 132.6
+    assert evaluations["PLD"]["should_exit"] is True
+    assert "Holding horizon expired" in evaluations["PLD"]["reason"]
+
+
+def test_evaluate_pead_holdings_trailing_stop_uses_peak_not_entry(monkeypatch):
+    """A position above its entry but 5% below its post-entry high must exit."""
+    from datetime import date
+    from types import SimpleNamespace
+
+    from execution.picks_fakes import FakeSupabase
+    from tasks import pead_drift_task as task
+
+    store = FakeSupabase(
+        {
+            "trades": [
+                {
+                    "ticker": "LOW",
+                    "signal": "BUY",
+                    "quantity": 5,
+                    "executed_at": "2026-11-20T14:35:00Z",
+                    "portfolio_id": "pf-1",
+                },
+            ],
+            "price_history": [
+                {"ticker": "LOW", "high": 243.48, "low": 212.46, "fetched_at": "2026-11-27T00:00:00Z"},
+            ],
+        }
+    )
+    portfolio = SimpleNamespace(id="pf-1", positions={"LOW": _position(5, 215.76)})
+    ctx = task._load_pead_holding_context(store, portfolio, [], today=date(2026, 12, 16))
+    monkeypatch.setattr(task, "fetch_current_price", lambda *args, **kwargs: 215.76)
+
+    _, evaluations, _ = task._evaluate_pead_holdings(
+        object(),
+        portfolio,
+        [],
+        max_holding_days=30,
+        trailing_stop_pct=5.0,
+        holding_context=ctx,
+    )
+
+    assert evaluations["LOW"]["should_exit"] is True
+    assert "Trailing stop triggered" in evaluations["LOW"]["reason"]

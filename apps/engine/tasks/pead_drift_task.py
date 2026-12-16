@@ -11,8 +11,9 @@ import argparse
 import asyncio
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 # Ensure apps/engine is in sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -37,6 +38,7 @@ from execution.pead_drift import (
     SYS_PEAD_DRIFT_OWNER_ID,
     compute_pead_rebalance_orders,
     evaluate_holding_exit,
+    trading_days_between,
 )
 from execution.portfolio import Portfolio
 from execution.system_shorts import (
@@ -229,6 +231,112 @@ def fetch_pead_short_candidates_for_evaluation(
         return []
 
 
+def _parse_trade_date(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def _long_entry_dates(db: Any, portfolio: Portfolio) -> dict[str, date]:
+    """Date each held long last moved from flat to positive in the ledger."""
+    res = (
+        db.table("trades")
+        .select("ticker, signal, quantity, executed_at")
+        .eq("portfolio_id", str(portfolio.id))
+        .order("executed_at")
+        .execute()
+    )
+    rows = res.data if isinstance(getattr(res, "data", None), list) else []
+    held = {str(t).upper() for t in portfolio.positions}
+    remaining = {ticker: 0 for ticker in held}
+    opened: dict[str, date] = {}
+    for row in rows:
+        ticker = str(row.get("ticker") or "").upper()
+        if ticker not in held:
+            continue
+        signal = str(row.get("signal") or "").upper()
+        quantity = int(row.get("quantity") or 0)
+        if signal == "BUY":
+            if remaining[ticker] <= 0:
+                stamp = _parse_trade_date(row.get("executed_at"))
+                if stamp is not None:
+                    opened[ticker] = stamp
+            remaining[ticker] += quantity
+        elif signal == "SELL":
+            remaining[ticker] = max(0, remaining[ticker] - quantity)
+            if remaining[ticker] == 0:
+                opened.pop(ticker, None)
+    return opened
+
+
+def _price_extremes(db: Any, opened: dict[str, date]) -> tuple[dict[str, float], dict[str, float]]:
+    """Per-ticker peak high / trough low from daily bars strictly after the open date."""
+    if not opened:
+        return {}, {}
+    res = (
+        db.table("price_history")
+        .select("ticker, high, low, fetched_at")
+        .in_("ticker", sorted(opened))
+        .gte("fetched_at", min(opened.values()).isoformat())
+        .execute()
+    )
+    rows = res.data if isinstance(getattr(res, "data", None), list) else []
+    peaks: dict[str, float] = {}
+    troughs: dict[str, float] = {}
+    for row in rows:
+        ticker = str(row.get("ticker") or "").upper()
+        opened_on = opened.get(ticker)
+        if opened_on is None or str(row.get("fetched_at") or "")[:10] <= opened_on.isoformat():
+            continue
+        high = float(row.get("high") or 0.0)
+        low = float(row.get("low") or 0.0)
+        if high > 0:
+            peaks[ticker] = max(peaks.get(ticker, 0.0), high)
+        if low > 0:
+            troughs[ticker] = min(troughs.get(ticker, low), low)
+    return peaks, troughs
+
+
+def _load_pead_holding_context(
+    db: Any,
+    portfolio: Portfolio,
+    open_shorts: list[OpenShort],
+    today: date | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Per-ticker holding age (trading days) and post-entry price extremes for the exit rules."""
+    if not getattr(portfolio, "id", None):
+        return {}
+    today = today or datetime.now(ZoneInfo("America/New_York")).date()
+    opened = _long_entry_dates(db, portfolio)
+    peaks, troughs = _price_extremes(db, opened)
+    context: dict[str, dict[str, Any]] = {}
+    for ticker, pos in portfolio.positions.items():
+        key = str(ticker).upper()
+        entry_price = float(pos.average_cost_basis)
+        opened_on = opened.get(key)
+        context[key] = {
+            "holding_days": trading_days_between(opened_on, today) if opened_on else 0,
+            "peak_price": max(entry_price, peaks.get(key, 0.0)),
+            "trough_price": min(entry_price, troughs.get(key, entry_price)),
+        }
+    short_opened = {s.ticker.upper(): _parse_trade_date(getattr(s, "executed_at", None)) for s in open_shorts}
+    short_peaks, short_troughs = _price_extremes(db, {k: v for k, v in short_opened.items() if v})
+    for short in open_shorts:
+        key = short.ticker.upper()
+        entry_price = float(short.entry_price)
+        opened_on = short_opened.get(key)
+        context.setdefault(
+            key,
+            {
+                "holding_days": trading_days_between(opened_on, today) if opened_on else 0,
+                "peak_price": max(entry_price, short_peaks.get(key, 0.0)),
+                "trough_price": min(entry_price, short_troughs.get(key, entry_price)),
+            },
+        )
+    return context
+
+
 def _evaluate_pead_holdings(
     client: Any,
     portfolio: Portfolio,
@@ -236,33 +344,42 @@ def _evaluate_pead_holdings(
     *,
     max_holding_days: int,
     trailing_stop_pct: float,
+    holding_context: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], dict[str, float]]:
     """Evaluate active long and short PEAD holdings for exit triggers."""
     current_holdings: list[dict[str, Any]] = []
     holding_evaluations: dict[str, dict[str, Any]] = {}
     current_prices: dict[str, float] = {}
+    context = holding_context or {}
 
-    entries: list[dict[str, Any]] = [
-        {
+    entries: list[dict[str, Any]] = []
+    for ticker, pos in list(portfolio.positions.items()):
+        extra = context.get(str(ticker).upper())
+        entry = {
             "ticker": ticker,
             "side": "LONG",
             "shares": pos.quantity,
             "entry_price": pos.average_cost_basis,
-            "holding_days": 1,
+            "holding_days": int(extra.get("holding_days", 1)) if extra is not None else 1,
         }
-        for ticker, pos in list(portfolio.positions.items())
-    ]
+        if extra:
+            entry["peak_price"] = extra.get("peak_price", pos.average_cost_basis)
+            entry["trough_price"] = extra.get("trough_price", pos.average_cost_basis)
+        entries.append(entry)
     for short in open_shorts:
-        entries.append(
-            {
-                "ticker": short.ticker,
-                "side": "SHORT",
-                "trade_id": short.trade_id,
-                "shares": short.quantity,
-                "entry_price": short.entry_price,
-                "holding_days": short.holding_days(),
-            }
-        )
+        extra = context.get(short.ticker.upper())
+        entry = {
+            "ticker": short.ticker,
+            "side": "SHORT",
+            "trade_id": short.trade_id,
+            "shares": short.quantity,
+            "entry_price": short.entry_price,
+            "holding_days": int(extra["holding_days"]) if extra is not None else short.holding_days(),
+        }
+        if extra:
+            entry["peak_price"] = extra.get("peak_price", short.entry_price)
+            entry["trough_price"] = extra.get("trough_price", short.entry_price)
+        entries.append(entry)
 
     for entry in entries:
         ticker = entry["ticker"]
@@ -427,12 +544,14 @@ async def run_pead_drift_task(
     open_short_tickers = {s.ticker for s in open_shorts}
 
     with httpx.Client(timeout=15.0) as client:
+        holding_context = _load_pead_holding_context(db, portfolio, open_shorts)
         current_holdings, holding_evaluations, current_prices = _evaluate_pead_holdings(
             client,
             portfolio,
             open_shorts,
             max_holding_days=max_holding_days,
             trailing_stop_pct=trailing_stop_pct,
+            holding_context=holding_context,
         )
 
         long_candidates = fetch_pead_candidates_for_evaluation(

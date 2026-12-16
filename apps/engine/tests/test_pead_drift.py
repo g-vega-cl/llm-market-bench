@@ -14,6 +14,21 @@ def test_sys_pead_owner_id():
     assert SYS_PEAD_DRIFT_OWNER_ID == "sys-pead-drift"
 
 
+def test_trading_days_between_counts_sessions_not_calendar_days():
+    """The 30-day horizon is 30 trading sessions: weekends and Thanksgiving do not count."""
+    from datetime import date
+
+    from execution.pead_drift import trading_days_between
+
+    assert trading_days_between(date(2026, 10, 16), date(2026, 12, 16)) == 42
+    assert trading_days_between(date(2026, 11, 5), date(2026, 12, 16)) == 28
+    assert trading_days_between(date(2026, 11, 20), date(2026, 12, 16)) == 17
+    assert trading_days_between(date(2026, 11, 25), date(2026, 12, 16)) == 14
+    # A weekend-only step counts Monday, not Saturday/Sunday; the entry day is zero.
+    assert trading_days_between(date(2026, 12, 12), date(2026, 12, 14)) == 1
+    assert trading_days_between(date(2026, 12, 16), date(2026, 12, 16)) == 0
+
+
 def test_evaluate_holding_exit_time_expiration():
     """Verify position is liquidated when holding days exceed max_holding_days."""
     holding_info = {

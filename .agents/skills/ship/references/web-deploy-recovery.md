@@ -72,4 +72,13 @@ ssh cv-minipc@<lan-ip> 'cd <remote-home>/llm-market-bench/docker/archive && \
   docker compose -f docker-compose.secondary.yml up -d <service>'
 ```
 
-Then verify md5 inside the container matches the worktree, `docker ps` shows the recreated container, `docker logs` shows the loop start line (`Starting receipt loop` for the trader), and `curl -s http://<lan-ip>:8090/api/tape/health?check=1` reports every loop `ok`. If a changed module belongs to a different service or the dirty tree has unrelated runtime edits, stop and put hold / include / skip to the user instead.
+When the dirty main files are unrelated runtime edits that cannot be dropped, do not run the full script and do not rsync from main: source the changed runtime files from the clean task worktree instead (manual rsync needs no `.env`; only `deploy_secondary.sh` does). Rebuild every service that imports a changed module in the same invocation — `system_shorts.py` reaches `live-spy-trader` while `mtm_loop.py` reaches `mtm-loop` — and restart `archive-postgrest` separately when the schema changed:
+
+```bash
+ssh cv-minipc@<lan-ip> 'cd <remote-home>/llm-market-bench/docker/archive && \
+  docker compose -f docker-compose.secondary.yml build live-spy-trader mtm-loop && \
+  docker compose -f docker-compose.secondary.yml up -d live-spy-trader mtm-loop && \
+  docker compose -f docker-compose.secondary.yml restart archive-postgrest'
+```
+
+Then verify md5 inside each container matches the worktree source, `docker ps` shows the recreated containers, `docker logs` shows loop start lines, and `curl -s http://<lan-ip>:8090/api/tape/health?check=1` reports every loop `ok`. Restarting the replica's PostgREST reloads the schema cache without a schema migration rerun; probe a newly added column through `http://localhost:3001/rest/v1/<table>?select=<column>&limit=1` using the anon key read from the web container environment without printing it, and require HTTP 200. If a changed module belongs to a service you cannot identify or a dirty file belongs to that same service with no clean worktree copy, stop and put hold / include / skip to the user instead.

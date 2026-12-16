@@ -68,10 +68,11 @@ async def get_all_portfolio_tickers(client, portfolio_ids: set[str] | None = Non
     try:
         response = client.table("portfolio_positions").select("portfolio_id, ticker").execute()
         rows = response.data or []
+        shorts = _open_short_rows(client, portfolio_ids)
         tickers = sorted(
             {
                 row["ticker"].upper()
-                for row in rows
+                for row in [*rows, *shorts]
                 if row.get("ticker") and (portfolio_ids is None or row.get("portfolio_id") in portfolio_ids)
             }
         )
@@ -80,6 +81,25 @@ async def get_all_portfolio_tickers(client, portfolio_ids: set[str] | None = Non
     except Exception as e:
         log.error(f"Failed to fetch portfolio tickers: {e}")
         return []
+
+
+def _open_short_rows(client, portfolio_ids: set[str] | None = None) -> list[dict]:
+    """Open SHORT legs from the trades ledger; the positions table is long-only."""
+    try:
+        response = (
+            client.table("trades")
+            .select("portfolio_id, ticker, quantity, price")
+            .eq("signal", "SHORT")
+            .is_("realized_pnl", "null")
+            .execute()
+        )
+        rows = response.data or []
+    except Exception as e:
+        log.error(f"Failed to fetch open SHORT legs: {e}")
+        return []
+    if portfolio_ids is None:
+        return rows
+    return [row for row in rows if row.get("portfolio_id") in portfolio_ids]
 
 
 async def fetch_quotes(market_data: MarketDataManager, tickers: list[str]) -> dict[str, float]:
@@ -131,6 +151,12 @@ async def update_portfolio_mtm(client, prices: dict[str, float], portfolios: lis
             pid = pos["portfolio_id"]
             positions_by_portfolio.setdefault(pid, []).append(pos)
 
+        open_shorts = _open_short_rows(client)
+        shorts_by_portfolio = {}
+        for short in open_shorts:
+            pid = short["portfolio_id"]
+            shorts_by_portfolio.setdefault(pid, []).append(short)
+
         for portfolio in active_portfolios:
             pid = portfolio["id"]
             cash = float(portfolio.get("cash_balance") or 0)
@@ -143,6 +169,14 @@ async def update_portfolio_mtm(client, prices: dict[str, float], portfolios: lis
                     mtm_positions += qty * prices[ticker]
                 else:
                     mtm_positions += qty * float(pos["average_cost_basis"])
+            for short in shorts_by_portfolio.get(pid, []):
+                # Open SHORT legs live in the trades ledger (portfolio_positions is long-only):
+                # add only their unrealized P&L, not a second position value.
+                ticker = str(short["ticker"]).upper()
+                qty = int(short["quantity"])
+                entry_px = float(short["price"])
+                mark_px = prices.get(ticker, entry_px)
+                mtm_positions += (entry_px - mark_px) * qty
 
             cash_only = max(0.0, cash)
             client.table("portfolios").update(

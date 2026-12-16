@@ -252,6 +252,25 @@ def _audit_weekly_sector_portfolios(
             .execute()
         )
         positions = pos_res.data or []
+        # Open SHORT legs live in the trades ledger, not portfolio_positions. Without
+        # them a short-only sector book would read as flat and hide a missed exit.
+        shorts_res = (
+            client.table("trades")
+            .select("ticker")
+            .eq("portfolio_id", pid)
+            .eq("signal", "SHORT")
+            .is_("realized_pnl", "null")
+            .execute()
+        )
+        short_rows = shorts_res.data or []
+        positions = [
+            *positions,
+            *[
+                {"ticker": str(s.get("ticker") or "").upper(), "quantity": 0, "average_cost_basis": 0.0}
+                for s in short_rows
+                if s.get("ticker")
+            ],
+        ]
 
         if should_be_flat and positions:
             anomaly = {

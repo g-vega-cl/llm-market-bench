@@ -2745,6 +2745,7 @@ export type Database = {
             };
             portfolio_trust_audits: {
                 Row: {
+                    alpaca_all_time_match_pct: number;
                     alpaca_match_pct: number;
                     as_of_date: string;
                     auditor_checked_at: string | null;
@@ -2778,6 +2779,7 @@ export type Database = {
                 };
                 ComputedFields: never;
                 Insert: {
+                    alpaca_all_time_match_pct?: number;
                     alpaca_match_pct?: number;
                     as_of_date: string;
                     auditor_checked_at?: string | null;
@@ -2810,6 +2812,7 @@ export type Database = {
                     verdict_reason?: string;
                 };
                 Update: {
+                    alpaca_all_time_match_pct?: number;
                     alpaca_match_pct?: number;
                     as_of_date?: string;
                     auditor_checked_at?: string | null;

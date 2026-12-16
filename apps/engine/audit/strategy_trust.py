@@ -247,7 +247,7 @@ def classify_verdict(
         and alpaca_match_pct >= MIN_ALPACA_MATCH_PCT
         and auditor_passed
     ):
-        return "PROMOTED", "Passes always-valid, FDR-adjusted, alpha, and Alpaca receipt bars."
+        return "PROMOTED", "Passes always-valid, FDR-adjusted, alpha, and Alpaca receipt bars (since Dec 14)."
     return "NO EDGE", "Does not yet beat SPY past luck and audit requirements."
 
 
@@ -314,6 +314,7 @@ def _evaluate_single_raw(
         "up_day_excess_bps": up_bps,
         "down_day_excess_bps": down_bps,
         "alpaca_match_pct": round(float(entry.get("alpaca_match_pct") or 0.0), 2),
+        "alpaca_all_time_match_pct": round(float(entry.get("alpaca_all_time_match_pct") or 0.0), 2),
         "auditor_passed": bool(entry.get("auditor_passed", True)),
         "auditor_checked_at": entry.get("auditor_checked_at"),
         "_is_stale": is_stale,
@@ -454,6 +455,14 @@ def _alpaca_match_pct(trades: list[dict[str, Any]], filled_trade_ids: set[str]) 
     return (matched / len(att_trades)) * 100.0
 
 
+def _alpaca_all_time_match_pct(trades: list[dict[str, Any]], filled_trade_ids: set[str]) -> float:
+    """Share of *all* trades linked to a FILLED Alpaca receipt (the return's population)."""
+    if not trades:
+        return 100.0
+    matched = sum(1 for t in trades if t.get("id") in filled_trade_ids)
+    return (matched / len(trades)) * 100.0
+
+
 def _build_cohort_as_of(
     portfolios_raw: list[dict[str, Any]],
     filled_trade_ids: set[str],
@@ -477,6 +486,7 @@ def _build_cohort_as_of(
                 "total_trades": len(day_trades),
                 "last_trade_at": last_trade_at,
                 "alpaca_match_pct": _alpaca_match_pct(day_trades, filled_trade_ids),
+                "alpaca_all_time_match_pct": _alpaca_all_time_match_pct(day_trades, filled_trade_ids),
                 "auditor_passed": bool(entry.get("auditor_passed", True)),
                 "auditor_checked_at": entry.get("auditor_checked_at"),
             }

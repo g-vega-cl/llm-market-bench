@@ -164,9 +164,14 @@ function AuditTableRow({
                 </span>
             </TableCell>
             <TableCell align="right">
-                <span className="font-mono text-xs font-normal tabular-nums text-voxel-ink">
-                    {audit.alpaca_match_pct.toFixed(0)}%
-                </span>
+                <div className="flex flex-col items-end gap-0.5 font-mono text-xs font-normal tabular-nums">
+                    <span className="text-voxel-ink whitespace-nowrap">
+                        {audit.alpaca_match_pct.toFixed(0)}% since Dec 14
+                    </span>
+                    <span className="text-voxel-muted whitespace-nowrap">
+                        all-time {audit.alpaca_all_time_match_pct.toFixed(0)}%
+                    </span>
+                </div>
             </TableCell>
             <TableCell align="right">
                 <Badge variant="solid" colorScheme={verdictBadgeColor(audit.verdict)} size="xs">
@@ -324,7 +329,7 @@ export function PortfolioTrustAuditsTable({
                             <TableHead align="right">Excess vs SPY</TableHead>
                             <TableHead align="right">p_seq (SPRT)</TableHead>
                             <TableHead align="right">q_bh (FDR)</TableHead>
-                            <TableHead align="right">Alpaca Match</TableHead>
+                            <TableHead align="right">Alpaca Match (since Dec 14)</TableHead>
                             <TableHead align="right">Verdict Gate</TableHead>
                         </TableRow>
                     </TableHeader>

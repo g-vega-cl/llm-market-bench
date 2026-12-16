@@ -11,6 +11,8 @@ import pytest
 from audit.strategy_trust import (
     TRUST_HISTORY_TABLE,
     TRUST_TABLE,
+    _alpaca_all_time_match_pct,
+    _alpaca_match_pct,
     adjust_p_values,
     always_valid_seq_p,
     backfill_trust_history,
@@ -624,3 +626,17 @@ def test_run_audit_upsert_excludes_archived():
         upserts = [entry[2] for entry in log if entry[0] == "upsert" and entry[1] == table]
         assert upserts, table
         assert all(r["portfolio_id"] == "p-active" for payload in upserts for r in payload), table
+
+
+def test_all_time_match_separates_pre_window_unmirrored_trades():
+    trades = [
+        {"id": "old-hit", "executed_at": "2026-12-01T15:00:00+00:00"},
+        {"id": "old-miss", "executed_at": "2026-12-02T15:00:00+00:00"},
+        {"id": "old-miss-2", "executed_at": "2026-12-03T15:00:00+00:00"},
+        {"id": "new-hit", "executed_at": "2026-12-14T15:00:00+00:00"},
+        {"id": "new-miss", "executed_at": "2026-12-15T15:00:00+00:00"},
+    ]
+    filled = {"old-hit", "new-hit"}
+
+    assert _alpaca_match_pct(trades, filled) == 50.0
+    assert _alpaca_all_time_match_pct(trades, filled) == 40.0

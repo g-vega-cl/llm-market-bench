@@ -60,6 +60,7 @@ async def test_audit_clean_portfolio(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
         mock_t.like.return_value = mock_t
@@ -144,6 +145,7 @@ async def test_audit_detects_missing_daily_spy_trade(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
         mock_t.like.return_value = mock_t
@@ -195,6 +197,7 @@ async def test_audit_detects_unliquidated_weekly_sector_position(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
         mock_t.like.return_value = mock_t
@@ -237,6 +240,52 @@ async def test_audit_detects_unliquidated_weekly_sector_position(mock_db):
 
 
 @pytest.mark.asyncio
+async def test_audit_detects_unliquidated_weekly_sector_short_position(mock_db):
+    """A short-only weekly sector book must not read as flat: its legs are in trades."""
+    from audit.portfolio_auditor import audit_system_portfolios
+
+    def table_router(table_name):
+        mock_t = MagicMock()
+        mock_t.select.return_value = mock_t
+        mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
+        mock_t.gte.return_value = mock_t
+        mock_t.lte.return_value = mock_t
+        mock_t.like.return_value = mock_t
+
+        if table_name == "portfolios":
+            mock_t.execute.return_value = MagicMock(
+                data=[
+                    {
+                        "id": "p-sec-1",
+                        "owner_id": "sys-sector-ls-consensus",
+                        "cash_balance": 5000.0,
+                        "total_equity": 10000.0,
+                    },
+                ]
+            )
+        elif table_name == "trades":
+            mock_t.execute.return_value = MagicMock(
+                data=[{"ticker": "XLE", "quantity": 50, "price": 90.0, "executed_at": "2026-09-25T14:30:00Z"}]
+            )
+        elif table_name == "portfolio_positions":
+            mock_t.execute.return_value = MagicMock(data=[])
+        else:
+            mock_t.execute.return_value = MagicMock(data=[])
+        return mock_t
+
+    mock_db.table.side_effect = table_router
+
+    report = await audit_system_portfolios(
+        target_date="2026-09-26",
+        lookback_days=1,
+        db_client=mock_db,
+    )
+
+    assert any(a["type"] == "UNLIQUIDATED_WEEKLY_SECTOR_POSITION" for a in report["anomalies"])
+
+
+@pytest.mark.asyncio
 async def test_audit_detects_invalid_entry_price_daily_spy(mock_db):
     """Detects when SPY daily entry price took previous day close instead of session open."""
     from audit.portfolio_auditor import audit_system_portfolios
@@ -258,6 +307,7 @@ async def test_audit_detects_invalid_entry_price_daily_spy(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
         mock_t.like.return_value = mock_t
@@ -463,6 +513,7 @@ async def test_audit_skips_archived_and_non_spy_daily_portfolios(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.like.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
@@ -691,6 +742,7 @@ async def test_audit_accepts_a_quote_priced_entry_after_the_session_lane_incepti
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
         mock_t.like.return_value = mock_t
@@ -765,6 +817,7 @@ async def test_audit_flags_a_quote_outside_the_session_range(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
         mock_t.like.return_value = mock_t
@@ -828,6 +881,7 @@ async def test_audit_keeps_the_open_based_check_for_the_bond_lane(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.gte.return_value = mock_t
         mock_t.lte.return_value = mock_t
         mock_t.like.return_value = mock_t

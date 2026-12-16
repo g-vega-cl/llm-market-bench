@@ -218,6 +218,7 @@ describe('LeaderboardCards', () => {
                     up_day_excess_bps: 2.0,
                     down_day_excess_bps: 1.0,
                     alpaca_match_pct: 100.0,
+                    alpaca_all_time_match_pct: 100.0,
                     auditor_passed: true,
                     auditor_checked_at: '2026-12-11T21:00:00Z',
                 },
@@ -235,5 +236,6 @@ describe('LeaderboardCards', () => {
 
         // With trustAudit present and benchmarkTicker='SPY', vs SPY renders once (inside the trough), not duplicated in footer.
         expect(container.textContent?.match(/vs SPY/g)).toHaveLength(1);
+        expect(container.textContent).toContain('Alpaca 100% since Dec 14 · all-time 100%');
     });
 });

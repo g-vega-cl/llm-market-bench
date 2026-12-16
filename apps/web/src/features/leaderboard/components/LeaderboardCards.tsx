@@ -345,7 +345,8 @@ function StandingCard({
                     </span>
                     <span className="min-w-0 flex flex-wrap items-center gap-x-2">
                         <span className="whitespace-nowrap">
-                            Alpaca {trustAudit.alpaca_match_pct.toFixed(0)}%
+                            Alpaca {trustAudit.alpaca_match_pct.toFixed(0)}% since Dec 14 · all-time{' '}
+                            {trustAudit.alpaca_all_time_match_pct.toFixed(0)}%
                         </span>
                         <span className="whitespace-nowrap">· {trustAudit.total_trades} fills</span>
                         <span className="whitespace-nowrap">

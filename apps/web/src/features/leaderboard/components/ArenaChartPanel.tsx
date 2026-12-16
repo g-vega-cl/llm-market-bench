@@ -112,7 +112,7 @@ function buildExitStatusText(payload: ArenaPayload, frame: ArenaFrame): string {
     if (frame.enteringIds.length > 0) {
         return `Entered Top 5: ${formatNames(frame.enteringIds)}`;
     }
-    return 'Arena cohort requires >=60 live sessions (~90 cal days), >=10 trades, >=95% Alpaca match';
+    return 'Arena cohort requires >=60 live sessions (~90 cal days), >=10 trades, >=95% Alpaca match since Dec 14';
 }
 
 function ArenaLegendGrid({
@@ -251,7 +251,7 @@ export function ArenaChartPanel({
 
             <p className="text-xs font-normal text-voxel-muted min-w-0">
                 Filtered to portfolios clearing the Arena bar (60+ live sessions / ~90 calendar
-                days, 10+ trades, 95%+ Alpaca receipts).{' '}
+                days, 10+ trades, 95%+ Alpaca receipts since Dec 14).{' '}
                 {auditedCount > 0
                     ? `All ${auditedCount} audited portfolios remain in the table below.`
                     : 'Audited portfolios remain in the table below.'}
@@ -261,7 +261,7 @@ export function ArenaChartPanel({
                 {totalSessions === 0 || activeCurves.length === 0 ? (
                     <div className="h-64 flex items-center justify-center px-4 text-center text-xs font-normal text-voxel-muted">
                         Awaiting portfolios clearing 60+ live sessions (~90 calendar days), 10+
-                        trades, and 95%+ Alpaca receipt match.
+                        trades, and 95%+ Alpaca receipt match since Dec 14.
                     </div>
                 ) : (
                     <ArenaPlotCanvas

@@ -31,6 +31,7 @@ const makeAudit = (over: Partial<PortfolioTrustAudit> = {}): PortfolioTrustAudit
     up_day_excess_bps: 0,
     down_day_excess_bps: 0,
     alpaca_match_pct: 95,
+    alpaca_all_time_match_pct: 95,
     auditor_passed: true,
     auditor_checked_at: null,
     ...over,

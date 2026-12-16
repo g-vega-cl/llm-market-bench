@@ -45,6 +45,7 @@ describe('fetchArenaPayload', () => {
                             p_seq: 0.72,
                             q_bh: 0.61,
                             alpaca_match_pct: 100,
+                            alpaca_all_time_match_pct: 100,
                         },
                         {
                             session_date: '2026-10-01',
@@ -58,6 +59,7 @@ describe('fetchArenaPayload', () => {
                             p_seq: 0.76,
                             q_bh: 0.64,
                             alpaca_match_pct: 100,
+                            alpaca_all_time_match_pct: 100,
                         },
                     ],
                     error: null,
@@ -205,6 +207,7 @@ describe('fetchArenaPayload', () => {
                     up_day_excess_bps: 4,
                     down_day_excess_bps: 2,
                     alpaca_match_pct: 98,
+                    alpaca_all_time_match_pct: 98,
                     auditor_passed: true,
                     auditor_checked_at: null,
                 },
@@ -237,6 +240,7 @@ describe('fetchArenaPayload', () => {
                     up_day_excess_bps: 10,
                     down_day_excess_bps: 2,
                     alpaca_match_pct: 100,
+                    alpaca_all_time_match_pct: 100,
                     auditor_passed: true,
                     auditor_checked_at: null,
                 },
@@ -263,6 +267,7 @@ describe('fetchArenaPayload', () => {
                     p_seq: 0.6,
                     q_bh: 0.5,
                     alpaca_match_pct: 100,
+                    alpaca_all_time_match_pct: 100,
                 },
                 {
                     session_date: d,
@@ -276,6 +281,7 @@ describe('fetchArenaPayload', () => {
                     p_seq: 0.4,
                     q_bh: 0.5,
                     alpaca_match_pct: 99,
+                    alpaca_all_time_match_pct: 99,
                 },
             ];
         }).flat();
@@ -323,6 +329,7 @@ describe('fetchArenaPayload', () => {
             up_day_excess_bps: 4,
             down_day_excess_bps: 2,
             alpaca_match_pct: 99,
+            alpaca_all_time_match_pct: 99,
             auditor_passed: true,
             auditor_checked_at: null,
         } as const;
@@ -372,6 +379,7 @@ describe('fetchArenaPayload', () => {
                             p_seq: 0.7,
                             q_bh: 0.6,
                             alpaca_match_pct: 100,
+                            alpaca_all_time_match_pct: 100,
                         },
                     ],
                     error: null,
@@ -457,6 +465,7 @@ describe('fetchArenaPayload', () => {
                             p_seq: 0.01,
                             q_bh: 0.2,
                             alpaca_match_pct: 99,
+                            alpaca_all_time_match_pct: 99,
                         },
                         {
                             session_date: '2026-10-02',
@@ -470,6 +479,7 @@ describe('fetchArenaPayload', () => {
                             p_seq: 0.3,
                             q_bh: 0.5,
                             alpaca_match_pct: 99,
+                            alpaca_all_time_match_pct: 99,
                         },
                         {
                             session_date: '2026-10-02',
@@ -483,6 +493,7 @@ describe('fetchArenaPayload', () => {
                             p_seq: 0.7,
                             q_bh: 0.6,
                             alpaca_match_pct: 99,
+                            alpaca_all_time_match_pct: 99,
                         },
                     ],
                     error: null,
@@ -519,6 +530,7 @@ describe('fetchArenaPayload', () => {
             up_day_excess_bps: 4,
             down_day_excess_bps: 2,
             alpaca_match_pct: 99,
+            alpaca_all_time_match_pct: 99,
             auditor_passed: true,
             auditor_checked_at: null,
         };

@@ -24,7 +24,15 @@ async def _attempt_live_max_pain_exit(client: Any, portfolio_id: str) -> bool:
 
     res = client.table("portfolio_positions").select("quantity").eq("portfolio_id", portfolio_id).execute()
     remaining = [p for p in (res.data or []) if int(p.get("quantity") or 0) > 0]
-    return not remaining
+    open_shorts_res = (
+        client.table("trades")
+        .select("ticker")
+        .eq("portfolio_id", portfolio_id)
+        .eq("signal", "SHORT")
+        .is_("realized_pnl", "null")
+        .execute()
+    )
+    return not remaining and not (open_shorts_res.data or [])
 
 
 async def audit_max_pain_portfolio(
@@ -51,7 +59,16 @@ async def audit_max_pain_portfolio(
         .execute()
     )
     mp_positions = [pos for pos in (mp_pos_res.data or []) if int(pos.get("quantity") or 0) > 0]
-    if not mp_positions:
+    mp_shorts_res = (
+        client.table("trades")
+        .select("ticker, quantity, price, executed_at")
+        .eq("portfolio_id", mp_pid)
+        .eq("signal", "SHORT")
+        .is_("realized_pnl", "null")
+        .execute()
+    )
+    mp_shorts = mp_shorts_res.data or []
+    if not mp_positions and not mp_shorts:
         return anomalies, healed, flagged
 
     today_ny_str = now_ny.date().isoformat()
@@ -62,15 +79,17 @@ async def audit_max_pain_portfolio(
         or (now_ny.hour == 9 and now_ny.minute < 30)
         or bool(target_date and target_date < today_ny_str)
         or any(str(pos.get("last_updated_at") or "")[:10] < today_ny_str for pos in mp_positions)
+        or any(str(short.get("executed_at") or "")[:10] < today_ny_str for short in mp_shorts)
     )
     if is_after_daily_close:
         mp_audit_date = target_date or (dates_to_check[-1] if dates_to_check else today_ny_str)
+        held = [x["ticker"] for x in mp_positions] + [str(x.get("ticker") or "").upper() for x in mp_shorts]
         anomaly = {
             "date": mp_audit_date,
             "portfolio_id": mp_pid,
             "owner_id": SYS_MAX_PAIN_OWNER_ID,
             "type": "UNLIQUIDATED_MAX_PAIN_POSITION",
-            "details": f"Max Pain portfolio holds {len(mp_positions)} unliquidated 0DTE position(s) after session close: {[x['ticker'] for x in mp_positions]}",
+            "details": f"Max Pain portfolio holds {len(held)} unliquidated 0DTE position(s) after session close: {held}",
         }
         anomalies.append(anomaly)
         flagged.append(anomaly)

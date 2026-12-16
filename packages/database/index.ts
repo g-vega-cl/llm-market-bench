@@ -229,6 +229,7 @@ export interface PortfolioTrustAudit {
     up_day_excess_bps: number;
     down_day_excess_bps: number;
     alpaca_match_pct: number;
+    alpaca_all_time_match_pct: number;
     auditor_passed: boolean;
     auditor_checked_at: string | null;
 }

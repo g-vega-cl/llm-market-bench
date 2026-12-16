@@ -1,8 +1,9 @@
 """Shared ledger-backed SHORT / COVER execution and marks helpers for system portfolios.
 
-Because ``portfolio_positions`` enforces ``quantity >= 0``, systematic portfolios
+``portfolio_positions`` holds LONG legs only (quantity >= 0). System portfolios
 store open short legs as ``signal = 'SHORT'`` rows in ``trades`` with
-``realized_pnl IS NULL`` and close them symmetrically with ``COVER`` rows.
+``realized_pnl IS NULL`` and close them symmetrically with ``COVER`` rows; every
+valuation path adds those legs' unrealized P&L from the ledger.
 """
 
 from __future__ import annotations
@@ -16,20 +17,15 @@ from uuid import uuid4
 from core.config import ALPACA_ENABLED, logger
 from execution.attestation import attest_trade
 
-SHORT_ENABLED_SYSTEM_OWNERS: frozenset[str] = frozenset(
-    {
-        "sys-sentiment-fader",
-        "sys-max-pain",
-        "sys-pead-drift",
-    }
-)
-SHORT_ENABLED_SYSTEM_PREFIXES: tuple[str, ...] = ("sys-sector-ls-", "sys-picks-")
-
 
 def supports_system_shorts(owner_id: str | None) -> bool:
-    """True when a system portfolio can hold open SHORT legs in ``trades``."""
-    raw = str(owner_id or "").strip()
-    return raw in SHORT_ENABLED_SYSTEM_OWNERS or raw.startswith(SHORT_ENABLED_SYSTEM_PREFIXES)
+    """True when the portfolio may hold open SHORT legs in ``trades``.
+
+    Every active portfolio can carry a short if its strategy chooses one; the
+    ledger is the single source of truth for those legs, so the marks paths no
+    longer gate the read on a hardcoded owner list.
+    """
+    return bool(str(owner_id or "").strip())
 
 
 @dataclass(frozen=True)

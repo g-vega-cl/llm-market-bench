@@ -31,6 +31,7 @@ async def test_audit_max_pain_live_exit_pass_preferred_over_backfill(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.execute.side_effect = lambda: MagicMock(
             data=[{"ticker": "SPY", "quantity": 10}] if remaining["open"] else []
         )
@@ -58,6 +59,7 @@ async def test_audit_max_pain_live_exit_failure_returns_false(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         mock_t.execute.return_value = MagicMock(data=[{"ticker": "SPY", "quantity": 10}])
         return mock_t
 
@@ -84,6 +86,7 @@ async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_db):
         mock_t = MagicMock()
         mock_t.select.return_value = mock_t
         mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
         if table_name == "portfolio_positions":
             mock_t.execute.return_value = MagicMock(
                 data=[
@@ -128,3 +131,39 @@ async def test_audit_max_pain_portfolio_flags_leftover_without_healing(mock_db):
     assert flagged and healed == []
     # Read-only: no trade RPC, no exit path.
     assert not mock_db.rpc.called
+
+
+@pytest.mark.asyncio
+async def test_audit_max_pain_flags_open_short_leg(mock_db):
+    """A short-only Max Pain book is still an unliquidated position after the close."""
+    from audit.max_pain_auditor import audit_max_pain_portfolio
+
+    portfolio_id = "p-max-pain"
+
+    def table_router(table_name):
+        mock_t = MagicMock()
+        mock_t.select.return_value = mock_t
+        mock_t.eq.return_value = mock_t
+        mock_t.is_.return_value = mock_t
+        if table_name == "portfolio_positions":
+            mock_t.execute.return_value = MagicMock(data=[])
+        elif table_name == "trades":
+            mock_t.execute.return_value = MagicMock(
+                data=[{"ticker": "SPY", "quantity": 10, "price": 763.0, "executed_at": "2026-10-22T14:30:00Z"}]
+            )
+        else:
+            mock_t.execute.return_value = MagicMock(data=[])
+        return mock_t
+
+    mock_db.table.side_effect = table_router
+    anomalies, _healed, flagged = await audit_max_pain_portfolio(
+        client=mock_db,
+        port_by_owner={"sys-max-pain": {"id": portfolio_id, "cash_balance": 1000.0}},
+        target_date="2026-10-22",
+        dates_to_check=["2026-10-22"],
+        now_ny=datetime(2026, 10, 22, 16, 30, tzinfo=ZoneInfo("America/New_York")),
+    )
+
+    assert [a["type"] for a in anomalies] == ["UNLIQUIDATED_MAX_PAIN_POSITION"]
+    assert "SPY" in anomalies[0]["details"]
+    assert flagged

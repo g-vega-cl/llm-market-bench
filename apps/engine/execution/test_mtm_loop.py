@@ -33,6 +33,10 @@ class _FakeTable:
         self._eq = (column, value)
         return self
 
+    def is_(self, column, value):
+        self._is = (column, value)
+        return self
+
     def execute(self):
         if self._mode == "update":
             self._client.updates.append((self._name, self._payload, self._eq))
@@ -65,13 +69,17 @@ def test_get_all_portfolio_tickers_dedupes_uppercases_and_scopes():
                 {"portfolio_id": "p1", "ticker": "spy"},
                 {"portfolio_id": "p2", "ticker": "tsla"},
                 {"portfolio_id": "p1", "ticker": None},
-            ]
+            ],
+            "trades": [
+                {"portfolio_id": "p1", "ticker": "msft", "quantity": 3, "price": 100.0},
+                {"portfolio_id": "p2", "ticker": "amd", "quantity": 1, "price": 50.0},
+            ],
         }
     )
 
     tickers = asyncio.run(mtm_loop.get_all_portfolio_tickers(client, {"p1"}))
 
-    assert tickers == ["NVDA", "SPY"]
+    assert tickers == ["MSFT", "NVDA", "SPY"]
 
 
 def test_fetch_quotes_keeps_only_valid_quotes_and_bypasses_cache():
@@ -113,6 +121,32 @@ def test_update_portfolio_mtm_keeps_buying_power_cash_only_and_skips_archived(mo
     assert payload["buying_power"] == 1000.0
     assert payload["excess_liquidity"] == 1000.0
     assert "last_updated_at" in payload
+
+
+def test_update_portfolio_mtm_adds_open_short_pnl():
+    client = _FakeClient(
+        {
+            "portfolios": [{"id": "p1", "owner_id": "sys-picks-minimax-flash", "cash_balance": 1000.0}],
+            "portfolio_positions": [
+                {"portfolio_id": "p1", "ticker": "AAPL", "quantity": 2, "average_cost_basis": 90.0},
+            ],
+            "trades": [
+                {"portfolio_id": "p1", "ticker": "NVDA", "quantity": 3, "price": 100.0},
+            ],
+        }
+    )
+
+    asyncio.run(
+        mtm_loop.update_portfolio_mtm(
+            client,
+            {"AAPL": 110.0, "NVDA": 105.0},
+            portfolios=[{"id": "p1", "cash_balance": 1000.0}],
+        )
+    )
+
+    _table, payload, eq = client.updates[0]
+    assert eq == ("id", "p1")
+    assert payload["total_equity"] == 1205.0
 
 
 def test_run_mtm_cycle_fetches_only_active_tickers_and_marks_equity(monkeypatch):

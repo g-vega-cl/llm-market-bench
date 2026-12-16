@@ -265,6 +265,7 @@ describe('arena-timeline', () => {
             up_day_excess_bps: 10,
             down_day_excess_bps: 5,
             alpaca_match_pct: 100,
+            alpaca_all_time_match_pct: 100,
             auditor_passed: true,
             auditor_checked_at: null,
             ...overrides,
@@ -305,6 +306,7 @@ describe('arena-timeline', () => {
                     live_days: 75,
                     total_trades: 24,
                     alpaca_match_pct: 99,
+                    alpaca_all_time_match_pct: 99,
                     p_seq: 0.02,
                 }),
                 immature: makeAudit({
@@ -313,6 +315,7 @@ describe('arena-timeline', () => {
                     live_days: 45,
                     total_trades: 30,
                     alpaca_match_pct: 100,
+                    alpaca_all_time_match_pct: 100,
                 }),
             },
             trades: [],
@@ -355,6 +358,7 @@ describe('arena-timeline', () => {
             up_day_excess_bps: 3,
             down_day_excess_bps: 2,
             alpaca_match_pct: 95,
+            alpaca_all_time_match_pct: 95,
             auditor_passed: true,
             auditor_checked_at: null,
         };

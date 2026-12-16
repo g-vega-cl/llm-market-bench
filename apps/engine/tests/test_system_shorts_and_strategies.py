@@ -25,7 +25,8 @@ def test_system_shorts_fifo_and_deployable_cash_cap():
     assert supports_system_shorts("sys-max-pain") is True
     assert supports_system_shorts("sys-pead-drift") is True
     assert supports_system_shorts("sys-sector-ls-consensus") is True
-    assert supports_system_shorts("sys-future-forces") is False
+    assert supports_system_shorts("sys-future-forces") is True
+    assert supports_system_shorts("") is False
 
     client = MagicMock()
     rows = [

@@ -31,6 +31,7 @@ const TRUST_AUDIT_COLUMNS = [
     'up_day_excess_bps',
     'down_day_excess_bps',
     'alpaca_match_pct',
+    'alpaca_all_time_match_pct',
     'auditor_passed',
     'auditor_checked_at',
 ].join(', ');

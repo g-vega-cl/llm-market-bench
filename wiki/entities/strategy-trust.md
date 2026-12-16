@@ -9,7 +9,7 @@ The post-close statistical trust engine (`apps/engine/audit/strategy_trust.py`, 
 
 ## Statistical Pipeline
 
-Scheduled daily after market close inside `.github/workflows/post-analysis.yml`, `run_strategy_trust_audit` reads `portfolio_performance` (`total_equity`), `price_history` (`SPY` closes), `trades`, `order_attestations` (`kind = 'trade'`, `status = 'FILLED'` since `ATTESTATION_INCEPTION = 2026-11-20`), and `system_audits` (`portfolio_auditor.py`). Zero-trade dummy rows and archived portfolios (`ARCHIVED_PORTFOLIO_OWNER_IDS`) are excluded from the cohort; archived `portfolio_trust_audits` rows stay frozen for auditing and their derived `portfolio_trust_audit_history` rows are purged (`20261215120000_purge_archived_trust_history.sql`) and deleted before each backfill upsert.
+Scheduled daily after market close inside `.github/workflows/post-analysis.yml`, `run_strategy_trust_audit` reads `portfolio_performance` (`total_equity`), `price_history` (`SPY` closes), `trades`, `order_attestations` (`kind = 'trade'`, `status = 'FILLED'` since `ATTESTATION_INCEPTION = 2026-12-14`), and `system_audits` (`portfolio_auditor.py`). Zero-trade dummy rows and archived portfolios (`ARCHIVED_PORTFOLIO_OWNER_IDS`) are excluded from the cohort; archived `portfolio_trust_audits` rows stay frozen for auditing and their derived `portfolio_trust_audit_history` rows are purged (`20261215120000_purge_archived_trust_history.sql`) and deleted before each backfill upsert. `alpaca_match_pct` covers only that since-window; `alpaca_all_time_match_pct` (migration `20261215202000_trust_all_time_match.sql`) is the receipt share over every trade in the return's population, and every UI surface labels both windows.
 
 For each portfolio with overlapping dates against `SPY`, active daily returns are $d_t = r_{p,t} - r_{\text{SPY},t}$:
 
@@ -26,7 +26,7 @@ Thresholds live as named module constants in `apps/engine/audit/strategy_trust.p
 
 1. **`DECAYING`**: `is_decaying` is true.
 2. **`COLLECTING DATA`**: `live_days < 60` or `total_trades < 10`.
-3. **`PROMOTED`**: Not stale (`last_trade_at` within 30 calendar days), `excess_return_pct > 0`, `capm_alpha_annualized > 0`, `p_seq < 0.05`, `q_bh < 0.05`, `alpaca_match_pct >= 95.0`, and `auditor_passed = true`.
+3. **`PROMOTED`**: Not stale (`last_trade_at` within 30 calendar days), `excess_return_pct > 0`, `capm_alpha_annualized > 0`, `p_seq < 0.05`, `q_bh < 0.05`, `alpaca_match_pct >= 95.0` (the since-2026-12-14 receipt window), and `auditor_passed = true`.
 4. **`NO EDGE`**: Sufficient sample size, not decaying, but does not clear the promotion bars.
 
 ## Related

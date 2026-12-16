@@ -5,6 +5,7 @@ export interface ReceiptsSummary {
     auditedCount: number;
     totalFills: number;
     alpacaMatchPct: number;
+    alpacaAllTimeMatchPct: number;
     latestDate: string;
 }
 
@@ -21,19 +22,25 @@ export function summarizeReceipts(
     if (entries.length === 0) return null;
 
     const totalFills = entries.reduce((sum, a) => sum + (a.total_trades ?? 0), 0);
-    const alpacaMatchPct =
+    const weighted = (key: 'alpaca_match_pct' | 'alpaca_all_time_match_pct') =>
         totalFills > 0
-            ? entries.reduce(
-                  (sum, a) => sum + (a.alpaca_match_pct ?? 0) * (a.total_trades ?? 0),
-                  0,
-              ) / totalFills
-            : entries.reduce((sum, a) => sum + (a.alpaca_match_pct ?? 0), 0) / entries.length;
+            ? entries.reduce((sum, a) => sum + (a[key] ?? 0) * (a.total_trades ?? 0), 0) /
+              totalFills
+            : entries.reduce((sum, a) => sum + (a[key] ?? 0), 0) / entries.length;
+    const alpacaMatchPct = weighted('alpaca_match_pct');
+    const alpacaAllTimeMatchPct = weighted('alpaca_all_time_match_pct');
     const latestDate = entries.reduce(
         (latest, a) => (a.as_of_date > latest ? a.as_of_date : latest),
         entries[0]?.as_of_date ?? '',
     );
 
-    return { auditedCount: entries.length, totalFills, alpacaMatchPct, latestDate };
+    return {
+        auditedCount: entries.length,
+        totalFills,
+        alpacaMatchPct,
+        alpacaAllTimeMatchPct,
+        latestDate,
+    };
 }
 
 /**
@@ -67,7 +74,8 @@ export function LeaderboardReceiptsStrip({
                     </span>
                     <span className="voxel-trough px-2 py-1 whitespace-nowrap">
                         {receipts.totalFills.toLocaleString('en-US')} fills · Alpaca{' '}
-                        {receipts.alpacaMatchPct.toFixed(0)}%
+                        {receipts.alpacaMatchPct.toFixed(0)}% since Dec 14 · all-time{' '}
+                        {receipts.alpacaAllTimeMatchPct.toFixed(0)}%
                     </span>
                     <span className="voxel-trough px-2 py-1 whitespace-nowrap">
                         As of {receipts.latestDate}

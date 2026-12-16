@@ -72,7 +72,7 @@ Settle cash atomically and attest every leg at the venue.
 
 - **Cash-Only Capacity**: Buying power strictly equals `max(0.0, cash_balance)` with zero margin borrowing or leverage (`execution/reg_t_validation.py`).
 - **Atomic Settlement**: Commits ledger updates, `trades`, and `portfolio_positions` in one PostgreSQL transaction via `execute_portfolio_trade` (`idempotency_key` protected).
-- **Two-Account Alpaca Receipts**: Submits 1-share paper market orders (`ATTEST_QTY = 1`) via `execution/attestation.py` and `execution/venue_side.py`, locking `SUBMITTING` in `order_attestations` before broker submission and splitting `BUY`/`COVER` (primary) from `SELL`/`SHORT` (secondary) to avoid wash-trade errors.
+- **Two-Account Alpaca Receipts**: Submits 1-share paper market orders (`ATTEST_QTY = 1`) via `execution/attestation.py` and `execution/venue_side.py`, locking `SUBMITTING` in `order_attestations` before broker submission and splitting `BUY`/`COVER` (primary) from `SELL`/`SHORT` (secondary) to avoid wash-trade errors; a non-shortable `SELL`/`EXIT` is sent to the primary, where the long it closes is held.
 
 ## Phase 7: Post-Analysis, Trust Audits & Autoresearch
 * **Icon**: 📊

@@ -40,7 +40,8 @@ from execution.receipt_book import (
     lane_for_trade,
 )
 from execution.receipt_book import write_row as _write_attestation_row
-from execution.venue_side import account_for, account_for_side, venue_side
+from execution.shortability import not_shortable
+from execution.venue_side import account_for, venue_side
 
 ATTEST_QTY = 1
 PENDING_OPEN = "PENDING_OPEN"
@@ -249,12 +250,21 @@ async def attest_trade(
         }
 
     broker = broker or AlpacaBroker()
-    venue_client = (
+    side_client = (
         broker.client_for_side(side)
         if hasattr(broker, "client_for_side")
         else (getattr(broker, "client", None) or getattr(broker, "_client", None))
     )
-    venue_account = getattr(broker, "account_for_side", lambda _s: None)(side)
+    # The venue's answer decides the account before the claim row is written: a sell on
+    # an asset it will not short is refused on the sell-side account (42210000) and can
+    # only fill on the primary, which holds the share the entry's BUY receipt bought.
+    not_shortable_asset = side == "sell" and side_client is not None and not_shortable(side_client, ticker)
+    account = account_for(signal, can_short=not not_shortable_asset)
+    account_client = getattr(broker, "client_for_account", None)
+    venue_client = account_client(account) if account_client is not None else side_client
+    venue_account = getattr(broker, "account_for_label", lambda _label: None)(account)
+    if venue_account is None:
+        venue_account = getattr(broker, "account_for_side", lambda _s: None)(side)
 
     # Claim the row before the order: the guard read above can miss a row another caller
     # wrote a moment ago (or never wrote at all), and the venue cannot undo a second fill.
@@ -295,7 +305,7 @@ async def attest_trade(
         # change removes, so a missing secondary is a refusal, not a fallback.
         configured = bool(getattr(broker, "clients", None))
         status = "REJECTED" if configured else "DISABLED"
-        note = f"no {account_for(signal)} account configured" if configured else None
+        note = f"no {account} account configured" if configured else None
         if note:
             logger.warning("[Alpaca] Receipt %s %s refused: %s", side, ticker, note)
         _write_trade_evidence(sb, trade_id, status, None, note, None)
@@ -316,7 +326,7 @@ async def attest_trade(
         )
         return {"status": status, "order_id": None, "client_order_id": cid, "side": side, "note": note}
 
-    if side == "sell" and str(signal).upper() == "SHORT" and _not_shortable(venue_client, ticker):
+    if side == "sell" and str(signal).upper() == "SHORT" and not_shortable_asset:
         note = f"asset {ticker} is not shortable at the venue (preflight)"
         logger.warning("[Alpaca] Receipt %s %s refused: %s", side, ticker, note)
         _write_trade_evidence(sb, trade_id, "REJECTED", None, note, stamp)
@@ -355,27 +365,6 @@ async def attest_trade(
         ),
     )
     return {**result, "client_order_id": cid, "side": side, "venue_account": venue_account}
-
-
-def _not_shortable(client: Any, ticker: str) -> bool:
-    """True only when the venue says the asset cannot be shorted right now.
-
-    A read failure is not a verdict: fall through and let the venue answer (it will
-    reject a non-shortable asset with 42210000, which is the record we want if the
-    check is unavailable).
-    """
-    getter = getattr(client, "get_asset", None)
-    if getter is None:
-        return False
-    try:
-        asset = getter(ticker)
-    except Exception:
-        logger.warning("[Alpaca] Shortability preflight could not read %s; letting the venue decide", ticker)
-        return False
-    shortable = getattr(asset, "shortable", None)
-    if shortable is None:
-        return False
-    return not bool(shortable)
 
 
 def _row(
@@ -500,29 +489,39 @@ async def drain_pending_receipts(
     submitted = 0
     for row in rows:
         side = str(row.get("side") or "")
-        client = (
+        signal = str(row.get("ledger_signal") or side.upper())
+        side_client = (
             broker.client_for_side(side)
             if hasattr(broker, "client_for_side")
             else (getattr(broker, "client", None) or getattr(broker, "_client", None))
         )
+        not_shortable_asset = (
+            side == "sell" and side_client is not None and not_shortable(side_client, str(row.get("symbol") or ""))
+        )
+        account = account_for(signal, can_short=not not_shortable_asset)
+        account_client = getattr(broker, "client_for_account", None)
+        client = account_client(account) if account_client is not None else side_client
+        venue_account = getattr(broker, "account_for_label", lambda _label: None)(account)
+        if venue_account is None:
+            venue_account = getattr(broker, "account_for_side", lambda _s: None)(side)
         if client is None:
             # Fail closed, and record it. Leaving the row PENDING_OPEN would retry this
             # warning every drain for eternity and never tell the audit why no order
             # exists; a REJECTED row is the same evidence the submit path writes.
-            note = f"no {account_for_side(side)} account configured"
+            note = f"no {account} account configured"
             _write_attestation_row(
                 sb_client,
                 _row(
                     str(row["client_order_id"]),
                     row["symbol"],
                     side,
-                    row.get("ledger_signal") or side.upper(),
+                    signal,
                     row.get("trade_id"),
                     "REJECTED",
                     None,
                     note,
                     now.isoformat(),
-                    venue_account=getattr(broker, "account_for_side", lambda _s: None)(side),
+                    venue_account=venue_account,
                 ),
             )
             _write_trade_evidence(sb_client, row.get("trade_id"), "REJECTED", None, note, now.isoformat())
@@ -553,13 +552,13 @@ async def drain_pending_receipts(
                 cid,
                 row["symbol"],
                 side,
-                row.get("ledger_signal") or side.upper(),
+                signal,
                 row.get("trade_id"),
                 result["status"],
                 result["order_id"],
                 result["note"],
                 stamp,
-                venue_account=getattr(broker, "account_for_side", lambda _s: None)(side),
+                venue_account=venue_account,
             ),
         )
         if result["status"] == "SUBMITTED" and cid != row["client_order_id"]:

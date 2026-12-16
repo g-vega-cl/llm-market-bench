@@ -27,6 +27,7 @@ from core.config import (
 from core.db import get_db_client
 from execution.receipt_book import SUBMITTING, claim_receipt, existing_receipt
 from execution.receipt_book import write_row as _write_receipt_row
+from execution.shortability import not_shortable
 from execution.venue_side import PRIMARY, SECONDARY, account_for, account_for_side, venue_side
 
 logger = logging.getLogger("engine")
@@ -142,6 +143,14 @@ class AlpacaBroker:
         """The client that owns ``side`` — accepts ``buy``/``sell`` or a ledger signal."""
         return self._clients.get(_label_for(side))
 
+    def client_for_account(self, label: str) -> TradingClient | None:
+        """The client for an account label (``primary``/``secondary``)."""
+        return self._clients.get(label)
+
+    def account_for_label(self, label: str) -> str | None:
+        """The venue account number for an account label."""
+        return self._accounts.get(label) or _ACCOUNT_NUMBERS.get(label)
+
     def account_for_side(self, side: str) -> str | None:
         """The venue account number for ``side``.
 
@@ -150,8 +159,7 @@ class AlpacaBroker:
         constructed per submission, so resolving here would put a ``get_account``
         round-trip on every order.
         """
-        label = _label_for(side)
-        return self._accounts.get(label) or _ACCOUNT_NUMBERS.get(label)
+        return self.account_for_label(_label_for(side))
 
     @property
     def clients(self) -> dict[str, TradingClient]:
@@ -242,11 +250,15 @@ class AlpacaBroker:
         """Shared submission path for market and limit orders."""
         client_order_id = f"{agent_id}__{ticker}__{signal}__{str(trade_id)}"
         side = _resolve_order_side(signal)
-        account = account_for(signal)
+        # A sell the venue would refuse as a short (42210000) closes on the primary,
+        # the long book that holds the share the entry's BUY receipt bought.
+        sell_client = self._clients.get(SECONDARY)
+        not_shortable_asset = side == OrderSide.SELL and sell_client is not None and not_shortable(sell_client, ticker)
+        account = account_for(signal, can_short=not not_shortable_asset)
         # The process-wide number, not this broker's cache: brokers are built per
         # submission, so reporting from `_accounts` alone told callers None even after the
         # daemon verified.
-        venue_account = self.account_for_side(signal)
+        venue_account = self.account_for_label(account)
         book = self._receipt_book()
 
         if not self._clients:

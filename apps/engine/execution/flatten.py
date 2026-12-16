@@ -171,9 +171,7 @@ async def _flatten_account(
         if (budget_key, ticker) in submitted_now:
             # This pass already sent the closing order; let it fill before re-reading.
             continue
-        reason = _receipt_conflict(sb, now, account_number or label, ticker) or _unsettled_reason(
-            unsettled, ticker, _side_for_label(label)
-        )
+        reason = _receipt_conflict(sb, now, account_number or label, ticker) or _unsettled_reason(unsettled, ticker)
         if reason:
             logger.info("[Alpaca] Flatten %s on %s skipped: %s", ticker, budget_key, reason)
             continue
@@ -349,9 +347,15 @@ def _read_unsettled_trades(sb: Any, now: datetime) -> list[tuple[str, str, str]]
     return unsettled
 
 
-def _unsettled_reason(unsettled: list[tuple[str, str, str]], ticker: str, side: str) -> str | None:
-    for symbol, row_side, reason in unsettled:
-        if symbol == ticker and row_side == side:
+def _unsettled_reason(unsettled: list[tuple[str, str, str]], ticker: str) -> str | None:
+    """A today's leg for ``ticker`` whose receipt is not written yet.
+
+    Blocks the ticker on both accounts: a leg's receipt can land on either one (a
+    non-shortable SELL routes to the primary long book), so the flatten's account is
+    not what decides whether its sell would race that receipt.
+    """
+    for symbol, _row_side, reason in unsettled:
+        if symbol == ticker:
             return reason
     return None
 

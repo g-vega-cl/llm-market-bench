@@ -680,13 +680,13 @@ async def test_flatten_never_sends_a_second_order_for_the_same_symbol_in_one_pas
     assert len(primary.requests) == 1, "a position is not sold twice while its order is settling"
 
 
-async def test_a_null_trade_blocks_only_its_own_side():
+async def test_a_null_trade_blocks_the_ticker_on_every_account():
     from execution import flatten as fl
 
-    unsettled = [("SPY", "buy", "trade t1 has no receipt yet")]
+    unsettled = [("SPY", "sell", "trade t1 has no receipt yet")]
 
-    assert fl._unsettled_reason(unsettled, "SPY", "sell") is None
-    assert fl._unsettled_reason(unsettled, "SPY", "buy") == "trade t1 has no receipt yet"
+    assert fl._unsettled_reason(unsettled, "SPY") == "trade t1 has no receipt yet"
+    assert fl._unsettled_reason(unsettled, "QQQ") is None
 
 
 def _et(hhmm: str) -> datetime:

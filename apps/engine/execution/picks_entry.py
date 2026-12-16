@@ -40,6 +40,32 @@ def _session_entry_rows(client: Any, portfolio_id: str, session_date: str) -> li
     )
 
 
+def _classify_session_legs(
+    existing: list[dict[str, Any]],
+) -> tuple[set[tuple[str, str]], list[dict[str, Any]], float, bool]:
+    """Split the session's written rows into keys, open legs, long cost, and a closed flag.
+
+    Closed legs (``realized_pnl`` set) stay in ``keys`` so a closed session is still
+    recognised as entered, but they must not drive healing, cash, or the pre-entry equity.
+    ``closed`` is true when the book wrote rows for the session and every one is closed.
+    """
+    keys = {(str(r["ticker"]).upper(), str(r["signal"]).upper()) for r in existing}
+    open_entries = [r for r in existing if r.get("realized_pnl") is None]
+    long_cost = sum(
+        float(r.get("total_cost") or 0.0) for r in open_entries if str(r.get("signal", "")).upper() == "BUY"
+    )
+    return keys, open_entries, long_cost, bool(existing) and not open_entries
+
+
+def _entry_refusal(owner_id: str, blocked: set[str], prior_dates: list[str]) -> str | None:
+    """Why this owner may not enter today, or None when its book is clean."""
+    if owner_id in blocked:
+        return f"prior legs unsettled ({', '.join(prior_dates)})" if prior_dates else "settlement failed"
+    if prior_dates:
+        return f"unclosed prior legs ({', '.join(prior_dates)})"
+    return None
+
+
 def _heal_long_positions(client: Any, portfolio_id: str, existing: list[dict[str, Any]]) -> None:
     """Restore a long leg whose trade row landed without its position upsert."""
     for row in existing:
@@ -159,23 +185,18 @@ async def execute_picks_entries_impl(
             continue
 
         existing = _session_entry_rows(client, portfolio_id, session_date)
-        existing_keys = {(str(r["ticker"]).upper(), str(r["signal"]).upper()) for r in existing}
-        # Closed legs stay in `existing_keys` so a closed session is still recognised as
-        # entered, but they must not drive healing, cash, or the pre-entry equity.
-        open_entries = [r for r in existing if r.get("realized_pnl") is None]
-        existing_long_cost = sum(
-            float(r.get("total_cost") or 0.0) for r in open_entries if str(r.get("signal", "")).upper() == "BUY"
-        )
+        existing_keys, open_entries, existing_long_cost, closed = _classify_session_legs(existing)
+        if closed:
+            # Nothing to resume, and a leg the original run could not price must not be
+            # opened post hoc on a session that already closed.
+            skipped[owner_id] = "already entered for this session"
+            continue
 
         prior_dates = _prior_open_dates(client, portfolio_id, session_date)
-        if owner_id in blocked:
-            reason = f"prior legs unsettled ({', '.join(prior_dates)})" if prior_dates else "settlement failed"
-            skipped[owner_id] = reason
-            logger.error(f"[{owner_id}] Skipping {session_date} entry: {reason}")
-            continue
-        if prior_dates:
-            skipped[owner_id] = f"unclosed prior legs ({', '.join(prior_dates)})"
-            logger.error(f"[{owner_id}] Skipping {session_date} entry: unclosed prior legs on {prior_dates}")
+        refusal = _entry_refusal(owner_id, blocked, prior_dates)
+        if refusal:
+            skipped[owner_id] = refusal
+            logger.error(f"[{owner_id}] Skipping {session_date} entry: {refusal}")
             continue
         if open_entries and not dry_run:
             _heal_long_positions(client, portfolio_id, open_entries)

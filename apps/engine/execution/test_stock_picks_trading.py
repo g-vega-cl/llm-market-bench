@@ -610,6 +610,42 @@ async def test_picks_entry_rerun_after_close_does_not_resurrect_positions(alpaca
 
 
 @pytest.mark.asyncio
+async def test_picks_entry_rerun_after_close_does_not_fill_a_skipped_leg(alpaca_mirror):
+    """A closed session stays closed even when the original entry could not price a leg."""
+    store = seed_session(FakeSupabase())
+    _, getter = stored_portfolio_getter(store)
+    partial = open_price_map()
+    partial.pop("CCC")
+    first = await execute_picks_entries(
+        SESSION,
+        price_map=partial,
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+    assert first["status"] == "success"
+    await execute_picks_exits(
+        SESSION,
+        price_map=open_price_map(price=101.0),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+    trades_closed = store.count("trades")
+    assert store.count("portfolio_positions") == 0
+
+    again = await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+
+    assert again["status"] == "skipped"
+    assert set(again["skipped"].values()) == {"already entered for this session"}
+    assert store.count("trades") == trades_closed
+    assert store.count("portfolio_positions") == 0
+
+
+@pytest.mark.asyncio
 async def test_picks_entry_heals_a_long_leg_missing_its_position_row(alpaca_mirror):
     """A leg whose trade row landed but whose position upsert did not is repaired on resume."""
     store = seed_session(FakeSupabase())

@@ -11,6 +11,8 @@ import pytest
 from scripts.update_prices import (
     BENCHMARK_HISTORY_DAYS,
     BENCHMARK_TICKERS,
+    _update_portfolio_metrics,
+    capture_open_equity,
     fetch_benchmark_history,
     initialize_with_retry,
     update_prices,
@@ -483,3 +485,80 @@ class TestPicksShortBook:
         assert [p.owner_id for p in portfolios] == ["sys-picks-consensus"]
         assert "GLD" in tickers
         assert shorts["pf-picks"] == rows
+
+
+@pytest.mark.asyncio
+async def test_capture_open_equity_skips_when_active_rows_are_captured():
+    from execution.picks_fakes import FakeSupabase
+
+    today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    store = FakeSupabase(
+        {
+            "portfolios": [
+                {"id": "p1", "owner_id": "gpt-luna"},
+                {"id": "p2", "owner_id": "gpt-5.6-luna"},  # archived
+                {"id": "p3", "owner_id": "sys-daily-spy-openai"},  # unapproved
+            ],
+            "portfolio_performance": [
+                {"portfolio_id": "p1", "date": today, "open_equity": 10000.0},
+                {"portfolio_id": "p2", "date": today, "open_equity": None},
+                {"portfolio_id": "p3", "date": today, "open_equity": None},
+            ],
+        }
+    )
+    with patch("scripts.update_prices.refresh_portfolio_marks", new_callable=AsyncMock) as marks:
+        assert await capture_open_equity(store, MagicMock()) == 0
+
+    marks.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_capture_open_equity_refreshes_while_an_active_row_is_missing():
+    from execution.picks_fakes import FakeSupabase
+
+    today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    store = FakeSupabase(
+        {
+            "portfolios": [
+                {"id": "p1", "owner_id": "gpt-luna"},
+                {"id": "p2", "owner_id": "deepseek-flash"},
+            ],
+            "portfolio_performance": [
+                {"portfolio_id": "p1", "date": today, "open_equity": 10000.0},
+                {"portfolio_id": "p2", "date": today, "open_equity": None},
+            ],
+        }
+    )
+    mdm = MagicMock()
+    with patch("scripts.update_prices.refresh_portfolio_marks", new_callable=AsyncMock, return_value=2) as marks:
+        assert await capture_open_equity(store, mdm) == 2
+
+    marks.assert_awaited_once_with(store, mdm, capture_open=True)
+
+
+@pytest.mark.asyncio
+async def test_update_portfolio_metrics_captures_open_equity_only_when_asked():
+    p = MagicMock()
+    p.owner_id = "gpt-luna"
+    p.id = "p1"
+    p.calculate_reg_t_metrics = MagicMock()
+    p.save_metrics = AsyncMock()
+    p.record_performance_snapshot = AsyncMock()
+    p.record_open_equity_snapshot = AsyncMock()
+
+    assert await _update_portfolio_metrics([p], {"SPY": 1.0}, {}) == 1
+    p.record_open_equity_snapshot.assert_not_awaited()
+
+    assert await _update_portfolio_metrics([p], {"SPY": 1.0}, {}, capture_open=True) == 1
+    p.record_open_equity_snapshot.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_capture_open_equity_returns_zero_without_active_portfolios():
+    from execution.picks_fakes import FakeSupabase
+
+    store = FakeSupabase({"portfolios": [{"id": "p1", "owner_id": "gpt-5.6-luna"}]})
+    with patch("scripts.update_prices.refresh_portfolio_marks", new_callable=AsyncMock) as marks:
+        assert await capture_open_equity(store, MagicMock()) == 0
+
+    marks.assert_not_awaited()

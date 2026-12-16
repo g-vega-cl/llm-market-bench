@@ -93,6 +93,30 @@ def is_price_refresh_window(now_dt: datetime | None = None) -> bool:
     return is_hooks_window(now_dt)
 
 
+# The opening auction prints settle within the first 30 seconds; retry only
+# within a short window after the open so a delayed daemon cannot label a
+# mid-morning equity as the open.
+OPEN_SNAPSHOT_INTERVAL_SECONDS = 30
+OPEN_SNAPSHOT_START_DELAY_SECONDS = 30
+OPEN_SNAPSHOT_WINDOW_MINUTES = 3
+
+
+def is_open_snapshot_window(now_dt: datetime | None = None) -> bool:
+    """True from 30 seconds after the open until three minutes after it (ET)."""
+    now_et = now_dt or datetime.now(ZoneInfo("America/New_York"))
+    if now_et.tzinfo is None:
+        now_et = now_et.replace(tzinfo=ZoneInfo("America/New_York"))
+    session = get_market_calendar().session_for(now_et.date())
+    if session is None:
+        return False
+    open_at, _ = session
+    return (
+        open_at + timedelta(seconds=OPEN_SNAPSHOT_START_DELAY_SECONDS)
+        <= now_et
+        < open_at + timedelta(minutes=OPEN_SNAPSHOT_WINDOW_MINUTES)
+    )
+
+
 def daily_session_phase(now_dt: datetime | None = None) -> str | None:
     """Return 'entry', 'exit', or None for the daily-SPY session lane at `now_dt`."""
     now_et = now_dt or datetime.now(ZoneInfo("America/New_York"))
@@ -170,6 +194,46 @@ async def run_market_data_loop_impl(
             logger.exception("Market data loop failed")
             if broadcaster:
                 broadcaster.record_loop_error("marks", type(exc).__name__, interval_seconds)
+        await sleep_fn(float(interval_seconds))
+
+
+async def run_open_snapshot_loop_impl(
+    interval_seconds: int = OPEN_SNAPSHOT_INTERVAL_SECONDS,
+    strategy_lock: asyncio.Lock | None = None,
+    broadcaster: TapeBroadcaster | None = None,
+    *,
+    get_db_fn: Callable[[], Any],
+    mdm_cls: type[Any],
+    capture_open_fn: Callable[[Any, Any], Awaitable[Any]],
+    is_open_window_fn: Callable[[datetime], bool] = is_open_snapshot_window,
+    sleep_fn: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+) -> None:
+    """Persist every active portfolio's session-open equity once per trading day."""
+    lock = strategy_lock or asyncio.Lock()
+    sb_client = get_db_fn()
+    mdm = mdm_cls()
+    logger.info(f"Starting open snapshot loop (interval={interval_seconds}s)")
+    while True:
+        lapsed = False
+        try:
+            now_et = datetime.now(ZoneInfo("America/New_York"))
+            if await asyncio.to_thread(is_open_window_fn, now_et):
+                async with lock:
+                    now_et = datetime.now(ZoneInfo("America/New_York"))
+                    if await asyncio.to_thread(is_open_window_fn, now_et):
+                        await capture_open_fn(sb_client, mdm)
+                    else:
+                        lapsed = True
+                        logger.error(f"Open snapshot window lapsed waiting for the lock ({now_et:%H:%M:%S})")
+            if broadcaster:
+                if lapsed:
+                    broadcaster.record_loop_error("open_snapshot", "WindowLapsed", interval_seconds)
+                else:
+                    broadcaster.record_loop_ok("open_snapshot", interval_seconds)
+        except Exception as exc:
+            logger.exception("Open snapshot loop failed")
+            if broadcaster:
+                broadcaster.record_loop_error("open_snapshot", type(exc).__name__, interval_seconds)
         await sleep_fn(float(interval_seconds))
 
 

@@ -541,3 +541,29 @@ class Portfolio:
                 logger.info(f"Performance snapshot saved for {self.owner_id}. Equity: ${metrics.total_equity:,.2f}")
         except Exception:
             logger.exception(f"Failed to save performance snapshot for {self.owner_id}")
+
+    async def record_open_equity_snapshot(self) -> bool:
+        """Persist today's session-open equity once; later marks never overwrite it."""
+        metrics = self.metrics
+        if not self.id or not metrics:
+            logger.error("Cannot snapshot open equity for an uninitialized portfolio.")
+            return False
+
+        db = get_db_client()
+        try:
+            today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+            res = await async_with_retry(
+                lambda: (
+                    db.table("portfolio_performance")
+                    .update({"open_equity": metrics.total_equity})
+                    .eq("portfolio_id", str(self.id))
+                    .eq("date", today)
+                    .is_("open_equity", "null")
+                    .execute()
+                ),
+                f"record_open_equity_snapshot_{self.owner_id}",
+            )
+            return bool(res.data)
+        except Exception:
+            logger.exception(f"Failed to save open equity snapshot for {self.owner_id}")
+            return False

@@ -197,6 +197,13 @@ async def run_systematic_strategy_hooks(now_et: datetime, dry_run: bool = False)
         logger.exception("Daily picks portfolio hook in update_prices failed")
 
 
+def _is_active_portfolio_owner(owner: str | None) -> bool:
+    """Archived and unapproved sys-daily-spy* books are never marked or captured."""
+    return not is_archived_portfolio(owner) and (
+        not str(owner).startswith("sys-daily-spy") or is_allowed_daily_spy_owner(owner)
+    )
+
+
 async def _fetch_portfolio_owners(sb_client: Any) -> list[str]:
     def fetch_portfolios():
         return sb_client.table("portfolios").select("owner_id").execute()
@@ -205,13 +212,7 @@ async def _fetch_portfolio_owners(sb_client: Any) -> list[str]:
         try:
             port_res = fetch_portfolios()
             owners = [p["owner_id"] for p in port_res.data] if port_res.data else []
-            # Archived portfolios and unapproved sys-daily-spy* rows are never marked.
-            return [
-                owner
-                for owner in owners
-                if not is_archived_portfolio(owner)
-                and (not str(owner).startswith("sys-daily-spy") or is_allowed_daily_spy_owner(owner))
-            ]
+            return [owner for owner in owners if _is_active_portfolio_owner(owner)]
         except Exception as exc:
             if not is_transient_db_error(exc):
                 logger.error(f"fetch_portfolios failed with non-transient error: {exc}")
@@ -262,6 +263,7 @@ async def _update_portfolio_metrics(
     portfolios: list[Any],
     price_map: dict[str, float],
     open_shorts_by_portfolio: dict[str, list[dict]],
+    capture_open: bool = False,
 ) -> int:
     updated_count = 0
     for p in portfolios:
@@ -276,6 +278,8 @@ async def _update_portfolio_metrics(
 
             await p.save_metrics()
             await p.record_performance_snapshot(price_map)
+            if capture_open:
+                await p.record_open_equity_snapshot()
             updated_count += 1
             logger.info(f"Successfully updated {p.owner_id}.")
         except Exception as e:
@@ -283,12 +287,13 @@ async def _update_portfolio_metrics(
     return updated_count
 
 
-async def refresh_portfolio_marks(sb_client: Any, mdm: MarketDataManager) -> int:
+async def refresh_portfolio_marks(sb_client: Any, mdm: MarketDataManager, capture_open: bool = False) -> int:
     """Re-quote every active portfolio and persist its metrics and daily snapshot.
 
     Archived owners are excluded upstream by ``_fetch_portfolio_owners``, so their
     equity, timestamp and ``portfolio_performance`` rows stay frozen at the last
-    value written before retirement.
+    value written before retirement. ``capture_open`` additionally records the
+    session-open equity, write-once, for portfolios whose row still lacks it.
     """
     owners = await _fetch_portfolio_owners(sb_client)
     if not owners:
@@ -309,9 +314,42 @@ async def refresh_portfolio_marks(sb_client: Any, mdm: MarketDataManager) -> int
         else:
             logger.warning(f"Could not fetch price for {ticker}. Using fallback if available.")
 
-    updated_count = await _update_portfolio_metrics(portfolios_to_update, price_map, open_shorts)
+    updated_count = await _update_portfolio_metrics(
+        portfolios_to_update, price_map, open_shorts, capture_open=capture_open
+    )
     logger.info(f"Price update complete. Updated {updated_count} portfolios.")
     return updated_count
+
+
+async def capture_open_equity(sb_client: Any, mdm: MarketDataManager) -> int:
+    """Persist every active portfolio's session-open equity once for today.
+
+    A cheap read-only check runs first: once every active portfolio has a non-null
+    ``open_equity`` for today, the 30-second open-snapshot loop stops quoting.
+    """
+    today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    rows = sb_client.table("portfolios").select("id, owner_id").execute().data or []
+    active_ids = [row["id"] for row in rows if row.get("id") and _is_active_portfolio_owner(row.get("owner_id"))]
+    if not active_ids:
+        return 0
+
+    captured = {
+        row["portfolio_id"]
+        for row in (
+            sb_client.table("portfolio_performance")
+            .select("portfolio_id, open_equity")
+            .eq("date", today)
+            .in_("portfolio_id", active_ids)
+            .execute()
+            .data
+            or []
+        )
+        if row.get("open_equity") is not None
+    }
+    if set(active_ids) <= captured:
+        return 0
+
+    return await refresh_portfolio_marks(sb_client, mdm, capture_open=True)
 
 
 async def update_prices(dry_run: bool = False):

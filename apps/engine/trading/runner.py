@@ -22,12 +22,15 @@ from execution.receipt_loop import RECEIPT_INTERVAL_SECONDS, run_receipt_loop
 from trading import live_intraday_agent as _live_agent
 from trading.daemon_loops import (
     DAILY_SESSION_INTERVAL_SECONDS,
+    OPEN_SNAPSHOT_INTERVAL_SECONDS,
     build_runner_arg_parser,
     daily_session_phase,
     is_hooks_window,
+    is_open_snapshot_window,
     run_agent_loop_impl,
     run_daily_spy_session_loop_impl,
     run_market_data_loop_impl,
+    run_open_snapshot_loop_impl,
     run_systematic_hooks_loop_impl,
 )
 from trading.live_intraday_agent import (
@@ -219,6 +222,10 @@ def _is_price_refresh_window(now_dt: datetime | None = None) -> bool:
     return _is_hooks_window(now_dt)
 
 
+def _is_open_snapshot_window(now_dt: datetime | None = None) -> bool:
+    return is_open_snapshot_window(now_dt)
+
+
 def _daily_session_phase(now_dt: datetime | None = None) -> str | None:
     return daily_session_phase(now_dt)
 
@@ -259,6 +266,26 @@ async def run_market_data_loop(
         refresh_marks_fn=refresh_portfolio_marks,
         fetch_history_fn=fetch_benchmark_history,
         is_price_window_fn=_is_price_refresh_window,
+        sleep_fn=asyncio.sleep,
+    )
+
+
+async def run_open_snapshot_loop(
+    interval_seconds: int = OPEN_SNAPSHOT_INTERVAL_SECONDS,
+    strategy_lock: asyncio.Lock | None = None,
+    broadcaster: TapeBroadcaster | None = None,
+) -> None:
+    from execution.market_data import MarketDataManager
+    from scripts.update_prices import capture_open_equity
+
+    await run_open_snapshot_loop_impl(
+        interval_seconds=interval_seconds,
+        strategy_lock=strategy_lock,
+        broadcaster=broadcaster,
+        get_db_fn=get_db_client,
+        mdm_cls=MarketDataManager,
+        capture_open_fn=capture_open_equity,
+        is_open_window_fn=_is_open_snapshot_window,
         sleep_fn=asyncio.sleep,
     )
 
@@ -342,6 +369,7 @@ async def run_loop(
             asyncio.create_task(
                 run_market_data_loop(marks_interval_seconds, history_interval_seconds, strategy_lock, broadcaster)
             ),
+            asyncio.create_task(run_open_snapshot_loop(OPEN_SNAPSHOT_INTERVAL_SECONDS, strategy_lock, broadcaster)),
             asyncio.create_task(run_daily_spy_session_loop(DAILY_SESSION_INTERVAL_SECONDS, strategy_lock, broadcaster)),
             asyncio.create_task(run_receipt_loop(interval_seconds=RECEIPT_INTERVAL_SECONDS, broadcaster=broadcaster)),
             asyncio.create_task(run_anchor_loop(interval_seconds=ANCHOR_INTERVAL_SECONDS, broadcaster=broadcaster)),

@@ -164,3 +164,40 @@ async def test_stage_snapshots_uses_batch_get_quotes():
 
         # Individual get_quote should NOT be called
         mock_mdm.get_quote.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_record_open_equity_snapshot_is_write_once():
+    """The session-open equity is set on the day's row once and never revised."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from execution.picks_fakes import FakeSupabase
+
+    today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    store = FakeSupabase(
+        {
+            "portfolio_performance": [
+                {"portfolio_id": "portfolio-123", "date": today, "total_equity": 7000.0, "open_equity": None}
+            ]
+        }
+    )
+    p = Portfolio("test_agent")
+    p.id = "portfolio-123"
+    p.cash_balance = 5000.00
+    p.positions = {"AAPL": Position("AAPL", 10, 150.00)}
+    p.calculate_reg_t_metrics({"AAPL": 200.00})
+
+    with patch("execution.portfolio.get_db_client", return_value=store):
+        assert await p.record_open_equity_snapshot() is True
+        p.calculate_reg_t_metrics({"AAPL": 210.00})
+        assert await p.record_open_equity_snapshot() is False
+
+    assert store.rows["portfolio_performance"][0]["open_equity"] == pytest.approx(7000.00)
+
+
+@pytest.mark.asyncio
+async def test_record_open_equity_snapshot_requires_initialized_metrics():
+    p = Portfolio("test_agent")
+    p.id = "portfolio-123"
+    assert await p.record_open_equity_snapshot() is False

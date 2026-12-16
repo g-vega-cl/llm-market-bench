@@ -2607,6 +2607,7 @@ export type Database = {
                     id: string;
                     initial_margin_req: number | null;
                     maintenance_margin_req: number | null;
+                    open_equity: number | null;
                     portfolio_id: string;
                     realized: number | null;
                     sma: number;
@@ -2623,6 +2624,7 @@ export type Database = {
                     id?: string;
                     initial_margin_req?: number | null;
                     maintenance_margin_req?: number | null;
+                    open_equity?: number | null;
                     portfolio_id: string;
                     realized?: number | null;
                     sma: number;
@@ -2638,6 +2640,7 @@ export type Database = {
                     id?: string;
                     initial_margin_req?: number | null;
                     maintenance_margin_req?: number | null;
+                    open_equity?: number | null;
                     portfolio_id?: string;
                     realized?: number | null;
                     sma?: number;

@@ -50,6 +50,15 @@ each card renders a subtle `Last updated` footer indicating the exact Eastern Ti
 timestamp of the portfolio's latest valuation.
 
 
+## Since Open vs Daily Move
+
+`portfolio_performance.open_equity` stores each active portfolio's session-open
+equity once per trading day (write-once, captured by the `open_snapshot` daemon lane
+in the first 30 seconds to 3 minutes after the 09:30 ET open via
+`apps/engine/scripts/update_prices.py` `capture_open_equity`). `since open = current total_equity −
+open_equity`; unlike Daily Move it excludes the overnight gap. Later
+`portfolio_performance` upserts never overwrite `open_equity`.
+
 ## Related
 
 - [[entities/web-app]] — the frontend surfaces that render this metric

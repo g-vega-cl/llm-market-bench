@@ -627,7 +627,7 @@ def test_cycle_check_flags_a_stale_incomplete_cycle():
 
 
 def test_overdue_check_counts_by_timeframe():
-    today = datetime.now(UTC).date().isoformat()
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=watch._ET)
     db = FakeDb(
         {
             (
@@ -635,13 +635,43 @@ def test_overdue_check_counts_by_timeframe():
                 (
                     ("select", "timeframe,target_date"),
                     ("status", "eq.pending"),
-                    ("target_date", f"lt.{today}"),
+                    ("target_date", "lt.2026-12-15"),
                 ),
             ): [{"timeframe": "30d"}, {"timeframe": "30d"}, {"timeframe": "7d"}]
         }
     )
 
-    problems = watch.check_overdue(db)
+    problems = watch.check_overdue(db, now=now)
 
     assert len(problems) == 1
     assert "30d:2" in problems[0]
+
+
+def test_overdue_check_ignores_midweek_targets_inside_the_evaluation_window():
+    """The 2026-11-15 30d rows target 2026-12-15 (Tuesday); the Sun 12-20 slot clears them."""
+    now = datetime(2026, 12, 16, 7, 30, tzinfo=watch._ET)
+    db = FakeDb(
+        {
+            (
+                "sector_predictions",
+                (
+                    ("select", "timeframe,target_date"),
+                    ("status", "eq.pending"),
+                    ("target_date", "lt.2026-12-15"),
+                ),
+            ): []
+        }
+    )
+
+    assert watch.check_overdue(db, now=now) == []
+
+
+def test_overdue_cutoff_is_the_day_after_the_completed_slot_covers():
+    """A Sunday slot evaluates target_date <= Monday; only older rows can be stuck."""
+    midweek = datetime(2026, 12, 16, 7, 30, tzinfo=watch._ET)
+    during_grace = datetime(2026, 12, 20, 19, 30, tzinfo=watch._ET)
+    after_grace = datetime(2026, 12, 20, 22, 1, tzinfo=watch._ET)
+
+    assert watch.overdue_cutoff(midweek) == "2026-12-15"
+    assert watch.overdue_cutoff(during_grace) == "2026-12-15"
+    assert watch.overdue_cutoff(after_grace) == "2026-12-22"

@@ -3,7 +3,7 @@
 
 Checks, in order of what actually costs money:
 1. the newest sector prediction cycle is recent and complete (4 models x 4 timeframes),
-2. nothing is stuck pending past its target date,
+2. nothing is stuck pending past the last Sunday evaluation's window,
 3. every lane timer is enabled and its last receipt says every step exited 0,
 4. the FRED series cache is fresh enough for the keyless macro path,
 5. the order-status sync ran within the last 90 minutes while the session is open.
@@ -147,12 +147,35 @@ def check_cycle(db) -> list[str]:
     return problems
 
 
-def check_overdue(db) -> list[str]:
+def last_completed_slot(lane: str, now: datetime | None = None) -> datetime:
+    """Most recent weekly slot whose grace window has passed."""
+    now_et = (now or datetime.now(_ET)).astimezone(_ET)
+    slot = last_expected_slot(lane, now_et)
+    if now_et < slot + timedelta(hours=SLOT_GRACE_HOURS):
+        slot -= timedelta(days=7)
+    return slot
+
+
+def overdue_cutoff(now: datetime | None = None) -> str:
+    """First target_date the latest sector evaluation should already have scored.
+
+    `tasks/evaluate_predictions.py` runs only in the weekly Sunday sector lane and
+    on a Sunday scores pending rows with ``target_date <= today + 1`` (Monday), so
+    a target that falls midweek legitimately stays pending until the next slot.
+    Only rows older than that covered window can be stuck.
+    """
+    slot = last_completed_slot("sector", now)
+    covered_through = slot.date() + timedelta(days=1)
+    return (covered_through + timedelta(days=1)).isoformat()
+
+
+def check_overdue(db, now: datetime | None = None) -> list[str]:
+    cutoff = overdue_cutoff(now)
     rows = db.get(
         "sector_predictions",
         select="timeframe,target_date",
         status="eq.pending",
-        target_date=f"lt.{datetime.now(UTC).date().isoformat()}",
+        target_date=f"lt.{cutoff}",
     )
     if not rows:
         return []

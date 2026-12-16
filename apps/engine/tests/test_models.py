@@ -183,3 +183,73 @@ def test_decision_object_injected_market_price():
         injected_market_price=150.5,
     )
     assert decision2.injected_market_price == 150.5
+
+
+def test_decision_object_coerces_fractional_percentages():
+    """MiniMax emits fractional percentages; coerce them to the int fields instead of dropping the payload."""
+    decision = DecisionObject(
+        signal="BUY",
+        confidence=84.0,
+        reasoning="test",
+        ticker="SGOV",
+        catalyst_type="MACRO",
+        catalyst_duration="SHORT_TERM",
+        source_id="test_source",
+        allocation_percentage=22.2,
+    )
+    assert decision.allocation_percentage == 22
+    assert decision.confidence == 84
+
+    # Half-up rounding, and a string with a percent sign.
+    half = DecisionObject(
+        signal="BUY",
+        confidence=84.6,
+        reasoning="test",
+        ticker="RTX",
+        catalyst_type="MACRO",
+        catalyst_duration="SHORT_TERM",
+        source_id="test_source",
+        allocation_percentage=12.5,
+    )
+    assert half.allocation_percentage == 13
+    assert half.confidence == 85
+
+    text = DecisionObject(
+        signal="BUY",
+        confidence=70,
+        reasoning="test",
+        ticker="GLD",
+        catalyst_type="MACRO",
+        catalyst_duration="SHORT_TERM",
+        source_id="test_source",
+        allocation_percentage="17%",
+    )
+    assert text.allocation_percentage == 17
+
+
+def test_decision_object_rejects_non_numeric_and_rounded_out_of_range_percentages():
+    with pytest.raises(ValidationError) as exc_info:
+        DecisionObject(
+            signal="BUY",
+            confidence=80,
+            reasoning="test",
+            ticker="AAPL",
+            catalyst_type="MACRO",
+            catalyst_duration="SHORT_TERM",
+            source_id="test_source",
+            allocation_percentage="high",
+        )
+    assert "allocation_percentage" in str(exc_info.value)
+
+    with pytest.raises(ValidationError) as exc_info:
+        DecisionObject(
+            signal="BUY",
+            confidence=80,
+            reasoning="test",
+            ticker="AAPL",
+            catalyst_type="MACRO",
+            catalyst_duration="SHORT_TERM",
+            source_id="test_source",
+            allocation_percentage=100.6,
+        )
+    assert "allocation_percentage" in str(exc_info.value)

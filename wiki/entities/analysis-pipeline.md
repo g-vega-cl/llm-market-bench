@@ -146,8 +146,9 @@ marker-only, scanning earlier turns for real prose.
   newline boundaries, followed by an explicit *do not continue the tool conversation /
   do not emit tool-call syntax / return ONLY the raw JSON object matching this schema*
   instruction (with `build_schema_hint` inspecting Pydantic v2 `model_fields`).
-- **Budget & Mode** — `max_completion_tokens=32768` (`MINIMAX_EXTRACTION_MAX_TOKENS`,
-  accommodating MiniMax M3.1's 10k–14k reasoning token budget) and `response_format={"type": "json_object"}`.
+- **Budget & Mode** — `max_completion_tokens=32768` (`MINIMAX_EXTRACTION_MAX_TOKENS`),
+  `reasoning_effort="low"` (the API default `max` spends 10k–14k completion tokens before
+  the JSON), and `response_format={"type": "json_object"}`.
 - **Sanitization & Retry** — `sanitize_minimax_content` strips `think` blocks (including
   unclosed ones), `<tool_call>` / `<invoke>` blocks, `]<]minimax[>` markers, and stray
   `tool_call` / `invoke` / `ticker` / `content` / `parameter` tags before
@@ -155,6 +156,10 @@ marker-only, scanning earlier turns for real prose.
   output (first 2000 chars) plus a schema-feedback correction turn.
 - **Failure** — after 2 failed attempts, logs `finish_reason`, `usage`, and the sanitized
   head (first 500 chars) and returns `[create_fallback_model(response_model)]` rather than raising.
+- **Percent coercion** — `DecisionObject.confidence` / `allocation_percentage` and
+  `MacroEvent.confidence` round fractional model output half-up to an int
+  (`core/models.py:_coerce_percent_int`): MiniMax emits e.g. `22.2`, which failed Pydantic's
+  int field and discarded the whole extraction payload as five validation errors.
 - **Cleanup** — the client is always closed in a `finally` block.
 
 The MiniMax *tool loop* still runs through the Anthropic SDK

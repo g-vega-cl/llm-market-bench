@@ -213,6 +213,7 @@ async def test_minimax_extraction_preserves_context_and_uses_json_budget():
     assert "Technical Indicators for WMT" in sent_user
     assert call_kwargs["max_completion_tokens"] >= 32768
     assert call_kwargs.get("response_format") == {"type": "json_object"}
+    assert call_kwargs.get("reasoning_effort") == "low"
 
 
 @pytest.mark.asyncio
@@ -241,6 +242,72 @@ async def test_minimax_extraction_retries_once_on_validation_failure():
     agg = response_parsing.aggregate_response_blocks(wrapper, TradingDecisionsResponse)
     assert len(agg.decisions) == 1
     assert agg.decisions[0].ticker == "XLV"
+
+
+@pytest.mark.asyncio
+async def test_minimax_extraction_accepts_fractional_allocation_percentages():
+    """A full payload with fractional allocation percentages must parse, not collapse to zero decisions."""
+    payload = {
+        "decisions": [
+            {
+                "ticker": "SGOV",
+                "signal": "BUY",
+                "allocation_percentage": 22.2,
+                "confidence": 84,
+                "reasoning": "r",
+                "catalyst_type": "MACRO",
+                "catalyst_duration": "SHORT_TERM",
+                "source_id": "src",
+            },
+            {
+                "ticker": "CIBR",
+                "signal": "BUY",
+                "allocation_percentage": 23.2,
+                "confidence": 64,
+                "reasoning": "r",
+                "source_id": "src",
+            },
+            {
+                "ticker": "GLD",
+                "signal": "HOLD",
+                "allocation_percentage": 12.3,
+                "confidence": 66,
+                "reasoning": "r",
+                "source_id": "src",
+            },
+            {
+                "ticker": "RTX",
+                "signal": "HOLD",
+                "allocation_percentage": 12.5,
+                "confidence": 70,
+                "reasoning": "r",
+                "source_id": "src",
+            },
+            {
+                "ticker": "BRK-B",
+                "signal": "HOLD",
+                "allocation_percentage": 10.5,
+                "confidence": 72,
+                "reasoning": "r",
+                "source_id": "src",
+            },
+        ]
+    }
+    fake_client = MagicMock()
+    fake_client.chat = AsyncMock(return_value={"content": json.dumps(payload), "finish_reason": "stop"})
+    fake_client.close = AsyncMock()
+
+    with patch("core.llm.minimax.MiniMaxClient", return_value=fake_client):
+        wrapper = await response_parsing.extract_with_minimax_openai(
+            messages=[{"role": "user", "content": "context"}],
+            model_name="MiniMax-M3.1-Flash",
+            response_model=DecisionsResponse,
+            schema_hint='{"decisions": []}',
+        )
+
+    agg = response_parsing.aggregate_response_blocks(wrapper, DecisionsResponse)
+    assert [d.allocation_percentage for d in agg.decisions] == [22, 23, 12, 13, 11]
+    assert all(d.signal for d in agg.decisions)
 
 
 def test_create_fallback_model_inspects_pydantic_v2_fields():

@@ -140,6 +140,7 @@ async def extract_with_minimax_openai(
                 model=model_name,
                 max_completion_tokens=MINIMAX_EXTRACTION_MAX_TOKENS,
                 response_format={"type": "json_object"},
+                reasoning_effort="low",
             )
             last_finish_reason = result.get("finish_reason")
             last_usage = result.get("usage")

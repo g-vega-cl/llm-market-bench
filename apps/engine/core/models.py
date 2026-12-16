@@ -4,9 +4,28 @@ This module defines the data models used for validating and structuring
 LLM responses, ensuring type safety throughout the pipeline.
 """
 
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, field_validator
+
+
+def _coerce_percent_int(value: Any) -> Any:
+    """Round a model-emitted numeric percentage half-up to an int.
+
+    MiniMax-M3.1-Flash emits fractional allocation percentages (22.2, 12.5) and
+    the schema stores them as ints. Leaving them to Pydantic dropped the whole
+    multi-decision extraction payload as a validation error. Non-numeric input
+    is returned untouched so validation still fails loudly.
+    """
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, str):
+        value = value.strip().rstrip("%").strip()
+    try:
+        return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    except (InvalidOperation, TypeError, ValueError):
+        return value
 
 
 class DecisionObject(BaseModel):
@@ -88,6 +107,12 @@ class DecisionObject(BaseModel):
     def upper_case_ticker(cls, v: str) -> str:
         """Normalize ticker symbols to uppercase."""
         return v.upper()
+
+    @field_validator("confidence", "allocation_percentage", mode="before")
+    @classmethod
+    def coerce_percentages(cls, v: Any) -> Any:
+        """Accept fractional percentages from models (half-up) instead of rejecting the payload."""
+        return _coerce_percent_int(v)
 
     @field_validator("signal", mode="before")
     @classmethod
@@ -209,6 +234,12 @@ class MacroEvent(BaseModel):
     source_id: str = Field("unknown", description="ID of the source newsletter chunk")
     model_provider: str | None = Field(None)
     model_name: str | None = Field(None)
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def coerce_confidence(cls, v: Any) -> Any:
+        """Accept a fractional confidence from a model (half-up)."""
+        return _coerce_percent_int(v)
 
     @field_validator("impact", mode="before")
     @classmethod

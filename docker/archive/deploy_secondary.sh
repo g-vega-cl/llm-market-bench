@@ -41,6 +41,23 @@ for env_rel in apps/engine/.env apps/free_llm_proxy/.env; do
     fi
 done
 
+# The rsync steps copy the working tree, not HEAD: an uncommitted edit under any synced path rides
+# to the edge and into the rebuilt image (a staged negative-short picks_legs.py did exactly that on
+# 2026-12-16). Refuse before the first rsync unless git proves those paths clean.
+SYNCED_PATHS=("apps/engine" "apps/free_llm_proxy" "docker/archive" "packages/config")
+if ! command -v git >/dev/null 2>&1 || ! git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "ERROR: cannot verify that ${REPO_ROOT} is a git worktree with clean synced paths." >&2
+    echo "       Refusing to deploy: the rsync steps copy the working tree, not HEAD." >&2
+    exit 1
+fi
+DIRTY_TREE="$(git -C "${REPO_ROOT}" status --porcelain -- "${SYNCED_PATHS[@]}")"
+if [[ -n "${DIRTY_TREE}" ]]; then
+    echo "ERROR: refusing to deploy from a dirty working tree; uncommitted changes under synced paths would be rsynced to ${TARGET_HOST}:" >&2
+    printf '%s\n' "${DIRTY_TREE}" >&2
+    echo "       Commit or drop these changes, then retry." >&2
+    exit 1
+fi
+
 ssh "${TARGET_HOST}" "mkdir -p ${REMOTE_DIR}/docker/archive ${REMOTE_DIR}/apps/free_llm_proxy ${REMOTE_DIR}/apps/engine ${REMOTE_DIR}/packages/config"
 
 echo "=== [3/6] Syncing configurations, trader engine, and Docker files via rsync ==="

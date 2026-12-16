@@ -58,7 +58,7 @@ MiniPC (`docker/archive/docker-compose.secondary.yml`):
 ## Deploy and verify
 
 ```bash
-docker/archive/deploy_secondary.sh     # rsync main checkout to the MiniPC; fast-forward main first
+docker/archive/deploy_secondary.sh     # rsync main checkout to the MiniPC; refuses a dirty synced path; fast-forward main first
 docker/archive/deploy_web.sh           # web image + compose up; normally run by the deploy timer
 docker/archive/watch_web_deploy.sh     # watches origin/main and calls deploy_web.sh
 ```

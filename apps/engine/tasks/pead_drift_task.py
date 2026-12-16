@@ -337,6 +337,41 @@ def _load_pead_holding_context(
     return context
 
 
+async def _refresh_pead_history(db: Any, portfolio: Portfolio, open_shorts: list[OpenShort]) -> None:
+    """Ensure held tickers have daily bars up to today for the peak/trough stop.
+
+    The scheduled history sync covers benchmarks and macro tickers only, so an equity held
+    by PEAD has no ``price_history`` bars unless some other job happened to fetch it. The
+    market-data cache serves bars that are at most four days old without a provider call
+    and fetches the rest, so this costs one local read per holding per run.
+    """
+    if not getattr(portfolio, "id", None):
+        return
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    opened = _long_entry_dates(db, portfolio)
+    windows: dict[str, int] = {}
+    for ticker in portfolio.positions:
+        key = str(ticker).upper()
+        opened_on = opened.get(key)
+        windows[key] = max((today - opened_on).days + 5 if opened_on else 0, 14)
+    for short in open_shorts:
+        key = short.ticker.upper()
+        opened_on = _parse_trade_date(getattr(short, "executed_at", None))
+        span = max((today - opened_on).days + 5 if opened_on else 0, 14)
+        windows[key] = max(windows.get(key, 0), span)
+    if not windows:
+        return
+
+    from execution.market_data import MarketDataManager
+
+    mdm = MarketDataManager()
+    for ticker, days in windows.items():
+        try:
+            await mdm.get_history(ticker, days=days)
+        except Exception as e:
+            logger.warning(f"PEAD history refresh failed for {ticker}: {e}")
+
+
 def _evaluate_pead_holdings(
     client: Any,
     portfolio: Portfolio,
@@ -543,6 +578,7 @@ async def run_pead_drift_task(
     open_shorts = load_open_shorts(db, portfolio.id) if (db and portfolio.id) else []
     open_short_tickers = {s.ticker for s in open_shorts}
 
+    await _refresh_pead_history(db, portfolio, open_shorts)
     with httpx.Client(timeout=15.0) as client:
         holding_context = _load_pead_holding_context(db, portfolio, open_shorts)
         current_holdings, holding_evaluations, current_prices = _evaluate_pead_holdings(

@@ -373,3 +373,48 @@ def test_evaluate_pead_holdings_trailing_stop_uses_peak_not_entry(monkeypatch):
 
     assert evaluations["LOW"]["should_exit"] is True
     assert "Trailing stop triggered" in evaluations["LOW"]["reason"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_pead_history_covers_held_tickers(monkeypatch):
+    """Held tickers must be pulled through the market-data cache so post-entry bars exist."""
+    from datetime import date, datetime
+    from types import SimpleNamespace
+    from typing import Any
+    from zoneinfo import ZoneInfo
+
+    from execution.picks_fakes import FakeSupabase
+    from tasks import pead_drift_task as task
+
+    store = FakeSupabase(
+        {
+            "trades": [
+                {
+                    "ticker": "PLD",
+                    "signal": "BUY",
+                    "quantity": 34,
+                    "portfolio_id": "pf-1",
+                    "executed_at": "2026-10-16T14:30:00Z",
+                }
+            ]
+        }
+    )
+    portfolio: Any = SimpleNamespace(id="pf-1", positions={"PLD": _position(34, 125.81)})
+    requested: dict[str, int] = {}
+
+    class FakeMDM:
+        async def get_history(self, ticker, days=14, force_refresh=False):
+            requested[ticker] = days
+            return []
+
+    monkeypatch.setattr("execution.market_data.MarketDataManager", FakeMDM)
+    await task._refresh_pead_history(store, portfolio, [])
+
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    assert requested == {"PLD": max((today - date(2026, 10, 16)).days + 5, 14)}
+
+    # Nothing held: the market-data cache is not touched at all.
+    requested.clear()
+    empty: Any = SimpleNamespace(id="pf-1", positions={})
+    await task._refresh_pead_history(store, empty, [])
+    assert requested == {}

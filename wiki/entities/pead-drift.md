@@ -28,7 +28,7 @@ A systematic, non-LLM-driven portfolio that captures the multi-week institutiona
 - **Horizon expiration** — holding days exceed the max (default **30 trading days**, the empirical drift window). `tasks/pead_drift_task.py` derives a long's open date from the last flat-to-positive transition in the portfolio's `trades` and counts US sessions with `execution/pead_drift.py::trading_days_between`; an open short uses its `executed_at`.
 - **Trailing stop** — drawdown from the post-entry peak exceeds the trailing threshold (default **5%**) for a long, or a bounce from the post-entry trough for a short.
 
-`_load_pead_holding_context` supplies the age and `peak_price` / `trough_price` from `price_history` daily bars strictly after the open date (the entry price is the initial extreme), so the stop is a true trailing reference rather than entry-based.
+`_load_pead_holding_context` supplies the age and `peak_price` / `trough_price` from `price_history` daily bars strictly after the open date (the entry price is the initial extreme), so the stop is a true trailing reference rather than entry-based. Because the scheduled history sync only covers benchmarks and macro tickers, `_refresh_pead_history` first pulls each held ticker through `MarketDataManager.get_history` (a local `price_history` read when the newest bar is ≤ 4 days old, a provider fetch otherwise) so those bars exist.
 
 ## Sizing & Defaults
 

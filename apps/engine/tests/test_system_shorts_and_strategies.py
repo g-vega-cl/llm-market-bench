@@ -299,6 +299,7 @@ async def test_pead_drift_task_live_short_and_cover_execution():
         patch("tasks.pead_drift_task.get_db_client", return_value=mock_db),
         patch("tasks.pead_drift_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.pead_drift_task.load_open_shorts", return_value=[open_short]),
+        patch("tasks.pead_drift_task._refresh_pead_history", new_callable=AsyncMock),
         patch("tasks.pead_drift_task.fetch_pead_candidates_for_evaluation", return_value=[]),
         patch("tasks.pead_drift_task.fetch_pead_short_candidates_for_evaluation", return_value=short_candidates),
         patch("tasks.pead_drift_task.evaluate_candidate_with_jev", new_callable=AsyncMock, return_value=jev_eval),

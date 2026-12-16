@@ -529,3 +529,118 @@ async def test_a_live_exit_hands_its_own_instant_to_the_close(alpaca_mirror, mon
 
     assert await spt.run_picks_trade(action="exit") == {"status": "success"}
     assert captured["at"] == time(15, 57, 20)
+
+
+@pytest.mark.asyncio
+async def test_picks_entry_resumes_a_partially_written_session(alpaca_mirror):
+    """A crash mid-short-loop leaves the priced legs; the next run owes only the missing legs."""
+    store = seed_session(FakeSupabase())
+    portfolios, getter = stored_portfolio_getter(store)
+    await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+
+    victim_owner = picks_owner_id(PICKS_MODEL_TRACKS[0])
+    victim = portfolios[victim_owner]
+    victim_shorts = [t for t in store.rows["trades"] if t["portfolio_id"] == victim.id and t["signal"] == "SHORT"]
+    assert len(victim_shorts) == 3
+    # Mimic the aborted short loop: only the first short leg was written.
+    dropped = victim_shorts[1:]
+    store.rows["trades"] = [t for t in store.rows["trades"] if t not in dropped]
+    cash_before = victim.cash_balance
+    receipts_before = len(alpaca_mirror["_receipts"])
+
+    result = await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+
+    assert result["status"] == "success"
+    assert result["portfolios"][victim_owner]["resumed"] is True
+    assert len(store.rows["trades"]) == 24
+    restored = [t for t in store.rows["trades"] if t["portfolio_id"] == victim.id and t["signal"] == "SHORT"]
+    assert {(t["ticker"], t["quantity"]) for t in restored} == {("DDD", 16), ("EEE", 16), ("FFF", 16)}
+    assert all(t["executed_at"] == "2026-11-19T14:30:00Z" for t in restored)
+    row = next(r for r in store.rows["portfolios"] if r["id"] == victim.id)
+    assert row["cash_balance"] == pytest.approx(cash_before)
+    assert len(alpaca_mirror["_receipts"]) == receipts_before + 2
+
+
+@pytest.mark.asyncio
+async def test_picks_entry_heals_a_long_leg_missing_its_position_row(alpaca_mirror):
+    """A leg whose trade row landed but whose position upsert did not is repaired on resume."""
+    store = seed_session(FakeSupabase())
+    portfolios, getter = stored_portfolio_getter(store)
+    await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+
+    victim_owner = picks_owner_id(PICKS_MODEL_TRACKS[0])
+    victim = portfolios[victim_owner]
+    long_leg = next(t for t in store.rows["trades"] if t["portfolio_id"] == victim.id and t["signal"] == "BUY")
+    store.rows["portfolio_positions"] = [
+        p
+        for p in store.rows["portfolio_positions"]
+        if not (p["portfolio_id"] == victim.id and p["ticker"] == long_leg["ticker"])
+    ]
+
+    await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+
+    restored = [p for p in store.rows["portfolio_positions"] if p["portfolio_id"] == victim.id]
+    assert {(p["ticker"], p["quantity"]) for p in restored} == {("AAA", 16), ("BBB", 16), ("CCC", 16)}
+
+
+def test_entry_stamp_is_the_run_instant_for_the_live_session():
+    from execution.stock_picks_trading import SESSION_OPEN_ET, entry_stamp_time
+
+    live = datetime(2026, 11, 19, 9, 31, 22, 123456, tzinfo=ZoneInfo("America/New_York"))
+    assert entry_stamp_time(live, "2026-11-19") == time(9, 31, 22)
+    assert entry_stamp_time(live, "2026-11-18") == SESSION_OPEN_ET
+
+
+@pytest.mark.asyncio
+async def test_a_live_entry_hands_its_own_instant_to_the_open(alpaca_mirror, monkeypatch):
+    """The wiring, not just the helper: run_picks_trade passes the live entry instant down."""
+    from types import SimpleNamespace
+
+    from execution import stock_picks_trading as spt
+
+    store = seed_session(FakeSupabase())
+    _, getter = portfolio_getter()
+    monkeypatch.setattr(spt, "get_db_client", lambda: store)
+    monkeypatch.setattr(spt, "get_or_create_system_portfolio", getter)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 19, 9, 31, 22, tzinfo=ZoneInfo("America/New_York"))
+
+    class FakeMarketDataManager:
+        async def get_quotes(self, tickers, force_refresh=False):
+            return {ticker: SimpleNamespace(price=100.0, open_price=100.0) for ticker in tickers}
+
+    captured = {}
+
+    async def fake_entries(session_date, price_map, dry_run=False, live_date=None, at=None):
+        captured["at"] = at
+        return {"status": "success"}
+
+    monkeypatch.setattr(spt, "datetime", FrozenDateTime)
+    monkeypatch.setattr(spt, "execute_picks_entries", fake_entries)
+    monkeypatch.setattr("execution.market_data.MarketDataManager", FakeMarketDataManager)
+
+    assert await spt.run_picks_trade(action="entry") == {"status": "success"}
+    assert captured["at"] == time(9, 31, 22)

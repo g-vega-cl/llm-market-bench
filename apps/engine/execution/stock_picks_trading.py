@@ -32,6 +32,7 @@ from execution.picks_legs import (
     _prior_open_dates,
     _split_legs,
     _write_close_legs,
+    entry_stamp_time,
     exit_stamp_time,
     get_picks_portfolios_status_impl,
     picks_model_tracks,
@@ -65,6 +66,7 @@ __all__ = [
     "_write_close_legs",
     "execute_picks_entries",
     "execute_picks_exits",
+    "entry_stamp_time",
     "exit_stamp_time",
     "get_picks_portfolios_status",
     "picks_owner_id",
@@ -82,6 +84,7 @@ async def execute_picks_entries(
     get_supabase_client_fn: Callable | None = None,
     get_or_create_system_portfolio_fn: Callable | None = None,
     live_date: str | None = None,
+    at: time = SESSION_OPEN_ET,
 ) -> dict[str, Any]:
     """Open the 3 long / 3 short legs of every basket for one session."""
     return await execute_picks_entries_impl(
@@ -92,6 +95,7 @@ async def execute_picks_entries(
         get_supabase_client_fn=get_supabase_client_fn,
         get_or_create_system_portfolio_fn=get_or_create_system_portfolio_fn,
         live_date=live_date,
+        at=at,
         default_db_fn=get_db_client,
         default_portfolio_fn=get_or_create_system_portfolio,
         mirror_fn=_mirror_long_legs_to_alpaca,
@@ -264,6 +268,7 @@ async def run_picks_trade(
             price_map,
             dry_run=dry_run,
             live_date=now_et.date().isoformat(),
+            at=entry_stamp_time(now_et, session_date),
         )
 
     if action in ("exit", "close"):

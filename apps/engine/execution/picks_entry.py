@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from core.config import logger
+from execution.picks_ledger import ledger_cash
 from execution.picks_legs import (
     SESSION_OPEN_ET,
     SYS_PICKS_START_DATE,
     _budgets,
     _open_basket_legs,
+    _plan_basket_legs,
     _prior_open_dates,
     _split_legs,
     picks_model_tracks,
@@ -23,6 +25,54 @@ from execution.picks_settlement import settle_before_entries
 from execution.system_portfolios import DEFAULT_SLIPPAGE_BPS
 
 
+def _session_entry_rows(client: Any, portfolio_id: str, session_date: str) -> list[dict[str, Any]]:
+    """Every BUY/SHORT leg this book already wrote for ``session_date`` (either side of a crash)."""
+    return (
+        client.table("trades")
+        .select("id, ticker, signal, quantity, price, total_cost")
+        .eq("portfolio_id", portfolio_id)
+        .gte("executed_at", f"{session_date}T00:00:00Z")
+        .lte("executed_at", f"{session_date}T23:59:59Z")
+        .in_("signal", ["BUY", "SHORT"])
+        .execute()
+        .data
+        or []
+    )
+
+
+def _heal_long_positions(client: Any, portfolio_id: str, existing: list[dict[str, Any]]) -> None:
+    """Restore a long leg whose trade row landed without its position upsert."""
+    for row in existing:
+        if str(row.get("signal", "")).upper() != "BUY":
+            continue
+        client.table("portfolio_positions").upsert(
+            {
+                "portfolio_id": portfolio_id,
+                "ticker": str(row["ticker"]).upper(),
+                "quantity": int(row["quantity"]),
+                "average_cost_basis": float(row["price"]),
+                "last_updated_at": datetime.now(UTC).isoformat(),
+            },
+            on_conflict="portfolio_id,ticker",
+        ).execute()
+
+
+def _pre_entry_equity(
+    client: Any,
+    portfolio_id: str,
+    portfolio: Any,
+    existing: list[dict[str, Any]],
+    existing_long_cost: float,
+) -> float:
+    """Equity the session sized on: rebuild it from the ledger when legs are already booked."""
+    if existing:
+        derived = ledger_cash(client, portfolio_id)
+        base_cash = float(derived) if derived is not None else float(portfolio.cash_balance)
+        return base_cash + existing_long_cost
+    cash_rows = client.table("portfolios").select("cash_balance").eq("id", portfolio_id).limit(1).execute().data or []
+    return float(cash_rows[0]["cash_balance"]) if cash_rows else float(portfolio.cash_balance)
+
+
 async def execute_picks_entries_impl(
     session_date: str,
     price_map: dict[str, float],
@@ -31,13 +81,20 @@ async def execute_picks_entries_impl(
     get_supabase_client_fn: Callable | None = None,
     get_or_create_system_portfolio_fn: Callable | None = None,
     live_date: str | None = None,
+    at: time = SESSION_OPEN_ET,
     *,
     default_db_fn: Callable[[], Any],
     default_portfolio_fn: Callable[[str], Awaitable[Any]],
     mirror_fn: Callable[[list[dict[str, Any]], str], Awaitable[Any]],
     attest_fn: Callable[..., Awaitable[Any]],
 ) -> dict[str, Any]:
-    """Open the 3 long / 3 short legs of every basket for one session."""
+    """Open the 3 long / 3 short legs of every basket for one session.
+
+    A rerun of a partially written session opens only the legs still missing:
+    the expected set is priced from the session's open print and compared with
+    the book's existing BUY/SHORT rows, so a crash mid-loop heals on the next
+    tick instead of being latched as "already entered".
+    """
     from execution.mirror_guard import require_session
 
     require_session()
@@ -82,7 +139,7 @@ async def execute_picks_entries_impl(
     for pick in picks:
         picks_by_basket.setdefault(pick["basket_id"], []).append(pick)
 
-    entry_ts = trade_timestamp(session_date, SESSION_OPEN_ET)
+    entry_ts = trade_timestamp(session_date, at)
     slip = slippage_bps / 10000.0
     entered: dict[str, Any] = {}
     skipped: dict[str, str] = {}
@@ -101,19 +158,13 @@ async def execute_picks_entries_impl(
             skipped[owner_id] = "portfolio unavailable"
             continue
 
-        existing = (
-            client.table("trades")
-            .select("id, ticker, signal")
-            .eq("portfolio_id", portfolio_id)
-            .eq("executed_at", entry_ts)
-            .in_("signal", ["BUY", "SHORT"])
-            .execute()
-            .data
-            or []
+        existing = _session_entry_rows(client, portfolio_id, session_date)
+        existing_keys = {(str(r["ticker"]).upper(), str(r["signal"]).upper()) for r in existing}
+        existing_long_cost = sum(
+            float(r.get("total_cost") or 0.0) for r in existing if str(r.get("signal", "")).upper() == "BUY"
         )
-        if existing:
-            skipped[owner_id] = "already entered for this session"
-            continue
+        if existing and not dry_run:
+            _heal_long_positions(client, portfolio_id, existing)
 
         prior_dates = _prior_open_dates(client, portfolio_id, session_date)
         if owner_id in blocked:
@@ -126,13 +177,18 @@ async def execute_picks_entries_impl(
             logger.error(f"[{owner_id}] Skipping {session_date} entry: unclosed prior legs on {prior_dates}")
             continue
 
-        cash_rows = (
-            client.table("portfolios").select("cash_balance").eq("id", portfolio_id).limit(1).execute().data or []
-        )
-        equity = float(cash_rows[0]["cash_balance"]) if cash_rows else float(portfolio.cash_balance)
+        equity = _pre_entry_equity(client, portfolio_id, portfolio, existing, existing_long_cost)
         long_budget, short_budget = _budgets(equity, longs, shorts)
         per_long = long_budget / len(longs) if longs else 0.0
         per_short = short_budget / len(shorts) if shorts else 0.0
+
+        planned = _plan_basket_legs(longs, shorts, per_long, per_short, price_map, slip, owner_id)
+        if not planned:
+            skipped[owner_id] = "no priced legs"
+            continue
+        if existing_keys and not [leg for leg in planned if (leg["ticker"], leg["signal"]) not in existing_keys]:
+            skipped[owner_id] = "already entered for this session"
+            continue
 
         legs, long_cost = _open_basket_legs(
             client,
@@ -147,12 +203,13 @@ async def execute_picks_entries_impl(
             slip,
             entry_ts,
             dry_run,
+            skip_keys=existing_keys,
         )
         if not legs:
             skipped[owner_id] = "no priced legs"
             continue
 
-        new_cash = max(0.0, equity - long_cost)
+        new_cash = max(0.0, equity - existing_long_cost - long_cost)
         if not dry_run:
             client.table("portfolios").update(
                 {
@@ -173,8 +230,9 @@ async def execute_picks_entries_impl(
             "legs": legs,
             "long_cost": round(long_cost, 2),
             "cash_after_entry": round(new_cash, 2),
+            "resumed": bool(existing),
         }
-        logger.info(f"[{owner_id}] Picks entry {session_date} (dry_run={dry_run}): {legs}")
+        logger.info(f"[{owner_id}] Picks entry {session_date} (dry_run={dry_run}, resumed={bool(existing)}): {legs}")
 
     return {
         "status": "success" if entered else "skipped",

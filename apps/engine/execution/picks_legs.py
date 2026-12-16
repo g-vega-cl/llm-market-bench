@@ -38,6 +38,18 @@ def exit_stamp_time(now_et: datetime, session_date: str) -> time:
     return SESSION_CLOSE_ET
 
 
+def entry_stamp_time(now_et: datetime, session_date: str) -> time:
+    """Return live ET time for same-day entries, or 09:30 ET for backdated runs.
+
+    A live entry is stamped when it actually ran, the same rule the exit path
+    follows: the trade-broadcast trigger only enqueues a row whose `executed_at`
+    is under two minutes old, so a fixed 09:30 stamp silences any late entry.
+    """
+    if session_date[:10] == now_et.date().isoformat():
+        return now_et.time().replace(microsecond=0)
+    return SESSION_OPEN_ET
+
+
 def picks_owner_id(model_name: str) -> str:
     """Owner id for a model track (version-free slot; consensus stays `sys-picks-consensus`)."""
     return f"{SYS_PICKS_OWNER_PREFIX}{portfolio_owner_for_model(model_name)}"
@@ -103,6 +115,44 @@ def _budgets(equity: float, longs: list[dict], shorts: list[dict]) -> tuple[floa
     return 0.0, equity
 
 
+def _plan_basket_legs(
+    longs: list[dict[str, Any]],
+    shorts: list[dict[str, Any]],
+    per_long: float,
+    per_short: float,
+    price_map: dict[str, float],
+    slip: float,
+    owner_id: str = "",
+) -> list[dict[str, Any]]:
+    """Price and size every leg before any write (no price / below one share is skipped)."""
+    planned: list[dict[str, Any]] = []
+    for side, picks, budget, factor in (
+        ("LONG", longs, per_long, 1.0 + slip),
+        ("SHORT", shorts, per_short, 1.0 - slip),
+    ):
+        for pick in picks:
+            ticker = str(pick["ticker"]).upper()
+            price = _price(price_map, ticker)
+            if price <= 0:
+                logger.warning(f"[{owner_id}] Skipping {side.lower()} {ticker}: no open price")
+                continue
+            entry_price = price * factor
+            shares = int(budget // entry_price) if entry_price > 0 else 0
+            if shares <= 0:
+                logger.warning(f"[{owner_id}] Skipping {side.lower()} {ticker}: allocation below one share")
+                continue
+            planned.append(
+                {
+                    "ticker": ticker,
+                    "side": side,
+                    "signal": "BUY" if side == "LONG" else "SHORT",
+                    "quantity": shares,
+                    "entry_price": entry_price,
+                }
+            )
+    return planned
+
+
 def _open_basket_legs(
     client: Any,
     portfolio_id: str,
@@ -116,97 +166,80 @@ def _open_basket_legs(
     slip: float,
     entry_ts: str,
     dry_run: bool,
+    skip_keys: set[tuple[str, str]] | None = None,
 ) -> tuple[list[dict[str, Any]], float]:
-    """Insert the entry trades (and long positions) for one basket."""
+    """Insert the entry trades (and long positions) for one basket.
+
+    ``skip_keys`` holds the (ticker, signal) legs a previous, interrupted run
+    already wrote; only the missing legs are opened and returned.
+    """
     legs: list[dict[str, Any]] = []
     long_cost = 0.0
+    skip = skip_keys or set()
 
-    for pick in longs:
-        price = _price(price_map, pick["ticker"])
-        if price <= 0:
-            logger.warning(f"[{owner_id}] Skipping long {pick['ticker']}: no open price")
+    for planned in _plan_basket_legs(longs, shorts, per_long, per_short, price_map, slip, owner_id):
+        if (planned["ticker"], planned["signal"]) in skip:
             continue
-        entry_price = price * (1.0 + slip)
-        shares = int(per_long // entry_price) if entry_price > 0 else 0
-        if shares <= 0:
-            logger.warning(f"[{owner_id}] Skipping long {pick['ticker']}: allocation below one share")
-            continue
+        shares = planned["quantity"]
+        entry_price = planned["entry_price"]
 
         trade_id = None
         if not dry_run:
-            inserted = (
-                client.table("trades")
-                .insert(
+            if planned["side"] == "LONG":
+                inserted = (
+                    client.table("trades")
+                    .insert(
+                        {
+                            "portfolio_id": portfolio_id,
+                            "ticker": planned["ticker"],
+                            "signal": "BUY",
+                            "quantity": shares,
+                            "price": entry_price,
+                            "total_cost": shares * entry_price,
+                            "executed_at": entry_ts,
+                            "decision_id": basket_id,
+                        }
+                    )
+                    .execute()
+                    .data
+                    or []
+                )
+                trade_id = inserted[0]["id"] if inserted else None
+                client.table("portfolio_positions").upsert(
                     {
                         "portfolio_id": portfolio_id,
-                        "ticker": pick["ticker"],
-                        "signal": "BUY",
+                        "ticker": planned["ticker"],
+                        "quantity": shares,
+                        "average_cost_basis": entry_price,
+                        "last_updated_at": datetime.now(UTC).isoformat(),
+                    },
+                    on_conflict="portfolio_id,ticker",
+                ).execute()
+            else:
+                trade_id = str(uuid4())
+                client.table("trades").insert(
+                    {
+                        "id": trade_id,
+                        "portfolio_id": portfolio_id,
+                        "ticker": planned["ticker"],
+                        "signal": "SHORT",
                         "quantity": shares,
                         "price": entry_price,
                         "total_cost": shares * entry_price,
                         "executed_at": entry_ts,
                         "decision_id": basket_id,
                     }
-                )
-                .execute()
-                .data
-                or []
-            )
-            trade_id = inserted[0]["id"] if inserted else None
-            client.table("portfolio_positions").upsert(
-                {
-                    "portfolio_id": portfolio_id,
-                    "ticker": pick["ticker"],
-                    "quantity": shares,
-                    "average_cost_basis": entry_price,
-                    "last_updated_at": datetime.now(UTC).isoformat(),
-                },
-                on_conflict="portfolio_id,ticker",
-            ).execute()
+                ).execute()
 
-        long_cost += shares * entry_price
+        if planned["side"] == "LONG":
+            long_cost += shares * entry_price
         legs.append(
             {
-                "ticker": pick["ticker"],
-                "side": "LONG",
+                "ticker": planned["ticker"],
+                "side": planned["side"],
                 "quantity": shares,
                 "entry_price": entry_price,
                 "trade_id": trade_id,
-            }
-        )
-
-    for pick in shorts:
-        price = _price(price_map, pick["ticker"])
-        if price <= 0:
-            logger.warning(f"[{owner_id}] Skipping short {pick['ticker']}: no open price")
-            continue
-        entry_price = price * (1.0 - slip)
-        shares = int(per_short // entry_price) if entry_price > 0 else 0
-        if shares <= 0:
-            logger.warning(f"[{owner_id}] Skipping short {pick['ticker']}: allocation below one share")
-            continue
-        short_trade_id = str(uuid4()) if not dry_run else None
-        if not dry_run:
-            client.table("trades").insert(
-                {
-                    "id": short_trade_id,
-                    "portfolio_id": portfolio_id,
-                    "ticker": pick["ticker"],
-                    "signal": "SHORT",
-                    "quantity": shares,
-                    "price": entry_price,
-                    "total_cost": shares * entry_price,
-                    "executed_at": entry_ts,
-                    "decision_id": basket_id,
-                }
-            ).execute()
-        legs.append(
-            {
-                "ticker": pick["ticker"],
-                "side": "SHORT",
-                "quantity": shares,
-                "entry_price": entry_price,
-                "trade_id": short_trade_id,
             }
         )
 

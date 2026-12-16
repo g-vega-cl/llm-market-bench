@@ -29,7 +29,7 @@ def _session_entry_rows(client: Any, portfolio_id: str, session_date: str) -> li
     """Every BUY/SHORT leg this book already wrote for ``session_date`` (either side of a crash)."""
     return (
         client.table("trades")
-        .select("id, ticker, signal, quantity, price, total_cost")
+        .select("id, ticker, signal, quantity, price, total_cost, realized_pnl")
         .eq("portfolio_id", portfolio_id)
         .gte("executed_at", f"{session_date}T00:00:00Z")
         .lte("executed_at", f"{session_date}T23:59:59Z")
@@ -160,11 +160,12 @@ async def execute_picks_entries_impl(
 
         existing = _session_entry_rows(client, portfolio_id, session_date)
         existing_keys = {(str(r["ticker"]).upper(), str(r["signal"]).upper()) for r in existing}
+        # Closed legs stay in `existing_keys` so a closed session is still recognised as
+        # entered, but they must not drive healing, cash, or the pre-entry equity.
+        open_entries = [r for r in existing if r.get("realized_pnl") is None]
         existing_long_cost = sum(
-            float(r.get("total_cost") or 0.0) for r in existing if str(r.get("signal", "")).upper() == "BUY"
+            float(r.get("total_cost") or 0.0) for r in open_entries if str(r.get("signal", "")).upper() == "BUY"
         )
-        if existing and not dry_run:
-            _heal_long_positions(client, portfolio_id, existing)
 
         prior_dates = _prior_open_dates(client, portfolio_id, session_date)
         if owner_id in blocked:
@@ -176,8 +177,10 @@ async def execute_picks_entries_impl(
             skipped[owner_id] = f"unclosed prior legs ({', '.join(prior_dates)})"
             logger.error(f"[{owner_id}] Skipping {session_date} entry: unclosed prior legs on {prior_dates}")
             continue
+        if open_entries and not dry_run:
+            _heal_long_positions(client, portfolio_id, open_entries)
 
-        equity = _pre_entry_equity(client, portfolio_id, portfolio, existing, existing_long_cost)
+        equity = _pre_entry_equity(client, portfolio_id, portfolio, open_entries, existing_long_cost)
         long_budget, short_budget = _budgets(equity, longs, shorts)
         per_long = long_budget / len(longs) if longs else 0.0
         per_short = short_budget / len(shorts) if shorts else 0.0
@@ -230,9 +233,11 @@ async def execute_picks_entries_impl(
             "legs": legs,
             "long_cost": round(long_cost, 2),
             "cash_after_entry": round(new_cash, 2),
-            "resumed": bool(existing),
+            "resumed": bool(open_entries),
         }
-        logger.info(f"[{owner_id}] Picks entry {session_date} (dry_run={dry_run}, resumed={bool(existing)}): {legs}")
+        logger.info(
+            f"[{owner_id}] Picks entry {session_date} (dry_run={dry_run}, resumed={bool(open_entries)}): {legs}"
+        )
 
     return {
         "status": "success" if entered else "skipped",

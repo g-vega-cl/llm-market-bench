@@ -572,6 +572,44 @@ async def test_picks_entry_resumes_a_partially_written_session(alpaca_mirror):
 
 
 @pytest.mark.asyncio
+async def test_picks_entry_rerun_after_close_does_not_resurrect_positions(alpaca_mirror):
+    """A closed session's BUY rows are history: an entry rerun must not heal positions back."""
+    store = seed_session(FakeSupabase())
+    portfolios, getter = stored_portfolio_getter(store)
+    await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+    await execute_picks_exits(
+        SESSION,
+        price_map=open_price_map(price=101.0),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+    assert store.count("portfolio_positions") == 0
+    cash_after_close = {
+        p.id: next(r for r in store.rows["portfolios"] if r["id"] == p.id)["cash_balance"] for p in portfolios.values()
+    }
+
+    again = await execute_picks_entries(
+        SESSION,
+        price_map=open_price_map(),
+        get_supabase_client_fn=lambda: store,
+        get_or_create_system_portfolio_fn=getter,
+    )
+
+    assert again["status"] == "skipped"
+    assert set(again["skipped"].values()) == {"already entered for this session"}
+    assert store.count("portfolio_positions") == 0
+    assert store.count("trades") == 48  # the closed session is not reopened
+    for p in portfolios.values():
+        row = next(r for r in store.rows["portfolios"] if r["id"] == p.id)
+        assert row["cash_balance"] == pytest.approx(cash_after_close[p.id])
+
+
+@pytest.mark.asyncio
 async def test_picks_entry_heals_a_long_leg_missing_its_position_row(alpaca_mirror):
     """A leg whose trade row landed but whose position upsert did not is repaired on resume."""
     store = seed_session(FakeSupabase())

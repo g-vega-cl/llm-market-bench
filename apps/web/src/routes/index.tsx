@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { fetchDailyLedgerSeals } from '~/features/audits/api/fetch-daily-seals';
 import { fetchArenaPayload } from '~/features/leaderboard/api/fetch-arena-data';
+import { fetchHomepageHeaderStats } from '~/features/leaderboard/api/fetch-homepage-header-stats';
 import { fetchLeaderboardPage } from '~/features/leaderboard/api/fetch-leaderboard';
 import { fetchTrustAudits } from '~/features/leaderboard/api/fetch-trust-audits';
 import { LeaderboardPage } from '~/features/leaderboard/pages/LeaderboardPage';
@@ -12,18 +13,20 @@ import { seo } from '~/lib/seo';
 
 const getHomepageData = createServerFn({ method: 'GET' }).handler(async () => {
     const benchmarks = BENCHMARK_OPTIONS.map((opt) => opt.ticker);
-    const [initialData, initialAtmosphere, trustAudits, seals, comparisonData] = await Promise.all([
-        fetchLeaderboardPage({
-            timeWindowDays: 90,
-            category: 'all',
-            page: 1,
-            pageSize: 50,
-        }),
-        Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
-        fetchTrustAudits(),
-        fetchDailyLedgerSeals().catch(() => []),
-        fetchCachedComparisonData(benchmarks, 36500),
-    ]);
+    const [initialData, initialAtmosphere, trustAudits, seals, comparisonData, headerStats] =
+        await Promise.all([
+            fetchLeaderboardPage({
+                timeWindowDays: 90,
+                category: 'all',
+                page: 1,
+                pageSize: 50,
+            }),
+            Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
+            fetchTrustAudits(),
+            fetchDailyLedgerSeals().catch(() => []),
+            fetchCachedComparisonData(benchmarks, 36500),
+            fetchHomepageHeaderStats(),
+        ]);
 
     const arenaPayload = await fetchArenaPayload({
         comparison: comparisonData,
@@ -37,6 +40,7 @@ const getHomepageData = createServerFn({ method: 'GET' }).handler(async () => {
         latestSeal: seals[0] ?? null,
         comparisonData,
         arenaPayload,
+        headerStats,
     };
 });
 
@@ -62,6 +66,7 @@ function RouteComponent() {
         trustAudits,
         latestSeal,
         arenaPayload,
+        headerStats,
     } = Route.useLoaderData();
 
     return (
@@ -72,6 +77,7 @@ function RouteComponent() {
             initialTrustAudits={trustAudits}
             initialLatestSeal={latestSeal}
             initialArenaPayload={arenaPayload}
+            initialHeaderStats={headerStats}
         />
     );
 }

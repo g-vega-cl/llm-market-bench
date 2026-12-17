@@ -1,6 +1,7 @@
 import type {
     ArenaPayload,
     DailyLedgerSeal,
+    HomepageHeaderStat,
     LeaderboardPagePayload,
     PortfolioTrustAudit,
 } from '@llm-market-bench/database';
@@ -13,6 +14,7 @@ import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
 import { ArenaChartPanel } from '../components/ArenaChartPanel';
 import { ArenaReceiptsTape } from '../components/ArenaReceiptsTape';
+import { HomepageHeaderBar } from '../components/HomepageHeaderBar';
 import { LeaderboardReceiptsStrip } from '../components/LeaderboardReceiptsStrip';
 import { PortfolioTrustAuditsTable } from '../components/PortfolioTrustAuditsTable';
 import {
@@ -28,6 +30,7 @@ interface LeaderboardPageProps {
     initialTrustAudits?: Record<string, PortfolioTrustAudit>;
     initialLatestSeal?: DailyLedgerSeal | null;
     initialArenaPayload?: ArenaPayload;
+    initialHeaderStats?: HomepageHeaderStat[];
     comparisonFetchFn?: () => Promise<ComparisonPayload>;
 }
 
@@ -144,6 +147,7 @@ export function LeaderboardPage({
     initialTrustAudits = {},
     initialLatestSeal = null,
     initialArenaPayload,
+    initialHeaderStats = [],
 }: LeaderboardPageProps) {
     const { atmosphere, motion, cycleAtmosphere, toggleMotion } =
         useDioramaStage(initialAtmosphere);
@@ -303,15 +307,7 @@ export function LeaderboardPage({
                 withPadding={false}
                 className="relative z-10 flex flex-col gap-6 px-6 pt-4 pb-8"
             >
-                <header className="flex flex-col gap-1 min-w-0">
-                    <h1 className="text-lg font-bold text-voxel-ink">
-                        Live LLM Market Benchmarking
-                    </h1>
-                    <p className="text-xs font-normal text-voxel-muted">
-                        Frontier LLMs and systematic books trading live Alpaca paper accounts vs
-                        SPY, with every fill anchored to Base and Bitcoin OpenTimestamps.
-                    </p>
-                </header>
+                <HomepageHeaderBar stats={initialHeaderStats} />
 
                 <div className="flex flex-wrap items-stretch gap-6 min-w-0 w-full">
                     <div className="w-full flex-[7] basis-96 min-w-0 flex flex-col">

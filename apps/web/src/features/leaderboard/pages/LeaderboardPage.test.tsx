@@ -219,14 +219,48 @@ describe('LeaderboardPage live Top-5 arena', () => {
                 initialTrustAudits={audits}
                 initialLatestSeal={SEAL}
                 initialArenaPayload={ARENA_PAYLOAD}
+                initialHeaderStats={[
+                    {
+                        windowDays: 1,
+                        anchorDate: null,
+                        asOf: null,
+                        cohortSize: 0,
+                        bestExcessPct: null,
+                        avgExcessPct: null,
+                        medExcessPct: null,
+                        spyPct: null,
+                    },
+                    {
+                        windowDays: 7,
+                        anchorDate: '2026-12-09',
+                        asOf: '2026-12-16',
+                        cohortSize: 24,
+                        bestExcessPct: 7.32,
+                        avgExcessPct: 3.97,
+                        medExcessPct: 3.91,
+                        spyPct: -3.89,
+                    },
+                    {
+                        windowDays: 30,
+                        anchorDate: '2026-11-16',
+                        asOf: '2026-12-16',
+                        cohortSize: 24,
+                        bestExcessPct: 13.62,
+                        avgExcessPct: 6.49,
+                        medExcessPct: 6.6,
+                        spyPct: -5.86,
+                    },
+                ]}
             />,
         );
 
         expect(
-            screen.getByRole('heading', { level: 1, name: 'Live LLM Market Benchmarking' }),
+            screen.getByRole('heading', { level: 1, name: 'Can AI outperform the market?' }),
         ).toBeInTheDocument();
-        expect(screen.getByText(/Alpaca paper accounts vs SPY/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Alpaca paper accounts vs SPY/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/real capital/i)).not.toBeInTheDocument();
+        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('Best +13.62%');
+        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('SPY: -5.86%');
 
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/2 PROMOTED');
         expect(screen.getByTestId('arena-session-readout')).toHaveTextContent(

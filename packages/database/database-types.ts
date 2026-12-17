@@ -4538,6 +4538,19 @@ export type Database = {
             expire_trade_broadcasts: { Args: Record<PropertyKey, never>; Returns: number };
             gen_random_uuid: { Args: Record<PropertyKey, never>; Returns: string };
             gen_salt: { Args: { '': string }; Returns: string };
+            get_homepage_header_stats: {
+                Args: Record<PropertyKey, never>;
+                Returns: {
+                    anchor_date: string;
+                    as_of: string;
+                    avg_excess_pct: number;
+                    best_excess_pct: number;
+                    cohort_size: number;
+                    med_excess_pct: number;
+                    spy_pct: number;
+                    window_days: number;
+                }[];
+            };
             get_leaderboard_page: {
                 Args: {
                     p_category?: string;

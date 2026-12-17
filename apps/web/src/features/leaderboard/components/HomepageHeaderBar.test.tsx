@@ -1,0 +1,120 @@
+import type { HomepageHeaderStat } from '@llm-market-bench/database';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { HomepageHeaderBar } from './HomepageHeaderBar';
+
+function makeStat(
+    over: Partial<HomepageHeaderStat> & { windowDays: HomepageHeaderStat['windowDays'] },
+): HomepageHeaderStat {
+    return {
+        anchorDate: '2026-12-16',
+        asOf: '2026-12-16',
+        cohortSize: 24,
+        bestExcessPct: null,
+        avgExcessPct: null,
+        medExcessPct: null,
+        spyPct: null,
+        ...over,
+    };
+}
+
+const STATS: HomepageHeaderStat[] = [
+    makeStat({
+        windowDays: 1,
+        bestExcessPct: -0.54,
+        avgExcessPct: -1.52,
+        medExcessPct: -1.5,
+        spyPct: 2.5,
+    }),
+    makeStat({
+        windowDays: 7,
+        bestExcessPct: 7.32,
+        avgExcessPct: 3.97,
+        medExcessPct: 3.91,
+        spyPct: -3.89,
+    }),
+    makeStat({
+        windowDays: 30,
+        bestExcessPct: 13.62,
+        avgExcessPct: 6.49,
+        medExcessPct: 6.6,
+        spyPct: -5.86,
+    }),
+];
+
+const EMPTY_1D_STATS: HomepageHeaderStat[] = [
+    makeStat({ windowDays: 1, spyPct: null, cohortSize: 0 }),
+    STATS[1],
+    STATS[2],
+];
+
+describe('HomepageHeaderBar', () => {
+    it('renders the question h1 and defaults to the 30D window', () => {
+        render(<HomepageHeaderBar stats={STATS} />);
+
+        expect(
+            screen.getByRole('heading', { level: 1, name: 'Can AI outperform the market?' }),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '30D' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: '1D' })).toHaveAttribute('aria-pressed', 'false');
+
+        const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).toHaveTextContent('vs SPY');
+        expect(bar).toHaveTextContent('Best +13.62%');
+        expect(bar).toHaveTextContent('Avg +6.49%');
+        expect(bar).toHaveTextContent('Med +6.60%');
+        expect(bar).toHaveTextContent('Benchmark SPY: -5.86%');
+        expect(screen.getByText('+13.62%')).toHaveClass('text-success');
+    });
+
+    it('switches every number client-side and colours by sign', () => {
+        render(<HomepageHeaderBar stats={STATS} />);
+
+        fireEvent.click(screen.getByRole('button', { name: '1D' }));
+
+        expect(screen.getByRole('button', { name: '1D' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: '30D' })).toHaveAttribute(
+            'aria-pressed',
+            'false',
+        );
+        const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).toHaveTextContent('Best -0.54%');
+        expect(bar).toHaveTextContent('Avg -1.52%');
+        expect(bar).toHaveTextContent('Med -1.50%');
+        expect(bar).toHaveTextContent('SPY: +2.50%');
+        expect(screen.getByText('-1.52%')).toHaveClass('text-danger');
+        expect(screen.getByText('+2.50%')).toHaveClass('text-accent');
+    });
+
+    it('renders em dashes (never 0.00%) when a window has no cohort data', () => {
+        render(<HomepageHeaderBar stats={EMPTY_1D_STATS} />);
+
+        fireEvent.click(screen.getByRole('button', { name: '1D' }));
+
+        const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).toHaveTextContent('Best —');
+        expect(bar).toHaveTextContent('Avg —');
+        expect(bar).toHaveTextContent('Med —');
+        expect(bar).toHaveTextContent('SPY: —');
+        expect(bar).not.toHaveTextContent('0.00%');
+    });
+
+    it('renders em dashes for every value when the loader returned nothing', () => {
+        render(<HomepageHeaderBar stats={[]} />);
+
+        const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).toHaveTextContent('Best —');
+        expect(bar).toHaveTextContent('Avg —');
+        expect(bar).toHaveTextContent('Med —');
+        expect(bar).toHaveTextContent('SPY: —');
+    });
+
+    it('links Inspect books to the audits table in-page', () => {
+        render(<HomepageHeaderBar stats={STATS} />);
+
+        expect(screen.getByRole('link', { name: /inspect books/i })).toHaveAttribute(
+            'href',
+            '#trust-audits',
+        );
+    });
+});

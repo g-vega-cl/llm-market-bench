@@ -18,7 +18,20 @@ CREATE TABLE IF NOT EXISTS public.portfolio_performance (
     portfolio_id UUID NOT NULL REFERENCES public.portfolios(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     total_equity NUMERIC(14, 2) NOT NULL,
+    open_equity NUMERIC(14, 4),
     PRIMARY KEY (portfolio_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS public.price_history (
+    ticker TEXT NOT NULL,
+    fetched_at TIMESTAMPTZ NOT NULL,
+    price NUMERIC(14, 4),
+    open NUMERIC(14, 4),
+    high NUMERIC(14, 4),
+    low NUMERIC(14, 4),
+    close NUMERIC(14, 4),
+    volume BIGINT,
+    PRIMARY KEY (ticker, fetched_at)
 );
 
 CREATE TABLE IF NOT EXISTS public.trades (

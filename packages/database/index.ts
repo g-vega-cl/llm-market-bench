@@ -198,6 +198,18 @@ export interface LeaderboardPagePayload {
     counts: LeaderboardCategoryCounts;
 }
 
+/** One window of the homepage micro-bar (`get_homepage_header_stats`). */
+export interface HomepageHeaderStat {
+    windowDays: 1 | 7 | 30;
+    anchorDate: string | null;
+    asOf: string | null;
+    cohortSize: number;
+    bestExcessPct: number | null;
+    avgExcessPct: number | null;
+    medExcessPct: number | null;
+    spyPct: number | null;
+}
+
 export type StrategyTrustVerdict = 'PROMOTED' | 'DECAYING' | 'COLLECTING DATA' | 'NO EDGE';
 
 export interface PortfolioTrustAudit {

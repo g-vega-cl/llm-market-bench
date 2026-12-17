@@ -79,6 +79,10 @@ _WEATHER_MESSAGES = (
     "Failed to resolve",
     "Name or service not known",
     "Temporary failure in name resolution",
+    # httpx/httpcore wrap the resolver failure in a bare `ConnectError` (not
+    # `NameResolutionError`), so the DNS cause has to be matched on the message:
+    # `[Errno -5] No address associated with hostname` is a blip, not a dead service.
+    "No address associated with hostname",
     # The MiniPC edge answers a transport failure to the primary in PostgREST's error shape. One is
     # a path blip (every connect error in the edge log was a connect-time failure, and the next poll
     # succeeded); a sustained run is a real outage, which `weather_alert` promotes to an alert.

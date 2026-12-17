@@ -64,6 +64,22 @@ def test_one_dns_chain_is_one_weather_note():
     assert "ascending" in scan.faults[0]
 
 
+def test_an_httpcore_dns_chain_is_one_weather_note_not_two_faults():
+    """httpx/httpcore wrap one resolver failure in ConnectError; it is one egress blip."""
+    log = """
+2026-12-17T01:47:52.518989698Z Traceback (most recent call last):
+2026-12-17T01:47:52.519193763Z httpcore.ConnectError: [Errno -5] No address associated with hostname
+2026-12-17T01:47:52.519201759Z The above exception was the direct cause of the following exception:
+2026-12-17T01:47:52.519209674Z Traceback (most recent call last):
+2026-12-17T01:47:52.519373984Z httpx.ConnectError: [Errno -5] No address associated with hostname
+"""
+
+    scan = tw.scan_worker_log(log)
+
+    assert scan.faults == ()
+    assert scan.weather == 1
+
+
 def test_the_same_fault_twice_in_one_second_is_one_entry():
     log = """
 2026-12-10T15:00:00.100000000Z TypeError: cannot unmarshal graph_json

@@ -143,12 +143,10 @@ Invalid `Date` values fall back deterministically to `'dusk'` in both modes. The
 
 ## Personality-Specific Diorama (`PersonalityBackdrop`)
 
-`/personality` mounts `apps/web/src/features/home/backdrop/PersonalityBackdrop.tsx`: a fourth, canvas-free world with one abstract landmark per quiz act — ridge (Patience & Horizon), signal (Signal Anchor), fork (Crowd Stance), gate (Execution Tempo). It follows the Minecraft-style pattern from [[sources/animated-scene-backgrounds-source]]: discrete layered silhouettes instead of a flat looping video, ambient sprite motion behind a calm foreground card, and a timezone-driven day/night exposure cycle owned by the Sky HUD.
 
 - `PersonalityBackdropProps` is `SceneBackdropProps & { act?: 0 | 1 | 2 | 3 | 'result' }`. `act` defaults to `0`; the page passes `session.checkpoint ?? currentActIndex` while answering, `'result'` once finished. A checkpoint holds the just-settled act so the plaque and the lit landmark agree.
 - Exactly one landmark carries `data-active="true"` per act; `'result'` lights all four. Landmarks are absolutely-positioned SVG silhouettes sharing one box — switching acts changes opacity and paint only, so the stage's bounding box never changes (zero CLS).
 - `data-world="personality-compass"`, `data-atmosphere`, `data-motion`, `data-act` ride on the root. Five `.pb-layer` planes (celestial plus four landmarks) read `--cr-px`/`--cr-py` from the shared `useCedarRidgeDrift`: two custom-property writes drive all parallax. Every landmark is bottom-anchored (`pb-anchor-bottom`) so no bright sky seam opens on page scroll.
-- Paint and act focus live in `apps/web/src/styles/personality-backdrop.css` (imported by `app.css` after `cedar-ridge.css`, `@layer utilities`). Depth (`--pb-depth` `0.05`/`0.2`/`0.36`/`0.56`/`0.74`) is keyed on `data-axis`, not inline styles. `[data-motion="paused"]`/`reduced` drop transitions and `will-change`, so a frozen scene snaps focus instead of animating it; `@media (prefers-reduced-motion: reduce)` does the same. Star twinkle uses nth-child delays rather than square-bracket Tailwind escapes.
 - Atmosphere changes **exposure only** (star opacity: `0.65` default, `0.35` dawn, `0` daylight, `1` after-hours). The backdrop never touches the atmosphere phase — the Sky HUD stays its sole owner, so an act shift cannot fight the sky switcher. See [[concepts/state-machines]] for the `QuizSession` union that owns `act`.
 
 ## Motion Ownership (`useDioramaStage`)
@@ -192,6 +190,4 @@ All three backdrops take their **motion** from that prop: `GardenBackdrop` settl
 - [[concepts/page-surface-conventions]] — the `svh`-only viewport rule and its enforcement test
 - [[concepts/rendering-strategies]] — SSR, Hybrid SSR, and CSR architecture
 - [[concepts/fluent-responsive-design]] — fluid, breakpoint-free layout conventions
-- [[entities/personality-quiz]] — the `/personality` diagnostic rendered over Cedar Sanctuary
-- [[entities/recipe-studio]] — the studio, Bot Overview, and `/build` builder that host the two backdrops
 - [[entities/web-app]] — the TanStack Start client dashboard

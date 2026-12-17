@@ -28,6 +28,7 @@ from core.llm.tools import (
     GET_INTRADAY_MOVEMENT_PROFILE_TOOL,
     GET_KEY_METRICS_TOOL,
     GET_MACRO_ECONOMIC_SERIES_TOOL,
+    GET_MACRO_OPTIONS_SENTIMENT_TOOL,
     GET_MARKET_FEELING_TOOL,
     GET_MARKET_HEALTH_BAROMETER_TOOL,
     GET_MARKET_MOVING_NEWS_TOOL,
@@ -124,6 +125,7 @@ def test_tools_json_matches_engine_tool_definitions():
         GET_VOLATILITY_INDEX_DETAILS_TOOL,
         GET_TRADE_REJECTIONS_TOOL,
         GET_MACRO_ECONOMIC_SERIES_TOOL,
+        GET_MACRO_OPTIONS_SENTIMENT_TOOL,
         GET_OPTIONS_SENTIMENT_TOOL,
         GET_OPTION_CHAIN_TOOL,
         GET_PEAD_CANDIDATES_TOOL,
@@ -154,6 +156,7 @@ def test_tools_json_matches_engine_tool_definitions():
         AUDIT_PRICE_OVERREACTION_TOOL,
         GET_HIGH_IV_RATIO_WATCHLIST_TOOL,
         GET_TECHNICAL_INDICATORS_TOOL,
+        GET_MACRO_OPTIONS_SENTIMENT_TOOL,
     ]
 
     registered_names = {t["function"]["name"] for t in registered_canonical_tools}
@@ -203,3 +206,17 @@ def test_all_canonical_tools_have_dispatch_handlers():
 
     missing = sorted(name for name in CANONICAL_TOOLS_REGISTRY if name not in TOOL_DISPATCH_TABLE)
     assert not missing, f"Canonical tools missing from TOOL_DISPATCH_TABLE: {missing}"
+
+
+def test_bond_toolbox_tools_are_registered():
+    """Every tool in BOND_TOOLBOX must exist in CANONICAL_TOOLS_REGISTRY and tools.json."""
+    from core.llm.tools import CANONICAL_TOOLS_REGISTRY
+    from tasks.bond_predictor import BOND_TOOLBOX
+
+    tools_json_path = _get_root_dir() / "packages" / "config" / "tools.json"
+    tools_json_names = {t["name"] for t in json.loads(tools_json_path.read_text(encoding="utf-8"))}
+
+    missing_registry = [t for t in BOND_TOOLBOX if t not in CANONICAL_TOOLS_REGISTRY]
+    missing_json = [t for t in BOND_TOOLBOX if t not in tools_json_names]
+    assert not missing_registry, f"BOND_TOOLBOX tools missing from CANONICAL_TOOLS_REGISTRY: {missing_registry}"
+    assert not missing_json, f"BOND_TOOLBOX tools missing from tools.json: {missing_json}"

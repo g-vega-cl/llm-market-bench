@@ -107,4 +107,3 @@ The browser auth client resolves its URL/key from `VITE_SUPABASE_AUTH_*`, then `
 - [[concepts/auth-db-client-separation]] — browser vs server auth client separation
 - [[concepts/google-only-auth]] — this page
 - [[entities/web-app]] — the TanStack Start dashboard
-- [[concepts/starter-recipes]] — the gallery starter hand-off reflected in the gate callout

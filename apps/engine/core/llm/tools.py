@@ -169,6 +169,9 @@ from tools.technicals import (
     execute_technical_indicators_tool as execute_technical_indicators_tool,
 )
 from tools.technicals_options import (
+    GET_MACRO_OPTIONS_SENTIMENT_TOOL,
+)
+from tools.technicals_options import (
     execute_barrier_touch_probabilities_tool as execute_barrier_touch_probabilities_tool,
 )
 from tools.technicals_options import (
@@ -1116,6 +1119,7 @@ GET_OPTIONS_SENTIMENT_TOOL = {
     },
 }
 
+
 GET_OPTION_CHAIN_TOOL = {
     "type": "function",
     "function": {
@@ -2014,14 +2018,13 @@ CANONICAL_TOOLS_REGISTRY = {
     "audit_price_overreaction": AUDIT_PRICE_OVERREACTION_TOOL,
     "get_high_iv_ratio_watchlist": GET_HIGH_IV_RATIO_WATCHLIST_TOOL,
     "get_technical_indicators": GET_TECHNICAL_INDICATORS_TOOL,
+    "get_macro_options_sentiment": GET_MACRO_OPTIONS_SENTIMENT_TOOL,
     "web_search": WEB_SEARCH_TOOL,
     "inspect_trade_rejections": INSPECT_TRADE_REJECTIONS_TOOL,
 }
 
 
-# =============================================================================
 # TOOL EXECUTION
-# =============================================================================
 
 
 async def execute_tool(name: str, args: dict[str, Any], model_name: str = "") -> str:

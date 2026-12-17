@@ -168,7 +168,6 @@ export function MemoriesList({
                                 variant={onlyHighImpact ? 'solid' : 'outline'}
                                 colorScheme={onlyHighImpact ? 'accent' : 'neutral'}
                                 onClick={onHighImpactToggle}
-                                title="Filter to memories with importance score 8 or higher"
                             >
                                 8+ Impact
                             </Button>

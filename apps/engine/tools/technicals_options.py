@@ -223,6 +223,23 @@ async def execute_get_options_sentiment_tool(
         return f"Error fetching options sentiment for '{ticker}': {str(e)}"
 
 
+GET_MACRO_OPTIONS_SENTIMENT_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_macro_options_sentiment",
+        "description": "Cross-asset macro options sentiment aggregation across market proxies (SPY, QQQ, IWM, GLD).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "primary_ticker": {"type": "string", "description": "Primary ticker (defaults to SPY)."},
+                "tickers": {"type": "array", "items": {"type": "string"}, "description": "Optional proxy tickers."},
+            },
+            "required": [],
+        },
+    },
+}
+
+
 async def execute_get_macro_options_sentiment_tool(
     primary_ticker: str = "SPY",
     tickers: list[str] | tuple[str, ...] | None = None,

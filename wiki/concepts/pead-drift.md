@@ -11,7 +11,7 @@ The platform exploits this through the [[entities/pead-drift]] systematic portfo
 
 ## Signals Tracked
 
-- **SUE (Standardized Unexpected Earnings)** — the surprise magnitude scaled by historical surprise dispersion. Admission requires `SUE >= 2.0` (top decile).
+- **SUE (Standardized Unexpected Earnings)** — the surprise magnitude scaled by historical surprise dispersion. Admission requires `SUE >= 2.0` (long) or `SUE <= -2.0` (short).
 - **Revenue surprise** — the top-line must confirm the bottom-line beat.
 - **Sloan accrual quality** — operating cash flow must confirm reported earnings; accrual ratio above ~0.10 flags low-quality, one-off-driven beats.
 - **Pre-earnings run-up** — a parabolic run-up (>25% in 20 days) disqualifies the candidate as a potential sell-the-news trap.
@@ -23,7 +23,7 @@ The quantitative filter is necessary but not sufficient. TypeSafe Jev evaluates 
 
 ## Holding Discipline
 
-Positions target 10–15 equal-weighted holdings held for 30 trading days (the core drift sweet spot), managed with a 5% trailing ATR stop and a mandatory exit before the subsequent quarterly earnings print. See [[entities/pead-drift]] for the concrete exit-rule implementation.
+Positions target 10–15 equal-weighted holdings held for 30 trading days (the core drift sweet spot), managed with a flat 5% trailing stop from post-entry peak (long) or trough (short). See [[entities/pead-drift]] for the concrete exit-rule implementation.
 
 ## Related
 

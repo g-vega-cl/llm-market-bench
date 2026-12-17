@@ -6,7 +6,7 @@
 
 - `apps/engine/`: Python trading engine, CLI/tasks, autoresearch (`apps/engine/AGENTS.md`).
 - `apps/web/` & `packages/ui-design-system/`: Presentation-only Voxel UI (`apps/web/AGENTS.md`).
-- `apps/free_llm_proxy/` & `docker/archive/`: MiniPC edge proxy, Nginx read-replica routing, deploy scripts.
+- `apps/free_llm_proxy/`, `apps/cron-dispatcher/` & `docker/archive/`: MiniPC proxy, cron dispatcher, Nginx replica, deploy scripts.
 - `packages/config/`: Canonical `models.json` and `tools.json`.
 - `db/migrations/`: PostgreSQL schema, RLS, and PostgREST grants.
 - `specs/`: Immutable `<= 60`-line contracts (`SPEC.md`), heavy notes (`RESEARCH.md`), optional ephemeral `PROGRESS.md`.
@@ -25,13 +25,13 @@
 
 - Engine: `cd apps/engine && ./.venv/bin/python3 -m pytest -n 4 --cov=. --cov-config=.coveragerc` | `./apps/engine/.venv/bin/ruff check apps/engine/ && ./apps/engine/.venv/bin/ruff format --check apps/engine/`
 - Web: `pnpm biome check && pnpm --filter web typecheck && pnpm build:web` | `cd apps/web && pnpm test --maxWorkers=4 --coverage`
-- Verify & score: `./.agents/skills/verify/scripts/verify.sh` (`--fast`/`--engine`/`--web`/`--sequential`) | `./apps/engine/.venv/bin/python3 apps/engine/agent_trace_eval.py --latest 5`
+- Verify & score: `./.agents/skills/verify/scripts/verify.sh` (`--fast`/`--engine`/`--web`/`--hotspots`/`--sequential`) | `./apps/engine/.venv/bin/python3 apps/engine/agent_trace_eval.py --latest 5`
 - Wiki, hotspots & deploy: `./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py` | `./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15` | `./docker/archive/deploy_secondary.sh cv-minipc@minipc`
 
 ## Universal Invariants
 
 - **Observability & Honesty**: Verify claims after the final edit; log tracebacks via `logger.exception("Context")` and never swallow exceptions.
-- **Staging, Commits & Python**: Stage task files only; blanket staging, `--no-verify`, `--force`, and multiline `python3 -c` are blocked by `apps/engine/agent_pre_tool_gate.py` and `.agents/rules/python-execution.md`. Use Conventional Commits (`<= 72` chars) + body (`>= 15` chars) for `feat`/`fix`/`perf`/`refactor`.
+- **Staging, Commits & Python**: Stage task files only; blanket staging, `--no-verify`, `--force`, and multiline `python3 -c` are blocked by `apps/engine/agent_pre_tool_gate.py` and `.agents/rules/python-execution.md`. Use Conventional Commits (`<= 100` chars) + body (`>= 15` chars) for `feat`/`fix`/`perf`/`refactor`.
 - **Core Web Vitals & UI**: Enforce p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` (`https://web.dev/articles/vitals`), 3-tier JS loading, `Skeleton` states (`[[concepts/core-web-vitals]]`), `PRODUCT.md`, and `.agents/rules/design-spec.md`.
 - **Edge & Budget**: Deploy MiniPC (`deploy_secondary.sh`) + `200 OK` PostgREST probe on `/ship` after proxy/trader/Nginx/migration edits. Keep root/rule `.md` files under 20,000 bytes (`wiki_lint.py`).
 

@@ -280,7 +280,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                     : undefined,
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-none text-sm font-bold bg-voxel-trough hover:bg-voxel-elevated text-voxel-ink border border-voxel-bevel-hi transition-colors shadow-xs"
-                        title="Discuss this memory in AI Chat Gateway"
                     >
                         <span>Discuss in Chat</span>
                     </Link>
@@ -659,7 +658,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                                                 : undefined),
                                                     }}
                                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none text-sm font-bold bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 transition-colors border border-indigo-800/60"
-                                                    title="Interrogate this historical parallel in AI Chat"
                                                 >
                                                     <span>Interrogate Parallel in AI Chat →</span>
                                                 </Link>
@@ -934,7 +932,6 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                 to="/memories/chain/$memoryId"
                                 params={{ memoryId: memory.id }}
                                 className="text-xs font-normal text-voxel-muted hover:text-voxel-ink hover:underline block"
-                                title="View full event chain"
                             >
                                 <span>View event chain →</span>
                             </Link>

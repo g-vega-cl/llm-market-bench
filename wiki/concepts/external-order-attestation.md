@@ -92,7 +92,7 @@ It would earn its place only if two things become true: an outside party asks to
 
 ## Known debt
 
-- **Ledger writes are not atomic.** `execute_intraday_portfolio_turn` inserts the trade, upserts the position, updates the portfolio and upserts the performance snapshot as four separate calls. A crash between them leaves cash and positions inconsistent, and a re-run creates a new trade id — hence a new `client_order_id` and a genuinely duplicated receipt. `execute_portfolio_trade` (RPC, `db/migrations/20261119050000_atomic_execute_portfolio_trade_rpc.sql`) exists for exactly this and is the intended fix; adopting it is a separate change.
+- **Atomic ledger writes.** `execute_intraday_portfolio_turn` (`apps/engine/trading/intraday_portfolio.py`) now executes trades atomically via `execute_portfolio_trade` (`db/migrations/20261126150000_execute_portfolio_trade_reasoning_trace.sql`) with a deterministic UUIDv5 `p_idempotency_key` before `_mirror_to_alpaca`.
 - **Two short-storage models.** Recipes hold shorts as negative shares in `paper_positions`; `sys-*` lanes keep them as `trades` rows with `signal='SHORT'` and FIFO matching, because `portfolio_positions` enforces `quantity >= 0`.
 
 ## Related

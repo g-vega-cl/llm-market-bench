@@ -1,3 +1,5 @@
+> **Status: SUPERSEDED** — historical contract; see newer specs and `wiki/` for current behavior.
+
 # Unified Leaderboard (`/leaderboard`)
 
 ## Objective

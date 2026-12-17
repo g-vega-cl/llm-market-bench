@@ -159,7 +159,6 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                         align="right"
                         className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
                         onClick={() => handleSort('invested')}
-                        title="Click to sort by invested amount"
                     >
                         Invested {getSortIcon('invested')}
                     </TableHead>
@@ -167,7 +166,6 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                         align="right"
                         className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
                         onClick={() => handleSort('portfolio_pct')}
-                        title="Click to sort by portfolio percentage"
                     >
                         % {getSortIcon('portfolio_pct')}
                     </TableHead>
@@ -175,7 +173,6 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                         align="right"
                         className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
                         onClick={() => handleSort('pnl_usd')}
-                        title="Click to sort by profit/loss in USD"
                     >
                         P/L (USD) {getSortIcon('pnl_usd')}
                     </TableHead>
@@ -183,7 +180,6 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                         align="right"
                         className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
                         onClick={() => handleSort('pnl_pct')}
-                        title="Click to sort by profit/loss percentage"
                     >
                         P/L (%) {getSortIcon('pnl_pct')}
                     </TableHead>

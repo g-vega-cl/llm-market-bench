@@ -62,7 +62,7 @@ class PromptResearchResult(BaseModel):
             "'get_thematic_flows', 'add_thematic_flow', "
             "'get_portfolio_ledger', 'get_todays_news_menu', 'get_market_feeling', "
             "'get_global_macro_context', 'get_volatility_index_details', 'get_trade_rejections', "
-            "'get_macro_economic_series', 'get_options_sentiment', 'get_option_chain', "
+            "'get_macro_economic_series', 'get_options_sentiment', 'get_macro_options_sentiment', 'get_option_chain', "
             "'get_pead_candidates', 'get_earnings_revisions', 'get_sector_bellwethers', "
             "'get_yield_curve_regime', 'get_options_vol_surface', 'track_thesis_pillars', 'get_catalyst_radar', "
             "'get_calendar_scenario_analysis', 'get_barrier_touch_probabilities', 'get_ticker_news', "

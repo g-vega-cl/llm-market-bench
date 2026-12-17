@@ -80,7 +80,6 @@ export function MarketContextViewer({ context }: MarketContextViewerProps) {
                     size="sm"
                     onClick={() => setIsOpen(true)}
                     className="w-full text-left p-3 text-xs font-mono line-clamp-3 select-none flex flex-col items-start gap-1"
-                    title="Click to expand full market context"
                 >
                     <span>{context.slice(0, 300)}...</span>
                     <span className="text-xs font-normal text-voxel-muted font-sans italic">

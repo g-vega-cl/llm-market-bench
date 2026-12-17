@@ -9,7 +9,7 @@ Web UI and engine backtest system for S&P 500 daily open-to-close predictions wi
 
 ## Architecture
 
-The backtest system lives in `apps/engine/tasks/backtest_daily_autoresearch.py` and uses a local SQLite database (`data/backtest_daily.db`) for storing predictions and prompt experiments, completely decoupled from the Supabase production database.
+The backtest system lives in `apps/engine/tasks/backtest_daily_autoresearch.py` and uses a local SQLite database (`.backtest_daily.db`) for storing predictions and prompt experiments, completely decoupled from the production database.
 
 ### Key Components
 
@@ -33,7 +33,7 @@ These metrics are computed via `compute_intraday_hit_metrics()` in `tasks/evalua
 The composite multi-factor ratchet score used for prompt mutation is:
 
 $$
-\text{Ratchet Score} = (0.55 \times \text{close\_accuracy\_pct}) + (0.35 \times \text{intraday\_hit\_pct}) + (0.10 \times \text{magnitude\_capture\_pct}) - (\text{mean\_brier} \times 50.0)
+\text{Ratchet Score} = \bigl((0.90 \times ((0.55 \times \text{close\_accuracy\_pct}) + (0.35 \times \text{intraday\_hit\_pct}) + (0.10 \times \text{magnitude\_capture\_pct}))) + (0.10 \times \text{conviction\_norm})\bigr) \times \text{participation\_factor}
 $$
 
 - **Close Accuracy %** (55% weight): Percentage of predictions where the EOD close direction matched the prediction.

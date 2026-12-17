@@ -9,7 +9,7 @@ category: entity
 
 ## Point-in-Time (PIT) Routing
 
-`_dispatch_tool` short-circuits to `recipes.pit_tools.execute_pit_tool` whenever `pit_mode=True` or `as_of_utc` is supplied in the call kwargs. This is how Recipe Studio backtests enforce strict temporal isolation: the PIT router serves historical variants of `get_stock_quote`, `get_price_history`, `get_technical_indicators`, `get_ticker_news`, `get_todays_news_menu`, `fetch_newsletter_content`, `search_past_memories`, `get_market_feeling`, `get_earnings_history`, and `get_key_metrics`, and fails closed on live-only tools (`web_search`, option chains, etc.). A plain `cutoff_date` alone (without `as_of_utc` or `pit_mode`) does **not** hijack the router, so standalone historical analysis keeps using the live `tools.py` handlers. See [[entities/recipe-studio]].
+`_dispatch_tool` short-circuits to `recipes.pit_tools.execute_pit_tool` whenever `pit_mode=True` or `as_of_utc` is supplied in the call kwargs. This is how Recipe Studio backtests enforce strict temporal isolation: the PIT router serves historical variants of `get_stock_quote`, `get_price_history`, `get_technical_indicators`, `get_ticker_news`, `get_todays_news_menu`, `fetch_newsletter_content`, `search_past_memories`, `get_market_feeling`, `get_earnings_history`, and `get_key_metrics`, and fails closed on live-only tools (`web_search`, option chains, etc.). A plain `cutoff_date` alone (without `as_of_utc` or `pit_mode`) does **not** hijack the router, so standalone historical analysis keeps using the live `tools.py` handlers. See recipe-studio.
 
 ## Dispatch Entries
 
@@ -45,4 +45,3 @@ The table covers market data, options, macro, valuation, screening, research, an
 - [[concepts/system-portfolios]]
 - [[entities/daily-stock-picker]]
 - [[entities/government-ingestion]]
-- [[entities/recipe-studio]]

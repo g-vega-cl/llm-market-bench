@@ -107,5 +107,4 @@ The source scan reads class strings from `className="..."`, `className={cn(...)}
 - [[concepts/cumulative-layout-shift]] — zero-flash hydration and reserved-dimension guarantees
 - [[concepts/living-scene-backdrops]] — the `SceneStage` `viewport` and `padding` props using Tailwind `min-h-svh`
 - [[entities/web-app]] — the routes these surfaces live on
-- [[entities/recipe-studio]] — the bot hub, detail tabs, and `/build` that these rules govern
 - [[concepts/fluent-responsive-design]] — the intrinsic grid `BotSummaryStrip` uses instead of a `lg:` breakpoint

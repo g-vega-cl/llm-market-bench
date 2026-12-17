@@ -75,5 +75,4 @@ All API fetchers in apps/web/src/features/**/api/fetch-*.ts must adhere to these
 - [[entities/database]]
 - [[entities/pipeline]]
 - [[entities/web-app]]
-- [[entities/recipe-studio]]
 - [[entities/llm-leaderboard]]

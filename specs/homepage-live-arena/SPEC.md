@@ -1,3 +1,5 @@
+> **Status: SUPERSEDED** — historical contract; see newer specs and `wiki/` for current behavior.
+
 # Homepage Live Top-5 Trustworthy Arena
 
 ## Objective

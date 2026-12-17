@@ -9,8 +9,8 @@ The web app enforces strict TypeScript type safety with zero `any` usage, enforc
 
 ## Key Conventions
 
-- **JSON Fields**: Use `Record<string, any>` for database JSONB fields (metadata, prompt, response) to ensure compatibility with TanStack Start's serialization layer.
-- **Server Functions**: Use `.inputValidator()` and avoid `as unknown` casting to maintain type integrity.
+- **JSON Fields**: Prefer `Record<string, unknown>` for database JSONB fields (use `// biome-ignore lint/suspicious/noExplicitAny` only where `packages/database/index.ts` requires `Record<string, any>`).
+- **Server Functions**: Use `.validator(...)` and avoid `as unknown` casting to maintain type integrity.
 - **Infinite Queries**: Implement the `extends CursorPage` constraint in all list factories for safe `getNextPageParam` access.
 - **Timestamp Handling**: Gracefully handle `string | null` for all database timestamps.
 

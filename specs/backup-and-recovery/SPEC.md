@@ -1,3 +1,5 @@
+> **Status: SUPERSEDED** — historical contract; see newer specs and `wiki/` for current behavior.
+
 # Encrypted Daily Backup & Operator Recovery
 
 > **Owner decision, 2026-12-06 — there is no recovery kit.** Everything below that describes a kit, a

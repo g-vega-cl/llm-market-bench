@@ -260,7 +260,6 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                                 q: `Analyze market newsletter briefing "${activeNewsletter.title}": ${activeNewsletter.summary.slice(0, 150)}...`,
                                             }}
                                             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-none text-sm font-bold bg-accent hover:bg-accent/90 text-voxel-trough shadow-sm transition-all"
-                                            title="Discuss this briefing in AI Chat Gateway"
                                         >
                                             <span>Discuss in AI Chat</span>
                                         </Link>

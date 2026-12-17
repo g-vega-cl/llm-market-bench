@@ -24,11 +24,10 @@ The sieve fails safe toward silence: a missing `OPENROUTER_API_KEY`, a non-200 r
 
 ## Where It Applies
 
-The sieve is invoked by `evaluate_news_with_jev()` in `apps/engine/analysis/intraday_news.py` during `sync_intraday_market_news()`. Surviving items are stored in `intraday_market_news` and later rendered both to agents (via the `get_market_moving_news` tool) and to humans (via the [[entities/intraday-news-wire]] dashboard component).
+The sieve is invoked by `evaluate_news_with_jev()` in `apps/engine/analysis/intraday_news.py` during `sync_intraday_market_news()`. Surviving items are stored in `intraday_market_news` and later rendered both to agents (via the `get_market_moving_news` tool) and to humans (via the intraday-news-wire dashboard component).
 
 ## Related
 
 - [[entities/intraday-news]]
-- [[entities/intraday-news-wire]]
 - [[concepts/jev-decisions-model]]
 - [[concepts/catalyst-radar]]

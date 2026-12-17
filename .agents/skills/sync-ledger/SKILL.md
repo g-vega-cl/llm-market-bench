@@ -30,7 +30,7 @@ Exports `README.md`, `verify_ledger.py`, `genesis.json[.ots]`, and `daily/YYYY/Y
 
 ## Verifying "is it on chain?"
 
-When the question is whether today's trades/portfolios are actually anchored, do not read the export script's success as proof — read the proof tables and the chain itself. Two layers, both on **Base (chain id 2105, an Ethereum L2 — not Ethereum L1)**:
+When the question is whether today's trades/portfolios are actually anchored, do not read the export script's success as proof — read the proof tables and the chain itself. Two layers, both on **Base (chain id 8453 / `0x2105`, an Ethereum L2 — not Ethereum L1)** via zero-contract EOA self-transfers (`apps/engine/anchoring/base_client.py`):
 
 1. `ledger_anchor_items` joined to `ledger_anchor_batches` on `tx_hash` — per-trade attestations, batches written every ~20 s by the anchor loop; `status='confirmed'` with a `block_number` is the durable state.
 2. `daily_ledger_seals` — `seal_kind` `genesis` or `daily`, one Merkle root per UTC session, with `base_tx_hash` and a later Bitcoin OpenTimestamps upgrade (`btc_block_height`).

@@ -18,14 +18,14 @@ A systematic, rule-based portfolio that exploits retail crowd sentiment exhausti
 ## Pipeline & Signal Generation
 
 1. **Options Sentiment Snapshot**: `fetch_sentiment_snapshot` calls `MassiveOptionsClient.get_options_snapshot` and calculates derivatives positioning via `calculate_options_sentiment`, pulling Put/Call volume ratio (`pv_ratio`), open interest ratio (`poi_ratio`), ATM implied volatility, and 25-delta volatility skew.
-2. **Panic Entry Gate**: When the intraday Put/Call volume ratio reaches $\ge 1.30$ (95th percentile crowd panic), the strategy flags extreme put capitulation and triggers an equal-weighted long entry across qualified index proxies (SPY, QQQ).
+2. **Panic / Euphoria Entry Gate**: When the intraday Put/Call volume ratio reaches $\ge 1.30$ (crowd panic), the strategy triggers an equal-weighted `BUY` across qualified index proxies (SPY, QQQ). When `pv_ratio <= 0.60` (extreme call complacency), it opens `SHORT` legs via `execute_short_entry`.
 3. **Rebalancing & Execution**: Cash is distributed equally across active buy candidates with a 1 bps (0.01%) slippage deduction. Trades execute live via `portfolio.execute_trade` and mirror to Alpaca paper broker without retroactive backfilling.
 
 ## Exit Discipline
 
 Positions are managed dynamically with strict downside and time-horizon risk controls:
 
-- **Euphoria Exit (Take Profit)**: When options volume flips into extreme call complacency (`pv_ratio <= 0.60`), open long legs are systematically liquidated to lock in mean-reversion gains.
+- **Opposite-Extreme Take Profit**: Long legs exit (`SELL`) when `pv_ratio <= 0.60`; `SHORT` legs cover (`COVER`) when `pv_ratio >= 1.30`.
 - **Adverse Stop Loss**: A 1.5% drop below entry price immediately triggers liquidation to protect capital against severe macro trend breakdowns.
 - **Maximum Holding Horizon**: All positions have a hard 3-day holding ceiling, ensuring capital does not stay locked in dead money if an oversold bounce fails to develop promptly.
 - **Same-Day Re-Entry Cooldown**: Any ticker exited (`SELL`) on the current `America/New_York` trading day is excluded from `eligible_candidates` for the rest of that session (both within the same rebalance pass and across subsequent 5-minute intraday ticks) so stop-losses and horizon exits cannot immediately churn back into the same position.

@@ -38,7 +38,7 @@ jobs:
           lhci collect \
             --url="$BASE_URL/" \
             --url="$BASE_URL/how-it-works" \
-            --url="$BASE_URL/portfolios" \
+            --url="$BASE_URL/" \
             --url="$BASE_URL/audits" \
             --url="$BASE_URL/autoresearch" \
             --url="$BASE_URL/cause-and-effect" \

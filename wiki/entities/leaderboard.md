@@ -43,4 +43,3 @@ Added in `db/migrations/20261212003000_leaderboard_sort_trust.sql`, left-joining
 - [[concepts/system-portfolios]] — Mechanical `sys-*` portfolios
 - [[entities/design-system]] — Voxel primitives and in-flow rules
 - [[concepts/zero-frontend-compute]] — Pre-materialization architecture
-- [[entities/recipe-studio]] — Retired user-bot builder

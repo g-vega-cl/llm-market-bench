@@ -25,10 +25,9 @@ The `market_feeling` table records each sentiment snapshot with:
 
 ## Usage
 - The **daily predictor** (`[[entities/daily-market-predictor]]`) queries the latest `sentiment_label` and `news_summary` to supply emotional context for its directional prediction prompt.
-- The **web dashboard** (`[[entities/ai-feeling-card]]`) displays the most recent sentiment as a visual AI feeling card. Its buy/sell counts are also restricted to non-`sys-*` portfolios.
+- The **web dashboard** (`ai-feeling-card`) displays the most recent sentiment as a visual AI feeling card. Its buy/sell counts are also restricted to non-`sys-*` portfolios.
 
 ## Related
-- [[entities/ai-feeling-card]]
 - [[entities/daily-market-predictor]]
 - [[concepts/fundamental-analysis]]
 - [[concepts/ingestion]]

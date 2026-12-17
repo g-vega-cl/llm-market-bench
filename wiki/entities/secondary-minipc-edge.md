@@ -162,7 +162,6 @@ No `demote.sh` exists yet; the sequence is deliberately operator-run.
 - [[entities/database]]
 - [[entities/free-llm-proxy]]
 - [[entities/live-agent-trader]]
-- [[entities/recipe-studio]]
 - [[entities/rotate-secrets]]
 - [[entities/self-hosted-web-deployment]]
 - [[concepts/hybrid-database-archival]]

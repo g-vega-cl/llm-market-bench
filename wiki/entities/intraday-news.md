@@ -109,10 +109,8 @@ The wire above answers "what happened"; the research lane answers "what the crow
 
 - [[concepts/jev-news-sieve]]
 - [[concepts/env-vars-for-secrets-only]]
-- [[entities/intraday-news-wire]]
 - [[entities/live-agent-trader]]
 - [[entities/research-lane]]
-- [[entities/recipe-studio]]
 - [[entities/database]]
 - [[entities/tool-registry]]
 - [[entities/pipeline]]

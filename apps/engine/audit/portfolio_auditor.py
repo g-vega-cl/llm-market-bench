@@ -353,24 +353,7 @@ def _reconcile_picks_performance(
         }
         anomalies.append(anomaly)
         flagged.append(anomaly)
-
-        client.table("portfolio_performance").update(
-            {
-                "total_equity": expected,
-                "cash_balance": expected,
-                "buying_power": expected,
-                "realized": expected,
-            }
-        ).eq("portfolio_id", pid).eq("date", d).execute()
-        healed.append(
-            {
-                "date": d,
-                "owner_id": owner_id,
-                "details": f"Backfilled portfolio_performance from ${actual:,.2f} to ${expected:,.2f}",
-                "new_equity": round(expected, 2),
-            }
-        )
-        logger.warning(f"Reconciled {owner_id} {d} portfolio_performance: ${actual:,.2f} -> ${expected:,.2f}")
+        logger.warning(f"Detected desynced {owner_id} {d} portfolio_performance: ${actual:,.2f} != ${expected:,.2f}")
 
     return anomalies, healed, flagged
 

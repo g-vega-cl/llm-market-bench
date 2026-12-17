@@ -55,5 +55,4 @@ Tests deliberately cast through `unknown` so the type system cannot hide the ver
 - [[concepts/chunk-reload-recovery]] — the module-level failure the same deploy skew causes, and its bounded reload path
 - [[concepts/window-focus-refresh]] — `router.invalidate()` is one of the paths that re-runs a loader against a stale bundle
 - [[entities/web-app]] — the homepage and its `PortfoliosBlock`
-- [[entities/recipe-studio]] — the recipe studio and its loader-driven surfaces
 - [[concepts/rendering-strategies]] — loader/hybrid-SSR data flow this guard sits inside

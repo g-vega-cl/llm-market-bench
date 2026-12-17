@@ -1,3 +1,5 @@
+> **Status: SUPERSEDED** — historical contract; see newer specs and `wiki/` for current behavior.
+
 # Spec: Agentic Setup Polish (verify.sh, pre-commit, specs lifecycle, Red-Line CI parity)
 
 **Slug**: `agentic-setup-polish`  

@@ -23,10 +23,10 @@ Loaded progressively when working inside `apps/engine/` or backend workflows.
 
 - **Bounds & Error Handling**: Validate non-negative implied volatility, positive spot prices, valid option deltas, and explicit HTTP 401, 403, 429, and 400 handling. Never mix spot VIX with VIX futures ETFs.
 - **Timezone & Calendar**: Never call naive `datetime.now()`. Localize market session, predictor, and point-in-time cutoffs (`09:15 ET` zero-lookahead contract) to `America/New_York` via `MarketCalendar`.
-- **Order & Ledger Safety**: Keep ledger mutations idempotent (`ON CONFLICT` / idempotency keys), enforce FIFO lot matching, and prevent unintended short positions on exit `SELL` orders. Use Hypothesis property-based tests (`tests/test_portfolio_invariants_pbt.py`) when altering accounting or margin math.
+- **Order & Ledger Safety**: Keep ledger mutations idempotent (`ON CONFLICT` / idempotency keys), enforce FIFO lot matching, and prevent unintended short positions on exit `SELL` orders.
 
 ## Database Migrations, Replica Cache & CI Secrets
 
 - **RLS & Grants**: Every new table in `db/migrations/*.sql` must declare `ENABLE ROW LEVEL SECURITY` and explicit PostgREST `GRANT` statements (`tests/test_migration_grants.py`).
 - **MiniPC Replica Reload (`PGRST205` Guard)**: Physical PostgreSQL streaming replication does not forward `NOTIFY pgrst, 'reload schema'`, while `docker/archive/nginx.secondary.conf` routes `GET` reads to MiniPC PostgREST. On `/ship` after any migration, run `./docker/archive/deploy_secondary.sh cv-minipc@minipc` to restart `archive-postgrest` and verify `200 OK` with zero `PGRST205` errors against `https://benchify-archive-db.clvg.uk`.
-- **Workflow Secrets & Piggybacking**: Piggyback periodic tasks onto existing `.github/workflows/*.yml` files rather than adding standalone workflows, and inject all required secrets (`FMP_API_KEY`, `FRED_API_KEY`, `ARCHIVE_DB_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FREE_LLM_PROXY_URL`, `FREE_PROXY_MASTER_KEY`, provider keys) in every `python main.py` step `env:` block.
+- **Workflow Secrets & Piggybacking**: Piggyback periodic tasks onto existing `.github/workflows/*.yml` files rather than adding standalone workflows, and inject all required secrets (`FMP_API_KEY`, `FRED_API_KEY`, `ARCHIVE_DB_URL`, `ARCHIVE_DB_SERVICE_ROLE_KEY`, `FREE_LLM_PROXY_URL`, `FREE_PROXY_MASTER_KEY`, provider keys) in every `python main.py` step `env:` block.

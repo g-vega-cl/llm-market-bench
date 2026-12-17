@@ -440,7 +440,6 @@ export function RootDocument({ children }: { children: ReactNode }) {
                         <Link
                             to="/logout"
                             aria-label="Logout"
-                            title="Logout"
                             className="voxel-btn inline-flex items-center justify-center h-9 w-9 shrink-0 bg-voxel-trough text-danger hover:bg-danger/10"
                         >
                             <LogoutIcon />
@@ -449,7 +448,6 @@ export function RootDocument({ children }: { children: ReactNode }) {
                         <Link
                             to="/login"
                             aria-label="Login"
-                            title="Login"
                             className="voxel-btn inline-flex items-center justify-center h-9 w-9 shrink-0 bg-accent text-voxel-trough hover:bg-accent-hover"
                         >
                             <LoginIcon />

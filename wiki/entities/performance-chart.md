@@ -80,7 +80,6 @@ Consumers: `PortfolioDetailPage` (`/portfolios/:id`), `RenkoAgentPageView` (`/re
 ## Related
 
 - [[entities/portfolio-comparison-selector]] — multi-agent comparison chart with the same benchmark-bounding pattern
-- [[entities/recipe-live-status]] — the live recipe page that renders this chart over `paper_equity_curve`
 - [[entities/web-app]] — the `/portfolios/:id`, `/renko`, and `/recipes/live/$recipeId` routes that host this chart
 - [[concepts/tanstack-query]] — `usePortfolioBenchmark`, `initialBenchmark`, `keepPreviousData`, and non-suspending on-demand overlays
 - [[concepts/in-flow-inspection]] — why benchmark status renders in-flow rather than as a floating tooltip

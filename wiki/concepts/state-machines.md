@@ -213,7 +213,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ### 2.9 Retired Surface State Machines (`QuizSession`, `/build` `BuilderPhase`, `/recipes` `BotCardPendingDestination`)
 
-- **Status**: Retired on `2026-12-10` when the `/personality`, `/build`, and `/recipes` surfaces were removed from the web and engine codebases. Historical design notes remain in `[[entities/personality-quiz]]`, `[[concepts/recipe-builder-compiler]]`, `[[concepts/recipe-compile-queue]]`, and `[[entities/recipe-studio]]`.
+- **Status**: Retired on `2026-12-10` when the `/personality`, `/build`, and `/recipes` surfaces were removed from the web and engine codebases. Historical design notes remain in `personality-quiz`, `recipe-builder-compiler`, `recipe-compile-queue`, and `recipe-studio`.
 
 ### 2.10 Retired Cedar Sanctuary Backdrop (`MotionState` & `EntranceState`)
 

@@ -226,6 +226,10 @@
   {
     "name": "get_technical_indicators",
     "desc": "Compute point-in-time technical indicators (RSI-14, MACD, 20D VWAP, SMA-20/50, RVOL, and 52-week range %) for a stock ticker"
+  },
+  {
+    "name": "get_macro_options_sentiment",
+    "desc": "Cross-asset macro options sentiment aggregation across market proxies (SPY, QQQ, IWM, GLD)"
   }
 ]
 

@@ -11,7 +11,7 @@ TanStack Start SSR dashboard in `apps/web` providing the trust-ranked Audited St
 
 The global navigation bar in `apps/web/src/routes/__root.tsx` exposes strictly 2 top-level destinations plus the auth button:
 
-- **B** (`/`): The **Audited Strategies** leaderboard (`LeaderboardPage`), serving as the public front door (`apps/web/src/routes/index.tsx`). Renders inside `SceneStage` with `CedarRidgeBackdrop`, `SceneHudControls`, and the US Eastern market atmosphere resolved server-side (`resolveAtmospherePhase(new Date(), 'market-et')`). Leads with the aggregate live audit and Alpaca paper-order receipts banner linking to `/audits`, plots the top 3 trustworthy portfolios against `SPY` (with 16 selectable benchmarks), and lists full-width trust-ranked cards across `All`, `LLMs`, and `System` cohorts (`user_bot` excluded). `/leaderboard` and `/portfolios` both 301-redirect to `/`.
+- **B** (`/`): The **Audited Strategies** leaderboard (`LeaderboardPage`), serving as the public front door (`apps/web/src/routes/index.tsx`). Renders inside `SceneStage` with `CedarRidgeBackdrop`, `SceneHudControls`, and the US Eastern market atmosphere resolved server-side (`resolveAtmospherePhase(new Date(), 'market-et')`). Leads with the aggregate live audit and Alpaca paper-order receipts banner linking to `/audits`, plots the top 5 trustworthy portfolios against `SPY` (with 16 selectable benchmarks), and renders `PortfolioTrustAuditsTable` across `All`, `LLMs`, and `System` cohorts (`user_bot` excluded). `/leaderboard`, `/portfolios`, and `/today` redirect to `/`.
 - **Lab** (`/lab`): Conical flask icon (`h-9 w-9`, `aria-label="Lab"`). Three-block experimental directory indexing Research & Prediction Engines, Cognition & Market Telemetry, and Audits, Benchmarks & Retired Archives (`/retired-agents`).
 
 The right cluster (`ml-auto shrink-0`) holds only the square Login/Logout button (`h-9 w-9`). Consumer bot-builder routes (`/build`, `/recipes*`, `/recipes-demo`, `/how-to-start`, `/personality*`, `/prompts/$recipeId`) were removed in December 2026 (`specs/strip-bot-builder/SPEC.md`) and return 404.
@@ -25,7 +25,7 @@ The right cluster (`ml-auto shrink-0`) holds only the square Login/Logout button
 - **Prompt Library** (`/prompts`, `/prompts/system/$slug`, `/prompts/trader/$track`): Public prompt catalog displaying benchmark system prompts (`packages/config/prompt-catalog.json`) and live AI trader tracks with 30-day returns (`[[entities/prompt-library]]`).
 - **Autoresearch Arena** (`/autoresearch`, `/autoresearch-backtest`): Prompt evolution history, Risk-Adjusted Z-Score audit, and cognitive block selection (`[[entities/autoresearch-arena]]`, `[[concepts/risk-adjusted-z-score]]`).
 - **Daily & Sector Predictions** (`/daily-predictions`, `/daily-predictions-backtest`, `/ai-predictions`): `SPY`/`TLT` directional forecasts, daily stock picks, and sector predictions (`[[entities/daily-market-predictor]]`, `[[entities/sector-predictor-arena]]`).
-- **Companies, Memories, Concepts, Newsletters, Barometer** (`/companies`, `/companies/$ticker`, `/memories`, `/concepts`, `/cause-and-effect`, `/generated-newsletters`, `/market-overview`, `/barometer-audit`, `/today`): Read-only research dossiers, memory chains, and market telemetry.
+- **Companies, Memories, Concepts, Newsletters, Barometer** (`/companies`, `/companies/$ticker`, `/memories`, `/concepts`, `/cause-and-effect`, `/generated-newsletters`, `/market-overview`, `/barometer-audit`): Read-only research dossiers, memory chains, and market telemetry.
 - **Investment Chat Gateway** (`/chat`): Gated behind Google OAuth (`beforeLoad` redirects unauthenticated visitors to `/login` with return path; server functions in `apps/web/src/features/chat/chat-server.ts` fail closed without an authenticated Supabase user). Renders client-only terminal frame inside `ClientOnly` boundary to prevent SSR hydration mismatch (`#418`).
 
 ## Private routes
@@ -34,7 +34,7 @@ The right cluster (`ml-auto shrink-0`) holds only the square Login/Logout button
 
 ## Architecture & deployment
 
-- Built with TanStack Start and React Router v7 SSR, TanStack Query v5 (`isQuerySettled` gating), Tailwind CSS v4, and `@llm-market-bench/ui-design-system`.
+- Built with `@tanstack/react-start` and `@tanstack/react-router` SSR, TanStack Query v5 (`isQuerySettled` gating), Tailwind CSS v4, and `@llm-market-bench/ui-design-system`.
 - **Production is self-hosted Docker, not Netlify**: `docker/archive/deploy_web.sh` builds `docker/archive/Dockerfile.web` and deploys `web-app` + `web-proxy` to both the primary workstation and the MiniPC behind Cloudflare Anycast Tunnel (`[[entities/self-hosted-web-deployment]]`). `apps/web/netlify.toml` remains only for the `@netlify/vite-plugin-tanstack-start` dev plugin.
 - **Idle chunk warmup & recovery**: `useIdleRouteWarmup()` pre-loads route chunks without running loaders, and `DefaultCatchBoundary` handles chunk skew (`[[concepts/chunk-reload-recovery]]`).
 - **PostHog stealth proxy**: Routes analytics through same-origin `/p/*` with memory-only persistence (no browser cookies/localStorage).

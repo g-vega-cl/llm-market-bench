@@ -2,9 +2,8 @@ name: SMID Quality Compounder Strategy
 
 on:
   schedule:
-    # Full Quarterly Rebalance: 14:00 UTC (10:00 AM ET) on May 20, Aug 20, Nov 20, and Mar 5
-    - cron: '0 14 20 5,8,11 *'
-    - cron: '0 14 5 3 *'
+    # Full Quarterly Rebalance: 14:00 UTC (10:00 AM ET) on Feb 20, May 20, Aug 20, and Nov 20
+    - cron: '0 14 20 2,5,8,11 *'
     # Monthly Health Check: 14:00 UTC on the 1st of every month
     - cron: '0 14 1 * *'
   workflow_dispatch:

@@ -22,10 +22,10 @@ def test_sanitize_wikilinks_renders_file_paths_as_code():
 def test_delink_missing_pages_keeps_real_links_only():
     import apps.engine.auto_wiki as aw
 
-    raw = "- [[entities/recipe-studio]] — exists\n- [[entities/ghost-page]] — invented\n"
+    raw = "- [[entities/engine]] — exists\n- [[entities/ghost-page]] — invented\n"
     result = aw.delink_missing_pages(raw)
 
-    assert "[[entities/recipe-studio]]" in result
+    assert "[[entities/engine]]" in result
     assert "[[entities/ghost-page]]" not in result
     assert "entities/ghost-page" in result
 

@@ -12,10 +12,10 @@ System portfolios are automated, rule-based investment and trading strategies th
 ### 1. Weekly Sector Long/Short Strategy (`sys-sector-ls-consensus`)
 - **Inception / Start Date**: `2026-08-17` (`SYS_SECTOR_START_DATE`). Prior historical prediction windows are evaluated for scores and calibration but skipped for portfolio trade rebalancing.
 - **Signal**: 7-day predictions from `sector_predictions` table generated weekly by multi-model sector predictors.
-- **Universe**: Major US Sector ETFs (`XLE`, `XLF`, `XLK`, `XLI`, `XLP`, `XLY`, `XLU`, `XLV`, `XLB`, `XLC`, `XBI`, `XOP`).
+- **Universe**: 14 US Sector ETFs (`XLK`, `SMH`, `XLE`, `XLF`, `XLV`, `XLY`, `XLI`, `XLB`, `XLU`, `XLRE`, `XLC`, `XOP`, `XME`, `XBI`).
 - **Position Sizing & Rebalancing**:
-  - Aggregates unique predicted best sectors (Long Bucket) and unique worst sectors (Short Bucket).
-  - **Conflict Netting**: If any sector ETF appears in both the predicted best and predicted worst sets, it is dropped from both sides to eliminate contradictory exposures.
+  - Aggregates predicted best sectors (`+1`) and worst sectors (`-1`) by net vote count.
+  - **Conflict Netting**: Only exact ties (`score == 0`) are dropped; net positive sectors become longs and net negative sectors become shorts.
   - 50% of available equity is allocated equally across clean Long sectors.
   - 50% of available equity is allocated equally across clean Short sectors.
   - **Position Tracking & UI Display**: Long legs are tracked in `portfolio_positions` and mirrored to Alpaca. Short legs are tracked in `trades` (due to the DB check constraint `quantity_not_negative` on `portfolio_positions`). The web frontend (`fetchPositions`) and LLM reporting tools (`get_system_portfolios`) synthesize both tables on read paths to display all active long and short legs in the Current Positions table, complete with `[SHORT]` badges, gross notional allocation percentages, and inverted mark-to-market unrealized PnL.
@@ -53,7 +53,7 @@ System portfolios are automated, rule-based investment and trading strategies th
 - **Target Asset**: `TLT` (iShares 20+ Year Treasury Bond ETF, ~17y duration).
 - **Architecture**: Tool-first, pull-based multi-turn research loop for reasoning models (`gpt-6-luna`, `deepseek-flash`) and automated lean tool bundle for `~typesafe/jev-latest`.
 - **Portfolios**: One systematic portfolio per model: `sys-daily-tlt-close-gpt-luna`, `sys-daily-tlt-close-deepseek-flash`, `sys-daily-tlt-close-~typesafe/jev-latest`.
-- **Position Sizing & Execution**: 100% portfolio equity, long if UP and virtual-short if DOWN, entered at 09:31 ET on a fresh live quote and liquidated at 15:50 ET on a fresh live quote by the shared session lane (`apps/engine/execution/daily_session_orders.py`, `TLT_LANE`). Every leg is `NO_MIRROR`: TLT is not sent to a broker.
+- **Position Sizing & Execution**: 100% portfolio equity, long if UP and virtual-short if DOWN, entered at 09:31 ET on a fresh live quote and liquidated at 15:50 ET on a fresh live quote by the shared session lane (`apps/engine/execution/daily_session_orders.py`, `TLT_LANE`, `mirror=True`). Both entry and exit submit 1-share market receipts inline.
 - **Trigger**: The daemon's daily session loop (`trading.runner`), every 30s, windows only — the same loop that drives SPY. Nothing is entered from a workflow and the ledger is never rebuilt after the close; `evaluate_daily_predictions` scores TLT without writing trades.
 
 Model-driven system books (`sys-daily-spy*`, `sys-daily-spy-close*`, `sys-daily-tlt-close*`, `sys-picks*` except `sys-picks-consensus`, plus `lin-renko-agent-deepseek-flash`) take their owner suffix from `PORTFOLIO_MODELS` slots (`portfolio_owner_for_model` in `apps/engine/core/config.py`), so a model version bump keeps the same portfolio row. The version each book ran under is recorded in `portfolio_model_epochs` and on every trade in `trades.model_version` (the decision's `model_name` first, else the epoch covering `executed_at`); `main.py model-epoch --slot <slot>` closes the old epoch and opens the new one after `packages/config/models.json` changes.
@@ -74,10 +74,10 @@ Currently archived: the retired model ids (`gpt-5.6-luna`, `deepseek-v4-flash`, 
 - **Automated Health Audit (read-only)**: Systematic portfolios are continuously audited via `apps/engine/audit/portfolio_auditor.py` (`python main.py audit-portfolios --lookback-days 5`). Executed automatically post-market in `.github/workflows/daily-predictor.yml` immediately following prediction evaluation, the auditor detects missing daily SPY entry/exit executions, entry-price drift and unliquidated Friday sector positions. It reports them and writes nothing: a missed leg becomes an anomaly, and the scheduler retries the leg live at market instead of reconstructing it from historical bars.
 
 ### 5. 20-Day Uncorrelated Sector Momentum (`sys-sector-uncorr-20d`)
-- **Signal**: Rolling 90-day correlation matrix + trailing 20-day (~1 month) sector returns from `correlation_data`.
+- **Signal**: Rolling 90-day correlation matrix + trailing 30-day (`returns_30d`) sector returns from `correlation_data`.
 - **Selection Rule**: Identifies all sector ETF pairs with Pearson $|\rho| < 0.30$, selecting the pair with the highest average trailing return.
 - **Allocation**: 50% Asset A, 50% Asset B.
-- **Trigger**: Executed live in real time via `apps/engine/execution/sector_trading.py` (Monday 9:35 AM ET entry, Friday 4:05 PM ET exit) with Alpaca limit order paper trading mirror.
+- **Trigger**: Executed live in real time via `apps/engine/execution/sector_trading.py` (Monday 9:35 AM ET entry, Friday `min(15:25 ET, close - 35m)` exit) with inline 1-share Alpaca market receipts.
 
 ### 6. 7-Day Uncorrelated Sector Momentum (`sys-sector-uncorr-7d`)
 - **Signal**: Rolling 90-day correlation matrix + trailing 7-day sector returns from Sunday `correlation_data` snapshot.

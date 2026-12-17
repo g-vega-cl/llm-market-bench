@@ -95,12 +95,13 @@ async def firecrawl_scrape(
     *,
     base_url: str | None = None,
     http_client: httpx.AsyncClient | None = None,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
 ) -> dict[str, Any] | None:
     """Scrape a single URL via Firecrawl /v2/scrape into clean markdown."""
     if not url or not url.strip():
         return None
     payload = {"url": url.strip(), "formats": ["markdown"], "onlyMainContent": True}
-    body = await _post_firecrawl("/v2/scrape", payload, base_url=base_url, http_client=http_client)
+    body = await _post_firecrawl("/v2/scrape", payload, base_url=base_url, http_client=http_client, timeout_s=timeout_s)
     data = (body or {}).get("data")
     if not isinstance(data, dict):
         return None

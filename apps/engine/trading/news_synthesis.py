@@ -13,9 +13,12 @@ import httpx
 from analysis.research_ingest import CLAIM_CHOICE as RESEARCH_CLAIM_CHOICE
 from core.config import logger
 from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
+from ingest.firecrawl_bodies import EXCERPT_CHARS, fetch_body_excerpts
 from ingest.monid_news import run_monid_stage
 from trading.live_intraday_agent import DEFAULT_CHEAP_PROXY_URL, DEFAULT_STRATA_URL
 from trading.tape_stream import TapeBroadcaster
+
+NEWS_DETAIL_MAX_CHARS = 240
 
 
 async def synthesize_recent_news_impl(
@@ -37,7 +40,7 @@ async def synthesize_recent_news_impl(
     try:
         resp = (
             sb.table("intraday_market_news")
-            .select("headline, source, event_timestamp")
+            .select("headline, source, event_timestamp, url, summary")
             .eq("jev_choice", "MARKET_MOVING")
             .order("event_timestamp", desc=True)
             .limit(limit)
@@ -47,6 +50,13 @@ async def synthesize_recent_news_impl(
     except Exception as e:
         logger.warning(f"Failed to fetch recent intraday news for synthesis: {e}")
         return None
+
+    news_urls = [u for u in (str(r.get("url") or "").strip() for r in news_rows) if u]
+    try:
+        excerpts = await fetch_body_excerpts(news_urls) if news_urls else {}
+    except Exception as e:
+        logger.warning(f"Firecrawl body enrichment failed for news synthesis: {e}")
+        excerpts = {}
 
     try:
         claim_since = (datetime.now(ZoneInfo("America/New_York")) - timedelta(hours=24)).isoformat()
@@ -67,11 +77,20 @@ async def synthesize_recent_news_impl(
     if not news_rows and not claim_rows:
         return None
 
-    bullets = "\n".join(
-        f"- [{sanitize_prompt_source(r.get('source', 'Wire'))}] {sanitize_prompt_field(r.get('headline'))}"
-        for r in news_rows
-        if r.get("headline")
-    )
+    def _news_bullet(row: dict[str, Any]) -> str:
+        excerpt = excerpts.get(str(row.get("url") or "").strip(), "")
+        if excerpt:
+            # Scraped page text is untrusted: flatten and strip structure markers like any wire string.
+            detail = sanitize_prompt_field(excerpt, limit=EXCERPT_CHARS)
+        else:
+            detail = sanitize_prompt_field(row.get("summary") or "", limit=NEWS_DETAIL_MAX_CHARS)
+        suffix = f" — {detail}" if detail else ""
+        return (
+            f"- [{sanitize_prompt_source(row.get('source', 'Wire'))}] "
+            f"{sanitize_prompt_field(row.get('headline'))}{suffix}"
+        )
+
+    bullets = "\n".join(_news_bullet(r) for r in news_rows if r.get("headline"))
     claim_bullets = "\n".join(
         f"- [{sanitize_prompt_source(c.get('source', 'community'))}] {sanitize_prompt_field(c.get('headline'))}"
         for c in claim_rows

@@ -69,7 +69,7 @@ The web `/chat` gateway exposes the same vetted rows to users through its `get_r
 
 - **Scheduled Ingest Runs**: `run_ingest()` in `apps/engine/pipeline/runner.py` calls `sync_intraday_market_news(force=False)` after dust cleanup and before the ingest/snapshot stage. Failures are logged as warnings and do not abort the pipeline. See [[entities/pipeline]].
 - **Continuous 5-Minute Edge Ingestion**: The 24/7 `live-spy-trader` daemon calls `aggregate_intraday_news()` every 5 minutes across Alpaca Benzinga wire, Polygon reference news, and FMP stable stock news. Deduplicated items are persisted to `intraday_market_news` with `source_id_hash` conflict guards via `persist_intraday_news()` (see [[entities/live-agent-trader]]).
-- **30-Minute AI News Synthesis**: `run_news_synthesis_worker_loop()` in `apps/engine/trading/runner.py` periodically gathers recent breaking news and prompts the local Strata / free proxy cascade (`query_multi_tier_llm`) to generate a 2-3 sentence institutional market summary, saving it into `market_feeling.news_summary` to feed the Today page briefing.
+- **30-Minute AI News Synthesis**: `run_news_synthesis_worker_loop()` in `apps/engine/trading/runner.py` periodically gathers recent breaking news and prompts the local Strata / free proxy cascade (`query_multi_tier_llm`) to generate a 2-3 sentence institutional market summary, saving it into `market_feeling.news_summary` to feed the Today page briefing. Each wire bullet carries a detail suffix: `ingest/firecrawl_bodies.py::fetch_body_excerpts` scrapes up to 3 article bodies through the self-hosted Firecrawl (400-char excerpt anchored on the article heading/title, 6h in-memory cache, no-op when `FIRECRAWL_BASE_URL` is unset, fail-soft), and rows without a scraped excerpt fall back to their stored 240-char wire `summary`.
 
 ## Research Lane (last30days)
 
@@ -104,7 +104,7 @@ The wire above answers "what happened"; the research lane answers "what the crow
 
 ## Workstation Firecrawl & Agent-Reach Lanes
 
-- **Self-hosted Firecrawl (`docker/firecrawl/`)**: Runs `api`, `playwright-service`, `redis`, `rabbitmq`, `nuq-postgres`, and `searxng` (JSON enabled) on the primary workstation (`127.0.0.1:3002`), gated by `FIRECRAWL_BASE_URL` in `core/config.py`. `execute_web_search_tool` (`tools/news_memories.py`) tries Firecrawl `/v2/search` first and falls back to DuckDuckGo HTML / FMP. `apps/engine/ingest/firecrawl_news.py` (`--once`) filters junk/stale URLs and persists `MARKET_MOVING` items via `persist_intraday_news`.
+- **Self-hosted Firecrawl (`docker/firecrawl/`)**: Runs `api`, `playwright-service`, `redis`, `rabbitmq`, `nuq-postgres`, and `searxng` (JSON enabled) on the primary workstation (`127.0.0.1:3002`), gated by `FIRECRAWL_BASE_URL` in `core/config.py`. `execute_web_search_tool` (`tools/news_memories.py`) tries Firecrawl `/v2/search` first and falls back to DuckDuckGo HTML / FMP. `apps/engine/ingest/firecrawl_news.py` (`--once`) filters junk/stale URLs and persists `MARKET_MOVING` items via `persist_intraday_news`; `apps/engine/ingest/firecrawl_bodies.py` provides the excerpt scraper used by the 30-minute synthesis loop.
 - **Agent-Reach (`apps/engine/ingest/agent_reach_ingest.py`)**: Wraps the workstation `agent-reach` CLI (`rss.feed`, `youtube.transcript`) with zero-cookie channels and persists structured `RESEARCH_CLAIM` + `intraday_news_raw` receipts through `analysis/research_ingest.py`.
 
 ## Related

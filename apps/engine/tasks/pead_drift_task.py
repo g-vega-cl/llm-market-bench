@@ -38,6 +38,7 @@ from execution.pead_drift import (
     SYS_PEAD_DRIFT_OWNER_ID,
     compute_pead_rebalance_orders,
     evaluate_holding_exit,
+    pead_rebalance_window_open,
     trading_days_between,
 )
 from execution.portfolio import Portfolio
@@ -564,8 +565,21 @@ async def run_pead_drift_task(
     min_sue: float = 2.0,
     min_confidence: float = 70.0,
     trailing_stop_pct: float = DEFAULT_TRAILING_STOP_PCT,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Runs the systematic PEAD Drift strategy."""
+    """Runs the systematic PEAD Drift strategy.
+
+    Live runs execute only inside the 09:35-10:35 ET morning window on a trading
+    day; `dry_run` stays available for inspection and never trades.
+    """
+    now_et = (now or datetime.now(UTC)).astimezone(ZoneInfo("America/New_York"))
+    if not dry_run and not pead_rebalance_window_open(now_et):
+        logger.info(
+            "PEAD Drift Task skipped: outside the 09:35-10:35 ET rebalance window (%s ET)",
+            now_et.strftime("%Y-%m-%d %H:%M"),
+        )
+        return {"status": "skipped", "reason": "outside_pead_rebalance_window", "dry_run": dry_run}
+
     logger.info(
         f"Starting PEAD Drift Task (Dry Run: {dry_run}, Max Holdings: {max_holdings}, "
         f"Holding Days: {max_holding_days}, Min SUE: {min_sue}, Min Jev Conf: {min_confidence}%)"

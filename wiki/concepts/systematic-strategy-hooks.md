@@ -40,7 +40,7 @@ Two windows: entries and intraday target/stop checks run during the regular intr
 
 ### PEAD drift ([[concepts/pead-drift]])
 
-A single morning window (09:35–10:35 ET) rebalances the `sys-pead-drift` portfolio as the post-earnings drift position is established into the open. The same task is *also* invoked as a hook from the earnings-alpha pipeline (see below).
+A single morning window (09:35–10:35 ET) rebalances the `sys-pead-drift` portfolio as the post-earnings drift position is established into the open. The same task is *also* invoked as a hook from the earnings-alpha pipeline (see below), but `run_pead_drift_task()` itself refuses live runs outside that window (`pead_rebalance_window_open()` in `apps/engine/execution/pead_drift.py`), so a late caller cannot trade after hours.
 
 ### Daily stock pick legs (`sys-picks-*`)
 
@@ -52,7 +52,7 @@ Every hook accepts a `dry_run` flag that is threaded through to the underlying s
 
 ## Earnings-Alpha Trigger
 
-Besides the time-of-day windows, the systematic PEAD strategy is also re-evaluated whenever fresh earnings surprises land. `apps/engine/scripts/update_earnings_alpha.py` calls `run_pead_drift_task()` at the end of its snapshot upsert, so newly computed SUE scores feed directly into the drift portfolio without waiting for the next morning window.
+The systematic PEAD strategy is also evaluated whenever fresh earnings surprises land: `apps/engine/scripts/update_earnings_alpha.py` calls `run_pead_drift_task()` at the end of its snapshot upsert. The trigger shares `pead_rebalance_window_open()` with the daemon hook, so it only executes inside the 09:35–10:35 ET morning window on a trading day; a GitHub schedule that fires hours late is skipped and the fresh snapshots are picked up by the next morning's hook.
 
 ## Metric Persistence
 

@@ -21,6 +21,7 @@ from analytics.earnings_alpha import (
 )
 from core.config import FMP_API_KEY, logger
 from core.db import get_db_client
+from execution.pead_drift import pead_rebalance_window_open
 
 FMP_STABLE_URL = "https://financialmodelingprep.com/stable"
 CONCURRENCY_SEMAPHORE_LIMIT = 3
@@ -322,12 +323,16 @@ async def run_earnings_alpha_pipeline(as_of_date: date | None = None, test_mode:
         except Exception as e:
             logger.exception(f"Failed to upsert snapshots to database: {e}")
 
-        # Hook: Evaluate PEAD drift portfolio with updated earnings surprises
+        # Hook: Evaluate PEAD drift portfolio with updated earnings surprises.
+        # A late GitHub schedule must not rebalance outside the strategy's morning window.
         try:
             from tasks.pead_drift_task import run_pead_drift_task
 
-            logger.info("Triggering PEAD drift portfolio evaluation hook with fresh earnings data...")
-            await run_pead_drift_task()
+            if pead_rebalance_window_open(datetime.now(UTC)):
+                logger.info("Triggering PEAD drift portfolio evaluation hook with fresh earnings data...")
+                await run_pead_drift_task()
+            else:
+                logger.info("Skipping PEAD drift hook: outside the 09:35-10:35 ET rebalance window")
         except Exception as e:
             logger.exception(f"PEAD drift strategy hook in update_earnings_alpha failed: {e}")
 

@@ -19,7 +19,7 @@ A systematic, non-LLM-driven portfolio that captures the multi-week institutiona
 1. **Candidate fetch** — `fetch_pead_candidates_for_evaluation` queries `earnings_alpha_snapshots` for rows with `sue_score >= 2.0` and `days_since_earnings_report <= 5`, ordered by snapshot date then SUE descending, deduplicated by ticker. See [[entities/earnings-alpha]].
 2. **Jev gatekeeper** — each candidate is submitted to `evaluate_candidate_with_jev`, which POSTs a typed `choice` question (`pead_admission`) to OpenRouter's Decisions API (`POST /api/alpha/decisions`). A candidate is admitted only if the choice is `QUALIFIED` **and** confidence `>= 70%`. See [[concepts/jev-decisions-model]].
 3. **Rebalance** — `compute_pead_rebalance_orders` sells positions flagged for exit, keeps the rest, and fills open slots with admitted candidates ranked by SUE score.
-4. **Execution** — live runs (non `--dry-run`) call `portfolio.execute_trade` for each sale and buy with Alpaca mirroring enabled, then upsert daily rows into `portfolio_performance`.
+4. **Execution** — live runs (non `--dry-run`) call `portfolio.execute_trade` for each sale and buy with Alpaca mirroring enabled, then upsert daily rows into `portfolio_performance`. Live runs are gated to the 09:35–10:35 ET morning window on a trading day (`pead_rebalance_window_open` in `apps/engine/execution/pead_drift.py`); a late or off-hours caller returns `status: skipped` without touching the portfolio.
 
 ## Exit Rules
 
@@ -51,7 +51,7 @@ python -m tasks.pead_drift_task \
   [--dry-run] [--max-holdings N] [--holding-days N] [--min-sue F] [--min-confidence F]
 ```
 
-`--dry-run` computes and returns the full plan without executing trades or writing performance rows.
+`--dry-run` computes and returns the full plan without executing trades or writing performance rows; it is not gated to the morning window.
 
 ## Related
 

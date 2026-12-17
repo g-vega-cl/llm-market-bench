@@ -140,6 +140,7 @@ async def test_run_earnings_alpha_pipeline_triggers_pead_drift_hook():
         patch("scripts.update_earnings_alpha.FMP_API_KEY", "mock-fmp-key"),
         patch("scripts.update_earnings_alpha.get_db_client", return_value=mock_db),
         patch("scripts.update_earnings_alpha.process_ticker_earnings_alpha", new_callable=AsyncMock) as mock_process,
+        patch("scripts.update_earnings_alpha.pead_rebalance_window_open", return_value=True),
         patch("tasks.pead_drift_task.run_pead_drift_task", new_callable=AsyncMock) as mock_pead_drift,
     ):
         mock_process.return_value = {"ticker": "AAPL", "snapshot_date": "2026-10-06", "sue_score": 3.0}
@@ -148,3 +149,26 @@ async def test_run_earnings_alpha_pipeline_triggers_pead_drift_hook():
 
         assert mock_db.table.called
         mock_pead_drift.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_run_earnings_alpha_pipeline_skips_pead_hook_outside_window():
+    """A delayed GitHub fire at 20:50 ET must not trigger the PEAD rebalance."""
+    from scripts.update_earnings_alpha import run_earnings_alpha_pipeline
+
+    mock_db = MagicMock()
+    mock_db.table.return_value.upsert.return_value.execute.return_value = MagicMock()
+
+    with (
+        patch("scripts.update_earnings_alpha.FMP_API_KEY", "mock-fmp-key"),
+        patch("scripts.update_earnings_alpha.get_db_client", return_value=mock_db),
+        patch("scripts.update_earnings_alpha.process_ticker_earnings_alpha", new_callable=AsyncMock) as mock_process,
+        patch("scripts.update_earnings_alpha.pead_rebalance_window_open", return_value=False),
+        patch("tasks.pead_drift_task.run_pead_drift_task", new_callable=AsyncMock) as mock_pead_drift,
+    ):
+        mock_process.return_value = {"ticker": "AAPL", "snapshot_date": "2026-10-06", "sue_score": 3.0}
+
+        await run_earnings_alpha_pipeline(as_of_date=date(2026, 10, 6), test_mode=False)
+
+        assert mock_db.table.called
+        mock_pead_drift.assert_not_awaited()

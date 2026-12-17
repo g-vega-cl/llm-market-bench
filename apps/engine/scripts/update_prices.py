@@ -170,10 +170,11 @@ async def run_systematic_strategy_hooks(now_et: datetime, dry_run: bool = False)
 
     # 3. Systematic PEAD Drift (sys-pead-drift)
     try:
+        from execution.pead_drift import pead_rebalance_window_open
         from tasks.pead_drift_task import run_pead_drift_task
 
         # Run morning rebalance check between 9:35 AM and 10:35 AM ET
-        if (now_et.hour == 9 and now_et.minute >= 35) or (now_et.hour == 10 and now_et.minute <= 35):
+        if pead_rebalance_window_open(now_et):
             logger.info("Morning open window — Running PEAD drift evaluation and rebalance...")
             await run_pead_drift_task(dry_run=dry_run)
     except Exception:

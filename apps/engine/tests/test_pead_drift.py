@@ -29,6 +29,29 @@ def test_trading_days_between_counts_sessions_not_calendar_days():
     assert trading_days_between(date(2026, 12, 16), date(2026, 12, 16)) == 0
 
 
+def test_pead_rebalance_window_is_the_morning_slot_only():
+    """The rebalance runs only 09:35-10:35 ET on a session day; 20:51 ET is a skip."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from execution.pead_drift import pead_rebalance_window_open
+
+    et = ZoneInfo("America/New_York")
+    # Regular Tuesday: inclusive minute bounds.
+    assert pead_rebalance_window_open(datetime(2026, 12, 16, 9, 35, tzinfo=et)) is True
+    assert pead_rebalance_window_open(datetime(2026, 12, 16, 10, 35, tzinfo=et)) is True
+    # The actual off-hours rebalance of 2026-12-16 (20:51 ET) must be refused.
+    assert pead_rebalance_window_open(datetime(2026, 12, 16, 20, 51, tzinfo=et)) is False
+    assert pead_rebalance_window_open(datetime(2026, 12, 16, 9, 34, tzinfo=et)) is False
+    assert pead_rebalance_window_open(datetime(2026, 12, 16, 10, 36, tzinfo=et)) is False
+    # Weekend and exchange holiday have no session.
+    assert pead_rebalance_window_open(datetime(2026, 12, 19, 10, 0, tzinfo=et)) is False
+    assert pead_rebalance_window_open(datetime(2026, 12, 25, 10, 0, tzinfo=et)) is False
+    # Aware UTC is converted to ET, never compared as if it were already ET.
+    assert pead_rebalance_window_open(datetime(2026, 12, 16, 15, 0, tzinfo=ZoneInfo("UTC"))) is True
+    assert pead_rebalance_window_open(datetime(2026, 12, 17, 1, 51, tzinfo=ZoneInfo("UTC"))) is False
+
+
 def test_evaluate_holding_exit_time_expiration():
     """Verify position is liquidated when holding days exceed max_holding_days."""
     holding_info = {

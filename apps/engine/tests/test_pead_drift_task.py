@@ -3,7 +3,9 @@
 Hermetic tests with zero live network calls.
 """
 
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -185,7 +187,9 @@ async def test_run_pead_drift_task_live_execution():
         patch("tasks.pead_drift_task.evaluate_candidate_with_jev", new_callable=AsyncMock, return_value=mock_jev_eval),
         patch("tasks.pead_drift_task.fetch_current_price", return_value=200.0),
     ):
-        res = await run_pead_drift_task(dry_run=False)
+        res = await run_pead_drift_task(
+            dry_run=False, now=datetime(2026, 12, 16, 10, 0, tzinfo=ZoneInfo("America/New_York"))
+        )
 
         assert res["status"] == "success"
         assert res["dry_run"] is False
@@ -195,6 +199,39 @@ async def test_run_pead_drift_task_live_execution():
         mock_portfolio.execute_trade.assert_called_once()
         mock_portfolio.save_metrics.assert_called_once()
         assert mock_db.table.return_value.upsert.called
+
+
+@pytest.mark.asyncio
+async def test_run_pead_drift_task_skips_outside_morning_window():
+    """A late workflow fire at 20:51 ET must not rebalance or touch the database."""
+    with (
+        patch("tasks.pead_drift_task.get_db_client") as mock_db,
+        patch("tasks.pead_drift_task.Portfolio") as mock_portfolio,
+    ):
+        res = await run_pead_drift_task(
+            dry_run=False, now=datetime(2026, 12, 16, 20, 51, tzinfo=ZoneInfo("America/New_York"))
+        )
+
+    assert res["status"] == "skipped"
+    assert res["reason"] == "outside_pead_rebalance_window"
+    mock_portfolio.assert_not_called()
+    mock_db.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_run_pead_drift_task_skips_on_a_market_holiday():
+    """Christmas has no session, so the 09:35-10:35 clock window does not open it."""
+    with (
+        patch("tasks.pead_drift_task.get_db_client") as mock_db,
+        patch("tasks.pead_drift_task.Portfolio") as mock_portfolio,
+    ):
+        res = await run_pead_drift_task(
+            dry_run=False, now=datetime(2026, 12, 25, 10, 0, tzinfo=ZoneInfo("America/New_York"))
+        )
+
+    assert res["status"] == "skipped"
+    mock_portfolio.assert_not_called()
+    mock_db.assert_not_called()
 
 
 def _position(quantity, average_cost_basis):

@@ -307,7 +307,9 @@ async def test_pead_drift_task_live_short_and_cover_execution():
         patch("tasks.pead_drift_task.execute_short_cover", new_callable=AsyncMock, return_value="cov-1") as mock_cover,
         patch("tasks.pead_drift_task.execute_short_entry", new_callable=AsyncMock, return_value="sh-1") as mock_short,
     ):
-        res = await run_pead_drift_task(dry_run=False, max_holding_days=30)
+        res = await run_pead_drift_task(
+            dry_run=False, max_holding_days=30, now=datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
+        )
 
     assert res["status"] == "success"
     assert len(res["covers"]) == 1

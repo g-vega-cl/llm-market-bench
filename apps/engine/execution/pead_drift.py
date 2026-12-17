@@ -6,17 +6,42 @@ Handles:
 3. Generating execution rebalance orders with transaction slippage.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from core.config import logger
-from trading.market_calendar import is_us_trading_day
+from trading.market_calendar import get_market_calendar, is_us_trading_day
 
 SYS_PEAD_DRIFT_OWNER_ID = "sys-pead-drift"
 DEFAULT_MAX_HOLDINGS = 12
 DEFAULT_MAX_HOLDING_DAYS = 30
 DEFAULT_SLIPPAGE_BPS = 5.0  # 5 bps = 0.05%
 DEFAULT_TRAILING_STOP_PCT = 5.0
+
+ET = ZoneInfo("America/New_York")
+PEAD_REBALANCE_START_MINUTES = 9 * 60 + 35  # 09:35 ET
+PEAD_REBALANCE_END_MINUTES = 10 * 60 + 35  # 10:35 ET (inclusive minute)
+
+
+def pead_rebalance_window_open(now_et: datetime) -> bool:
+    """True inside the 09:35-10:35 ET morning rebalance window of a trading day.
+
+    Both callers (the daemon hook and the earnings-alpha pipeline) share this
+    gate so a GitHub schedule that fires hours late cannot rebalance after the
+    close. The session comes from the exchange calendar, which also covers
+    holidays and early closes; no session means a skip.
+    """
+    now_et = now_et.replace(tzinfo=ET) if now_et.tzinfo is None else now_et.astimezone(ET)
+
+    session = get_market_calendar().session_for(now_et.date())
+    if session is None:
+        return False
+    open_at, close_at = session
+    if not open_at <= now_et <= close_at:
+        return False
+    minute_of_day = now_et.hour * 60 + now_et.minute
+    return PEAD_REBALANCE_START_MINUTES <= minute_of_day <= PEAD_REBALANCE_END_MINUTES
 
 
 def trading_days_between(opened: date, today: date) -> int:

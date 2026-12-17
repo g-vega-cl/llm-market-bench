@@ -9,7 +9,7 @@ function makeStat(
     return {
         anchorDate: '2026-12-16',
         asOf: '2026-12-16',
-        cohortSize: 24,
+        cohortSize: 6,
         bestExcessPct: null,
         avgExcessPct: null,
         medExcessPct: null,
@@ -21,6 +21,7 @@ function makeStat(
 const STATS: HomepageHeaderStat[] = [
     makeStat({
         windowDays: 1,
+        cohortSize: 4,
         bestExcessPct: -0.54,
         avgExcessPct: -1.52,
         medExcessPct: -1.5,
@@ -28,6 +29,7 @@ const STATS: HomepageHeaderStat[] = [
     }),
     makeStat({
         windowDays: 7,
+        cohortSize: 5,
         bestExcessPct: 7.32,
         avgExcessPct: 3.97,
         medExcessPct: 3.91,
@@ -35,6 +37,7 @@ const STATS: HomepageHeaderStat[] = [
     }),
     makeStat({
         windowDays: 30,
+        cohortSize: 6,
         bestExcessPct: 13.62,
         avgExcessPct: 6.49,
         medExcessPct: 6.6,
@@ -60,6 +63,7 @@ describe('HomepageHeaderBar', () => {
 
         const bar = screen.getByTestId('homepage-header-bar');
         expect(bar).toHaveTextContent('vs SPY');
+        expect(bar).toHaveTextContent('Arena-eligible cohort: 6 books');
         expect(bar).toHaveTextContent('Best +13.62%');
         expect(bar).toHaveTextContent('Avg +6.49%');
         expect(bar).toHaveTextContent('Med +6.60%');
@@ -78,6 +82,7 @@ describe('HomepageHeaderBar', () => {
             'false',
         );
         const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).toHaveTextContent('Arena-eligible cohort: 4 books');
         expect(bar).toHaveTextContent('Best -0.54%');
         expect(bar).toHaveTextContent('Avg -1.52%');
         expect(bar).toHaveTextContent('Med -1.50%');
@@ -92,6 +97,7 @@ describe('HomepageHeaderBar', () => {
         fireEvent.click(screen.getByRole('button', { name: '1D' }));
 
         const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).toHaveTextContent('Arena-eligible cohort: 0 books');
         expect(bar).toHaveTextContent('Best —');
         expect(bar).toHaveTextContent('Avg —');
         expect(bar).toHaveTextContent('Med —');
@@ -103,6 +109,7 @@ describe('HomepageHeaderBar', () => {
         render(<HomepageHeaderBar stats={[]} />);
 
         const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).toHaveTextContent('0 books');
         expect(bar).toHaveTextContent('Best —');
         expect(bar).toHaveTextContent('Avg —');
         expect(bar).toHaveTextContent('Med —');

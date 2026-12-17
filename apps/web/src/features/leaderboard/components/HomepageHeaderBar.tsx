@@ -35,8 +35,9 @@ function findStat(
 
 /**
  * The `/` header: the question h1 and the V16 stacked micro-bar. Best/Avg/Med
- * are excess-vs-SPY returns for the audited ranked cohort; the toggle reads
- * from the loader's three precomputed windows and never refetches.
+ * are excess-vs-SPY returns for the Arena-eligible ranked cohort (the same
+ * gate as the 180D Trustworthy chart); the toggle reads from the loader's
+ * three precomputed windows and never refetches.
  */
 export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     const [windowDays, setWindowDays] = React.useState<HeaderWindowDays>(DEFAULT_WINDOW_DAYS);
@@ -73,6 +74,11 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                         </Button>
                     ))}
                 </fieldset>
+
+                <span className="whitespace-nowrap">
+                    <span className="sr-only">Arena-eligible cohort: </span>
+                    {stat?.cohortSize ?? 0} books
+                </span>
 
                 <span className="whitespace-nowrap">vs SPY</span>
 

@@ -13,6 +13,7 @@ MIGRATIONS=(
     "$ROOT/db/migrations/20261212003000_leaderboard_sort_trust.sql"
     "$ROOT/db/migrations/20261215150000_leaderboard_metrics_portfolio_slots.sql"
     "$ROOT/db/migrations/20261217005600_homepage_header_stats.sql"
+    "$ROOT/db/migrations/20261217131000_homepage_header_stats_arena_cohort.sql"
 )
 STUB="$ROOT/db/tests/010_leaderboard_stub_schema.sql"
 CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"

@@ -63,8 +63,8 @@ describe('ChatPage Component', () => {
     it('states the live database model, tool count, and connection in one meta line', () => {
         render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
         expect(screen.getByText(/Live DB Connected/i)).toBeInTheDocument();
-        // Five read-only tools are exposed by chat-tools.ts; the copy must not claim four.
-        expect(screen.getByText(/5 database tools/i)).toBeInTheDocument();
+        // Six read-only tools are exposed by chat-tools.ts; the copy must not claim five.
+        expect(screen.getByText(/6 database tools/i)).toBeInTheDocument();
     });
 
     it('loads a suggested inquiry into the composer without sending it', () => {

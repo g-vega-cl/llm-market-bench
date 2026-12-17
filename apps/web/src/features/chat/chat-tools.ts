@@ -9,6 +9,7 @@ export {
     EXPOSED_CHAT_READ_TOOLS,
     GET_MARKET_SENTIMENT_AND_NEWSLETTER_TOOL,
     GET_MY_SAVED_THESES_TOOL,
+    GET_RECENT_MARKET_NEWS_TOOL,
     GET_STOCK_CONTEXT_AND_TRADES_TOOL,
     getDatabaseSchemaSummary,
     QUERY_DATABASE_TABLE_TOOL,
@@ -241,7 +242,9 @@ export async function executeMarketSentimentTool(
 
             const sentimentRes = await client
                 .from('market_feeling')
-                .select('id, sentiment_label, confidence_score, why_explanation, created_at')
+                .select(
+                    'id, sentiment_label, confidence_score, why_explanation, market_direction, news_summary, created_at',
+                )
                 .order('created_at', { ascending: false })
                 .limit(limit);
 
@@ -296,6 +299,113 @@ export async function executeMarketSentimentTool(
             trace: {
                 tool_name: 'get_market_sentiment_and_newsletter',
                 summary: 'Sentiment fetch error',
+            },
+        };
+    }
+}
+
+function parseRecentNewsWindow(args: Record<string, unknown>): {
+    limit: number;
+    hours: number;
+    cutoff: string;
+} {
+    const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 20);
+    const hours = Math.min(Math.max(Number(args.hours) || 24, 1), 72);
+    return { limit, hours, cutoff: new Date(Date.now() - hours * 3_600_000).toISOString() };
+}
+
+async function readRollingNewsSummary(client: {
+    from: (table: string) => { select: (cols: string) => DbGenericQuery };
+}): Promise<{ summary: string | null; at: string | null; unavailable: boolean }> {
+    try {
+        const synthRes = await client
+            .from('market_feeling')
+            .select('news_summary, created_at')
+            .order('created_at', { ascending: false })
+            .limit(1);
+        if (synthRes.error) throw new Error(String(synthRes.error));
+        const row = synthRes.data?.[0];
+        return {
+            summary: typeof row?.news_summary === 'string' ? row.news_summary : null,
+            at: typeof row?.created_at === 'string' ? row.created_at : null,
+            unavailable: false,
+        };
+    } catch (err) {
+        console.error('[chat] get_recent_market_news synthesis read failed; degrading', err);
+        return { summary: null, at: null, unavailable: true };
+    }
+}
+
+export async function executeRecentMarketNewsTool(
+    args: Record<string, unknown>,
+    dbClient: unknown,
+): Promise<{ result: string; trace: ToolTrace }> {
+    const { limit, hours, cutoff } = parseRecentNewsWindow(args);
+
+    try {
+        if (!(dbClient && typeof dbClient === 'object' && 'from' in dbClient)) {
+            return {
+                result: JSON.stringify({
+                    recent_market_news: [],
+                    news_summary: null,
+                    window_hours: hours,
+                }),
+                trace: {
+                    tool_name: 'get_recent_market_news',
+                    summary: 'No database client available for recent news',
+                },
+            };
+        }
+        const client = dbClient as {
+            from: (table: string) => {
+                select: (cols: string) => DbGenericQuery;
+            };
+        };
+
+        const newsRes = await client
+            .from('intraday_market_news')
+            .select('headline, summary, source, event_timestamp, tickers, jev_choice')
+            .eq('jev_choice', 'MARKET_MOVING')
+            .gte('event_timestamp', cutoff)
+            .order('event_timestamp', { ascending: false })
+            .limit(limit);
+
+        if (newsRes.error) {
+            return {
+                result: JSON.stringify({
+                    error: `Recent market news query failed: ${String(newsRes.error)}`,
+                }),
+                trace: {
+                    tool_name: 'get_recent_market_news',
+                    summary: 'Recent news fetch error',
+                },
+            };
+        }
+
+        const requests = newsRes.data || [];
+        const synthesis = await readRollingNewsSummary(client);
+
+        return {
+            result: JSON.stringify({
+                recent_market_news: requests,
+                news_summary: synthesis.summary,
+                news_summary_updated_at: synthesis.at,
+                news_summary_unavailable: synthesis.unavailable,
+                window_hours: hours,
+                as_of: new Date().toISOString(),
+            }),
+            trace: {
+                tool_name: 'get_recent_market_news',
+                summary: `Retrieved ${requests.length} breaking headlines from the last ${hours}h`,
+            },
+        };
+    } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        return {
+            result: JSON.stringify({ error: `Recent market news retrieval failed: ${message}` }),
+            trace: {
+                tool_name: 'get_recent_market_news',
+                summary: 'Recent news fetch error',
             },
         };
     }
@@ -389,6 +499,7 @@ const TOOL_EXECUTORS: Record<string, ToolExecutor> = {
     search_memories_and_theses: (args, client) => executeSearchMemoriesTool(args, client),
     get_stock_context_and_trades: (args, client) => executeStockContextTool(args, client),
     get_market_sentiment_and_newsletter: (args, client) => executeMarketSentimentTool(args, client),
+    get_recent_market_news: (args, client) => executeRecentMarketNewsTool(args, client),
     get_my_saved_theses: (args, client, userId) =>
         executeGetMySavedThesesTool(args, client, userId),
     query_database_table: (args, client) => executeDatabaseQueryTool(args, client),

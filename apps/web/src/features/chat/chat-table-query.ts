@@ -3,6 +3,7 @@ import type { ToolTrace } from './chat-types';
 
 export interface DbGenericQuery {
     eq: (col: string, val: unknown) => DbGenericQuery;
+    gte: (col: string, val: unknown) => DbGenericQuery;
     ilike: (col: string, pattern: string) => DbGenericQuery;
     contains: (col: string, val: unknown) => DbGenericQuery;
     order: (col: string, opts?: { ascending?: boolean }) => DbGenericQuery;
@@ -31,6 +32,7 @@ const DEFAULT_ORDER_BY_COLUMN: Record<string, string> = {
     institutional_whale_stakes: 'filing_date',
     congress_trades: 'disclosure_date',
     insider_trades: 'filing_date',
+    intraday_market_news: 'event_timestamp',
 };
 
 const VECTOR_COLUMNS = new Set(['embedding', 'concept_vector']);

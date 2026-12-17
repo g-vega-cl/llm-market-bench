@@ -79,6 +79,28 @@ export const GET_MARKET_SENTIMENT_AND_NEWSLETTER_TOOL: ChatToolDefinition = {
     },
 };
 
+export const GET_RECENT_MARKET_NEWS_TOOL: ChatToolDefinition = {
+    type: 'function',
+    function: {
+        name: 'get_recent_market_news',
+        description:
+            'Retrieve recent breaking market news headlines and the rolling AI news synthesis from the last 24 hours, including pre-market and overnight items. Use this for "why is the market moving", pre-market moves, or overnight news questions.',
+        parameters: {
+            type: 'object',
+            properties: {
+                limit: {
+                    type: 'number',
+                    description: 'Maximum number of headlines to return (default: 10, max: 20).',
+                },
+                hours: {
+                    type: 'number',
+                    description: 'Look-back window in hours (default: 24, max: 72).',
+                },
+            },
+        },
+    },
+};
+
 export const QUERY_DATABASE_TABLE_TOOL: ChatToolDefinition = {
     type: 'function',
     function: {
@@ -153,6 +175,7 @@ export const EXPOSED_CHAT_READ_TOOLS: ChatToolDefinition[] = [
     SEARCH_MEMORIES_AND_THESES_TOOL,
     GET_STOCK_CONTEXT_AND_TRADES_TOOL,
     GET_MARKET_SENTIMENT_AND_NEWSLETTER_TOOL,
+    GET_RECENT_MARKET_NEWS_TOOL,
     GET_MY_SAVED_THESES_TOOL,
     QUERY_DATABASE_TABLE_TOOL,
 ];
@@ -171,7 +194,9 @@ export const ALLOWED_READ_TABLES: Record<string, string> = {
         'id, content, metadata, importance_score, memory_type, status, target_date, relevance_score, created_at',
     cause_and_effect: 'id, event_id, analysis, market_outcome, confidence, tags, created_at',
     market_feeling:
-        'id, sentiment_label, confidence_score, why_explanation, market_direction, primary_concern, secondary_concern, created_at',
+        'id, sentiment_label, confidence_score, why_explanation, market_direction, primary_concern, secondary_concern, news_summary, created_at',
+    intraday_market_news:
+        'id, headline, summary, source, event_timestamp, jev_choice, tickers, created_at',
     sector_predictions:
         'id, prediction_date, target_date, model_name, predicted_sector, status, sector_percentile_score',
     daily_predictions:

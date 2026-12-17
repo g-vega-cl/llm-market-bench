@@ -30,7 +30,7 @@ export const CHAT_INPUT_BOX_CLASS =
     'w-full h-24 overflow-y-auto resize-none rounded-none border border-voxel-bevel-hi bg-voxel-trough px-3 py-2 text-xs text-voxel-ink placeholder:text-voxel-muted outline-none transition-colors focus:border-accent disabled:opacity-50';
 
 /** Mirrors `EXPOSED_CHAT_READ_TOOLS` in the server-only `chat-tools.ts`. */
-export const CHAT_TOOL_COUNT = 5;
+export const CHAT_TOOL_COUNT = 6;
 
 export const CHAT_STATUS_LINE = 'Live DB connected';
 

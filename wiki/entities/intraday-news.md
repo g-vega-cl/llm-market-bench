@@ -63,6 +63,8 @@ Evaluation runs concurrently under an `asyncio.Semaphore(3)` and only the first 
 
 `execute_get_market_moving_news_tool(limit=8, force_refresh=False)` formats the vetted records into a markdown briefing (timestamp in ET, impact choice + confidence, source, tickers, context). The limit is clamped to 1–20. It is registered as the `get_market_moving_news` tool in the canonical registry and dispatched through `TOOL_DISPATCH_TABLE`; the thin wrapper lives in `tools/news_memories.py`. See [[entities/tool-registry]].
 
+The web `/chat` gateway exposes the same vetted rows to users through its `get_recent_market_news` tool (last-24h `MARKET_MOVING` headlines plus `market_feeling.news_summary`) and allowlists `intraday_market_news` in `query_database_table`; see [[entities/investment-chat-gateway]].
+
 ## Pipeline Integration & Continuous Edge Ingestion
 
 - **Scheduled Ingest Runs**: `run_ingest()` in `apps/engine/pipeline/runner.py` calls `sync_intraday_market_news(force=False)` after dust cleanup and before the ingest/snapshot stage. Failures are logged as warnings and do not abort the pipeline. See [[entities/pipeline]].

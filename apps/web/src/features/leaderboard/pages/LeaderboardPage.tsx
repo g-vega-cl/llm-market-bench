@@ -36,12 +36,11 @@ interface LeaderboardPageProps {
 
 const SWEEP_DURATION_MS = 16_000;
 const SWAP_DWELL_MS = 900;
-const END_DWELL_MS = 4_000;
+const SWEEP_SESSION_KEY = 'benchify:homepage-sweep-played';
 
 type PlaybackPhase =
     | { kind: 'sweep' }
-    | { kind: 'swap_dwell'; remainingMs: number; sessionIdx: number }
-    | { kind: 'end_dwell'; remainingMs: number };
+    | { kind: 'swap_dwell'; remainingMs: number; sessionIdx: number };
 
 function findFirstCrossedSwap(
     prevProgress: number,
@@ -62,6 +61,7 @@ interface StepResult {
     progress: number;
     dwelledSessionIdx: number;
     dwelling: boolean;
+    finished: boolean;
 }
 
 function advancePlaybackStep({
@@ -81,7 +81,6 @@ function advancePlaybackStep({
 }): StepResult {
     let remainingDt = dt;
     let activePhase = phase;
-    const dwelling = false;
 
     if (activePhase.kind === 'swap_dwell') {
         const nextRemain = activePhase.remainingMs - remainingDt;
@@ -91,28 +90,11 @@ function advancePlaybackStep({
                 progress,
                 dwelledSessionIdx,
                 dwelling: true,
+                finished: false,
             };
         }
         activePhase = { kind: 'sweep' };
         remainingDt = -nextRemain;
-    }
-
-    if (activePhase.kind === 'end_dwell') {
-        const nextRemain = activePhase.remainingMs - remainingDt;
-        if (nextRemain > 0) {
-            return {
-                phase: { kind: 'end_dwell', remainingMs: nextRemain },
-                progress,
-                dwelledSessionIdx,
-                dwelling: false,
-            };
-        }
-        return {
-            phase: { kind: 'sweep' },
-            progress: 0,
-            dwelledSessionIdx: -1,
-            dwelling: false,
-        };
     }
 
     const rawNext = Math.min(finalIndex, progress + (remainingDt / SWEEP_DURATION_MS) * finalIndex);
@@ -123,17 +105,26 @@ function advancePlaybackStep({
             progress: swapIdx,
             dwelledSessionIdx: swapIdx,
             dwelling: true,
+            finished: false,
+        };
+    }
+
+    if (rawNext >= finalIndex) {
+        return {
+            phase: activePhase,
+            progress: finalIndex,
+            dwelledSessionIdx,
+            dwelling: false,
+            finished: true,
         };
     }
 
     return {
-        phase:
-            rawNext >= finalIndex
-                ? { kind: 'end_dwell', remainingMs: END_DWELL_MS }
-                : { kind: 'sweep' },
+        phase: activePhase,
         progress: rawNext,
         dwelledSessionIdx,
-        dwelling,
+        dwelling: false,
+        finished: false,
     };
 }
 
@@ -199,7 +190,8 @@ export function LeaderboardPage({
 
     const sessionIndex = Math.min(finalIndex, Math.max(0, Math.floor(playheadProgress + 1e-6)));
 
-    // Start the initial 16s loop before paint (skipped on SSR or prefers-reduced-motion).
+    // Start the one-shot 16s replay before paint, once per browser session
+    // (skipped on SSR, prefers-reduced-motion, and repeat visits).
     useIsomorphicLayoutEffect(() => {
         if (hasStartedIntroRef.current || totalSessions <= 1) return;
         hasStartedIntroRef.current = true;
@@ -208,6 +200,12 @@ export function LeaderboardPage({
             typeof window.matchMedia === 'function' &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (reduced) return;
+        try {
+            if (window.sessionStorage.getItem(SWEEP_SESSION_KEY)) return;
+            window.sessionStorage.setItem(SWEEP_SESSION_KEY, '1');
+        } catch {
+            // Storage can be unavailable (blocked/private); still allow the replay.
+        }
 
         progressRef.current = 0;
         dwelledSessionRef.current = -1;
@@ -217,7 +215,8 @@ export function LeaderboardPage({
         setIsPlaying(true);
     }, [totalSessions]);
 
-    // Drive continuous 16s sweep, 900ms swap dwells, and 4s end-hold auto-replay via one RAF clock.
+    // Drive the one-shot 16s sweep and its 900ms swap dwells via one RAF clock;
+    // the final session ends playback instead of looping back to Session 1.
     React.useEffect(() => {
         if (!isPlaying || totalSessions <= 1) return;
 
@@ -241,6 +240,10 @@ export function LeaderboardPage({
                 setPlayheadProgress(next.progress);
             }
             setIsSwapDwelling(next.dwelling);
+            if (next.finished) {
+                setIsPlaying(false);
+                return;
+            }
             rafId = window.requestAnimationFrame(tick);
         };
         rafId = window.requestAnimationFrame(tick);

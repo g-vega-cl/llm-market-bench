@@ -67,11 +67,13 @@ function TradeReceiptCard({
     modelName,
     swatchClass,
     anchorAddress,
+    animateEnter,
 }: {
     trade: ArenaTradeReceipt;
     modelName: string;
     swatchClass: string;
     anchorAddress: string | null | undefined;
+    animateEnter: boolean;
 }) {
     const isBuy = trade.signal.toUpperCase() === 'BUY';
     const isRejected = (trade.alpaca_status ?? '').toUpperCase() === 'REJECTED';
@@ -79,7 +81,9 @@ function TradeReceiptCard({
     const signalColor = isRejected ? 'warning' : isBuy ? 'success' : 'danger';
 
     return (
-        <li className="voxel-trough p-3 flex flex-col gap-2 min-w-0">
+        <li
+            className={`voxel-trough p-3 flex flex-col gap-2 min-w-0${animateEnter ? ' tape-enter' : ''}`}
+        >
             <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <Badge variant="soft" colorScheme={signalColor} size="xs">
@@ -132,6 +136,18 @@ function TradeReceiptCard({
     );
 }
 
+function useEnteringReceiptIds(receiptIds: string[]): ReadonlySet<string> {
+    const previousIdsRef = React.useRef<ReadonlySet<string> | null>(null);
+    const previousIds = previousIdsRef.current;
+    const entering = new Set(
+        previousIds === null ? [] : receiptIds.filter((id) => !previousIds.has(id)),
+    );
+    React.useEffect(() => {
+        previousIdsRef.current = new Set(receiptIds);
+    }, [receiptIds]);
+    return entering;
+}
+
 export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     payload,
     frame,
@@ -142,6 +158,9 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     onClearModelFilter,
 }: ArenaReceiptsTapeProps) {
     const colors = assignArenaColors(payload);
+    // Only ids absent from the previous committed list fade in; computing this
+    // during render lands the class in the same commit the card mounts.
+    const enteringReceiptIds = useEnteringReceiptIds(frame.visibleTrades.map((trade) => trade.id));
     const selectedName = selectedPortfolioId
         ? (payload.portfolios[selectedPortfolioId]?.name ?? selectedPortfolioId.slice(0, 8))
         : null;
@@ -237,6 +256,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                             }
                             swatchClass={colors[trade.portfolio_id]?.swatchClass ?? 'bg-accent'}
                             anchorAddress={latestSeal?.anchor_address}
+                            animateEnter={enteringReceiptIds.has(trade.id)}
                         />
                     ))}
                 </ul>

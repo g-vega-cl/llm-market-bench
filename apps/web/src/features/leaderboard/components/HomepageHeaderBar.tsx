@@ -41,7 +41,11 @@ function findStat(
  */
 export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     const [windowDays, setWindowDays] = React.useState<HeaderWindowDays>(DEFAULT_WINDOW_DAYS);
+    const [hasSwitched, setHasSwitched] = React.useState(false);
     const stat = findStat(stats, windowDays);
+    // Only after a visitor switches the window do the values fade in; the
+    // first paint keeps the numbers at full opacity (no above-the-fold reveal).
+    const statSwapClass = hasSwitched ? ' header-stat-swap' : '';
     const metrics: Array<{ label: string; value: number | null }> = [
         { label: 'Best', value: stat?.bestExcessPct ?? null },
         { label: 'Avg', value: stat?.avgExcessPct ?? null },
@@ -68,14 +72,18 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                             variant={windowDays === option.days ? 'solid' : 'outline'}
                             colorScheme={windowDays === option.days ? 'accent' : 'neutral'}
                             aria-pressed={windowDays === option.days}
-                            onClick={() => setWindowDays(option.days)}
+                            onClick={() => {
+                                if (option.days === windowDays) return;
+                                setHasSwitched(true);
+                                setWindowDays(option.days);
+                            }}
                         >
                             {option.label}
                         </Button>
                     ))}
                 </fieldset>
 
-                <span className="whitespace-nowrap">
+                <span key={`cohort-${windowDays}`} className={`whitespace-nowrap${statSwapClass}`}>
                     <span className="sr-only">Arena-eligible cohort: </span>
                     {stat?.cohortSize ?? 0} books
                 </span>
@@ -83,7 +91,10 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                 <span className="whitespace-nowrap">vs SPY</span>
 
                 {metrics.map((metric) => (
-                    <span key={metric.label} className="whitespace-nowrap">
+                    <span
+                        key={`${metric.label}-${windowDays}`}
+                        className={`whitespace-nowrap${statSwapClass}`}
+                    >
                         {metric.label}{' '}
                         <span className={toneClass(metric.value)}>
                             {formatSignedPct(metric.value)}
@@ -91,7 +102,7 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                     </span>
                 ))}
 
-                <span className="whitespace-nowrap">
+                <span key={`spy-${windowDays}`} className={`whitespace-nowrap${statSwapClass}`}>
                     <span className="sr-only">Benchmark </span>SPY:{' '}
                     <span className="text-accent">{formatSignedPct(stat?.spyPct ?? null)}</span>
                 </span>

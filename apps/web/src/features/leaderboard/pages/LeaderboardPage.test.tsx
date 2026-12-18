@@ -377,7 +377,7 @@ function buildMultiSessionWithSwapPayload(count: number, swapIdx: number): Arena
     };
 }
 
-describe('LeaderboardPage smooth 16s RAF playback, swap dwell, and auto-replay', () => {
+describe('LeaderboardPage one-shot 16s RAF playback and swap dwell', () => {
     let nowMs = 0;
     let nextRafId = 1;
     let rafQueue = new Map<number, FrameRequestCallback>();
@@ -386,6 +386,7 @@ describe('LeaderboardPage smooth 16s RAF playback, swap dwell, and auto-replay',
         nowMs = 0;
         nextRafId = 1;
         rafQueue = new Map();
+        window.sessionStorage.clear();
         Object.defineProperty(window, 'matchMedia', {
             writable: true,
             value: vi.fn().mockImplementation((query: string) => ({
@@ -429,8 +430,9 @@ describe('LeaderboardPage smooth 16s RAF playback, swap dwell, and auto-replay',
         return match ? Number.parseInt(match[1], 10) : -1;
     };
 
-    it('sweeps monotonically over 16s without speed selector, dwells on swaps, holds 4s, then auto-replays until user stops it', () => {
-        const payload = buildMultiSessionWithSwapPayload(15, 5);
+    const SWEEP_SESSION_KEY = 'benchify:homepage-sweep-played';
+
+    const renderPlaybackPage = () =>
         render(
             <LeaderboardPage
                 initialAtmosphere="dusk"
@@ -440,11 +442,15 @@ describe('LeaderboardPage smooth 16s RAF playback, swap dwell, and auto-replay',
                     p3: makeTrustAudit({ portfolio_id: 'p3', excess_return_pct: 6.0 }),
                 }}
                 initialLatestSeal={SEAL}
-                initialArenaPayload={payload}
+                initialArenaPayload={buildMultiSessionWithSwapPayload(15, 5)}
             />,
         );
 
+    it('sweeps over 16s, dwells on swaps, settles on the last session once, and replays on demand', () => {
+        renderPlaybackPage();
+
         expect(screen.getByTestId('arena-session-readout')).toHaveTextContent('Session 1 / 15');
+        expect(window.sessionStorage.getItem(SWEEP_SESSION_KEY)).toBe('1');
         expect(screen.queryByRole('button', { name: /^[125]x$/ })).not.toBeInTheDocument();
 
         // Advance smoothly until the playhead crosses swap session index 5 (Session 6 / 15).
@@ -479,17 +485,20 @@ describe('LeaderboardPage smooth 16s RAF playback, swap dwell, and auto-replay',
         }
         expect(readSessionNumber()).toBe(15);
 
-        // During the 4000ms end dwell, chart stays at Session 15 and still auto-replays after 4s.
+        // The sweep is one-shot: it settles on Session 15 instead of looping back to Session 1.
         act(() => {
-            stepRaf(2000);
+            stepRaf(4000);
         });
         expect(readSessionNumber()).toBe(15);
-        act(() => {
-            stepRaf(2500);
-        });
-        expect(readSessionNumber()).toBe(1);
+        expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
 
-        // Clicking a portfolio filter pill pauses auto-replay cleanly.
+        // Replay starts a fresh pass from Session 1; a filter click pauses it mid-sweep.
+        fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
+        expect(readSessionNumber()).toBe(1);
+        act(() => {
+            stepRaf(1200);
+        });
+        expect(readSessionNumber()).toBeGreaterThan(1);
         fireEvent.click(screen.getByRole('button', { name: /#1 Gemini 3.5 Flash Lite/ }));
         expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
         const frozenSession = readSessionNumber();
@@ -497,5 +506,56 @@ describe('LeaderboardPage smooth 16s RAF playback, swap dwell, and auto-replay',
             stepRaf(3000);
         });
         expect(readSessionNumber()).toBe(frozenSession);
+    });
+
+    it('opens on the latest session without autoplay when this browser session already played the sweep', () => {
+        window.sessionStorage.setItem(SWEEP_SESSION_KEY, '1');
+        renderPlaybackPage();
+
+        expect(screen.getByTestId('arena-session-readout')).toHaveTextContent('Session 15 / 15');
+        expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
+        act(() => {
+            stepRaf(4000);
+        });
+        expect(screen.getByTestId('arena-session-readout')).toHaveTextContent('Session 15 / 15');
+    });
+
+    it('still plays the first-visit sweep when sessionStorage is unavailable', () => {
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+            throw new Error('storage blocked');
+        });
+        renderPlaybackPage();
+
+        expect(screen.getByTestId('arena-session-readout')).toHaveTextContent('Session 1 / 15');
+        expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    });
+
+    it('reduced motion skips autoplay and leaves the once-per-session sweep unclaimed', () => {
+        const defaultMatchMedia = window.matchMedia;
+        Object.defineProperty(window, 'matchMedia', {
+            writable: true,
+            configurable: true,
+            value: vi.fn().mockImplementation((query: string) => ({
+                matches: query === '(prefers-reduced-motion: reduce)',
+                media: query,
+                onchange: null,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+                addListener: vi.fn(),
+                removeListener: vi.fn(),
+                dispatchEvent: vi.fn(),
+            })),
+        });
+        try {
+            renderPlaybackPage();
+
+            expect(screen.getByTestId('arena-session-readout')).toHaveTextContent(
+                'Session 15 / 15',
+            );
+            expect(window.sessionStorage.getItem(SWEEP_SESSION_KEY)).toBeNull();
+            expect(screen.getByRole('button', { name: 'Replay' })).toBeInTheDocument();
+        } finally {
+            window.matchMedia = defaultMatchMedia;
+        }
     });
 });

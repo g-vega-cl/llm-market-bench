@@ -133,6 +133,13 @@
   --color-cyber-yellow-800: #854d0e;
   --color-cyber-yellow-900: #713f12;
   --color-cyber-yellow-950: #3a280a;
+
+  /* Motion tokens (awe): one easing + duration vocabulary for UI motion. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-press: 100ms;
+  --dur-fade: 120ms;
+  --dur-state: 200ms;
 }
 
 @layer base {
@@ -206,7 +213,10 @@
         border-right: 2px solid var(--color-voxel-bevel-lo);
         border-bottom: 2px solid var(--color-voxel-bevel-lo);
         box-shadow: 2px 2px 0px var(--color-voxel-bevel-lo);
-        transition: transform 80ms ease, box-shadow 80ms ease, background-color 120ms ease;
+        transition:
+            transform var(--dur-press) var(--ease-out),
+            box-shadow var(--dur-press) var(--ease-out),
+            background-color var(--dur-fade) ease;
     }
 
     .voxel-btn:active:not(:disabled) {
@@ -219,7 +229,10 @@
     .voxel-btn--hero {
         box-shadow: 5px 5px 0px var(--color-voxel-bevel-lo),
             0 0 0 2px var(--color-accent-dark);
-        transition: transform 90ms ease, box-shadow 90ms ease, background-color 120ms ease;
+        transition:
+            transform var(--dur-press) var(--ease-out),
+            box-shadow var(--dur-press) var(--ease-out),
+            background-color var(--dur-fade) ease;
     }
 
     .voxel-btn--hero:hover:not(:disabled) {
@@ -492,6 +505,46 @@
 
     .animate-scale-in {
         animation: scale-in 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Homepage state changes: switched stat values and newly mounted receipt
+       cards fade (opacity only), and the exiting arena curve head pulses once.
+       Opacity-only, one-shot, disabled under prefers-reduced-motion. */
+    @keyframes state-fade-in {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes arena-exit-ping {
+        0%,
+        100% {
+            opacity: 1;
+        }
+        50% {
+            opacity: 0.3;
+        }
+    }
+
+    .header-stat-swap,
+    .tape-enter {
+        animation: state-fade-in var(--dur-fade) var(--ease-out) both;
+    }
+
+    .arena-exit-ping {
+        animation: arena-exit-ping 450ms var(--ease-in-out) 1;
+    }
+
+    .arena-curve-fade {
+        transition: opacity var(--dur-state) var(--ease-out);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .header-stat-swap,
+        .tape-enter,
+        .arena-exit-ping {
+            animation: none;
+        }
     }
 
     /* Typography Utilities */

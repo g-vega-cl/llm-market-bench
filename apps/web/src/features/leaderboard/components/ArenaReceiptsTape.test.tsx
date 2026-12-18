@@ -127,4 +127,60 @@ describe('ArenaReceiptsTape', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Latest' }));
         expect(onTapeModeChange).toHaveBeenCalledWith('latest');
     });
+
+    it('fades only newly added cards, never survivors or the first paint', () => {
+        const makeTrade = (id: string, ticker: string, executedAt: string) => ({
+            ...PAYLOAD.trades[0],
+            id,
+            ticker,
+            executed_at: executedAt,
+        });
+        const payload: ArenaPayload = {
+            ...PAYLOAD,
+            sessions: ['2026-10-01', '2026-10-02', '2026-10-03'],
+            dailyTop5: {
+                '2026-10-01': PAYLOAD.dailyTop5['2026-10-01'],
+                '2026-10-02': PAYLOAD.dailyTop5['2026-10-02'],
+                '2026-10-03': PAYLOAD.dailyTop5['2026-10-02'],
+            },
+            trades: [
+                ...PAYLOAD.trades,
+                makeTrade('tr-2', 'QQQ', '2026-10-02T15:59:00-04:00'),
+                makeTrade('tr-3', 'IWM', '2026-10-03T10:00:00-04:00'),
+            ],
+        };
+        const props = {
+            payload,
+            tapeMode: 'playhead' as const,
+            selectedPortfolioId: null,
+            onTapeModeChange: vi.fn(),
+            onClearModelFilter: vi.fn(),
+        };
+
+        const first = render(
+            <ArenaReceiptsTape {...props} frame={buildArenaFrame(payload, 2, 'playhead', null)} />,
+        );
+        expect(screen.getByText('SPY').closest('li')).not.toHaveClass('tape-enter');
+        expect(screen.getByText('IWM').closest('li')).not.toHaveClass('tape-enter');
+        first.unmount();
+
+        const { rerender } = render(
+            <ArenaReceiptsTape {...props} frame={buildArenaFrame(payload, 1, 'playhead', null)} />,
+        );
+        expect(screen.queryByText('IWM')).not.toBeInTheDocument();
+        rerender(
+            <ArenaReceiptsTape {...props} frame={buildArenaFrame(payload, 2, 'playhead', null)} />,
+        );
+        expect(screen.getByText('IWM').closest('li')).toHaveClass('tape-enter');
+        expect(screen.getByText('SPY').closest('li')).not.toHaveClass('tape-enter');
+        expect(screen.getByText('QQQ').closest('li')).not.toHaveClass('tape-enter');
+
+        // The committed id set is remembered: the next render with the same ids
+        // animates nothing, so surviving cards never re-fade.
+        rerender(
+            <ArenaReceiptsTape {...props} frame={buildArenaFrame(payload, 2, 'playhead', null)} />,
+        );
+        expect(screen.getByText('IWM').closest('li')).not.toHaveClass('tape-enter');
+        expect(screen.getByText('SPY').closest('li')).not.toHaveClass('tape-enter');
+    });
 });

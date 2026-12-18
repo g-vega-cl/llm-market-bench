@@ -148,7 +148,7 @@ export function ArenaCurveSvg({
         <g
             data-curve-status={curve.status}
             opacity={style.groupOpacity}
-            className="transition-opacity duration-300"
+            className="arena-curve-fade"
         >
             <g clipPath={clipPathId && !style.isExiting ? `url(#${clipPathId})` : undefined}>
                 <path
@@ -164,6 +164,7 @@ export function ArenaCurveSvg({
             {style.showExitPing ? (
                 <g>
                     <rect
+                        className="arena-exit-ping"
                         x={headCoord.x - 7}
                         y={headCoord.y - 7}
                         width={14}
@@ -171,14 +172,7 @@ export function ArenaCurveSvg({
                         fill="none"
                         stroke="#e56b55"
                         strokeWidth={1.5}
-                    >
-                        <animate
-                            attributeName="opacity"
-                            values="1;0.3;1"
-                            dur="0.85s"
-                            repeatCount="2"
-                        />
-                    </rect>
+                    />
                     <text
                         x={outLabelX}
                         y={headCoord.y + 4}

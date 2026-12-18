@@ -50,6 +50,8 @@ Defined in `apps/web/src/styles/app.css` via `@theme inline`:
 - `--color-danger`: `#e56b55` Terracotta Clay sell and loss signal
 - `--color-info`: `#7ab89e` Celadon Sage secondary tag color
 
+Motion tokens (same `@theme inline` block): `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`, `--dur-press: 100ms`, `--dur-fade: 120ms`, `--dur-state: 200ms`. `.voxel-btn` presses use `--dur-press` / `--ease-out`; one-shot opacity-only state fades (`.header-stat-swap`, `.tape-enter`, 120ms) and the arena exit ping (`.arena-exit-ping`, 450ms) are disabled under `prefers-reduced-motion`; `.arena-curve-fade` owns the 200ms curve-opacity transition. Homepage motion rows live in `MOTION.md`.
+
 ## Primitives
 
 Composable base components that handle styling and accessibility:

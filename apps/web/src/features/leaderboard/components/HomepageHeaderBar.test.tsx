@@ -116,6 +116,31 @@ describe('HomepageHeaderBar', () => {
         expect(bar).toHaveTextContent('SPY: —');
     });
 
+    it('fades the values only after a window switch, never on first paint', () => {
+        render(<HomepageHeaderBar stats={STATS} />);
+
+        expect(screen.getByText('+13.62%').parentElement).not.toHaveClass('header-stat-swap');
+
+        fireEvent.click(screen.getByRole('button', { name: '30D' }));
+        expect(screen.getByText('+13.62%').parentElement).not.toHaveClass('header-stat-swap');
+
+        fireEvent.click(screen.getByRole('button', { name: '1D' }));
+
+        const bestSpan = screen.getByText('-0.54%').parentElement;
+        expect(bestSpan).toHaveClass('header-stat-swap');
+        const swappedText = Array.from(
+            screen.getByTestId('homepage-header-bar').querySelectorAll('.header-stat-swap'),
+        )
+            .map((el) => el.textContent)
+            .join(' ');
+        expect(swappedText).toContain('Arena-eligible cohort: 4 books');
+        expect(swappedText).toContain('SPY: +2.50%');
+
+        // Re-clicking the active window is a no-op: no remount, no re-fade.
+        fireEvent.click(screen.getByRole('button', { name: '1D' }));
+        expect(screen.getByText('-0.54%').parentElement).toBe(bestSpan);
+    });
+
     it('links Inspect books to the audits table in-page', () => {
         render(<HomepageHeaderBar stats={STATS} />);
 

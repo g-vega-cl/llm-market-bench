@@ -116,7 +116,17 @@ async def test_flatten_skips_a_ticker_whose_close_leg_has_no_receipt_yet():
     primary = FakeClient(account="PA3PRIMARY", positions=[("KRE", 4), ("QQQ", 1)])
     secondary = FakeClient(account="PA3SECOND")
     broker = await _broker(primary, secondary)
-    sb = FakeSB(day_trades=[{"id": "t-close", "ticker": "KRE", "signal": "SELL", "alpaca_status": None}])
+    sb = FakeSB(
+        day_trades=[
+            {
+                "id": "t-close",
+                "ticker": "KRE",
+                "signal": "SELL",
+                "alpaca_status": None,
+                "executed_at": "2026-12-07T20:57:52+00:00",
+            }
+        ]
+    )
 
     results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58"))
 

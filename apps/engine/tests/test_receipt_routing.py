@@ -132,7 +132,8 @@ class FakeQuery:
         self.filters["like"] = True
         return self
 
-    def gte(self, *_a, **_k):
+    def gte(self, column=None, value=None, **_k):
+        self.filters[f"gte.{column}"] = value
         return self
 
     def is_(self, column=None, value=None, **_k):
@@ -161,11 +162,9 @@ class FakeQuery:
             # The claim's `resolution=ignore-duplicates` insert returns the row it wrote.
             return SimpleNamespace(data=[self._upserted])
         if self.is_select and self.table_name == "trades":
-            rows = [dict(r) for r in self.sb.day_trades]
-            ticker = self.filters.get("ticker")
-            if ticker:
-                rows = [r for r in rows if r.get("ticker") == ticker]
-            return SimpleNamespace(data=rows)
+            return SimpleNamespace(data=self._trades_rows())
+        if self.is_select and self.table_name == "portfolios":
+            return SimpleNamespace(data=self._portfolio_rows())
         status = self.filters.get("status")
         if status == att.PENDING_OPEN:
             return SimpleNamespace(data=[dict(r) for r in self.sb.parked])
@@ -185,6 +184,47 @@ class FakeQuery:
             return SimpleNamespace(data=rows)
         return SimpleNamespace(data=[])
 
+    def _trades_rows(self) -> list[dict]:
+        rows = [dict(r) for r in self.sb.day_trades]
+        ticker = self.filters.get("ticker")
+        if ticker:
+            rows = [r for r in rows if r.get("ticker") == ticker]
+        floors = {key.split(".", 1)[1]: val for key, val in self.filters.items() if key.startswith("gte.")}
+        for column, floor in floors.items():
+            cutoff = _parse_stamp(floor)
+            if cutoff is None:
+                continue
+            rows = [r for r in rows if (stamp := _parse_stamp(r.get(column))) is not None and stamp >= cutoff]
+        portfolios = self.filters.get("portfolio_id")
+        if isinstance(portfolios, list):
+            rows = [r for r in rows if r.get("portfolio_id") in portfolios]
+        if "is.alpaca_status" in self.filters:
+            rows = [r for r in rows if r.get("alpaca_status") is None]
+        if "is.realized_pnl" in self.filters:
+            rows = [r for r in rows if r.get("realized_pnl") is None]
+        signals = self.filters.get("signal")
+        if isinstance(signals, list):
+            rows = [r for r in rows if r.get("signal") in signals]
+        return rows
+
+    def _portfolio_rows(self) -> list[dict]:
+        rows = [dict(r) for r in self.sb.portfolios]
+        owners = self.filters.get("owner_id")
+        if isinstance(owners, list):
+            rows = [r for r in rows if r.get("owner_id") in owners]
+        return rows
+
+
+def _parse_stamp(value: object) -> datetime | None:
+    """Parse a PostgREST timestamp the way the query's ``gte.`` filter compares it."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
 
 class FakeSB:
     """Just enough Supabase: records writes, serves queued receipt rows."""
@@ -197,18 +237,29 @@ class FakeSB:
         flatten_rows: list[dict] | None = None,
         recent_trades: list[dict] | None = None,
         day_trades: list[dict] | None = None,
+        portfolios: list[dict] | None = None,
+        fail_tables: set[str] | None = None,
     ) -> None:
         self.parked = parked or []
         self.dropped = dropped or []
         self.flatten_rows = flatten_rows or []
         self.recent_trades = recent_trades or []
         self.day_trades = day_trades or []
+        self.portfolios = portfolios or []
+        self.fail_tables = fail_tables or set()
         self.written: list[dict] = []
         self.updated: list[dict] = []
         self.on_conflict: str | None = None
 
     def table(self, name: str) -> FakeQuery:
-        return FakeQuery(self, name)
+        query = FakeQuery(self, name)
+        if name in self.fail_tables:
+
+            def _raise() -> None:
+                raise RuntimeError(f"{name} read failed")
+
+            query.execute = _raise  # type: ignore[method-assign]
+        return query
 
     def rows(self, kind: str | None = None) -> list[dict]:
         return [r for r in self.written if kind is None or r.get("kind") == kind]
@@ -635,7 +686,15 @@ async def test_flatten_skips_a_ledger_trade_whose_receipt_is_not_claimed_yet():
     secondary = FakeClient(account="PA3SECOND")
     broker = await _broker(primary, secondary)
     sb = FakeSB(
-        day_trades=[{"id": "t-live", "ticker": "SPY", "signal": "BUY", "alpaca_status": None}],
+        day_trades=[
+            {
+                "id": "t-live",
+                "ticker": "SPY",
+                "signal": "BUY",
+                "alpaca_status": None,
+                "executed_at": "2026-12-07T14:35:05+00:00",
+            }
+        ],
     )
 
     results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58"))

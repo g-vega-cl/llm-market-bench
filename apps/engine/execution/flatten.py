@@ -16,6 +16,8 @@ from core.config import logger
 from core.db import get_db_client
 from core.time_utils import EASTERN_TZ
 from execution.alpaca_broker import AlpacaBroker
+from execution.picks_close import is_trading_stamp
+from execution.picks_legs import PICKS_EXIT_ET, picks_model_tracks, picks_owner_id
 from execution.receipt_book import write_row as _write_attestation_row
 from execution.venue_side import PRIMARY, venue_side
 
@@ -316,20 +318,27 @@ def _stamped_today(row: dict[str, Any], day_start: datetime) -> bool:
 
 
 def _read_unsettled_trades(sb: Any, now: datetime) -> list[tuple[str, str, str]] | str:
-    """Today's ledger legs whose receipt has not been claimed yet, read once per pass.
+    """Today's ledger legs the flatten must not race yet, read once per pass.
 
-    ``execute_trade`` inserts the trade with a NULL ``alpaca_status`` and only then
-    submits the receipt, so that gap is the one moment a leg exists with no receipt row
-    to read. Returns ``(ticker, side, reason)`` rows, or a string when the read failed.
+    Two shapes block a ticker. A leg with a NULL ``alpaca_status``: ``execute_trade``
+    inserts the trade and only then submits its receipt, so that gap is the one moment
+    a leg exists with no receipt row to read. And, from the picks exit hour (15:57 ET),
+    a ``sys-picks-*`` entry still open in today's ledger: its close is written on the
+    hooks lane inside this window, after this snapshot, so the flatten must hold the
+    ticker until the exit legs exist and are attested (2026-12-17: the pass sold the
+    primary's KRE share at 15:57:44, the exit legs landed at 15:57:52, and the routed
+    SELL was refused `42210000 asset "KRE" cannot be sold short`). Returns
+    ``(ticker, side, reason)`` rows, or a string when a read failed.
     """
     if sb is None:
         return "trades unreadable"
+    day_start = _day_start_utc(now)
     try:
         res = (
             sb.table("trades")
             .select("id,ticker,signal,alpaca_status")
             .is_("alpaca_status", "null")
-            .gte("executed_at", _day_start_utc(now))
+            .gte("executed_at", day_start)
             .execute()
         )
     except Exception:
@@ -344,7 +353,68 @@ def _read_unsettled_trades(sb: Any, now: datetime) -> list[tuple[str, str, str]]
         unsettled.append(
             (str(row.get("ticker") or "").upper(), side, f"trade {row.get('id') or '?'} has no receipt yet")
         )
-    return unsettled
+    pending = _read_pending_picks_entries(sb, now)
+    if isinstance(pending, str):
+        return pending
+    return [*unsettled, *pending]
+
+
+def _read_pending_picks_entries(sb: Any, now: datetime) -> list[tuple[str, str, str]] | str:
+    """``sys-picks-*`` entries still open once the 15:57 ET exit hour is due.
+
+    The picks close runs on the hooks lane inside the flatten window and writes its exit
+    legs after this snapshot, so an open entry is the only advance signal that a receipt
+    for this ticker is still to come. The selection mirrors ``execute_picks_exits``: an
+    entry on a trading session on or before today closes at the next exit, including a
+    leg a missed close carried over, while a phantom stamp (a session that never traded)
+    is never closed by the lane and must not hold the flatten. Before the exit hour none
+    of this means anything (a 13:00 ET half day has no picks close).
+    """
+    if now.astimezone(EASTERN_TZ).time() < PICKS_EXIT_ET:
+        return []
+    today = now.astimezone(EASTERN_TZ).date().isoformat()
+    try:
+        res = (
+            sb.table("portfolios")
+            .select("id,owner_id")
+            .in_("owner_id", [picks_owner_id(track) for track in picks_model_tracks()])
+            .execute()
+        )
+    except Exception:
+        logger.exception("[Alpaca] Could not read the sys-picks portfolios before flattening")
+        return "sys-picks portfolios unreadable"
+    portfolio_ids = [str(row["id"]) for row in getattr(res, "data", None) or [] if row.get("id")]
+    if not portfolio_ids:
+        return []
+    try:
+        res = (
+            sb.table("trades")
+            .select("id,ticker,signal,executed_at")
+            .in_("portfolio_id", portfolio_ids)
+            .is_("realized_pnl", "null")
+            .in_("signal", ["BUY", "SHORT"])
+            .execute()
+        )
+    except Exception:
+        logger.exception("[Alpaca] Could not read today's sys-picks entries before flattening")
+        return "sys-picks entries unreadable"
+    pending: list[tuple[str, str, str]] = []
+    for row in getattr(res, "data", None) or []:
+        try:
+            side = venue_side(str(row.get("signal") or ""))
+        except ValueError:
+            continue
+        stamp = str(row.get("executed_at") or "")
+        if not is_trading_stamp(stamp) or stamp[:10] > today:
+            continue
+        pending.append(
+            (
+                str(row.get("ticker") or "").upper(),
+                side,
+                f"sys-picks exit for trade {row.get('id') or '?'} has no close leg yet",
+            )
+        )
+    return pending
 
 
 def _unsettled_reason(unsettled: list[tuple[str, str, str]], ticker: str) -> str | None:

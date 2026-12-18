@@ -1,5 +1,5 @@
 import type { ArenaPayload, PortfolioTrustAudit } from '@llm-market-bench/database';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { buildArenaFrame } from '../lib/arena-timeline';
 import { ArenaChartPanel } from './ArenaChartPanel';
@@ -295,5 +295,69 @@ describe('ArenaChartPanel', () => {
             Number(playheadLine?.getAttribute('x1')),
             1,
         );
+    });
+
+    it('holds the chart box with a skeleton until the frame is measured, then draws at the measured width', () => {
+        const originalResizeObserver = globalThis.ResizeObserver;
+        let trigger: ((width: number, height: number) => void) | null = null;
+        class ManualResizeObserver implements ResizeObserver {
+            constructor(private readonly callback: ResizeObserverCallback) {}
+            observe(target: Element) {
+                trigger = (width, height) => {
+                    this.callback(
+                        [
+                            {
+                                target,
+                                contentRect: {
+                                    width,
+                                    height,
+                                    top: 0,
+                                    left: 0,
+                                    bottom: height,
+                                    right: width,
+                                    x: 0,
+                                    y: 0,
+                                    toJSON: () => ({}),
+                                },
+                            } as unknown as ResizeObserverEntry,
+                        ],
+                        this,
+                    );
+                };
+            }
+            unobserve() {}
+            disconnect() {}
+        }
+        globalThis.ResizeObserver = ManualResizeObserver as unknown as typeof ResizeObserver;
+        try {
+            const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);
+            render(
+                <ArenaChartPanel
+                    payload={PAYLOAD}
+                    frame={frame}
+                    trustAudits={AUDITS}
+                    isPlaying={false}
+                    selectedPortfolioId={null}
+                    onTogglePlay={vi.fn()}
+                    onScrub={vi.fn()}
+                    onSelectPortfolio={vi.fn()}
+                />,
+            );
+
+            // No width yet (SSR + first hydrate): placeholder only, no 600-unit SVG.
+            expect(screen.getByTestId('arena-chart-skeleton')).toHaveClass('h-84');
+            expect(screen.queryByTestId('portfolio-comparison-svg')).not.toBeInTheDocument();
+
+            act(() => {
+                trigger?.(715, 336);
+            });
+
+            const svg = screen.getByTestId('portfolio-comparison-svg');
+            expect(svg).toHaveAttribute('width', '715');
+            expect(svg).toHaveAttribute('viewBox', '0 0 715 336');
+            expect(screen.queryByTestId('arena-chart-skeleton')).not.toBeInTheDocument();
+        } finally {
+            globalThis.ResizeObserver = originalResizeObserver;
+        }
     });
 });

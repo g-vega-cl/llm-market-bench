@@ -1,5 +1,5 @@
 import type { ArenaPayload, PortfolioTrustAudit } from '@llm-market-bench/database';
-import { Badge, Button } from '@llm-market-bench/ui-design-system';
+import { Badge, Button, Skeleton } from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { useChartFrameSize } from '~/features/portfolios/lib/use-chart-frame-size';
 import {
@@ -170,6 +170,11 @@ function ArenaLegendGrid({
     );
 }
 
+function playButtonLabel(isPlaying: boolean, atEnd: boolean): string {
+    if (isPlaying) return 'Pause';
+    return atEnd ? 'Replay' : 'Play';
+}
+
 export function ArenaChartPanel({
     payload,
     frame,
@@ -184,7 +189,11 @@ export function ArenaChartPanel({
     onSelectPortfolio,
 }: ArenaChartPanelProps) {
     const { frameRef, size } = useChartFrameSize();
-    const svgWidth = size.width > 120 ? size.width : 600;
+    // Until the frame is measured (SSR and the first hydrated render) we show a
+    // height-matched skeleton instead of drawing at a guessed 600-unit viewBox;
+    // the SVG only mounts once its box width is known.
+    const isMeasured = size.width > 120;
+    const svgWidth = size.width;
     const plotW = Math.max(80, svgWidth - PAD_LEFT - PAD_RIGHT);
     const excessPlotH = EXCESS_BOTTOM - PAD_TOP;
 
@@ -222,7 +231,7 @@ export function ArenaChartPanel({
     const xTicks = React.useMemo(() => buildXTicks(payload.sessions), [payload.sessions]);
     const showSubSession = isPlaying || effectiveProgress > frame.sessionIndex + 1e-6;
     const atEnd = totalSessions > 0 && frame.sessionIndex >= totalSessions - 1;
-    const playLabel = isPlaying ? 'Pause' : atEnd ? 'Replay' : 'Play';
+    const playLabel = playButtonLabel(isPlaying, atEnd);
     const auditedCount = Object.keys(trustAudits).length;
     const activeCurves = frame.curves.filter((c) => c.status !== 'exiting');
     const exitStatusText = buildExitStatusText(payload, frame);
@@ -258,7 +267,9 @@ export function ArenaChartPanel({
             </p>
 
             <div ref={frameRef} className="voxel-trough p-2 min-w-0">
-                {totalSessions === 0 || activeCurves.length === 0 ? (
+                {!isMeasured ? (
+                    <Skeleton variant="block" className="h-84" data-testid="arena-chart-skeleton" />
+                ) : totalSessions === 0 || activeCurves.length === 0 ? (
                     <div className="h-64 flex items-center justify-center px-4 text-center text-xs font-normal text-voxel-muted">
                         Awaiting portfolios clearing 60+ live sessions (~90 calendar days), 10+
                         trades, and 95%+ Alpaca receipt match since Dec 14.

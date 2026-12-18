@@ -9,7 +9,9 @@ on:
 jobs:
   post-analysis:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The per-trade LLM post-mortems run ~14 minutes. Keep enough headroom that
+    # a slower day still finishes instead of dying at the timeout.
+    timeout-minutes: 30
 
     defaults:
       run:
@@ -50,6 +52,30 @@ jobs:
           ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
         run: |
           python main.py post-analysis
+
+  # Separate job: the daily trust verdicts must not depend on how long the LLM
+  # post-mortems take, and a failed/cancelled post-analysis must not leave
+  # portfolio_trust_audits stale.
+  trust-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: apps/engine
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
 
       - name: Run portfolio and strategy trust audits
         env:

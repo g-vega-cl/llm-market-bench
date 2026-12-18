@@ -49,6 +49,13 @@ class _NotFound(Exception):
     status_code = 404
 
 
+class _InactiveAssetClient(FakeClient):
+    """A delisted/halted asset: the venue rejects every order for it (QRVO, 2026-12-18)."""
+
+    def get_asset(self, symbol):
+        return SimpleNamespace(symbol=symbol, shortable=False, status="inactive", tradable=False)
+
+
 class _ClassShareClient(FakeClient):
     """The ledger's BRK-B is a 404 at the venue; only the dotted class-share symbol resolves."""
 
@@ -291,3 +298,15 @@ async def test_asset_the_venue_does_not_know_is_not_kept():
 
     assert [(r["ticker"], r["qty"]) for r in results] == [("ZZZZ", 1)]
     assert _sides(primary) == {"sell"}, "no keep share for a symbol the venue cannot trade"
+
+
+async def test_inactive_asset_is_not_kept():
+    primary = _InactiveAssetClient(account="PA3PRIMARY", positions=[("QRVO", 1)], shortable=False)
+    secondary = FakeClient(account="PA3SECOND", shortable=False)
+    broker = await _broker(primary, secondary)
+    sb = _sb([_leg("QRVO", 6)])
+
+    results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58:00"))
+
+    assert [(r["ticker"], r["qty"]) for r in results] == [("QRVO", 1)]
+    assert _sides(primary) == {"sell"}, "an inactive asset cannot fill a top-up buy; do not hold a share"

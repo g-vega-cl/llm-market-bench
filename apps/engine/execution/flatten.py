@@ -550,6 +550,16 @@ def _not_shortable_for_keep(client: Any, ticker: str) -> bool:
     if asset is None:
         logger.warning("[Alpaca] Venue knows no asset for %s; not keeping a receipt share", ticker)
         return False
+    status = getattr(asset, "status", None)
+    status_text = str(getattr(status, "value", status)).lower() if status is not None else ""
+    if status_text and status_text != "active":
+        logger.warning("[Alpaca] %s is %s; not keeping a receipt share", ticker, status_text)
+        _SHORTABLE_CACHE[ticker] = (now + _SHORTABLE_TTL_SECONDS, False)
+        return False
+    if getattr(asset, "tradable", None) is False:
+        logger.warning("[Alpaca] %s is not tradable; not keeping a receipt share", ticker)
+        _SHORTABLE_CACHE[ticker] = (now + _SHORTABLE_TTL_SECONDS, False)
+        return False
     shortable = getattr(asset, "shortable", None)
     if shortable is None:
         logger.warning("[Alpaca] %s asset has no shortable flag; keeping any receipt share", ticker)

@@ -183,4 +183,26 @@ describe('ArenaReceiptsTape', () => {
         expect(screen.getByText('IWM').closest('li')).not.toHaveClass('tape-enter');
         expect(screen.getByText('SPY').closest('li')).not.toHaveClass('tape-enter');
     });
+
+    it('renders the selected portfolio filter inline in the header without adding a separate bar above the list', () => {
+        const onClearModelFilter = vi.fn();
+        const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', 'p1');
+        render(
+            <ArenaReceiptsTape
+                payload={PAYLOAD}
+                frame={frame}
+                tapeMode="playhead"
+                selectedPortfolioId="p1"
+                onTapeModeChange={vi.fn()}
+                onClearModelFilter={onClearModelFilter}
+            />,
+        );
+
+        const list = screen.getByTestId('arena-receipts-list');
+        const section = list.closest('section');
+        expect(section?.children).toHaveLength(3);
+        const clearBtn = screen.getByRole('button', { name: /All Top 5/i });
+        fireEvent.click(clearBtn);
+        expect(onClearModelFilter).toHaveBeenCalledTimes(1);
+    });
 });

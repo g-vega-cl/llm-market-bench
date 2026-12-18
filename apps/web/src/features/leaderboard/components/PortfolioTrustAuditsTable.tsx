@@ -8,6 +8,7 @@ import type {
 import {
     Badge,
     Button,
+    Select,
     Table,
     TableBody,
     TableCell,
@@ -115,7 +116,10 @@ function AuditTableRow({
     const isPos = audit.excess_return_pct >= 0;
 
     return (
-        <TableRow className="cursor-pointer" onClick={() => onOpen(audit.portfolio_id)}>
+        <TableRow
+            className="cursor-pointer active:bg-voxel-surface"
+            onClick={() => onOpen(audit.portfolio_id)}
+        >
             <TableCell>
                 <div className="flex flex-col gap-1 min-w-0">
                     <Link
@@ -229,14 +233,14 @@ export function PortfolioTrustAuditsTable({
         return subset;
     }, [enrichedRows, categoryFilter, gateFilter, sortBy]);
 
-    const gateButtons: Array<{ id: AuditGateFilter; label: string }> = [
-        { id: 'ALL', label: `All (${counts.all})` },
+    const gateOptions: Array<{ value: AuditGateFilter; label: string }> = [
+        { value: 'ALL', label: `All verdicts (${counts.all})` },
         ...(counts.promoted > 0
-            ? [{ id: 'PROMOTED' as const, label: `Promoted (${counts.promoted})` }]
+            ? [{ value: 'PROMOTED' as const, label: `Promoted (${counts.promoted})` }]
             : []),
-        { id: 'CLEARED', label: `>=60d & >=10 Trades (${counts.cleared})` },
-        { id: 'NO EDGE', label: `No Edge (${counts.noEdge})` },
-        { id: 'COLLECTING DATA', label: `Collecting (${counts.collecting})` },
+        { value: 'CLEARED', label: `Arena bar (${counts.cleared})` },
+        { value: 'NO EDGE', label: `No Edge (${counts.noEdge})` },
+        { value: 'COLLECTING DATA', label: `Collecting (${counts.collecting})` },
     ];
 
     return (
@@ -257,20 +261,13 @@ export function PortfolioTrustAuditsTable({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                        {gateButtons.map((btn) => (
-                            <Button
-                                key={btn.id}
-                                type="button"
-                                size="sm"
-                                variant={gateFilter === btn.id ? 'solid' : 'outline'}
-                                colorScheme={gateFilter === btn.id ? 'accent' : 'neutral'}
-                                aria-pressed={gateFilter === btn.id}
-                                onClick={() => setGateFilter(btn.id)}
-                            >
-                                {btn.label}
-                            </Button>
-                        ))}
+                    <div className="min-w-0 shrink-0">
+                        <Select
+                            aria-label="Filter by verdict gate"
+                            value={gateFilter}
+                            options={gateOptions}
+                            onChange={(e) => setGateFilter(e.target.value as AuditGateFilter)}
+                        />
                     </div>
 
                     <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">

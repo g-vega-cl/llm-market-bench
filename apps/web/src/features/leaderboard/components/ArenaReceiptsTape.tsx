@@ -184,9 +184,26 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
         >
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <div className="flex flex-col gap-1 min-w-0">
-                    <h2 id="arena-receipts-heading" className="text-sm font-bold text-voxel-ink">
-                        Trade Receipts
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <h2
+                            id="arena-receipts-heading"
+                            className="text-sm font-bold text-voxel-ink"
+                        >
+                            Trade Receipts
+                        </h2>
+                        {selectedName ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                colorScheme="accent"
+                                aria-label={`Clear ${selectedName} filter and show All Top 5`}
+                                onClick={onClearModelFilter}
+                            >
+                                {selectedName} · All Top 5
+                            </Button>
+                        ) : null}
+                    </div>
                     <p
                         data-testid="arena-tape-subtitle"
                         className="text-xs font-normal font-mono text-voxel-muted tabular-nums"
@@ -218,23 +235,6 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     </Button>
                 </div>
             </div>
-
-            {selectedName ? (
-                <div className="voxel-trough px-3 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0">
-                    <span className="text-xs font-normal font-mono text-voxel-ink truncate">
-                        Filtered to {selectedName}
-                    </span>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        colorScheme="neutral"
-                        onClick={onClearModelFilter}
-                    >
-                        Show all Top 5
-                    </Button>
-                </div>
-            ) : null}
 
             {frame.visibleTrades.length === 0 ? (
                 <div className="voxel-trough p-4 text-xs font-normal text-voxel-muted h-128 overflow-y-auto">

@@ -84,26 +84,12 @@
         );
     }
 
-    /* Cedar Ridge drift: one transform per plane, all reading the same pointer
-       sample. `useCedarRidgeDrift` writes --cr-px/--cr-py on the root; each
-       plane scales them by its own --cr-depth. */
+    /* Cedar Ridge drift: `useCedarRidgeDrift` writes `translate3d(...)` directly
+       onto each `.cr-layer` (using `data-depth` and `data-anchor-bottom`) so
+       pointer/scroll updates never force full-subtree custom-property recalc. */
     .cedar-ridge .cr-layer {
-        transform: translate3d(
-            calc(var(--cr-px, 0) * var(--cr-depth, 0) * 1px),
-            calc(var(--cr-py, 0) * var(--cr-depth, 0) * 1px),
-            0
-        );
         transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
         will-change: transform;
-    }
-
-    /* The forest floor closes the bottom of the stage, so it must never lift
-       off that edge: the scroll term in `useCedarRidgeDrift` raises every layer
-       by scrollY × depth, and a plane that drifts up leaves the sky gradient
-       visible underneath it as a bright seam at the end of the page scroll.
-       Horizontal drift (pointer parallax) stays. */
-    .cedar-ridge .cr-layer.cr-anchor-bottom {
-        transform: translate3d(calc(var(--cr-px, 0) * var(--cr-depth, 0) * 1px), 0, 0);
     }
 
     /* A frozen scene needs no compositor backing store. */

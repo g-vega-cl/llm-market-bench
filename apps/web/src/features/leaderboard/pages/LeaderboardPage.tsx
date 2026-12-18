@@ -36,7 +36,6 @@ interface LeaderboardPageProps {
 
 const SWEEP_DURATION_MS = 16_000;
 const SWAP_DWELL_MS = 900;
-const SWEEP_SESSION_KEY = 'benchify:homepage-sweep-played';
 
 type PlaybackPhase =
     | { kind: 'sweep' }
@@ -128,9 +127,6 @@ function advancePlaybackStep({
     };
 }
 
-const useIsomorphicLayoutEffect =
-    typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
-
 export function LeaderboardPage({
     initialData,
     initialAtmosphere,
@@ -181,7 +177,6 @@ export function LeaderboardPage({
     const [tapeMode, setTapeMode] = React.useState<'playhead' | 'latest'>('playhead');
     const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
 
-    const hasStartedIntroRef = React.useRef(false);
     const progressRef = React.useRef<number>(finalIndex);
     const phaseRef = React.useRef<PlaybackPhase>({ kind: 'sweep' });
     const dwelledSessionRef = React.useRef<number>(-1);
@@ -190,33 +185,9 @@ export function LeaderboardPage({
 
     const sessionIndex = Math.min(finalIndex, Math.max(0, Math.floor(playheadProgress + 1e-6)));
 
-    // Start the one-shot 16s replay before paint, once per browser session
-    // (skipped on SSR, prefers-reduced-motion, and repeat visits).
-    useIsomorphicLayoutEffect(() => {
-        if (hasStartedIntroRef.current || totalSessions <= 1) return;
-        hasStartedIntroRef.current = true;
-        if (typeof window === 'undefined') return;
-        const reduced =
-            typeof window.matchMedia === 'function' &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (reduced) return;
-        try {
-            if (window.sessionStorage.getItem(SWEEP_SESSION_KEY)) return;
-            window.sessionStorage.setItem(SWEEP_SESSION_KEY, '1');
-        } catch {
-            // Storage can be unavailable (blocked/private); still allow the replay.
-        }
-
-        progressRef.current = 0;
-        dwelledSessionRef.current = -1;
-        phaseRef.current = { kind: 'sweep' };
-        setPlayheadProgress(0);
-        setIsSwapDwelling(false);
-        setIsPlaying(true);
-    }, [totalSessions]);
-
-    // Drive the one-shot 16s sweep and its 900ms swap dwells via one RAF clock;
-    // the final session ends playback instead of looping back to Session 1.
+    // Drive the on-demand 16s sweep and its 900ms swap dwells via one RAF clock;
+    // first load opens settled on today's live session, and playback settles on
+    // the final session instead of looping back to Session 1.
     React.useEffect(() => {
         if (!isPlaying || totalSessions <= 1) return;
 

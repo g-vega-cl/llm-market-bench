@@ -75,7 +75,7 @@ export function CedarRidgeBackdrop({
             )}
         >
             {/* Plane 0 · stars and moon */}
-            <div className="cr-layer absolute inset-0 [--cr-depth:0.05]">
+            <div className="cr-layer absolute inset-0" data-depth="0.05">
                 <div className="cr-stars absolute inset-x-0 top-0 h-[55%]">
                     <div className="cr-star absolute top-[12%] left-[14%] h-1 w-1 bg-voxel-ink" />
                     <div className="cr-star absolute top-[18%] left-[29%] h-1 w-1 bg-voxel-ink/70 [animation-delay:-1.4s]" />
@@ -89,7 +89,7 @@ export function CedarRidgeBackdrop({
             </div>
 
             {/* Plane 1 · cloud bank and a gliding bird */}
-            <div className="cr-layer absolute inset-x-0 top-0 h-[46%] [--cr-depth:0.12]">
+            <div className="cr-layer absolute inset-x-0 top-0 h-[46%]" data-depth="0.12">
                 <svg
                     aria-hidden="true"
                     focusable="false"
@@ -140,7 +140,7 @@ export function CedarRidgeBackdrop({
             </div>
 
             {/* Plane 2 · far mountain range, warmed at its base by the horizon */}
-            <div className="cr-layer absolute inset-x-[-6%] bottom-[22%] h-[40%] [--cr-depth:0.2]">
+            <div className="cr-layer absolute inset-x-[-6%] bottom-[22%] h-[40%]" data-depth="0.2">
                 <svg
                     aria-hidden="true"
                     focusable="false"
@@ -164,7 +164,7 @@ export function CedarRidgeBackdrop({
             </div>
 
             {/* Plane 3 · pine ridge and the lookout tower */}
-            <div className="cr-layer absolute inset-x-[-6%] bottom-[14%] h-[34%] [--cr-depth:0.36]">
+            <div className="cr-layer absolute inset-x-[-6%] bottom-[14%] h-[34%]" data-depth="0.36">
                 <svg
                     aria-hidden="true"
                     focusable="false"
@@ -213,7 +213,11 @@ export function CedarRidgeBackdrop({
                 for the device-pixel snapping case, which loses a row whenever
                 the stage height is not a whole device row. The stage clips the
                 overhang. */}
-            <div className="cr-layer cr-anchor-bottom absolute inset-x-[-6%] -bottom-px h-[calc(14%+1px)] [--cr-depth:0.56]">
+            <div
+                className="cr-layer cr-anchor-bottom absolute inset-x-[-6%] -bottom-px h-[calc(14%+1px)]"
+                data-depth="0.56"
+                data-anchor-bottom="true"
+            >
                 <div className="absolute inset-x-0 top-0 h-3 border-t border-voxel-bevel-hi/50 bg-voxel-surface" />
                 <div className="cr-ground absolute inset-x-0 top-3 bottom-0 bg-voxel-trough" />
                 <div className="cr-near-fade absolute inset-x-0 top-3 bottom-0" />
@@ -264,7 +268,7 @@ export function CedarRidgeBackdrop({
             </div>
 
             {/* Plane 5 · meadow fauna */}
-            <div className="cr-layer absolute inset-x-0 bottom-[11%] h-24 [--cr-depth:0.74]">
+            <div className="cr-layer absolute inset-x-0 bottom-[11%] h-24" data-depth="0.74">
                 <CedarMeadowFauna />
             </div>
         </div>

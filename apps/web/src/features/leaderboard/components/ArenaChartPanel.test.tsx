@@ -189,7 +189,12 @@ describe('ArenaChartPanel', () => {
 
         const legend = screen.getByTestId('arena-top5-legend');
         expect(legend.className).toContain('grid');
+        expect(legend.className).not.toContain('min-h-48');
         expect(legend.innerHTML).not.toContain('max-w-64');
+        expect(
+            screen.queryByText(/Filtered to portfolios clearing the Arena bar/i),
+        ).not.toBeInTheDocument();
+        expect(screen.getByTestId('arena-significance-bar').textContent).not.toContain('·');
         expect(screen.getByText('#2 DeepSeek V4')).toBeInTheDocument();
         expect(screen.getByText('+0.0% [IN]')).toBeInTheDocument();
 
@@ -359,5 +364,86 @@ describe('ArenaChartPanel', () => {
         } finally {
             globalThis.ResizeObserver = originalResizeObserver;
         }
+    });
+
+    it('captures the pointer while scrubbing so leaving the SVG does not break drag, and isolates a curve on mouse hover', () => {
+        const onScrub = vi.fn();
+        const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);
+        const { container } = render(
+            <ArenaChartPanel
+                payload={PAYLOAD}
+                frame={frame}
+                trustAudits={AUDITS}
+                isPlaying={false}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onScrub={onScrub}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        const svg = screen.getByTestId('portfolio-comparison-svg') as unknown as SVGSVGElement;
+        const captured = new Set<number>();
+        const setPointerCapture = vi.fn((id: number) => {
+            captured.add(id);
+        });
+        const releasePointerCapture = vi.fn((id: number) => {
+            captured.delete(id);
+        });
+        const hasPointerCapture = vi.fn((id: number) => captured.has(id));
+        svg.setPointerCapture = setPointerCapture;
+        svg.releasePointerCapture = releasePointerCapture;
+        svg.hasPointerCapture = hasPointerCapture;
+        svg.getBoundingClientRect = () =>
+            ({
+                left: 0,
+                top: 0,
+                width: 600,
+                height: 336,
+                right: 600,
+                bottom: 336,
+                x: 0,
+                y: 0,
+                toJSON: () => ({}),
+            }) as DOMRect;
+
+        // Non-primary button (right-click) must not start a scrub drag.
+        fireEvent.pointerDown(svg, { pointerId: 3, button: 2, clientX: 50 });
+        expect(setPointerCapture).not.toHaveBeenCalled();
+        expect(onScrub).not.toHaveBeenCalled();
+
+        // Primary drag captures pointer and survives leaving SVG bounds.
+        fireEvent.pointerDown(svg, { pointerId: 7, button: 0, clientX: 50 });
+        expect(setPointerCapture).toHaveBeenCalledWith(7);
+        fireEvent.pointerLeave(svg, { pointerId: 7 });
+        fireEvent.pointerMove(svg, { pointerId: 7, clientX: 580 });
+        expect(onScrub).toHaveBeenLastCalledWith(1);
+        fireEvent.pointerUp(svg, { pointerId: 7 });
+        expect(releasePointerCapture).toHaveBeenCalledWith(7);
+
+        // Losing pointer capture (e.g. Alt-Tab / context menu) clears the drag latch cleanly.
+        onScrub.mockClear();
+        releasePointerCapture.mockClear();
+        fireEvent.pointerDown(svg, { pointerId: 9, button: 0, clientX: 50 });
+        captured.delete(9);
+        fireEvent(svg, new Event('lostpointercapture', { bubbles: true }));
+        onScrub.mockClear();
+        fireEvent.pointerMove(svg, { pointerId: 9, clientX: 580 });
+        expect(onScrub).not.toHaveBeenCalled();
+        expect(releasePointerCapture).not.toHaveBeenCalled();
+
+        // Hovering a legend item with a mouse pointer isolates that curve and dims siblings.
+        const btn1 = screen.getByRole('button', { name: /#1 Gemini 3.5 Flash Lite/ });
+        fireEvent.pointerEnter(btn1, { pointerType: 'mouse' });
+        const curves = Array.from(container.querySelectorAll('g[data-curve-status]'));
+        const opacities = curves.map((node) => node.getAttribute('opacity'));
+        expect(opacities).toContain('0.25');
+        fireEvent.pointerLeave(btn1, { pointerType: 'mouse' });
+        const restored = Array.from(
+            container.querySelectorAll(
+                'g[data-curve-status="active"], g[data-curve-status="entering"]',
+            ),
+        ).map((node) => node.getAttribute('opacity'));
+        expect(restored.every((op) => op === '1')).toBe(true);
     });
 });

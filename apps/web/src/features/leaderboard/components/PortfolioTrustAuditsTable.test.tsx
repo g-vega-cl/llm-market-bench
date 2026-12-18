@@ -113,11 +113,12 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.getByText('42 / 163d')).toBeInTheDocument();
         expect(screen.getByText('+13.55%')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'No Edge (1)' }));
+        const gateSelect = screen.getByLabelText('Filter by verdict gate');
+        fireEvent.change(gateSelect, { target: { value: 'NO EDGE' } });
         expect(screen.queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
         expect(screen.getByText('Sys Sector Uncorr 7d')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'All (2)' }));
+        fireEvent.change(gateSelect, { target: { value: 'ALL' } });
         fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
         expect(screen.getByText('Gemini (flash-lite)')).toBeInTheDocument();
         expect(screen.queryByText('Sys Sector Uncorr 7d')).not.toBeInTheDocument();
@@ -186,7 +187,7 @@ describe('PortfolioTrustAuditsTable', () => {
         );
 
         // 7 audits minus 1 archived = 6 rows (incl. the no-meta row).
-        expect(screen.getByRole('button', { name: 'All (6)' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'All verdicts (6)' })).toBeInTheDocument();
         expect(screen.queryByText('Archived DeepSeek')).not.toBeInTheDocument();
         expect(screen.queryByText('38f1d477')).not.toBeInTheDocument();
         // No-meta row keeps its full id, never an 8-char slice, and counts as System.

@@ -365,6 +365,13 @@ export function ArenaPlotCanvas({
         onScrub(Math.round(ratio * (totalSessions - 1)));
     };
 
+    const releaseDrag = (e: React.PointerEvent<SVGSVGElement>) => {
+        draggingRef.current = false;
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
+        }
+    };
+
     return (
         <svg
             data-testid="portfolio-comparison-svg"
@@ -375,22 +382,18 @@ export function ArenaPlotCanvas({
             role="img"
             aria-label="180-day live Top 5 Trustworthy active excess return against SPY benchmark"
             onPointerDown={(e) => {
+                if (e.button !== 0) return;
                 draggingRef.current = true;
+                e.currentTarget.setPointerCapture?.(e.pointerId);
                 scrubFromClientX(e.clientX, e.currentTarget);
             }}
             onPointerMove={(e) => {
                 if (!draggingRef.current) return;
                 scrubFromClientX(e.clientX, e.currentTarget);
             }}
-            onPointerUp={() => {
-                draggingRef.current = false;
-            }}
-            onPointerCancel={() => {
-                draggingRef.current = false;
-            }}
-            onPointerLeave={() => {
-                draggingRef.current = false;
-            }}
+            onPointerUp={releaseDrag}
+            onPointerCancel={releaseDrag}
+            onLostPointerCapture={releaseDrag}
         >
             {yTicks.map((tick) => {
                 const y = yForValue(tick);

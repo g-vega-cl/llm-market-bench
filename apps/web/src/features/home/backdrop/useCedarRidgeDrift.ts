@@ -7,48 +7,99 @@ const SCROLL_PX = 18;
 /** Scroll distance over which the scroll term reaches full strength. */
 const SCROLL_RANGE_PX = 400;
 
+interface DriftLayer {
+    el: HTMLElement;
+    depth: number;
+    anchorBottom: boolean;
+}
+
+function collectDriftLayers(root: HTMLElement): DriftLayer[] {
+    return Array.from(root.querySelectorAll<HTMLElement>('.cr-layer')).map((el) => ({
+        el,
+        depth: Number.parseFloat(el.dataset.depth ?? '0') || 0,
+        anchorBottom: el.dataset.anchorBottom === 'true',
+    }));
+}
+
+function applyLayerTransforms(layers: DriftLayer[], x: number, y: number) {
+    for (const layer of layers) {
+        const dx = (x * layer.depth).toFixed(2);
+        const dy = layer.anchorBottom ? '0' : (y * layer.depth).toFixed(2);
+        layer.el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
+}
+
+function clearLayerTransforms(layers: DriftLayer[]) {
+    for (const layer of layers) {
+        layer.el.style.transform = '';
+    }
+}
+
+function observeBackdropVisibility(
+    root: HTMLElement,
+    onChange: (visible: boolean) => void,
+): IntersectionObserver | null {
+    if (typeof IntersectionObserver !== 'function') return null;
+    const observer = new IntersectionObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        if (entry) onChange(entry.isIntersecting);
+    });
+    observer.observe(root);
+    return observer;
+}
+
 /**
- * Writes drift into two CSS custom properties on the Cedar Ridge root so every
- * plane reads the same values through `--cr-depth` and no per-layer JS runs.
+ * Applies parallax drift directly to each `.cr-layer` node (`transform`) instead
+ * of mutating CSS custom properties on the parent root, avoiding full-subtree
+ * style recalculation on every frame.
  *
  * The offset is **derived, never accumulated**: `pointerX`/`pointerY` hold the
- * last pointer sample, and `write()` recomputes both custom properties from
- * that sample *plus* the current `scrollY`. That makes the hook idempotent —
- * replaying a scroll event at an unchanged `scrollY` yields the same number.
- * An `y -= scrollTerm()` accumulator does not: each scroll event subtracts
- * again, and on touch devices no pointermove ever arrives to re-derive it, so
- * the scene walks off the stage.
+ * last mouse pointer sample, and `write()` recomputes each layer's transform
+ * from that sample *plus* the current `scrollY`.
  *
- * Nothing moves while paused, while the document is hidden, or under
- * `prefers-reduced-motion`; every one of those settles to 0.
- *
- * Returns the ref to attach to the backdrop root.
+ * Nothing moves on coarse/touch pointers (`(hover: hover) and (pointer: fine)`
+ * required), while offscreen (`IntersectionObserver`), while paused, while the
+ * document is hidden, or under `prefers-reduced-motion`.
  */
 export function useCedarRidgeDrift(paused: boolean) {
     const ref = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        const el = ref.current;
-        if (!el) return;
+        const root = ref.current;
+        if (!root) return;
 
-        const reduce =
-            typeof window.matchMedia === 'function'
-                ? window.matchMedia('(prefers-reduced-motion: reduce)')
-                : null;
+        const layers = collectDriftLayers(root);
+        const match =
+            typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null;
+        const finePointer = match ? match('(hover: hover) and (pointer: fine)') : null;
+        if (finePointer && !finePointer.matches) {
+            clearLayerTransforms(layers);
+            return;
+        }
+
+        const reduce = match ? match('(prefers-reduced-motion: reduce)') : null;
         let frame = 0;
         let pointerX = 0;
         let pointerY = 0;
+        let isVisible = true;
 
-        const frozen = () => paused || (reduce?.matches ?? false) || document.hidden;
-
+        const frozen = () => paused || (reduce?.matches ?? false) || document.hidden || !isVisible;
         const scrollTerm = () => Math.min(1, window.scrollY / SCROLL_RANGE_PX) * SCROLL_PX;
+
+        const cancelPending = () => {
+            if (frame !== 0) {
+                cancelAnimationFrame(frame);
+                frame = 0;
+            }
+        };
 
         const write = () => {
             frame = 0;
-            const x = frozen() ? 0 : pointerX;
-            const y = frozen() ? 0 : pointerY - scrollTerm();
-            el.style.setProperty('--cr-px', x.toFixed(2));
-            el.style.setProperty('--cr-py', y.toFixed(2));
+            if (frozen()) {
+                clearLayerTransforms(layers);
+                return;
+            }
+            applyLayerTransforms(layers, pointerX, pointerY - scrollTerm());
         };
 
         const schedule = () => {
@@ -56,40 +107,42 @@ export function useCedarRidgeDrift(paused: boolean) {
         };
 
         const onPointer = (event: PointerEvent) => {
-            if (frozen()) return;
+            if ((event.pointerType && event.pointerType !== 'mouse') || frozen()) return;
             pointerX = -(event.clientX / window.innerWidth - 0.5) * POINTER_PX;
             pointerY = -(event.clientY / window.innerHeight - 0.5) * POINTER_PX * 0.5;
             schedule();
         };
 
-        // Scroll contributes only to the derived term, so the pending write
-        // recomputes it; nothing is added to a running total.
         const onScroll = () => {
-            if (frozen()) return;
+            if (!frozen()) schedule();
+        };
+
+        const onVisibilityToggle = (nextVisible: boolean) => {
+            if (nextVisible === isVisible) return;
+            isVisible = nextVisible;
+            if (!isVisible) {
+                cancelPending();
+                clearLayerTransforms(layers);
+                return;
+            }
             schedule();
         };
 
-        // A backgrounded tab keeps its last offset; hide/unhide both settle.
-        const onVisibility = () => {
-            schedule();
-        };
+        const observer = observeBackdropVisibility(root, onVisibilityToggle);
+        if (frozen()) clearLayerTransforms(layers);
 
-        const onPreference = () => {
-            schedule();
-        };
-
-        schedule();
         window.addEventListener('pointermove', onPointer, { passive: true });
         window.addEventListener('scroll', onScroll, { passive: true });
-        document.addEventListener('visibilitychange', onVisibility);
-        reduce?.addEventListener('change', onPreference);
+        document.addEventListener('visibilitychange', schedule);
+        reduce?.addEventListener('change', schedule);
 
         return () => {
+            observer?.disconnect();
             window.removeEventListener('pointermove', onPointer);
             window.removeEventListener('scroll', onScroll);
-            document.removeEventListener('visibilitychange', onVisibility);
-            reduce?.removeEventListener('change', onPreference);
-            if (frame !== 0) cancelAnimationFrame(frame);
+            document.removeEventListener('visibilitychange', schedule);
+            reduce?.removeEventListener('change', schedule);
+            cancelPending();
         };
     }, [paused]);
 

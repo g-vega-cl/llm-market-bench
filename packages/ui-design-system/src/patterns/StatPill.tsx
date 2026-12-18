@@ -33,7 +33,7 @@ export function StatPill({
             type="button"
             onClick={onClick}
             className={cn(
-                'voxel-btn rounded-none flex items-center gap-2 px-3 py-1.5 bg-voxel-surface transition-all duration-150 cursor-pointer',
+                'voxel-btn rounded-none flex items-center gap-2 px-3 py-1.5 bg-voxel-surface transition-colors duration-150 cursor-pointer',
                 isActive ? 'border-accent bg-voxel-elevated' : 'hover:bg-voxel-elevated',
                 className,
             )}

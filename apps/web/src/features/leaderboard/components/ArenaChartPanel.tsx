@@ -79,22 +79,22 @@ function ArenaSignificanceBanner({
     return (
         <div
             data-testid="arena-significance-bar"
-            className="voxel-trough px-3 py-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-xs font-normal text-voxel-muted min-w-0"
+            className="voxel-trough px-3 py-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-xs font-normal text-voxel-muted min-w-0"
         >
             <span className="text-voxel-ink whitespace-nowrap">
                 {sig.promotedCount}/{sig.auditedCount} PROMOTED
             </span>
             <span className="text-accent whitespace-nowrap">
-                · {eligibleCount}/{sig.auditedCount} cleared Arena bar
+                {eligibleCount}/{sig.auditedCount} cleared Arena bar
             </span>
             <span className="whitespace-nowrap">
-                · Leader {formatSignedPct(sig.best.excessReturnPct)}
+                Leader {formatSignedPct(sig.best.excessReturnPct)}
             </span>
             <span className="whitespace-nowrap">
-                · p_seq {sig.best.pSeq.toFixed(3)} {horizon}
+                p_seq {sig.best.pSeq.toFixed(3)} {horizon}
             </span>
-            <span className="whitespace-nowrap">· {noEdge} NO EDGE</span>
-            <span className="whitespace-nowrap">· {collecting} COLLECTING</span>
+            <span className="whitespace-nowrap">{noEdge} NO EDGE</span>
+            <span className="whitespace-nowrap">{collecting} COLLECTING</span>
         </div>
     );
 }
@@ -120,16 +120,18 @@ function ArenaLegendGrid({
     selectedPortfolioId,
     isSwapDwelling,
     onSelectPortfolio,
+    onHoverPortfolio,
 }: {
     activeCurves: ArenaCurveState[];
     selectedPortfolioId: string | null;
     isSwapDwelling: boolean;
     onSelectPortfolio: (portfolioId: string | null) => void;
+    onHoverPortfolio: (portfolioId: string | null) => void;
 }) {
     return (
         <div
             data-testid="arena-top5-legend"
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2 min-h-48 content-start min-w-0"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2 content-start min-w-0"
         >
             {activeCurves.map((curve) => {
                 const isSelected = selectedPortfolioId === curve.portfolioId;
@@ -144,6 +146,12 @@ function ArenaLegendGrid({
                         colorScheme={colorScheme}
                         aria-pressed={isSelected}
                         onClick={() => onSelectPortfolio(isSelected ? null : curve.portfolioId)}
+                        onPointerEnter={(e) => {
+                            if (e.pointerType === 'mouse') onHoverPortfolio(curve.portfolioId);
+                        }}
+                        onPointerLeave={(e) => {
+                            if (e.pointerType === 'mouse') onHoverPortfolio(null);
+                        }}
                         className="font-mono w-full min-h-14 !justify-between items-center text-left gap-2"
                     >
                         <span className="flex items-center gap-2 min-w-0">
@@ -172,7 +180,7 @@ function ArenaLegendGrid({
 
 function playButtonLabel(isPlaying: boolean, atEnd: boolean): string {
     if (isPlaying) return 'Pause';
-    return atEnd ? 'Replay' : 'Play';
+    return atEnd ? 'Replay 180D' : 'Play';
 }
 
 export function ArenaChartPanel({
@@ -189,6 +197,13 @@ export function ArenaChartPanel({
     onSelectPortfolio,
 }: ArenaChartPanelProps) {
     const { frameRef, size } = useChartFrameSize();
+    const [hoveredPortfolioId, setHoveredPortfolioId] = React.useState<string | null>(null);
+    const activeCurves = frame.curves.filter((c) => c.status !== 'exiting');
+    const validHoverId =
+        hoveredPortfolioId && activeCurves.some((c) => c.portfolioId === hoveredPortfolioId)
+            ? hoveredPortfolioId
+            : null;
+    const highlightedPortfolioId = selectedPortfolioId ?? validHoverId;
     // Until the frame is measured (SSR and the first hydrated render) we show a
     // height-matched skeleton instead of drawing at a guessed 600-unit viewBox;
     // the SVG only mounts once its box width is known.
@@ -232,8 +247,6 @@ export function ArenaChartPanel({
     const showSubSession = isPlaying || effectiveProgress > frame.sessionIndex + 1e-6;
     const atEnd = totalSessions > 0 && frame.sessionIndex >= totalSessions - 1;
     const playLabel = playButtonLabel(isPlaying, atEnd);
-    const auditedCount = Object.keys(trustAudits).length;
-    const activeCurves = frame.curves.filter((c) => c.status !== 'exiting');
     const exitStatusText = buildExitStatusText(payload, frame);
 
     return (
@@ -258,14 +271,6 @@ export function ArenaChartPanel({
 
             <ArenaSignificanceBanner trustAudits={trustAudits} />
 
-            <p className="text-xs font-normal text-voxel-muted min-w-0">
-                Filtered to portfolios clearing the Arena bar (60+ live sessions / ~90 calendar
-                days, 10+ trades, 95%+ Alpaca receipts since Dec 14).{' '}
-                {auditedCount > 0
-                    ? `All ${auditedCount} audited portfolios remain in the table below.`
-                    : 'Audited portfolios remain in the table below.'}
-            </p>
-
             <div ref={frameRef} className="voxel-trough p-2 min-w-0">
                 {!isMeasured ? (
                     <Skeleton variant="block" className="h-84" data-testid="arena-chart-skeleton" />
@@ -289,7 +294,7 @@ export function ArenaChartPanel({
                         yForValue={yForValue}
                         effectiveProgress={effectiveProgress}
                         showSubSession={showSubSession}
-                        selectedPortfolioId={selectedPortfolioId}
+                        selectedPortfolioId={highlightedPortfolioId}
                         isSwapDwelling={isSwapDwelling}
                         onScrub={onScrub}
                     />
@@ -302,6 +307,7 @@ export function ArenaChartPanel({
                     selectedPortfolioId={selectedPortfolioId}
                     isSwapDwelling={isSwapDwelling}
                     onSelectPortfolio={onSelectPortfolio}
+                    onHoverPortfolio={setHoveredPortfolioId}
                 />
                 <p
                     data-testid="arena-exit-status"

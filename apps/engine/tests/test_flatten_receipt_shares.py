@@ -11,6 +11,7 @@ Hermetic: fake clients and a fake receipt book, no network, no sleeps.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -42,6 +43,19 @@ class _CountingAssetClient(FakeClient):
     def get_asset(self, symbol):
         self.asset_calls += 1
         return super().get_asset(symbol)
+
+
+class _NotFound(Exception):
+    status_code = 404
+
+
+class _ClassShareClient(FakeClient):
+    """The ledger's BRK-B is a 404 at the venue; only the dotted class-share symbol resolves."""
+
+    def get_asset(self, symbol):
+        if symbol == "BRK-B":
+            raise _NotFound("asset not found for BRK-B")
+        return SimpleNamespace(symbol=symbol, shortable=True)
 
 
 def _sb(positions=None, portfolios=None, **kwargs) -> FakeSB:
@@ -249,3 +263,31 @@ async def test_top_up_verifies_accounts_and_continues_the_flatten_sequence():
     assert _cids(primary) == {"flatten__XBI__20261207__A__2"}, "the day's existing flatten seq must be seen"
     rows = sb.rows("flatten")
     assert rows and rows[-1]["venue_account"] == "PA3PRIMARY", "the row is keyed by account number, not label"
+
+
+async def test_class_share_ticker_resolves_through_the_dot_form():
+    primary = _ClassShareClient(account="PA3PRIMARY", positions=[("BRK-B", 1)])
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    sb = _sb([_leg("BRK-B")])
+
+    results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58:00"))
+
+    assert [(r["ticker"], r["qty"]) for r in results] == [("BRK-B", 1)]
+    assert _sides(primary) == {"sell"}, "BRK.B is shortable; the primary needs no receipt share"
+
+
+async def test_asset_the_venue_does_not_know_is_not_kept():
+    class _UnknownAssetClient(FakeClient):
+        def get_asset(self, symbol):
+            raise _NotFound("asset not found")
+
+    primary = _UnknownAssetClient(account="PA3PRIMARY", positions=[("ZZZZ", 1)], shortable=False)
+    secondary = FakeClient(account="PA3SECOND")
+    broker = await _broker(primary, secondary)
+    sb = _sb([_leg("ZZZZ")])
+
+    results = await att.flatten_receipts(broker=broker, sb=sb, now_utc=_at("15:58:00"))
+
+    assert [(r["ticker"], r["qty"]) for r in results] == [("ZZZZ", 1)]
+    assert _sides(primary) == {"sell"}, "no keep share for a symbol the venue cannot trade"

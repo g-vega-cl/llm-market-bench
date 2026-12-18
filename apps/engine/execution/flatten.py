@@ -528,17 +528,28 @@ def _not_shortable_for_keep(client: Any, ticker: str) -> bool:
     order), but the keep set cannot: dropping the ticker because the asset read failed sells
     the very share a later exit needs. So an unreadable asset keeps the share, and a
     successful read is cached per process (`_SHORTABLE_CACHE`) because the receipt loop
-    re-enters the flatten every 5 s inside the window.
+    re-enters the flatten every 5 s inside the window. A 404 is not a read failure: the
+    ledger writes class shares with a hyphen (`BRK-B`) while the venue knows them with a
+    dot (`BRK.B`), so the lookup retries that form and a symbol the venue knows in neither
+    form is unkeepable (no order could carry it).
     """
     cached = _SHORTABLE_CACHE.get(ticker)
     now = time.monotonic()
     if cached is not None and cached[0] > now:
         return cached[1]
-    try:
-        asset = client.get_asset(ticker)
-    except Exception:
-        logger.warning("[Alpaca] Could not read %s shortability; keeping any receipt share", ticker)
-        return True
+    symbols = (ticker, ticker.replace("-", ".")) if "-" in ticker else (ticker,)
+    asset = None
+    for symbol in symbols:
+        try:
+            asset = client.get_asset(symbol)
+            break
+        except Exception as exc:
+            if getattr(exc, "status_code", None) != 404:
+                logger.warning("[Alpaca] Could not read %s shortability; keeping any receipt share", ticker)
+                return True
+    if asset is None:
+        logger.warning("[Alpaca] Venue knows no asset for %s; not keeping a receipt share", ticker)
+        return False
     shortable = getattr(asset, "shortable", None)
     if shortable is None:
         logger.warning("[Alpaca] %s asset has no shortable flag; keeping any receipt share", ticker)

@@ -499,7 +499,6 @@ def test_is_allowed_daily_spy_owner_allows_only_active_spy_arena_models():
     assert is_allowed_daily_spy_model("MiniMax-M3.1-Flash") is True
     assert is_allowed_daily_spy_model("~typesafe/jev-latest") is True
     assert is_allowed_daily_spy_model("gpt-6-luna") is False
-    assert is_allowed_daily_spy_model("laya-local-autoresearched") is False
 
     for good_owner in (
         "sys-daily-spy-deepseek-flash",

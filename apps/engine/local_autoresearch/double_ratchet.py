@@ -48,8 +48,6 @@ from local_autoresearch.strata_client import (
     generate_double_ratchet_mutation_with_strata,
 )
 
-DEFAULT_LAYA_URL = os.getenv("LAYA_SERVER_URL", "http://127.0.0.1:8081/v1/systemone")
-
 
 class SqliteDocumentCache:
     """Persistent thread-safe document cache stored in SQLite."""
@@ -468,7 +466,6 @@ async def evaluate_single_day_double_ratchet(
     ingestion_prompt: str,
     criteria: JevCriteriaConfig,
     strata_url: str = DEFAULT_STRATA_URL,
-    laya_url: str = DEFAULT_LAYA_URL,
     document_cache: dict[str, str] | None = None,
     client: httpx.AsyncClient | None = None,
     api_key: str | None = None,
@@ -535,12 +532,11 @@ async def evaluate_double_ratchet_batch(
     criteria: JevCriteriaConfig,
     max_concurrency: int = 1,
     strata_url: str = DEFAULT_STRATA_URL,
-    laya_url: str = DEFAULT_LAYA_URL,
     document_cache: Any = None,
     api_key: str | None = None,
     db_path: str = ".local_autoresearch_cache.db",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Concurrently evaluate a list of days across the two-step Qwen+Laya pipeline."""
+    """Concurrently evaluate a list of days across the two-step Qwen pipeline."""
     sem = asyncio.Semaphore(max_concurrency)
     total_days = len(days)
     completed = 0
@@ -555,7 +551,6 @@ async def evaluate_double_ratchet_batch(
                     ingestion_prompt=ingestion_prompt,
                     criteria=criteria,
                     strata_url=strata_url,
-                    laya_url=laya_url,
                     document_cache=document_cache,
                     client=client,
                     api_key=api_key,
@@ -586,7 +581,6 @@ async def evaluate_curriculum_batch(
     ingestion_prompt: str,
     criteria: JevCriteriaConfig,
     strata_url: str = DEFAULT_STRATA_URL,
-    laya_url: str = DEFAULT_LAYA_URL,
     db_path: str = ".local_autoresearch_cache.db",
     document_cache: Any = None,
     api_key: str | None = None,
@@ -620,7 +614,6 @@ async def evaluate_curriculum_batch(
                     ingestion_prompt=ingestion_prompt,
                     criteria=criteria,
                     strata_url=strata_url,
-                    laya_url=laya_url,
                     document_cache=document_cache,
                     client=client,
                     api_key=api_key,
@@ -783,7 +776,6 @@ async def _run_stage2_if_eligible(
         criteria=mutation.criteria,
         config=funnel_config,
         strata_url=stage2_params["strata_url"],
-        laya_url=stage2_params["laya_url"],
         db_path=stage2_params["cache_db_path"],
         document_cache=stage2_params["cand_doc_cache"],
         api_key=stage2_params["api_key"],
@@ -809,7 +801,6 @@ async def run_double_ratchet_curriculum_tournament(
     num_curriculum_weeks: int = 10,
     iterations: int = 3,
     strata_url: str = DEFAULT_STRATA_URL,
-    laya_url: str = DEFAULT_LAYA_URL,
     seed: int | None = None,
     initial_ingestion_prompt: str = DEFAULT_INGESTION_SYSTEM_PROMPT,
     initial_criteria: JevCriteriaConfig = DEFAULT_DOUBLE_RATCHET_CRITERIA,
@@ -901,7 +892,6 @@ async def run_double_ratchet_curriculum_tournament(
             ingestion_prompt=initial_ingestion_prompt,
             criteria=initial_criteria,
             strata_url=strata_url,
-            laya_url=laya_url,
             db_path=cache_db_path,
             document_cache=doc_cache,
             api_key=api_key,
@@ -974,7 +964,6 @@ async def run_double_ratchet_curriculum_tournament(
             ingestion_prompt=mutation.ingestion_prompt,
             criteria=mutation.criteria,
             strata_url=strata_url,
-            laya_url=laya_url,
             db_path=cache_db_path,
             document_cache=cand_doc_cache,
             api_key=api_key,
@@ -997,7 +986,6 @@ async def run_double_ratchet_curriculum_tournament(
                 "stage2_expansion_weeks": stage2_expansion_weeks,
                 "early_prune": early_prune,
                 "strata_url": strata_url,
-                "laya_url": laya_url,
                 "cache_db_path": cache_db_path,
                 "cand_doc_cache": cand_doc_cache,
                 "api_key": api_key,
@@ -1053,7 +1041,6 @@ async def run_double_ratchet_curriculum_tournament(
             ingestion_prompt=champion_prompt,
             criteria=champion_criteria,
             strata_url=strata_url,
-            laya_url=laya_url,
             db_path=cache_db_path,
             document_cache=None,
             api_key=api_key,
@@ -1085,7 +1072,6 @@ async def run_double_ratchet_tournament(
     all_days: list[dict[str, Any]],
     iterations: int = 3,
     strata_url: str = DEFAULT_STRATA_URL,
-    laya_url: str = DEFAULT_LAYA_URL,
     held_out_ratio: float = 0.15,
     seed: int = 42,
     initial_ingestion_prompt: str = DEFAULT_INGESTION_SYSTEM_PROMPT,
@@ -1096,7 +1082,7 @@ async def run_double_ratchet_tournament(
     no_cache: bool = False,
     state_path: str | None = None,
 ) -> dict[str, Any]:
-    """Execute iterative double-ratchet tournament co-evolving Qwen Ingestion and Laya Criteria."""
+    """Execute iterative double-ratchet tournament co-evolving Qwen Ingestion and Criteria."""
     active_days, held_out_slice = partition_dataset(all_days, held_out_ratio=held_out_ratio, seed=seed)
 
     logger.info(
@@ -1132,7 +1118,6 @@ async def run_double_ratchet_tournament(
         criteria=initial_criteria,
         max_concurrency=max_concurrency,
         strata_url=strata_url,
-        laya_url=laya_url,
         document_cache=doc_cache,
         api_key=api_key,
     )
@@ -1204,7 +1189,6 @@ async def run_double_ratchet_tournament(
                 criteria=mutation.criteria,
                 max_concurrency=max_concurrency,
                 strata_url=strata_url,
-                laya_url=laya_url,
                 document_cache=cand_doc_cache,
                 api_key=api_key,
             )
@@ -1240,7 +1224,6 @@ async def run_double_ratchet_tournament(
                 criteria=mutation.criteria,
                 max_concurrency=max_concurrency,
                 strata_url=strata_url,
-                laya_url=laya_url,
                 document_cache=cand_doc_cache,
                 api_key=api_key,
             )
@@ -1254,7 +1237,6 @@ async def run_double_ratchet_tournament(
                 criteria=mutation.criteria,
                 max_concurrency=max_concurrency,
                 strata_url=strata_url,
-                laya_url=laya_url,
                 document_cache=cand_doc_cache,
                 api_key=api_key,
             )
@@ -1313,7 +1295,6 @@ async def run_double_ratchet_tournament(
         criteria=champion_criteria,
         max_concurrency=max_concurrency,
         strata_url=strata_url,
-        laya_url=laya_url,
         document_cache=doc_cache,
         api_key=api_key,
     )

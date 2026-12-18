@@ -1,5 +1,5 @@
 ---
-tags: [confidence, gating, hold, predictor, jev, laya, thresholds]
+tags: [confidence, gating, hold, predictor, jev, thresholds]
 category: concept
 ---
 
@@ -11,7 +11,7 @@ The confidence gate converts low-conviction directional predictions into `HOLD` 
 
 The gate's `min_confidence` is resolved per model, not globally:
 
-- **Curated models** (`jev_curated`, `laya_curated`) parse their own `min_confidence` from the raw prompt JSON via `parse_jev_curated_prompt_content` / `parse_laya_curated_prompt_content`. The parsed value is threaded through `_execute_model_daily_prediction` as the seventh tuple element and passed to the gate.
+- **Curated models** (`jev_curated`) parse their own `min_confidence` from the raw prompt JSON via `parse_jev_curated_prompt_content`. The parsed value is threaded through `_execute_model_daily_prediction` and passed to the gate.
 - **Instructor and MiniMax models** default to `HOLD_CONFIDENCE_THRESHOLD` (56.0%).
 - `parse_jev_curated_prompt_content` falls back to `HOLD_CONFIDENCE_THRESHOLD` when the prompt omits `min_confidence` (previously a hardcoded 50.0).
 
@@ -26,6 +26,5 @@ The previous implementation wrapped raw-prompt JSON parsing in `contextlib.suppr
 ## Related
 
 - [[concepts/jev-decisions-model]] — JEV curated prompt parsing
-- [[concepts/laya-decisions-model]] — Laya curated prompt parsing
 - [[concepts/conviction-points]] — conviction scoring
 - [[entities/daily-market-predictor]] — daily predictor task

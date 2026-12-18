@@ -97,7 +97,7 @@ When auditing features, treat the pull request as an L8–L10 (Principal / Disti
    - Trace the write-to-read lifecycle: Background pipeline write -> PostgREST -> TanStack Query cache / query keys -> UI presentation.
    - Verify cache invalidation, staleness bounds (`staleTime`/TTL), and prevent partial-write visibility to concurrent readers.
 4. **Bottlenecks, Single Points of Failure (SPOFs) & Graceful Degradation**:
-   - Identify SPOFs: What happens if an external dependency (local Strata/Laya server, FMP, OpenRouter, Alpaca, Supabase) is down, times out, or returns a 429/500? Ensure pipelines fail fast or degrade gracefully with fallback without corrupting state.
+   - Identify SPOFs: What happens if an external dependency (local Strata server, FMP, OpenRouter, Alpaca, Supabase) is down, times out, or returns a 429/500? Ensure pipelines fail fast or degrade gracefully with fallback without corrupting state.
    - Bulkheads & timeouts: Explicit timeouts on all network calls and concurrency limits (`asyncio.Semaphore`).
 5. **Tradeoffs & 10x Scale Limits**:
    - What compromises were made for simplicity, what architectural debt was incurred, and what will break first under 10x volume, extreme volatility regimes, or concurrent execution?

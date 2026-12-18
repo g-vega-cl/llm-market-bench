@@ -145,7 +145,7 @@ One SQLite file is written by three processes: the proxy container, `live-spy-tr
 
 Every direct-to-OpenRouter lane logs there instead of exporting to a third-party analytics project:
 
-- `core/llm/openrouter_calls.py#post_decisions` wraps the seven `openrouter.ai/api/alpha/decisions` call sites (`daily_predictor`, `pead_drift_task`, `max_pain_task`, `earnings_predictor`, `jev_evaluator`, the `laya_client` fallback, and `intraday_news`). It returns the response untouched — each site keeps its own 4xx policy — and re-raises transport errors after recording them with `status_code = 0`.
+- `core/llm/openrouter_calls.py#post_decisions` wraps the six `openrouter.ai/api/alpha/decisions` call sites (`daily_predictor`, `pead_drift_task`, `max_pain_task`, `earnings_predictor`, `jev_evaluator`, and `intraday_news`). It returns the response untouched — each site keeps its own 4xx policy — and re-raises transport errors after recording them with `status_code = 0`.
 - `core/llm/openrouter_calls.py#log_requests_call` records the two synchronous `requests` chat-completion callers (`auto_wiki.py`, `wiki_lint_llm.py`), including `usage` token counts when the body carries them.
 - `recipes/llm_caller.py` records each endpoint attempt of the recipe tool loop, labelled by resolved lane (`strata`, `openrouter`). The `free-proxy` lane is deliberately skipped: the proxy has already written its own row for that call, and a second one would double every recipe request in `get_metrics()`.
 

@@ -104,7 +104,7 @@ class AutoresearchMutation(BaseModel):
 
 
 class DoubleRatchetMutation(BaseModel):
-    """An atomic paired mutation of Prompt 1 (Qwen Ingestion) and Prompt 2 (Laya Criteria)."""
+    """An atomic paired mutation of Prompt 1 (Qwen Ingestion) and Prompt 2 (Qwen Criteria)."""
 
     ingestion_prompt: str = Field(
         ...,
@@ -112,7 +112,7 @@ class DoubleRatchetMutation(BaseModel):
     )
     criteria: JevCriteriaConfig = Field(
         ...,
-        description="Prompt 2: Decision criteria and min_confidence gating for Laya.",
+        description="Prompt 2: Decision criteria and min_confidence gating for Qwen.",
     )
     hypothesis: str = Field(
         ...,

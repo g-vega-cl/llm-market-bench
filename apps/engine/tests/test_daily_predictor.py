@@ -24,14 +24,8 @@ def default_mock_premarket_time(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def mock_unconfigured_arena_models():
-    """Hermetic test fixture: isolate daily predictor tests from unconfigured Jev/Laya models and external calls."""
-    with (
-        patch("tasks.daily_predictor.predict_daily_with_jev", side_effect=RuntimeError("Jev disabled for unit test")),
-        patch(
-            "tasks.daily_predictor.generate_daily_document", side_effect=RuntimeError("Strata disabled for unit test")
-        ),
-        patch("tasks.daily_predictor.evaluate_with_laya", side_effect=RuntimeError("Laya disabled for unit test")),
-    ):
+    """Hermetic test fixture: isolate daily predictor tests from unconfigured Jev models and external calls."""
+    with patch("tasks.daily_predictor.predict_daily_with_jev", side_effect=RuntimeError("Jev disabled for unit test")):
         yield
 
 
@@ -838,55 +832,3 @@ async def test_run_daily_prediction_aborts_if_predictions_exist_without_force():
         results = await run_daily_prediction(ticker="SPY", force=False)
         assert results == []
         mock_db.table.return_value.upsert.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_laya_local_autoresearched_gating_and_context():
-    """Verify laya-local-autoresearched synthesizes daily document and evaluates via Laya client."""
-    from core.llm.daily_predictor_prompts import format_laya_curated_prompt_content
-
-    mock_prompt_json = format_laya_curated_prompt_content(
-        ingestion_prompt="Test Ingestion Prompt",
-        criteria={"UP": "Up rules", "DOWN": "Down rules"},
-        min_confidence=60.0,
-    )
-
-    mock_doc = "=== SYNTHESIZED TEST DOCUMENT ==="
-
-    with (
-        patch(
-            "tasks.daily_predictor.fetch_active_daily_prompt",
-            AsyncMock(return_value=("tag-laya-1", mock_prompt_json)),
-        ),
-        patch(
-            "tasks.daily_predictor.generate_daily_document",
-            AsyncMock(return_value=mock_doc),
-        ) as mock_gen_doc,
-        patch(
-            "tasks.daily_predictor.evaluate_with_laya",
-            AsyncMock(
-                return_value={
-                    "predicted_direction": "UP",
-                    "confidence": 65.0,
-                    "probabilities": {"UP": 0.65, "DOWN": 0.35},
-                    "model_backend": "laya-local",
-                }
-            ),
-        ) as mock_eval_laya,
-    ):
-        # Directly test the laya_curated block logic
-        from local_autoresearch.manifest import JevCriteriaConfig
-        from tasks.daily_predictor import parse_laya_curated_prompt_content
-
-        ingestion_prompt, crit, min_conf = parse_laya_curated_prompt_content(mock_prompt_json)
-        doc = await mock_gen_doc(day_record={}, ingestion_prompt=ingestion_prompt)
-        criteria_obj = JevCriteriaConfig(
-            criteria_up=crit["UP"],
-            criteria_down=crit["DOWN"],
-            min_confidence=min_conf,
-        )
-        res = await mock_eval_laya(context=doc, criteria=criteria_obj, ticker="SPY")
-
-        assert doc == mock_doc
-        assert res["predicted_direction"] == "UP"
-        assert res["confidence"] >= min_conf

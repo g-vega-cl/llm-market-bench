@@ -45,7 +45,6 @@
 - [[entities/pead-drift]] — `sys-pead-drift` systematic Post-Earnings Announcement Drift portfolio (SUE pre-filter + Jev admission gate, 30-day horizon, trailing stop)
 - [[entities/max-pain-pinning]] — `sys-max-pain` systematic Daily Options Max Pain pinning portfolio (0DTE discount pre-filter + Jev admission gate, 3:50 PM MOC liquidation)
 - [[entities/qwen-training]] — standalone Qwen 3.8 27B QLoRA fine-tuning workbench for SPY intraday direction prediction
-- [[entities/laya-training-workbench]] — standalone workbench for fine-tuning Laya on pre-market macro contexts
 - [[entities/market-data]] — market data facade and its cache, session, and transform modules
 - [[entities/mtm-loop]] — 5-minute MiniPC quote loop marking held portfolio tickers to market during US hours
 - [[entities/cli]] — CLI package: argparse schema, command dispatch map, and per-domain sub-command routers
@@ -199,7 +198,6 @@
 - [[concepts/tool-domain-decomposition]] — decomposition of monolithic tools.py into domain modules with barrel re-exports, O(1) table dispatch, and mock-compat bridge
 - [[concepts/backfilled-trades]] — post-market reconstructed trades marked `alpaca_status = "BACKFILLED"`
 - [[concepts/trade-price-audit]] — immutable trade-ledger annotations for non-trading-day and out-of-range fills, plus the US trading-day guard
-- [[concepts/laya-decisions-model]] — Auto-indexed page
 - [[concepts/daily-spy-live-trading]] — 09:31 entry and 15:57 exit session lane for daily SPY systematic portfolios
 - [[concepts/defensive-tool-dispatch]] — resilient tool-argument resolution, validation, and error boundary around every LLM tool call
 - [[concepts/dry-run-simulation]] — end-to-end simulation mode for the ingest pipeline with no orders or DB mutations

@@ -831,7 +831,6 @@ def _handle_double_ratchet_cli(args: argparse.Namespace) -> None:
                 num_curriculum_weeks=num_weeks,
                 iterations=its,
                 strata_url=args.strata_url,
-                laya_url=args.laya_url,
                 seed=args.seed,
                 cache_db_path=args.cache_db,
                 no_cache=no_cache_flag,
@@ -882,7 +881,6 @@ def _handle_double_ratchet_cli(args: argparse.Namespace) -> None:
             all_days=all_days,
             iterations=args.iterations,
             strata_url=args.strata_url,
-            laya_url=args.laya_url,
             held_out_ratio=0.15,
             seed=args.seed,
             cache_db_path=args.cache_db,
@@ -1000,18 +998,7 @@ def main() -> None:
     parser.add_argument(
         "--double-ratchet",
         action="store_true",
-        help="Run Strata (Qwen) + Laya (ModernBERT-large) double-ratchet tournament",
-    )
-    parser.add_argument(
-        "--laya-url",
-        type=str,
-        default="http://127.0.0.1:8081/v1/systemone",
-        help="Laya decision server endpoint",
-    )
-    parser.add_argument(
-        "--check-laya",
-        action="store_true",
-        help="Probe Laya local server health",
+        help="Run Strata (Qwen) double-ratchet tournament",
     )
     parser.add_argument(
         "--max-eval-days",
@@ -1094,14 +1081,6 @@ def main() -> None:
     if args.check_strata:
         is_up = asyncio.run(is_strata_available(args.strata_url))
         print(f"Strata at {args.strata_url} is {'UP and RESPONDING' if is_up else 'OFFLINE or NOT REACHABLE'}")
-        return
-
-    if args.check_laya:
-        from local_autoresearch.laya_client import is_laya_available
-
-        health_url = args.laya_url.replace("/v1/systemone", "/health")
-        is_up = asyncio.run(is_laya_available(health_url))
-        print(f"Laya at {args.laya_url} is {'UP and RESPONDING' if is_up else 'OFFLINE or NOT REACHABLE'}")
         return
 
     if args.double_ratchet:

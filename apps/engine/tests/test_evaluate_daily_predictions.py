@@ -504,14 +504,14 @@ async def test_evaluate_daily_predictions_never_executes_tlt_trades():
 
 @pytest.mark.asyncio
 async def test_evaluate_daily_predictions_backfill_skips_non_spy_arena_models():
-    """Verify backfill skips non-SPY arena models (e.g. laya-local-autoresearched, gpt-6-luna) cleanly."""
+    """Verify backfill skips non-SPY arena models (e.g. gpt-6-luna) cleanly."""
     from tasks.evaluate_daily_predictions import _backfill_daily_prediction_trades
 
     with (
         patch("execution.daily_trading.execute_system_daily_trade", new_callable=AsyncMock) as mock_spy_target,
         patch("execution.daily_trading.execute_system_daily_close_trade", new_callable=AsyncMock) as mock_spy_close,
     ):
-        for model_name in ("laya-local-autoresearched", "gpt-6-luna"):
+        for model_name in ("gpt-6-luna",):
             await _backfill_daily_prediction_trades(
                 pred={"id": "p-1", "model_name": model_name, "ticker": "SPY", "predicted_direction": "UP"},
                 ticker="SPY",

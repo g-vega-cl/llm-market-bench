@@ -27,7 +27,7 @@ A single test that sleeps for 15 seconds costs 15 worker-seconds regardless of c
 │                                │ drains tokens across parallel tests   │
 │                                │ -> 12s sleep per call                 │
 ├────────────────────────────────┼───────────────────────────────────────┤
-│ 3. Unmocked Fallback Loops     │ Server drops (Strata/Laya) sleep      │
+│ 3. Unmocked Fallback Loops     │ Server drops (Strata) sleep           │
 │                                │ across multiple retry cycles          │
 │                                │ -> 15s to 45s penalty                 │
 └────────────────────────────────┴───────────────────────────────────────┘
@@ -46,7 +46,7 @@ Production code often enforces rate limits using global singleton token buckets 
 While individual unit tests mock downstream HTTP requests, they frequently call the public wrapper function without mocking the rate limiter itself. After 5 mock calls consume the bucket's burst capacity, subsequent tests block on `await limiter.acquire()`, sleeping for 12 seconds per token while waiting for the global bucket to replenish.
 
 ### 3. Fallback and Health-Check Loops
-Pipelines that communicate with local AI servers (such as Strata or Laya in `apps/engine/local_autoresearch/document_builder.py`) or external quote providers feature fallback loops with sleep delays (e.g., 3 attempts with 5-second delays). In unit tests where the target service is intentionally offline or mocked via high-level stubs, inner helper functions execute real sleep cycles (3 × 15s = 45 seconds).
+Pipelines that communicate with local AI servers (such as Strata in `apps/engine/local_autoresearch/document_builder.py`) or external quote providers feature fallback loops with sleep delays (e.g., 3 attempts with 5-second delays). In unit tests where the target service is intentionally offline or mocked via high-level stubs, inner helper functions execute real sleep cycles (3 × 15s = 45 seconds).
 
 ## The Four-Layer Prevention Protocol
 

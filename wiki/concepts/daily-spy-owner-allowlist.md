@@ -23,7 +23,7 @@ The Daily SPY arena runs a fixed set of models. To prevent phantom portfolios, a
 
 Owners are `sys-daily-spy-{slot}` (target) and `sys-daily-spy-close-{slot}` (close), where the slot is the version-free `PORTFOLIO_MODELS` key (`deepseek-flash`, `minimax-flash`, `~typesafe/jev-latest` for Jev). The allowlist rejects:
 
-- Non-SPY arena models (e.g. `gpt-luna`, `laya-local-autoresearched`).
+- Non-SPY arena models (e.g. `gpt-luna`).
 - Archived/retired models (e.g. `MiniMax-M3`, `deepseek-v4-flash`, `jev-four-regime-champion`).
 - Whitespace-padded or malformed names (`" sys-daily-spy-..."`, `sys-daily-spy`, `sys-daily-spy2`).
 - Empty/`None` owners.

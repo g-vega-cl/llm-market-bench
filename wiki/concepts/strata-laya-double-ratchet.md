@@ -1,14 +1,16 @@
 ---
-tags: [autoresearch, double-ratchet, curriculum, tournament, checkpoint, resume]
+tags: [autoresearch, double-ratchet, curriculum, tournament, checkpoint, resume, strata, qwen, deprecated]
 category: concept
 ---
 
-# Strata-Laya Double Ratchet
+> **⚠️ DEPRECATED: Laya was removed from the engine** — this page previously documented a "Strata-Laya Double Ratchet" that co-evolved an ingestion prompt and a Laya decision-criteria. Laya (`convaiinnovations/laya-typed-decisions`) was a failed experiment removed on 2026-12-17. The current implementation is a **Strata Qwen Double Ratchet** using Qwen 32B for both ingestion and directional decision-criteria. The filename retains its slug for link compatibility; see [[concepts/strata-laya-double-ratchet]] for the modern architecture.
+
+# Strata Qwen Double Ratchet
 
 The double-ratchet is the curriculum-tournament loop used by the local autoresearch
-system to co-evolve an ingestion prompt and a JEV decision-criteria pair against
+system to co-evolve an ingestion prompt and Qwen directional decision-criteria against
 historical trading sessions. Each iteration proposes a mutation (via Strata), evaluates
-it on a rotating curriculum batch (via Laya), and only "ratchets" the champion forward
+it on a rotating curriculum batch (via Qwen), and only "ratchets" the champion forward
 when the candidate beats the incumbent score. Because a full tournament can run many
 iterations over many weeks of sessions, the loop is checkpointed so it can be resumed
 across process restarts.
@@ -30,9 +32,7 @@ across process restarts.
 The tournament persists state to a JSON checkpoint file (default
 `.double_ratchet_curriculum_state.json`, overridable via the `state_path` argument or
 the `DOUBLE_RATCHET_CURRICULUM_STATE` environment variable). The checkpoint records
-`last_completed_iteration`, `total_iterations`, the champion score, the champion
-ingestion prompt, the champion criteria config, the champion metrics, and the full
-history.
+`last_completed_iteration`, `total_iterations`, the champion score, the champion ingestion prompt, the champion criteria config, the champion metrics, and the full history.
 
 On startup the loop inspects the checkpoint file:
 
@@ -59,4 +59,3 @@ restored from the checkpoint.
 - [[entities/autoresearch]]
 - [[concepts/multi-track-autoresearch]]
 - [[concepts/jev-decisions-model]]
-- [[concepts/laya-decisions-model]]

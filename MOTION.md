@@ -36,7 +36,7 @@ Easing tokens (`apps/web/src/styles/app.css`, `@theme inline`):
 - `motion_lint` on `apps/web/src` + `packages/ui-design-system/src`: 0 errors; homepage files carry 0 warnings.
 - Perf trace over the 16s sweep at 1280×900: 60fps (p95 16.7ms frame time), 0 long tasks, 0 frames >33.4ms.
 - Built-app checks (local `pnpm start`, headless Chromium, `benchify.dev` data):
-  - Fresh visit: sweep runs from Session 1, dwells on swaps (`.arena-exit-ping` present), receipt cards enter with `.tape-enter`, settles at Session 80 / 80 with `Replay` ~27s after load (16s sweep + swap dwells), then stays put for a further 3s.
+  - Fresh visit: sweep runs from Session 1, dwells on swaps (`.arena-exit-ping` present), receipt cards enter with `.tape-enter`, settles at Session 80 / 80 with `Replay` ~36s after load (16s sweep + a 900ms dwell per Top-5 swap; live `benchify.dev` measurement), then stays put for a further 3s.
   - Reload in the same tab (`sessionStorage` flag set): opens on Session 80 / 80 with `Replay`; no rAF scheduled.
   - `prefers-reduced-motion: reduce` (fresh tab): opens on the final session, no flag written, no rAF scheduled; the CSS state fades report `animation: none`.
   - Header switch to 1D adds `.header-stat-swap` (`animation-name: state-fade-in`); clicking the active window does not; under reduced motion the class is present with `animation: none`.

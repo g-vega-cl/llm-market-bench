@@ -165,6 +165,8 @@ class FakeQuery:
             return SimpleNamespace(data=self._trades_rows())
         if self.is_select and self.table_name == "portfolios":
             return SimpleNamespace(data=self._portfolio_rows())
+        if self.is_select and self.table_name == "portfolio_positions":
+            return SimpleNamespace(data=[dict(r) for r in self.sb.portfolio_positions])
         status = self.filters.get("status")
         if status == att.PENDING_OPEN:
             return SimpleNamespace(data=[dict(r) for r in self.sb.parked])
@@ -238,6 +240,7 @@ class FakeSB:
         recent_trades: list[dict] | None = None,
         day_trades: list[dict] | None = None,
         portfolios: list[dict] | None = None,
+        portfolio_positions: list[dict] | None = None,
         fail_tables: set[str] | None = None,
     ) -> None:
         self.parked = parked or []
@@ -246,6 +249,7 @@ class FakeSB:
         self.recent_trades = recent_trades or []
         self.day_trades = day_trades or []
         self.portfolios = portfolios or []
+        self.portfolio_positions = portfolio_positions or []
         self.fail_tables = fail_tables or set()
         self.written: list[dict] = []
         self.updated: list[dict] = []

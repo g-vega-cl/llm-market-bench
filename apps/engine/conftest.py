@@ -73,6 +73,16 @@ def reset_fmp_provider_cache():
     FMPProvider._quarterly_metrics_supported = None
 
 
+@pytest.fixture(autouse=True)
+def reset_flatten_shortability_cache():
+    """Clear the flatten's process-wide shortability cache between tests."""
+    from execution import flatten
+
+    flatten._SHORTABLE_CACHE.clear()
+    yield
+    flatten._SHORTABLE_CACHE.clear()
+
+
 @pytest.fixture(autouse=True, scope="session")
 def block_external_network_calls():
     """Block external socket connections and DNS resolution while allowing loopback and unix IPC."""

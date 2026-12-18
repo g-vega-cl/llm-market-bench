@@ -27,7 +27,7 @@ The Python data and trading engine in `apps/engine/` powering ingestion, multi-m
 
 - **Market Data Manager & Volume Context (`execution/market_data.py`)**: Two-tier cache (`market_data_cache` 300s TTL for live quotes; `price_history` for EOD bars with `volume BIGINT` feeding `compute_volume_context` RVOL signals).
 - **Cash-Only Enforcement (`execution/reg_t_validation.py`)**: Buying power strictly equals `max(0.0, cash_balance)` with zero margin borrowing or leverage, paired with `system_shorts.py` tracking systematic short legs in `trades`.
-- **Two-Account Venue Receipts (`execution/attestation.py`, `execution/venue_side.py`)**: Routes `BUY`/`COVER` receipts to primary Alpaca paper and `SELL`/`SHORT` receipts to secondary paper (`ALPACA_API_KEY_ACC0002`), except a non-shortable `SELL`/`EXIT` which goes to the primary (the account holding the long; `execution/shortability.py`), claiming `order_attestations` rows before dispatch to eliminate wash-trade and duplicate-fill races.
+- **Two-Account Venue Receipts (`execution/attestation.py`, `execution/venue_side.py`)**: Routes `BUY`/`COVER` receipts to primary Alpaca paper and `SELL`/`SHORT` receipts to secondary paper (`ALPACA_API_KEY_ACC0002`), except a non-shortable `SELL`/`EXIT` which goes to the primary (the account holding the long; `execution/shortability.py`), claiming `order_attestations` rows before dispatch to eliminate wash-trade and duplicate-fill races. The close flatten keeps one receipt share per open long leg in a non-shortable ticker (`execution/flatten.py::keep_targets`) and tops up a missing one.
 
 ## Related
 

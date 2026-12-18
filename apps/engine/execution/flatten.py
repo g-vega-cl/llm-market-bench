@@ -1,5 +1,10 @@
 """Close the receipt book: one order per non-zero venue position, per account.
 
+The primary is the long book: when the venue will not short a ticker, a later long-exit
+receipt is routed there, so the flatten leaves one share per open long leg in that
+ticker instead of selling it (2026-12-18: XBI's exit hit a flat primary four days after
+the entry's receipt share was flattened). Every other position returns to zero.
+
 Extracted from `attestation.py` for the file-size ceiling. The lazy import inside
 `flatten_receipts` is deliberate: attestation re-exports this function, so a module-level
 import back into attestation would be circular.
@@ -9,10 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from core.config import logger
+from core.config import is_archived_portfolio, logger
 from core.db import get_db_client
 from core.time_utils import EASTERN_TZ
 from execution.alpaca_broker import AlpacaBroker
@@ -24,6 +31,11 @@ from execution.venue_side import PRIMARY, venue_side
 FLATTEN_PREFIX = "flatten"
 FLATTEN_MAX_ATTEMPTS = 3
 FLATTEN_MAX_ROUNDS = 3
+# Shortability is venue-global and stable intraday; the receipt loop re-enters the
+# flatten every 5 s inside the window, so an uncached asset read per open leg would
+# spend dozens of calls a second. Tests clear this map in conftest.
+_SHORTABLE_TTL_SECONDS = 3600
+_SHORTABLE_CACHE: dict[str, tuple[float, bool]] = {}
 # Stop this many seconds before the bell: a market order that arrives after it is
 # accepted and fills at the next open (2026-12-14: 31 buys queued overnight). Sized for
 # one REST round-trip after the last clock check, not just a tick boundary.
@@ -93,6 +105,16 @@ async def flatten_receipts(  # noqa: C901 - per-account, per-symbol recovery; ea
     # of the 150 s window (2026-12-14: the primary pass took 127 s and the secondary
     # then crossed the bell).
     accounts = [(label, client) for label, client in clients.items() if client is not None]
+    keep: dict[str, int] = {}
+    primary_client = clients.get(PRIMARY)
+    if primary_client is not None:
+        targets = await asyncio.to_thread(keep_targets, sb_client, primary_client)
+        if targets is None:
+            # Fail closed: a keep set we cannot read is not an empty keep set, and selling
+            # the shares it would name is exactly the 422 this pass exists to prevent.
+            logger.error("[Alpaca] Flatten skipped: open long legs unreadable")
+            return []
+        keep = targets
     results: list[dict[str, Any]] = []
     submitted_now: set[tuple[str, str]] = set()
     for _round in range(FLATTEN_MAX_ROUNDS):
@@ -115,6 +137,7 @@ async def flatten_receipts(  # noqa: C901 - per-account, per-symbol recovery; ea
                     max_attempts=max_attempts,
                     submitted_now=submitted_now,
                     unsettled=unsettled,
+                    keep=keep,
                 )
                 for label, client in accounts
             ]
@@ -146,30 +169,34 @@ async def _flatten_account(
     max_attempts: int,
     submitted_now: set[tuple[str, str]],
     unsettled: list[tuple[str, str, str]],
+    keep: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
-    """Flatten one account's positions, stopping at ``deadline`` and before live legs."""
+    """Flatten one account's positions to zero — except the receipt shares ``keep`` names."""
     from execution.attestation import _row, _submit, flatten_client_order_id
 
     results: list[dict[str, Any]] = []
     account_number = getattr(broker, "account_for_side", lambda _s: None)(_side_for_label(label))
     budget_key = str(account_number or label)
+    targets: dict[str, int] = keep if (label == PRIMARY and keep) else {}
     try:
         positions = await asyncio.to_thread(client.get_all_positions)
     except Exception:
         logger.exception("[Alpaca] Could not read %s positions for the flatten", label)
         return results
-
+    listed: dict[str, None] = {}
     for pos in positions:
+        symbol = str(getattr(pos, "symbol", "") or "").upper()
+        try:
+            held_qty = float(getattr(pos, "qty", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if symbol and held_qty != 0:
+            listed[symbol] = None
+    extra = [t for t in sorted(targets) if t not in listed]
+    for ticker in [*listed, *extra]:
         if deadline is not None and clock() >= deadline:
             logger.warning("[Alpaca] Flatten %s stopped: past the pre-close deadline", label)
             break
-        ticker = str(getattr(pos, "symbol", "") or "").upper()
-        try:
-            qty = int(float(getattr(pos, "qty", 0) or 0))
-        except (TypeError, ValueError):
-            continue
-        if not ticker or qty == 0:
-            continue
         if (budget_key, ticker) in submitted_now:
             # This pass already sent the closing order; let it fill before re-reading.
             continue
@@ -198,21 +225,20 @@ async def _flatten_account(
 
         # Re-read the position right before sizing: a fill landing between the list read
         # and the submit is either counted twice or not at all, so size from one fresh
-        # read.
-        try:
-            held = await asyncio.to_thread(client.get_open_position, ticker)
-            qty = int(float(getattr(held, "qty", 0) or 0))
-        except Exception:
-            qty = 0
-        if qty == 0:
+        # read. A ticker only the keep set names has no position to read (0 held).
+        qty = await _fresh_qty(client, ticker, listed)
+        if qty is None:
             continue
-        side = "sell" if qty > 0 else "buy"
+        delta = qty - targets.get(ticker, 0)
+        if delta == 0:
+            continue
+        side = "sell" if delta > 0 else "buy"
         if deadline is not None and clock() >= deadline:
             logger.warning("[Alpaca] Flatten %s stopped before submit: past the pre-close deadline", label)
             break
 
         cid = flatten_client_order_id(ticker, now, seq, "A" if label == PRIMARY else "B")
-        result = await _submit(client, ticker, side, abs(qty), cid)
+        result = await _submit(client, ticker, side, abs(delta), cid)
         used[(budget_key, ticker)] = seq
         submitted_now.add((budget_key, ticker))
         _write_attestation_row(
@@ -228,7 +254,7 @@ async def _flatten_account(
                 result["note"],
                 now.isoformat(),
                 kind="flatten",
-                qty=abs(qty),
+                qty=abs(delta),
                 venue_account=account_number or label,
             ),
         )
@@ -236,7 +262,7 @@ async def _flatten_account(
             "[Alpaca] Flatten %s %s x%d on %s -> %s",
             side,
             ticker,
-            abs(qty),
+            abs(delta),
             budget_key,
             result["status"],
         )
@@ -244,7 +270,7 @@ async def _flatten_account(
             {
                 **result,
                 "ticker": ticker,
-                "qty": abs(qty),
+                "qty": abs(delta),
                 "client_order_id": cid,
                 "venue_account": account_number,
             }
@@ -256,6 +282,18 @@ def _day_start_utc(now: datetime) -> str:
     """Midnight ET today in UTC: the oldest receipt or leg worth reading for a flatten."""
     midnight = now.astimezone(EASTERN_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
     return midnight.astimezone(UTC).isoformat()
+
+
+async def _fresh_qty(client: Any, ticker: str, listed: dict[str, None]) -> int | None:
+    """Re-read one venue position before sizing; 0 when unlisted, None on a failed read."""
+    if ticker not in listed:
+        return 0
+    try:
+        held = await asyncio.to_thread(client.get_open_position, ticker)
+        return int(float(getattr(held, "qty", 0) or 0))
+    except Exception:
+        logger.warning("[Alpaca] Could not re-read %s position before flattening", ticker)
+        return None
 
 
 def _receipt_conflict(sb: Any, now: datetime, account: str, ticker: str) -> str | None:
@@ -481,3 +519,162 @@ def _flatten_attempts(sb: Any, day: datetime) -> dict[tuple[str, str], int]:
         if symbol:
             counts[(account, symbol)] = counts.get((account, symbol), 0) + 1
     return counts
+
+
+def _not_shortable_for_keep(client: Any, ticker: str) -> bool:
+    """Whether the venue says the asset cannot be shorted; an unknown read counts as non-shortable.
+
+    Routing may fail open (`execution.shortability.not_shortable`: let the venue answer the
+    order), but the keep set cannot: dropping the ticker because the asset read failed sells
+    the very share a later exit needs. So an unreadable asset keeps the share, and a
+    successful read is cached per process (`_SHORTABLE_CACHE`) because the receipt loop
+    re-enters the flatten every 5 s inside the window.
+    """
+    cached = _SHORTABLE_CACHE.get(ticker)
+    now = time.monotonic()
+    if cached is not None and cached[0] > now:
+        return cached[1]
+    try:
+        asset = client.get_asset(ticker)
+    except Exception:
+        logger.warning("[Alpaca] Could not read %s shortability; keeping any receipt share", ticker)
+        return True
+    shortable = getattr(asset, "shortable", None)
+    if shortable is None:
+        logger.warning("[Alpaca] %s asset has no shortable flag; keeping any receipt share", ticker)
+        return True
+    value = not bool(shortable)
+    _SHORTABLE_CACHE[ticker] = (now + _SHORTABLE_TTL_SECONDS, value)
+    return value
+
+
+def keep_targets(sb: Any, client: Any) -> dict[str, int] | None:
+    """Receipt shares the primary must retain: one per open long leg in a non-shortable ticker.
+
+    A non-shortable long exit is routed to the primary (the only account that can sell
+    the share), so the share must survive the close: the flatten sold the entry's
+    receipt share and a later exit hit a flat account (2026-12-18: XBI, four days after
+    the entry). One share per open long leg covers that exit's 1-share receipt; a
+    ticker the venue will short needs none (its exit sells on the secondary). Returns
+    None when the ledger cannot be read, so the caller leaves the pass alone rather
+    than selling a keep set it does not know.
+    """
+    if sb is None:
+        return None
+    try:
+        portfolios = sb.table("portfolios").select("id,owner_id").execute().data or []
+        positions = sb.table("portfolio_positions").select("portfolio_id,ticker,quantity").execute().data or []
+    except Exception:
+        logger.exception("[Alpaca] Could not read open long legs before flattening")
+        return None
+    active = {str(p["id"]) for p in portfolios if p.get("id") and not is_archived_portfolio(p.get("owner_id"))}
+    counts: Counter[str] = Counter()
+    for row in positions:
+        ticker = str(row.get("ticker") or "").upper()
+        if not ticker or str(row.get("portfolio_id") or "") not in active:
+            continue
+        try:
+            quantity = float(row.get("quantity") or 0)
+        except (TypeError, ValueError):
+            continue
+        if quantity > 0:
+            counts[ticker] += 1
+    if not counts:
+        return {}
+    return {ticker: count for ticker, count in counts.items() if _not_shortable_for_keep(client, ticker)}
+
+
+def _open_qty(client: Any, ticker: str) -> int | None:
+    """Venue quantity for ``ticker``: 0 when flat, None when the read failed."""
+    try:
+        held = client.get_open_position(ticker)
+        return int(float(getattr(held, "qty", 0) or 0))
+    except Exception as exc:
+        text = str(exc).lower()
+        if "position does not exist" in text or getattr(exc, "status_code", None) == 404:
+            return 0
+        logger.warning("[Alpaca] Could not read %s position: %s", ticker, exc)
+        return None
+
+
+async def top_up_receipt_shares(
+    *,
+    broker: Any = None,
+    sb: Any = None,
+    apply: bool = False,
+    now_utc: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Buy the primary's missing receipt shares for open non-shortable long legs.
+
+    Dry-run unless ``apply``: prints the plan and submits nothing. Buys only, never
+    sells. Used on demand for legs that predate the flatten keeping their share and
+    after a miss; the close flatten re-runs the same target check every session.
+    """
+    from execution.attestation import _row, _submit, flatten_client_order_id
+
+    broker = broker or AlpacaBroker()
+    sb_client = sb if sb is not None else get_db_client()
+    now = now_utc or datetime.now(UTC)
+    if hasattr(broker, "verify_accounts"):
+        try:
+            # The flatten budget is keyed by account number: a fresh-process broker that
+            # never resolved it would stamp the label instead, miss today's flatten rows,
+            # restart seq at 1 and collide on the same day's client_order_id.
+            await broker.verify_accounts()
+        except Exception:
+            logger.exception("[Alpaca] Receipt share top-up skipped: account verification failed")
+            return []
+    primary = (getattr(broker, "clients", None) or {}).get(PRIMARY)
+    if primary is None:
+        logger.warning("[Alpaca] Receipt share top-up skipped: no primary client configured")
+        return []
+    account_number = getattr(broker, "account_for_side", lambda _s: None)("buy")
+    if not account_number:
+        logger.error("[Alpaca] Receipt share top-up skipped: primary account number unknown")
+        return []
+    budget_key = str(account_number)
+    used = _flatten_attempts(sb_client, now)
+    targets = await asyncio.to_thread(keep_targets, sb_client, primary)
+    if targets is None:
+        return []
+    plan: list[dict[str, Any]] = []
+    for ticker, target in sorted(targets.items()):
+        held = await asyncio.to_thread(_open_qty, primary, ticker)
+        if held is None or held >= target:
+            continue
+        missing = target - held
+        row: dict[str, Any] = {"ticker": ticker, "target": target, "held": held, "qty": missing}
+        plan.append(row)
+        logger.info(
+            "[Alpaca] Receipt share top-up %s on %s: target %d held %d -> buy %d",
+            ticker,
+            budget_key,
+            target,
+            held,
+            missing,
+        )
+        if not apply:
+            continue
+        seq = used.get((budget_key, ticker), 0) + 1
+        cid = flatten_client_order_id(ticker, now, seq, "A")
+        result = await _submit(primary, ticker, "buy", missing, cid)
+        used[(budget_key, ticker)] = seq
+        _write_attestation_row(
+            sb_client,
+            _row(
+                cid,
+                ticker,
+                "buy",
+                "FLATTEN",
+                None,
+                result["status"],
+                result["order_id"],
+                result["note"],
+                now.isoformat(),
+                kind="flatten",
+                qty=missing,
+                venue_account=account_number or PRIMARY,
+            ),
+        )
+        row["result"] = result
+    return plan

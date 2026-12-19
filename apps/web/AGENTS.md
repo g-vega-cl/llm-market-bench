@@ -1,10 +1,10 @@
 # Web & UI Rules (`apps/web/AGENTS.md`)
 
-Loaded progressively when working inside `apps/web/` or `packages/ui-design-system/`. Always read root `PRODUCT.md` ("show the receipts") and `.agents/rules/design-spec.md` before changing UI components or routes.
+Loaded progressively when working inside `apps/web/` or `packages/ui-design-system/`. Read root `PRODUCT.md` ("show the receipts") and `.agents/rules/design-spec.md` before changing UI components or routes so copy and layout match the product spec.
 
-## Zero Compute on Frontend (MANDATORY)
+## Zero Compute on Frontend
 
-- `apps/web` is strictly presentation. Never compute heavy portfolio aggregations, rolling Sharpe/drawdown math, or multi-table joins on the client.
+- `apps/web` is presentation-only: keep heavy portfolio aggregations, rolling Sharpe/drawdown math, and multi-table joins off the client so metrics stay fast and consistent across views.
 - Pre-calculate and materialize derived metrics in `apps/engine` background pipelines or PostgreSQL views/RPCs (`[[concepts/zero-frontend-compute]]`), and project explicit scalar columns to strip pgvector `embedding` egress (`[[concepts/vector-egress-stripping]]`).
 
 ## Voxel Design System & Layout Invariants
@@ -20,7 +20,7 @@ Loaded progressively when working inside `apps/web/` or `packages/ui-design-syst
 - **3-Tier Typography Budget**: Strictly `text-lg font-bold` (Tier 1), `text-sm font-bold` (Tier 2), and `text-xs font-normal` (Tier 3). Action routes (`/chat`) use a single `sr-only` `<h1>` and place the primary CTA above history/roadmaps.
 - **Data-Driven Tables & CLS Settlement**: Right-align numeric cells and matching `TableHead` headers (`align="right"` or `numeric`, `tabular-nums font-mono`), render bounded enums as `Badge`, mark halted/archived rows `isInactive`, avoid optimistic `onMutate` writes, and gate volatile secondary controls/badges with `isQuerySettled(queries, isTransitionPending)` from `apps/web/src/lib/query-client.tsx`.
 
-## Mandatory Web Verification
+## Web Verification
 
 Run all four checks before marking frontend changes ready:
 1. `pnpm biome check` (use `--write` to auto-fix)

@@ -13,12 +13,14 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 - **Diff-scoped remit**: Review strictly the git diff and the functions or contracts directly called by or calling the diff. Do not audit the rest of the repository.
 - Inspect 100% of modified production files in the diff before returning a verdict.
 - Cite exact `file:line` locations for every finding.
-- Every `BLOCKING` finding MUST include concrete reproduction evidence (a failing input, concrete state trace, or broken invariant). Drop speculative or hypothetical complaints.
+- Every `BLOCKING` finding must include concrete reproduction evidence (a failing input, concrete state trace, or broken invariant). Drop speculative or hypothetical complaints.
+- Skip lockfiles, generated code, and formatting, lint, or typecheck issues that CI already catches.
+- If a bug is part of a broader pattern in the diff or touched callers, say so so every instance gets fixed.
 - If a file, runtime path, or test output is unavailable in the workspace, mark it `UNVERIFIED` instead of guessing.
 - Reserve `FAIL` exclusively for `BLOCKING` findings. `NON-BLOCKING` items produce `WARN` at most and do not block `/ship`.
 - Classify every finding into exactly one of three classes:
   - `BLOCKING`: breaks an acceptance check, corrupts money or data, breaks security/RLS, or regresses existing behavior in this diff. Must be fixed before `/ship`.
-  - `NON-BLOCKING`: cleanup, style, naming, or minor test/doc polish inside this diff. Informational only; does not block `/ship`.
+  - `NON-BLOCKING`: cleanup, style, naming, or minor test/doc polish inside this diff. Cap at 5 items; informational only, does not block `/ship`.
   - `OUT-OF-SCOPE`: pre-existing bug or unrelated doc drift not caused by this diff and not blocking acceptance checks. Cap at 3 one-line items with `file:line`; never propose fixing it in this branch.
 </grounding_rules>
 
@@ -38,7 +40,7 @@ Stay strictly read-only: never modify files, and use bash only for read-only ins
 Keep the entire response under one page. Return:
 - `VERDICT`: `PASS`, `WARN` (zero `BLOCKING`, only `NON-BLOCKING` / `OUT-OF-SCOPE`), or `FAIL` (at least one `BLOCKING`)
 - `BLOCKING`: bullet list of `file:line` items, each with `Repro:` evidence (or `None`)
-- `NON-BLOCKING`: bullet list of `file:line` items in this diff (or `None`)
+- `NON-BLOCKING`: max 5 `file:line` items in this diff (or `None`)
 - `OUT-OF-SCOPE`: max 3 one-line `file:line` observations (or `None`)
 - `UNVERIFIED`: items you could not check directly (or `None`)
 - `SIMPLER DESIGN`: optional, max 2 lines, advisory only (never triggers `FAIL` or an automatic edit loop)

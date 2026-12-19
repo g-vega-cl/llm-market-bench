@@ -1,16 +1,11 @@
 # AGENTS.md
 
-> **PRECEDENCE DIRECTIVE**: Canonical root map for Antigravity CLI, Pi, and Hermes (`GEMINI.md` symlinks here). Repo rules and safety gates override default assistant behavior.
+> Canonical root rules for Antigravity CLI, Pi, and Hermes (`GEMINI.md` symlinks here). Repo rules and safety gates override default assistant behavior.
 
-## Repository Map
+## Scoped Context
 
-- `apps/engine/`: Python trading engine, CLI/tasks, autoresearch (`apps/engine/AGENTS.md`).
-- `apps/web/` & `packages/ui-design-system/`: Presentation-only Voxel UI (`apps/web/AGENTS.md`).
-- `apps/free_llm_proxy/`, `apps/cron-dispatcher/` & `docker/archive/`: MiniPC proxy, cron dispatcher, Nginx replica, deploy scripts.
-- `packages/config/`: Canonical `models.json` and `tools.json`.
-- `db/migrations/`: PostgreSQL schema, RLS, and PostgREST grants.
-- `specs/`: Immutable `<= 60`-line contracts (`SPEC.md`), heavy notes (`RESEARCH.md`), optional ephemeral `PROGRESS.md`.
-- `wiki/` & `.agents/skills/`: QMD knowledge graph (`wiki/index.md`) and on-demand skills (`/grill-me`, `wayfinder`, `/implement`, `/qa`, `/verify`, `/ship`, `qmd-wiki`, `last30days`, `unslop`, `code-hotspots`).
+- Domain rules: `apps/engine/AGENTS.md` (backend, `packages/config/` tools/models) and `apps/web/AGENTS.md` (presentation-only Voxel UI).
+- Memory & procedures: `wiki/index.md` (QMD knowledge graph), `.agents/skills/` (on-demand workflows), and `specs/<slug>/` (`<= 60`-line `SPEC.md`, `RESEARCH.md`, ephemeral `PROGRESS.md`).
 
 ## 4-Layer Agent Loop (Plan-Gated Worktree Workflow)
 

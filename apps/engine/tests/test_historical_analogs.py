@@ -11,11 +11,28 @@ from analysis.historical_analogs import (
     PlaybookSynthesis,
     fetch_empirical_market_tape,
     format_analog_markdown,
+    get_historical_analogs_openai_client,
     identify_historical_precedent,
     persist_analog_memory,
     research_historical_market_analog,
     synthesize_analog_playbook,
 )
+
+
+def test_historical_analogs_openai_client_uses_numeric_timeout():
+    """OpenAI 3.x forwards timeout to httpx2, which rejects httpx.Timeout instances."""
+    with (
+        patch("analysis.historical_analogs.AsyncOpenAI") as mock_openai,
+        patch("analysis.historical_analogs.instructor.from_openai") as mock_instructor,
+    ):
+        mock_openai.return_value = MagicMock()
+        result = get_historical_analogs_openai_client(api_key="test-key")
+
+    kwargs = mock_openai.call_args.kwargs
+    assert kwargs["api_key"] == "test-key"
+    assert kwargs["timeout"] == 180.0
+    assert isinstance(kwargs["timeout"], (int, float))
+    assert result is mock_instructor.return_value
 
 
 @pytest.mark.asyncio

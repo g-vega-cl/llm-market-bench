@@ -1,6 +1,6 @@
 """Unit tests for Future Forces analytics and OpenAI Luna sentinel audit."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
@@ -13,6 +13,7 @@ from analytics.future_forces import (
     audit_force_invalidation,
     check_deterministic_invalidation,
     evaluate_future_force,
+    get_future_forces_openai_client,
 )
 
 
@@ -56,6 +57,22 @@ def test_future_force_candidate_horizon_validation():
             transmission_mechanism="EPS expansion",
             tickers=["GOOGL"],
         )
+
+
+def test_future_forces_openai_client_uses_numeric_timeout():
+    """OpenAI 3.x forwards timeout to httpx2, which rejects httpx.Timeout instances."""
+    with (
+        patch("analytics.future_forces.AsyncOpenAI") as mock_openai,
+        patch("analytics.future_forces.instructor.from_openai") as mock_instructor,
+    ):
+        mock_openai.return_value = MagicMock()
+        result = get_future_forces_openai_client(api_key="test-key")
+
+    kwargs = mock_openai.call_args.kwargs
+    assert kwargs["api_key"] == "test-key"
+    assert kwargs["timeout"] == 180.0
+    assert isinstance(kwargs["timeout"], (int, float))
+    assert result is mock_instructor.return_value
 
 
 def test_default_future_forces_structure():

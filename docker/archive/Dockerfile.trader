@@ -9,8 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies
-COPY apps/engine/requirements.txt /app/apps/engine/requirements.txt
-RUN pip install --no-cache-dir -r /app/apps/engine/requirements.txt
+COPY apps/engine/requirements.lock /app/apps/engine/requirements.lock
+RUN pip install --no-cache-dir -r /app/apps/engine/requirements.lock
 
 # Copy engine application and package configurations
 COPY apps/engine /app/apps/engine

@@ -8,7 +8,6 @@ actionable profit playbooks and falsification triggers using ChatGPT Luna (with 
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx
 import instructor
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
@@ -78,7 +77,7 @@ DEFAULT_MACRO_BENCHMARKS: list[tuple[str, str]] = [
 def get_historical_analogs_openai_client(api_key: str | None = None) -> Any:
     """Create an async OpenAI client wrapped with Instructor Mode.JSON to allow thinking."""
     key = api_key or config.OPENAI_API_KEY
-    raw_client = AsyncOpenAI(api_key=key, timeout=httpx.Timeout(180.0))
+    raw_client = AsyncOpenAI(api_key=key, timeout=180.0)
     return instructor.from_openai(raw_client, mode=instructor.Mode.JSON)
 
 

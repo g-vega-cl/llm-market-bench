@@ -58,7 +58,7 @@ def test_audit_job_is_self_contained_and_runs_both_audits() -> None:
         assert key in env, f"audit step is missing {key}"
     assert any(s.get("uses", "").startswith("actions/checkout") for s in steps)
     assert any(s.get("uses", "").startswith("actions/setup-python") for s in steps)
-    assert any("pip install -r requirements.txt" in str(s.get("run", "")) for s in steps)
+    assert any("pip install -r requirements.lock" in str(s.get("run", "")) for s in steps)
 
 
 def test_audit_job_has_its_own_timeout() -> None:

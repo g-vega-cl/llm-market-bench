@@ -14,7 +14,6 @@ across 7 canonical archetypes using OpenAI Luna (gpt-6-luna) with thinking:
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-import httpx
 import instructor
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
@@ -158,7 +157,7 @@ DEFAULT_FUTURE_FORCES: list[dict[str, Any]] = [
 def get_future_forces_openai_client(api_key: str | None = None) -> Any:
     """Instantiates instructor-wrapped AsyncOpenAI client."""
     key = api_key or config.OPENAI_API_KEY
-    raw_client = AsyncOpenAI(api_key=key, timeout=httpx.Timeout(180.0))
+    raw_client = AsyncOpenAI(api_key=key, timeout=180.0)
     return instructor.from_openai(raw_client, mode=instructor.Mode.JSON)
 
 

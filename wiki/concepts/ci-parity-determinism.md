@@ -69,6 +69,8 @@ Rebinding `pkg.mod.time` replaces only the lookup inside that module. Prove the 
 
 Pinning `ruff==0.15.13` restores parity between three actors that must agree: the pre-commit hook, `verify.sh`, and CI. Prefer the pin over restructuring protected trading logic to satisfy a linter upgrade; upgrade the pin deliberately, with the refactor, in its own change.
 
+Runtime SDKs drift the same way and fail harder. Workflow installs ran `pip install -r apps/engine/requirements.txt`, so `openai` floated to 3.74.1, whose transport is `httpx2` and accepts only numeric, `None`, tuple or `httpx2.Timeout` timeouts; the committed venv stayed on openai 2.32.0 with httpx 0.28.1. The future-forces sentinel died constructing `AsyncOpenAI(timeout=httpx.Timeout(180.0))` in `apps/engine/analytics/future_forces.py`. Pass bare numeric timeouts to SDK clients; installs across `.github/workflows/*`, `docker/archive/Dockerfile.trader`, and the README now use the pinned closure in `apps/engine/requirements.lock`, and `apps/engine/tests/test_requirements_lock.py` fails if a direct manifest requirement is missing from the lock or a workflow installs the manifest instead.
+
 ## Reading a Red Job Without Repo Admin
 
 `gh run view --log-failed` on a private repo returns `HTTP 403: Must have admin rights`. Step conclusions still arrive via `gh run view <run_id> --json jobs`, and the run page shows **annotations** to anyone, but pytest's failure list is only an annotation if the job prints it as one.

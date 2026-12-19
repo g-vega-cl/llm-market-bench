@@ -37,7 +37,7 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 ./apps/engine/.venv/bin/python3 apps/engine/agent_trace_eval.py --latest 5  # Layer 4 behavioral trace check
 ```
 
-`verify.sh` stops at the first failing stage; see `references/run-environment.md`. It reads the changed set (red-line scan, diff footprint) from `git diff BASE_REF`, so `git add` the task paths — new files included — before running it: an untracked new migration is invisible to the gate until staged.
+`verify.sh` stops at the first failing stage; see `references/run-environment.md`. It reads the changed set (red-line scan, diff footprint) from `git diff BASE_REF`, so `git add` the task paths — new files included — before running it: an untracked new migration is invisible to the gate until staged. If the staged diff touches a Red-Line path (`.github/workflows/`, `db/migrations/`, protected scripts) and the user has explicitly signed off on that edit, re-run with `ALLOW_REDLINE_EDIT=1` prefixed to the command; without it the red-line stage aborts before lint and tests run. Never set the variable to self-approve an unapproved Red-Line edit.
 
 ---
 

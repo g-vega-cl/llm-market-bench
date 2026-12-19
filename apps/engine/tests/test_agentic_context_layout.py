@@ -166,3 +166,34 @@ def test_design_spec_stays_compact_and_preserves_section_anchors():
         ".voxel-btn",
     ):
         assert required in text, f"design-spec.md missing required section/token: {required}"
+
+
+def test_communication_rule_and_cross_harness_wiring():
+    """Ensure .agents/rules/communication.md is always-on, compact, and wired across AGENTS.md and Pi finish-gate."""
+    comm_rule = REPO_ROOT / ".agents" / "rules" / "communication.md"
+    assert comm_rule.is_file(), "Expected always-on rule: .agents/rules/communication.md"
+    byte_count = comm_rule.stat().st_size
+    assert byte_count <= 4_000, f"communication.md must stay <= 4KB (got {byte_count} bytes)"
+
+    rule_text = comm_rule.read_text()
+    for required in (
+        "trigger: always_on",
+        "Goal:",
+        "Done when:",
+        "Not doing:",
+        "<= 10",
+        "5 items",
+        "explain",
+        "unslop",
+        "State:",
+        "Next:",
+    ):
+        assert required in rule_text, f"communication.md missing required contract token: {required}"
+
+    agents_text = (REPO_ROOT / "AGENTS.md").read_text()
+    assert ".agents/rules/communication.md" in agents_text, "AGENTS.md must point to .agents/rules/communication.md"
+    assert "Goal:" in agents_text and "Done when:" in agents_text and "Not doing:" in agents_text
+
+    finish_gate_text = (REPO_ROOT / ".pi" / "extensions" / "finish-gate.ts").read_text()
+    assert "communication.md" in finish_gate_text, "Pi finish-gate.ts must reference .agents/rules/communication.md"
+    assert "Goal:" in finish_gate_text and "Done when:" in finish_gate_text

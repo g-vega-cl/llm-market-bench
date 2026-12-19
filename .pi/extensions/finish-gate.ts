@@ -26,6 +26,10 @@ const VALID_STATES = new Set([
 const EDIT_TOOLS = new Set(['write', 'edit']);
 const FOOTER_PROMPT_ADDENDUM = [
     '',
+    '## Communication & Goal Framing (.agents/rules/communication.md)',
+    'Action or answer on line 1; target <= 10 lines by default (cap lists at 5; suppress tangents; "explain" overrides).',
+    'On vague requests, reply with a 3-line Goal Card (`Goal:` / `Done when:` / `Not doing:`) and wait for "go" or a tweak.',
+    '',
     '## Turn Status Footer (MANDATORY)',
     'End every planning, coding, review, or deploy reply with these exact 2 lines (omit only on pure Q&A):',
     'State: <ALIGNING|PLAN_READY|CODING|VERIFYING|BLOCKED|READY_TO_SHIP|SHIPPED>',

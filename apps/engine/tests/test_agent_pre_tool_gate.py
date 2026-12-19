@@ -67,14 +67,17 @@ def test_hooks_and_pi_extension_configured():
         "write",
         "edit",
         "patch",
+        "read_file",
+        "read",
+        "view_file",
     ):
         assert re.search(matcher_pat, required_tool), f".agents/hooks.json matcher failed on {required_tool}"
-    for non_shell_tool in ("execute_sql", "browser_exec", "run_command_helper", "read_file", "view_file"):
+    for non_shell_tool in ("execute_sql", "browser_exec", "run_command_helper"):
         assert not re.search(matcher_pat, non_shell_tool), f".agents/hooks.json falsely matched {non_shell_tool}"
     ext_text = PI_EXTENSION.read_text()
     assert "agent_pre_tool_gate.py" in ext_text
     assert "realpathSync" in ext_text
-    assert "write" in ext_text and "edit" in ext_text
+    assert "write" in ext_text and "edit" in ext_text and "'read'" in ext_text
 
 
 def test_grok_loads_shared_rules_and_gate():
@@ -743,3 +746,62 @@ def test_redline_verify_precommit_and_ln_dd_shell_write_targets():
     ):
         decision, reason = evaluate_file_edit(path)
         assert decision == "ask", f"Expected ask for {path!r}, got {decision} ({reason})"
+
+
+def test_blocks_destructive_git_asks_merge_deploy_and_denies_dotenv_reads(monkeypatch, capsys):
+    """Destructive git commands deny, merge/deploy commands ask, and read tools deny raw .env paths."""
+    for denied in (
+        "git reset --hard HEAD~1",
+        "git -C .worktrees/x reset --hard",
+        "git checkout -- .",
+        "git checkout main -- apps/engine/main.py",
+        "git clean -fd",
+        "git clean --force -x",
+        "git restore apps/engine/main.py",
+        "git stash drop",
+        "git stash clear",
+    ):
+        decision, reason = evaluate_command(denied)
+        assert decision == "deny", f"Expected deny for {denied!r}, got {decision} ({reason})"
+
+    for asked in (
+        "gh pr merge 42",
+        "gh -R owner/repo pr merge 42",
+        "gh --repo owner/repo pr merge 42",
+        "gh pr -R owner/repo merge 42",
+        "gh pr --repo=owner/repo merge 42",
+        "gh api -X PUT repos/org/repo/pulls/42/merge",
+        "gh -R owner/repo api -X PUT repos/owner/repo/pulls/42/merge",
+        "./docker/archive/deploy_secondary.sh cv-minipc@minipc",
+        "bash docker/archive/deploy_secondary.sh cv-minipc@minipc",
+    ):
+        decision, reason = evaluate_command(asked)
+        assert decision == "ask", f"Expected ask for {asked!r}, got {decision} ({reason})"
+
+    for allowed in (
+        "git reset --soft HEAD~1",
+        "git checkout -b feat/new",
+        "git clean -n",
+        "git clean --dry-run",
+        "git stash list",
+        "git stash push -m wip",
+        "gh pr view 42",
+        "gh --repo owner/merge-repo pr view 42",
+        "gh pr view 42 --json mergeable",
+        "gh api repos/org/repo/pulls/42",
+        "echo deploy_secondary.sh",
+        "git diff -- .env.example",
+    ):
+        decision, reason = evaluate_command(allowed)
+        assert decision == "allow", f"Expected allow for {allowed!r}, got {decision} ({reason})"
+
+    for payload, expected in (
+        ({"toolCall": {"name": "read_file", "args": {"Path": "/repo/apps/engine/.env"}}}, "deny"),
+        ({"tool_name": "read", "input": {"path": ".env.local"}}, "deny"),
+        ({"tool_name": "view_file", "args": {"file_path": "/repo/.env.production"}}, "deny"),
+        ({"toolCall": {"name": "read_file", "args": {"Path": "/repo/apps/engine/.env.example"}}}, "allow"),
+        ({"tool_name": "read", "input": {"path": "apps/engine/main.py"}}, "allow"),
+        ({"tool_name": "read_file", "args": {}}, "deny"),
+    ):
+        res = _run_gate_main(monkeypatch, capsys, payload)
+        assert res["decision"] == expected, f"Expected {expected} for {payload!r}, got {res}"

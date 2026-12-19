@@ -203,7 +203,7 @@ def test_reviewer_nit_cap_and_plain_agents_instructions():
     """Ensure reviewer.md caps nits/skips CI noise/flags patterns, and AGENTS.md files avoid folder tours and ALL-CAPS shouting."""
     reviewer_text = (REPO_ROOT / ".pi" / "agents" / "reviewer.md").read_text()
     reviewer_lower = reviewer_text.lower()
-    assert "cap at 5" in reviewer_lower or "max 5" in reviewer_lower, (
+    assert any(("cap at 5" in ln or "max 5" in ln) and "non-blocking" in ln for ln in reviewer_lower.splitlines()), (
         "reviewer.md must cap NON-BLOCKING nits at 5 to prevent churn loops"
     )
     assert "lockfiles" in reviewer_lower and "ci already" in reviewer_lower, (
@@ -216,7 +216,7 @@ def test_reviewer_nit_cap_and_plain_agents_instructions():
     assert "## Repository Map" not in root_agents, "AGENTS.md should not carry a rot-prone folder tour"
     assert "PRECEDENCE DIRECTIVE" not in root_agents, "AGENTS.md should avoid ALL-CAPS shouting headers"
 
-    for rel in ("apps/engine/AGENTS.md", "apps/web/AGENTS.md"):
+    for rel in ("AGENTS.md", "apps/engine/AGENTS.md", "apps/web/AGENTS.md"):
         scoped_text = (REPO_ROOT / rel).read_text()
         assert "(MANDATORY)" not in scoped_text, f"{rel} should avoid ALL-CAPS (MANDATORY) headers"
         assert "DEPRECATED" not in scoped_text, f"{rel} should avoid ALL-CAPS DEPRECATED markers"

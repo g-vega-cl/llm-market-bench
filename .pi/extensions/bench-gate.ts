@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const EXT_DIR = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const GATE_SCRIPT = resolve(EXT_DIR, '../../apps/engine/agent_pre_tool_gate.py');
-const GATED_TOOLS = new Set(['bash', 'write', 'edit']);
+const GATED_TOOLS = new Set(['bash', 'write', 'edit', 'read']);
 
 export default function registerBenchGate(pi: {
     on: (

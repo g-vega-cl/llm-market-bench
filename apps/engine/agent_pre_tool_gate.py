@@ -9,9 +9,13 @@ from typing import Any
 
 from gate_policies import (
     FILE_TOOL_NAMES,
+    READ_TOOL_NAMES,
     Decision,
+    check_destructive_git,
+    check_merge_or_deploy_cmd,
     check_piped_or_herestring_shell,
     combine_decisions,
+    evaluate_file_read,
     evaluate_file_targets,
     extract_file_targets,
     extract_shell_scripts,
@@ -194,7 +198,16 @@ def _check_git_segment(segment: str) -> tuple[Decision, str]:
         args = _strip_opt_values(raw_args, GIT_PUSH_OPTS_WITH_ARG)
         if any(GIT_PUSH_FORBIDDEN_TOKEN_RE.match(tok) for tok in args):
             return "deny", HOOK_OR_FORCE_REASON
-    return "allow", ""
+    return check_destructive_git(subcmd, raw_args)
+
+
+def _check_merge_or_deploy_segments(segments: list[str]) -> tuple[Decision, str]:
+    outcomes = []
+    for seg in segments:
+        tokens, idx, _, _ = _tokenize_segment(seg)
+        if idx < len(tokens):
+            outcomes.append(check_merge_or_deploy_cmd(_cmd_basename(tokens[idx]), tokens[idx + 1 :]))
+    return combine_decisions(*outcomes)
 
 
 def _is_multiline_python_c_segment(segment: str) -> bool:
@@ -305,6 +318,7 @@ def evaluate_command(command_line: str, *, _depth: int = 0) -> tuple[Decision, s
         if any(_is_dotenv_dump_segment(seg) for seg in segments):
             return "deny", DOTENV_REASON
         return combine_decisions(
+            _check_merge_or_deploy_segments(segments),
             _check_shell_file_mutations(segments),
             check_piped_or_herestring_shell(
                 segments,
@@ -366,6 +380,9 @@ def main() -> None:
     tool_name, command_line = _extract_tool_and_command(payload)
     if tool_name and tool_name.lower() in FILE_TOOL_NAMES:
         decision, reason = evaluate_file_targets(extract_file_targets(payload))
+        return _emit(decision, reason, hermes=hermes)
+    if tool_name and tool_name.lower() in READ_TOOL_NAMES:
+        decision, reason = evaluate_file_read(extract_file_targets(payload))
         return _emit(decision, reason, hermes=hermes)
     if command_line is None:
         if tool_name is None or tool_name.lower() in SHELL_TOOL_NAMES:

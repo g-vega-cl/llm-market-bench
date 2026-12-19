@@ -24,7 +24,7 @@ Empirical research on repository context files (including the 2026 ETH Zurich ev
 To prevent silent truncation and minimize per-turn context noise, repository instructions are organized into four layers (`[[concepts/agentic-worktree-spine]]`):
 
 1. **Layer 1 (Learn): Lean Root Map (`AGENTS.md` and `GEMINI.md` symlink, `<= 5,000` bytes; hard budget `< 20,000` bytes), On-Disk Memory & Skills**:
-   - Contains the repository map, the 4-layer agent loop (Learn, Guard, Review, Score), core commands, universal invariants, and `qmd` search instructions.
+   - Contains scoped context pointers, the 4-layer agent loop (Learn, Guard, Review, Score), core commands, universal invariants, and `qmd` search instructions.
    - Multi-session or stalled runs track live state in optional ephemeral `specs/<slug>/PROGRESS.md` (`Done` / `Failed Attempts` / `Next`) while keeping `specs/<slug>/SPEC.md` immutable (`<= 60` lines); `/ship` folds durable lessons into skills, regression tests, or `wiki/` before deleting `PROGRESS.md`.
    - Enforced by `validate_agent_rules_budget` in `apps/engine/wiki_lint.py` and tested in `apps/engine/tests/test_wiki_consistency.py` and `apps/engine/tests/test_agentic_context_layout.py`.
 2. **Layer 2 (Guard): Scoped Domain Rules, Deterministic Hooks & Blind-Spot Compounding**:
@@ -57,7 +57,7 @@ The operational requirements live across `AGENTS.md`, `apps/engine/AGENTS.md`, a
 12. **File-Based Python Execution (Zero Inline `-c`)**: Never run multiline Python via `-c` (blocked by `.agents/hooks.json`). Write temporary scripts to conversation scratch or `.scratch/<name>.py` and run via `./apps/engine/.venv/bin/python3 <script.py>` (`.agents/rules/python-execution.md`).
 13. **Fluent Layout & Overflow Prevention**: Zero explicit viewport media query breakpoints (`sm:`, `md:`, `lg:`) or hardcoded pixel widths. Use `flex-wrap`, `repeat(auto-fit, minmax(...))`, relative `rem` tokens (`basis-72`, `basis-96`), `min-w-0`, and `whitespace-pre-wrap break-words` on `<pre>` (`[[concepts/fluent-responsive-design]]`).
 14. **Workflow Consolidation & Piggybacking**: Piggyback periodic CI tasks onto established scheduled workflows rather than creating standalone workflow files (`[[concepts/workflow-consolidation]]`).
-15. **Hermetic Local Autoresearch (Strata DEPRECATED)**: Strata is deprecated; active inference runs on `auto-go` / free proxy, while `apps/engine/autoresearch/evaluator.py` and `apps/engine/local_autoresearch/single_prompt_ratchet.py` remain protected Red-Line files (`[[entities/local-autoresearch]]`).
+15. **Hermetic Local Autoresearch (Strata deprecated)**: Strata is deprecated; active inference runs on `auto-go` / free proxy, while `apps/engine/autoresearch/evaluator.py` and `apps/engine/local_autoresearch/single_prompt_ratchet.py` remain protected Red-Line files (`[[entities/local-autoresearch]]`).
 16. **Avoid New Dependencies**: Do not add new packages, dev dependencies, test runners, or lockfile changes without explicit user approval; prefer the standard library and tooling already in the repo.
 17. **Targeted Git Staging & Multi-Agent Isolation**: Never blanket-stage; stage only the files touched by the active task (`[[entities/agent-rules]]`).
 18. **Live Edge & Server Deployment Mandate (Build Implies Run)**: Committing or syncing files is not completion — edge services must be deployed, launched, and health-verified (`[[entities/secondary-minipc-edge]]`).
@@ -67,7 +67,7 @@ The operational requirements live across `AGENTS.md`, `apps/engine/AGENTS.md`, a
 
 The complete web design specification — CSS-first layout, Tailwind-first layout (zero custom layout CSS), fluent responsive design, parent-owns-spacing, the 3-combination typography budget, Voxel geometry and palette tokens, information-density budgets, CLS prevention, overflow/text-wrapping rules, the zero-floating-tooltip in-flow inspection rule, and the data-driven table rules (numeric `tabular-nums font-mono` right-alignment, `Badge` categorical states, `isInactive` row semantics) — is codified in `.agents/rules/design-spec.md`. That file is the single source of truth for `apps/web` and `@llm-market-bench/ui-design-system` styling, and it supersedes the former standalone CSS-overflow rule file. Section 11 of that spec covers data-driven tables; section 10 covers in-flow inspection; section 9 covers text-row wrapping. Related wiki concepts: [[concepts/fluent-responsive-design]], [[concepts/in-flow-inspection]], [[concepts/cumulative-layout-shift]], [[entities/design-system]].
 
-## Zero Floating Tooltips & Popovers (MANDATORY)
+## Zero Floating Tooltips & Popovers
 
 Section 10 of `.agents/rules/design-spec.md` bans floating tooltips, poppers, popovers, HTML `title` attributes, and SVG `<title>` hovers across the web app and design system. Floating elements obscure adjacent time-series or market data, cause visual jitter and layout flicker, fail on touch/mobile devices, and violate WCAG keyboard accessibility standards.
 

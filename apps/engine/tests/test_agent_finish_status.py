@@ -383,7 +383,16 @@ const [beforeSettle] = handlers.get('agent_before_settle');
 
 const augmented = beforeStart({{ messageType: 'user', systemPrompt: 'Base prompt' }}, ctx);
 assert.ok(augmented.systemPrompt.includes('READY_TO_SHIP'));
-assert.equal(beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP' }}, ctx), undefined);
+assert.ok(augmented.systemPrompt.includes('.agents/rules/communication.md'));
+
+const commOnly = beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP' }}, ctx);
+assert.ok(commOnly.systemPrompt.includes('.agents/rules/communication.md'));
+assert.equal((commOnly.systemPrompt.match(/READY_TO_SHIP/g) ?? []).length, 1, 'must not duplicate footer');
+
+assert.equal(
+    beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP and .agents/rules/communication.md' }}, ctx),
+    undefined,
+);
 
 // Simulate an edit without verify, followed by reply omitting footer -> nudge once, then cap at 1.
 toolEnd({{ toolName: 'edit', toolCallId: 'c1', isError: false }}, ctx);

@@ -21,6 +21,15 @@ FILE_TOOL_NAMES = {
     "multi_replace_file_content",
     "write_to_file",
 }
+READ_TOOL_NAMES = {"read_file", "read", "view_file"}
+DESTRUCTIVE_GIT_REASON = (
+    "Destructive Git Gate: Commands that discard uncommitted work or drop stashes "
+    "(`reset --hard`, `checkout --`, `clean -f`, `restore`, `stash drop/clear`) are prohibited."
+)
+MERGE_DEPLOY_REASON = (
+    "Merge & Edge Deploy Gate: Explicit user approval is required before running `gh pr merge`, "
+    "`gh api ...merge...`, or `deploy_secondary.sh`."
+)
 PATH_ARG_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file", "filePath")
 V4A_SINGLE_FILE_RE = re.compile(r"^\*\*\*\s*(?:(?:Update|Add|Delete)\s+File|Move\s+to):\s*(.+?)\s*$")
 V4A_MOVE_FILE_RE = re.compile(r"^\*\*\*\s*Move\s+File:\s*(.+?)\s*->\s*(.+?)\s*$")
@@ -136,6 +145,71 @@ def evaluate_file_targets(targets: list[str]) -> tuple[Decision, str]:
     if not targets:
         return "deny", "Safety gate failed closed: missing target path in file-edit hook payload."
     return combine_decisions(*(evaluate_file_edit(t) for t in targets))
+
+
+def evaluate_file_read(targets: list[str]) -> tuple[Decision, str]:
+    """Deny reads targeting raw .env files or missing paths; allow other file reads."""
+    if not targets:
+        return "deny", "Safety gate failed closed: missing target path in file-read hook payload."
+    for target in targets:
+        normalized = posixpath.normpath(target.replace("\\", "/"))
+        if is_dotenv_token(normalized):
+            return (
+                "deny",
+                "Secret Protection Gate: Reading raw `.env` files is prohibited. "
+                "Inspect `apps/engine/.env.example` or `apps/engine/core/config.py` instead.",
+            )
+    return "allow", ""
+
+
+def check_destructive_git(subcmd: str | None, raw_args: list[str]) -> tuple[Decision, str]:
+    """Deny irreversible git commands that discard uncommitted edits or drop stashes."""
+    is_destructive = (
+        (subcmd == "reset" and "--hard" in raw_args)
+        or (subcmd == "checkout" and "--" in raw_args)
+        or (subcmd == "restore")
+        or (
+            subcmd == "clean"
+            and any(t == "--force" or (t.startswith("-") and not t.startswith("--") and "f" in t[1:]) for t in raw_args)
+        )
+        or (subcmd == "stash" and bool(raw_args) and raw_args[0] in {"drop", "clear"})
+    )
+    return ("deny", DESTRUCTIVE_GIT_REASON) if is_destructive else ("allow", "")
+
+
+def _strip_gh_flags(args: list[str]) -> tuple[list[str], list[str]]:
+    """Strip gh repo/hostname flags, returning (positional_tokens, remaining_tokens)."""
+    positional: list[str] = []
+    remaining: list[str] = []
+    skip_next = False
+    for tok in args:
+        if skip_next:
+            skip_next = False
+        elif tok in {"-R", "--repo", "--hostname"}:
+            skip_next = True
+        elif tok.startswith(("--repo=", "--hostname=")) or (tok.startswith("-R") and len(tok) > 2):
+            continue
+        else:
+            remaining.append(tok)
+            if not tok.startswith("-"):
+                positional.append(tok)
+    return positional, remaining
+
+
+def check_merge_or_deploy_cmd(cmd: str, args: list[str]) -> tuple[Decision, str]:
+    """Require explicit user confirmation for PR merges and MiniPC edge deploys."""
+    if cmd == "gh" and args:
+        pos, remaining = _strip_gh_flags(args)
+        if pos and pos[0] == "pr" and len(pos) >= 2 and pos[1] == "merge":
+            return "ask", MERGE_DEPLOY_REASON
+        if pos and pos[0] == "api" and any("merge" in tok for tok in remaining[1:]):
+            return "ask", MERGE_DEPLOY_REASON
+    if cmd == "deploy_secondary.sh" or (
+        SHELL_BIN_RE.match(cmd)
+        and any(PurePosixPath(tok).name == "deploy_secondary.sh" for tok in args if not tok.startswith("-"))
+    ):
+        return "ask", MERGE_DEPLOY_REASON
+    return "allow", ""
 
 
 _SHELL_ALL_ARGS_WRITE_CMDS = {"tee", "touch", "rm", "mv"}

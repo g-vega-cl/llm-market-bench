@@ -62,11 +62,13 @@ describe('HumanFriendlyResponse', () => {
         expect(screen.getByText('BULLISH')).toBeInTheDocument();
     });
 
-    it('renders RAW tab with JSON and copy button', () => {
+    it('renders RAW tab with JSON and an always-visible copy button', () => {
         render(<HumanFriendlyResponse response={mockResponse} />);
 
         fireEvent.click(screen.getByText('RAW'));
-        expect(screen.getByText('Copy JSON')).toBeInTheDocument();
+        const copyBtn = screen.getByRole('button', { name: 'Copy JSON' });
+        expect(copyBtn).toBeInTheDocument();
+        expect(copyBtn.className).not.toContain('opacity-0');
     });
 
     it('renders string response in RAW format', () => {

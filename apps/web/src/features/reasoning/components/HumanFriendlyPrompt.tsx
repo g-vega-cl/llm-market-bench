@@ -27,16 +27,16 @@ export function HumanFriendlyPrompt({
     const shouldShowTabs = (prompt?.length || 0) > 3;
 
     return (
-        <section className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap m-0">
+        <section className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-voxel-muted">
                         Cognitive Flow
                     </h4>
-                    <div className="h-px flex-1 bg-gradient-to-r from-voxel-bevel-hi to-transparent min-w-[20px]" />
+                    <div className="h-px flex-1 bg-voxel-bevel-hi" />
                 </div>
                 {shouldShowTabs && (
-                    <div className="flex gap-1 p-1 bg-voxel-trough rounded-none border border-voxel-bevel-hi shadow-inner overflow-x-auto">
+                    <div className="flex gap-1 overflow-x-auto rounded-none bg-voxel-trough p-1">
                         {roles.map((role) => (
                             <Button
                                 key={role}
@@ -52,7 +52,7 @@ export function HumanFriendlyPrompt({
                 )}
             </div>
 
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3">
                 {filteredMessages?.map((msg, idx) => {
                     const isSystem = msg.role === 'system';
                     const isAssistant = msg.role === 'assistant' || msg.role === 'model';
@@ -63,18 +63,18 @@ export function HumanFriendlyPrompt({
                                 p.function_response,
                         );
 
+                    const toneClass = isAssistant
+                        ? 'border-l-2 border-accent bg-voxel-trough'
+                        : isTool
+                          ? 'border-l-2 border-success bg-voxel-trough'
+                          : isSystem
+                            ? 'border-l-2 border-voxel-bevel-hi bg-voxel-trough'
+                            : 'border-l-2 border-info bg-voxel-elevated';
+
                     return (
                         <div
-                            key={idx}
-                            className={`p-4 rounded-none border transition-all flex flex-col gap-2 ${
-                                isSystem
-                                    ? 'bg-voxel-trough border-voxel-bevel-hi'
-                                    : isAssistant
-                                      ? 'bg-blue-950/20 border-blue-500/30 shadow-sm'
-                                      : isTool
-                                        ? 'bg-emerald-950/20 border-emerald-500/30'
-                                        : 'bg-voxel-surface border-voxel-bevel-hi shadow-sm'
-                            }`}
+                            key={`${msg.role}-${idx}`}
+                            className={`flex min-w-0 flex-col gap-2 rounded-none p-4 ${toneClass}`}
                         >
                             <div className="flex items-center gap-2">
                                 <Badge
@@ -87,7 +87,7 @@ export function HumanFriendlyPrompt({
                                     {msg.role}
                                 </Badge>
                             </div>
-                            <div className="text-xs font-normal font-mono leading-relaxed text-voxel-ink whitespace-pre-wrap break-words selection:bg-blue-500/30 overflow-x-hidden">
+                            <div className="overflow-x-hidden whitespace-pre-wrap break-words font-mono text-xs font-normal leading-relaxed text-voxel-ink">
                                 <FormattedContent content={msg.content || msg.parts || msg} />
                             </div>
                         </div>

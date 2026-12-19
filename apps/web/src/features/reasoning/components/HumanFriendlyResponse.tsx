@@ -2,34 +2,45 @@ import { Button } from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { DataCard } from './DataCard';
 
+function RawJsonBlock({ value, label }: { value: unknown; label: string }) {
+    const serialized = JSON.stringify(value, null, 2);
+    return (
+        <div className="flex min-w-0 flex-col gap-2 rounded-none bg-voxel-trough p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-voxel-bevel-hi pb-2">
+                <span className="font-mono text-xs font-normal uppercase tracking-wider text-voxel-muted">
+                    JSON payload
+                </span>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    colorScheme="neutral"
+                    onClick={() => navigator.clipboard.writeText(serialized)}
+                    className="rounded-none text-sm font-bold"
+                >
+                    {label}
+                </Button>
+            </div>
+            <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal leading-relaxed text-voxel-ink">
+                {serialized}
+            </pre>
+        </div>
+    );
+}
+
 export function HumanFriendlyResponse({ response }: { response: unknown }) {
     const [activeTab, setActiveTab] = React.useState('RAW');
 
     if (!response || typeof response !== 'object') {
         return (
-            <section className="flex flex-col gap-4">
+            <section className="flex min-w-0 flex-col gap-4">
                 <div className="flex items-center gap-3">
-                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider m-0">
+                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-voxel-muted">
                         Output Schema
                     </h4>
-                    <div className="h-px flex-1 bg-gradient-to-r from-gray-200 from-gray-800 to-transparent" />
+                    <div className="h-px flex-1 bg-voxel-bevel-hi" />
                 </div>
-                <div className="relative group/raw">
-                    <pre className="p-4 bg-zinc-950 text-sky-300 rounded-none text-xs font-normal font-mono whitespace-pre-wrap break-all overflow-hidden border border-zinc-800 shadow-sm leading-relaxed m-0">
-                        {JSON.stringify(response, null, 2)}
-                    </pre>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        colorScheme="neutral"
-                        className="absolute top-2 right-2 opacity-0 group-hover/raw:opacity-100 transition-opacity rounded-none text-sm font-bold"
-                        onClick={() =>
-                            navigator.clipboard.writeText(JSON.stringify(response, null, 2))
-                        }
-                    >
-                        Copy
-                    </Button>
-                </div>
+                <RawJsonBlock value={response} label="Copy" />
             </section>
         );
     }
@@ -39,15 +50,15 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
     const displayedKeys = [...keys, 'RAW'];
 
     return (
-        <section className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap m-0">
+        <section className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-voxel-muted">
                         Output Schema
                     </h4>
-                    <div className="h-px flex-1 bg-gradient-to-r from-voxel-bevel-hi to-transparent min-w-[20px]" />
+                    <div className="h-px flex-1 bg-voxel-bevel-hi" />
                 </div>
-                <div className="flex gap-1 p-1 bg-voxel-trough rounded-none border border-voxel-bevel-hi shadow-inner overflow-x-auto">
+                <div className="flex gap-1 overflow-x-auto rounded-none bg-voxel-trough p-1">
                     {displayedKeys.map((key) => (
                         <Button
                             key={key}
@@ -55,7 +66,7 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
                             variant={activeTab === key ? 'solid' : 'outline'}
                             colorScheme={activeTab === key ? 'accent' : 'neutral'}
                             onClick={() => setActiveTab(key)}
-                            className="rounded-none text-sm font-bold"
+                            className="whitespace-nowrap rounded-none text-sm font-bold"
                         >
                             {key.replace(/_/g, ' ')}
                         </Button>
@@ -65,26 +76,9 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
 
             <div>
                 {activeTab === 'RAW' ? (
-                    <div className="relative group/raw">
-                        <pre className="p-4 bg-zinc-950 text-sky-300 rounded-none text-xs font-normal font-mono whitespace-pre-wrap break-all overflow-hidden border border-zinc-800 shadow-sm leading-relaxed m-0">
-                            {JSON.stringify(response, null, 2)}
-                        </pre>
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            colorScheme="neutral"
-                            className="absolute top-3 right-3 opacity-0 group-hover/raw:opacity-100 transition-all rounded-none text-sm font-bold"
-                            onClick={() =>
-                                navigator.clipboard.writeText(JSON.stringify(response, null, 2))
-                            }
-                        >
-                            Copy JSON
-                        </Button>
-                    </div>
+                    <RawJsonBlock value={response} label="Copy JSON" />
                 ) : (
-                    <div className="animate-slow-fade">
-                        <ResponseDataView value={resp[activeTab]} label={activeTab} />
-                    </div>
+                    <ResponseDataView value={resp[activeTab]} label={activeTab} />
                 )}
             </div>
         </section>
@@ -94,12 +88,12 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
 function ResponseDataView({ value, label }: { value: unknown; label: string }) {
     if (Array.isArray(value)) {
         return (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4 items-stretch">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-stretch gap-4">
                 {value.map((item, i) => (
                     <DataCard key={i} item={item} />
                 ))}
                 {value.length === 0 && (
-                    <p className="text-voxel-muted italic text-xs font-normal m-0">Empty list.</p>
+                    <p className="text-xs font-normal text-voxel-muted">Empty list.</p>
                 )}
             </div>
         );
@@ -113,17 +107,17 @@ function ResponseDataView({ value, label }: { value: unknown; label: string }) {
 
     return (
         <div
-            className={`p-4 rounded-none border bg-voxel-surface border-voxel-bevel-hi shadow-sm flex flex-col gap-2 ${
+            className={`flex flex-col gap-2 rounded-none bg-voxel-trough p-4 ${
                 isLongText ? 'col-span-full' : ''
             }`}
         >
-            <h5 className="text-sm font-bold uppercase tracking-wider text-voxel-muted m-0">
+            <h5 className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
                 {label.replace(/_/g, ' ')}
             </h5>
             <div
                 className={`text-xs ${
                     isLongText
-                        ? 'leading-relaxed text-voxel-ink font-normal'
+                        ? 'font-normal leading-relaxed text-voxel-ink'
                         : 'font-bold text-voxel-ink'
                 }`}
             >

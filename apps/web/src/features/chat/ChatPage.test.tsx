@@ -83,7 +83,7 @@ describe('ChatPage Component', () => {
         expect(sendChatMessageFn).not.toHaveBeenCalled();
     });
 
-    it('sends the composed prompt and reveals tool traces', async () => {
+    it('sends the composed prompt and shows tool traces inline without a toggle', async () => {
         (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
             role: 'assistant',
             content: 'NVO shows strong GLP-1 momentum and past positive agent trades.',
@@ -110,9 +110,11 @@ describe('ChatPage Component', () => {
             ).toBeInTheDocument();
         });
 
-        const traceToggle = screen.getByText(/1 tool call executed/i);
-        fireEvent.click(traceToggle);
+        // Flat in-flow receipt row: visible immediately, no collapsible toggle.
+        expect(screen.getByText(/1 tool call/i)).toBeInTheDocument();
+        expect(screen.getByText('search_memories_and_theses')).toBeInTheDocument();
         expect(screen.getByText('Retrieved 3 memories for NVO')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /tool call executed/i })).toBeNull();
     });
 
     it('clears the conversation back to the empty state', async () => {
@@ -225,6 +227,9 @@ describe('ChatPage Component', () => {
                 screen.getByDisplayValue('NVO GLP-1 revenue momentum is robust.'),
             ).toBeInTheDocument();
         });
+
+        // In-flow panel only: never rendered inside a fixed overlay modal.
+        expect(document.querySelector('.fixed.inset-0')).toBeNull();
 
         const saveButton = screen.getByRole('button', { name: /Save to My Theses/i });
         fireEvent.click(saveButton);
@@ -537,7 +542,9 @@ describe('ChatPage Component', () => {
         fireEvent.click(screen.getByRole('button', SEND));
 
         await waitFor(() => {
-            expect(screen.getByText(/2 tool calls executed/i)).toBeInTheDocument();
+            expect(screen.getByText(/2 tool calls/i)).toBeInTheDocument();
+            expect(screen.getByText('Two memories')).toBeInTheDocument();
+            expect(screen.getByText('Three trades')).toBeInTheDocument();
         });
     });
 

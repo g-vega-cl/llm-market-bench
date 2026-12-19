@@ -57,10 +57,11 @@ Ban `text-base`, `text-2xl`..`text-7xl`, `text-[9px]`/`text-[10px]`, and `font-m
 
 ## 5. Tactile Matcha & Cedar / Cheddar Voxel geometry
 
-1. **Sharp Voxel geometry**: `rounded-none` (ban `rounded-md`/`xl`/`2xl`/`full`). `.voxel-card` uses 2px bevels (`border-voxel-bevel-hi` top/left, `border-voxel-bevel-lo` bottom/right) + `4px 4px 0px` shadow. `.voxel-trough` inverts bevels; `.voxel-btn` depresses `translate(2px, 2px)`.
-2. **Palette tokens**: Canvas `bg-voxel-canvas` (`#141c18`), Card `bg-voxel-surface` (`#1d2822`), Elevated `bg-voxel-elevated` (`#26362e`), Trough `bg-voxel-trough` (`#101713`), Ink `text-voxel-ink` (`#f2ead3`), Muted `text-voxel-muted` (`#9eb0a3`), Cheddar `bg-accent`/`text-accent` (`#f0a830`), Signals `text-success` (`#68d391`), `text-danger` (`#e56b55`), `text-info` (`#7ab89e`).
-3. **WCAG AAA (`>= 7:1`)**: Solid `bg-accent` tags require `text-voxel-trough` (never white). Badge dots use `gap-1.5` (never `mr-1.5`).
-4. **Zero emojis**: Crisp text and square pixel indicators.
+1. **Sharp Voxel**: `rounded-none` (ban `rounded-md`/`xl`/`2xl`/`full`). `.voxel-card` has 2px bevels (`border-voxel-bevel-hi` top/left, `-lo` bottom/right) + `4px 4px 0` shadow; `.voxel-trough` inverts bevels; `.voxel-btn` presses `translate(2px, 2px)`.
+2. **Tonal depth**: Reserve bevels/`4px` shadows for `.voxel-card`/`.voxel-btn`. Use flat fills (`bg-voxel-trough`/`surface`/`elevated`) or hairlines inside, never nested borders. Zero `backdrop-blur`.
+3. **Palette**: Canvas `#141c18`, Card `#1d2822`, Elevated `#26362e`, Trough `#101713`, Ink `#f2ead3`, Muted `#9eb0a3`, `accent` `#f0a830`, `success` `#68d391`, `danger` `#e56b55`, `info` `#7ab89e`.
+4. **WCAG AAA (`>= 7:1`)**: Solid `bg-accent` uses `text-voxel-trough`; badge dots use `gap-1.5`.
+5. **Zero emojis**: Text and square pixels only.
 
 ## 6. Information density & layout budgets
 

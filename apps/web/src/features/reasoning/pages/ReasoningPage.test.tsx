@@ -108,4 +108,25 @@ describe('ReasoningPage Model Filter', () => {
         expect(screen.queryByText('No logs found for this category.')).toBeNull();
         queryOverrides.isFetching = false;
     });
+
+    it('renders the empty trace viewer without a misleading loading skeleton', () => {
+        const { container } = render(
+            <ReasoningPage initialData={mockData} fetchFn={async () => mockData} />,
+        );
+        expect(
+            screen.getByText('Select a reasoning trace to inspect the thinking process.'),
+        ).toBeInTheDocument();
+        expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+    });
+
+    it('marks the selected trace with tonal highlight and keyboard activation', () => {
+        render(<ReasoningPage initialData={mockData} fetchFn={async () => mockData} />);
+        const nvdaCard = screen.getByRole('button', { name: /NVDA/i });
+        expect(nvdaCard).toHaveAttribute('aria-pressed', 'false');
+        fireEvent.keyDown(nvdaCard, { key: 'Enter' });
+        expect(nvdaCard).toHaveAttribute('aria-pressed', 'true');
+        expect(nvdaCard.className).toContain('bg-voxel-elevated');
+        expect(nvdaCard.className).toContain('border-accent');
+        expect(nvdaCard.className).not.toContain('voxel-btn');
+    });
 });

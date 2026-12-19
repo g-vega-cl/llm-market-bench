@@ -20,7 +20,7 @@ export function FormattedContent({ content }: FormattedContentProps) {
             if (content.trim().startsWith('{') || content.trim().startsWith('[')) {
                 const parsed = JSON.parse(content);
                 return (
-                    <pre className="font-mono text-xs font-normal leading-relaxed whitespace-pre-wrap break-all overflow-hidden m-0">
+                    <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal leading-relaxed">
                         {JSON.stringify(parsed, null, 2)}
                     </pre>
                 );
@@ -37,39 +37,39 @@ export function FormattedContent({ content }: FormattedContentProps) {
                 {content.map((part) => (
                     <div
                         key={partKey(part)}
-                        className="border-l-2 border-voxel-bevel-hi pl-3 md:pl-4 py-1"
+                        className="flex flex-col gap-2 border-l-2 border-voxel-bevel-hi pl-3 py-1"
                     >
                         {part.text && (
-                            <p className="text-voxel-ink whitespace-pre-wrap break-words text-xs font-normal m-0">
+                            <p className="whitespace-pre-wrap break-words text-xs font-normal text-voxel-ink">
                                 {part.text}
                             </p>
                         )}
                         {part.thought && (
-                            <div className="bg-amber-950/20 p-3 rounded-none border border-amber-500/30">
-                                <span className="text-sm font-bold text-accent uppercase tracking-wider block mb-1">
+                            <div className="flex flex-col gap-1 rounded-none border-l-2 border-accent bg-voxel-surface p-3">
+                                <span className="text-sm font-bold uppercase tracking-wider text-accent">
                                     Internal Thought
                                 </span>
-                                <p className="text-amber-200 italic font-normal text-xs break-words m-0">
+                                <p className="break-words text-xs font-normal text-voxel-ink">
                                     {part.thought}
                                 </p>
                             </div>
                         )}
                         {part.function_call && (
-                            <div className="bg-blue-950/20 p-3 rounded-none border border-blue-500/30">
-                                <span className="text-sm font-bold text-info uppercase tracking-wider block mb-1">
+                            <div className="flex flex-col gap-1 rounded-none border-l-2 border-info bg-voxel-surface p-3">
+                                <span className="text-sm font-bold uppercase tracking-wider text-info">
                                     Tool Call: {part.function_call.name}
                                 </span>
-                                <pre className="text-xs font-normal font-mono text-blue-300 whitespace-pre-wrap break-all overflow-hidden m-0">
+                                <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal text-voxel-ink">
                                     {JSON.stringify(part.function_call.args, null, 2)}
                                 </pre>
                             </div>
                         )}
                         {part.function_response && (
-                            <div className="bg-emerald-950/20 p-3 rounded-none border border-emerald-500/30">
-                                <span className="text-sm font-bold text-success uppercase tracking-wider block mb-1">
+                            <div className="flex flex-col gap-1 rounded-none border-l-2 border-success bg-voxel-surface p-3">
+                                <span className="text-sm font-bold uppercase tracking-wider text-success">
                                     Tool Response: {part.function_response.name}
                                 </span>
-                                <pre className="text-xs font-normal font-mono text-emerald-300 whitespace-pre-wrap break-all overflow-hidden m-0">
+                                <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal text-voxel-ink">
                                     {JSON.stringify(part.function_response.response, null, 2)}
                                 </pre>
                             </div>
@@ -78,7 +78,7 @@ export function FormattedContent({ content }: FormattedContentProps) {
                             !part.thought &&
                             !part.function_call &&
                             !part.function_response && (
-                                <pre className="text-xs font-normal font-mono whitespace-pre-wrap break-all overflow-hidden m-0">
+                                <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal">
                                     {JSON.stringify(part, null, 2)}
                                 </pre>
                             )}
@@ -89,7 +89,7 @@ export function FormattedContent({ content }: FormattedContentProps) {
     }
 
     return (
-        <pre className="font-mono text-xs font-normal leading-relaxed whitespace-pre-wrap break-all overflow-hidden m-0">
+        <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal leading-relaxed">
             {JSON.stringify(content, null, 2)}
         </pre>
     );

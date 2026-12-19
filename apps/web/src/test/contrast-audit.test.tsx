@@ -242,4 +242,28 @@ describe('Site-wide Background & Font Contrast Audit', () => {
             [],
         );
     });
+
+    it('contains zero retired legacy palette utilities in chat and reasoning features', () => {
+        const retiredRe =
+            /\b(?:text-gray-400|bg-(?:blue|emerald|amber|red|zinc)-950(?:\/\d+)?|text-(?:sky|blue|emerald|red)-300|text-amber-200|border-cyan-\d+(?:\/\d+)?|focus:border-cyan-\d+|bg-zinc-900(?:\/\d+)?|border-zinc-800(?:\/\d+)?|text-zinc-(?:100|200|400)|border-red-500\/\d+|border-blue-500\/\d+|border-emerald-500\/\d+|border-amber-500\/\d+|selection:bg-blue-500\/\d+|from-gray-(?:200|800))\b/;
+        const scoped = sourceFiles().filter((f) => {
+            const rel = relative(REPO_ROOT, f);
+            return (
+                rel.startsWith('apps/web/src/features/chat/') ||
+                rel.startsWith('apps/web/src/features/reasoning/')
+            );
+        });
+        const offenders: string[] = [];
+        for (const f of scoped) {
+            const lines = read(f).split('\n');
+            for (let i = 0; i < lines.length; i++) {
+                const m = lines[i].match(retiredRe);
+                if (m) offenders.push(`${relative(REPO_ROOT, f)}:${i + 1} (${m[0]})`);
+            }
+        }
+        expect(
+            offenders,
+            `Retired legacy palette in chat/reasoning:\n${offenders.join('\n')}`,
+        ).toEqual([]);
+    });
 });

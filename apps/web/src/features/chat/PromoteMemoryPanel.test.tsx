@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PromoteMemoryModal } from './PromoteMemoryModal';
+import { PromoteMemoryPanel } from './PromoteMemoryPanel';
 
-describe('PromoteMemoryModal Component', () => {
+describe('PromoteMemoryPanel Component', () => {
     const defaultData = {
         ticker: 'NVO',
         thesis: 'NVO margin pressure due to manufacturing capex and LLY competition.',
@@ -10,9 +10,9 @@ describe('PromoteMemoryModal Component', () => {
         importance_score: 8,
     };
 
-    it('renders with prefilled distilled values', () => {
-        render(
-            <PromoteMemoryModal
+    it('renders in-flow with prefilled distilled values and zero overlay', () => {
+        const { container } = render(
+            <PromoteMemoryPanel
                 isOpen={true}
                 onClose={vi.fn()}
                 userQuery="Should I invest in NVO?"
@@ -24,6 +24,7 @@ describe('PromoteMemoryModal Component', () => {
             />,
         );
 
+        expect(container.querySelector('.fixed.inset-0')).toBeNull();
         expect(screen.getByText(/Promote Insight to Private Memory/i)).toBeInTheDocument();
         expect(screen.getByDisplayValue('NVO')).toBeInTheDocument();
         expect(screen.getByDisplayValue(defaultData.thesis)).toBeInTheDocument();
@@ -46,7 +47,7 @@ describe('PromoteMemoryModal Component', () => {
         const mockOnClose = vi.fn();
 
         render(
-            <PromoteMemoryModal
+            <PromoteMemoryPanel
                 isOpen={true}
                 onClose={mockOnClose}
                 userQuery="Should I invest in NVO?"
@@ -91,7 +92,7 @@ describe('PromoteMemoryModal Component', () => {
         });
 
         render(
-            <PromoteMemoryModal
+            <PromoteMemoryPanel
                 isOpen={true}
                 onClose={vi.fn()}
                 userQuery="Should I invest in NVO?"

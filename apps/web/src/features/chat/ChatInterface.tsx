@@ -19,7 +19,7 @@ import {
     SUGGESTED_RESEARCH_PROMPTS,
     type ToolTrace,
 } from './chat-types';
-import { PromoteMemoryModal } from './PromoteMemoryModal';
+import { PromoteMemoryPanel } from './PromoteMemoryPanel';
 
 const STORAGE_KEY = 'benchify_chat_messages_v2';
 
@@ -154,66 +154,28 @@ export interface ChatInterfaceProps {
     onClose?: () => void;
 }
 
-function ChevronIcon({ isOpen }: { isOpen: boolean }) {
-    return (
-        <svg
-            className={`h-3 w-3 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            <path d="m6 9 6 6 6-6" />
-        </svg>
-    );
-}
-
-function ToolTracesView({
-    traces,
-    isOpen,
-    onToggle,
-}: {
-    traces: ToolTrace[];
-    isOpen: boolean;
-    onToggle: () => void;
-}) {
+function ToolTracesView({ traces }: { traces: ToolTrace[] }) {
     if (!traces.length) return null;
     return (
-        <div className="flex max-w-[90%] flex-col gap-2">
-            <Button
-                type="button"
-                variant="outline"
-                colorScheme="info"
-                size="sm"
-                onClick={onToggle}
-                className="self-start px-2.5 py-1 font-mono text-xs"
-            >
-                <span>
-                    {traces.length} tool {traces.length === 1 ? 'call' : 'calls'} executed
-                </span>
-                <ChevronIcon isOpen={isOpen} />
-            </Button>
-
-            {isOpen && (
-                <div className="flex flex-col gap-1 rounded-none border border-voxel-bevel-hi bg-voxel-trough p-2.5">
-                    {traces.map((trace) => (
-                        <div
-                            key={`${trace.tool_name}-${trace.summary}`}
-                            className="flex items-start gap-2 border-b border-voxel-bevel-hi pb-1 last:border-b-0 last:pb-0"
-                        >
-                            <Badge variant="soft" size="sm" colorScheme="accent">
-                                {trace.tool_name}
-                            </Badge>
-                            <span className="flex-1 text-xs font-normal text-voxel-muted">
-                                {trace.summary}
-                            </span>
-                        </div>
-                    ))}
-                </div>
-            )}
+        <div className="flex w-full max-w-[90%] flex-col gap-2 rounded-none border-l-2 border-info bg-voxel-trough p-3">
+            <span className="font-mono text-xs font-normal uppercase tracking-wider text-info">
+                {traces.length} tool {traces.length === 1 ? 'call' : 'calls'}
+            </span>
+            <div className="flex flex-col gap-1.5">
+                {traces.map((trace) => (
+                    <div
+                        key={`${trace.tool_name}-${trace.summary}`}
+                        className="flex flex-wrap items-baseline gap-2 border-t border-voxel-bevel-hi pt-1.5 first:border-t-0 first:pt-0"
+                    >
+                        <Badge variant="soft" size="sm" colorScheme="accent">
+                            {trace.tool_name}
+                        </Badge>
+                        <span className="min-w-0 flex-1 text-xs font-normal text-voxel-muted">
+                            {trace.summary}
+                        </span>
+                    </div>
+                ))}
+            </div>
         </div>
     );
 }
@@ -253,21 +215,19 @@ function SuggestedQuestionsView({
 function MessageBubble({
     msg,
     isUser,
-    isTraceOpen,
-    onToggleTrace,
     showSuggestions,
     onSelectSuggestion,
     isDistilling,
     onPromoteMemory,
+    promotePanel,
 }: {
     msg: ChatMessage;
     isUser: boolean;
-    isTraceOpen: boolean;
-    onToggleTrace: () => void;
     showSuggestions: boolean;
     onSelectSuggestion: (q: string) => void;
     isDistilling?: boolean;
     onPromoteMemory?: () => void;
+    promotePanel?: React.ReactNode;
 }) {
     const traces = msg.tool_traces || [];
 
@@ -287,7 +247,7 @@ function MessageBubble({
                 )}
             </div>
 
-            <ToolTracesView traces={traces} isOpen={isTraceOpen} onToggle={onToggleTrace} />
+            <ToolTracesView traces={traces} />
 
             {!isUser && onPromoteMemory && (
                 <div className="flex items-center gap-2">
@@ -312,6 +272,8 @@ function MessageBubble({
                     )}
                 </div>
             )}
+
+            {promotePanel}
 
             {showSuggestions && (
                 <SuggestedQuestionsView
@@ -368,9 +330,8 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
     const [isLoading, setIsLoading] = useState(false);
     const [isReconnecting, setIsReconnecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [expandedTraces, setExpandedTraces] = useState<Record<number, boolean>>({});
     const [distillingIdx, setDistillingIdx] = useState<number | null>(null);
-    const [modalState, setModalState] = useState<{
+    const [promoteState, setPromoteState] = useState<{
         isOpen: boolean;
         messageIndex: number;
         userQuery: string;
@@ -435,16 +396,12 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
         setMessages([]);
         setInput('');
         setError(null);
-        setExpandedTraces({});
+        setPromoteState(null);
         retryTurnRef.current = null;
         if (typeof window !== 'undefined') {
             window.localStorage.removeItem(STORAGE_KEY);
         }
         inputRef.current?.focus();
-    };
-
-    const toggleTrace = (index: number) => {
-        setExpandedTraces((prev) => ({ ...prev, [index]: !prev[index] }));
     };
 
     const handleStartPromote = async (msgIndex: number, visibleList: ChatMessage[]) => {
@@ -461,7 +418,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                     assistantResponse: targetMsg.content,
                 },
             });
-            setModalState({
+            setPromoteState({
                 isOpen: true,
                 messageIndex: msgIndex,
                 userQuery,
@@ -476,15 +433,15 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
         }
     };
 
-    const handleModalSavedSuccess = (saved: ChatMemory, visibleList: ChatMessage[]) => {
-        if (!modalState) return;
-        const targetMsg = visibleList[modalState.messageIndex];
+    const handlePromoteSavedSuccess = (saved: ChatMemory, visibleList: ChatMessage[]) => {
+        if (!promoteState) return;
+        const targetMsg = visibleList[promoteState.messageIndex];
         if (!targetMsg) return;
 
         setMessages((prev) =>
             prev.map((m) => (m === targetMsg ? { ...m, saved_memory_id: saved.id } : m)),
         );
-        setModalState(null);
+        setPromoteState(null);
     };
 
     const executeSend = async (messageText: string) => {
@@ -617,14 +574,16 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                         {visibleMessages.map((msg, idx) => {
                             const isUser = msg.role === 'user';
                             const isLatestAssistant = !isUser && idx === visibleMessages.length - 1;
+                            const activePromote =
+                                promoteState?.isOpen && promoteState.messageIndex === idx
+                                    ? promoteState
+                                    : null;
 
                             return (
                                 <MessageBubble
                                     key={msg.id}
                                     msg={msg}
                                     isUser={isUser}
-                                    isTraceOpen={expandedTraces[idx] ?? false}
-                                    onToggleTrace={() => toggleTrace(idx)}
                                     showSuggestions={Boolean(isLatestAssistant && !isLoading)}
                                     onSelectSuggestion={selectPrompt}
                                     isDistilling={distillingIdx === idx}
@@ -632,6 +591,38 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                                         !isUser && !isLegacyGreeting(msg)
                                             ? () => handleStartPromote(idx, visibleMessages)
                                             : undefined
+                                    }
+                                    promotePanel={
+                                        activePromote ? (
+                                            <PromoteMemoryPanel
+                                                isOpen={activePromote.isOpen}
+                                                onClose={() => setPromoteState(null)}
+                                                userQuery={activePromote.userQuery}
+                                                assistantResponse={activePromote.assistantResponse}
+                                                initialData={activePromote.initialData}
+                                                onSave={async (payload) => {
+                                                    return await saveChatMemoryFn({
+                                                        data: payload,
+                                                    });
+                                                }}
+                                                onRedistill={async (instruction) => {
+                                                    return await distillChatMemoryFn({
+                                                        data: {
+                                                            userQuery: activePromote.userQuery,
+                                                            assistantResponse:
+                                                                activePromote.assistantResponse,
+                                                            customInstruction: instruction,
+                                                        },
+                                                    });
+                                                }}
+                                                onSavedSuccess={(saved) =>
+                                                    handlePromoteSavedSuccess(
+                                                        saved,
+                                                        visibleMessages,
+                                                    )
+                                                }
+                                            />
+                                        ) : null
                                     }
                                 />
                             );
@@ -730,29 +721,6 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
             </div>
 
             {isFullPage && !hasConversation && <SuggestedInquiries onSelect={selectPrompt} />}
-
-            {modalState && (
-                <PromoteMemoryModal
-                    isOpen={modalState.isOpen}
-                    onClose={() => setModalState(null)}
-                    userQuery={modalState.userQuery}
-                    assistantResponse={modalState.assistantResponse}
-                    initialData={modalState.initialData}
-                    onSave={async (payload) => {
-                        return await saveChatMemoryFn({ data: payload });
-                    }}
-                    onRedistill={async (instruction) => {
-                        return await distillChatMemoryFn({
-                            data: {
-                                userQuery: modalState.userQuery,
-                                assistantResponse: modalState.assistantResponse,
-                                customInstruction: instruction,
-                            },
-                        });
-                    }}
-                    onSavedSuccess={(saved) => handleModalSavedSuccess(saved, visibleMessages)}
-                />
-            )}
         </div>
     );
 }

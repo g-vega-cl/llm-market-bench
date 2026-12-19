@@ -626,6 +626,60 @@ def test_cycle_check_flags_a_stale_incomplete_cycle():
     assert any("incomplete" in p for p in problems)
 
 
+def _complete_sector_cycle_db(prediction_date: str) -> FakeDb:
+    rows = [
+        {"model_name": model, "timeframe": tf}
+        for model in ("deepseek-flash", "gemini", "minimax", "openai")
+        for tf in ("7d", "30d", "60d", "90d")
+    ]
+    return FakeDb(
+        {
+            (
+                "sector_predictions",
+                (("limit", "1"), ("order", "prediction_date.desc"), ("select", "prediction_date")),
+            ): [{"prediction_date": prediction_date}],
+            (
+                "sector_predictions",
+                (("prediction_date", f"eq.{prediction_date}"), ("select", "model_name,timeframe")),
+            ): rows,
+        }
+    )
+
+
+def test_cycle_check_is_silent_midweek_when_the_latest_slot_wrote_a_cycle():
+    """A Sunday 19:00 ET lane legitimately holds the newest cycle all week."""
+    midweek = datetime(2026, 12, 19, 7, 30, tzinfo=watch._ET)
+    db = _complete_sector_cycle_db("2026-12-14")
+
+    assert watch.check_cycle(db, now=midweek) == []
+
+
+def test_cycle_check_accepts_a_fresh_cycle_from_the_sunday_slot():
+    monday = datetime(2026, 12, 21, 7, 30, tzinfo=watch._ET)
+    db = _complete_sector_cycle_db("2026-12-20")
+
+    assert watch.check_cycle(db, now=monday) == []
+
+
+def test_cycle_check_reports_a_missed_sunday_slot_on_the_monday():
+    monday = datetime(2026, 12, 21, 7, 30, tzinfo=watch._ET)
+    db = _complete_sector_cycle_db("2026-12-14")
+
+    problems = watch.check_cycle(db, now=monday)
+
+    assert len(problems) == 1
+    assert "old" in problems[0]
+    assert "2026-12-20" in problems[0]
+
+
+def test_cycle_check_waits_for_the_slot_grace():
+    slot = datetime(2026, 12, 20, 19, 0, tzinfo=watch._ET)
+    db = _complete_sector_cycle_db("2026-12-14")
+
+    assert watch.check_cycle(db, now=slot + timedelta(hours=2)) == []
+    assert watch.check_cycle(db, now=slot + timedelta(hours=3, minutes=1)) != []
+
+
 def test_overdue_check_counts_by_timeframe():
     now = datetime(2026, 12, 19, 12, 0, tzinfo=watch._ET)
     db = FakeDb(

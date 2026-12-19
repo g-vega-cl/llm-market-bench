@@ -2,7 +2,7 @@
 """Watchdog for the local predictor lane. Silent while healthy.
 
 Checks, in order of what actually costs money:
-1. the newest sector prediction cycle is recent and complete (4 models x 4 timeframes),
+1. the newest sector prediction cycle is from the latest completed Sunday slot and complete (4 models x 4 timeframes),
 2. nothing is stuck pending past the last Sunday evaluation's window,
 3. every lane timer is enabled and its last receipt says every step exited 0,
 4. the FRED series cache is fresh enough for the keyless macro path,
@@ -38,7 +38,6 @@ ENGINE_DIR = REPO_ROOT / "apps" / "engine"
 STATE_DIR = Path.home() / ".hermes" / "state"
 DEFAULT_DB_URL = "http://127.0.0.1:3001"
 
-MAX_CYCLE_AGE_DAYS = 3
 MAX_CACHE_AGE_DAYS = 5
 MAX_RUNNING_HOURS = 2
 EXPECTED_MODELS = 4
@@ -115,7 +114,13 @@ def parse_ts(value: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def check_cycle(db) -> list[str]:
+def check_cycle(db, now: datetime | None = None) -> list[str]:
+    """Flag a cycle missing from the latest completed Sunday slot.
+
+    The sector lane is weekly (Sun 19:00 America/New_York), so the newest
+    ``prediction_date`` legitimately ages up to seven days between slots; compare
+    it with the slot's date instead of a wall-clock age.
+    """
     problems = []
     latest = db.get(
         "sector_predictions",
@@ -126,11 +131,15 @@ def check_cycle(db) -> list[str]:
     if not latest:
         return ["no sector predictions at all"]
     prediction_date = latest[0]["prediction_date"]
-    age = (
-        datetime.now(UTC).date() - datetime.fromisoformat(prediction_date).date()
-    ).days
-    if age > MAX_CYCLE_AGE_DAYS:
-        problems.append(f"newest sector cycle is {age}d old ({prediction_date})")
+    now_et = (now or datetime.now(_ET)).astimezone(_ET)
+    slot = last_completed_slot("sector", now_et)
+    cycle_date = datetime.fromisoformat(prediction_date).date()
+    if cycle_date < slot.date():
+        age = (now_et.date() - cycle_date).days
+        problems.append(
+            f"newest sector cycle is {age}d old ({prediction_date}) — "
+            f"no cycle from the {slot:%Y-%m-%d %H:%M} ET slot"
+        )
 
     rows = db.get(
         "sector_predictions",

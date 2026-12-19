@@ -203,6 +203,7 @@ async def execute_force_invalidation(
             quantity=shares,
             price=exit_price,
             reason=trade_reason,
+            reasoning_source="decision",
             skip_alpaca_mirror=False,  # Enforce Alpaca paper audit
         )
         executed_sales.append(trade_record)

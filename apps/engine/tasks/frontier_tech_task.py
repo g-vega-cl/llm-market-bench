@@ -221,6 +221,8 @@ async def _persist_frontier_rebalance(
             signal="SELL",
             current_prices=current_prices,
             skip_alpaca_mirror=True,
+            reason=sale.get("reason") or f"Frontier tech exit for {ticker}",
+            reasoning_source="decision",
         )
         logger.info(f"Executed SELL {shares} {ticker} @ {exec_p:.2f} (Reason: {sale['reason']})")
 
@@ -231,6 +233,7 @@ async def _persist_frontier_rebalance(
         current_prices[ticker] = exec_p
 
         decision_id = None
+        buy_reasoning = f"[Theme: {buy.get('theme')}] Pre-explosion pure play passed 5-point supercycle rubric and 18-month runway guardrails."
         try:
             dec_res = (
                 db.table("decisions")
@@ -240,7 +243,7 @@ async def _persist_frontier_rebalance(
                         "ticker": ticker,
                         "signal": "BUY",
                         "confidence": 80,
-                        "reasoning": f"[Theme: {buy.get('theme')}] Pre-explosion pure play passed 5-point supercycle rubric and 18-month runway guardrails.",
+                        "reasoning": buy_reasoning,
                         "model_provider": "system",
                         "model_name": SYS_FRONTIER_TECH_OWNER_ID,
                     }
@@ -260,6 +263,8 @@ async def _persist_frontier_rebalance(
             decision_id=decision_id,
             current_prices=current_prices,
             skip_alpaca_mirror=True,
+            reason=buy_reasoning,
+            reasoning_source="decision",
         )
         logger.info(f"Executed BUY {shares} {ticker} @ {exec_p:.2f}")
 

@@ -271,6 +271,8 @@ async def execute_system_sector_rebalance(
             "p_price_map": price_map,
             "p_slippage_bps": slippage_bps,
             "p_decision_id": None,
+            "p_reasoning": f"Weekly sector consensus rebalance ({owner_id})",
+            "p_reasoning_source": "sector_prediction",
         },
     ).execute()
     rpc = rpc_res.data if isinstance(rpc_res.data, dict) else {}
@@ -395,6 +397,8 @@ async def execute_mechanical_sector_rebalance(
             "p_price_map": price_map,
             "p_slippage_bps": slippage_bps,
             "p_decision_id": None,
+            "p_reasoning": f"Rule: mechanical sector rebalance ({owner_id}: {', '.join(clean_sectors)})",
+            "p_reasoning_source": "mechanical",
         },
     ).execute()
     rpc = rpc_res.data if isinstance(rpc_res.data, dict) else {}

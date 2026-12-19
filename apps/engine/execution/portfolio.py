@@ -362,6 +362,7 @@ class Portfolio:
         current_prices: dict[str, float] = None,
         skip_alpaca_mirror: bool = False,
         reason: str | None = None,
+        reasoning_source: str | None = None,
     ) -> UUID | None:
         """Executes the trade atomically via the execute_portfolio_trade Postgres RPC.
 
@@ -374,6 +375,7 @@ class Portfolio:
             current_prices: Optional map of all portfolio prices to avoid re-fetching.
             skip_alpaca_mirror: Whether to bypass Alpaca paper order mirroring.
             reason: Optional explanation or catalyst justifying this trade.
+            reasoning_source: Optional provenance tag for trades.reasoning.
 
         Returns:
             The UUID of the generated trade record, or None if failed.
@@ -409,6 +411,7 @@ class Portfolio:
             "p_idempotency_key": idempotency_key,
             "p_mark_prices": merged_prices,
             "p_alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
+            "p_reasoning_source": reasoning_source,
         }
 
         try:
@@ -498,6 +501,7 @@ class Portfolio:
                 current_prices=current_prices,
                 skip_alpaca_mirror=True,
                 reason="Automatic dust position cleanup: Position value below 10% of portfolio equity",
+                reasoning_source="system_op",
             )
 
     async def record_performance_snapshot(self, current_prices: dict[str, float]):

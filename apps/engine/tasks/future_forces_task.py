@@ -299,6 +299,7 @@ async def run_future_forces_task(
                     quantity=buy["shares"],
                     price=buy["execution_price"],
                     reason=f"future_force_buy: {buy['force_title']}",
+                    reasoning_source="decision",
                     skip_alpaca_mirror=False,  # Enforce Alpaca paper audit
                 )
                 logger.info(

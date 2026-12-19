@@ -74,7 +74,8 @@ async def test_interrupted_cover_is_paid_even_though_the_short_is_already_stampe
     row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
     assert row["cash_balance"] == pytest.approx(1130.0)
     cover = next(t for t in store.rows["trades"] if t["id"] == "cover-1")
-    assert cover["reasoning"] == "session-exit:credited"
+    assert cover["ledger_note"] == "session-exit:credited"
+    assert cover["reasoning"] == _pending(1130.0, 130.0)
 
 
 @pytest.mark.asyncio
@@ -639,3 +640,82 @@ def test_stamp_leg_writes_only_its_own_unstamped_leg():
     assert by_id["mine"]["realized_pnl"] == 10.0
     assert by_id["theirs"]["realized_pnl"] is None
     assert by_id["stamped"]["realized_pnl"] == 999.0
+
+
+def test_credited_legacy_pending_cover_does_not_stamp_live_short():
+    """A legacy cover with reasoning='session-exit:pending:...' and ledger_note='session-exit:credited' is done."""
+    from execution.daily_session_orders import SPY_LANE
+    from execution.daily_session_reconcile import reconcile_pending
+
+    store = FakeSupabase()
+    store.rows["trades"] = [
+        {
+            "id": "old-cover",
+            "portfolio_id": "pf-1",
+            "ticker": "SPY",
+            "signal": "COVER",
+            "quantity": 10,
+            "price": 700.0,
+            "executed_at": "2026-12-03T20:57:00Z",
+            "realized_pnl": 55.0,
+            "reasoning": _pending(1055.0, 55.0),
+            "ledger_note": "session-exit:credited",
+        },
+        {
+            "id": "live-short",
+            "portfolio_id": "pf-1",
+            "ticker": "SPY",
+            "signal": "SHORT",
+            "quantity": 5,
+            "price": 710.0,
+            "executed_at": "2026-12-19T14:31:00Z",
+            "realized_pnl": None,
+        },
+    ]
+
+    completed, unresolved = reconcile_pending(
+        store, {"id": "pf-1", "owner_id": OWNER, "cash_balance": 1055.0}, SPY_LANE, date(2026, 12, 19)
+    )
+
+    assert (completed, unresolved) == (0, [])
+    live_short = next(t for t in store.rows["trades"] if t["id"] == "live-short")
+    assert live_short["realized_pnl"] is None
+
+
+def test_close_helpers_drop_legacy_session_ops_markers():
+    """Closing a legacy entry whose reasoning is 'session-entry:cash:...' must not copy that marker."""
+    from execution.daily_session_ledger import close_long, close_short
+    from execution.daily_session_orders import SPY_LANE
+
+    store = FakeSupabase()
+    store.rows["portfolios"] = [{"id": "pf-1", "owner_id": OWNER, "cash_balance": 1000.0}]
+    portfolio = store.rows["portfolios"][0]
+    day = date(2026, 12, 19)
+
+    close_long(
+        SPY_LANE,
+        store,
+        portfolio,
+        {"quantity": 2, "average_cost_basis": 100.0},
+        105.0,
+        day,
+        {"id": "buy-1", "reasoning": "session-entry:cash:800.00"},
+        "2026-12-19T20:57:00Z",
+        trade_id="sell-1",
+    )
+    close_short(
+        SPY_LANE,
+        store,
+        portfolio,
+        {"id": "short-1", "quantity": 2, "price": 100.0, "reasoning": "session-entry:cash:1000.00"},
+        95.0,
+        day,
+        "2026-12-19T20:57:00Z",
+        trade_id="cover-1",
+    )
+
+    by_id = {t["id"]: t for t in store.rows["trades"]}
+    assert not str(by_id["sell-1"]["reasoning"]).startswith("session-")
+    assert by_id["sell-1"]["reasoning_source"] == "system_op"
+    assert not str(by_id["cover-1"]["reasoning"]).startswith("session-")
+    assert by_id["cover-1"]["reasoning_source"] == "system_op"

@@ -28,6 +28,21 @@ _ENTRY = "session-entry:cash"
 _TOLERANCE = 0.01
 
 
+def ledger_marker(trade: dict[str, Any]) -> Any:
+    """Read crash-recovery markers from ledger_note, falling back to legacy reasoning."""
+    return trade.get("ledger_note") or trade.get("reasoning")
+
+
+def _clean_rationale(value: Any) -> str | None:
+    """Drop blank strings and legacy session-* ops markers before copying onto an exit row."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or text.startswith("session-"):
+        return None
+    return text
+
+
 def credit_marker(cash_after: float, proceeds: float, entry_id: str | None = None) -> str:
     tail = f":{entry_id}" if entry_id else ""
     return f"{_PENDING}:{cash_after:.2f}:{proceeds:.2f}{tail}"
@@ -81,7 +96,7 @@ def credit_state(trade: dict[str, Any], cash_now: float) -> str:
     anything, so the only safe reading is "done" — the opposite would re-pay every
     historical exit the first time it was inspected.
     """
-    parsed = parse_credit_marker(trade.get("reasoning"))
+    parsed = parse_credit_marker(ledger_marker(trade))
     if parsed is None:
         return "done"
     after, proceeds, _entry_id = parsed
@@ -235,7 +250,7 @@ def set_portfolio_cash(
 
 
 def mark_credited(client: Any, trade_id: str) -> None:
-    client.table("trades").update({"reasoning": CREDIT_DONE}).eq("id", trade_id).execute()
+    client.table("trades").update({"ledger_note": CREDIT_DONE}).eq("id", trade_id).execute()
 
 
 def open_leg(
@@ -248,6 +263,8 @@ def open_leg(
     stamp: str,
     trade_id: str,
     day: date,
+    reasoning: str | None = None,
+    reasoning_source: str | None = None,
 ) -> str:
     """Insert the entry, debit the cash and create the position in one transaction.
 
@@ -271,6 +288,8 @@ def open_leg(
             "p_executed_at": stamp,
             "p_alpaca_status": status,
             "p_perf_date": day.isoformat(),
+            "p_reasoning": reasoning,
+            "p_reasoning_source": reasoning_source,
         },
     )
     portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))
@@ -287,6 +306,8 @@ def close_long(
     entry_trade: dict[str, Any] | None,
     stamp: str,
     trade_id: str | None = None,
+    reasoning: str | None = None,
+    reasoning_source: str | None = None,
 ) -> tuple[float, str, bool]:
     """Sell the long in one transaction: SELL row, cash, entry stamp, position.
 
@@ -297,6 +318,9 @@ def close_long(
     qty = int(position["quantity"])
     realized = (price - float(position["average_cost_basis"])) * qty
     trade_id = trade_id or str(uuid4())
+    entry_reason = _clean_rationale((entry_trade or {}).get("reasoning"))
+    reason = reasoning or entry_reason or f"Session close exit ({day.isoformat()})"
+    source = reasoning_source or ("daily_prediction" if entry_reason else "system_op")
     result = _call_rpc(
         client,
         "close_daily_session_leg",
@@ -314,6 +338,8 @@ def close_long(
             "p_alpaca_status": None if lane.mirror else "NO_MIRROR",
             "p_perf_date": day.isoformat(),
             "p_clear_position": True,
+            "p_reasoning": reason,
+            "p_reasoning_source": source,
         },
     )
     portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))
@@ -329,12 +355,17 @@ def close_short(
     day: date,
     stamp: str,
     trade_id: str | None = None,
+    reasoning: str | None = None,
+    reasoning_source: str | None = None,
 ) -> tuple[float, str, bool]:
     """Cover the short in one transaction: COVER row, cash delta, entry stamp."""
     qty = int(short_trade["quantity"])
     entry_price = float(short_trade["price"])
     realized = (entry_price - price) * qty
     trade_id = trade_id or str(uuid4())
+    short_reason = _clean_rationale(short_trade.get("reasoning"))
+    reason = reasoning or short_reason or f"Session close cover ({day.isoformat()})"
+    source = reasoning_source or ("daily_prediction" if short_reason else "system_op")
     result = _call_rpc(
         client,
         "close_daily_session_leg",
@@ -352,6 +383,8 @@ def close_short(
             "p_alpaca_status": None if lane.mirror else "NO_MIRROR",
             "p_perf_date": day.isoformat(),
             "p_clear_position": False,
+            "p_reasoning": reason,
+            "p_reasoning_source": source,
         },
     )
     portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))
@@ -387,7 +420,7 @@ def settle_orphan_buy(
     notional = qty * entry_price
 
     paid = False
-    recorded = parse_entry_marker(buy.get("reasoning"))
+    recorded = parse_entry_marker(ledger_marker(buy))
     if recorded is not None:
         if abs(cash_now - recorded) <= _TOLERANCE:
             paid = True
@@ -419,6 +452,8 @@ def settle_orphan_buy(
             "p_alpaca_status": None if lane.mirror else "NO_MIRROR",
             "p_perf_date": day.isoformat(),
             "p_clear_position": False,
+            "p_reasoning": f"Stale orphan BUY settlement ({day.isoformat()})",
+            "p_reasoning_source": "system_op",
         },
     )
     portfolio["cash_balance"] = result.get("cash_balance", portfolio.get("cash_balance"))

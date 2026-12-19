@@ -382,6 +382,7 @@ async def execute_intraday_portfolio_turn(
                 "p_price": current_price,
                 "p_reason": thought,
                 "p_reasoning_trace": reasoning_trace,
+                "p_reasoning_source": "live_intraday",
                 "p_idempotency_key": idem_key,
                 "p_mark_prices": {ticker: current_price},
             },

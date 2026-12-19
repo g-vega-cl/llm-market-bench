@@ -11,7 +11,7 @@ from typing import Any
 def trades_for_session(client: Any, portfolio_id: str, day: date) -> list[dict[str, Any]]:
     res = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, alpaca_status, reasoning")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, alpaca_status, reasoning, ledger_note")
         .eq("portfolio_id", str(portfolio_id))
         .gte("executed_at", f"{day.isoformat()}T00:00:00Z")
         .lte("executed_at", f"{day.isoformat()}T23:59:59Z")
@@ -36,7 +36,7 @@ def position(client: Any, portfolio_id: str, lane: Any) -> dict[str, Any] | None
 def latest_trade(client: Any, portfolio_id: str, signal: str) -> dict[str, Any] | None:
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, alpaca_status")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, ledger_note, alpaca_status")
         .eq("portfolio_id", str(portfolio_id))
         .eq("signal", signal)
         .execute()
@@ -70,7 +70,7 @@ def open_short(client: Any, portfolio_id: str, lane: Any) -> dict[str, Any] | No
     """
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, reasoning_source")
         .eq("portfolio_id", str(portfolio_id))
         .eq("ticker", lane.ticker)
         .eq("signal", "SHORT")
@@ -114,18 +114,18 @@ def pending_exits(client: Any, portfolio_id: str) -> list[dict[str, Any]]:
     """
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, alpaca_status")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, ledger_note, alpaca_status")
         .eq("portfolio_id", str(portfolio_id))
-        .like("reasoning", "session-exit:pending%")
+        .or_("ledger_note.like.session-exit:pending%,and(ledger_note.is.null,reasoning.like.session-exit:pending%)")
         .execute()
     ).data or []
-    return rows
+    return [r for r in rows if r.get("ledger_note") != "session-exit:credited"]
 
 
 def entry_for_day(client: Any, portfolio_id: str, day: date, signal: str) -> dict[str, Any] | None:
     rows = (
         client.table("trades")
-        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, alpaca_status")
+        .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, ledger_note, alpaca_status")
         .eq("portfolio_id", str(portfolio_id))
         .eq("signal", signal)
         .gte("executed_at", f"{day.isoformat()}T00:00:00Z")

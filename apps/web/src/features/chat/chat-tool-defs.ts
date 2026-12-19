@@ -188,8 +188,10 @@ export const ALLOWED_READ_TABLES: Record<string, string> = {
     portfolios: 'id, owner_id, cash_balance, total_equity, buying_power, last_updated_at',
     portfolio_positions: 'id, portfolio_id, ticker, quantity, average_cost_basis, last_updated_at',
     portfolio_performance: 'portfolio_id, date, total_equity, cash_balance, buying_power, realized',
-    trades: 'id, portfolio_id, ticker, signal, quantity, price, realized_pnl, reasoning, executed_at',
+    trades: 'id, portfolio_id, ticker, signal, quantity, price, realized_pnl, reasoning, reasoning_source, decision_id, executed_at',
     decisions: 'id, model_name, ticker, signal, reasoning, confidence, status, created_at',
+    daily_stock_picks:
+        'id, basket_id, target_date, model_name, ticker, direction, rank, confidence, expected_return_pct, reasoning, status',
     memories:
         'id, content, metadata, importance_score, memory_type, status, target_date, relevance_score, created_at',
     cause_and_effect: 'id, event_id, analysis, market_outcome, confidence, tags, created_at',
@@ -198,9 +200,9 @@ export const ALLOWED_READ_TABLES: Record<string, string> = {
     intraday_market_news:
         'id, headline, summary, source, event_timestamp, jev_choice, tickers, created_at',
     sector_predictions:
-        'id, prediction_date, target_date, model_name, predicted_sector, status, sector_percentile_score',
+        'id, prediction_date, target_date, model_name, predicted_sector, predicted_worst_sector, reasoning, status, sector_percentile_score',
     daily_predictions:
-        'id, prediction_date, target_date, ticker, model_name, predicted_direction, confidence, expected_return_pct, open_price, close_price, actual_direction, is_correct, status, created_at',
+        'id, prediction_date, target_date, ticker, model_name, predicted_direction, confidence, expected_return_pct, rationale, open_price, close_price, actual_direction, is_correct, status, created_at',
     prompt_experiments:
         'id, variant_tag, prompt_name, track_id, status, experiment_type, change_description, metrics, research_output, week_start, week_end, created_at',
     generated_newsletters: 'id, title, content, created_at',

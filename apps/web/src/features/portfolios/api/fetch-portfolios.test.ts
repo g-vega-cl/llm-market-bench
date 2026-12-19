@@ -643,6 +643,91 @@ test('fetchTrades pages through the whole ledger so no audit flag is hidden', as
     expect(range).toHaveBeenNthCalledWith(2, 500, 999);
 });
 
+test('fetchTrades prefers trades.reasoning snapshot and falls back by exact id only', async () => {
+    const trades = [
+        {
+            id: 't-snapshot',
+            portfolio_id: 'pid-1',
+            ticker: 'AAPL',
+            signal: 'BUY',
+            executed_at: '2026-12-19T14:30:00Z',
+            reasoning: 'Frozen trade rationale',
+            reasoning_source: 'decision',
+            decision_id: 'd-snap',
+        },
+        {
+            id: 't-pick',
+            portfolio_id: 'pid-1',
+            ticker: 'NVDA',
+            signal: 'BUY',
+            executed_at: '2026-12-18T14:30:00Z',
+            reasoning: null,
+            decision_id: 'basket-1',
+        },
+        {
+            id: 't-ops',
+            portfolio_id: 'pid-1',
+            ticker: 'SPY',
+            signal: 'BUY',
+            executed_at: '2026-12-17T14:30:00Z',
+            reasoning: 'session-entry:cash:9500.00',
+            decision_id: null,
+        },
+    ];
+    const makeTableChain = (rows: unknown[]) => {
+        const c = {
+            select: vi.fn(() => c),
+            eq: vi.fn(() => c),
+            in: vi.fn(() => c),
+            order: vi.fn(() => c),
+            range: vi.fn(() => Promise.resolve({ data: rows, error: null })),
+            limit: vi.fn(() => Promise.resolve({ data: rows, error: null })),
+        };
+        return c;
+    };
+    mockSupabaseClient = {
+        from: vi.fn((table: string) => {
+            if (table === 'trades') return makeTableChain(trades);
+            if (table === 'decisions')
+                return makeTableChain([
+                    {
+                        id: 'd-snap',
+                        ticker: 'AAPL',
+                        signal: 'BUY',
+                        reasoning: 'Updated upstream text',
+                        trade_id: 't-snapshot',
+                        created_at: '2026-12-19T14:29:00Z',
+                        metadata: { execution_trace: [{ step: 'check' }] },
+                    },
+                    {
+                        id: 'd-unrelated',
+                        ticker: 'SPY',
+                        signal: 'BUY',
+                        reasoning: 'Should not fuzzy-match SPY',
+                        trade_id: null,
+                        created_at: '2026-12-17T14:00:00Z',
+                        metadata: null,
+                    },
+                ]);
+            if (table === 'daily_stock_picks')
+                return makeTableChain([
+                    { basket_id: 'basket-1', ticker: 'NVDA', reasoning: 'Exact pick rationale' },
+                ]);
+            return makeTableChain([]);
+        }),
+    } as unknown as MockSupabaseChain;
+
+    const result = await fetchTrades('pid-1');
+    const byId = new Map(result.map((r) => [r.id, r]));
+
+    expect(byId.get('t-snapshot')?.reasoning).toBe('Frozen trade rationale');
+    expect(byId.get('t-snapshot')?.metadata).toEqual({ execution_trace: [{ step: 'check' }] });
+    expect(byId.get('t-pick')?.reasoning).toBe('Exact pick rationale');
+    expect(byId.get('t-ops')?.reasoning).toBe(
+        'Reasoning not linked to this specific trade record.',
+    );
+});
+
 test('fetchPortfolioModelEpoch reads the latest epoch with its provider revision', async () => {
     const epoch = {
         model_id: 'gemini-3.5-flash-lite',

@@ -106,6 +106,11 @@ describe('chat recent market news tools', () => {
         expect(ALLOWED_READ_TABLES.intraday_market_news).toContain('event_timestamp');
         expect(ALLOWED_READ_TABLES.intraday_market_news).not.toContain('embedding');
         expect(ALLOWED_READ_TABLES.market_feeling).toContain('news_summary');
+        expect(ALLOWED_READ_TABLES.trades).toContain('reasoning_source');
+        expect(ALLOWED_READ_TABLES.trades).toContain('decision_id');
+        expect(ALLOWED_READ_TABLES.daily_stock_picks).toContain('reasoning');
+        expect(ALLOWED_READ_TABLES.sector_predictions).toContain('reasoning');
+        expect(ALLOWED_READ_TABLES.daily_predictions).toContain('rationale');
 
         const calls: string[] = [];
         const client = {

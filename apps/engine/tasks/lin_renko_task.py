@@ -73,6 +73,7 @@ async def execute_lin_trade_decision(
                     signal="BUY",
                     skip_alpaca_mirror=True,
                     reason=decision.get("reasoning"),
+                    reasoning_source="decision",
                 )
             logger.info(
                 f"Insufficient cash for BUY {gap} LIN shares @ ${current_price:.2f} "
@@ -95,6 +96,7 @@ async def execute_lin_trade_decision(
                     signal="SELL",
                     skip_alpaca_mirror=True,
                     reason=decision.get("reasoning"),
+                    reasoning_source="decision",
                 )
             return None
 
@@ -117,6 +119,7 @@ async def execute_lin_trade_decision(
                 signal="SELL",
                 skip_alpaca_mirror=True,
                 reason=decision.get("reasoning"),
+                reasoning_source="decision",
             )
         else:
             logger.info("No LIN position currently held to exit.")

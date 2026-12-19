@@ -297,6 +297,7 @@ async def _execute_rebalance_plan(
             current_prices=current_prices,
             skip_alpaca_mirror=False,
             reason=sale["reason"],
+            reasoning_source="mechanical",
         )
         if not trade_id:
             msg = f"SELL {shares} {sym} failed; aborting dependent entries for this tick"
@@ -318,6 +319,7 @@ async def _execute_rebalance_plan(
             open_short=open_short,
             price=exec_p,
             reason=cover["reason"],
+            reasoning_source="mechanical",
             skip_alpaca_mirror=False,
         )
         if not cover_id:
@@ -351,6 +353,7 @@ async def _execute_rebalance_plan(
             current_prices=current_prices,
             skip_alpaca_mirror=False,
             reason=f"Contrarian Panic Entry (P/C: {buy['pv_ratio']})",
+            reasoning_source="mechanical",
         )
         if not trade_id:
             msg = f"BUY {shares} {sym} failed"
@@ -371,6 +374,7 @@ async def _execute_rebalance_plan(
             quantity=shares,
             price=exec_p,
             reason=f"Contrarian Euphoria Short (P/C: {short_leg['pv_ratio']})",
+            reasoning_source="mechanical",
             skip_alpaca_mirror=False,
             open_shorts=remaining_shorts,
         )

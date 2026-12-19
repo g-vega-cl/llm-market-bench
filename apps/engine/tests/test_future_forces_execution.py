@@ -262,6 +262,7 @@ async def test_run_future_forces_task_live_rebalance_executes_buys_cleanly():
         quantity=7,
         price=100.05,
         reason="future_force_buy: Autonomous Defense",
+        reasoning_source="decision",
         skip_alpaca_mirror=False,
     )
 

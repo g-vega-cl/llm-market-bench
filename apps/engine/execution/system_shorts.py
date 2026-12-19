@@ -209,6 +209,7 @@ async def execute_short_entry(
     quantity: int,
     price: float,
     reason: str | None = None,
+    reasoning_source: str | None = None,
     now: datetime | None = None,
     skip_alpaca_mirror: bool = False,
     open_shorts: list[OpenShort] | None = None,
@@ -249,6 +250,7 @@ async def execute_short_entry(
         "total_cost": notional,
         "executed_at": stamp,
         "reasoning": reason,
+        "reasoning_source": reasoning_source,
         "alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
     }
     try:
@@ -276,6 +278,7 @@ async def execute_short_cover(
     open_short: OpenShort,
     price: float,
     reason: str | None = None,
+    reasoning_source: str | None = None,
     now: datetime | None = None,
     skip_alpaca_mirror: bool = False,
 ) -> str | None:
@@ -309,6 +312,7 @@ async def execute_short_cover(
         "realized_pnl_pct": realized_pnl_pct,
         "executed_at": stamp,
         "reasoning": reason,
+        "reasoning_source": reasoning_source,
         "alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
     }
     try:

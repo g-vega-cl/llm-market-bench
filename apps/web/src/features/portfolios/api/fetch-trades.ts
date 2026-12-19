@@ -3,7 +3,10 @@ import { getDbServerClient } from '~/lib/db';
 
 export const TRADE_PAGE_SIZE = 500;
 
-type FetchedTrade = Omit<TradeWithReasoning, 'executed_at'> & { executed_at: string };
+type FetchedTrade = Omit<TradeWithReasoning, 'executed_at'> & {
+    executed_at: string;
+    reasoning_source?: string | null;
+};
 
 interface DecisionRecord {
     id: string;
@@ -88,29 +91,28 @@ function buildAnchorMap(
     return anchorByTradeId;
 }
 
+const UNLINKED_REASONING = 'Reasoning not linked to this specific trade record.';
+const OPS_MARKER_PREFIX = 'session-';
+
+function cleanStoredReasoning(value: unknown): string | null {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.startsWith(OPS_MARKER_PREFIX)) return null;
+    return trimmed;
+}
+
 function indexDecisions(decisions: DecisionRecord[]) {
     const decisionsById = new Map<string, DecisionRecord>();
     const decisionsByTradeId = new Map<string, DecisionRecord>();
-    const decisionsByTicker = new Map<string, (DecisionRecord & { timestamp: number })[]>();
 
     for (const d of decisions) {
         decisionsById.set(d.id, d);
         if (d.trade_id) {
             decisionsByTradeId.set(d.trade_id, d);
         }
-
-        let arr = decisionsByTicker.get(d.ticker);
-        if (!arr) {
-            arr = [];
-            decisionsByTicker.set(d.ticker, arr);
-        }
-        arr.push({
-            ...d,
-            timestamp: new Date(d.created_at).getTime(),
-        });
     }
 
-    return { decisionsById, decisionsByTradeId, decisionsByTicker };
+    return { decisionsById, decisionsByTradeId };
 }
 
 function matchDecisionForTrade(
@@ -125,14 +127,32 @@ function matchDecisionForTrade(
     const byTradeId = index.decisionsByTradeId.get(trade.id);
     if (byTradeId) return byTradeId;
 
-    const tradeTime = new Date(trade.executed_at).getTime();
-    const tickerDecisions = index.decisionsByTicker.get(trade.ticker) || [];
-    const proximity = tickerDecisions.find(
-        (d) => d.signal === trade.signal && Math.abs(d.timestamp - tradeTime) < 24 * 60 * 60 * 1000,
-    );
-    if (proximity) return proximity;
+    return null;
+}
 
-    return tickerDecisions.length > 0 ? tickerDecisions[0] : null;
+async function fetchPickReasoningMap(
+    db: ReturnType<typeof getDbServerClient>,
+    basketIds: string[],
+): Promise<Map<string, string>> {
+    const pickMap = new Map<string, string>();
+    if (basketIds.length === 0) return pickMap;
+    const { data, error } = await db
+        .from('daily_stock_picks')
+        .select('basket_id, ticker, reasoning')
+        .in('basket_id', basketIds)
+        .limit(500);
+    if (error || !Array.isArray(data)) return pickMap;
+    for (const row of data as Array<{
+        basket_id?: string | null;
+        ticker?: string | null;
+        reasoning?: string | null;
+    }>) {
+        const text = cleanStoredReasoning(row.reasoning);
+        if (row.basket_id && row.ticker && text) {
+            pickMap.set(`${row.basket_id}:${row.ticker.toUpperCase()}`, text);
+        }
+    }
+    return pickMap;
 }
 
 export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoning[]> {
@@ -140,36 +160,53 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
     if (trades.length === 0) return [];
 
     const db = getDbServerClient();
-    const tickers = Array.from(new Set(trades.map((t) => t.ticker)));
+    const missingTrades = trades.filter((t) => cleanStoredReasoning(t.reasoning) === null);
+    const decisionLookupTrades = trades.filter(
+        (t) =>
+            cleanStoredReasoning(t.reasoning) === null ||
+            (Boolean(t.decision_id) && t.reasoning_source !== 'stock_pick'),
+    );
+    const decisionIds = Array.from(
+        new Set(missingTrades.map((t) => t.decision_id).filter((id): id is string => Boolean(id))),
+    );
+    const tickers = Array.from(new Set(decisionLookupTrades.map((t) => t.ticker)));
+
     const [decRes, anchorRows] = await Promise.all([
-        db
-            .from('decisions')
-            .select('id, ticker, signal, reasoning, trade_id, created_at, metadata')
-            .in('ticker', tickers)
-            .order('created_at', { ascending: false })
-            .limit(200),
+        decisionLookupTrades.length > 0 && tickers.length > 0
+            ? db
+                  .from('decisions')
+                  .select('id, ticker, signal, reasoning, trade_id, created_at, metadata')
+                  .in('ticker', tickers)
+                  .order('created_at', { ascending: false })
+                  .limit(200)
+            : Promise.resolve({ data: [] as DecisionRecord[], error: null }),
         fetchAllAnchorItems(portfolioId),
     ]);
 
-    const { data: decisions, error: decError } = decRes;
-    if (decError) throw decError;
-
+    if (decRes.error) throw decRes.error;
+    const index = indexDecisions((decRes.data ?? []) as DecisionRecord[]);
+    const unresolvedBasketIds = decisionIds.filter((id) => !index.decisionsById.has(id));
+    const pickMap = await fetchPickReasoningMap(db, unresolvedBasketIds);
     const anchorByTradeId = buildAnchorMap(anchorRows);
-    if (!decisions) {
-        return trades.map((trade) => ({
-            ...trade,
-            onchain_proof: anchorByTradeId.get(trade.id) ?? null,
-            reasoning: 'Reasoning not linked to this specific trade record.',
-        }));
-    }
 
-    const index = indexDecisions(decisions as DecisionRecord[]);
     return trades.map((trade) => {
-        const matched = matchDecisionForTrade(trade, index);
+        const stored = cleanStoredReasoning(trade.reasoning);
+        const matched =
+            stored === null || (trade.decision_id && trade.reasoning_source !== 'stock_pick')
+                ? matchDecisionForTrade(trade, index)
+                : null;
+        const pickReason =
+            stored === null && !matched && trade.decision_id
+                ? (pickMap.get(`${trade.decision_id}:${trade.ticker.toUpperCase()}`) ?? null)
+                : null;
         return {
             ...trade,
             onchain_proof: anchorByTradeId.get(trade.id) ?? null,
-            reasoning: matched?.reasoning || 'Reasoning not linked to this specific trade record.',
+            reasoning:
+                stored ??
+                cleanStoredReasoning(matched?.reasoning) ??
+                pickReason ??
+                UNLINKED_REASONING,
             metadata: (matched?.metadata as TradeWithReasoning['metadata']) ?? null,
         };
     });

@@ -121,6 +121,7 @@ async def test_execute_lin_trade_decision_buy():
         signal="BUY",
         skip_alpaca_mirror=True,
         reason="Renko continuation",
+        reasoning_source="decision",
     )
 
 
@@ -177,6 +178,7 @@ async def test_execute_lin_trade_decision_buy_incremental_upsize():
         signal="BUY",
         skip_alpaca_mirror=True,
         reason="Strong catalyst, increasing target allocation to 25%",
+        reasoning_source="decision",
     )
 
 
@@ -207,6 +209,7 @@ async def test_execute_lin_trade_decision_sell():
         signal="SELL",
         skip_alpaca_mirror=True,
         reason="2-brick downward reversal triggered",
+        reasoning_source="decision",
     )
 
 
@@ -252,6 +255,7 @@ async def test_execute_lin_trade_decision_fractional_target_tops_up():
         signal="BUY",
         skip_alpaca_mirror=True,
         reason="Renko continuation",
+        reasoning_source="decision",
     )
 
 
@@ -283,6 +287,7 @@ async def test_execute_lin_trade_decision_fractional_target_trims():
         signal="SELL",
         skip_alpaca_mirror=True,
         reason="Trend weakening, cutting exposure",
+        reasoning_source="decision",
     )
 
 
@@ -337,6 +342,7 @@ async def test_execute_lin_trade_decision_zero_target_flattens():
             signal="SELL",
             skip_alpaca_mirror=True,
             reason="No conviction",
+            reasoning_source="decision",
         )
 
 

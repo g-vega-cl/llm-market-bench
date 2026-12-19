@@ -487,6 +487,8 @@ async def _execute_max_pain_exits(
             signal="SELL",
             current_prices=current_prices,
             skip_alpaca_mirror=False,
+            reason=sale.get("reason") or f"Max Pain exit for {ticker}",
+            reasoning_source="mechanical",
         )
         stamp_attempt_trade_id(attempts, ticker, trade_id)
         if not trade_id:
@@ -507,6 +509,7 @@ async def _execute_max_pain_exits(
             open_short=open_short,
             price=exec_p,
             reason=cover["reason"],
+            reasoning_source="mechanical",
             skip_alpaca_mirror=False,
         )
         stamp_attempt_trade_id(attempts, ticker, cover_id)
@@ -549,6 +552,8 @@ async def _execute_max_pain_entries(
             signal="BUY",
             current_prices=current_prices,
             skip_alpaca_mirror=False,
+            reason=f"Max Pain Long Entry (Target Strike: ${buy['target_strike']:.2f})",
+            reasoning_source="mechanical",
         )
         stamp_attempt_trade_id(attempts, ticker, trade_id)
         if trade_id:
@@ -568,6 +573,7 @@ async def _execute_max_pain_entries(
             quantity=shares,
             price=exec_p,
             reason=f"Max Pain Short Entry (Target Strike: ${short_leg['target_strike']:.2f})",
+            reasoning_source="mechanical",
             skip_alpaca_mirror=False,
             open_shorts=remaining_shorts,
         )

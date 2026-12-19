@@ -148,6 +148,7 @@ def _plan_basket_legs(
                     "signal": "BUY" if side == "LONG" else "SHORT",
                     "quantity": shares,
                     "entry_price": entry_price,
+                    "reasoning": pick.get("reasoning"),
                 }
             )
     return planned
@@ -198,6 +199,8 @@ def _open_basket_legs(
                             "total_cost": shares * entry_price,
                             "executed_at": entry_ts,
                             "decision_id": basket_id,
+                            "reasoning": planned.get("reasoning"),
+                            "reasoning_source": "stock_pick",
                         }
                     )
                     .execute()
@@ -228,6 +231,8 @@ def _open_basket_legs(
                         "total_cost": shares * entry_price,
                         "executed_at": entry_ts,
                         "decision_id": basket_id,
+                        "reasoning": planned.get("reasoning"),
+                        "reasoning_source": "stock_pick",
                     }
                 ).execute()
 
@@ -296,6 +301,8 @@ def _write_close_legs(
                     "realized_pnl_pct": pnl_pct,
                     "executed_at": exit_ts,
                     "decision_id": entry.get("decision_id"),
+                    "reasoning": entry.get("reasoning") or f"Close {exit_signal} for basket leg {entry['ticker']}",
+                    "reasoning_source": "stock_pick",
                 }
             ).execute()
             client.table("trades").update({"realized_pnl": pnl, "realized_pnl_pct": pnl_pct}).eq(

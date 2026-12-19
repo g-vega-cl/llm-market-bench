@@ -10,7 +10,9 @@ from typing import Any
 from core.config import logger
 from execution import daily_session_reads as reads
 from execution.daily_session_ledger import (
+    CREDIT_DONE,
     credit_state,
+    ledger_marker,
     mark_credited,
     parse_credit_marker,
     set_portfolio_cash,
@@ -57,6 +59,8 @@ def reconcile_pending(client: Any, portfolio: dict[str, Any], lane: Any, day: da
     unresolved: list[str] = []
     portfolio_id = str(portfolio["id"])
     for row in reads.pending_exits(client, portfolio_id):
+        if row.get("ledger_note") == CREDIT_DONE:
+            continue
         cash_now = float(portfolio.get("cash_balance") or 0.0)
         state = credit_state(row, cash_now)
         if state == "unknown":
@@ -67,7 +71,7 @@ def reconcile_pending(client: Any, portfolio: dict[str, Any], lane: Any, day: da
             unresolved.append(str(row["id"]))
             continue
         if state == "credit":
-            parsed = parse_credit_marker(row.get("reasoning"))
+            parsed = parse_credit_marker(ledger_marker(row))
             if parsed is None:  # pragma: no cover - credit_state implies a parse
                 unresolved.append(str(row["id"]))
                 continue
@@ -82,7 +86,7 @@ def reconcile_pending(client: Any, portfolio: dict[str, Any], lane: Any, day: da
         # NULL keeps the leg visible to the next close, which would pay it a second time.
         # The marker names the leg when it can; stamping "the oldest open one" marks the
         # wrong trade when two are open and leaves the real one visible to a second close.
-        named = (parse_credit_marker(row.get("reasoning")) or (None, None, None))[2]
+        named = (parse_credit_marker(ledger_marker(row)) or (None, None, None))[2]
         if named:
             stamp_leg(client, portfolio_id, str(named), row.get("realized_pnl"))
         elif row.get("signal") == "COVER":

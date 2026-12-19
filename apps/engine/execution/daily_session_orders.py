@@ -50,6 +50,7 @@ from execution import daily_session_reads as reads
 from execution.daily_session_ledger import (
     close_long,
     close_short,
+    ledger_marker,
     open_leg,
     parse_entry_marker,
     set_cash_only,
@@ -462,6 +463,7 @@ async def _settle_stale_leg(
             None,
             stamp,
             trade_id=leg_trade_id(portfolio_id, today, "SETTLE-SELL"),
+            reasoning=f"Stale long settlement ({today})",
         )
         await _submit(client, lane, trade_id, str(portfolio["owner_id"]), "SELL", qty)
         logger.warning(f"[daily-session] stale long settled: {qty} @ {price:.2f} (pnl {realized:.2f})")
@@ -509,7 +511,7 @@ async def _complete_entry(
     above it, the debit did not land: set it and make sure the position exists. Without
     this the signal-keyed dedupe reports success and the portfolio sits flat all session.
     """
-    recorded = parse_entry_marker(entry.get("reasoning"))
+    recorded = parse_entry_marker(ledger_marker(entry))
     if recorded is None:
         return False
     # Read the balance, don't trust the object: it was loaded before this tick's writes.
@@ -549,6 +551,7 @@ async def _enter_one(
     dry_run: bool,
     now: datetime,
     skip_settle: bool = False,
+    reasoning: str | None = None,
 ) -> dict[str, Any] | None:
     from execution.mirror_guard import require_session
 
@@ -598,7 +601,7 @@ async def _enter_one(
 
     # One transaction: trade row, cash debit, position. The broker receipt follows and is
     # evidence about the venue, not part of the book.
-    open_leg(lane, client, portfolio, signal, shares, price, _stamp(now), trade_id, day)
+    open_leg(lane, client, portfolio, signal, shares, price, _stamp(now), trade_id, day, reasoning, "daily_prediction")
 
     # Both directions submit at the open: a DOWN leg is a SHORT receipt on the secondary
     # account, which is the whole point of splitting the receipt book by side. Passing
@@ -674,7 +677,7 @@ async def execute_daily_session_entry(
 
     predictions = (
         client.table("daily_predictions")
-        .select("model_name, predicted_direction, expected_return_pct")
+        .select("model_name, predicted_direction, expected_return_pct, rationale")
         .eq("target_date", day.isoformat())
         .eq("ticker", lane.ticker)
         .execute()
@@ -708,7 +711,16 @@ async def execute_daily_session_entry(
                 continue
             try:
                 entry = await _enter_one(
-                    lane, client, owner_id, direction, price, day, dry_run, now, skip_settle=owner_id in handled
+                    lane,
+                    client,
+                    owner_id,
+                    direction,
+                    price,
+                    day,
+                    dry_run,
+                    now,
+                    skip_settle=owner_id in handled,
+                    reasoning=pred.get("rationale"),
                 )
             except Exception:
                 logger.exception(f"[daily-session] entry failed for {owner_id} on {day}; continuing")

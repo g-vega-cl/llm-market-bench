@@ -279,6 +279,8 @@ async def reconcile_unliquidated_max_pain_positions(
             "p_price": exec_price,
             "p_idempotency_key": str(uuid.uuid5(NAMESPACE_MAX_PAIN, f"{portfolio_id}|{ticker}|{audit_date}")),
             "p_mark_prices": {ticker: price},
+            "p_reason": "Unliquidated 0DTE position exited on next pass",
+            "p_reasoning_source": "mechanical",
         }
         try:
             rpc_res = client.rpc("execute_portfolio_trade", rpc_payload).execute()

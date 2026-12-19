@@ -4,6 +4,7 @@ Kept out of ``test_stock_picks_trading.py`` so the test module stays under the
 LOC ceiling; the fakes hold no assertions of their own.
 """
 
+from typing import Any
 from uuid import uuid4
 
 from execution.portfolio import Portfolio
@@ -21,6 +22,32 @@ class _Response:
     def execute(self):
         """rpc() returns a builder in the real client; the fake applies effects eagerly."""
         return self
+
+
+def _match_or_expr(row: dict[str, Any], expr: str) -> bool:
+    """Evaluate a PostgREST `or(...)` expression supporting `like`, `is.null`, and `and(...)`."""
+
+    def _atom(atom: str) -> bool:
+        if atom.startswith("and(") and atom.endswith(")"):
+            return all(_atom(sub) for sub in atom[4:-1].split(","))
+        col, sub_op, sub_val = atom.split(".", 2)
+        if sub_op == "like":
+            return str(row.get(col) or "").startswith(sub_val.rstrip("%"))
+        return sub_op == "is" and sub_val.lower() == "null" and row.get(col) is None
+
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in expr:
+        depth += (ch == "(") - (ch == ")")
+        if ch == "," and depth == 0:
+            parts.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    if buf:
+        parts.append("".join(buf))
+    return any(_atom(p) for p in parts)
 
 
 class _Query:
@@ -89,6 +116,10 @@ class _Query:
         self.filters.append(("like", column, pattern))
         return self
 
+    def or_(self, expr):
+        self.filters.append(("or", expr, None))
+        return self
+
     def match(self, mapping):
         for key, value in mapping.items():
             self.filters.append(("eq", key, value))
@@ -126,6 +157,8 @@ class _Query:
                 prefix = str(value).rstrip("%")
                 if not str(cell or "").startswith(prefix):
                     return False
+            if op == "or" and not _match_or_expr(row, str(column)):
+                return False
         return True
 
     def execute(self):
@@ -259,7 +292,9 @@ class FakeSupabase:
                 "total_cost": p["p_quantity"] * p["p_price"],
                 "alpaca_status": p["p_alpaca_status"],
                 "executed_at": p["p_executed_at"],
-                "reasoning": f"session-entry:cash:{new_cash:.2f}",
+                "ledger_note": f"session-entry:cash:{new_cash:.2f}",
+                "reasoning": p.get("p_reasoning"),
+                "reasoning_source": p.get("p_reasoning_source"),
                 "realized_pnl": None,
             }
         )
@@ -294,7 +329,9 @@ class FakeSupabase:
                 "realized_pnl": p["p_realized"],
                 "alpaca_status": p["p_alpaca_status"],
                 "executed_at": p["p_executed_at"],
-                "reasoning": "session-exit:credited",
+                "ledger_note": "session-exit:credited",
+                "reasoning": p.get("p_reasoning"),
+                "reasoning_source": p.get("p_reasoning_source"),
             }
         )
         portfolio.update(

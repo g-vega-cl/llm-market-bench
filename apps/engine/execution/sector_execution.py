@@ -78,6 +78,35 @@ def _persist_exit_portfolio_state(
     ).execute()
 
 
+def _sector_prediction_reasons(predictions: list[dict]) -> dict[str, str]:
+    """Map predicted sector tickers to model forecast reasoning snippets."""
+    grouped: dict[str, list[str]] = {}
+    for pred in predictions:
+        note = str(pred.get("reasoning") or "").strip()
+        if not note:
+            continue
+        model = str(pred.get("model_name") or "").strip()
+        labeled = f"{model}: {note}" if model else note
+        for key in ("predicted_sector", "predicted_worst_sector"):
+            sec = str(pred.get(key) or "").strip().upper()
+            if sec and sec != "UNKNOWN":
+                grouped.setdefault(sec, []).append(labeled)
+    return {sec: " | ".join(notes)[:1500] for sec, notes in grouped.items()}
+
+
+def _mechanical_sector_rule_reason(owner_id: str, sectors: list[str]) -> str:
+    joined = ", ".join(sectors)
+    if owner_id == "sys-sector-uncorr-20d":
+        return f"Rule: top 2 uncorrelated 30d sectors ({joined})"
+    if owner_id == "sys-sector-uncorr-7d":
+        return f"Rule: top 2 uncorrelated 7d sectors ({joined})"
+    if owner_id == "sys-sector-naive-momentum":
+        return f"Rule: top 2 sectors by 30d momentum ({joined})"
+    if owner_id == "sys-sector-mean-reversion":
+        return f"Rule: bottom 2 sectors by 7d return ({joined})"
+    return f"Rule: mechanical sector rebalance ({joined})"
+
+
 async def execute_system_sector_entry_impl(
     week_start_date: str,
     predictions: list[dict],
@@ -125,11 +154,34 @@ async def execute_system_sector_entry_impl(
         logger.info(f"Entry trades already exist for {owner_id} on {session_day}. Skipping re-entry.")
         return {"status": "skipped", "reason": "Already entered for this cycle"}
 
+    reasons_by_ticker = _sector_prediction_reasons(predictions)
     entered_trades = enter_sector_legs(
-        client, str(portfolio.id), long_sized, "LONG", session_day, stamp, booked, dry_run
+        client,
+        str(portfolio.id),
+        long_sized,
+        "LONG",
+        session_day,
+        stamp,
+        booked,
+        dry_run,
+        reasons_by_ticker=reasons_by_ticker,
+        default_reason=f"Weekly sector consensus long ({owner_id})",
+        reasoning_source="sector_prediction",
     )
     entered_trades.extend(
-        enter_sector_legs(client, str(portfolio.id), short_sized, "SHORT", session_day, stamp, booked, dry_run)
+        enter_sector_legs(
+            client,
+            str(portfolio.id),
+            short_sized,
+            "SHORT",
+            session_day,
+            stamp,
+            booked,
+            dry_run,
+            reasons_by_ticker=reasons_by_ticker,
+            default_reason=f"Weekly sector consensus short ({owner_id})",
+            reasoning_source="sector_prediction",
+        )
     )
 
     total_long_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades if t["side"] == "LONG")
@@ -190,7 +242,19 @@ async def execute_mechanical_sector_entry_impl(
         logger.info(f"Entry trades already exist for {owner_id} on {session_day}. Skipping re-entry.")
         return {"status": "skipped", "reason": "Already entered for this cycle"}
 
-    entered_trades = enter_sector_legs(client, str(portfolio.id), sized, "LONG", session_day, stamp, booked, dry_run)
+    rule_reason = _mechanical_sector_rule_reason(owner_id, clean_sectors)
+    entered_trades = enter_sector_legs(
+        client,
+        str(portfolio.id),
+        sized,
+        "LONG",
+        session_day,
+        stamp,
+        booked,
+        dry_run,
+        default_reason=rule_reason,
+        reasoning_source="mechanical",
+    )
     total_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades)
     if not dry_run:
         _persist_entry_portfolio_state(client, str(portfolio.id), current_cash, total_spent)
@@ -236,6 +300,8 @@ def _record_single_sector_exit(
         "realized_pnl_pct": pnl_pct,
         "executed_at": stamp,
         "alpaca_status": NO_VENUE_EVIDENCE,
+        "reasoning": entry.get("reasoning") or f"Weekly sector exit ({ticker})",
+        "reasoning_source": entry.get("reasoning_source") or "sector_prediction",
     }
     if not dry_run:
         client.table("trades").insert(exit_record).execute()

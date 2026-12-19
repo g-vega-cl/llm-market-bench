@@ -461,6 +461,8 @@ async def _execute_pead_plan(
             signal="SELL",
             current_prices=current_prices,
             skip_alpaca_mirror=False,
+            reason=sale.get("reason") or f"PEAD exit for {ticker}",
+            reasoning_source="mechanical",
         )
         if not trade_id:
             logger.error(f"PEAD SELL {shares} {ticker} failed; aborting dependent entries")
@@ -482,6 +484,7 @@ async def _execute_pead_plan(
                 open_short=open_short,
                 price=exec_p,
                 reason=cover["reason"],
+                reasoning_source="mechanical",
                 skip_alpaca_mirror=False,
             )
             if not cover_id:
@@ -512,6 +515,8 @@ async def _execute_pead_plan(
                 signal="BUY",
                 current_prices=current_prices,
                 skip_alpaca_mirror=False,
+                reason=f"PEAD Positive SUE Entry (SUE: {buy['sue_score']})",
+                reasoning_source="mechanical",
             )
             if trade_id:
                 logger.info(f"PEAD Executed BUY {shares} {ticker} @ {exec_p:.2f} (SUE: {buy['sue_score']})")
@@ -528,6 +533,7 @@ async def _execute_pead_plan(
                 quantity=shares,
                 price=exec_p,
                 reason=f"PEAD Negative SUE Short (SUE: {short_leg['sue_score']})",
+                reasoning_source="mechanical",
                 skip_alpaca_mirror=False,
                 open_shorts=remaining_shorts,
             )

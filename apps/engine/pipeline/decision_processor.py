@@ -126,6 +126,8 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
             decision_id=decision_id,
             current_prices=fresh_p_map,
             skip_alpaca_mirror=True,
+            reason=d.reasoning,
+            reasoning_source="decision",
         )
 
         if trade_id:
@@ -355,7 +357,14 @@ async def _dispatch_standard_trade(
         return None, None, None
 
     trade_id = await portfolio.execute_trade(
-        d.ticker, qty, exec_price, d.signal, decision_id=decision_id, current_prices=fresh_p_map
+        d.ticker,
+        qty,
+        exec_price,
+        d.signal,
+        decision_id=decision_id,
+        current_prices=fresh_p_map,
+        reason=d.reasoning,
+        reasoning_source="decision",
     )
     if trade_id:
         status = "EXECUTED"

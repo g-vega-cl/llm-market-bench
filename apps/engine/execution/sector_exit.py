@@ -36,7 +36,7 @@ _UNVERIFIED = "unverified"
 _BOUNDED = "bounded"
 
 _OPEN_ENTRY_COLUMNS = "id, ticker, signal, quantity, price, executed_at, realized_pnl, realized_pnl_pct"
-_PLAN_COLUMNS = "id, ticker, signal, quantity, price, total_cost, executed_at, realized_pnl, realized_pnl_pct"
+_PLAN_COLUMNS = "id, ticker, signal, quantity, price, total_cost, executed_at, realized_pnl, realized_pnl_pct, reasoning, reasoning_source"
 
 
 class SectorReadIncomplete(RuntimeError):

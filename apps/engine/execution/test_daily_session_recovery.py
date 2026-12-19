@@ -180,7 +180,8 @@ async def test_interrupted_exit_credits_when_the_credit_never_ran():
     row = next(r for r in store.rows["portfolios"] if r["id"] == portfolio.id)
     assert row["cash_balance"] == pytest.approx(100.0 + 13 * 739.0)
     marked = next(t for t in store.rows["trades"] if t["id"] == sell_id)
-    assert marked["reasoning"] == "session-exit:credited"
+    assert marked["ledger_note"] == "session-exit:credited"
+    assert marked["reasoning"] == f"session-exit:pending:{100.0 + 13 * 739.0:.2f}"
 
 
 @pytest.mark.asyncio

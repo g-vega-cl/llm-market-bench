@@ -252,6 +252,8 @@ async def run_smid_compounder_task(
                 signal="SELL",
                 current_prices=current_prices,
                 skip_alpaca_mirror=False,
+                reason=sale.get("reason") or f"SMID compounder exit for {ticker}",
+                reasoning_source="mechanical",
             )
             logger.info(f"Executed SELL {shares} {ticker} @ {exec_p:.2f} (Reason: {sale['reason']})")
 
@@ -268,6 +270,8 @@ async def run_smid_compounder_task(
                 signal="BUY",
                 current_prices=current_prices,
                 skip_alpaca_mirror=False,
+                reason=f"Rule: SMID compounder entry ({ticker})",
+                reasoning_source="mechanical",
             )
             logger.info(f"Executed BUY {shares} {ticker} @ {exec_p:.2f}")
 

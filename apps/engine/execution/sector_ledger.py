@@ -213,6 +213,10 @@ def enter_sector_legs(
     stamp: str,
     booked: set[tuple[str, str]],
     dry_run: bool,
+    *,
+    reasons_by_ticker: dict[str, str] | None = None,
+    default_reason: str | None = None,
+    reasoning_source: str | None = None,
 ) -> list[dict[str, Any]]:
     """Enter LONG or SHORT sector leg positions and record trades."""
     from core.config import logger
@@ -227,6 +231,7 @@ def enter_sector_legs(
             continue
 
         trade_id = leg_id(portfolio_id, session_day, ticker, signal)
+        reason_text = (reasons_by_ticker or {}).get(ticker.upper()) or default_reason
         trade_record: dict[str, Any] = {
             "id": trade_id,
             "portfolio_id": portfolio_id,
@@ -237,6 +242,8 @@ def enter_sector_legs(
             "total_cost": shares * entry_p,
             "executed_at": stamp,
             "alpaca_status": NO_VENUE_EVIDENCE,
+            "reasoning": reason_text,
+            "reasoning_source": reasoning_source,
         }
         if not dry_run:
             client.table("trades").insert(trade_record).execute()

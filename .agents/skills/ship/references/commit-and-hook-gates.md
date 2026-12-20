@@ -50,3 +50,13 @@ reached its loops. Grep the container log for the loop's own start line (and, fo
 trader, query `/api/tape/health` for the loop key). A container that dies during startup
 (for example because the venue host is unreachable) reports `Up` between restarts and
 has no loop lines at all — say that instead of quoting the uptime as success.
+
+## Proving a rebuilt image carries the new pins
+
+When the diff touches `requirements.lock`, a requirements manifest, or a service
+`Dockerfile`, a successful `deploy_secondary.sh` only proves rsync + recreate. Read the
+installed distributions from inside the recreated container
+(`ssh cv-minipc@minipc 'docker exec <container> python3 -m pip list | grep -E "^(openai|httpx|instructor|google-genai) "'`)
+and check `docker inspect --format '{{.Created}} {{.State.StartedAt}}' <container>` for a
+fresh build time. The versions must match the landed lock; a mismatch means the image
+is still serving the old pins (cached build, or the deploy ran before main moved).

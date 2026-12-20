@@ -90,7 +90,7 @@ Otherwise:
    ssh cv-minipc@minipc 'docker exec free-llm-proxy-secondary printenv <KEY> | wc -c'   # expect 0
    ```
    Read a secret from the container environment (`docker exec <container> printenv <KEY>`) instead of grepping `.env`: the secret-protection gate blocks dumping env files, and the container view is what the service actually uses. The same gate blocks any command whose text names `.env`, even `grep -c` — to strip or edit a key, run a short Python snippet that rewrites the file by prefix and prints only the number of lines removed.
-7. Probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` (or OpenAPI `/rest/v1/` for RPCs) and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors. Confirm updated container timestamps and startup logs rather than assuming restart equals healthy loop execution.
+7. Probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` (or OpenAPI `/rest/v1/` for RPCs) and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors. Confirm updated container timestamps and startup logs rather than assuming restart equals healthy loop execution. Check container pins on lock/Dockerfile edits (`references/commit-and-hook-gates.md`).
 
 ## 4. Report shape
 

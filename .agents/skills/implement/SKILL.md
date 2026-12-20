@@ -10,11 +10,13 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
 ## 1. Pre-flight contract check
 
 1. **Ground in QMD first** (`AGENTS.md` Search First): before drafting or approving the plan, query the compiled wiki with `lex` (BM25) over `wiki`, `git-history`, `knowledge-db` via `mcp__qmd__query`, then read the full pages with `mcp__qmd__get`. If the MCP tools are not surfaced, use the Node 24 CLI fallback (`qmd search "..." -c wiki -n 10`). Cite the pages that constrain the work in the plan or `SPEC.md`; a plan citing no prior art is a Red flag, not a shortcut.
-2. **Pre-Plan Alignment Gate (mandatory before `SPEC.md` or code on features / ambiguous behavior changes)**: When a request asks to build a feature or change product behavior and scope is not already pinned down, reply first with:
-   - **Goal** (1 sentence).
-   - **Simplest Acceptable Version** (1-2 sentences) plus an explicit **Not building** list, asking: *"Is this simplest version enough, or what must be added?"*
-   - Up to **4 product questions** in one message (only decisions the codebase cannot answer), each with a `(Recommended)` default so the user can reply `"defaults"` on Telegram.
-   Wait for the user's answer before writing `SPEC.md` or touching code. Skip this gate for pure questions and obvious localized bug fixes.
+2. **Pre-Plan Alignment Gate (mandatory before `SPEC.md` or code on features / ambiguous behavior changes)**: When a request asks to build a feature or change product behavior and scope is not already pinned down, reply first with the 3-line Goal Card (`.agents/rules/communication.md`):
+   ```text
+   Goal: <one concrete outcome>
+   Done when: <checkable condition or test command>
+   Not doing: <1-2 explicit exclusions>
+   ```
+   Include a 1-2 sentence **Simplest Acceptable Version** on multi-file features and up to **4 product questions** with `(Recommended)` defaults when decisions cannot be answered from code. Wait for `"go"` or a tweak before writing `SPEC.md` or touching code. Skip this gate for pure questions and already-exact instructions.
 3. Confirm explicit plan sign-off exists in the session or ticket. If missing, present a compact plan (exact files, invariants, QMD pages found, and failing TDD test case) and wait for approval first.
 4. For multi-file features, database migrations, API changes, or trading/risk logic, verify `specs/<slug>/SPEC.md` exists and stays **1 page (`<= 60` lines)**; put heavy measurements or research dumps in `specs/<slug>/RESEARCH.md`. If exploring `>5` files or unfamiliar systems, delegate discovery to a read-only subagent (`.pi/agents/researcher.md` on Pi, `research` on Antigravity) to return a compressed summary. Localized bug fixes need only the approved chat plan and failing test case. Use this minimal skeleton for `specs/<slug>/SPEC.md`:
    ```markdown
@@ -44,7 +46,7 @@ Never code directly on a shared dirty checkout. Create or enter a dedicated work
 ./scripts/worktree-new.sh <slug>
 ```
 
-**A feature already live from uncommitted main-checkout files**: `worktree-new.sh` branches from `HEAD`, so the dirty files do not follow. Copy the tracked-modified files and untracked module(s) from the main checkout into `.worktrees/<slug>` at the same relative paths, confirm `git -C .worktrees/<slug> status --short`, then restore only those paths in main (`git checkout -- <tracked paths>`, `rm` the copied untracked files) so main is clean for the later fast-forward and unrelated uncommitted edits stay untouched. Do not commit in main because that copy happens to be the deployed one — the worktree branch is the one that gets verified and lands.
+**A feature already live from uncommitted main-checkout files**: `worktree-new.sh` branches from `HEAD`, so the dirty files do not follow. Copy the tracked-modified files and untracked module(s) from the main checkout into `.worktrees/<slug>` at the same relative paths, confirm `git -C .worktrees/<slug> status --short`, save a patch of those paths under `.scratch/`, and ask the user before discarding the tracked copies in main (never discard uncommitted files unasked). Unrelated uncommitted edits stay untouched. Do not commit in main because that copy happens to be the deployed one — the worktree branch is the one that gets verified and lands.
 
 **A fresh worktree has none of the untracked runtime state**: no `apps/engine/.env`, no `apps/engine/.venv`, no `node_modules`. A `specs/<slug>/verify_*.py` acceptance check or repair script re-run there resolves its credentials from that path, so it dies in the worktree even when the code under test is correct. Do not copy or symlink the env file — the secret-protection gate refuses writes into `.env` paths, and a second copy of credentials is what that gate exists to prevent. Run the worktree's file with the main checkout's interpreter, injecting the values into the child process only:
 
@@ -70,7 +72,7 @@ For each vertical behavior in the plan:
    - Keep modules under the 400 LOC soft ceiling (800 LOC hard ceiling, or lower legacy per-file caps). When changing a client or query builder chain, update all test doubles in one pass.
    - **Fail-closed lookups**: when a filter joins rows through an auxiliary lookup (owner map, allowlist, ref table), make the loader distinguish failure (`null`) from empty (`[]`), drop rows whose join key is unknown, and fail the caller closed on a failed lookup. A `[]`-default table mock hides the leak — add tests for the error response, the empty-rows response, and the unknown-key row, and update existing fixtures' mocks to answer the newly queried table (they otherwise silently return no rows).
    Run the targeted test and confirm it turns green.
-3. **Refactor & Commit**: Clean up duplication, verify lint/types on touched files, stage strictly task-specific paths (`git add path/to/file`, including `specs/<slug>/SPEC.md` when created for the task), and create an atomic Conventional Commit (`feat`, `fix`, `perf`, and `refactor` require a body of at least 15 characters; use `git commit -F <file>` when multiline).
+3. **Refactor & Hold for `/ship`**: Clean up duplication and verify lint/types on touched files. Do not commit before `/ship` unless the user explicitly asks. When committing on `/ship` (or when asked), stage strictly task-specific paths (`git add path/to/file`, including `specs/<slug>/SPEC.md` when created for the task) and use an atomic Conventional Commit (`feat`, `fix`, `perf`, and `refactor` require a body of at least 15 characters; use `git commit -F <file>` when multiline).
 
 ## 4. Red-line boundaries & stall escalation
 

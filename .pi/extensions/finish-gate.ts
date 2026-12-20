@@ -202,7 +202,30 @@ function commandPassedVerify(args: unknown): boolean {
     }
     const record = args as Record<string, unknown>;
     const command = String(record.command ?? record.cmd ?? '');
-    return /verify\.sh\b/.test(command);
+    const segments = command.split(/(?:&&|\|\||[;|\n])/);
+    return segments.some((rawSeg) => {
+        const seg = rawSeg.trim();
+        if (!seg || /--hotspots\b/.test(seg)) {
+            return false;
+        }
+        return /^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:bash|sh)\s+)?(?:\.\/|\S*\/)?(?:\.agents\/skills\/verify\/scripts\/)?verify\.sh)(?:\s|$)/.test(
+            seg,
+        );
+    });
+}
+
+function commandMutatesFiles(args: unknown): boolean {
+    if (!args || typeof args !== 'object') {
+        return false;
+    }
+    const record = args as Record<string, unknown>;
+    const command = String(record.command ?? record.cmd ?? '');
+    return (
+        /(?:^|[;&|\n]\s*)(?:\S*\/)?ruff\s+format\b(?!.*--check)/.test(command) ||
+        /(?:^|[;&|\n]\s*)(?:pnpm\s+(?:exec\s+)?|npx\s+)?biome\s+(?:check|format)\b.*--write\b/.test(command) ||
+        /(?:^|[;&|\n]\s*)(?:pnpm\s+(?:exec\s+)?|npx\s+)?prettier\b.*--write\b/.test(command) ||
+        /(?:^|[;&|\n]\s*)sed\s+-[a-zA-Z]*i/.test(command)
+    );
 }
 
 export default function registerFinishGate(pi: PiExtensionAPI): void {
@@ -216,6 +239,7 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
     let verifyPassedThisTurn = false;
     let nudgesThisTurn = 0;
     const pendingVerifyCalls = new Set<string>();
+    const pendingMutateCalls = new Set<string>();
 
     const refreshStatus = (ctx?: ExtensionContext): void => {
         const cwd = ctx?.cwd ?? process.cwd();
@@ -235,6 +259,7 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
             verifyPassedThisTurn = false;
             nudgesThisTurn = 0;
             pendingVerifyCalls.clear();
+            pendingMutateCalls.clear();
         }
         const currentPrompt = typeof event.systemPrompt === 'string' ? event.systemPrompt : '';
         if (currentPrompt) {
@@ -255,8 +280,12 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
     pi.on('tool_execution_start', (event) => {
         const toolName = String(event.toolName ?? event.name ?? '');
         const callId = String(event.toolCallId ?? '');
-        if (callId && toolName === 'bash' && commandPassedVerify(event.args)) {
-            pendingVerifyCalls.add(callId);
+        if (callId && toolName === 'bash') {
+            if (commandPassedVerify(event.args)) {
+                pendingVerifyCalls.add(callId);
+            } else if (commandMutatesFiles(event.args)) {
+                pendingMutateCalls.add(callId);
+            }
         }
     });
 
@@ -265,7 +294,8 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
         const callId = String(event.toolCallId ?? '');
         const isError = Boolean(event.isError);
         const wasVerifyCall = callId ? pendingVerifyCalls.delete(callId) : false;
-        if (!isError && EDIT_TOOLS.has(toolName)) {
+        const wasMutateCall = callId ? pendingMutateCalls.delete(callId) : false;
+        if (!isError && (EDIT_TOOLS.has(toolName) || (toolName === 'bash' && wasMutateCall))) {
             editedThisTurn = true;
             verifyPassedThisTurn = false;
         } else if (!isError && toolName === 'bash' && wasVerifyCall) {

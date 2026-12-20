@@ -83,8 +83,8 @@ if [ -n "$CHANGED_SRC" ]; then
   "$ENGINE_PY" apps/engine/wiki_lint.py --affected-by $CHANGED_SRC || true
 fi
 
-# Protected Red-Line Scorer & Diff-Size Coaching Gates (covers both committed branch changes vs main and working tree)
-REDLINE_TOUCHED=$(git diff --name-only "$BASE_REF" | "$ENGINE_PY" apps/engine/gate_policies.py --check-files)
+# Protected Red-Line Scorer & Diff-Size Coaching Gates (covers committed branch changes vs main, working tree, and untracked files)
+REDLINE_TOUCHED=$({ git diff --name-only "$BASE_REF"; git ls-files --others --exclude-standard; } | sort -u | "$ENGINE_PY" apps/engine/gate_policies.py --check-files)
 if [ -n "$REDLINE_TOUCHED" ] && [ "${ALLOW_REDLINE_EDIT:-0}" != "1" ]; then
   echo "ERROR [RED-LINE PROTECTED PATH]: Unapproved modification to protected file(s):" >&2
   echo "$REDLINE_TOUCHED" >&2
@@ -178,6 +178,7 @@ if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
 
   echo "--> Running Ruff format check..."
   "$ENGINE_RUFF" format --check apps/engine/
+  "$ENGINE_RUFF" format --check apps/free_llm_proxy/
 
   # Check McCabe cyclomatic complexity on modified Python files (branch + working-tree diff, excluding deletions)
   MODIFIED_PY=$(git diff --name-only --diff-filter=ACMR "$BASE_REF" -- 'apps/engine/**/*.py' 'apps/engine/*.py' 2>/dev/null || true)
@@ -187,7 +188,7 @@ if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
       echo "WARNING: High cyclomatic complexity (>15) detected in modified files. Review in Tier 7 (extract pure helpers or guard clauses)."
 
     echo "--> Checking for silent exception swallowing (suppress(Exception) or unlogged pass)..."
-    PROD_PY=$(echo "$MODIFIED_PY" | grep -vE 'test_|_test\.py|/tests/' || true)
+    PROD_PY=$(echo "$MODIFIED_PY" | grep -vE '(^|/)test_[^/]*\.py$|_test\.py$|/tests/' || true)
     if [ -n "$PROD_PY" ]; then
       if grep -nE "contextlib\.suppress\(Exception\)|suppress\(Exception\)" $PROD_PY 2>/dev/null; then
         echo "ERROR: contextlib.suppress(Exception) is forbidden in production engine code! Catch specific exceptions or log with logger.exception." >&2
@@ -204,7 +205,7 @@ if [ "$ENGINE" = true ] || [ "$FAST" = true ]; then
   fi
 
   echo "--> Checking Engine import root hygiene (zero forbidden 'apps.engine' in production code)..."
-  if git grep -nE "(from|import) apps\.engine\." apps/engine/analysis/ apps/engine/analytics/ apps/engine/attribution/ apps/engine/audit/ apps/engine/autoresearch/ apps/engine/cli/ apps/engine/core/ apps/engine/execution/ apps/engine/ingest/ apps/engine/local_autoresearch/ apps/engine/memory/ apps/engine/notifications/ apps/engine/pipeline/ apps/engine/scripts/ apps/engine/tasks/ apps/engine/tools/ apps/engine/trading/ 2>/dev/null; then
+  if git grep -nE "(from|import) apps\.engine\." apps/engine/analysis/ apps/engine/analytics/ apps/engine/anchoring/ apps/engine/attribution/ apps/engine/audit/ apps/engine/autoresearch/ apps/engine/cli/ apps/engine/core/ apps/engine/execution/ apps/engine/ingest/ apps/engine/local_autoresearch/ apps/engine/marketing/ apps/engine/memory/ apps/engine/notifications/ apps/engine/pipeline/ apps/engine/scripts/ apps/engine/tasks/ apps/engine/tools/ apps/engine/trading/ 2>/dev/null; then
     echo "ERROR: Engine production code must use module imports relative to apps/engine (e.g. 'from core.' or 'from local_autoresearch.', NOT 'from apps.engine.') to guarantee CI/CD parity!" >&2
     exit 1
   fi

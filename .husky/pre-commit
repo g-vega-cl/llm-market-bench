@@ -165,9 +165,13 @@ if [ "${#ROOT_TEST_TARGETS[@]}" -gt 0 ]; then
   "$ENGINE_PY" -m pytest "${ROOT_TEST_TARGETS[@]}"
 fi
 
-if [ "$FREE_PROXY_CHANGED" = true ] && [ -d "$REPO_ROOT/apps/free_llm_proxy/tests" ]; then
-  echo "[test] Running free_llm_proxy tests..."
-  ( cd "$REPO_ROOT/apps/free_llm_proxy" && "$ENGINE_PY" -m pytest tests/ )
+if [ "$FREE_PROXY_CHANGED" = true ]; then
+  echo "[lint] Running Ruff check & format check on apps/free_llm_proxy..."
+  ( cd "$REPO_ROOT" && "$ENGINE_RUFF" check apps/free_llm_proxy/ && "$ENGINE_RUFF" format --check apps/free_llm_proxy/ )
+  if [ -d "$REPO_ROOT/apps/free_llm_proxy/tests" ]; then
+    echo "[test] Running free_llm_proxy tests..."
+    ( cd "$REPO_ROOT/apps/free_llm_proxy" && "$ENGINE_PY" -m pytest tests/ )
+  fi
 fi
 
 # 2. Web & package checks

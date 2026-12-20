@@ -632,3 +632,40 @@ def test_wiki_lint_validate_agent_context_catches_broken_refs_and_symlinks(tmp_p
     (tmp_path / ".pi" / "skills" / "demo").symlink_to(tmp_path / ".agents" / "skills" / "demo")
     ci_errs = wiki_lint.validate_agent_context(tmp_path)
     assert ci_errs == []
+
+
+def test_harness_parity_verify_precommit_ci_telegram_and_skill_rules():
+    """Verify PROD_PY backtest guard, anchoring/marketing import check, free_llm_proxy ruff, grill_me Telegram cmd, and skill consistency."""
+    verify_sh = (REPO_ROOT / ".agents" / "skills" / "verify" / "scripts" / "verify.sh").read_text()
+    assert "apps/engine/anchoring/" in verify_sh
+    assert "apps/engine/marketing/" in verify_sh
+    assert "format --check apps/free_llm_proxy/" in verify_sh
+    assert "(^|/)test_[^/]*\\.py$" in verify_sh
+    assert "ls-files --others --exclude-standard" in verify_sh
+
+    pre_commit = PRE_COMMIT.read_text()
+    assert "apps/free_llm_proxy" in pre_commit and "format --check" in pre_commit
+
+    ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "working-directory: ." in ci_text
+    assert "ruff check apps/free_llm_proxy" in ci_text
+    assert "ruff format --check apps/free_llm_proxy" in ci_text
+
+    tg_cmd = (REPO_ROOT / ".pi" / "extensions" / "telegram-workflow-commands.ts").read_text()
+    assert "name: 'grill_me'" in tg_cmd and "skill: 'grill-me'" in tg_cmd
+
+    verify_skill = (REPO_ROOT / ".agents" / "skills" / "verify" / "SKILL.md").read_text()
+    assert "NON-BLOCKING:   <count; max 5" in verify_skill
+
+    implement_skill = (REPO_ROOT / ".agents" / "skills" / "implement" / "SKILL.md").read_text()
+    assert "Goal:" in implement_skill and "Done when:" in implement_skill and "Not doing:" in implement_skill
+    assert "git checkout --" not in implement_skill
+    assert (
+        "do not commit before `/ship`" in implement_skill.lower()
+        or "never commit before `/ship`" in implement_skill.lower()
+    )
+
+    ship_skill_path = REPO_ROOT / ".agents" / "skills" / "ship" / "SKILL.md"
+    ship_skill = ship_skill_path.read_text()
+    assert "git restore <path>" not in ship_skill
+    assert ship_skill_path.stat().st_size <= 16000

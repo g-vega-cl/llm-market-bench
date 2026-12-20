@@ -23,8 +23,9 @@ FILE_TOOL_NAMES = {
 }
 READ_TOOL_NAMES = {"read_file", "read", "view_file"}
 DESTRUCTIVE_GIT_REASON = (
-    "Destructive Git Gate: Commands that discard uncommitted work or drop stashes "
-    "(`reset --hard`, `checkout --`, `clean -f`, `restore`, `stash drop/clear`) are prohibited."
+    "Destructive Git Gate: Commands that discard uncommitted work, force-delete branches, or drop stashes "
+    "(`reset --hard`, `checkout --`/`checkout .`/`checkout -f`, `switch -f`, `clean -f`, `restore` without "
+    "`--staged`, `stash drop/clear`, `branch -D`) are prohibited."
 )
 MERGE_DEPLOY_REASON = (
     "Merge & Edge Deploy Gate: Explicit user approval is required before running `gh pr merge`, "
@@ -162,17 +163,47 @@ def evaluate_file_read(targets: list[str]) -> tuple[Decision, str]:
     return "allow", ""
 
 
+def _has_short_flag(args: list[str], flag: str) -> bool:
+    return any(t.startswith("-") and not t.startswith("--") and flag in t[1:] for t in args)
+
+
+def _is_destructive_checkout(raw_args: list[str]) -> bool:
+    if "--" in raw_args or "--force" in raw_args or _has_short_flag(raw_args, "f"):
+        return True
+    creates_branch = any(t in {"-b", "-B", "--orphan"} for t in raw_args)
+    pos = [t for t in raw_args if not t.startswith("-")]
+    return "." in pos or "./" in pos or (not creates_branch and len(pos) >= 2)
+
+
+def _is_destructive_restore(raw_args: list[str]) -> bool:
+    has_staged = "--staged" in raw_args or _has_short_flag(raw_args, "S")
+    has_worktree = "--worktree" in raw_args or _has_short_flag(raw_args, "W")
+    return not has_staged or has_worktree
+
+
+def _is_destructive_branch(raw_args: list[str]) -> bool:
+    flags = raw_args[: raw_args.index("--")] if "--" in raw_args else raw_args
+    if _has_short_flag(flags, "D"):
+        return True
+    has_delete = "--delete" in flags or _has_short_flag(flags, "d")
+    has_force = "--force" in flags or _has_short_flag(flags, "f")
+    return has_delete and has_force
+
+
 def check_destructive_git(subcmd: str | None, raw_args: list[str]) -> tuple[Decision, str]:
-    """Deny irreversible git commands that discard uncommitted edits or drop stashes."""
+    """Deny irreversible git commands that discard uncommitted edits, force-delete branches, or drop stashes."""
+    stash_pos = [t for t in raw_args if not t.startswith("-")]
     is_destructive = (
         (subcmd == "reset" and "--hard" in raw_args)
-        or (subcmd == "checkout" and "--" in raw_args)
-        or (subcmd == "restore")
+        or (subcmd == "checkout" and _is_destructive_checkout(raw_args))
         or (
-            subcmd == "clean"
-            and any(t == "--force" or (t.startswith("-") and not t.startswith("--") and "f" in t[1:]) for t in raw_args)
+            subcmd == "switch"
+            and ("--force" in raw_args or "--discard-changes" in raw_args or _has_short_flag(raw_args, "f"))
         )
-        or (subcmd == "stash" and bool(raw_args) and raw_args[0] in {"drop", "clear"})
+        or (subcmd == "restore" and _is_destructive_restore(raw_args))
+        or (subcmd == "clean" and ("--force" in raw_args or _has_short_flag(raw_args, "f")))
+        or (subcmd == "stash" and bool(stash_pos) and stash_pos[0] in {"drop", "clear"})
+        or (subcmd == "branch" and _is_destructive_branch(raw_args))
     )
     return ("deny", DESTRUCTIVE_GIT_REASON) if is_destructive else ("allow", "")
 
@@ -196,16 +227,66 @@ def _strip_gh_flags(args: list[str]) -> tuple[list[str], list[str]]:
     return positional, remaining
 
 
+_GH_API_VALUE_OPTS = {
+    "--cache",
+    "--jq",
+    "-q",
+    "--template",
+    "-t",
+    "--header",
+    "-H",
+    "--hostname",
+    "--raw-field",
+    "-f",
+    "--field",
+    "-F",
+    "--input",
+    "-X",
+    "--method",
+    "-p",
+    "--preview",
+}
+_GH_API_EQ_PREFIXES = (
+    "--cache=",
+    "--jq=",
+    "--template=",
+    "--header=",
+    "--hostname=",
+    "--raw-field=",
+    "--field=",
+    "--input=",
+    "--method=",
+    "--preview=",
+)
+
+
+def _is_gh_api_merge(remaining: list[str]) -> bool:
+    pos: list[str] = []
+    skip_next = False
+    for tok in remaining:
+        if skip_next:
+            skip_next = False
+        elif tok in _GH_API_VALUE_OPTS:
+            skip_next = True
+        elif tok.startswith(_GH_API_EQ_PREFIXES) or (
+            tok.startswith(("-q", "-t", "-H", "-f", "-F", "-X", "-p")) and len(tok) > 2
+        ):
+            continue
+        elif not tok.startswith("-"):
+            pos.append(tok)
+    return any("merge" in p.lower() for p in pos[1:])
+
+
 def check_merge_or_deploy_cmd(cmd: str, args: list[str]) -> tuple[Decision, str]:
     """Require explicit user confirmation for PR merges and MiniPC edge deploys."""
     if cmd == "gh" and args:
         pos, remaining = _strip_gh_flags(args)
         if pos and pos[0] == "pr" and len(pos) >= 2 and pos[1] == "merge":
             return "ask", MERGE_DEPLOY_REASON
-        if pos and pos[0] == "api" and any("merge" in tok for tok in remaining[1:]):
+        if pos and pos[0] == "api" and _is_gh_api_merge(remaining):
             return "ask", MERGE_DEPLOY_REASON
     if cmd == "deploy_secondary.sh" or (
-        SHELL_BIN_RE.match(cmd)
+        (SHELL_BIN_RE.match(cmd) or cmd in {"source", "."})
         and any(PurePosixPath(tok).name == "deploy_secondary.sh" for tok in args if not tok.startswith("-"))
     ):
         return "ask", MERGE_DEPLOY_REASON

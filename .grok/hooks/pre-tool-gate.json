@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Shell|run_terminal_command|run_command|terminal|exec|Edit|Write|MultiEdit|StrReplace|search_replace|Delete|write|edit|patch|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|multi_edit",
+        "matcher": "Bash|Shell|run_terminal_command|run_command|terminal|exec|Edit|Write|MultiEdit|StrReplace|search_replace|Delete|write|edit|patch|write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|multi_edit|read_file|read|view_file",
         "hooks": [
           {
             "type": "command",

@@ -1,5 +1,5 @@
 /**
- * Registers /verify and /ship in @llblab/pi-telegram's native Telegram "/" menu.
+ * Registers /verify, /ship, and /grill_me in @llblab/pi-telegram's native Telegram "/" menu.
  *
  * Pi exposes .pi/skills/* as /skill:<name>, which Telegram Bot API rejects because
  * colons are invalid in BotCommand names, and @llblab/pi-telegram enqueues prompts
@@ -55,6 +55,13 @@ const WORKFLOW_COMMANDS: readonly WorkflowCommandSpec[] = [
         description: 'Land verified worktree and deploy',
         emoji: '🚀',
         order: 20,
+    },
+    {
+        name: 'grill_me',
+        skill: 'grill-me',
+        description: 'Align on requirements before coding',
+        emoji: '🧭',
+        order: 30,
     },
 ];
 

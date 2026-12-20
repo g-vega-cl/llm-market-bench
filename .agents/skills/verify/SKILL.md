@@ -106,7 +106,7 @@ Self-check (`python3 apps/engine/agent_finish_status.py --status`): acceptance c
 Changed:        <short file/scope summary> (prod +X/-Y (net ±Z, N files) | tests +T/-U (M files))
 Checks:         <verify.sh target> PASS | Acceptance checks: <N/N> PASS | Tier 7: <PASS|WARN|FAIL> ([reviewer](conversation://<id>))
 BLOCKING:       0 (or numbered list if >0)
-NON-BLOCKING:   <count; max 3 one-liners in this diff, not auto-fixed, or None>
+NON-BLOCKING:   <count; max 5 one-liners in this diff, not auto-fixed, or None>
 OUT-OF-SCOPE:   <count; sanity-checked, max 3 one-liners queued for wiki/entities/triage-inbox.md on /ship, or None>
 Ready to /ship: YES (stop here; reply `/ship` to land, or name any NON-BLOCKING item to fix first) | NO (<blocker or Round 2 escalation>)
 State: READY_TO_SHIP | BLOCKED | CODING

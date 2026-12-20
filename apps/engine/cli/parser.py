@@ -2,6 +2,7 @@
 
 import argparse
 
+from cli.recap import COMMAND_DAILY_RECAP
 from core.config import (
     COMMAND_AUDIT,
     COMMAND_AUDIT_ALPACA,
@@ -82,6 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_AUDIT_PORTFOLIOS,
             COMMAND_AUDIT_TRUST,
             COMMAND_MODEL_EPOCH,
+            COMMAND_DAILY_RECAP,
         ],
         help="Action to perform",
     )

@@ -423,7 +423,7 @@ def test_hermes_sqlite_loader_and_subagent_filter(tmp_path: Path):
     conn = sqlite3.connect(db_path)
     conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at REAL, source TEXT)")
     conn.execute(
-        "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT)"
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, tool_call_id TEXT)"
     )
     conn.execute("INSERT INTO sessions VALUES ('s-1', 1700000000.0, 'telegram')")
     conn.execute(

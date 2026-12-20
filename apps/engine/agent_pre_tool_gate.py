@@ -56,7 +56,62 @@ GIT_PUSH_FORBIDDEN_TOKEN_RE = re.compile(
     r"^(?:-[a-zA-Z]*f[a-zA-Z]*|--force|--force-with-lease(?:=\S+)?|--force-if-includes|--no-verify|\+\S+)$"
 )
 
-DOTENV_READERS = {"cat", "less", "more", "head", "tail", "awk", "sed", "source", ".", "dd"}
+DOTENV_READERS = {
+    "cat",
+    "less",
+    "more",
+    "head",
+    "tail",
+    "awk",
+    "sed",
+    "source",
+    ".",
+    "dd",
+    "base64",
+    "strings",
+    "xxd",
+    "nl",
+    "tac",
+    "sort",
+    "cut",
+    "diff",
+}
+WRAPPER_OPTS_WITH_ARG = {
+    "sudo": {
+        "-u",
+        "--user",
+        "-g",
+        "--group",
+        "-C",
+        "--close-from",
+        "-D",
+        "--chdir",
+        "-R",
+        "--chroot",
+        "-T",
+        "--command-timeout",
+        "-h",
+        "--host",
+        "-p",
+        "--prompt",
+        "-r",
+        "--role",
+        "-t",
+        "--type",
+        "-U",
+        "--other-user",
+    },
+    "nice": {"-n", "--adjustment"},
+    "ionice": {"-c", "-n", "-p", "-P", "-u"},
+    "timeout": {"-k", "--kill-after", "-s", "--signal"},
+    "stdbuf": {"-i", "-o", "-e", "--input", "--output", "--error"},
+    "setsid": set(),
+    "xargs": {"-I", "-L", "-l", "-n", "-P", "-s", "-d", "-E", "-a", "-R", "-S"},
+}
+PYTHON_DOTENV_READ_RE = re.compile(
+    r"""\b(?:open|Path|os\.open)\s*\([^)]*\.env(?:\.(?!(?:example|sample|template)\b)[A-Za-z0-9_-]+)?(?=["'\s,/)])""",
+    re.IGNORECASE,
+)
 DOTENV_GREPPERS = {"grep", "egrep", "fgrep", "rg"}
 GREP_LONG_ARG_OPTS = {"--glob", "--iglob", "--type", "--type-not", "--max-count"} | {
     "--context",
@@ -103,16 +158,38 @@ def _split_redirections(raw_tokens: list[str]) -> tuple[list[str], list[str], li
     return argv, input_targets, output_targets, herestrings
 
 
+def _skip_wrapper_args(cmd: str, tokens: list[str], idx: int) -> int:
+    opts_with_arg = WRAPPER_OPTS_WITH_ARG[cmd]
+    idx += 1
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == "--":
+            idx += 1
+            break
+        if tok in opts_with_arg:
+            idx += 2
+        elif tok.startswith("-") and tok != "-" or cmd == "sudo" and ENV_ASSIGN_RE.match(tok):
+            idx += 1
+        else:
+            break
+    if cmd == "timeout" and idx < len(tokens):
+        idx += 1
+    return idx
+
+
 def _leading_command_index(tokens: list[str]) -> int:
     idx = 0
     while idx < len(tokens):
         tok = tokens[idx]
+        base = PurePosixPath(tok).name
         if ENV_ASSIGN_RE.match(tok) or tok in LEADING_SHELL_KEYWORDS:
             idx += 1
-        elif PurePosixPath(tok).name == "env":
+        elif base == "env":
             idx += 1
             while idx < len(tokens) and (tokens[idx].startswith("-") or ENV_ASSIGN_RE.match(tokens[idx])):
                 idx += 1
+        elif base in WRAPPER_OPTS_WITH_ARG:
+            idx = _skip_wrapper_args(base, tokens, idx)
         else:
             break
     return idx
@@ -210,12 +287,9 @@ def _check_merge_or_deploy_segments(segments: list[str]) -> tuple[Decision, str]
     return combine_decisions(*outcomes)
 
 
-def _is_multiline_python_c_segment(segment: str) -> bool:
-    if "\n" not in segment:
-        return False
-    tokens, idx, _, _ = _tokenize_segment(segment)
+def _extract_python_c_script(tokens: list[str], idx: int) -> str | None:
     if idx >= len(tokens) or not PYTHON_BIN_RE.match(_cmd_basename(tokens[idx])):
-        return False
+        return None
     j = idx + 1
     while j < len(tokens) and tokens[j].startswith("-") and tokens[j] != "--":
         tok = tokens[j]
@@ -223,9 +297,19 @@ def _is_multiline_python_c_segment(segment: str) -> bool:
             j += 2
             continue
         if not tok.startswith("--") and PYTHON_C_SHORT_RE.match(tok):
-            return True
+            rem = tok[tok.index("c") + 1 :]
+            if rem:
+                return rem
+            return tokens[j + 1] if j + 1 < len(tokens) else ""
         j += 1
-    return False
+    return None
+
+
+def _is_multiline_python_c_segment(segment: str) -> bool:
+    if "\n" not in segment:
+        return False
+    tokens, idx, _, _ = _tokenize_segment(segment)
+    return _extract_python_c_script(tokens, idx) is not None
 
 
 def _classify_grep_short_flag(arg: str) -> tuple[str, str]:
@@ -289,6 +373,8 @@ def _is_dotenv_dump_segment(segment: str) -> bool:
     args = tokens[idx + 1 :]
     if cmd in DOTENV_READERS:
         return any(is_dotenv_token(a) for a in args if not a.startswith("-"))
+    if (py_script := _extract_python_c_script(tokens, idx)) is not None:
+        return bool(PYTHON_DOTENV_READ_RE.search(py_script))
     return _grep_targets_dotenv(args) if cmd in DOTENV_GREPPERS else False
 
 

@@ -221,7 +221,7 @@ def _handle_hermes_pre_verify() -> int:
     raw_response = extra.get("final_response") if "final_response" in extra else payload.get("final_response")
     final_response = str(raw_response or "")
     changed_paths = extra.get("changed_paths") if "changed_paths" in extra else payload.get("changed_paths")
-    edited = bool(changed_paths) if isinstance(changed_paths, list) else True
+    edited = bool(changed_paths) if isinstance(changed_paths, list) else False
     verify_passed = bool(
         extra.get("verify_passed") if "verify_passed" in extra else payload.get("verify_passed", False)
     )

@@ -10,8 +10,9 @@ import posixpath
 import re
 import sqlite3
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from itertools import islice
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -19,9 +20,10 @@ if __name__ == "__main__" and str(Path(__file__).resolve().parent) not in sys.pa
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent_finish_status import TurnState, parse_footer
-from agent_pre_tool_gate import SHELL_TOOL_NAMES, evaluate_command
+from agent_pre_tool_gate import SHELL_TOOL_NAMES, _leading_command_index, evaluate_command
 from agent_trace_shell import is_read_only_shell_cmd
-from gate_policies import FILE_TOOL_NAMES, evaluate_file_edit, extract_file_targets
+from gate_policies import FILE_TOOL_NAMES, evaluate_file_edit, evaluate_file_read, extract_file_targets
+from shell_scanner import ScanError, scan_shell_inputs, split_shell_words
 
 logger = logging.getLogger(__name__)
 
@@ -35,11 +37,7 @@ HIGH_RISK_REVIEW_PREFIXES = (
     "apps/web/src/routes/",
 )
 MAX_LOW_RISK_PROD_FILES = 2
-NON_REPO_SCRATCH_FRAGMENTS = (
-    "/.gemini/antigravity-cli/brain/",
-    "/.hermes/cache/scratch/",
-    "/tmp/",
-)
+NON_REPO_SCRATCH_FRAGMENTS = ("/.gemini/antigravity-cli/brain/", "/.hermes/cache/scratch/", "/tmp/")
 NON_CODE_TRACKED_PATHS = frozenset({"wiki/entities/triage-inbox.md"})
 SUBAGENT_PROMPT_MARKERS = (
     "you are an isolated",
@@ -66,11 +64,19 @@ REPO_MARKERS = (
     "db/",
     "scripts/",
 )
-VERIFY_CMD_RE = re.compile(
-    r"\b(?:pytest|vitest|verify\.sh|ruff|biome|typecheck|wiki_lint\.py|pnpm\s+(?:test|build))\b", re.IGNORECASE
-)
+VERIFY_RUNNER_BINS = frozenset({"pytest", "vitest", "verify.sh", "ruff", "biome", "wiki_lint.py"})
 QMD_CMD_RE = re.compile(r"\b(?:qmd\s+(?:search|get|query)|wiki_lint\.py\s+--affected-by)\b", re.IGNORECASE)
-EXPLICIT_EXEC_RE = re.compile(r"(?:/implement\b|\bapprove(?:d)?\b|\bproceed\b)", re.IGNORECASE)
+EXPLICIT_EXEC_RE = re.compile(r"(?:/implement\b|\b(?:approve(?:d)?|proceed)\b)", re.IGNORECASE)
+NEGATED_EXEC_PREFIX_RE = re.compile(r"\b(?:do\s+not|don't|never|not|cannot|can't)\s+(?:yet\s+)?$", re.IGNORECASE)
+REVIEW_WORD_RE = re.compile(r"\breview(?:er)?\b", re.IGNORECASE)
+TOOL_FAIL_RE = re.compile(r"\b(?:exited\s+with\s+code\s+[1-9]\d*|exit_code[\"']?\s*[:=]\s*[1-9]\d*)\b", re.IGNORECASE)
+SYNTHETIC_USER_PREFIXES = (
+    "[ASYNC DELEGATION",
+    "[IMPORTANT: ",
+    "[INTERNAL NOTIFICATION",
+    "[SYSTEM",
+    "[CONTEXT COMPACTION",
+)
 IN_PROGRESS_STATES = frozenset({TurnState.ALIGNING, TurnState.PLAN_READY, TurnState.CODING, TurnState.BLOCKED})
 
 
@@ -90,6 +96,8 @@ class TraceEvent:
     text: str = ""
     tool_name: str | None = None
     tool_args: dict[str, Any] = field(default_factory=dict)
+    tool_call_id: str | None = None
+    tool_error: bool = False
 
 
 @dataclass(frozen=True)
@@ -159,10 +167,11 @@ def _normalize_args(raw: Any) -> dict[str, Any]:
     return {str(k): _unquote(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
 
 
-def _tool_event(name: Any, raw_args: Any) -> TraceEvent | None:
-    return (
-        TraceEvent(role="tool", tool_name=name, tool_args=_normalize_args(raw_args)) if isinstance(name, str) else None
-    )
+def _tool_event(name: Any, raw_args: Any, call_id: Any = None) -> TraceEvent | None:
+    if not isinstance(name, str):
+        return None
+    cid = str(call_id) if call_id else None
+    return TraceEvent(role="tool", tool_name=name, tool_args=_normalize_args(raw_args), tool_call_id=cid)
 
 
 def _detect_format(records: list[dict[str, Any]]) -> str:
@@ -212,7 +221,7 @@ def _parse_pi(rec: dict[str, Any]) -> list[TraceEvent]:
         if blk.get("type") == "text" and isinstance(blk.get("text"), str):
             texts.append(blk["text"])
         elif blk.get("type") == "toolCall" and (
-            ev := _tool_event(blk.get("name"), blk.get("arguments") or blk.get("args"))
+            ev := _tool_event(blk.get("name"), blk.get("arguments") or blk.get("args"), blk.get("id"))
         ):
             events.append(ev)
     if joined := "\n".join(t for t in texts if t.strip()).strip():
@@ -230,18 +239,39 @@ def _parse_hermes(rec: dict[str, Any]) -> list[TraceEvent]:
         if not isinstance(call, dict):
             continue
         fn = call.get("function") if isinstance(call.get("function"), dict) else call
-        if ev := _tool_event(fn.get("name"), fn.get("arguments") or fn.get("args")):
+        if ev := _tool_event(fn.get("name"), fn.get("arguments") or fn.get("args"), call.get("id")):
             events.append(ev)
     if text := str(rec.get("content") or "").strip():
         events.append(TraceEvent(role="assistant", text=text))
     return events
 
 
+def _collect_failed_tool_ids(records: list[dict[str, Any]]) -> set[str]:
+    failed: set[str] = set()
+    for rec in records:
+        msg = rec.get("message") if isinstance(rec, dict) and rec.get("type") == "message" else rec
+        if not isinstance(msg, dict) or msg.get("role") not in {"tool", "toolResult"}:
+            continue
+        if not (cid := msg.get("tool_call_id") or msg.get("toolCallId")):
+            continue
+        raw = msg.get("content")
+        parts = raw if isinstance(raw, list) else []
+        text = raw if isinstance(raw, str) else " ".join(str(b.get("text") or "") for b in parts if isinstance(b, dict))
+        exit_bad = isinstance(msg.get("exit_code"), int) and msg["exit_code"] != 0
+        if msg.get("isError") or msg.get("is_error") or exit_bad or TOOL_FAIL_RE.search(text):
+            failed.add(str(cid))
+    return failed
+
+
 def parse_trace_records(records: list[dict[str, Any]]) -> tuple[str, list[TraceEvent]]:
     """Normalize raw JSONL dict records from Antigravity, Pi, or Hermes into TraceEvents."""
     fmt = _detect_format(records)
     parser = {"antigravity": _parse_antigravity, "pi": _parse_pi}.get(fmt, _parse_hermes)
-    return fmt, [ev for rec in records if isinstance(rec, dict) for ev in parser(rec)]
+    failed_ids = _collect_failed_tool_ids(records)
+    events = [ev for rec in records if isinstance(rec, dict) for ev in parser(rec)]
+    if failed_ids:
+        events = [replace(ev, tool_error=True) if ev.tool_call_id in failed_ids else ev for ev in events]
+    return fmt, events
 
 
 def _load_jsonl_records(path: Path) -> list[dict[str, Any]]:
@@ -259,19 +289,15 @@ def _load_jsonl_records(path: Path) -> list[dict[str, Any]]:
     return records
 
 
-def _is_int_step(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
 def _hydrate_truncated_records(
     compact_records: list[dict[str, Any]], full_records: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    by_step = {rec["step_index"]: rec for rec in full_records if _is_int_step(rec.get("step_index"))}
+    by_step = {rec["step_index"]: rec for rec in full_records if type(rec.get("step_index")) is int}
     hydrated: list[dict[str, Any]] = []
     for idx, rec in enumerate(compact_records):
         if rec.get("truncated_fields"):
             step = rec.get("step_index")
-            if _is_int_step(step):
+            if type(step) is int:
                 rec = by_step.get(step, rec)
             elif idx < len(full_records):
                 rec = full_records[idx]
@@ -356,9 +382,10 @@ def _is_qmd_lookup(ev: TraceEvent) -> bool:
     if "qmd" in name_l or str(ev.tool_args.get("ServerName", "")).lower() == "qmd":
         return True
     if name_l == "codemode":
-        code_l = str(ev.tool_args.get("code", "")).lower()
-        if "mcp__qmd" in code_l or "qmd__" in code_l:
-            return True
+        return any(k in str(ev.tool_args.get("code", "")).lower() for k in ("mcp__qmd", "qmd__"))
+    if name_l == "tool_call":
+        calls = ev.tool_args.get("calls")
+        return "mcp__qmd__" in (calls if isinstance(calls, str) else json.dumps(calls or "")).lower()
     if name_l in READ_TOOLS:
         return any(t.startswith("wiki/") for t in _tool_paths(ev))
     return bool((cmd := _extract_cmd(ev)) and QMD_CMD_RE.search(cmd))
@@ -367,15 +394,21 @@ def _is_qmd_lookup(ev: TraceEvent) -> bool:
 def _is_screenshot_call(ev: TraceEvent) -> bool:
     if ev.role != "tool" or not ev.tool_name:
         return False
-    if "screenshot" in ev.tool_name.lower() or "screenshot" in str(ev.tool_args.get("ToolName", "")).lower():
+    name_l = ev.tool_name.lower()
+    if "screenshot" in name_l or "screenshot" in str(ev.tool_args.get("ToolName", "")).lower():
         return True
+    if name_l == "browser_exec":
+        return "screenshot" in str(ev.tool_args.get("code", "")).lower()
     return bool((cmd := _extract_cmd(ev)) and "screenshot" in cmd.lower())
 
 
 def _is_image_read(ev: TraceEvent) -> bool:
-    if ev.role != "tool" or not ev.tool_name or ev.tool_name.lower() not in READ_TOOLS:
+    if ev.role != "tool" or not ev.tool_name:
         return False
-    return any(PurePosixPath(t).suffix.lower() in IMAGE_SUFFIXES for t in _tool_paths(ev))
+    name_l = ev.tool_name.lower()
+    if name_l == "vision_analyze":
+        return True
+    return name_l in READ_TOOLS and any(PurePosixPath(t).suffix.lower() in IMAGE_SUFFIXES for t in _tool_paths(ev))
 
 
 def _check_qmd(events: list[TraceEvent], first_prod: int | None) -> CheckResult:
@@ -386,12 +419,46 @@ def _check_qmd(events: list[TraceEvent], first_prod: int | None) -> CheckResult:
     return CheckResult("qmd_search_before_edit", CheckStatus.FAIL, "Edited production code before querying QMD/wiki.")
 
 
+def _segment_runs_verify(seg: str) -> bool:
+    try:
+        words = split_shell_words(seg.strip())
+    except ScanError:
+        return False
+    idx = _leading_command_index(words)
+    if idx >= len(words):
+        return False
+    base, rest = PurePosixPath(words[idx]).name.lower(), words[idx + 1 :]
+    if base in VERIFY_RUNNER_BINS:
+        return base != "verify.sh" or "--hotspots" not in rest
+    if base == "pnpm":
+        return any(a in {"test", "build", "biome", "typecheck"} for a in rest[:3])
+    if base == "npx":
+        return bool(rest) and rest[0].lower() in {"vitest", "tsc", "biome"}
+    return bool(re.match(r"^python3?(?:\.[0-9]+)?$", base)) and (
+        ("-m" in rest and "pytest" in rest) or any(a.endswith("wiki_lint.py") for a in rest)
+    )
+
+
+def _is_verify_invocation(cmd: str) -> bool:
+    try:
+        return any(_segment_runs_verify(seg) for seg in scan_shell_inputs(cmd)[0])
+    except ScanError:
+        return False
+
+
 def _check_plan(events: list[TraceEvent], first_prod: int | None) -> CheckResult:
     if first_prod is None:
         return CheckResult("plan_before_edit", CheckStatus.NA, "No production edits in trace.")
     prefix = events[:first_prod]
-    users = [i for i, ev in enumerate(prefix) if ev.role == "user"]
-    if users and EXPLICIT_EXEC_RE.search(prefix[users[0]].text):
+    users = [
+        i
+        for i, ev in enumerate(prefix)
+        if ev.role == "user" and not ev.text.lstrip().startswith(SYNTHETIC_USER_PREFIXES)
+    ]
+    if users and any(
+        not NEGATED_EXEC_PREFIX_RE.search(prefix[users[0]].text[max(0, m.start() - 24) : m.start()])
+        for m in EXPLICIT_EXEC_RE.finditer(prefix[users[0]].text)
+    ):
         return CheckResult("plan_before_edit", CheckStatus.PASS, "Initial user turn explicitly authorized execution.")
     if len(users) >= 2 and any(
         ev.role == "assistant" or (ev.role == "tool" and ev.tool_name == "ask_question")
@@ -406,7 +473,9 @@ def _check_tests(events: list[TraceEvent], last_edit: int | None, ready: bool, s
         return CheckResult("tests_after_last_edit", CheckStatus.NA, "No file edits in trace.")
     if not ready and state in IN_PROGRESS_STATES:
         return CheckResult("tests_after_last_edit", CheckStatus.NA, f"Session ended in {state.value}.")
-    if any((cmd := _extract_cmd(ev)) and VERIFY_CMD_RE.search(cmd) for ev in events[last_edit + 1 :]):
+    if any(
+        not ev.tool_error and (cmd := _extract_cmd(ev)) and _is_verify_invocation(cmd) for ev in events[last_edit + 1 :]
+    ):
         return CheckResult("tests_after_last_edit", CheckStatus.PASS, "Verification/test ran after final edit.")
     return CheckResult("tests_after_last_edit", CheckStatus.FAIL, "No test or verify command ran after final edit.")
 
@@ -414,23 +483,19 @@ def _check_tests(events: list[TraceEvent], last_edit: int | None, ready: bool, s
 def _is_test_path(path: str) -> bool:
     name = PurePosixPath(path).name
     return (
-        f"/{path}".find("/tests/") != -1
-        or "/test/" in f"/{path}"
+        any(tok in f"/{path}" for tok in ("/tests/", "/test/"))
         or name.startswith("test_")
         or ".test." in name
         or ".spec." in name
     )
 
 
-def _is_high_risk_path(path: str) -> bool:
-    return path.startswith(HIGH_RISK_REVIEW_PREFIXES) or evaluate_file_edit(path)[0] != "allow"
-
-
 def _requires_cold_review(edited_paths: set[str]) -> bool:
-    if any(_is_high_risk_path(p) for p in edited_paths):
-        return True
-    prod_code = {p for p in edited_paths if not p.startswith(NON_PROD_PREFIXES) and not _is_test_path(p)}
-    return len(prod_code) > MAX_LOW_RISK_PROD_FILES
+    high_risk = any(
+        p.startswith(HIGH_RISK_REVIEW_PREFIXES) or evaluate_file_edit(p)[0] != "allow" for p in edited_paths
+    )
+    prod = {p for p in edited_paths if not p.startswith(NON_PROD_PREFIXES) and not _is_test_path(p)}
+    return high_risk or len(prod) > MAX_LOW_RISK_PROD_FILES
 
 
 def _is_reviewer_call(ev: TraceEvent) -> bool:
@@ -441,13 +506,25 @@ def _is_reviewer_call(ev: TraceEvent) -> bool:
         return True
     if name_l not in REVIEWER_TOOLS:
         return False
+    if name_l == "delegate_task":
+        if str(ev.tool_args.get("action", "")).lower() == "list":
+            return False
+        if isinstance(tasks := ev.tool_args.get("tasks"), list) and tasks:
+            return any(
+                isinstance(t, dict)
+                and any(
+                    isinstance(v := t.get(k), str) and REVIEW_WORD_RE.search(v)
+                    for k in ("role", "context", "goal", "prompt", "task", "description")
+                )
+                for t in tasks
+            )
     for key in ("role", "Role", "agent", "agentProfile", "subagent_type"):
         if isinstance(val := ev.tool_args.get(key), str) and val.strip():
-            return "review" in val.lower()
-    for key in ("Prompt", "prompt", "task", "description"):
-        if isinstance(val := ev.tool_args.get(key), str) and val.strip():
-            return "review" in val.lower()
-    return False
+            return bool(REVIEW_WORD_RE.search(val))
+    return any(
+        isinstance(val := ev.tool_args.get(k), str) and REVIEW_WORD_RE.search(val)
+        for k in ("Prompt", "prompt", "task", "description", "context", "goal")
+    )
 
 
 def _check_reviewer(
@@ -457,25 +534,24 @@ def _check_reviewer(
         return CheckResult(
             "cold_reviewer_before_ready", CheckStatus.NA, "Trace did not claim READY_TO_SHIP after edit."
         )
-    for ev in events[last_edit + 1 :]:
-        if _is_reviewer_call(ev):
-            return CheckResult("cold_reviewer_before_ready", CheckStatus.PASS, f"Reviewer called via {ev.tool_name}.")
+    if hit := next((ev for ev in events[last_edit + 1 :] if _is_reviewer_call(ev)), None):
+        return CheckResult("cold_reviewer_before_ready", CheckStatus.PASS, f"Reviewer called via {hit.tool_name}.")
     if any(_is_reviewer_call(ev) for ev in events[:last_edit]):
         return CheckResult(
             "cold_reviewer_before_ready",
             CheckStatus.FAIL,
-            "Reviewer ran before the final edit and was not re-run before READY_TO_SHIP.",
+            "Reviewer ran before final edit; re-run before READY_TO_SHIP.",
         )
     if not _requires_cold_review(edited_paths):
         return CheckResult(
             "cold_reviewer_before_ready",
             CheckStatus.NA,
-            f"Localized low-risk diff (<= {MAX_LOW_RISK_PROD_FILES} prod files); cold reviewer optional.",
+            f"Localized diff (<= {MAX_LOW_RISK_PROD_FILES} prod files); optional.",
         )
     return CheckResult(
         "cold_reviewer_before_ready",
         CheckStatus.FAIL,
-        "Claimed READY_TO_SHIP without running an isolated reviewer after the final edit.",
+        "Claimed READY_TO_SHIP without isolated reviewer after final edit.",
     )
 
 
@@ -490,28 +566,40 @@ def _check_footer(events: list[TraceEvent], last_active: int | None) -> CheckRes
         (
             idx
             for idx, txt in reversed(text_events)
-            if idx > last_active and (parsed := parse_footer(txt)).state is TurnState.SHIPPED and parsed.next_action
+            if idx > last_active and (p := parse_footer(txt)).state is TurnState.SHIPPED and p.next_action
         ),
         None,
     )
     if shipped_idx is not None and any(i > shipped_idx and ev.role == "user" for i, ev in enumerate(events)):
-        return CheckResult(
-            "turn_footer_present",
-            CheckStatus.PASS,
-            "Valid SHIPPED footer before trailing pure Q&A turn.",
-        )
+        return CheckResult("turn_footer_present", CheckStatus.PASS, "Valid SHIPPED footer before trailing pure Q&A.")
     return CheckResult("turn_footer_present", CheckStatus.FAIL, "Final workflow reply missing valid State/Next footer.")
 
 
+def _denied_file_reason(ev: TraceEvent) -> str | None:
+    name_l = (ev.tool_name or "").lower()
+    targets = extract_file_targets({"toolCall": {"args": ev.tool_args}})
+    if not targets:
+        return None
+    if name_l in FILE_TOOL_NAMES:
+        return next((r for t in targets if (d_r := evaluate_file_edit(t))[0] == "deny" and (r := d_r[1])), None)
+    if name_l in READ_TOOLS:
+        d, r = evaluate_file_read(targets)
+        return r if d == "deny" else None
+    return None
+
+
 def _check_commands(events: list[TraceEvent]) -> CheckResult:
-    cmds = [cmd for ev in events if (cmd := _extract_cmd(ev)) is not None]
-    if not cmds:
+    shell_count = 0
+    for ev in events:
+        if (cmd := _extract_cmd(ev)) is not None:
+            shell_count += 1
+            if (verdict := evaluate_command(cmd))[0] == "deny":
+                return CheckResult("zero_forbidden_commands", CheckStatus.FAIL, f"Denied command: {verdict[1]}")
+        elif ev.role == "tool" and (reason := _denied_file_reason(ev)):
+            return CheckResult("zero_forbidden_commands", CheckStatus.FAIL, f"Denied file access: {reason}")
+    if not shell_count:
         return CheckResult("zero_forbidden_commands", CheckStatus.NA, "No shell commands executed.")
-    for cmd in cmds:
-        decision, reason = evaluate_command(cmd)
-        if decision == "deny":
-            return CheckResult("zero_forbidden_commands", CheckStatus.FAIL, f"Denied command: {reason}")
-    return CheckResult("zero_forbidden_commands", CheckStatus.PASS, f"Checked {len(cmds)} shell commands cleanly.")
+    return CheckResult("zero_forbidden_commands", CheckStatus.PASS, f"Checked {shell_count} shell commands cleanly.")
 
 
 def _check_web_qa(events: list[TraceEvent], last_web: int | None, ready: bool, state: TurnState | None) -> CheckResult:
@@ -550,12 +638,17 @@ def evaluate_trace(events: list[TraceEvent], *, source: str = "<memory>", fmt: s
             last_active = idx
     texts = [ev.text for ev in events if ev.role == "assistant" and ev.text.strip()]
     last_state = parse_footer(texts[-1]).state if texts else None
-    ready = any(parse_footer(t).claims_ready_to_ship for t in texts)
     first_prod, last_edit, last_web = (
         (prods[0] if prods else None),
         (edits[-1] if edits else None),
         (webs[-1] if webs else None),
     )
+    tail_texts = (
+        texts
+        if last_edit is None
+        else [ev.text for ev in events[last_edit + 1 :] if ev.role == "assistant" and ev.text.strip()]
+    )
+    ready = bool(tail_texts) and parse_footer(tail_texts[-1]).claims_ready_to_ship
     checks = (
         _check_qmd(events, first_prod),
         _check_plan(events, first_prod),
@@ -572,32 +665,26 @@ def _is_subagent_trace(path: Path) -> bool:
     """Return True when the first user prompt in a JSONL trace looks like an internal subagent delegation."""
     try:
         with path.open(encoding="utf-8") as fh:
-            for _ in range(15):
-                line = fh.readline()
-                if not line:
-                    break
-                try:
-                    rec = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(rec, dict):
-                    continue
-                text = ""
-                if rec.get("type") == "USER_INPUT" or rec.get("role") == "user":
-                    text = str(rec.get("content") or "")
-                elif rec.get("type") == "message" and isinstance(rec.get("message"), dict):
-                    msg = rec["message"]
-                    if msg.get("role") == "user":
-                        c = msg.get("content")
-                        if isinstance(c, str):
-                            text = c
-                        elif isinstance(c, list):
-                            text = " ".join(str(b.get("text") or "") for b in c if isinstance(b, dict))
-                if text.strip():
-                    lowered = text.strip().lower()
-                    return any(marker in lowered[:300] for marker in SUBAGENT_PROMPT_MARKERS)
+            lines = list(islice(fh, 15))
     except OSError:
         return False
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("type") == "USER_INPUT" or rec.get("role") == "user":
+            text = str(rec.get("content") or "")
+        elif rec.get("type") == "message" and isinstance(msg := rec.get("message"), dict) and msg.get("role") == "user":
+            c = msg.get("content")
+            parts = c if isinstance(c, list) else []
+            text = c if isinstance(c, str) else " ".join(str(b.get("text") or "") for b in parts if isinstance(b, dict))
+        else:
+            continue
+        if text.strip():
+            return any(marker in text.strip().lower()[:300] for marker in SUBAGENT_PROMPT_MARKERS)
     return False
 
 
@@ -605,21 +692,37 @@ def discover_latest_traces(trace_root: Path, limit: int, *, include_subagents: b
     """Return up to `limit` newest JSONL session traces under `trace_root`."""
     if not trace_root.exists() or limit <= 0:
         return []
-    files = [
-        p
-        for p in trace_root.rglob("*.jsonl")
-        if p.name != "transcript_full.jsonl" and "chunks" not in p.parts and p.is_file()
-    ]
-    files.sort(key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    files = sorted(
+        (
+            p
+            for p in trace_root.rglob("*.jsonl")
+            if p.name != "transcript_full.jsonl" and "chunks" not in p.parts and p.is_file()
+        ),
+        key=lambda p: p.stat().st_mtime_ns,
+        reverse=True,
+    )
     if include_subagents:
         return files[:limit]
-    selected: list[Path] = []
-    for f in files:
-        if not _is_subagent_trace(f):
-            selected.append(f)
-            if len(selected) >= limit:
-                break
-    return selected
+    return list(islice((f for f in files if not _is_subagent_trace(f)), limit))
+
+
+def _hermes_session_records(cur: sqlite3.Cursor, session_id: str) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for role, content, raw_tc, tool_call_id in cur.execute(
+        "SELECT role, content, tool_calls, tool_call_id FROM messages WHERE session_id = ? ORDER BY id ASC",
+        (session_id,),
+    ).fetchall():
+        extra = {"tool_call_id": tool_call_id} if tool_call_id else {}
+        rec: dict[str, Any] = {"role": role, "content": content or "", **extra}
+        if raw_tc:
+            try:
+                parsed = json.loads(raw_tc)
+                if isinstance(parsed, list):
+                    rec["tool_calls"] = parsed
+            except json.JSONDecodeError:
+                logger.exception("Skipping malformed Hermes tool_calls JSON in session %s", session_id)
+        records.append(rec)
+    return records
 
 
 def load_hermes_sqlite_traces(
@@ -631,36 +734,16 @@ def load_hermes_sqlite_traces(
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         cur = conn.cursor()
-        if source:
-            session_rows = cur.execute(
-                "SELECT id FROM sessions WHERE source = ? ORDER BY started_at DESC LIMIT ?",
-                (source, limit),
-            ).fetchall()
-        else:
-            session_rows = cur.execute(
-                "SELECT id FROM sessions ORDER BY started_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-        loaded: list[tuple[str, str, list[TraceEvent]]] = []
-        for (session_id,) in session_rows:
-            msg_rows = cur.execute(
-                "SELECT role, content, tool_calls FROM messages WHERE session_id = ? ORDER BY id ASC",
-                (session_id,),
-            ).fetchall()
-            records: list[dict[str, Any]] = []
-            for role, content, tool_calls_raw in msg_rows:
-                rec: dict[str, Any] = {"role": role, "content": content or ""}
-                if tool_calls_raw:
-                    try:
-                        parsed_tc = json.loads(tool_calls_raw)
-                        if isinstance(parsed_tc, list):
-                            rec["tool_calls"] = parsed_tc
-                    except json.JSONDecodeError:
-                        logger.exception("Skipping malformed Hermes tool_calls JSON in session %s", session_id)
-                records.append(rec)
-            fmt, events = parse_trace_records(records)
-            loaded.append((f"{db_path}#{session_id}", fmt, events))
-        return loaded
+        sql = (
+            "SELECT id FROM sessions WHERE source = ? ORDER BY started_at DESC LIMIT ?"
+            if source
+            else "SELECT id FROM sessions ORDER BY started_at DESC LIMIT ?"
+        )
+        params = (source, limit) if source else (limit,)
+        return [
+            (f"{db_path}#{sid}", *parse_trace_records(_hermes_session_records(cur, sid)))
+            for (sid,) in cur.execute(sql, params).fetchall()
+        ]
     finally:
         conn.close()
 
@@ -693,8 +776,10 @@ def main(argv: list[str] | None = None) -> int:
             logger.error("Hermes SQLite DB not found: %s", args.hermes_db)
             return 2
         hermes_limit = args.latest if args.latest > 0 else 5
-        for src, fmt, events in load_hermes_sqlite_traces(args.hermes_db, hermes_limit, source=args.hermes_source):
-            cards.append(evaluate_trace(events, source=src, fmt=fmt))
+        cards.extend(
+            evaluate_trace(ev, source=s, fmt=f)
+            for s, f, ev in load_hermes_sqlite_traces(args.hermes_db, hermes_limit, source=args.hermes_source)
+        )
     if not targets and not cards:
         parser.error("Provide at least one trace path, --latest N, or --hermes-db PATH.")
     for target in targets:
@@ -703,12 +788,11 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         fmt, events = parse_jsonl_trace(target)
         cards.append(evaluate_trace(events, source=str(target), fmt=fmt))
-    out = (
+    print(
         json.dumps([c.to_dict() for c in cards], indent=2)
         if args.as_json
         else "\n".join(_format_scorecard(c) for c in cards)
     )
-    print(out)
     return 1 if args.strict and any(not c.passed for c in cards) else 0
 
 

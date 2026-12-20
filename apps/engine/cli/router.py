@@ -42,6 +42,7 @@ from cli.predictions import (
     handle_seed_daily_predictor,
     handle_stock_picker,
 )
+from cli.recap import COMMAND_DAILY_RECAP, handle_daily_recap
 from cli.trading import (
     handle_daily_trade,
     handle_frontier_tech,
@@ -123,6 +124,7 @@ DISPATCH_MAP: dict[str, Callable[[argparse.Namespace], None]] = {
     COMMAND_AUDIT_PORTFOLIOS: handle_audit_portfolios,
     COMMAND_AUDIT_TRUST: handle_audit_trust,
     COMMAND_MODEL_EPOCH: handle_model_epoch,
+    COMMAND_DAILY_RECAP: handle_daily_recap,
 }
 
 

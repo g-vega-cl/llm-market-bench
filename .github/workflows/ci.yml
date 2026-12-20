@@ -58,6 +58,12 @@ jobs:
           ruff check .
           ruff format --check .
 
+      - name: Lint and format check free_llm_proxy
+        working-directory: .
+        run: |
+          ruff check apps/free_llm_proxy
+          ruff format --check apps/free_llm_proxy
+
       - name: Verify wiki structural integrity and config parity
         run: |
           python3 wiki_lint.py

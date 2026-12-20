@@ -36,7 +36,13 @@ export default function registerBenchGate(pi: {
                 return undefined;
             }
             if (verdict.decision === 'ask' && ctx?.hasUI && process.env.PI_GOAL_AUTO_CONFIRM !== '1' && ctx.ui?.confirm) {
-                const confirmed = await ctx.ui.confirm('Red-Line Protected Path', verdict.reason ?? 'Confirm edit?');
+                const reason = verdict.reason ?? 'Confirm action?';
+                const title = reason.startsWith('Merge & Edge Deploy')
+                    ? 'Merge & Edge Deploy Gate'
+                    : reason.startsWith('Red-Line')
+                      ? 'Red-Line Protected Path'
+                      : 'Safety Gate Confirmation';
+                const confirmed = await ctx.ui.confirm(title, reason);
                 if (confirmed) {
                     return undefined;
                 }

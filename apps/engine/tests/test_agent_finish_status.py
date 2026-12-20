@@ -477,3 +477,82 @@ def test_hermes_pre_verify_honors_verify_passed_and_status_never_suggests_idle_v
     )
     assert verified_res.returncode == 0
     assert json.loads(verified_res.stdout) == {}
+
+
+def test_hermes_pre_verify_absent_changed_paths_defaults_pure_qa(tmp_path):
+    """Missing changed_paths in Hermes pre_verify payload must not force edited=True on pure Q&A."""
+    _init_git_repo(tmp_path, branch="feat/qa-default", with_worktree_marker=True)
+    res = _run_cli(
+        ["--hermes-pre-verify"],
+        payload={
+            "hook_event_name": "pre_verify",
+            "cwd": str(tmp_path),
+            "extra": {
+                "attempt": 0,
+                "final_response": "The config lives in packages/config/models.json.",
+            },
+        },
+    )
+    assert res.returncode == 0
+    assert json.loads(res.stdout) == {}
+
+
+def test_pi_finish_gate_rejects_cat_or_hotspots_and_invalidates_after_formatter(tmp_path):
+    """cat verify.sh and verify.sh --hotspots do not verify; ruff format invalidates verifyPassedThisTurn."""
+    import shutil
+
+    assert shutil.which("node")
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    _init_git_repo(repo_dir, branch="feat/verify-tight")
+    harness = tmp_path / "run_verify_tight.mjs"
+    harness.write_text(
+        f"""
+import assert from 'node:assert/strict';
+import registerFinishGate from {json.dumps(PI_EXT_PATH.as_uri())};
+
+const handlers = new Map();
+const pi = {{
+    on(event, fn) {{
+        const list = handlers.get(event) ?? [];
+        list.push(fn);
+        handlers.set(event, list);
+    }},
+}};
+registerFinishGate(pi);
+const ctx = {{ cwd: {json.dumps(str(repo_dir))}, ui: {{ setStatus: () => {{}} }} }};
+const [beforeStart] = handlers.get('before_agent_start');
+const [toolStart] = handlers.get('tool_execution_start');
+const [toolEnd] = handlers.get('tool_execution_end');
+const [beforeSettle] = handlers.get('agent_before_settle');
+
+// cat verify.sh and verify.sh --hotspots must NOT allow READY_TO_SHIP after an edit.
+beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP' }}, ctx);
+toolEnd({{ toolName: 'edit', toolCallId: 'e1', isError: false }}, ctx);
+toolStart({{ toolName: 'bash', toolCallId: 'b1', args: {{ command: 'cat .agents/skills/verify/scripts/verify.sh' }} }}, ctx);
+toolEnd({{ toolName: 'bash', toolCallId: 'b1', isError: false }}, ctx);
+toolStart({{ toolName: 'bash', toolCallId: 'b2', args: {{ command: './.agents/skills/verify/scripts/verify.sh --hotspots' }} }}, ctx);
+toolEnd({{ toolName: 'bash', toolCallId: 'b2', isError: false }}, ctx);
+const res1 = beforeSettle({{
+    outcome: 'completed',
+    context: {{ contextMessages: [{{ role: 'assistant', content: 'State: READY_TO_SHIP\\nNext: Reply /ship.' }}] }},
+}}, ctx);
+assert.equal(res1.continue, true, 'cat verify.sh and --hotspots must not pass verify');
+
+// Real verify.sh followed by ruff format invalidates verifyPassedThisTurn.
+beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP' }}, ctx);
+toolEnd({{ toolName: 'edit', toolCallId: 'e2', isError: false }}, ctx);
+toolStart({{ toolName: 'bash', toolCallId: 'b3', args: {{ command: './.agents/skills/verify/scripts/verify.sh --fast' }} }}, ctx);
+toolEnd({{ toolName: 'bash', toolCallId: 'b3', isError: false }}, ctx);
+toolStart({{ toolName: 'bash', toolCallId: 'b4', args: {{ command: 'ruff format apps/engine/main.py' }} }}, ctx);
+toolEnd({{ toolName: 'bash', toolCallId: 'b4', isError: false }}, ctx);
+const res2 = beforeSettle({{
+    outcome: 'completed',
+    context: {{ contextMessages: [{{ role: 'assistant', content: 'State: READY_TO_SHIP\\nNext: Reply /ship.' }}] }},
+}}, ctx);
+assert.equal(res2.continue, true, 'ruff format after verify must invalidate verifyPassedThisTurn');
+console.log('OK');
+""",
+    )
+    res = subprocess.run(["node", str(harness)], capture_output=True, text=True, check=False, env=_clean_git_env())
+    assert res.returncode == 0, f"STDOUT: {res.stdout}\nSTDERR: {res.stderr}"

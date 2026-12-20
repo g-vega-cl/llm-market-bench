@@ -28,4 +28,6 @@ def test_config_fails_closed_without_master_key(monkeypatch):
         monkeypatch.setenv("FREE_PROXY_MASTER_KEY", "sk-test-master-key")
         importlib.reload(config)
 
-    assert config.MASTER_KEY, "config.MASTER_KEY should be restored after fail-closed test"
+    assert config.MASTER_KEY, (
+        "config.MASTER_KEY should be restored after fail-closed test"
+    )

@@ -33,6 +33,7 @@ OBJECT_KEYS = (
     "extensions",
     "functions",
 )
+GRANT_ROLES = ("anon", "authenticated")
 
 
 def compare_objects(expected: dict[str, int], actual: dict[str, int]) -> list[str]:
@@ -47,6 +48,38 @@ def compare_objects(expected: dict[str, int], actual: dict[str, int]) -> list[st
             failures.append(f"{key}: missing from the restored database")
         elif int(got) < int(want):
             failures.append(f"{key}: expected at least {want}, restored {got}")
+    return failures
+
+
+def compare_grants(
+    actual_grants: dict[str, int] | None,
+    expected_grants: dict[str, int] | None,
+) -> list[str]:
+    """Verify table grants exist for API roles (backwards-compatible when both omit grants)."""
+    if expected_grants:
+        if actual_grants is None:
+            return ["grants: missing from the restored database"]
+        failures: list[str] = []
+        for role, want in expected_grants.items():
+            got = actual_grants.get(role)
+            if got is None:
+                failures.append(f"grants.{role}: missing from the restored database")
+            elif int(got) < int(want):
+                failures.append(
+                    f"grants.{role}: expected at least {want}, restored {got}"
+                )
+        return failures
+    if actual_grants is None:
+        return []
+    failures = []
+    for role in GRANT_ROLES:
+        got = actual_grants.get(role)
+        if got is None:
+            failures.append(f"grants.{role}: missing from the restored database")
+        elif int(got) < 1:
+            failures.append(
+                f"grants.{role}: expected at least 1 table grant, restored {got}"
+            )
     return failures
 
 
@@ -67,6 +100,7 @@ def compare_recency(ages_days: dict[str, float], limits: dict[str, float]) -> li
 
 def evaluate(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
     failures = compare_objects(expected.get("objects", {}), actual.get("objects", {}))
+    failures += compare_grants(actual.get("grants"), expected.get("grants"))
     failures += compare_recency(
         actual.get("age_days", {}), expected.get("recency_days", {})
     )

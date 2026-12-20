@@ -160,3 +160,18 @@ def test_size_outside_band_is_rejected(tmp_path, gpg_home):
     assert proc.returncode == 10, proc.stderr
     assert objects(root) == []
     assert "outside band" in proc.stderr
+
+
+def test_retried_failed_attempts_leave_no_partial_temp_files(tmp_path, gpg_home):
+    root = tmp_path / "backups"
+    root.mkdir()
+
+    proc = run_dump(
+        tmp_path,
+        gpg_home,
+        RETRY_DELAYS="0 0",
+        DUMP_CMD="sh -c 'echo partial; exit 1'",
+    )
+
+    assert proc.returncode == 11, proc.stderr
+    assert list(root.glob(".partial.*")) == [], "retry loop leaked .partial.* temp file(s)"

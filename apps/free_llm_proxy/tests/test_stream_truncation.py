@@ -668,3 +668,28 @@ def test_retired_provider_is_absent_from_the_catalog():
     """OVHcloud's demo endpoint truncates a third of pi's streams: it is retired."""
     providers = load_providers_config()["providers"]
     assert "ovhcloud" not in providers
+
+
+@pytest.mark.asyncio
+async def test_bare_done_stream_is_not_treated_as_produced():
+    """A stream that emits only `data: [DONE]` must fail over instead of committing 200."""
+
+    async def empty_done():
+        yield DONE_CHUNK
+
+    buffered, upstream, produced = await prime_sse_stream(empty_done())
+    assert produced is False
+    assert upstream is None
+    assert buffered == [DONE_CHUNK]
+
+
+@pytest.mark.asyncio
+async def test_prime_sse_stream_respects_outer_deadline():
+    """A stalled upstream during priming must time out instead of hanging forever."""
+
+    async def stalled():
+        await asyncio.sleep(10)
+        yield CONTENT_CHUNK  # pragma: no cover
+
+    with pytest.raises(TimeoutError):
+        await prime_sse_stream(stalled(), timeout_seconds=0.02)

@@ -111,6 +111,7 @@ def test_strata_stream_payload_is_not_modified(client, monkeypatch):
         captured.update(payload)
 
         async def chunks():
+            yield b'data: {"choices": [{"delta": {"content": "OK"}, "finish_reason": "stop"}]}\n\n'
             yield b'data: {"choices": [], "usage": {"prompt_tokens": 2, "completion_tokens": 1, "total_tokens": 3}}\n\n'
             yield b"data: [DONE]\n\n"
 

@@ -195,20 +195,39 @@ def check_overdue(db, now: datetime | None = None) -> list[str]:
     return [f"{len(rows)} sector predictions still pending past target ({detail})"]
 
 
-def timer_enabled(lane: str) -> str | None:
-    """A disabled or missing timer is invisible to receipt age for a whole week."""
-    unit = f"llm-bench-predictor-{lane}.timer"
+def _timer_health_problem(unit: str, run_fn=None) -> str | None:
+    """Verify a systemd user timer is both enabled and active."""
+    if run_fn is None:
+
+        def run_fn(*args: str):
+            return subprocess.run(
+                ["systemctl", "--user", *args],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+
     try:
-        proc = subprocess.run(
-            ["systemctl", "--user", "is-enabled", unit],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        enabled = run_fn("is-enabled", unit)
     except (OSError, subprocess.SubprocessError) as exc:
         return f"cannot query {unit}: {exc}"
-    state = (proc.stdout or proc.stderr).strip()
-    return None if state == "enabled" else f"{unit} is {state or 'missing'}"
+    state = (enabled.stdout or enabled.stderr).strip()
+    if state != "enabled":
+        return f"{unit} is {state or 'missing'}"
+    try:
+        active = run_fn("is-active", unit)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"cannot query active state for {unit}: {exc}"
+    active_state = (active.stdout or active.stderr).strip()
+    if active_state != "active":
+        return f"{unit} is {active_state or 'inactive'}"
+    return None
+
+
+def timer_enabled(lane: str) -> str | None:
+    """A disabled, inactive, or missing timer is invisible to receipt age for a whole week."""
+    unit = f"llm-bench-predictor-{lane}.timer"
+    return _timer_health_problem(unit)
 
 
 def _parse_systemd_timestamp(value: str | None) -> datetime | None:
@@ -292,7 +311,11 @@ def check_receipts(now: datetime | None = None) -> list[str]:
         if status == "running":
             started = receipt.get("started_at")
             if started:
-                age = now - parse_ts(str(started))
+                try:
+                    age = now - parse_ts(str(started))
+                except ValueError:
+                    problems.append(f"lane {lane}: malformed started_at ({started!r})")
+                    continue
                 if age > timedelta(hours=MAX_RUNNING_HOURS):
                     problems.append(
                         f"lane {lane}: stuck in running for {age.total_seconds() / 3600:.1f}h"
@@ -308,7 +331,11 @@ def check_receipts(now: datetime | None = None) -> list[str]:
 
         finished = receipt.get("finished_at")
         if finished:
-            finished_at = parse_ts(str(finished))
+            try:
+                finished_at = parse_ts(str(finished))
+            except ValueError:
+                problems.append(f"lane {lane}: malformed finished_at ({finished!r})")
+                continue
             slot = last_expected_slot(lane, now)
             if finished_at < slot and now > slot + timedelta(hours=SLOT_GRACE_HOURS):
                 age_hours = (now - finished_at).total_seconds() / 3600
@@ -361,12 +388,11 @@ def check_sync(now: datetime | None = None) -> list[str]:
     A gap there is what left eleven fills reading SUBMITTED on 2026-12-14: GitHub's
     cron fired zero times that day. Outside the session the rule stays silent.
     """
-    # The timer is the enabled unit; the oneshot service has no [Install] and answers
-    # `static`, so enabling is checked there exactly like the predictor lanes do.
-    enabled = _systemctl("is-enabled", SYNC_TIMER)
-    state = (enabled.stdout or enabled.stderr).strip()
-    if state != "enabled":
-        return [f"{SYNC_TIMER} is {state or 'missing'}"]
+    # The timer is the enabled/active unit; the oneshot service has no [Install] and answers
+    # `static`, so enabling and active state are checked on the timer.
+    timer_problem = _timer_health_problem(SYNC_TIMER, run_fn=_systemctl)
+    if timer_problem:
+        return [timer_problem]
 
     now = now or datetime.now(_ET)
     in_session = (
@@ -391,20 +417,24 @@ def check_sync(now: datetime | None = None) -> list[str]:
     if props.get("ActiveState") in ("active", "activating", "reloading"):
         return []  # a run is in flight; there is nothing to judge yet
 
+    mono_now = _monotonic_seconds()
     try:
         exit_us = int(props.get("ExecMainExitTimestampMonotonic") or 0)
     except ValueError:
         exit_us = 0
+    raw_status = (props.get("ExecMainStatus") or "").strip()
     if exit_us <= 0:
+        if mono_now / 60 < SYNC_MAX_AGE_MINUTES and raw_status in ("", "0"):
+            return []  # post-reboot early grace window before first scheduled run
         return [f"{SYNC_UNIT} has never finished a run"]
 
-    age_minutes = max(0.0, (_monotonic_seconds() - exit_us / 1_000_000) / 60)
+    age_minutes = max(0.0, (mono_now - exit_us / 1_000_000) / 60)
     if age_minutes > SYNC_MAX_AGE_MINUTES:
         return [
             f"{SYNC_UNIT} last ran {age_minutes:.0f} min ago — fills are not reaching the site"
         ]
-    if props.get("ExecMainStatus") not in (None, "0"):
-        return [f"{SYNC_UNIT} last run exited {props['ExecMainStatus']}"]
+    if raw_status and raw_status != "0":
+        return [f"{SYNC_UNIT} last run exited {raw_status}"]
     return []
 
 

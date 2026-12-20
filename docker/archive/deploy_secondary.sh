@@ -106,6 +106,9 @@ rsync -avz --delete \
     --exclude 'market' \
     --exclude '.pytest_cache' \
     --exclude 'tests' \
+    --exclude '*.db' \
+    --exclude '*.db-wal' \
+    --exclude '*.db-shm' \
     --exclude '.env' \
     "${REPO_ROOT}/apps/engine/" \
     "${TARGET_HOST}:${REMOTE_DIR}/apps/engine/"
@@ -115,24 +118,24 @@ rsync -avz --delete \
     "${REPO_ROOT}/packages/config/" \
     "${TARGET_HOST}:${REMOTE_DIR}/packages/config/"
 
-# Sync .env if present
+# Sync .env if present (strict owner-only permissions)
 if [[ -f "${SCRIPT_DIR}/.env" ]]; then
     echo "Syncing docker/archive/.env..."
-    rsync -avz "${SCRIPT_DIR}/.env" "${TARGET_HOST}:${REMOTE_DIR}/docker/archive/.env"
+    rsync -avz --chmod=F600 "${SCRIPT_DIR}/.env" "${TARGET_HOST}:${REMOTE_DIR}/docker/archive/.env"
 fi
 
 if [[ -f "${REPO_ROOT}/apps/engine/.env" ]]; then
     echo "Syncing apps/engine/.env..."
-    rsync -avz "${REPO_ROOT}/apps/engine/.env" "${TARGET_HOST}:${REMOTE_DIR}/apps/engine/.env"
+    rsync -avz --chmod=F600 "${REPO_ROOT}/apps/engine/.env" "${TARGET_HOST}:${REMOTE_DIR}/apps/engine/.env"
 fi
 
 if [[ -f "${REPO_ROOT}/apps/free_llm_proxy/.env" ]]; then
     echo "Syncing apps/free_llm_proxy/.env..."
-    rsync -avz "${REPO_ROOT}/apps/free_llm_proxy/.env" "${TARGET_HOST}:${REMOTE_DIR}/apps/free_llm_proxy/.env"
+    rsync -avz --chmod=F600 "${REPO_ROOT}/apps/free_llm_proxy/.env" "${TARGET_HOST}:${REMOTE_DIR}/apps/free_llm_proxy/.env"
 fi
 
-echo "=== [4/6] Setting execution permissions on remote helper scripts ==="
-ssh "${TARGET_HOST}" "chmod +x ${REMOTE_DIR}/docker/archive/*.sh"
+echo "=== [4/6] Setting permissions on remote helper scripts and env files ==="
+ssh "${TARGET_HOST}" "chmod +x ${REMOTE_DIR}/docker/archive/*.sh && for f in ${REMOTE_DIR}/docker/archive/.env ${REMOTE_DIR}/apps/engine/.env ${REMOTE_DIR}/apps/free_llm_proxy/.env; do if [ -f \"\$f\" ]; then chmod 600 \"\$f\"; fi; done"
 
 echo "=== [5/6] Rebuilding, launching Docker containers, and reloading PostgREST schema cache on ${TARGET_HOST} ==="
 BUILD_SERVICES="free-llm-proxy proxy-db-maintenance live-spy-trader trade-broadcast mtm-loop"
@@ -196,9 +199,56 @@ then
     echo "       The outbox will not drain; inspect 'docker logs market-bench-trade-broadcast'." >&2
     exit 1
 fi
-echo "trade-broadcast on ${TARGET_HOST} is healthy (RestartCount 0) and can read the outbox."
+echo "trade-broadcast on ${TARGET_HOST} is healthy and can read the outbox."
 
-# mtm-loop health check
+# live-spy-trader health check
+if ! ssh "${TARGET_HOST}" bash -s <<'REMOTE_PROBE'
+set -u
+TARGET=market-bench-live-spy-trader
+status=missing
+for _ in $(seq 1 30); do
+    status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-health{{end}}' "$TARGET" 2>/dev/null || echo missing)
+    [ "$status" = healthy ] && break
+    sleep 2
+done
+if [ "$status" != healthy ]; then
+    echo "live-spy-trader health is ${status:-unknown}" >&2
+    docker logs --tail 50 "$TARGET" >&2
+    exit 1
+fi
+if [ "$(docker inspect --format '{{.State.Status}}' "$TARGET")" != running ]; then
+    echo "live-spy-trader is not running" >&2
+    docker logs --tail 50 "$TARGET" >&2
+    exit 1
+fi
+REMOTE_PROBE
+then
+    echo "ERROR: live-spy-trader on ${TARGET_HOST} is unhealthy, restarting, or not running." >&2
+    echo "       Inspect 'docker logs market-bench-live-spy-trader'." >&2
+    exit 1
+fi
+echo "live-spy-trader on ${TARGET_HOST} is healthy and running."
+
+# proxy-db-maintenance status check (sleeps 24h between runs; verify running and not restarting/exited)
+if ! ssh "${TARGET_HOST}" bash -s <<'REMOTE_PROBE'
+set -u
+TARGET=market-bench-proxy-db-maintenance
+state=$(docker inspect --format '{{.State.Status}}' "$TARGET" 2>/dev/null || echo missing)
+restarting=$(docker inspect --format '{{.State.Restarting}}' "$TARGET" 2>/dev/null || echo true)
+if [ "$state" != running ] || [ "$restarting" = true ]; then
+    echo "proxy-db-maintenance state=${state} restarting=${restarting}" >&2
+    docker logs --tail 50 "$TARGET" >&2
+    exit 1
+fi
+REMOTE_PROBE
+then
+    echo "ERROR: proxy-db-maintenance on ${TARGET_HOST} is not running cleanly." >&2
+    echo "       Inspect 'docker logs market-bench-proxy-db-maintenance'." >&2
+    exit 1
+fi
+echo "proxy-db-maintenance on ${TARGET_HOST} is running."
+
+# mtm-loop health check (includes /tmp/mtm_loop.heartbeat freshness <= 900s)
 if ! ssh "${TARGET_HOST}" bash -s <<'REMOTE_PROBE'
 set -u
 TARGET=market-bench-mtm-loop
@@ -218,9 +268,10 @@ if [ "$(docker inspect --format '{{.State.Status}}' "$TARGET")" != running ]; th
     docker logs --tail 50 "$TARGET" >&2
     exit 1
 fi
+docker exec "$TARGET" python3 -c "import os,sys,time; p='/tmp/mtm_loop.heartbeat'; sys.exit(0 if os.path.exists(p) and (time.time() - os.path.getmtime(p)) <= 900 else 1)"
 REMOTE_PROBE
 then
-    echo "ERROR: mtm-loop on ${TARGET_HOST} is unhealthy, restarting, or not running." >&2
+    echo "ERROR: mtm-loop on ${TARGET_HOST} is unhealthy, stale heartbeat, restarting, or not running." >&2
     echo "       Inspect 'docker logs market-bench-mtm-loop'." >&2
     exit 1
 fi

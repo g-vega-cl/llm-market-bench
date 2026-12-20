@@ -14,6 +14,7 @@ jobs:
     # Trigger on manual dispatch or successful Netlify deployment_status
     if: github.event_name == 'workflow_dispatch' || github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -27,8 +28,9 @@ jobs:
         run: npm install -g @lhci/cli@0.13.x
 
       - name: Run Lighthouse Audits
+        env:
+          DEPLOY_URL: ${{ inputs.target_url || github.event.deployment_status.target_url || 'https://www.benchify.dev' }}
         run: |
-          DEPLOY_URL="${{ inputs.target_url || github.event.deployment_status.target_url || 'https://www.benchify.dev' }}"
           echo "Auditing live deployed URL: $DEPLOY_URL"
           
           # Clean trailing slash if present to avoid double-slashes

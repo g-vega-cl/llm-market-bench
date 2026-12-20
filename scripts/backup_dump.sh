@@ -28,6 +28,15 @@ while [ $# -gt 0 ]; do
 done
 
 REASON=""
+TMP_FILES=()
+
+cleanup_temps() {
+    if [ "${#TMP_FILES[@]}" -gt 0 ]; then
+        rm -f "${TMP_FILES[@]}"
+    fi
+    TMP_FILES=()
+}
+trap cleanup_temps EXIT
 
 preflight() {
     if ! sh -c "$MOUNT_CHECK_CMD" >/dev/null 2>&1; then
@@ -74,7 +83,7 @@ attempt() {
     stamp_iso=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
     tmp=$(mktemp "${BACKUP_ROOT}/.partial.XXXXXX")
-    trap "rm -f '${tmp}'" EXIT
+    TMP_FILES+=("$tmp")
 
     if ! { sh -c "$DUMP_CMD" | zstd -19 -T0 -q | gpg --batch --no-tty --trust-model always \
             --encrypt --recipient "$GPG_RECIPIENT"; } > "$tmp"; then
@@ -132,7 +141,6 @@ attempt() {
     fi
 
     mv "$tmp" "$final"
-    trap - EXIT
     sync "$final"
     reread=$(sha256sum "$final" | cut -d' ' -f1)
     if [ "$reread" != "$sha" ]; then
@@ -174,6 +182,7 @@ main() {
             notify "backup ok - $(basename "$PUBLISHED") $(numfmt --to=iec --suffix=B "$(stat -c %s "$PUBLISHED" 2>/dev/null || echo 0)" 2>/dev/null || true)" || log "notify failed"
             return 0
         fi
+        cleanup_temps
         log "attempt ${attempt_no}/${max_attempts} failed: ${REASON}"
         [ "$attempt_no" -ge "$max_attempts" ] && break
         delay=$(cut -d' ' -f"$attempt_no" <<<"$RETRY_DELAYS")

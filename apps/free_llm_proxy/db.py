@@ -36,7 +36,6 @@ class AuditDB:
             )
             conn.row_factory = sqlite3.Row
             conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-            conn.execute("PRAGMA journal_mode = WAL")
         except sqlite3.OperationalError as exc:
             # An unwritable data directory otherwise surfaces as a bare traceback at
             # import time and a restart loop with no cause in the logs.
@@ -50,6 +49,10 @@ class AuditDB:
 
     def _init_schema(self) -> None:
         conn = self._get_connection()
+        if self._persistent_conn is None:
+            # WAL is persisted in the file header, so initialize it once at startup
+            # instead of paying the pragma check on every request connection open.
+            conn.execute("PRAGMA journal_mode = WAL")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS call_logs (

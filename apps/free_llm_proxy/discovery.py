@@ -1,9 +1,13 @@
 """Dynamic model discovery and pattern matching for live provider catalogs."""
 
 import fnmatch
+import logging
 import time
 
 import httpx
+
+logger = logging.getLogger("free_llm_proxy.discovery")
+FAILURE_CACHE_TTL_SECONDS = 60
 
 # Default allowlists for callers (e.g. unit tests) that invoke discovery without cfg.
 _DEFAULT_ALLOWED_PATTERNS: dict[str, list[str]] = {
@@ -57,9 +61,11 @@ class ModelDiscovery:
     def __init__(
         self,
         cache_ttl_seconds: int = 3600,
+        failure_cache_ttl_seconds: int = FAILURE_CACHE_TTL_SECONDS,
         allowed_patterns_by_provider: dict[str, list[str]] | None = None,
     ):
         self.cache_ttl = cache_ttl_seconds
+        self.failure_cache_ttl = failure_cache_ttl_seconds
         # provider_id -> {"models": list[str], "expires_at": float}
         self._cache: dict[str, dict] = {}
         self._allowed_patterns: dict[str, list[str]] = (
@@ -82,10 +88,13 @@ class ModelDiscovery:
             return entry["models"]
         return None
 
-    def set_cached_models(self, provider_id: str, models: list[str]) -> None:
+    def set_cached_models(
+        self, provider_id: str, models: list[str], ttl_seconds: int | None = None
+    ) -> None:
+        ttl = self.cache_ttl if ttl_seconds is None else ttl_seconds
         self._cache[provider_id] = {
             "models": models,
-            "expires_at": time.time() + self.cache_ttl,
+            "expires_at": time.time() + ttl,
         }
 
     async def fetch_live_models(
@@ -125,11 +134,14 @@ class ModelDiscovery:
                     self.set_cached_models(provider_id, models)
                     return models
         except Exception:
-            pass
+            logger.exception(
+                "Failed to discover live models for provider %s", provider_id
+            )
         finally:
             if should_close:
                 await client.aclose()
 
+        self.set_cached_models(provider_id, [], ttl_seconds=self.failure_cache_ttl)
         return []
 
     def match_best_model(

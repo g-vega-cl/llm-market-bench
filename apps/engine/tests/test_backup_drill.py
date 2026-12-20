@@ -120,6 +120,27 @@ def test_committed_expectations_cover_every_object_class():
     assert EXPECTED["recency_days"], "recency must be configured, not inferred"
 
 
+def test_missing_table_grants_fail_verification():
+    actual = healthy_actual()
+    actual["grants"] = {"anon": 0, "authenticated": 10}
+
+    failures = verify_restore.evaluate(EXPECTED, actual)
+
+    assert len(failures) == 1
+    assert "grants.anon" in failures[0]
+
+
+def test_grants_below_explicit_expected_floor_fail():
+    expected = {**EXPECTED, "grants": {"anon": 50, "authenticated": 50}}
+    actual = healthy_actual()
+    actual["grants"] = {"anon": 50, "authenticated": 12}
+
+    failures = verify_restore.evaluate(expected, actual)
+
+    assert len(failures) == 1
+    assert "grants.authenticated" in failures[0]
+
+
 LIB = ROOT / "scripts" / "lib" / "backup_common.sh"
 
 

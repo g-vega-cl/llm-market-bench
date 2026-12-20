@@ -93,7 +93,7 @@ def _effort_from_reasoning_budget(budget: float) -> str:
 
 def apply_thinking_params(
     payload: dict[str, Any], p_cfg: dict[str, Any], model: str
-) -> None:
+) -> str | None:
     """Forwards thinking controls only to providers that declare support for them.
 
     Every thinking key is stripped first: a gateway that 400s on unknown fields
@@ -120,6 +120,7 @@ def apply_thinking_params(
         effort = config.AUTO_GO_DEFAULT_REASONING_EFFORT
 
     declared = set(p_cfg.get("thinking_params") or [])
+    applied_effort: str | None = None
     if (
         "reasoning" in declared
         and isinstance(requested_reasoning, dict)
@@ -128,11 +129,13 @@ def apply_thinking_params(
         payload["reasoning"] = dict(requested_reasoning)
     if "reasoning_effort" in declared and effort:
         payload["reasoning_effort"] = effort
+        applied_effort = effort
     elif "reasoning" in declared and effort:
         reasoning = dict(payload.get("reasoning") or {})
         reasoning.setdefault("effort", effort)
         payload["reasoning"] = reasoning
-    return effort or None
+        applied_effort = effort
+    return applied_effort
 
 
 def apply_output_ceiling(payload: dict[str, Any], p_cfg: dict[str, Any]) -> None:
@@ -152,9 +155,9 @@ def apply_output_ceiling(payload: dict[str, Any], p_cfg: dict[str, Any]) -> None
 
 
 def is_explicit_paid_request(model: str, provider_id: str) -> bool:
-    """True when the caller deliberately targeted the paid provider."""
+    """True when the caller deliberately targeted a specific model on the paid provider."""
     requested = model.strip().lower()
-    return requested == provider_id or requested.startswith(f"{provider_id}/")
+    return requested.startswith(f"{provider_id}/")
 
 
 def extract_prompt_preview(messages: list[Any], max_length: int = 60) -> str | None:

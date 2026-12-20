@@ -46,6 +46,10 @@ REMOTE_CONTAINERS = [
     "market-bench-live-spy-trader",
     "market-bench-archive-postgrest-replica",
     "free-llm-proxy-secondary",
+    "market-bench-trade-broadcast",
+    "market-bench-mtm-loop",
+    "market-bench-archive-proxy-replica",
+    "market-bench-archive-db-replica",
 ]
 # A leg this young may belong to a lane that is still submitting its own mirror, and the
 # receipt sweep waits `UNATTESTED_GRACE_SECONDS` (60 s) before claiming it. Ten minutes also
@@ -54,7 +58,7 @@ REMOTE_CONTAINERS = [
 # fifteen, because the 09:40 open check must be able to see the 09:30 entries at all.
 ALERT_AGE_FLOOR_SECONDS = 600
 
-_ROOT_ERROR = re.compile(r"^(?P<cls>[A-Za-z_][\w.]*(?:Error|Exception|Interrupt)):\s*(?P<msg>.*)$")
+_ROOT_ERROR = re.compile(r"^(?P<cls>[A-Za-z_][\w.]*(?:[Ee]rror|Exception|Interrupt)):\s*(?P<msg>.*)$")
 _STAMP = re.compile(r"^(?P<stamp>\d{4}-\d\d-\d\dT[\d:.]+Z)\s+(?P<rest>.*)$")
 # Egress weather: a DNS or timeout failure the next cycle recovers from is not a degraded
 # system. Deliberately narrow — `NewConnectionError` ("connection refused") and cert failures
@@ -83,6 +87,8 @@ _WEATHER_MESSAGES = (
     # `NameResolutionError`), so the DNS cause has to be matched on the message:
     # `[Errno -5] No address associated with hostname` is a blip, not a dead service.
     "No address associated with hostname",
+    "Network is unreachable",
+    "Errno 101",
     # The MiniPC edge answers a transport failure to the primary in PostgREST's error shape. One is
     # a path blip (every connect error in the edge log was a connect-time failure, and the next poll
     # succeeded); a sustained run is a real outage, which `weather_alert` promotes to an alert.
@@ -92,14 +98,58 @@ _WEATHER_MESSAGES = (
     "PGRST_EDGE_UNREACHABLE",
 )
 WEATHER_ALERT_SECONDS = 3
+WEATHER_CLUSTER_GAP_SECONDS = 120
 
 
 @dataclass(frozen=True)
 class LogScan:
-    """Worker-log verdicts: distinct faults, and distinct weather events."""
+    """Worker-log verdicts: distinct faults, total weather events, and max clustered burst."""
 
     faults: tuple[str, ...] = ()
     weather: int = 0
+    max_weather_burst: int = 0
+
+
+def _max_weather_burst(weather_seconds: set[str]) -> int:
+    """Longest run of distinct weather timestamps separated by <= WEATHER_CLUSTER_GAP_SECONDS."""
+    stamped: list[datetime] = []
+    unstamped = 0
+    for key in weather_seconds:
+        if key.startswith("unstamped:"):
+            unstamped += 1
+            continue
+        try:
+            stamped.append(datetime.fromisoformat(key.replace("Z", "+00:00")))
+        except ValueError:
+            unstamped += 1
+    stamped.sort()
+    best = 1 if unstamped else 0
+    run = 0
+    prev: datetime | None = None
+    for ts in stamped:
+        if prev is not None and (ts - prev).total_seconds() <= WEATHER_CLUSTER_GAP_SECONDS:
+            run += 1
+        else:
+            run = 1
+        if run > best:
+            best = run
+        prev = ts
+    return best
+
+
+def parse_container_count(rc: int, output: str, expected: list[str] | None) -> int | None:
+    """Parse container matches safely, distinguishing grep -c rc=1 (0 matches) from SSH/docker failure."""
+    if expected is None:
+        text = output.strip()
+        if rc == 0:
+            return int(text) if text.isdigit() else None
+        if rc == 1 and text == "0":
+            return 0
+        return None
+    if rc != 0:
+        return None
+    expected_set = set(expected)
+    return sum(1 for line in output.splitlines() if line.strip() in expected_set)
 
 
 def _is_weather(exc_class: str, message: str) -> bool:
@@ -134,12 +184,16 @@ def scan_worker_log(log: str) -> LogScan:
             weather_seconds.add(second or f"unstamped:{message[:40]}")
             continue
         faults.setdefault((second, f"{exc_class}: {message[:70]}"), f"{exc_class}: {message[:90]}")
-    return LogScan(faults=tuple(faults.values()), weather=len(weather_seconds))
+    return LogScan(
+        faults=tuple(faults.values()),
+        weather=len(weather_seconds),
+        max_weather_burst=_max_weather_burst(weather_seconds),
+    )
 
 
 def weather_alert(scan: LogScan) -> str | None:
-    """A one-second egress blip is a note; a sustained run of them is an incident."""
-    if scan.weather > WEATHER_ALERT_SECONDS:
+    """A one-second egress blip is a note; a sustained burst of them is an incident."""
+    if scan.max_weather_burst > WEATHER_ALERT_SECONDS:
         return f"{scan.weather} network failure(s) in the worker log (sustained egress trouble)"
     return None
 
@@ -286,16 +340,19 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     state = load_state()
 
     # 1. containers -------------------------------------------------------------
-    _, local = sh(f"docker ps --format '{{{{.Names}}}}' | grep -cE '^({'|'.join(LOCAL_CONTAINERS)})$'")
-    local_n = int(local or 0)
-    if local_n < len(LOCAL_CONTAINERS):
+    local_rc, local = sh("docker ps --format '{{.Names}}'")
+    local_parsed = parse_container_count(local_rc, local, LOCAL_CONTAINERS)
+    local_n = local_parsed if local_parsed is not None else 0
+    if local_parsed is None:
+        alerts.append(f"local docker unreachable (rc={local_rc})")
+    elif local_n < len(LOCAL_CONTAINERS):
         alerts.append(f"local containers {local_n}/{len(LOCAL_CONTAINERS)}")
 
-    pattern = "|".join(REMOTE_CONTAINERS)
-    remote_cmd = "docker ps --format '{{.Names}}' | grep -cE '^(" + pattern + ")$'"
+    remote_cmd = "docker ps --format '{{.Names}}'"
     rc, remote = sh(f'ssh -o BatchMode=yes -o ConnectTimeout=6 {MINI} "{remote_cmd}"')
-    remote_n = int(remote or 0) if rc == 0 else 0
-    if rc != 0:
+    remote_parsed = parse_container_count(rc, remote, REMOTE_CONTAINERS)
+    remote_n = remote_parsed if remote_parsed is not None else 0
+    if remote_parsed is None:
         alerts.append(f"minipc unreachable (rc={rc})")
     elif remote_n < len(REMOTE_CONTAINERS):
         alerts.append(f"minipc containers {remote_n}/{len(REMOTE_CONTAINERS)}")
@@ -390,9 +447,9 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     # 11:57 and 15:30 ET, so an absolute "no receipt in 90m" rule alerts on a healthy
     # system. What matters is whether evidence lags the trades that do exist.
     newest_age = None
-    newest = q("order_attestations", select="submitted_at", order="submitted_at.desc", limit=1)
+    newest = q("order_attestations", select="submitted_at", order="submitted_at.desc.nullslast", limit=1)
     newest_receipt = None
-    if newest:
+    if newest and newest[0].get("submitted_at"):
         try:
             newest_receipt = datetime.fromisoformat(newest[0]["submitted_at"])
             newest_age = int((now - newest_receipt).total_seconds() // 60)
@@ -419,10 +476,15 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
             )
 
     # 5. duplicate fills must not grow --------------------------------------------
-    dups = count("order_attestations", [("duplicate_of", "not.is.null")]) or 0
+    dups = count("order_attestations", [("duplicate_of", "not.is.null")])
     prev_dups = state.get("duplicates")
-    if prev_dups is not None and dups > prev_dups:
-        alerts.append(f"new duplicate fills: {prev_dups} -> {dups}")
+    if dups is None:
+        alerts.append("duplicate fill count unreadable")
+        persisted_dups = prev_dups
+    else:
+        if prev_dups is not None and dups > prev_dups:
+            alerts.append(f"new duplicate fills: {prev_dups} -> {dups}")
+        persisted_dups = dups
 
     # 6. stuck queue jobs ----------------------------------------------------------
     stuck = q(
@@ -500,9 +562,15 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     if web != 200:
         alerts.append(f"web {web}")
 
+    next_checked_at = now.isoformat() if rc2 == 0 else since
     STATE.write_text(
         json.dumps(
-            {"checked_at": now.isoformat(), "duplicates": dups, "coverage": cov, "recent_trades": recent_n},
+            {
+                "checked_at": next_checked_at,
+                "duplicates": persisted_dups,
+                "coverage": cov,
+                "recent_trades": recent_n,
+            },
             indent=1,
         )
     )
@@ -517,7 +585,8 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     print(f"coverage[today]: {cov}")
     print(
         f"receipts: newest={newest_age if newest_age is not None else '?'}m "
-        f"parked={len(pending) if pending is not None else '?'} duplicates_total={dups}"
+        f"parked={len(pending) if pending is not None else '?'} "
+        f"duplicates_total={dups if dups is not None else '?'}"
     )
     print(f"queue: stuck>25m={len(stuck) if stuck else 0}")
     print(f"trades[35m]: {recent_n} across {len(lanes)} lane(s)")

@@ -172,6 +172,7 @@
   },
   "alias_providers": {
     "auto-grok": [],
-    "auto-go-grok": []
+    "auto-go-grok": [],
+    "grok-plan": []
   }
 }

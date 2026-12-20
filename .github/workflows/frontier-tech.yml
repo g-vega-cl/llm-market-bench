@@ -64,22 +64,23 @@ jobs:
           MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
           FREE_LLM_PROXY_URL: ${{ secrets.FREE_LLM_PROXY_URL }}
           FREE_PROXY_MASTER_KEY: ${{ secrets.FREE_PROXY_MASTER_KEY }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_TARGET_WEIGHT: ${{ inputs.target_weight }}
         run: |
           cd apps/engine
-          DRY_RUN_FLAG=""
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
-            DRY_RUN_FLAG="--dry-run"
+          args=()
+          if [ -n "$INPUT_MODE" ]; then
+            args+=(--mode "$INPUT_MODE")
           fi
-          MODE_FLAG=""
-          if [ -n "${{ inputs.mode }}" ]; then
-            MODE_FLAG="--mode ${{ inputs.mode }}"
+          if [ -n "$INPUT_TARGET_WEIGHT" ]; then
+            args+=(--target-weight "$INPUT_TARGET_WEIGHT")
           fi
-          WEIGHT_FLAG=""
-          if [ -n "${{ inputs.target_weight }}" ]; then
-            WEIGHT_FLAG="--target-weight ${{ inputs.target_weight }}"
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
           fi
 
-          ./venv/bin/python3 main.py frontier-tech $MODE_FLAG $WEIGHT_FLAG $DRY_RUN_FLAG
+          ./venv/bin/python3 main.py frontier-tech "${args[@]}"
 
       - name: Drain trade broadcast outbox
         if: always() && inputs.dry_run != true

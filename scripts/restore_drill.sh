@@ -25,28 +25,26 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if [ "$USE_SEED" = "1" ]; then
-    OBJECT=$(ls -1t "${BACKUP_ROOT}"/seed-*.sql.gz 2>/dev/null | head -1 || true)
-    if [ -z "$OBJECT" ]; then
-        REASON="no seed dump found in ${BACKUP_ROOT}"
-        write_drill fail "$REASON"
-        notify "restore drill FAILED - ${REASON}" || log "notify failed"
-        die 2 "$REASON"
-    fi
-fi
-[ -n "$OBJECT" ] || OBJECT=$(ls -1t "${BACKUP_ROOT}"/market_bench_archive-*.dump.zst.gpg 2>/dev/null | head -1 || true)
-if [ -z "$OBJECT" ] || [ ! -r "$OBJECT" ]; then
-    REASON="no dump object to restore in ${BACKUP_ROOT}"
-    write_drill fail "$REASON"
-    notify "restore drill FAILED - ${REASON}" || log "notify failed"
-    die 2 "$REASON"
-fi
-
+DRILL_RECORDED=0
+REASON=""
 container="backup-drill-$$"
 restore_log=$(mktemp)
 work_dir=$(mktemp -d)
 
+fail_drill() {
+    local rc=$1 reason=$2 actual=${3:-}
+    DRILL_RECORDED=1
+    write_drill fail "$reason" "$actual"
+    notify "restore drill FAILED - ${reason} ($(basename "${OBJECT:-unknown}"))" || log "notify failed"
+    die "$rc" "$reason"
+}
+
 cleanup() {
+    local exit_rc=$?
+    if [ "$exit_rc" -ne 0 ] && [ "${DRILL_RECORDED:-0}" != "1" ]; then
+        write_drill fail "${REASON:-restore drill exited unexpectedly (rc=${exit_rc})}"
+        notify "restore drill FAILED - ${REASON:-unexpected exit (rc=${exit_rc})} ($(basename "${OBJECT:-unknown}"))" || log "notify failed"
+    fi
     if [ "$KEEP" = "1" ]; then
         log "keeping container ${container} and work dir ${work_dir}"
     else
@@ -56,6 +54,17 @@ cleanup() {
     rm -f "$restore_log"
 }
 trap cleanup EXIT
+
+if [ "$USE_SEED" = "1" ]; then
+    OBJECT=$(ls -1t "${BACKUP_ROOT}"/seed-*.sql.gz 2>/dev/null | head -1 || true)
+    if [ -z "$OBJECT" ]; then
+        fail_drill 2 "no seed dump found in ${BACKUP_ROOT}"
+    fi
+fi
+[ -n "$OBJECT" ] || OBJECT=$(ls -1t "${BACKUP_ROOT}"/market_bench_archive-*.dump.zst.gpg 2>/dev/null | head -1 || true)
+if [ -z "$OBJECT" ] || [ ! -r "$OBJECT" ]; then
+    fail_drill 2 "no dump object to restore in ${BACKUP_ROOT}"
+fi
 
 log "drill: restoring $(basename "$OBJECT") with ${DRILL_IMAGE}"
 docker run -d --name "$container" -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=postgres \
@@ -74,14 +83,11 @@ for _ in $(seq 1 180); do
     sleep 1
 done
 if [ "$healthy" -lt 2 ]; then
-    REASON="drill cluster never became ready"
-    write_drill fail "$REASON"
-    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))" || log "notify failed"
-    die 20 "$REASON"
+    fail_drill 20 "drill cluster never became ready"
 fi
 
 # The roles exist in production and the dump's grants reference them. Without
-# them pg_restore drops 46 of 119 policies and every grant, quietly.
+# them pg_restore drops policies referencing them and every grant, quietly.
 docker exec -i "$container" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
@@ -90,7 +96,7 @@ SQL
 
 set +e
 if [[ "$OBJECT" == *.sql.gz ]]; then
-    zcat "$OBJECT" | docker exec -i "$container" psql -U postgres -d postgres -q \
+    zcat "$OBJECT" | docker exec -i "$container" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 \
         >"$restore_log" 2>&1
 else
     gpg --batch --quiet --decrypt "$OBJECT" | zstd -d -q \
@@ -100,18 +106,12 @@ fi
 restore_rc=$?
 set -e
 
-if grep -qE 'error:|errors ignored on restore' "$restore_log"; then
+if grep -qiE 'error:|errors ignored on restore' "$restore_log"; then
     head -20 "$restore_log" >&2
-    REASON="pg_restore reported errors"
-    write_drill fail "$REASON"
-    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))" || log "notify failed"
-    die 21 "$REASON"
+    fail_drill 21 "pg_restore reported errors"
 fi
 if [ "$restore_rc" -ne 0 ]; then
-    REASON="pg_restore exited ${restore_rc}"
-    write_drill fail "$REASON"
-    notify "restore drill FAILED - ${REASON}" || log "notify failed"
-    die 21 "$REASON"
+    fail_drill 21 "pg_restore exited ${restore_rc}"
 fi
 
 docker exec "$container" psql -U postgres -d postgres -tAc "select json_build_object(
@@ -130,7 +130,12 @@ docker exec "$container" psql -U postgres -d postgres -tAc "select json_build_ob
   'price_history.fetched_at',  coalesce(extract(epoch from now() - (select max(fetched_at) from price_history)) / 86400, 9999)
 )" > "${work_dir}/age.json"
 
-jq -s '{objects: .[0], age_days: .[1]}' "${work_dir}/objects.json" "${work_dir}/age.json" > "${work_dir}/actual.json"
+docker exec "$container" psql -U postgres -d postgres -tAc "select json_build_object(
+  'anon',          (select count(*) from information_schema.role_table_grants where table_schema='public' and grantee='anon'),
+  'authenticated', (select count(*) from information_schema.role_table_grants where table_schema='public' and grantee='authenticated')
+)" > "${work_dir}/grants.json"
+
+jq -s '{objects: .[0], age_days: .[1], grants: .[2]}' "${work_dir}/objects.json" "${work_dir}/age.json" "${work_dir}/grants.json" > "${work_dir}/actual.json"
 
 PYTHON_BIN=${PYTHON_BIN:-}
 if [ -z "$PYTHON_BIN" ]; then
@@ -144,12 +149,10 @@ fi
 if ! "$PYTHON_BIN" "${SELF_DIR}/verify_restore.py" \
         --expected "$EXPECTED" --actual "${work_dir}/actual.json"; then
     cp "${work_dir}/actual.json" "${BACKUP_ROOT}/drill-actual.json" 2>/dev/null || true
-    REASON="object or recency assertion failed"
-    write_drill fail "$REASON" "${work_dir}/actual.json"
-    notify "restore drill FAILED - ${REASON} ($(basename "$OBJECT"))" || log "notify failed"
-    die 22 "$REASON"
+    fail_drill 22 "object or recency assertion failed" "${work_dir}/actual.json"
 fi
 
+DRILL_RECORDED=1
 write_drill ok "" "${work_dir}/actual.json"
 notify "restore drill ok - $(basename "$OBJECT")" || log "notify failed"
 log "drill ok"

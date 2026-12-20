@@ -29,9 +29,15 @@ def test_grok_aliases_not_advertised_but_fail_closed() -> None:
     assert "auto-go-grok" not in cfg["virtual_aliases"]
     # Empty-list tombstones: a direct call to a removed name must fail
     # closed (empty chain), never silently serve a free model instead.
-    assert cfg["alias_providers"] == {"auto-grok": [], "auto-go-grok": []}
+    assert cfg["alias_providers"] == {
+        "auto-grok": [],
+        "auto-go-grok": [],
+        "grok-plan": [],
+    }
     assert Router().get_candidate_chain("auto-grok") == []
     assert Router().get_candidate_chain("auto-go-grok") == []
+    assert Router().get_candidate_chain("grok-plan") == []
+    assert Router().get_candidate_chain("grok-plan/grok-4") == []
 
 
 def test_auto_go_and_free_auto_never_reach_grok_plan(monkeypatch) -> None:

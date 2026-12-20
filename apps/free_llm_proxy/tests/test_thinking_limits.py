@@ -245,3 +245,13 @@ def test_explicit_effort_wins_over_banded_budget(client, monkeypatch):
     )
 
     assert dispatched[0][1]["reasoning_effort"] == "low"
+
+
+def test_apply_thinking_params_returns_none_when_provider_lacks_support():
+    """Audit log must not record thinking_effort when nothing was forwarded."""
+    from apps.free_llm_proxy.request_helpers import apply_thinking_params
+
+    payload = {"model": "x", "reasoning_effort": "high"}
+    applied = apply_thinking_params(payload, {"name": "NoThink"}, "auto-go")
+    assert applied is None
+    assert "reasoning_effort" not in payload

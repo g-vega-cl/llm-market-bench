@@ -64,7 +64,9 @@ def test_circuit_breaker_trips_on_429():
 def test_router_model_alias_resolution():
     """Verify virtual aliases resolve against provider catalogs."""
     router = Router()
-    resolved = router.resolve_model_for_provider("groq", "free-auto", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"])
+    resolved = router.resolve_model_for_provider(
+        "groq", "free-auto", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    )
     assert resolved == "openai/gpt-oss-120b"
 
     resolved_fast = router.resolve_model_for_provider(
@@ -132,7 +134,9 @@ def test_streaming_sse_pass_through(client, monkeypatch):
 
         return 200, mock_chunks(), {}
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_stream_execute)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.execute_completion", mock_stream_execute
+    )
 
     headers = {"Authorization": "Bearer sk-test-master-key"}
     resp = client.post(
@@ -169,7 +173,9 @@ def test_models_endpoint(client, monkeypatch):
     async def mock_fetch(provider_id, base_url, headers):
         return ["model-v1", "model-v2"]
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
 
     headers = {"Authorization": "Bearer sk-test-master-key"}
     resp = client.get("/v1/models", headers=headers)
@@ -261,7 +267,10 @@ def test_openrouter_free_model_resolution():
     """Verify openrouter/free resolves to 'openrouter/free' even when catalog is not yet populated."""
     router = Router()
     # 1. When available_models is None/empty, 'openrouter/free' must NOT be stripped down to 'free'
-    assert router.resolve_model_for_provider("openrouter", "openrouter/free", None) == "openrouter/free"
+    assert (
+        router.resolve_model_for_provider("openrouter", "openrouter/free", None)
+        == "openrouter/free"
+    )
     # 2. When openrouter is the provider, preferred_patterns prioritizes openrouter/free
     assert router.providers["openrouter"]["preferred_patterns"][0] == "openrouter/free"
     # 3. Direct request with explicit provider prefix prioritizes openrouter
@@ -332,16 +341,22 @@ def test_openrouter_never_resolves_to_paid_model():
         "openrouter/free",
     ]
     # For free-auto alias, must pick the :free variant, NEVER the paid variant
-    resolved = router.resolve_model_for_provider("openrouter", "free-auto", mixed_catalog)
+    resolved = router.resolve_model_for_provider(
+        "openrouter", "free-auto", mixed_catalog
+    )
     assert resolved == "nvidia/nemotron-3-super-120b-a12b:free"
 
     # If requested model is explicit paid model, it must fallback to openrouter/free
-    resolved_paid = router.resolve_model_for_provider("openrouter", "openrouter/anthropic/claude-3-opus", mixed_catalog)
+    resolved_paid = router.resolve_model_for_provider(
+        "openrouter", "openrouter/anthropic/claude-3-opus", mixed_catalog
+    )
     assert resolved_paid == "openrouter/free" or resolved_paid.endswith(":free")
 
     # If catalog has only paid models, it must fallback to openrouter/free
     paid_only = ["anthropic/claude-3-opus", "openai/gpt-4o"]
-    resolved_fallback = router.resolve_model_for_provider("openrouter", "free-auto", paid_only)
+    resolved_fallback = router.resolve_model_for_provider(
+        "openrouter", "free-auto", paid_only
+    )
     assert resolved_fallback == "openrouter/free"
 
 
@@ -378,7 +393,9 @@ async def test_discovery_filters_openrouter_to_free_models_only():
     assert "openrouter/free" in models
 
 
-def test_openrouter_paid_request_is_coerced_to_free_in_chat_completion(client, monkeypatch):
+def test_openrouter_paid_request_is_coerced_to_free_in_chat_completion(
+    client, monkeypatch
+):
     """Verify end-to-end that requesting a paid model on OpenRouter is coerced to openrouter/free."""
     executed_requests = []
 
@@ -476,7 +493,9 @@ def test_structured_array_message_content(client, monkeypatch):
     data = resp.json()
     assert data["choices"][0]["message"]["content"] == "Structured OK"
     assert len(executed) == 1
-    assert executed[0]["messages"][0]["content"] == [{"type": "text", "text": "Structured message test"}]
+    assert executed[0]["messages"][0]["content"] == [
+        {"type": "text", "text": "Structured message test"}
+    ]
 
 
 def test_caller_attribution_and_purpose_logging(client, monkeypatch):
@@ -533,7 +552,9 @@ def test_caller_attribution_and_purpose_logging(client, monkeypatch):
     )
     assert resp.status_code == 200
 
-    metrics_resp = client.get("/v1/metrics", headers={"Authorization": "Bearer sk-test-master-key"})
+    metrics_resp = client.get(
+        "/v1/metrics", headers={"Authorization": "Bearer sk-test-master-key"}
+    )
     assert metrics_resp.status_code == 200
     metrics = metrics_resp.json()
     assert len(metrics["recent_calls"]) > 0
@@ -544,7 +565,9 @@ def test_caller_attribution_and_purpose_logging(client, monkeypatch):
     assert latest_call.get("purpose") == "code-refactor"
     # Prompt snippet must be at most 60 chars + "..." if truncated
     assert latest_call.get("prompt_preview") is not None
-    assert latest_call["prompt_preview"].startswith("Refactor this function to improve latency")
+    assert latest_call["prompt_preview"].startswith(
+        "Refactor this function to improve latency"
+    )
     assert len(latest_call["prompt_preview"]) <= 63  # 60 chars + "..."
 
 
@@ -567,7 +590,10 @@ def test_strata_auto_candidate_chain_and_resolution():
     assert "strata" in auto_strata_chain
 
     # 4. Model resolution on strata uses whatever model is running, or falls back to 'strata'
-    assert router.resolve_model_for_provider("strata", "strata-auto", ["live-loaded-qwen"]) == "live-loaded-qwen"
+    assert (
+        router.resolve_model_for_provider("strata", "strata-auto", ["live-loaded-qwen"])
+        == "live-loaded-qwen"
+    )
     assert router.resolve_model_for_provider("strata", "strata-auto", None) == "strata"
 
 
@@ -580,7 +606,9 @@ def test_strata_strict_no_fallback(client, monkeypatch):
     assert strata_strict_chain == ["strata"]
 
     # 2. Candidate chain for 'strata/custom-model' must ONLY contain strata
-    strata_prefix_chain = [p[0] for p in router.get_candidate_chain("strata/custom-qwen")]
+    strata_prefix_chain = [
+        p[0] for p in router.get_candidate_chain("strata/custom-qwen")
+    ]
     assert strata_prefix_chain == ["strata"]
 
     # 3. Chat completion with 'strata' must fail when Strata is offline, without calling fallback
@@ -756,7 +784,9 @@ def test_max_tokens_unclamped_for_strata_and_clamped_for_cloud(client, monkeypat
                 "object": "chat.completion",
                 "created": 1700000000,
                 "model": payload.get("model"),
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}}],
+                "choices": [
+                    {"index": 0, "message": {"role": "assistant", "content": "ok"}}
+                ],
             },
             {},
         )
@@ -846,7 +876,9 @@ def test_gemini_pro_model_is_coerced_to_free_flash():
     ]
 
     # If client asks for gemini-1.5-pro, router must coerce to free flash
-    resolved = router.resolve_model_for_provider("gemini", "models/gemini-1.5-pro", available_models)
+    resolved = router.resolve_model_for_provider(
+        "gemini", "models/gemini-1.5-pro", available_models
+    )
     assert "flash" in resolved.lower()
     assert "pro" not in resolved.lower()
 
@@ -873,7 +905,9 @@ def test_gemini_strictly_filters_out_legacy_models():
     ]
 
     # Asking for free-auto or generic flash must select flash-latest or 3.x flash, never 1.5/2.0/2.5
-    resolved = router.resolve_model_for_provider("gemini", "free-auto", available_models)
+    resolved = router.resolve_model_for_provider(
+        "gemini", "free-auto", available_models
+    )
     assert resolved in (
         "models/gemini-flash-latest",
         "gemini-flash-latest",
@@ -955,7 +989,9 @@ async def test_kilo_free_model_isolation_and_resolution():
         async def get(self, url, headers=None):
             return MockResp()
 
-    filtered = await discovery.fetch_live_models("kilo", "https://api.kilo.ai/api/gateway", {}, client=MockClient())
+    filtered = await discovery.fetch_live_models(
+        "kilo", "https://api.kilo.ai/api/gateway", {}, client=MockClient()
+    )
     # Paid models must be completely excluded
     assert "nvidia/nemotron-3-super-120b-a12b" not in filtered
     assert "anthropic/claude-3-opus" not in filtered
@@ -1137,8 +1173,16 @@ def test_opencode_go_resolves_alias_against_discovered_catalog(monkeypatch):
         "qwen3.8-max",
     ]
 
-    assert router.resolve_model_for_provider("opencode-go", "auto-go", catalog) == "deepseek-v4.1-flash"
-    assert router.resolve_model_for_provider("opencode-go", "opencode-go/qwen3.8-max", catalog) == "qwen3.8-max"
+    assert (
+        router.resolve_model_for_provider("opencode-go", "auto-go", catalog)
+        == "deepseek-v4.1-flash"
+    )
+    assert (
+        router.resolve_model_for_provider(
+            "opencode-go", "opencode-go/qwen3.8-max", catalog
+        )
+        == "qwen3.8-max"
+    )
 
 
 def test_auto_go_end_to_end_falls_back_to_go(client, monkeypatch):
@@ -1182,7 +1226,9 @@ def test_auto_go_end_to_end_falls_back_to_go(client, monkeypatch):
             )
         return 429, {"error": {"message": "rate limited"}}, {"retry-after": "1"}
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     headers = {"Authorization": "Bearer sk-test-master-key"}
@@ -1197,7 +1243,9 @@ def test_auto_go_end_to_end_falls_back_to_go(client, monkeypatch):
     assert attempted[-1] == "OpenCode Go"
     assert attempted.count("OpenCode Go") == 1
     assert captured_go_cfg["extra_headers"]["x-opencode-session"] == "ses_client_42"
-    assert captured_go_cfg["extra_headers"]["User-Agent"] == ("free-llm-proxy/1.0 (llm.clvg.uk)")
+    assert captured_go_cfg["extra_headers"]["User-Agent"] == (
+        "free-llm-proxy/1.0 (llm.clvg.uk)"
+    )
 
 
 def test_auto_go_exhausts_cooling_free_pool_before_paid_provider(monkeypatch):
@@ -1205,7 +1253,11 @@ def test_auto_go_exhausts_cooling_free_pool_before_paid_provider(monkeypatch):
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "go_test_key")
     router = Router()
     active = router.get_active_providers()
-    free_ids = [p_id for p_id, cfg in active.items() if cfg.get("billing") != "paid" and p_id != "strata"]
+    free_ids = [
+        p_id
+        for p_id, cfg in active.items()
+        if cfg.get("billing") != "paid" and p_id != "strata"
+    ]
     assert free_ids
 
     for p_id in free_ids:
@@ -1229,33 +1281,104 @@ def test_router_excludes_provider_over_prompt_token_cap():
     router = Router()
     router.providers["groq"]["max_prompt_tokens"] = 8000
 
-    small_chain = [p[0] for p in router.get_candidate_chain("auto-go", prompt_tokens=4000)]
+    small_chain = [
+        p[0] for p in router.get_candidate_chain("auto-go", prompt_tokens=4000)
+    ]
     assert "groq" in small_chain
 
-    big_chain = [p[0] for p in router.get_candidate_chain("auto-go", prompt_tokens=60000)]
+    big_chain = [
+        p[0] for p in router.get_candidate_chain("auto-go", prompt_tokens=60000)
+    ]
     assert "groq" not in big_chain
     # Tier 1 rotation must still cover the request with the remaining healthy providers
     assert "kilo" in big_chain or "gemini" in big_chain
 
 
-def test_circuit_breaker_trips_on_deterministic_4xx():
-    """HTTP 413/400/422 are deterministic, not transient: trip cooldown like a 429.
-
-    Before this fix only 429 and 5xx put a provider in cooldown, so groq was
-    re-probed first on every request after a 413, wasting a full round trip each time.
-    """
+def test_circuit_breaker_ignores_caller_fault_4xx():
+    """Caller-fault 400/413/422 must not trip global provider cooldowns."""
     cb = CircuitBreaker(default_cooldown_seconds=60)
     assert cb.is_healthy("groq")
 
-    cb.record_failure("groq", status_code=413)
+    for status in (400, 413, 422):
+        cb.record_failure("groq", status_code=status)
+        assert cb.is_healthy("groq"), f"{status} must not cool the provider globally"
+        assert cb.get_cooldown_remaining("groq") == 0.0
+
+    # A following single 500 must not be pushed over the 2-strike threshold by 4xx.
+    cb.record_failure("groq", status_code=500)
+    assert cb.is_healthy("groq")
+    cb.record_failure("groq", status_code=500)
     assert not cb.is_healthy("groq")
+
+
+def test_circuit_breaker_parses_http_date_retry_after():
+    """HTTP-date Retry-After headers set a bounded cooldown."""
+    from datetime import UTC, datetime, timedelta
+    from email.utils import format_datetime
+
+    cb = CircuitBreaker(default_cooldown_seconds=60)
+    future = format_datetime(datetime.now(UTC) + timedelta(seconds=120), usegmt=True)
+    cb.record_failure("groq", status_code=429, retry_after=future)
+    remaining = cb.get_cooldown_remaining("groq")
+    assert 60 < remaining <= 125
+
+    cb.reset("groq")
+    past = format_datetime(datetime.now(UTC) - timedelta(seconds=30), usegmt=True)
+    cb.record_failure("groq", status_code=429, retry_after=past)
     assert 0 < cb.get_cooldown_remaining("groq") <= 60
 
-    # 400 and 422 behave the same way
-    cb.record_failure("groq", status_code=400)
-    assert not cb.is_healthy("groq")
-    cb.reset("groq")
-    assert cb.is_healthy("groq")
+
+def test_bare_paid_provider_id_does_not_bypass_auto_aliases(monkeypatch):
+    """Bare 'opencode-go' must not jump ahead of free providers or bypass plan-first ordering."""
+    from apps.free_llm_proxy.request_helpers import is_explicit_paid_request
+
+    monkeypatch.setenv("OPENCODE_GO_API_KEY", "go_test_key")
+    router = Router()
+
+    chain = [p[0] for p in router.get_candidate_chain("opencode-go")]
+    assert "opencode-go" not in chain
+    assert is_explicit_paid_request("opencode-go", "opencode-go") is False
+    assert is_explicit_paid_request("opencode-go/kimi-k3", "opencode-go") is True
+
+
+def test_virtual_alias_lookup_is_case_insensitive():
+    router = Router()
+    upper = router.resolve_model_for_provider(
+        "groq", "FREE-FAST", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    )
+    lower = router.resolve_model_for_provider(
+        "groq", "free-fast", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    )
+    assert upper == lower == "openai/gpt-oss-20b"
+
+
+@pytest.mark.asyncio
+async def test_discovery_logs_and_caches_failures_briefly(caplog):
+    import logging
+
+    from apps.free_llm_proxy.discovery import ModelDiscovery
+
+    calls = 0
+
+    class _BoomClient:
+        async def get(self, url, headers=None):
+            nonlocal calls
+            calls += 1
+            raise RuntimeError("discovery down")
+
+    discovery = ModelDiscovery(cache_ttl_seconds=3600)
+    with caplog.at_level(logging.ERROR, logger="free_llm_proxy.discovery"):
+        first = await discovery.fetch_live_models(
+            "nvidia", "https://nim.test/v1", {}, client=_BoomClient()
+        )
+        second = await discovery.fetch_live_models(
+            "nvidia", "https://nim.test/v1", {}, client=_BoomClient()
+        )
+
+    assert first == []
+    assert second == []
+    assert calls == 1, "failed discovery must be cached briefly"
+    assert any("discovery down" in r.getMessage() or r.exc_info for r in caplog.records)
 
 
 def test_large_prompt_never_reaches_oversized_provider(client, monkeypatch):
@@ -1290,7 +1413,9 @@ def test_large_prompt_never_reaches_oversized_provider(client, monkeypatch):
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     headers = {"Authorization": "Bearer sk-test-master-key"}
@@ -1304,11 +1429,13 @@ def test_large_prompt_never_reaches_oversized_provider(client, monkeypatch):
         },
     )
     assert resp.status_code == 200
-    assert "Groq" not in attempted, "groq (max_prompt_tokens=8000) must be excluded before dispatch"
+    assert "Groq" not in attempted, (
+        "groq (max_prompt_tokens=8000) must be excluded before dispatch"
+    )
 
 
-def test_groq_413_cools_and_is_skipped_on_next_request(client, monkeypatch):
-    """After groq returns 413 it must stay out of rotation for the next request."""
+def test_groq_413_fails_over_without_global_cooldown(client, monkeypatch):
+    """A caller-sized 413 fails over to the next provider without poisoning Groq globally."""
     attempted: list[str] = []
 
     async def mock_fetch(provider_id, base_url, headers):
@@ -1344,11 +1471,13 @@ def test_groq_413_cools_and_is_skipped_on_next_request(client, monkeypatch):
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     # Rotation counters are shared module state; reset so this test is deterministic
-    from apps.free_llm_proxy.server import router as server_router
+    from apps.free_llm_proxy.server import circuit_breaker, router as server_router
 
     server_router._tier_counters.clear()
 
@@ -1363,15 +1492,7 @@ def test_groq_413_cools_and_is_skipped_on_next_request(client, monkeypatch):
     assert resp1.status_code == 200
     assert attempted[:2] == ["Groq", "Google Gemini"], attempted
     assert "Kilo Code" in attempted, attempted
-
-    attempted.clear()
-    resp2 = client.post(
-        "/v1/chat/completions",
-        headers=headers,
-        json={"model": "auto-go", "messages": [small_prompt]},
-    )
-    assert resp2.status_code == 200
-    assert "Groq" not in attempted, "groq must stay in deterministic-4xx cooldown and be skipped on retry"
+    assert circuit_breaker.is_healthy("groq") is True
 
 
 def test_paid_provider_without_alias_allowlist_never_enters_auto(monkeypatch):
@@ -1407,7 +1528,9 @@ def test_invalid_tier_value_does_not_crash_router(monkeypatch):
     assert "nvidia" in chain
 
 
-def test_explicit_paid_model_not_dispatched_when_catalog_unavailable(client, monkeypatch):
+def test_explicit_paid_model_not_dispatched_when_catalog_unavailable(
+    client, monkeypatch
+):
     """Fail closed on money: never send a paid request when its live catalog cannot be read."""
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "go_test_key")
     attempted: list[str] = []
@@ -1419,7 +1542,9 @@ def test_explicit_paid_model_not_dispatched_when_catalog_unavailable(client, mon
         attempted.append(provider_cfg.get("name"))
         return 429, {"error": {"message": "rate limited"}}, {"retry-after": "1"}
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -1494,7 +1619,9 @@ def test_cloud_provider_timeout_triggers_504_failover(client, monkeypatch):
                 "object": "chat.completion",
                 "created": 1700000000,
                 "model": payload.get("model"),
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}}],
+                "choices": [
+                    {"index": 0, "message": {"role": "assistant", "content": "ok"}}
+                ],
                 "usage": {
                     "prompt_tokens": 10,
                     "completion_tokens": 5,
@@ -1515,7 +1642,9 @@ def test_cloud_provider_timeout_triggers_504_failover(client, monkeypatch):
     assert resp.status_code == 200
     assert attempted == ["OpenRouter", "Kilo Code"]
     logs = audit_db.get_metrics()["recent_calls"]
-    assert any("openrouter (HTTP 504)" in (row.get("failover_chain") or "") for row in logs)
+    assert any(
+        "openrouter (HTTP 504)" in (row.get("failover_chain") or "") for row in logs
+    )
 
 
 def test_strata_provider_exempt_from_cloud_wall_clock_timeout(client, monkeypatch):
@@ -1632,19 +1761,27 @@ def test_nous_never_resolves_to_paid_model(monkeypatch):
         "qwen/qwen4-max:free",
         "meituan/longcat-2.5:free",
     ]
-    resolved_auto = router.resolve_model_for_provider("nous", "free-auto", mixed_catalog)
+    resolved_auto = router.resolve_model_for_provider(
+        "nous", "free-auto", mixed_catalog
+    )
     assert resolved_auto.endswith(":free")
 
-    resolved_paid = router.resolve_model_for_provider("nous", "nous/nousresearch/hermes-4-405b", mixed_catalog)
+    resolved_paid = router.resolve_model_for_provider(
+        "nous", "nous/nousresearch/hermes-4-405b", mixed_catalog
+    )
     assert resolved_paid == "qwen/qwen4-max:free"
 
     # Case-insensitive explicit prefix, whitespace, loose suffix, and wildcard rejection
     assert (
-        router.resolve_model_for_provider("nous", "Nous/tencent/hy4-flash:free", mixed_catalog)
+        router.resolve_model_for_provider(
+            "nous", "Nous/tencent/hy4-flash:free", mixed_catalog
+        )
         == "tencent/hy4-flash:free"
     )
     assert (
-        router.resolve_model_for_provider("nous", "nous/ tencent/hy4-flash:free ", mixed_catalog)
+        router.resolve_model_for_provider(
+            "nous", "nous/ tencent/hy4-flash:free ", mixed_catalog
+        )
         == "tencent/hy4-flash:free"
     )
     for bad_req in (
@@ -1669,7 +1806,12 @@ def test_nous_never_resolves_to_paid_model(monkeypatch):
     # Ungrounded/paid-only catalog must fail closed (never invent a checkpoint)
     paid_only = ["nousresearch/hermes-4-405b", "openai/gpt-5"]
     assert router.resolve_model_for_provider("nous", "free-auto", paid_only) == ""
-    assert router.resolve_model_for_provider("nous", "nous/nousresearch/hermes-4-405b", None) == ""
+    assert (
+        router.resolve_model_for_provider(
+            "nous", "nous/nousresearch/hermes-4-405b", None
+        )
+        == ""
+    )
 
 
 def test_nous_fail_closed_when_catalog_empty(client, monkeypatch):
@@ -1688,7 +1830,9 @@ def test_nous_fail_closed_when_catalog_empty(client, monkeypatch):
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -1744,7 +1888,9 @@ def test_nous_in_rotation_paid_coercion_and_reasoning_translation(client, monkey
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -1800,7 +1946,9 @@ def test_nous_in_provider_cascade_on_400(client, monkeypatch):
                 )
         return 200, {"choices": [{"message": {"content": "OK"}}], "usage": {}}, {}
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -1833,7 +1981,9 @@ def test_cascade_preserves_429_when_fallback_returns_404(client, monkeypatch):
             return 429, {"error": {"message": "rate limited"}}, {}
         return 404, {"error": {"message": "not found"}}, {}
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -1871,7 +2021,9 @@ def test_multihop_cascade_503_then_429_then_404_preserves_429(client, monkeypatc
             return 429, {"error": {"message": "rate limited"}}, {"retry-after": "30"}
         return 404, {"error": {"message": "not found"}}, {}
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -1927,11 +2079,17 @@ def test_empty_non_streaming_completion_fails_over(client, monkeypatch):
             )
         return (
             200,
-            {"choices": [{"message": {"role": "assistant", "content": '{"status":"ok"}'}}]},
+            {
+                "choices": [
+                    {"message": {"role": "assistant", "content": '{"status":"ok"}'}}
+                ]
+            },
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -1982,7 +2140,9 @@ def test_tool_calls_with_null_content_stay_200(client, monkeypatch):
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -2030,11 +2190,17 @@ def test_inline_think_only_completion_fails_over_and_logs_reason(client, monkeyp
             )
         return (
             200,
-            {"choices": [{"message": {"role": "assistant", "content": '{"status":"ok"}'}}]},
+            {
+                "choices": [
+                    {"message": {"role": "assistant", "content": '{"status":"ok"}'}}
+                ]
+            },
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(
@@ -2078,7 +2244,9 @@ def test_null_usage_and_malformed_json_do_not_500(client, monkeypatch):
             {},
         )
 
-    monkeypatch.setattr("apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch)
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models", mock_fetch
+    )
     monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
 
     resp = client.post(

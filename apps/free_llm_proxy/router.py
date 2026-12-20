@@ -102,6 +102,8 @@ def _resolve_explicit_provider(
         prefix = requested_model.split("/", 1)[0].lower()
         return prefix if prefix in active else None
     if model_lower in active:
+        if active[model_lower].get("billing") == PAID_BILLING:
+            return None
         return model_lower
     if is_strata_primary and "strata" in active:
         return "strata"
@@ -207,6 +209,10 @@ class Router:
         misconfigured restriction silently route over the whole pool.
         """
         restricted = self.alias_providers.get(model_lower)
+        if restricted is None and "/" in model_lower:
+            prefix = model_lower.split("/", 1)[0]
+            if self.alias_providers.get(prefix) == []:
+                restricted = []
         if restricted is None:
             return active
         return {p_id: cfg for p_id, cfg in active.items() if p_id in restricted}
@@ -324,9 +330,10 @@ class Router:
             provider_id, p_cfg, available_models
         )
 
-        if requested_model in self.virtual_aliases:
-            patterns = self.virtual_aliases[requested_model]
-        elif requested_model in {"default", "auto", ""}:
+        model_lower = requested_model.strip().lower()
+        if model_lower in self.virtual_aliases:
+            patterns = self.virtual_aliases[model_lower]
+        elif model_lower in {"default", "auto", ""}:
             patterns = self.virtual_aliases.get("auto-strata", preferred_patterns)
         elif available_models and requested_model in available_models:
             return self._finalize_resolved_model(

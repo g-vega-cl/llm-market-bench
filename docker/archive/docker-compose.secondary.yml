@@ -63,9 +63,8 @@ services:
     ports:
       - "8086:8086"
     env_file:
-      # Optional: the proxy also runs with only `environment:` below, and this
-      # file is absent on both the workstation and the mini PC. Declaring it
-      # required made `docker compose up` abort the whole secondary deploy.
+      # Optional so compose can start from `environment:` alone on a fresh checkout
+      # or host without a local apps/free_llm_proxy/.env file.
       - path: ../../apps/free_llm_proxy/.env
         required: false
     environment:
@@ -130,6 +129,12 @@ services:
     # so direct OpenRouter generations land in one local store instead of PostHog.
     volumes:
       - free_llm_proxy_data:/app/apps/free_llm_proxy/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import pathlib,sys; sys.exit(0 if b'trading.runner' in pathlib.Path('/proc/1/cmdline').read_bytes() else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     deploy:
       resources:
         limits:
@@ -181,11 +186,11 @@ services:
     environment:
       ARCHIVE_DB_URL: http://archive-proxy:80
     healthcheck:
-      test: ["CMD", "python3", "-c", "import pathlib,sys; sys.exit(0 if b'execution.mtm_loop' in pathlib.Path('/proc/1/cmdline').read_bytes() else 1)"]
+      test: ["CMD", "python3", "-c", "import os,sys,time; p='/tmp/mtm_loop.heartbeat'; sys.exit(0 if os.path.exists(p) and (time.time() - os.path.getmtime(p)) <= 900 else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 60s
     deploy:
       resources:
         limits:

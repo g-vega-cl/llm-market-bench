@@ -57,13 +57,16 @@ jobs:
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
           ALPACA_API_KEY_ACC0002: ${{ secrets.ALPACA_API_KEY_ACC0002 }}
           ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_MODE: ${{ inputs.mode || 'auto' }}
+          INPUT_TARGET_HOLDINGS: ${{ inputs.target_holdings || '25' }}
         run: |
           cd apps/engine
           DRY_RUN_FLAG=""
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
             DRY_RUN_FLAG="--dry-run"
           fi
-          ./venv/bin/python3 tasks/smid_compounder_task.py --mode ${{ inputs.mode || 'auto' }} --target-holdings ${{ inputs.target_holdings || '25' }} $DRY_RUN_FLAG
+          ./venv/bin/python3 tasks/smid_compounder_task.py --mode "$INPUT_MODE" --target-holdings "$INPUT_TARGET_HOLDINGS" $DRY_RUN_FLAG
 
       - name: Drain trade broadcast outbox
         if: always() && inputs.dry_run != true

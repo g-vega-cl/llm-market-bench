@@ -1,11 +1,13 @@
 """Circuit breaker and cooldown tracker for provider health and rate limits."""
 
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 import time
 
-# Deterministic client errors that mean "this provider can never serve this
-# request" rather than a transient fault. Cool down on these so the provider
-# is skipped on the next attempt instead of retried head-on.
-_DETERMINISTIC_4XX = frozenset({400, 401, 403, 408, 409, 413, 422})
+# Provider-fault 4xx errors that warrant a temporary cooldown. Caller-fault
+# 400/413/422 are excluded so one bad payload never poisons a healthy provider globally.
+_DETERMINISTIC_4XX = frozenset({401, 403, 408, 409})
+_CALLER_FAULT_4XX = frozenset({400, 413, 422})
 MAX_COOLDOWN_SECONDS = 900.0
 
 
@@ -52,7 +54,15 @@ class CircuitBreaker:
                 if parsed > 0:
                     cooldown = parsed
             except (ValueError, TypeError):
-                pass
+                try:
+                    dt = parsedate_to_datetime(str(retry_after))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=UTC)
+                    parsed = dt.timestamp() - time.time()
+                    if parsed > 0:
+                        cooldown = parsed
+                except (ValueError, TypeError, IndexError, OverflowError):
+                    pass
         return min(cooldown, MAX_COOLDOWN_SECONDS)
 
     def record_failure(
@@ -62,12 +72,18 @@ class CircuitBreaker:
         retry_after: float | str | None = None,
     ) -> None:
         """Records an error and trips the circuit breaker on 429, deterministic 4xx, or repeated 5xx."""
+        if status_code in _CALLER_FAULT_4XX:
+            return
         now = time.monotonic()
         self._failures[provider_id] = self._failures.get(provider_id, 0) + 1
 
         if status_code == 429:
-            self._rate_limit_hits[provider_id] = self._rate_limit_hits.get(provider_id, 0) + 1
-            self._cooldowns[provider_id] = now + self._parse_cooldown_seconds(retry_after)
+            self._rate_limit_hits[provider_id] = (
+                self._rate_limit_hits.get(provider_id, 0) + 1
+            )
+            self._cooldowns[provider_id] = now + self._parse_cooldown_seconds(
+                retry_after
+            )
 
         elif status_code in _DETERMINISTIC_4XX:
             self._cooldowns[provider_id] = now + self.default_cooldown
@@ -92,7 +108,11 @@ class CircuitBreaker:
 
     def get_status_overview(self) -> dict[str, dict]:
         """Returns overview of all tracked providers for status/metrics."""
-        all_providers = set(self._cooldowns.keys()) | set(self._failures.keys()) | set(self._rate_limit_hits.keys())
+        all_providers = (
+            set(self._cooldowns.keys())
+            | set(self._failures.keys())
+            | set(self._rate_limit_hits.keys())
+        )
         overview = {}
         for prov in all_providers:
             remaining = self.get_cooldown_remaining(prov)

@@ -64,21 +64,25 @@ else
 
     # 3. Does the file still match what the run recorded?
     if [ -r "$STATE_FILE" ]; then
-        recorded_object=$(jq -r '.object // ""' "$STATE_FILE")
-        recorded_sha=$(jq -r '.sha256 // ""' "$STATE_FILE")
-        recorded_status=$(jq -r '.status // ""' "$STATE_FILE")
-        if [ "$recorded_status" = "ok" ] && [ "$recorded_object" = "$(basename "$newest")" ]; then
-            actual_sha=$(sha256sum "$newest" | cut -d' ' -f1)
-            if [ "$actual_sha" != "$recorded_sha" ]; then
-                record hash "sha256 mismatch on $(basename "$newest"): recorded ${recorded_sha:0:12}, now ${actual_sha:0:12}"
-            fi
-        elif [ "$recorded_status" != "ok" ]; then
-            # A fresh object can exist while the last run failed: the previous
-            # night's file is still under 26 h old. Without this branch the check
-            # answers "did it happen" with the file instead of the record.
-            record failed "last run recorded status=${recorded_status}: $(jq -r '.reason // "unknown"' "$STATE_FILE")"
+        if ! jq -e 'type == "object"' "$STATE_FILE" >/dev/null 2>&1; then
+            record state_corrupt "state.json is corrupt or invalid JSON in ${BACKUP_ROOT}"
         else
-            record state_mismatch "newest dump $(basename "$newest") does not match state.json object ${recorded_object:-none}"
+            recorded_object=$(jq -r '.object // ""' "$STATE_FILE")
+            recorded_sha=$(jq -r '.sha256 // ""' "$STATE_FILE")
+            recorded_status=$(jq -r '.status // ""' "$STATE_FILE")
+            if [ "$recorded_status" = "ok" ] && [ "$recorded_object" = "$(basename "$newest")" ]; then
+                actual_sha=$(sha256sum "$newest" | cut -d' ' -f1)
+                if [ "$actual_sha" != "$recorded_sha" ]; then
+                    record hash "sha256 mismatch on $(basename "$newest"): recorded ${recorded_sha:0:12}, now ${actual_sha:0:12}"
+                fi
+            elif [ "$recorded_status" != "ok" ]; then
+                # A fresh object can exist while the last run failed: the previous
+                # night's file is still under 26 h old. Without this branch the check
+                # answers "did it happen" with the file instead of the record.
+                record failed "last run recorded status=${recorded_status}: $(jq -r '.reason // "unknown"' "$STATE_FILE")"
+            else
+                record state_mismatch "newest dump $(basename "$newest") does not match state.json object ${recorded_object:-none}"
+            fi
         fi
     else
         record state "state.json missing in ${BACKUP_ROOT}"
@@ -87,13 +91,21 @@ fi
 
 # 4. Drill freshness and result.
 if [ -r "$DRILL_FILE" ]; then
-    drill_status=$(jq -r '.status // "unknown"' "$DRILL_FILE")
-    drill_epoch=$(jq -r '.finished_epoch // 0' "$DRILL_FILE")
-    drill_age_days=$(( ( $(date +%s) - drill_epoch ) / 86400 ))
-    if [ "$drill_status" != "ok" ]; then
-        record drill_failed "last restore drill failed: $(jq -r '.reason // "unknown"' "$DRILL_FILE")"
-    elif [ "$drill_age_days" -gt "$MAX_DRILL_DAYS" ]; then
-        record drill_stale "last successful restore drill was ${drill_age_days}d ago"
+    if ! jq -e 'type == "object"' "$DRILL_FILE" >/dev/null 2>&1; then
+        record drill_corrupt "drill.json is corrupt or invalid JSON in ${BACKUP_ROOT}"
+    else
+        drill_status=$(jq -r '.status // "unknown"' "$DRILL_FILE")
+        drill_epoch=$(jq -r '.finished_epoch // 0' "$DRILL_FILE")
+        if ! [[ "$drill_epoch" =~ ^[0-9]+$ ]]; then
+            record drill_corrupt "drill.json has invalid finished_epoch in ${BACKUP_ROOT}"
+        else
+            drill_age_days=$(( ( $(date +%s) - drill_epoch ) / 86400 ))
+            if [ "$drill_status" != "ok" ]; then
+                record drill_failed "last restore drill failed: $(jq -r '.reason // "unknown"' "$DRILL_FILE")"
+            elif [ "$drill_age_days" -gt "$MAX_DRILL_DAYS" ]; then
+                record drill_stale "last successful restore drill was ${drill_age_days}d ago"
+            fi
+        fi
     fi
 else
     record drill_missing "no drill.json — no restore has ever been verified"

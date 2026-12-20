@@ -161,3 +161,14 @@ def test_missing_drill_alerts(backup_tree):
     proc = run_watch(backup_tree)
     assert proc.returncode == 1
     assert "no restore has ever been verified" in proc.stdout
+
+
+def test_corrupt_state_and_drill_json_alert_cleanly(backup_tree):
+    (backup_tree / "state.json").write_text("{truncated")
+    (backup_tree / "drill.json").write_text("not-json")
+
+    proc = run_watch(backup_tree)
+    assert proc.returncode == 1
+    assert "NOTIFY" in proc.stdout
+    assert "state.json is corrupt" in proc.stdout
+    assert "drill.json is corrupt" in proc.stdout

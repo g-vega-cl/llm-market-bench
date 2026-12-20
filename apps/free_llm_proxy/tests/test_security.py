@@ -93,3 +93,33 @@ def test_metrics_expose_security_counter(client, monkeypatch):
     ).json()
     assert metrics["unauthorized_last_5m"] == 2
     assert metrics["security_alert_active"] is False
+
+
+def test_401_audit_db_writes_are_rate_limited_per_ip(client, monkeypatch):
+    """Repeated 401 floods count in monitor memory without hammering SQLite per hit."""
+    writes: list[str] = []
+
+    monkeypatch.setattr(
+        server.audit_db,
+        "log_call",
+        lambda **kwargs: writes.append(kwargs.get("client_ip") or ""),
+    )
+    monkeypatch.setattr(server, "_unauthorized_db_log_times", {})
+    monitor = UnauthorizedMonitor(
+        threshold=10,
+        window_seconds=60,
+        connector_id="test-connector",
+        clock=lambda: 100.0,
+    )
+    monkeypatch.setattr(server, "unauthorized_monitor", monitor)
+
+    for _ in range(5):
+        resp = client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": "Bearer wrong-key"},
+            json={"model": "free-auto", "messages": [{"role": "user", "content": "x"}]},
+        )
+        assert resp.status_code == 401
+
+    assert monitor.count() == 5
+    assert len(writes) == 1

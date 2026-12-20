@@ -43,9 +43,8 @@ jobs:
       - name: Run LLM lint
         id: llm_lint
         run: |
-          MODEL="${{ inputs.model || 'deepseek/deepseek-chat' }}"
-          echo "Using model: $MODEL"
-          PYTHONPATH=apps/engine python apps/engine/wiki_lint_llm.py --model "$MODEL" --days 7 > /tmp/findings.json
+          echo "Using model: $INPUT_MODEL"
+          PYTHONPATH=apps/engine python apps/engine/wiki_lint_llm.py --model "$INPUT_MODEL" --days 7 > /tmp/findings.json
           # Use a more robust way to count findings, handling potential extra data or empty files
           FINDINGS_COUNT=$(python -c "
           import json
@@ -60,6 +59,7 @@ jobs:
           cat /tmp/findings.json
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          INPUT_MODEL: ${{ inputs.model || 'deepseek/deepseek-chat' }}
 
       - name: Create issue from findings
         if: steps.llm_lint.outputs.findings_count != '0'

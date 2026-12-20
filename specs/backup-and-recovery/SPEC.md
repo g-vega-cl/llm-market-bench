@@ -78,7 +78,7 @@ not the constraint.
 | Fake backup | `.github/workflows/db-backup.yml` runs daily, 5/5 successes Dec 1–6. Today's artifact is **109 bytes** and decompresses to `Self-hosted archive database backup: persistent volume archive_pgdata at Sun Dec 6 14:10:22 UTC 2026`. It never contacts a database |
 | Real dump that exists | `.scratch/backups/market_bench_archive-20261201-120223.sql.gz`, **374 MB**, gzip intact, ends `PostgreSQL database dump complete`, 71 tables / 114 policies — already 4 tables and 5 policies behind production, one disk, never restore-tested |
 | Server | **PostgreSQL 15.4**, vector 0.5.1. `wiki/concepts/hybrid-database-archival.md` and `docker/archive/README.md` say 16 — stale |
-| Objects | 1217 MB: 75 tables, 6 views, 257 indexes, 119 policies, 3 triggers, 69 RLS tables, 4 extensions, 90 functions |
+| Objects | 1217 MB: 82 tables, 6 views, 274 indexes, 127 policies, 3 triggers, 76 RLS tables, 4 extensions, 94 functions (re-measured 2026-12-11; 2026-12-06 was 75/6/257/119/3/69/4/90) |
 | Dump cost | Primary: `pg_dump -Fc -Z0` = **32.1 s**, 1,416,142,228 B, 31 MB RSS, zero conflicts. `zstd -19` 95.9 s → **173,190,996 B** (8.2:1). Restore into PG 15.4 + vector 0.5.1 = **21.6 s** |
 | Target drive | `/dev/sda1`, 3.6 TB ext4, label "Game Drive PS4", mounted `/mnt/docker-data`, **102 G used / 3.3 T free**; it is Docker's root (`docker info` → `Docker Root Dir: /mnt/docker-data`), root-owned and not writable by `cv` |
 | Standby is not dumpable as-is | `hot_standby_feedback=off`, `max_standby_streaming_delay=30000`, `confl_snapshot=2`; a `pg_dump` there failed **2 of 3** times |

@@ -264,19 +264,69 @@ async def _cascade_in_provider(
     return (*best_failure, target_model)
 
 
+UNAUTHORIZED_DB_LOG_INTERVAL_SECONDS = 5.0
+_UNAUTHORIZED_DB_CACHE_MAX = 1024
+_unauthorized_db_log_times: dict[str, float] = {}
+
+
+def _should_persist_unauthorized(client_ip: str) -> bool:
+    """Rate-limit 401 SQLite writes per client IP without capping in-memory alerts."""
+    now = time.monotonic()
+    last = _unauthorized_db_log_times.get(client_ip)
+    if last is not None and (now - last) < UNAUTHORIZED_DB_LOG_INTERVAL_SECONDS:
+        return False
+    if len(_unauthorized_db_log_times) >= _UNAUTHORIZED_DB_CACHE_MAX:
+        cutoff = now - UNAUTHORIZED_DB_LOG_INTERVAL_SECONDS
+        stale = [ip for ip, ts in _unauthorized_db_log_times.items() if ts < cutoff]
+        for ip in stale:
+            _unauthorized_db_log_times.pop(ip, None)
+        if len(_unauthorized_db_log_times) >= _UNAUTHORIZED_DB_CACHE_MAX:
+            _unauthorized_db_log_times.pop(next(iter(_unauthorized_db_log_times)))
+    _unauthorized_db_log_times[client_ip] = now
+    return True
+
+
 def _record_unauthorized(request: Request | None, message: str) -> None:
-    """Persist a 401 attempt and feed the log-only spike monitor."""
+    """Persist a rate-limited 401 attempt and feed the log-only spike monitor."""
     client_ip, user_agent = extract_client_info(request)
-    audit_db.log_call(
-        requested_model="unauthorized",
-        routed_provider="none",
-        routed_model="none",
-        status_code=401,
-        error_message=message,
-        client_ip=client_ip,
-        user_agent=user_agent,
-    )
     unauthorized_monitor.record(client_ip)
+    if _should_persist_unauthorized(client_ip):
+        audit_db.log_call(
+            requested_model="unauthorized",
+            routed_provider="none",
+            routed_model="none",
+            status_code=401,
+            error_message=message,
+            client_ip=client_ip,
+            user_agent=user_agent,
+        )
+
+
+async def _record_unauthorized_async(request: Request | None, message: str) -> None:
+    """Offload rate-limited 401 SQLite audit write off the asyncio event loop."""
+    client_ip, user_agent = extract_client_info(request)
+    unauthorized_monitor.record(client_ip)
+    if _should_persist_unauthorized(client_ip):
+        await asyncio.to_thread(
+            audit_db.log_call,
+            requested_model="unauthorized",
+            routed_provider="none",
+            routed_model="none",
+            status_code=401,
+            error_message=message,
+            client_ip=client_ip,
+            user_agent=user_agent,
+        )
+
+
+def _unauthorized_error_message(authorization: str | None) -> str | None:
+    expected_key = config.MASTER_KEY
+    if not authorization or not authorization.startswith("Bearer "):
+        return "Invalid or missing master API key in Authorization header."
+    provided_key = authorization.split("Bearer ", 1)[1].strip()
+    if not secrets.compare_digest(provided_key, expected_key):
+        return "Unauthorized: Master API key does not match."
+    return None
 
 
 def verify_master_key(
@@ -284,35 +334,26 @@ def verify_master_key(
     request: Request | None = None,
 ) -> None:
     """Strictly validates Master API Key Bearer token and records 401 attempts."""
-    expected_key = config.MASTER_KEY
-    if not authorization or not authorization.startswith("Bearer "):
-        _record_unauthorized(
-            request,
-            "Invalid or missing master API key in Authorization header.",
-        )
+    error_message = _unauthorized_error_message(authorization)
+    if error_message is not None:
+        _record_unauthorized(request, error_message)
         raise HTTPException(
             status_code=401,
-            detail={
-                "error": {
-                    "message": "Invalid or missing master API key in Authorization header.",
-                    "type": "auth_error",
-                }
-            },
+            detail={"error": {"message": error_message, "type": "auth_error"}},
         )
-    provided_key = authorization.split("Bearer ", 1)[1].strip()
-    if not secrets.compare_digest(provided_key, expected_key):
-        _record_unauthorized(
-            request,
-            "Unauthorized: Master API key does not match.",
-        )
+
+
+async def _verify_master_key(
+    authorization: str | None = Header(None),
+    request: Request | None = None,
+) -> None:
+    """Async wrapper keeping 401 audit SQLite writes off the event loop."""
+    error_message = _unauthorized_error_message(authorization)
+    if error_message is not None:
+        await _record_unauthorized_async(request, error_message)
         raise HTTPException(
             status_code=401,
-            detail={
-                "error": {
-                    "message": "Unauthorized: Master API key does not match.",
-                    "type": "auth_error",
-                }
-            },
+            detail={"error": {"message": error_message, "type": "auth_error"}},
         )
 
 
@@ -334,7 +375,7 @@ async def list_models(
     request: Request,
     authorization: str | None = Header(None),
 ) -> dict[str, Any]:
-    verify_master_key(authorization, request=request)
+    await _verify_master_key(authorization, request=request)
     active = router.get_active_providers()
     model_entries = []
 
@@ -375,7 +416,7 @@ async def get_metrics(
     request: Request,
     authorization: str | None = Header(None),
 ) -> dict[str, Any]:
-    verify_master_key(authorization, request=request)
+    await _verify_master_key(authorization, request=request)
     db_metrics = audit_db.get_metrics()
     db_metrics["connector_id"] = config.CONNECTOR_ID
     db_metrics["scope"] = "connector"
@@ -396,7 +437,7 @@ async def get_logs(
     provider: str | None = None,
     billing: str | None = None,
 ) -> dict[str, Any]:
-    verify_master_key(authorization, request=request)
+    await _verify_master_key(authorization, request=request)
     return audit_db.get_logs(
         limit=limit,
         offset=offset,
@@ -609,7 +650,7 @@ async def _chat_completions_impl(
     *,
     vision_only: bool = False,
 ) -> Response:
-    verify_master_key(authorization, request=request)
+    await _verify_master_key(authorization, request=request)
     try:
         raw_body = await request.json()
         if not isinstance(raw_body, dict):

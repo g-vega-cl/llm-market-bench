@@ -44,9 +44,11 @@ jobs:
 
       - name: Determine command to run & verify safety window
         id: cmd
+        env:
+          INPUT_ACTION: ${{ inputs.action }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            COMMAND="${{ inputs.action }}"
+            COMMAND="$INPUT_ACTION"
           else
             COMMAND="daily-predictor"
           fi
@@ -177,21 +179,6 @@ jobs:
         run: |
           cd apps/engine
           PYTHONPATH=. ./venv/bin/python3 main.py evaluate-stock-picks
-
-      - name: Reconcile & Report System Portfolio Health (read-only)
-        if: steps.cmd.outputs.command == 'evaluate-daily-predictions' && always()
-        env:
-          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
-          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
-          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
-          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-          ALPACA_API_KEY_ACC0002: ${{ secrets.ALPACA_API_KEY_ACC0002 }}
-          ALPACA_SECRET_KEY_ACC0002: ${{ secrets.ALPACA_SECRET_KEY_ACC0002 }}
-        run: |
-          cd apps/engine
-          PYTHONPATH=. ./venv/bin/python3 main.py audit-portfolios --lookback-days 5
 
       - name: Run Weekly Stock Picker Autoresearch
         if: (steps.cmd.outputs.command == 'daily-autoresearch' || steps.cmd.outputs.command == 'stock-picker-autoresearch') && always()

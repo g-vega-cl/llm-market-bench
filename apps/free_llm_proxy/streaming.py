@@ -38,6 +38,7 @@ logger = logging.getLogger("free_llm_proxy.streaming")
 MAX_PARSE_BUFFER_BYTES = 1_048_576
 PRIME_MAX_CHUNKS = 8
 PRIME_MAX_BYTES = 65_536
+PRIME_TIMEOUT_SECONDS = 30.0
 
 #: Standard OpenAI finish_reason for incomplete output. Used when a stream stops
 #: early so strict clients treat it as truncated output rather than as a fault.
@@ -204,11 +205,11 @@ def _process_event(event: bytes, state: dict[str, Any]) -> None:
 
 
 def _event_produces(event: bytes) -> bool:
-    """True when an event carries content or a terminal marker (priming signal)."""
+    """True when an event carries content or a finish_reason (priming signal)."""
     for line in _event_lines(event):
         payload = _payload_from_line(line)
         if payload == _DONE_PAYLOAD:
-            return True
+            continue
         obj = _parse_payload(payload)
         if obj is None:
             continue
@@ -416,6 +417,7 @@ async def prime_sse_stream(
     *,
     max_chunks: int = PRIME_MAX_CHUNKS,
     max_bytes: int = PRIME_MAX_BYTES,
+    timeout_seconds: float | None = PRIME_TIMEOUT_SECONDS,
 ) -> tuple[list[Any], Any | None, bool]:
     """Read the head of an upstream stream before committing a 200 to the client.
 
@@ -429,10 +431,21 @@ async def prime_sse_stream(
     scanner = SSEScanner()
     buffered: list[Any] = []
     total = 0
+    deadline = (
+        time.monotonic() + timeout_seconds
+        if timeout_seconds is not None and timeout_seconds > 0
+        else None
+    )
 
     while len(buffered) < max_chunks and total < max_bytes:
         try:
-            chunk = await iterator.__anext__()
+            if deadline is None:
+                chunk = await iterator.__anext__()
+            else:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("stream priming deadline exceeded")
+                chunk = await asyncio.wait_for(iterator.__anext__(), timeout=remaining)
         except StopAsyncIteration:
             return buffered, None, bool(scanner.tail.strip())
 

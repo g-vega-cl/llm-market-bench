@@ -36,8 +36,10 @@ function findStat(
 /**
  * The `/` header: the question h1 and the V16 stacked micro-bar. Best/Avg/Med
  * are excess-vs-SPY returns for the Arena-eligible ranked cohort (the same
- * gate as the 180D Trustworthy chart); the toggle reads from the loader's
- * three precomputed windows and never refetches.
+ * gate as the 180D Trustworthy chart); the cohort label owns that basis
+ * (`6 books' excess vs SPY:`), and the toggle reads from the three precomputed
+ * windows and never refetches. The benchmark's own absolute return is not
+ * rendered beside the excess figures.
  */
 export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     const [windowDays, setWindowDays] = React.useState<HeaderWindowDays>(DEFAULT_WINDOW_DAYS);
@@ -46,6 +48,9 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     // Only after a visitor switches the window do the values fade in; the
     // first paint keeps the numbers at full opacity (no above-the-fold reveal).
     const statSwapClass = hasSwitched ? ' header-stat-swap' : '';
+    const cohortSize = stat?.cohortSize ?? 0;
+    const cohortLabel =
+        cohortSize === 1 ? "1 book's excess vs SPY:" : `${cohortSize} books' excess vs SPY:`;
     const metrics: Array<{ label: string; value: number | null }> = [
         { label: 'Best', value: stat?.bestExcessPct ?? null },
         { label: 'Avg', value: stat?.avgExcessPct ?? null },
@@ -85,10 +90,8 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
 
                 <span key={`cohort-${windowDays}`} className={`whitespace-nowrap${statSwapClass}`}>
                     <span className="sr-only">Arena-eligible cohort: </span>
-                    {stat?.cohortSize ?? 0} books
+                    {cohortLabel}
                 </span>
-
-                <span className="whitespace-nowrap">vs SPY</span>
 
                 {metrics.map((metric) => (
                     <span
@@ -101,11 +104,6 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                         </span>
                     </span>
                 ))}
-
-                <span key={`spy-${windowDays}`} className={`whitespace-nowrap${statSwapClass}`}>
-                    <span className="sr-only">Benchmark </span>SPY:{' '}
-                    <span className="text-accent">{formatSignedPct(stat?.spyPct ?? null)}</span>
-                </span>
 
                 <a
                     href="#trust-audits"

@@ -62,13 +62,35 @@ describe('HomepageHeaderBar', () => {
         expect(screen.getByRole('button', { name: '1D' })).toHaveAttribute('aria-pressed', 'false');
 
         const bar = screen.getByTestId('homepage-header-bar');
-        expect(bar).toHaveTextContent('vs SPY');
-        expect(bar).toHaveTextContent('Arena-eligible cohort: 6 books');
+        expect(bar).toHaveTextContent("Arena-eligible cohort: 6 books' excess vs SPY:");
+        expect(bar).not.toHaveTextContent('books vs SPY');
         expect(bar).toHaveTextContent('Best +13.62%');
         expect(bar).toHaveTextContent('Avg +6.49%');
         expect(bar).toHaveTextContent('Med +6.60%');
-        expect(bar).toHaveTextContent('Benchmark SPY: -5.86%');
+        expect(bar).not.toHaveTextContent('Benchmark');
+        expect(bar).not.toHaveTextContent('-5.86%');
         expect(screen.getByText('+13.62%')).toHaveClass('text-success');
+    });
+
+    it('uses the singular possessive for a one-book cohort', () => {
+        render(
+            <HomepageHeaderBar
+                stats={[
+                    makeStat({
+                        windowDays: 30,
+                        cohortSize: 1,
+                        bestExcessPct: 1.2,
+                        avgExcessPct: 1.2,
+                        medExcessPct: 1.2,
+                        spyPct: 2,
+                    }),
+                ]}
+            />,
+        );
+
+        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent(
+            "Arena-eligible cohort: 1 book's excess vs SPY:",
+        );
     });
 
     it('switches every number client-side and colours by sign', () => {
@@ -82,13 +104,12 @@ describe('HomepageHeaderBar', () => {
             'false',
         );
         const bar = screen.getByTestId('homepage-header-bar');
-        expect(bar).toHaveTextContent('Arena-eligible cohort: 4 books');
+        expect(bar).toHaveTextContent("Arena-eligible cohort: 4 books' excess vs SPY:");
         expect(bar).toHaveTextContent('Best -0.54%');
         expect(bar).toHaveTextContent('Avg -1.52%');
         expect(bar).toHaveTextContent('Med -1.50%');
-        expect(bar).toHaveTextContent('SPY: +2.50%');
+        expect(bar).not.toHaveTextContent('+2.50%');
         expect(screen.getByText('-1.52%')).toHaveClass('text-danger');
-        expect(screen.getByText('+2.50%')).toHaveClass('text-accent');
     });
 
     it('renders em dashes (never 0.00%) when a window has no cohort data', () => {
@@ -97,11 +118,11 @@ describe('HomepageHeaderBar', () => {
         fireEvent.click(screen.getByRole('button', { name: '1D' }));
 
         const bar = screen.getByTestId('homepage-header-bar');
-        expect(bar).toHaveTextContent('Arena-eligible cohort: 0 books');
+        expect(bar).toHaveTextContent("Arena-eligible cohort: 0 books' excess vs SPY:");
         expect(bar).toHaveTextContent('Best —');
         expect(bar).toHaveTextContent('Avg —');
         expect(bar).toHaveTextContent('Med —');
-        expect(bar).toHaveTextContent('SPY: —');
+        expect(bar).not.toHaveTextContent('SPY: —');
         expect(bar).not.toHaveTextContent('0.00%');
     });
 
@@ -109,11 +130,11 @@ describe('HomepageHeaderBar', () => {
         render(<HomepageHeaderBar stats={[]} />);
 
         const bar = screen.getByTestId('homepage-header-bar');
-        expect(bar).toHaveTextContent('0 books');
+        expect(bar).toHaveTextContent("0 books' excess vs SPY:");
         expect(bar).toHaveTextContent('Best —');
         expect(bar).toHaveTextContent('Avg —');
         expect(bar).toHaveTextContent('Med —');
-        expect(bar).toHaveTextContent('SPY: —');
+        expect(bar).not.toHaveTextContent('SPY: —');
     });
 
     it('fades the values only after a window switch, never on first paint', () => {
@@ -133,8 +154,8 @@ describe('HomepageHeaderBar', () => {
         )
             .map((el) => el.textContent)
             .join(' ');
-        expect(swappedText).toContain('Arena-eligible cohort: 4 books');
-        expect(swappedText).toContain('SPY: +2.50%');
+        expect(swappedText).toContain("Arena-eligible cohort: 4 books' excess vs SPY:");
+        expect(swappedText).toContain('Best -0.54%');
 
         // Re-clicking the active window is a no-op: no remount, no re-fade.
         fireEvent.click(screen.getByRole('button', { name: '1D' }));

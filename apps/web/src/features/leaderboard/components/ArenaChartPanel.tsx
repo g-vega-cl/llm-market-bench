@@ -101,7 +101,7 @@ function ArenaSignificanceBanner({
 
 function buildExitStatusText(payload: ArenaPayload, frame: ArenaFrame): string {
     const formatNames = (ids: string[]) =>
-        ids.map((id) => payload.portfolios[id]?.name ?? id.slice(0, 8)).join(', ');
+        ids.map((id) => payload.portfolios[id]?.name ?? id).join(', ');
 
     if (frame.exitingIds.length > 0 && frame.enteringIds.length > 0) {
         return `SWAP: OUT ${formatNames(frame.exitingIds)} -> IN ${formatNames(frame.enteringIds)}`;
@@ -275,7 +275,7 @@ export function ArenaChartPanel({
                 {!isMeasured ? (
                     <Skeleton variant="block" className="h-84" data-testid="arena-chart-skeleton" />
                 ) : totalSessions === 0 || activeCurves.length === 0 ? (
-                    <div className="h-64 flex items-center justify-center px-4 text-center text-xs font-normal text-voxel-muted">
+                    <div className="h-84 flex items-center justify-center px-4 text-center text-xs font-normal text-voxel-muted">
                         Awaiting portfolios clearing 60+ live sessions (~90 calendar days), 10+
                         trades, and 95%+ Alpaca receipt match since Dec 14.
                     </div>

@@ -254,7 +254,7 @@ function buildCurveItem(
     const fallbackExcess = status === 'exiting' ? null : row.excess_return_pct;
     return {
         portfolioId: row.portfolio_id,
-        name: meta?.name ?? row.portfolio_id.slice(0, 8),
+        name: meta?.name ?? row.portfolio_id,
         trustRank: status === 'exiting' ? null : row.trust_rank,
         status,
         color,

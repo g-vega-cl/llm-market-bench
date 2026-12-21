@@ -31,7 +31,6 @@ interface LeaderboardPageProps {
     initialLatestSeal?: DailyLedgerSeal | null;
     initialArenaPayload?: ArenaPayload;
     initialHeaderStats?: HomepageHeaderStat[];
-    comparisonFetchFn?: () => Promise<ComparisonPayload>;
 }
 
 const SWEEP_DURATION_MS = 16_000;
@@ -127,6 +126,30 @@ function advancePlaybackStep({
     };
 }
 
+function sessionPortfolioIds(payload: ArenaPayload, sessionDate: string): Set<string> {
+    return new Set((payload.dailyTop5[sessionDate] ?? []).map((r) => r.portfolio_id));
+}
+
+function setsDiffer(a: Set<string>, b: Set<string>): boolean {
+    if (a.size !== b.size) return true;
+    for (const id of a) {
+        if (!b.has(id)) return true;
+    }
+    return false;
+}
+
+function computeSwapSessionIndices(payload: ArenaPayload): Set<number> {
+    const indices = new Set<number>();
+    if (payload.sessions.length <= 1) return indices;
+    let prevIds = sessionPortfolioIds(payload, payload.sessions[0]);
+    for (let idx = 1; idx < payload.sessions.length; idx++) {
+        const currIds = sessionPortfolioIds(payload, payload.sessions[idx]);
+        if (setsDiffer(prevIds, currIds)) indices.add(idx);
+        prevIds = currIds;
+    }
+    return indices;
+}
+
 export function LeaderboardPage({
     initialData,
     initialAtmosphere,
@@ -160,16 +183,10 @@ export function LeaderboardPage({
     const totalSessions = arenaPayload.sessions.length;
     const finalIndex = Math.max(0, totalSessions - 1);
 
-    const swapSessionIndices = React.useMemo(() => {
-        const indices = new Set<number>();
-        for (let idx = 1; idx < totalSessions; idx++) {
-            const candidate = buildArenaFrame(arenaPayload, idx, 'playhead', null);
-            if (candidate.exitingIds.length > 0 || candidate.enteringIds.length > 0) {
-                indices.add(idx);
-            }
-        }
-        return indices;
-    }, [arenaPayload, totalSessions]);
+    const swapSessionIndices = React.useMemo(
+        () => computeSwapSessionIndices(arenaPayload),
+        [arenaPayload],
+    );
 
     const [playheadProgress, setPlayheadProgress] = React.useState<number>(finalIndex);
     const [isPlaying, setIsPlaying] = React.useState<boolean>(false);

@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { HumanFriendlyResponse } from './HumanFriendlyResponse';
 
 describe('HumanFriendlyResponse — uses design system', () => {
@@ -26,5 +26,33 @@ describe('HumanFriendlyResponse — uses design system', () => {
             expect(btn.className).toContain('inline-flex');
             expect(btn.className).toContain('font-bold');
         }
+    });
+
+    it('guards missing or rejecting clipboard API when copying raw JSON', async () => {
+        const originalClipboard = navigator.clipboard;
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: undefined,
+        });
+        render(<HumanFriendlyResponse response={{ ok: true }} />);
+        expect(() =>
+            fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' })),
+        ).not.toThrow();
+
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const rejectWrite = vi.fn().mockRejectedValue(new Error('Permission denied'));
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText: rejectWrite },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+        await Promise.resolve();
+        expect(rejectWrite).toHaveBeenCalledTimes(1);
+        errorSpy.mockRestore();
+
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: originalClipboard,
+        });
     });
 });

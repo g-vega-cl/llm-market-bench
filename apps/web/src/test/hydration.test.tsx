@@ -368,7 +368,6 @@ describe('SSR Hydration Symmetry Regression Suite', () => {
                                     typeof LeaderboardPage
                                 >['initialComparisonData']
                             }
-                            comparisonFetchFn={async () => mockComparisonData}
                         />
                     </Suspense>
                 </QueryClientProvider>,

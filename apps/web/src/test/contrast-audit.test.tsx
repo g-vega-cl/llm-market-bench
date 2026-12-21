@@ -68,7 +68,7 @@ const LIGHT_BG_RE =
     /\b(?:hover:)?bg-(?:white|zinc-(?:50|100|200)|gray-(?:50|100|200)|slate-(?:50|100|200)|neutral-(?:50|100|200)|stone-(?:50|100|200)|emerald-(?:50|100)|rose-(?:50|100)|red-(?:50|100)|amber-(?:50|100)|blue-(?:50|100|200)|indigo-(?:50|100)|purple-(?:50|100)|accent-light|success-light|danger-light|info-light|warning-light|electric-blue-(?:50|100)|deep-purple-(?:50|100)|cyber-yellow-(?:50|100))(?:\b|\/)/;
 
 const UNDEFINED_TOKEN_RE =
-    /\b(?:bg-primary|text-primary|text-primary-foreground|text-muted-foreground|text-foreground|hover:text-foreground|bg-card|bg-muted|bg-background|border-border|divide-border|bg-zinc-55|text-zinc-905|text-zinc-250|text-zinc-650|border-zinc-150|bg-zinc-850|border-zinc-850|hover:bg-zinc-850|border-slate-850|bg-slate-850|text-slate-850|glow-red)\b/;
+    /\b(?:bg-primary|text-primary|text-primary-foreground|text-muted-foreground|text-foreground|hover:text-foreground|bg-card|bg-muted|bg-background|border-border|divide-border|bg-zinc-55|text-zinc-905|text-zinc-250|text-zinc-650|border-zinc-150|bg-zinc-850|border-zinc-850|hover:bg-zinc-850|border-slate-850|bg-slate-850|text-slate-850|glow-red|scrollbar-thumb-zinc-[0-9]+)\b/;
 
 const BARE_COLOR_UTILITY_RE =
     /(?:^|[\s"'`])(text|bg|fill|stroke)-(?:zinc|gray|slate|neutral|stone|red|rose|amber|yellow|emerald|green|teal|cyan|sky|blue|indigo|purple|pink|electric-blue|deep-purple|cyber-yellow|alert-red|neon-green|voxel)-[a-z0-9-]+/g;
@@ -127,9 +127,59 @@ function extractJsxTags(text: string, tagName: string): Array<{ line: number; ta
     return results;
 }
 
+function advanceInsideQuote(
+    tag: string,
+    index: number,
+    quote: string,
+): { nextIndex: number; quote: string | null } {
+    const ch = tag[index];
+    if (quote === '`' && ch === '$' && tag[index + 1] === '{') {
+        return { nextIndex: scanBalancedBraceEnd(tag, index + 1), quote };
+    }
+    return { nextIndex: index, quote: ch === quote ? null : quote };
+}
+
+function scanBalancedBraceEnd(tag: string, openBraceIndex: number): number {
+    let depth = 0;
+    let quote: string | null = null;
+    for (let i = openBraceIndex; i < tag.length; i++) {
+        const ch = tag[i];
+        if (ch === '\\') {
+            i++;
+            continue;
+        }
+        if (quote) {
+            const res = advanceInsideQuote(tag, i, quote);
+            i = res.nextIndex;
+            quote = res.quote;
+            continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') {
+            quote = ch;
+        } else if (ch === '{') {
+            depth++;
+        } else if (ch === '}') {
+            depth--;
+            if (depth === 0) return i;
+        }
+    }
+    return tag.length - 1;
+}
+
 function extractClassNameProp(tag: string): string {
-    const match = /\bclassName=(?:"([^"]*)"|'([^']*)'|\{(`[^}]*`|"[^"]*"|'[^']*')\})/.exec(tag);
-    return match?.[1] ?? match?.[2] ?? match?.[3] ?? '';
+    const match = /\bclassName\s*=\s*/.exec(tag);
+    if (!match) return '';
+    const start = match.index + match[0].length;
+    const ch = tag[start];
+    if (ch === '"' || ch === "'") {
+        const end = tag.indexOf(ch, start + 1);
+        return end === -1 ? '' : tag.slice(start + 1, end);
+    }
+    if (ch === '{') {
+        const end = scanBalancedBraceEnd(tag, start);
+        return tag.slice(start + 1, end);
+    }
+    return '';
 }
 
 function isColorUtilityToken(token: string): boolean {

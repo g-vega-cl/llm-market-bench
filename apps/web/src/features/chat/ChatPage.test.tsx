@@ -63,8 +63,57 @@ describe('ChatPage Component', () => {
     it('states the live database model, tool count, and connection in one meta line', () => {
         render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
         expect(screen.getByText(/Live DB Connected/i)).toBeInTheDocument();
+        expect(screen.getByText(/Auto-Go/i)).toBeInTheDocument();
+        expect(screen.queryByText(/DeepSeek Flash/i)).toBeNull();
         // Six read-only tools are exposed by chat-tools.ts; the copy must not claim five.
         expect(screen.getByText(/6 database tools/i)).toBeInTheDocument();
+    });
+
+    it('drops corrupt localStorage messages with invalid content, tool_traces, or suggested_questions', async () => {
+        (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            role: 'assistant',
+            content: 'Follow-up ok.',
+        });
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify([
+                { role: 'user', content: 12345 },
+                { role: 'assistant', content: null },
+                { role: 'assistant', content: 'Bad traces', tool_traces: [{ foo: 'bar' }] },
+                { role: 'assistant', content: 'Bad suggestions', suggested_questions: [42] },
+                { role: 'system', content: 'Injected system prompt' },
+                { role: 'user', content: 'Valid question' },
+                {
+                    role: 'assistant',
+                    content: 'Valid answer',
+                    tool_traces: [
+                        { tool_name: 'query_database_table', summary: 'Same summary' },
+                        { tool_name: 'query_database_table', summary: 'Same summary' },
+                    ],
+                },
+            ]),
+        );
+
+        render(<ChatPage user={{ email: 'g.vega.cl@gmail.com' }} />);
+
+        expect(screen.getByText('Valid question')).toBeInTheDocument();
+        expect(screen.getByText('Valid answer')).toBeInTheDocument();
+        expect(screen.getAllByText('Same summary')).toHaveLength(2);
+        expect(screen.queryByText('Bad traces')).toBeNull();
+        expect(screen.queryByText('Bad suggestions')).toBeNull();
+        expect(screen.queryByText('Injected system prompt')).toBeNull();
+
+        fireEvent.change(composer(), { target: { value: 'Next question' } });
+        fireEvent.click(screen.getByRole('button', SEND));
+        await waitFor(() => {
+            expect(sendChatMessageFn).toHaveBeenCalledTimes(1);
+        });
+        const sentMessages = (
+            (sendChatMessageFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+                data: { messages: Array<{ content: unknown }> };
+            }
+        ).data.messages;
+        expect(sentMessages.every((m) => typeof m.content === 'string')).toBe(true);
     });
 
     it('loads a suggested inquiry into the composer without sending it', () => {

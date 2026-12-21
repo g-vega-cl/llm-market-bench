@@ -320,10 +320,19 @@ test('fetchPositions merges long positions and open short trades with correct si
     const mockDecisions = [
         {
             ticker: 'XLK',
+            model_name: 'sys-sector-ls-30d',
             reasoning: 'Strong tech momentum',
             signal: 'BUY',
             created_at: '2026-10-01T12:00:00Z',
             trade_id: 'trade-long-1',
+        },
+        {
+            ticker: 'XLK',
+            model_name: 'other-model',
+            reasoning: 'Must not leak from another portfolio',
+            signal: 'BUY',
+            created_at: '2026-10-01T13:00:00Z',
+            trade_id: 'trade-other',
         },
     ];
 

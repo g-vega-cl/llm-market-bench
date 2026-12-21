@@ -25,25 +25,33 @@ async function fetchMemoriesAndCausal(
     let memQuery = client
         .from('memories')
         .select(
-            'id, title, content, tickers, tags, importance_score, possible_scenarios, metadata, created_at',
+            'id, content, memory_type, status, target_date, relevance_score, importance_score, metadata, created_at',
         );
     if (ticker) {
-        memQuery = memQuery.contains('tickers', [ticker]);
+        memQuery = memQuery.ilike('content', `%${ticker}%`);
     }
     if (query) {
-        memQuery = memQuery.ilike('title', `%${query}%`);
+        memQuery = memQuery.ilike('content', `%${query}%`);
     }
     memQuery = memQuery.order('created_at', { ascending: false });
     const memRes = await memQuery.limit(limit);
+    if (memRes.error) {
+        throw new Error(`memories query failed: ${formatDbErrorMessage(memRes.error)}`);
+    }
 
     let causalRecords: Record<string, unknown>[] = [];
     if (ticker) {
         const causeQuery = client
             .from('cause_and_effect')
-            .select('*')
-            .contains('tickers', [ticker])
+            .select('id, event_id, analysis, market_outcome, confidence, tags, created_at')
+            .contains('tags', [ticker])
             .limit(5);
         const causeRes = await causeQuery;
+        if (causeRes.error) {
+            throw new Error(
+                `cause_and_effect query failed: ${formatDbErrorMessage(causeRes.error)}`,
+            );
+        }
         causalRecords = causeRes.data || [];
     }
 
@@ -54,12 +62,12 @@ async function fetchMemoriesAndCausal(
         >;
         return {
             id: m.id,
-            title: m.title,
             content: m.content,
-            tickers: m.tickers,
-            tags: m.tags,
+            memory_type: m.memory_type,
+            status: m.status,
+            target_date: m.target_date,
+            relevance_score: m.relevance_score,
             importance_score: m.importance_score,
-            possible_scenarios: m.possible_scenarios,
             historical_parallel: meta.historical_parallel || null,
             created_at: m.created_at,
         };
@@ -430,7 +438,10 @@ async function fetchChatMemoriesFromDb(
 
     query = query.order('created_at', { ascending: false });
     const res = await query.limit(limit);
-    return (res as { data: Record<string, unknown>[] | null }).data || [];
+    if (res.error) {
+        throw new Error(`chat_memories query failed: ${formatDbErrorMessage(res.error)}`);
+    }
+    return res.data || [];
 }
 
 export async function executeGetMySavedThesesTool(

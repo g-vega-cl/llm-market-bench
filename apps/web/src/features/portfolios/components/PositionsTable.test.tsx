@@ -343,4 +343,29 @@ describe('PositionsTable', () => {
         expect(screen.getByText(/Sold Short:/i)).toBeInTheDocument();
         expect(screen.getByText(/9:35:00 AM ET/)).toBeInTheDocument();
     });
+
+    it('supports keyboard sort buttons with aria-sort and Enter/Space row expansion with aria-expanded', () => {
+        render(<PositionsTable positions={mockPositions} />);
+
+        const investedBtn = screen.getByRole('button', { name: /Invested/i });
+        const investedHead = investedBtn.closest('th') as HTMLElement;
+        expect(investedHead).toHaveAttribute('aria-sort', 'none');
+
+        fireEvent.click(investedBtn);
+        expect(investedHead).toHaveAttribute('aria-sort', 'descending');
+        fireEvent.click(investedBtn);
+        expect(investedHead).toHaveAttribute('aria-sort', 'ascending');
+
+        const aaplRow = screen.getByTestId('position-row-AAPL');
+        expect(aaplRow).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.keyDown(aaplRow, { key: 'Enter' });
+        expect(aaplRow).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByText('Strong iPhone sales and services growth.')).toBeInTheDocument();
+
+        fireEvent.keyDown(aaplRow, { key: ' ' });
+        expect(aaplRow).toHaveAttribute('aria-expanded', 'false');
+        expect(
+            screen.queryByText('Strong iPhone sales and services growth.'),
+        ).not.toBeInTheDocument();
+    });
 });

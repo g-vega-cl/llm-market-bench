@@ -3,6 +3,7 @@ import type {
     PortfolioPerformance,
     PositionWithReasoning,
 } from '@llm-market-bench/database';
+import { modelForPortfolioSlot, normalizeModelOwnerId } from '~/config/models';
 import { getDbServerClient } from '~/lib/db';
 import { isActiveOwnerId, isAutoresearchPortfolio, isSystemPortfolio } from '../lib/config';
 
@@ -220,16 +221,31 @@ async function buildShortPositions(
     });
 }
 
+function buildAllowedModelKeys(ownerId: string | null): Set<string> {
+    const keys = new Set<string>();
+    if (!ownerId) return keys;
+    const normOwner = normalizeModelOwnerId(ownerId);
+    if (normOwner) keys.add(normOwner);
+    const resolved = modelForPortfolioSlot(ownerId);
+    if (resolved) {
+        const normResolved = normalizeModelOwnerId(resolved);
+        if (normResolved) keys.add(normResolved);
+    }
+    return keys;
+}
+
 async function fetchTickerReasoningMap(
     db: ReturnType<typeof getDbServerClient>,
     allTickers: string[],
+    ownerId: string | null,
 ): Promise<Map<string, string>> {
     const reasoningMap = new Map<string, string>();
-    if (allTickers.length === 0) return reasoningMap;
+    const allowedModelKeys = buildAllowedModelKeys(ownerId);
+    if (allTickers.length === 0 || allowedModelKeys.size === 0) return reasoningMap;
 
     const { data: decisions, error: decError } = await db
         .from('decisions')
-        .select('ticker, reasoning, signal, created_at, trade_id')
+        .select('ticker, reasoning, signal, model_name, created_at, trade_id')
         .in('ticker', allTickers)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -237,6 +253,10 @@ async function fetchTickerReasoningMap(
     if (decError) throw decError;
 
     for (const d of decisions || []) {
+        const decisionModelKey = normalizeModelOwnerId(
+            (d as { model_name?: string | null }).model_name,
+        );
+        if (!decisionModelKey || !allowedModelKeys.has(decisionModelKey)) continue;
         if (!reasoningMap.has(d.ticker)) {
             reasoningMap.set(d.ticker, d.reasoning);
         }
@@ -282,7 +302,8 @@ export async function fetchPositions(portfolioId: string): Promise<PositionWithR
         ),
     ) as string[];
 
-    const reasoningMap = await fetchTickerReasoningMap(db, allTickers);
+    const ownerId = longPositions[0]?.owner_id ?? shortPositions[0]?.owner_id ?? null;
+    const reasoningMap = await fetchTickerReasoningMap(db, allTickers, ownerId);
     const combinedPositions = [...longPositions, ...shortPositions].map((pos) => ({
         ...pos,
         reasoning:

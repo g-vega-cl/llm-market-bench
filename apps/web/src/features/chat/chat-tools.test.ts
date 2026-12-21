@@ -194,4 +194,121 @@ describe('chat recent market news tools', () => {
         expect(res.trace.tool_name).toBe('get_recent_market_news');
         expect(JSON.parse(res.result).recent_market_news).toHaveLength(1);
     });
+
+    it('orders daily_stock_picks by target_date by default', async () => {
+        const order = vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+        });
+        const client = {
+            from: vi.fn().mockReturnValue({
+                select: vi.fn().mockReturnValue({ order }),
+            }),
+        };
+
+        await executeDatabaseQueryTool({ table_name: 'daily_stock_picks' }, client);
+        expect(order).toHaveBeenCalledWith('target_date', { ascending: false });
+    });
+
+    it('queries real memories and cause_and_effect columns and surfaces DB errors', async () => {
+        const queries: Array<{ table: string; cols: string; filters: string[] }> = [];
+        const resolveTableLimit = (table: string, memError: unknown, causeError: unknown) => {
+            if (table === 'memories') {
+                return memError
+                    ? { data: null, error: memError }
+                    : {
+                          data: [
+                              {
+                                  id: 'm1',
+                                  content: 'NVDA supply chain note',
+                                  memory_type: 'MARKET_EVENT',
+                                  status: 'ACTIVE',
+                                  target_date: null,
+                                  relevance_score: 0.9,
+                                  importance_score: 8,
+                                  metadata: { historical_parallel: '2020' },
+                                  created_at: '2026-12-01',
+                              },
+                          ],
+                          error: null,
+                      };
+            }
+            return causeError
+                ? { data: null, error: causeError }
+                : {
+                      data: [{ id: 'c1', event_id: 'e1', analysis: 'Link', tags: ['NVDA'] }],
+                      error: null,
+                  };
+        };
+        const makeClient = (memError: unknown = null, causeError: unknown = null) => ({
+            from: vi.fn((table: string) => {
+                const entry = { table, cols: '', filters: [] as string[] };
+                queries.push(entry);
+                const chain = {
+                    select: (cols: string) => {
+                        entry.cols = cols;
+                        return chain;
+                    },
+                    contains: (col: string, val: unknown) => {
+                        entry.filters.push(`contains:${col}=${JSON.stringify(val)}`);
+                        return chain;
+                    },
+                    ilike: (col: string, val: unknown) => {
+                        entry.filters.push(`ilike:${col}=${String(val)}`);
+                        return chain;
+                    },
+                    order: () => chain,
+                    limit: async () => resolveTableLimit(table, memError, causeError),
+                };
+                return chain;
+            }),
+        });
+
+        const ok = await executeChatTool(
+            'search_memories_and_theses',
+            { ticker: 'NVDA', query: 'supply' },
+            makeClient(),
+        );
+        expect(JSON.parse(ok.result).memories_found).toBe(1);
+        expect(queries[0].cols).not.toContain('title');
+        expect(queries[0].cols).not.toContain('tickers');
+        expect(queries[0].cols).not.toContain('possible_scenarios');
+        expect(queries[0].filters).toContain('ilike:content=%NVDA%');
+        expect(queries[0].filters).toContain('ilike:content=%supply%');
+        expect(queries[1].table).toBe('cause_and_effect');
+        expect(queries[1].cols).not.toContain('*');
+        expect(queries[1].filters).toContain('contains:tags=["NVDA"]');
+
+        const memErr = await executeChatTool(
+            'search_memories_and_theses',
+            { ticker: 'NVDA' },
+            makeClient({ message: 'memories 400' }),
+        );
+        expect(JSON.parse(memErr.result).error).toContain('memories 400');
+
+        const causeErr = await executeChatTool(
+            'search_memories_and_theses',
+            { ticker: 'NVDA' },
+            makeClient(null, { message: 'cause 400' }),
+        );
+        expect(JSON.parse(causeErr.result).error).toContain('cause 400');
+    });
+
+    it('surfaces DB errors in get_my_saved_theses instead of returning empty array', async () => {
+        const client = {
+            from: vi.fn().mockReturnValue({
+                select: vi.fn().mockReturnValue({
+                    eq: vi.fn().mockReturnThis(),
+                    order: vi.fn().mockReturnValue({
+                        limit: vi.fn().mockResolvedValue({
+                            data: null,
+                            error: { message: 'saved theses failed' },
+                        }),
+                    }),
+                }),
+            }),
+        };
+
+        const out = await executeChatTool('get_my_saved_theses', {}, client, 'user-1');
+        expect(JSON.parse(out.result).error).toContain('saved theses failed');
+    });
 });

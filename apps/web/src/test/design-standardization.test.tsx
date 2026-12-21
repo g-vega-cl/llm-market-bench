@@ -31,7 +31,6 @@ import { HeroPredictionCard } from '~/features/daily-predictions/components/Hero
 import { DailyPredictionsBacktestPage } from '~/features/daily-predictions/pages/DailyPredictionsBacktestPage';
 import { LiveAgentConsole } from '~/features/home/components/LiveAgentConsole';
 import { HomePage, type HomePageData } from '~/features/home/pages/HomePage';
-import { LeaderboardCards } from '~/features/leaderboard/components/LeaderboardCards';
 import { LabDirectoryView } from '~/routes/lab';
 
 vi.mock('@tanstack/react-router', async () => {
@@ -297,73 +296,6 @@ describe('Design Standardization: Typography & Box Sizing', () => {
             const header = container.querySelector('header');
             expect(header).not.toBeNull();
             expect(header?.className).not.toMatch(/\bmb-[0-9]+/);
-        });
-
-        it('LeaderboardCards keeps the three card numbers and leaves idle rows unranked', () => {
-            const row = (over: Record<string, unknown>) => ({
-                model_name: 'sys-test',
-                entity_type: 'system',
-                total_equity: 10000,
-                return_pct: 0,
-                realized_pnl: 0,
-                win_rate: 50,
-                total_trades: 0,
-                average_confidence: null,
-                conviction_score: null,
-                api_success_rate: 100,
-                trading_activity_rate: 0,
-                trading_performance_score: 0,
-                reasoning_quality_score: null,
-                consistency_score: 50,
-                up_days: 0,
-                active_days: 0,
-                composite_score: 0,
-                ...over,
-            });
-            const { container } = render(
-                <LeaderboardCards
-                    category="all"
-                    counts={{ all: 2, llm: 0, system: 2 }}
-                    rows={
-                        [
-                            row({
-                                model_name: 'sys-active',
-                                portfolio_id: 'p-active',
-                                rank: 1,
-                                is_active: true,
-                                return_pct: 4.03,
-                                win_rate: 50,
-                                realized_pnl: 0,
-                            }),
-                            row({
-                                model_name: 'sys-idle',
-                                portfolio_id: 'p-idle',
-                                rank: undefined,
-                                is_active: false,
-                            }),
-                        ] as never
-                    }
-                    plottedIds={[]}
-                    benchmarkTicker="SPY"
-                    benchmarkReturnPct={-6.18}
-                    currentPage={1}
-                    pageSize={10}
-                    totalCount={2}
-                    sortField="return_pct"
-                    sortOrder="desc"
-                    onCategoryChange={() => undefined}
-                    onSortChange={() => undefined}
-                    onPageChange={() => undefined}
-                    onTogglePlot={() => undefined}
-                />,
-            );
-            expect(container.textContent).toContain('#1');
-            expect(container.textContent).toContain('No trades this window');
-            expect(container.textContent).toContain('Realized');
-            expect(container.textContent).toContain('vs SPY');
-            expect(container.textContent).not.toContain('Win Rate');
-            expect(container.textContent).not.toContain('Up Days');
-            expect(container.innerHTML).not.toMatch(/min-h-\[/);
         });
 
         it('DailyMetricsOverview enforces equal-sized items-stretch grid without text-2xl', () => {

@@ -366,6 +366,31 @@ describe('ArenaChartPanel', () => {
         }
     });
 
+    it('matches empty state height to skeleton height (h-84) to avoid CLS', () => {
+        const emptyPayload: ArenaPayload = {
+            sessions: [],
+            dailyTop5: {},
+            excessSeries: {},
+            trades: [],
+            portfolios: {},
+        };
+        const emptyFrame = buildArenaFrame(emptyPayload, 0, 'playhead', null);
+        render(
+            <ArenaChartPanel
+                payload={emptyPayload}
+                frame={emptyFrame}
+                trustAudits={{}}
+                isPlaying={false}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+        const emptyText = screen.getByText(/Awaiting portfolios clearing 60\+ live sessions/i);
+        expect(emptyText).toHaveClass('h-84');
+    });
+
     it('captures the pointer while scrubbing so leaving the SVG does not break drag, and isolates a curve on mouse hover', () => {
         const onScrub = vi.fn();
         const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);

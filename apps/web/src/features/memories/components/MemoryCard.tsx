@@ -122,6 +122,17 @@ export function MemoryCard({ memory }: MemoryCardProps) {
     const [isExpanded, setIsExpanded] = React.useState(false);
     const [selectedAsset, setSelectedAsset] = React.useState<DiscoveredAsset | null>(null);
 
+    React.useEffect(() => {
+        if (!selectedAsset) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setSelectedAsset(null);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [selectedAsset]);
+
     const scenarios = React.useMemo<StructuredScenario[]>(() => {
         if (memory.metadata?.scenarios && Array.isArray(memory.metadata.scenarios)) {
             return memory.metadata.scenarios;
@@ -940,94 +951,61 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                 </div>
             )}
 
-            {/* Asset Detail Modal */}
+            {/* In-flow Asset Detail Slot (design-spec §10.3: zero blocking modals) */}
             {selectedAsset && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-6 bg-black/50"
-                    onClick={() => setSelectedAsset(null)}
+                <section
+                    aria-label={`Asset details for ${selectedAsset.ticker}`}
+                    data-testid="memory-asset-detail-panel"
+                    className="voxel-trough flex flex-col gap-4 p-4 rounded-none"
                 >
-                    <div
-                        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-voxel-surface rounded-none shadow-lg border border-voxel-bevel-hi"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        {/* Header */}
-                        <div className="flex items-center justify-between p-4 border-b border-voxel-bevel-hi">
-                            <div className="flex items-center gap-3">
-                                <div>
-                                    <h3 className="text-sm font-bold text-voxel-ink">
-                                        ${selectedAsset.ticker}
-                                    </h3>
-                                    <p className="text-xs text-voxel-muted uppercase">
-                                        {selectedAsset.name}
-                                    </p>
-                                </div>
-                            </div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                colorScheme="neutral"
-                                size="sm"
-                                onClick={() => setSelectedAsset(null)}
-                                aria-label="Close asset details"
-                            >
-                                <svg
-                                    className="w-4 h-4 text-voxel-muted"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                    aria-hidden="true"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                            </Button>
+                    <div className="flex items-center justify-between gap-2 border-b border-voxel-bevel-hi pb-2">
+                        <div className="flex flex-col min-w-0">
+                            <h3 className="text-sm font-bold text-voxel-ink">
+                                ${selectedAsset.ticker}
+                            </h3>
+                            <p className="text-xs font-normal text-voxel-muted uppercase truncate">
+                                {selectedAsset.name}
+                            </p>
                         </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            colorScheme="neutral"
+                            size="sm"
+                            onClick={() => setSelectedAsset(null)}
+                            aria-label="Close asset details"
+                        >
+                            Close
+                        </Button>
+                    </div>
 
-                        {/* Content */}
-                        <div className="p-4 md:p-6 flex flex-col gap-3">
-                            <div>
-                                <h4 className="text-sm font-bold text-voxel-ink uppercase tracking-wide mb-2">
-                                    Investment Thesis
-                                </h4>
-                                <div className="text-xs font-normal text-voxel-ink leading-relaxed whitespace-pre-wrap max-h-[50vh] overflow-y-auto pr-2">
-                                    {selectedAsset.reason}
-                                </div>
-                            </div>
-
-                            {/* Action Buttons */}
-                            <div className="flex flex-col sm:flex-row gap-3 mt-4 pt-4 border-t border-voxel-bevel-hi">
-                                <Link
-                                    to="/chat"
-                                    search={{ ticker: selectedAsset.ticker }}
-                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-voxel-trough text-sm font-bold rounded-none transition-colors shadow-sm"
-                                >
-                                    Ask AI Gateway (${selectedAsset.ticker}) →
-                                </Link>
-                                <a
-                                    href={`https://finance.yahoo.com/quote/${selectedAsset.ticker}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-voxel-elevated hover:bg-voxel-trough text-voxel-ink border border-voxel-bevel-hi text-sm font-bold rounded-none transition-colors"
-                                >
-                                    View on Yahoo Finance
-                                </a>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    colorScheme="neutral"
-                                    size="md"
-                                    onClick={() => setSelectedAsset(null)}
-                                >
-                                    Close
-                                </Button>
-                            </div>
+                    <div className="flex flex-col gap-2">
+                        <h4 className="text-sm font-bold text-voxel-ink uppercase tracking-wide">
+                            Investment Thesis
+                        </h4>
+                        <div className="text-xs font-normal text-voxel-ink leading-relaxed whitespace-pre-wrap">
+                            {selectedAsset.reason}
                         </div>
                     </div>
-                </div>
+
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-voxel-bevel-hi">
+                        <Link
+                            to="/chat"
+                            search={{ ticker: selectedAsset.ticker }}
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-voxel-trough text-sm font-bold rounded-none transition-colors shadow-sm whitespace-nowrap"
+                        >
+                            Ask AI Gateway (${selectedAsset.ticker}) →
+                        </Link>
+                        <a
+                            href={`https://finance.yahoo.com/quote/${selectedAsset.ticker}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-voxel-elevated hover:bg-voxel-trough text-voxel-ink border border-voxel-bevel-hi text-sm font-bold rounded-none transition-colors whitespace-nowrap"
+                        >
+                            View on Yahoo Finance
+                        </a>
+                    </div>
+                </section>
             )}
         </Card>
     );

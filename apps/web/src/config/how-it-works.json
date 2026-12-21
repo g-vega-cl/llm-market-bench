@@ -33,10 +33,10 @@
         "bullets": [
             "Asynchronous Chunk Batching: Splits newsletter content into parallel batches of 20 chunks.",
             "Semantic Grouping: Embeds and clusters events via pgvector cosine similarity (threshold `0.75`), protected by `1.2s` call-interval throttling and 4-attempt exponential backoff.",
-            "Weighted Consensus: Promotes events based on cumulative model weight and voting (threshold `2.0`; weights explicit for all 6 models per `core/config.py:MODEL_WEIGHTS`, including `MiniMax-M3.1-Flash` — fixed 2026-08-27).",
+            "Weighted Consensus: Promotes events based on cumulative model weight and voting (threshold `2.0`; weights explicit for all 6 models including `MiniMax-M3.1-Flash`).",
             "Concurrent Group Promotion: Synthesizes and promotes qualifying event groups concurrently using `asyncio.Semaphore(3)`, dramatically accelerating consensus during heavy event volume without triggering provider rate limits.",
-            "Temporal Deduplication: Discards duplicate events within a recency window — dedup now `0.90` via `MEMORY_DEDUP_THRESHOLD`, decoupled from grouping `0.75` (fix 2026-08-27 for ID-collision bug `4685e74f`/`b2174ca9`).",
-            "Pre-Discovery Early Dedup: Checks for duplicates before launching `DiscoveryAgent`, skipping redundant asset searches and reusing vector embeddings (fix 2026-09-01).",
+            "Temporal Deduplication: Discards duplicate events within a recency window using a `0.90` dedup threshold, decoupled from the `0.75` semantic grouping threshold.",
+            "Pre-Discovery Early Dedup: Checks for duplicates before launching `DiscoveryAgent`, skipping redundant asset searches and reusing vector embeddings.",
             "Two-Stage Adversarial Debate (`gpt-6-luna`): Stage 1 (Red-Team Challenger) stress-tests the event against counter-theses and pre-mortem failure modes; Stage 2 (Arbiter) synthesizes hedged scenarios, actionable FMP trading plans, and persists `metadata.debate`.",
             "Relationship Analysis: Maps parent/child relationships in the event graph."
         ],
@@ -50,7 +50,7 @@
         "description": "The second pass receives newsletter summaries, portfolio context, and the synthesized macro events.",
         "bullets": [
             "Parallel LLM Analysis: OpenAI, Claude, Gemini, DeepSeek, and MiniMax analyze context in parallel to propose trades.",
-            "Universal Tool Auditing: Wraps every tool execution with wall-clock timing, emits warning logs (`[tool_audit] Slow tool:`) for calls exceeding $5000\\text{ms}$, and non-blockingly streams duration metrics to the PostgreSQL analytical archive database.",
+            "Universal Tool Auditing: Wraps every tool execution with wall-clock timing, emits warning logs (`[tool_audit] Slow tool:`) for calls exceeding 5000ms, and non-blockingly streams duration metrics to the PostgreSQL analytical archive database.",
             "Defensive Tool Dispatch: Safely resolves both `\"ticker\"` and `\"symbol\"` keys, gracefully rejecting missing tickers instead of crashing batches with `KeyError`.",
             "FMP Tier Caching: Automatically detects and caches 402/403 subscription restrictions on quarterly key metrics, defaulting subsequent ticker lookups to annual data without making redundant failing calls.",
             "PromptFactory: Builds semantically identical instructions for model comparability.",
@@ -69,7 +69,7 @@
             "4-Layer Enforcement: Strengthens prompts, injects portfolio truth, and verifies tool usage.",
             "Hard Tool Enforcement: Verifies trading calculations are actual tool calls, not text claims.",
             "Ownership Pre-Validation: Rejects SELL signals for unheld positions.",
-            "50% Confidence Penalty: Deducts confidence points for signals missing tool calls."
+            "Hard Tool Rejection: Rejects signals missing verified tool calls (`REJECTED_TOOL_USAGE`)."
         ],
         "tags": ["Deterministic Gates", "RAG Context", "Tool Enforcement"],
         "icon": "05"
@@ -97,13 +97,12 @@
         "description": "The pipeline closes the loop by auditing historical results and updating system memories.",
         "bullets": [
             "Manager Agent: Runs post-mortems at 5, 14, and 30 days to store lessons learned.",
-            "Contrarian Agent: Checks crowded trades and issues counter-positioning.",
             "Cause & Effect Analysis: Audits retrospective price impact of AI trading signals.",
             "Market Feeling: Runs sentiment analysis after execution to capture the daily market vibe.",
-            "Missed Gainers Post-Mortem: Audits top daily, weekly, and monthly market winners against internal predictions using `gpt-6-luna` with thinking, generating actionable lessons for missed breakouts (see [[entities/gainers-postmortem]]).",
-            "Isolated Single-Stock Execution: Executes the [[entities/lin-renko-agent]] pipeline on its dedicated `$10,000` isolated ledger."
+            "Missed Gainers Post-Mortem: Audits top daily, weekly, and monthly market winners against internal predictions using `gpt-6-luna` with thinking, generating actionable lessons for missed breakouts.",
+            "Isolated Single-Stock Execution: Executes the Lin Renko Agent pipeline on its dedicated `$10,000` isolated ledger."
         ],
-        "tags": ["Manager Agent", "Contrarian Agent", "Cause & Effect"],
+        "tags": ["Manager Agent", "Cause & Effect"],
         "icon": "07"
     }
 ]

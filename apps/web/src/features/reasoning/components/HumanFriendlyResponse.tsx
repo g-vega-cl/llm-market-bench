@@ -2,6 +2,13 @@ import { Button } from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { DataCard } from './DataCard';
 
+function copyToClipboard(text: string): void {
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    navigator.clipboard.writeText(text).catch((err) => {
+        console.error('Clipboard copy failed:', err);
+    });
+}
+
 function RawJsonBlock({ value, label }: { value: unknown; label: string }) {
     const serialized = JSON.stringify(value, null, 2);
     return (
@@ -15,8 +22,7 @@ function RawJsonBlock({ value, label }: { value: unknown; label: string }) {
                     size="sm"
                     variant="outline"
                     colorScheme="neutral"
-                    onClick={() => navigator.clipboard.writeText(serialized)}
-                    className="rounded-none text-sm font-bold"
+                    onClick={() => copyToClipboard(serialized)}
                 >
                     {label}
                 </Button>
@@ -66,7 +72,7 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
                             variant={activeTab === key ? 'solid' : 'outline'}
                             colorScheme={activeTab === key ? 'accent' : 'neutral'}
                             onClick={() => setActiveTab(key)}
-                            className="whitespace-nowrap rounded-none text-sm font-bold"
+                            className="whitespace-nowrap"
                         >
                             {key.replace(/_/g, ' ')}
                         </Button>

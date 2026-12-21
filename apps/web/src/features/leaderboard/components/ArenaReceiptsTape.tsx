@@ -162,7 +162,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     // during render lands the class in the same commit the card mounts.
     const enteringReceiptIds = useEnteringReceiptIds(frame.visibleTrades.map((trade) => trade.id));
     const selectedName = selectedPortfolioId
-        ? (payload.portfolios[selectedPortfolioId]?.name ?? selectedPortfolioId.slice(0, 8))
+        ? (payload.portfolios[selectedPortfolioId]?.name ?? selectedPortfolioId)
         : null;
 
     const subtitle =
@@ -251,8 +251,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                             key={trade.id}
                             trade={trade}
                             modelName={
-                                payload.portfolios[trade.portfolio_id]?.name ??
-                                trade.portfolio_id.slice(0, 8)
+                                payload.portfolios[trade.portfolio_id]?.name ?? trade.portfolio_id
                             }
                             swatchClass={colors[trade.portfolio_id]?.swatchClass ?? 'bg-accent'}
                             anchorAddress={latestSeal?.anchor_address}

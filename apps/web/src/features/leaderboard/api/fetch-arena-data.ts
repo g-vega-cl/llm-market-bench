@@ -49,6 +49,7 @@ interface RawTradeRow {
     alpaca_status: string | null;
     alpaca_order_id: string | null;
     decision_id: string | null;
+    reasoning?: string | null;
 }
 
 interface RawDecisionRow {
@@ -206,13 +207,21 @@ function indexAnchors(rows: RawAnchorRow[]): Map<string, RawAnchorRow> {
     return map;
 }
 
+function cleanTradeSnapshotReasoning(raw: string | null | undefined): string | null {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('session-')) return null;
+    return trimmed;
+}
+
 function toArenaTradeReceipt(
     t: RawTradeRow,
     ownerId: string,
     reasons: DecisionIndex,
     anchors: Map<string, RawAnchorRow>,
 ): ArenaTradeReceipt {
-    const rawReason = resolveReasoningForTrade(t, ownerId, reasons);
+    const rawReason =
+        cleanTradeSnapshotReasoning(t.reasoning) ?? resolveReasoningForTrade(t, ownerId, reasons);
     const anchor = anchors.get(t.id);
     const lag = anchor?.anchor_lag_seconds;
     return {
@@ -242,7 +251,7 @@ async function fetchArenaTradeReceipts(
         let tradesQuery = db
             .from('trades')
             .select(
-                'id, portfolio_id, ticker, signal, quantity, price, executed_at, alpaca_status, alpaca_order_id, decision_id',
+                'id, portfolio_id, ticker, signal, quantity, price, executed_at, alpaca_status, alpaca_order_id, decision_id, reasoning',
             )
             .in('portfolio_id', portfolioIds);
 

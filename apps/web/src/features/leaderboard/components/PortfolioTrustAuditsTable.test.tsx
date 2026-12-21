@@ -206,4 +206,72 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.getByText('Claude Haiku 4.5')).toBeInTheDocument();
         expect(screen.getAllByText('System · 28 trades').length).toBe(5);
     });
+
+    it('uses isArenaEligible for the Arena bar count and filter', () => {
+        const audits = {
+            pEligible: makeAudit({
+                portfolio_id: 'pEligible',
+                verdict: 'NO EDGE',
+                live_days: 70,
+                total_trades: 15,
+                alpaca_match_pct: 98,
+                auditor_passed: true,
+            }),
+            pLowMatch: makeAudit({
+                portfolio_id: 'pLowMatch',
+                verdict: 'NO EDGE',
+                live_days: 70,
+                total_trades: 15,
+                alpaca_match_pct: 80,
+                auditor_passed: true,
+            }),
+            pCollecting: makeAudit({
+                portfolio_id: 'pCollecting',
+                verdict: 'COLLECTING DATA',
+                live_days: 70,
+                total_trades: 15,
+                alpaca_match_pct: 98,
+                auditor_passed: true,
+            }),
+        };
+        const metas = {
+            pEligible: {
+                portfolio_id: 'pEligible',
+                owner_id: 'sys-eligible',
+                name: 'Eligible Bot',
+                entity_type: 'system' as const,
+                category_label: 'System' as const,
+            },
+            pLowMatch: {
+                portfolio_id: 'pLowMatch',
+                owner_id: 'sys-low-match',
+                name: 'Low Match Bot',
+                entity_type: 'system' as const,
+                category_label: 'System' as const,
+            },
+            pCollecting: {
+                portfolio_id: 'pCollecting',
+                owner_id: 'sys-collecting',
+                name: 'Collecting Bot',
+                entity_type: 'system' as const,
+                category_label: 'System' as const,
+            },
+        };
+
+        render(
+            <PortfolioTrustAuditsTable
+                trustAudits={audits}
+                portfoliosMeta={metas}
+                leaderboardRows={[]}
+            />,
+        );
+
+        expect(screen.getByRole('option', { name: 'Arena bar (1)' })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Filter by verdict gate'), {
+            target: { value: 'CLEARED' },
+        });
+        expect(screen.getByText('Eligible Bot')).toBeInTheDocument();
+        expect(screen.queryByText('Low Match Bot')).not.toBeInTheDocument();
+        expect(screen.queryByText('Collecting Bot')).not.toBeInTheDocument();
+    });
 });

@@ -344,11 +344,17 @@ describe('Chat Memories Server Handlers', () => {
 
             const mockLimit = vi.fn().mockResolvedValue({ data: mockMemories, error: null });
             const mockOrder = vi.fn().mockReturnValue({ limit: mockLimit });
-            const mockContains = vi.fn().mockReturnValue({
+            const mockIlike = vi.fn().mockReturnValue({
                 order: mockOrder,
                 limit: vi.fn().mockResolvedValue({ data: [], error: null }),
             });
-            const mockSelect = vi.fn().mockReturnValue({ contains: mockContains });
+            const mockContains = vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+            });
+            const mockSelect = vi.fn().mockReturnValue({
+                ilike: mockIlike,
+                contains: mockContains,
+            });
 
             const mockSupabase = {
                 from: vi.fn().mockReturnValue({ select: mockSelect }),
@@ -360,7 +366,8 @@ describe('Chat Memories Server Handlers', () => {
             );
 
             expect(mockSupabase.from).toHaveBeenCalledWith('memories');
-            expect(mockContains).toHaveBeenCalledWith('tickers', ['USO']);
+            expect(mockIlike).toHaveBeenCalledWith('content', '%USO%');
+            expect(mockContains).toHaveBeenCalledWith('tags', ['USO']);
             expect(trace.tool_name).toBe('search_memories_and_theses');
             expect(trace.summary).toContain('Retrieved 1 memories');
 

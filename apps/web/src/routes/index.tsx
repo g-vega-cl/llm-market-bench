@@ -4,29 +4,19 @@ import { createServerFn } from '@tanstack/react-start';
 import { fetchDailyLedgerSeals } from '~/features/audits/api/fetch-daily-seals';
 import { fetchArenaPayload } from '~/features/leaderboard/api/fetch-arena-data';
 import { fetchHomepageHeaderStats } from '~/features/leaderboard/api/fetch-homepage-header-stats';
-import { fetchLeaderboardPage } from '~/features/leaderboard/api/fetch-leaderboard';
 import { fetchTrustAudits } from '~/features/leaderboard/api/fetch-trust-audits';
 import { LeaderboardPage } from '~/features/leaderboard/pages/LeaderboardPage';
 import { fetchCachedComparisonData } from '~/features/portfolios/api/fetch-portfolios';
-import { BENCHMARK_OPTIONS } from '~/features/portfolios/components/BenchmarkSelector';
 import { seo } from '~/lib/seo';
 
 const getHomepageData = createServerFn({ method: 'GET' }).handler(async () => {
-    const benchmarks = BENCHMARK_OPTIONS.map((opt) => opt.ticker);
-    const [initialData, initialAtmosphere, trustAudits, seals, comparisonData, headerStats] =
-        await Promise.all([
-            fetchLeaderboardPage({
-                timeWindowDays: 90,
-                category: 'all',
-                page: 1,
-                pageSize: 50,
-            }),
-            Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
-            fetchTrustAudits(),
-            fetchDailyLedgerSeals().catch(() => []),
-            fetchCachedComparisonData(benchmarks, 36500),
-            fetchHomepageHeaderStats(),
-        ]);
+    const [initialAtmosphere, trustAudits, seals, comparisonData, headerStats] = await Promise.all([
+        Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
+        fetchTrustAudits(),
+        fetchDailyLedgerSeals().catch(() => []),
+        fetchCachedComparisonData(['SPY'], 36500),
+        fetchHomepageHeaderStats(),
+    ]);
 
     const arenaPayload = await fetchArenaPayload({
         comparison: comparisonData,
@@ -34,7 +24,6 @@ const getHomepageData = createServerFn({ method: 'GET' }).handler(async () => {
     });
 
     return {
-        initialData,
         initialAtmosphere,
         trustAudits,
         latestSeal: seals[0] ?? null,
@@ -60,7 +49,6 @@ export const Route = createFileRoute('/')({
 
 function RouteComponent() {
     const {
-        initialData,
         initialAtmosphere,
         comparisonData,
         trustAudits,
@@ -71,7 +59,6 @@ function RouteComponent() {
 
     return (
         <LeaderboardPage
-            initialData={initialData}
             initialAtmosphere={initialAtmosphere}
             initialComparisonData={comparisonData}
             initialTrustAudits={trustAudits}

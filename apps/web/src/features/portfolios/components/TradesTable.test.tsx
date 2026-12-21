@@ -238,4 +238,20 @@ describe('TradesTable audit annotations', () => {
         render(<TradesTable trades={mockTrades} />);
         expect(screen.getAllByText('1-share receipt').length).toBe(2);
     });
+
+    it('case-normalizes alpaca_status and renders PENDING_OPEN with warning colorScheme', () => {
+        const pendingOpen: Trade = {
+            ...mockTrades[0],
+            id: 't-po',
+            alpaca_status: 'pending_open',
+        };
+        const filledLower: Trade = {
+            ...mockTrades[0],
+            id: 't-fl',
+            alpaca_status: 'filled',
+        };
+        render(<TradesTable trades={[pendingOpen, filledLower]} />);
+        expect(screen.getByText('pending_open')).toHaveAttribute('data-color-scheme', 'warning');
+        expect(screen.getByText('filled')).toHaveAttribute('data-color-scheme', 'success');
+    });
 });

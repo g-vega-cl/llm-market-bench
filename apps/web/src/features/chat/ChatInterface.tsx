@@ -112,12 +112,37 @@ function isLegacyGreeting(msg: ChatMessage): boolean {
     return msg.role === 'assistant' && /welcome/i.test(content) && /chat gateway/i.test(content);
 }
 
-function isChatMessage(value: unknown): value is ChatMessage {
+function isToolTrace(value: unknown): value is ToolTrace {
     return (
         typeof value === 'object' &&
         value !== null &&
-        typeof (value as ChatMessage).role === 'string'
+        typeof (value as ToolTrace).tool_name === 'string' &&
+        typeof (value as ToolTrace).summary === 'string'
     );
+}
+
+function isChatMessage(value: unknown): value is ChatMessage {
+    if (typeof value !== 'object' || value === null) return false;
+    const candidate = value as Record<string, unknown>;
+    if (candidate.role !== 'user' && candidate.role !== 'assistant') return false;
+    if (typeof candidate.content !== 'string') return false;
+    if (
+        candidate.tool_traces !== undefined &&
+        (!Array.isArray(candidate.tool_traces) || !candidate.tool_traces.every(isToolTrace))
+    ) {
+        return false;
+    }
+    if (
+        candidate.suggested_questions !== undefined &&
+        (!Array.isArray(candidate.suggested_questions) ||
+            !candidate.suggested_questions.every((q) => typeof q === 'string'))
+    ) {
+        return false;
+    }
+    if (candidate.saved_memory_id !== undefined && typeof candidate.saved_memory_id !== 'string') {
+        return false;
+    }
+    return true;
 }
 
 /**
@@ -143,12 +168,6 @@ function readStoredMessages(): ChatMessage[] {
 }
 
 export interface ChatInterfaceProps {
-    /**
-     * Retained for the caller's auth contract: the route and the drawer both resolve a
-     * session, and the server picks the guest model from it. The terminal itself renders
-     * the same surface either way.
-     */
-    user: { email: string } | null;
     initialPrompt?: string;
     isFullPage?: boolean;
     onClose?: () => void;
@@ -156,15 +175,22 @@ export interface ChatInterfaceProps {
 
 function ToolTracesView({ traces }: { traces: ToolTrace[] }) {
     if (!traces.length) return null;
+    const seen = new Map<string, number>();
+    const keyedTraces = traces.map((trace) => {
+        const base = `${trace.tool_name}-${trace.summary}`;
+        const count = (seen.get(base) ?? 0) + 1;
+        seen.set(base, count);
+        return { trace, key: `${base}#${count}` };
+    });
     return (
         <div className="flex w-full max-w-[90%] flex-col gap-2 rounded-none border-l-2 border-info bg-voxel-trough p-3">
             <span className="font-mono text-xs font-normal uppercase tracking-wider text-info">
                 {traces.length} tool {traces.length === 1 ? 'call' : 'calls'}
             </span>
             <div className="flex flex-col gap-1.5">
-                {traces.map((trace) => (
+                {keyedTraces.map(({ trace, key }) => (
                     <div
-                        key={`${trace.tool_name}-${trace.summary}`}
+                        key={key}
                         className="flex flex-wrap items-baseline gap-2 border-t border-voxel-bevel-hi pt-1.5 first:border-t-0 first:pt-0"
                     >
                         <Badge variant="soft" size="sm" colorScheme="accent">
@@ -202,7 +228,7 @@ function SuggestedQuestionsView({
                         colorScheme="neutral"
                         size="sm"
                         onClick={() => onSelect(question)}
-                        className="justify-start p-2.5 text-left font-normal text-xs"
+                        className="w-full justify-start text-left"
                     >
                         {question}
                     </Button>
@@ -263,7 +289,6 @@ function MessageBubble({
                             size="sm"
                             onClick={onPromoteMemory}
                             disabled={isDistilling}
-                            className="px-2.5 py-1 font-normal text-xs"
                         >
                             <span>
                                 {isDistilling ? 'Distilling thesis...' : 'Promote to Memory'}
@@ -304,7 +329,7 @@ function SuggestedInquiries({ onSelect }: { onSelect: (prompt: string) => void }
                         colorScheme="neutral"
                         size="sm"
                         onClick={() => onSelect(prompt)}
-                        className="h-full justify-start p-3 text-left"
+                        className="h-full justify-start text-left"
                     >
                         {prompt}
                     </Button>
@@ -542,7 +567,6 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                                 colorScheme="neutral"
                                 aria-label="Close chat"
                                 onClick={onClose}
-                                className="px-2 py-1"
                             >
                                 <svg
                                     className="h-3 w-3 shrink-0"
@@ -564,7 +588,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
 
                 {hasConversation && (
                     <div
-                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-zinc-700"
+                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-voxel-bevel-hi"
                         role="log"
                         aria-label="Conversation"
                         aria-live="polite"

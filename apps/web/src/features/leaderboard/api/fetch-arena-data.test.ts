@@ -552,4 +552,71 @@ describe('fetchArenaPayload', () => {
             ],
         );
     });
+
+    it('projects trades.reasoning and prefers write-once snapshot in Arena receipts', async () => {
+        let tradesSelect = '';
+        mockFrom.mockImplementation((table: string) => {
+            if (table === 'portfolio_trust_audit_history') {
+                return makeQueryChain({
+                    data: [
+                        {
+                            session_date: '2026-10-02',
+                            portfolio_id: 'p1',
+                            trust_rank: 1,
+                            verdict: 'COLLECTING DATA',
+                            live_days: 22,
+                            days_needed: 160,
+                            total_trades: 12,
+                            excess_return_pct: 5.5,
+                            p_seq: 0.72,
+                            q_bh: 0.61,
+                            alpaca_match_pct: 100,
+                            alpaca_all_time_match_pct: 100,
+                        },
+                    ],
+                    error: null,
+                });
+            }
+            if (table === 'trades') {
+                const chain = makeQueryChain({
+                    data: [
+                        {
+                            id: 'tr-snap',
+                            portfolio_id: 'p1',
+                            ticker: 'NVDA',
+                            signal: 'BUY',
+                            quantity: 5,
+                            price: 120,
+                            executed_at: '2026-10-02T15:58:00-04:00',
+                            alpaca_status: 'FILLED',
+                            alpaca_order_id: 'alp-1',
+                            decision_id: 'dec-1',
+                            reasoning: 'Snapshot written at fill time.',
+                        },
+                    ],
+                    error: null,
+                });
+                chain.select = vi.fn((cols: string) => {
+                    tradesSelect = cols;
+                    return chain;
+                });
+                return chain;
+            }
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [{ id: 'p1', owner_id: 'google/gemini-flash-lite' }],
+                    error: null,
+                });
+            }
+            return makeQueryChain({ data: [], error: null });
+        });
+
+        const payload = await fetchArenaPayload({
+            comparison: undefined,
+            trustAudits: {},
+        });
+
+        expect(tradesSelect).toContain('reasoning');
+        expect(payload.trades[0]?.reasoning_excerpt).toBe('Snapshot written at fill time.');
+    });
 });

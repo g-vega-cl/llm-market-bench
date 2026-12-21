@@ -1,6 +1,7 @@
 import type { PositionWithReasoning, TradeWithReasoning } from '@llm-market-bench/database';
 import {
     Badge,
+    Button,
     Table,
     TableBody,
     TableCell,
@@ -100,6 +101,26 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
         }
     };
 
+    const getAriaSort = (key: SortKey): 'ascending' | 'descending' | 'none' => {
+        if (sortKey !== key) return 'none';
+        return sortDirection === 'asc' ? 'ascending' : 'descending';
+    };
+
+    const renderSortableHead = (key: SortKey, label: string) => (
+        <TableHead align="right" aria-sort={getAriaSort(key)}>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                colorScheme="neutral"
+                onClick={() => handleSort(key)}
+                className="ml-auto select-none whitespace-nowrap"
+            >
+                {label} {getSortIcon(key)}
+            </Button>
+        </TableHead>
+    );
+
     const getSortIcon = (key: SortKey) => {
         if (sortKey !== key) return '↕';
         return sortDirection === 'asc' ? '↑' : '↓';
@@ -155,34 +176,10 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                     <TableHead align="right">Qty</TableHead>
                     <TableHead align="right">Avg Cost</TableHead>
                     <TableHead align="right">Price</TableHead>
-                    <TableHead
-                        align="right"
-                        className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
-                        onClick={() => handleSort('invested')}
-                    >
-                        Invested {getSortIcon('invested')}
-                    </TableHead>
-                    <TableHead
-                        align="right"
-                        className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
-                        onClick={() => handleSort('portfolio_pct')}
-                    >
-                        % {getSortIcon('portfolio_pct')}
-                    </TableHead>
-                    <TableHead
-                        align="right"
-                        className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
-                        onClick={() => handleSort('pnl_usd')}
-                    >
-                        P/L (USD) {getSortIcon('pnl_usd')}
-                    </TableHead>
-                    <TableHead
-                        align="right"
-                        className="cursor-pointer hover:bg-voxel-elevated transition-colors select-none"
-                        onClick={() => handleSort('pnl_pct')}
-                    >
-                        P/L (%) {getSortIcon('pnl_pct')}
-                    </TableHead>
+                    {renderSortableHead('invested', 'Invested')}
+                    {renderSortableHead('portfolio_pct', '%')}
+                    {renderSortableHead('pnl_usd', 'P/L (USD)')}
+                    {renderSortableHead('pnl_pct', 'P/L (%)')}
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -192,8 +189,16 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                     return (
                         <React.Fragment key={rowKey}>
                             <TableRow
-                                className="cursor-pointer group"
+                                className="cursor-pointer group focus:outline-none focus:ring-2 focus:ring-inset focus:ring-accent/40"
+                                tabIndex={0}
+                                aria-expanded={isExpanded}
                                 onClick={() => setExpandedKey(isExpanded ? null : rowKey)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setExpandedKey(isExpanded ? null : rowKey);
+                                    }
+                                }}
                                 data-testid={`position-row-${pos.ticker}`}
                             >
                                 <TableCell>

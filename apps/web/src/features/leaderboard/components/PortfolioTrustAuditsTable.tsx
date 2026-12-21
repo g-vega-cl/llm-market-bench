@@ -20,7 +20,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import * as React from 'react';
 import { isLlmOwnerId } from '~/config/models';
 import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
-import { rankTrustAudits } from '../lib/arena-timeline';
+import { isArenaEligible, rankTrustAudits } from '../lib/arena-timeline';
 import { getModelDisplayInfo } from '../lib/model-helper';
 
 type AuditGateFilter = 'ALL' | 'CLEARED' | 'NO EDGE' | 'COLLECTING DATA' | 'PROMOTED';
@@ -204,9 +204,7 @@ export function PortfolioTrustAuditsTable({
     const counts = React.useMemo(() => {
         return {
             all: enrichedRows.length,
-            cleared: enrichedRows.filter(
-                (r) => r.audit.live_days >= 60 && r.audit.total_trades >= 10,
-            ).length,
+            cleared: enrichedRows.filter((r) => isArenaEligible(r.audit)).length,
             noEdge: enrichedRows.filter((r) => r.audit.verdict === 'NO EDGE').length,
             collecting: enrichedRows.filter((r) => r.audit.verdict === 'COLLECTING DATA').length,
             promoted: enrichedRows.filter((r) => r.audit.verdict === 'PROMOTED').length,
@@ -217,7 +215,7 @@ export function PortfolioTrustAuditsTable({
         const subset = enrichedRows.filter((item) => {
             if (categoryFilter !== 'all' && item.entityType !== categoryFilter) return false;
             if (gateFilter === 'CLEARED') {
-                return item.audit.live_days >= 60 && item.audit.total_trades >= 10;
+                return isArenaEligible(item.audit);
             }
             if (gateFilter !== 'ALL') {
                 return item.audit.verdict === gateFilter;

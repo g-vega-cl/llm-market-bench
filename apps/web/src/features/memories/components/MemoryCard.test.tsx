@@ -475,4 +475,37 @@ describe('MemoryCard hydration safety', () => {
         expect(client).toEqual(server);
         expect(server).toContain('Dec 7, 2026, 03:39 PM ET');
     });
+
+    it('renders asset details in-flow inside a voxel-trough panel and closes on Escape', () => {
+        const memory = makeMemory({
+            scenarios: [
+                {
+                    cleanHeader: 'Scenario A: Cut',
+                    percentage: '70%',
+                    outcome: 'Rallies as rate cut boosts growth',
+                    tradingPlan: 'Buy SPY',
+                    assets: [
+                        {
+                            ticker: 'SPY',
+                            name: 'SPDR S&P 500 ETF Trust',
+                            reason: 'Broad market ETF thesis',
+                        },
+                    ],
+                },
+            ],
+        });
+
+        renderWithClient(<MemoryCard memory={memory} />);
+        fireEvent.click(screen.getByText('Show Analysis'));
+        const assetTrigger = screen.getByText(/\$SPY/);
+        fireEvent.click(assetTrigger);
+
+        const panel = screen.getByTestId('memory-asset-detail-panel');
+        expect(panel).toHaveClass('voxel-trough');
+        expect(document.querySelector('.fixed.inset-0')).toBeNull();
+        expect(screen.getByText('Broad market ETF thesis')).toBeInTheDocument();
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.queryByTestId('memory-asset-detail-panel')).not.toBeInTheDocument();
+    });
 });

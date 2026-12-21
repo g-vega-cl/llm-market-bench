@@ -47,8 +47,6 @@ export type { MetricTileProps } from './patterns/MetricTile';
 export { MetricTile } from './patterns/MetricTile';
 export type { SectionHeadingProps } from './patterns/SectionHeading';
 export { SectionHeading } from './patterns/SectionHeading';
-export type { StatPillProps } from './patterns/StatPill';
-export { StatPill } from './patterns/StatPill';
 export type { SubHeadingProps } from './patterns/SubHeading';
 export { SubHeading } from './patterns/SubHeading';
 export type { BadgeProps } from './primitives/Badge';

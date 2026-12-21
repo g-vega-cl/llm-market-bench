@@ -13,7 +13,7 @@ export const CHAT_CONTEXT_CHIPS = [
     },
     {
         label: '+ Portfolio Trades',
-        prompt: 'Please query our recent trade decisions and portfolio leaderboard.',
+        prompt: 'Please query our recent trade decisions and audited arena strategies.',
     },
 ] as const;
 
@@ -39,7 +39,7 @@ export const CHAT_STATUS_LINE = 'Live DB connected';
  * wraps between facts instead of splitting "Live DB" from "connected".
  */
 export const CHAT_META_SEGMENTS = [
-    'DeepSeek Flash',
+    'Auto-Go',
     `${CHAT_TOOL_COUNT} database tools`,
     CHAT_STATUS_LINE,
 ] as const;
@@ -241,7 +241,7 @@ export function ChatFrameSkeleton({ isFullPage }: { isFullPage: boolean }) {
                                 colorScheme="neutral"
                                 size="sm"
                                 tabIndex={-1}
-                                className="pointer-events-none h-full justify-start p-3 text-left"
+                                className="pointer-events-none h-full justify-start text-left"
                             >
                                 <span className="text-transparent select-none">{prompt}</span>
                             </Button>

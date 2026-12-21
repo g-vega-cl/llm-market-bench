@@ -181,10 +181,10 @@ export async function fetchAllActivePortfolioPerformance(maxDays: number = 90): 
         ),
     );
 
-    const endDate =
-        sortedByDate.length > 0
-            ? sortedByDate[0].performance[sortedByDate[0].performance.length - 1].date
-            : '';
+    const endDate = sortedByDate.reduce((latest, item) => {
+        const lastDate = item.performance[item.performance.length - 1]?.date ?? '';
+        return lastDate > latest ? lastDate : latest;
+    }, '');
 
     return {
         portfolios: sortedByDate,
@@ -268,8 +268,9 @@ export async function fetchBenchmarkHistory(
         result[ticker] = [];
     }
 
+    const maxPages = 100;
     let from = 0;
-    while (true) {
+    for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
         const page = await fetchBenchmarkPage(tickers, startDate, effectiveEndDate, from, limit);
         if (page.length === 0) break;
 

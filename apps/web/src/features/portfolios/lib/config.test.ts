@@ -292,6 +292,29 @@ describe('Archived portfolio ids', () => {
     it('leaves live system portfolios active', () => {
         expect(configModule.isActiveOwnerId('sys-pead-drift')).toBe(true);
         expect(configModule.isActiveOwnerId('sys-max-pain')).toBe(true);
+        expect(configModule.isActiveOwnerId('lin-renko-agent-deepseek-flash')).toBe(true);
+        expect(configModule.isSystemPortfolio('lin-renko-agent-deepseek-flash')).toBe(true);
+    });
+
+    it('excludes non-portfolio model keys from getActiveOwnerIds', async () => {
+        vi.resetModules();
+        vi.doMock('@repo/config/models.json', () => ({
+            default: {
+                GEMINI_MODEL: 'gemini-3.5-flash-lite',
+                GEMINI_EMBEDDING_MODEL: 'gemini-embedding-001',
+                JEV_MODEL: '~typesafe/jev-latest',
+                LIVE_TRADER_OWNER_ID: 'live-spy-trader',
+                PORTFOLIO_MODELS: {
+                    'gemini-flash-lite': 'gemini-3.5-flash-lite',
+                },
+            },
+        }));
+        const freshModule = await import('./config');
+        const activeIds = freshModule.getActiveOwnerIds();
+        expect(activeIds).toContain('gemini-3.5-flash-lite');
+        expect(activeIds).toContain('live-spy-trader');
+        expect(activeIds).not.toContain('gemini-embedding-001');
+        expect(activeIds).not.toContain('~typesafe/jev-latest');
     });
 
     it('normalizes archived ids before matching', () => {

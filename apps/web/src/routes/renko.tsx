@@ -240,13 +240,12 @@ export function RenkoAgentPageView({
                                 <div key={brick.id} className="relative flex-none w-7 h-full">
                                     <Button
                                         type="button"
-                                        variant="outline"
-                                        colorScheme="neutral"
-                                        className={`absolute w-full rounded-none border flex items-center justify-center text-sm font-bold shadow ${
-                                            brick.direction === 'UP'
-                                                ? 'bg-success border-success text-voxel-trough'
-                                                : 'bg-danger border-danger text-voxel-trough'
-                                        }`}
+                                        variant="solid"
+                                        size="sm"
+                                        colorScheme={
+                                            brick.direction === 'UP' ? 'success' : 'danger'
+                                        }
+                                        className="absolute left-0 right-0 w-full shadow"
                                         style={{
                                             bottom: `${bottomPct}%`,
                                             height: `${heightPct}%`,

@@ -26,6 +26,7 @@ const DEFAULT_ORDER_BY_COLUMN: Record<string, string> = {
     portfolio_positions: 'last_updated_at',
     portfolio_performance: 'date',
     trades: 'executed_at',
+    daily_stock_picks: 'target_date',
     sector_predictions: 'prediction_date',
     gov_macro_liquidity: 'record_date',
     gov_contracts: 'award_date',

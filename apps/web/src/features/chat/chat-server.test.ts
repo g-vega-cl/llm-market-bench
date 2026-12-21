@@ -220,6 +220,8 @@ describe('Chat Server Handler (handleChatMessage)', () => {
         // Verify system prompt includes database table catalog including gov/macro tables
         expect(body.messages[0].role).toBe('system');
         expect(body.messages[0].content).toContain('Available Database Tables:');
+        expect(body.messages[0].content).toContain('allowlisted read-only PostgreSQL tables');
+        expect(body.messages[0].content).not.toContain('against any PostgreSQL table');
         expect(body.messages[0].content).toContain('gov_macro_liquidity');
         expect(body.messages[0].content).toContain('gov_contracts');
         expect(body.messages[0].content).toContain('congress_trades');

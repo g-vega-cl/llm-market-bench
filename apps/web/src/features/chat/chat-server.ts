@@ -26,6 +26,12 @@ export const LLM_CALL_TIMEOUT_MS = 60_000;
 const LLM_CALL_TIMEOUT_MESSAGE =
     'The model gateway took longer than 60 seconds to respond. Please try again.';
 
+/** Per-tool DB query ceiling so a slow PostgREST call cannot stall a chat turn. */
+export const TOOL_CALL_TIMEOUT_MS = 15_000;
+
+export const MAX_CHAT_MESSAGES = 40;
+export const MAX_CHAT_MESSAGE_CONTENT_LENGTH = 16_000;
+
 /** How long a finished turn stays recoverable by a retry carrying the same request id. */
 const CHAT_TURN_TTL_MS = 5 * 60_000;
 const CHAT_TURN_MAX_ENTRIES = 200;
@@ -126,7 +132,7 @@ You have access to specialized read-only tools:
 - get_market_sentiment_and_newsletter: Retrieve the latest daily market feeling/sentiment, its rolling AI news synthesis (news_summary), and the latest daily AI briefing.
 - get_recent_market_news: Retrieve breaking market-wire headlines and the rolling AI news synthesis from the last 24 hours, including pre-market and overnight items. Use this for pre-market/overnight moves and "why is the market moving" questions.
 - get_my_saved_theses: Retrieve the user’s personal saved research theses and private market notes from their chat_memories.
-- query_database_table: Execute safe read queries against any PostgreSQL table, including intraday_market_news.
+- query_database_table: Execute safe read queries against allowlisted read-only PostgreSQL tables, including intraday_market_news.
 
 Always use these tools to pull facts, memory theses, and trade logs from the database before delivering answers. For questions about current or pre-market market moves, call get_recent_market_news before answering. If the news tools return no rows, say the news is unavailable rather than guessing.
 Format your responses with clean Markdown, bullet points, and tables where applicable. Be concise, analytical, professional, and clear.
@@ -200,6 +206,40 @@ function extractOffTopicFlag(rawContent: string | null): {
     return { content: content || rawContent, isOffTopic };
 }
 
+async function executeToolWithTimeout(
+    toolName: string,
+    parsedArgs: Record<string, unknown>,
+    toolDb: unknown,
+    userId?: string,
+): Promise<{ result: string; trace: ToolTrace }> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            executeChatTool(toolName, parsedArgs, toolDb, userId),
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                    reject(
+                        new Error(
+                            `Tool '${toolName}' timed out after ${Math.round(TOOL_CALL_TIMEOUT_MS / 1000)} seconds`,
+                        ),
+                    );
+                }, TOOL_CALL_TIMEOUT_MS);
+            }),
+        ]);
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return {
+            result: JSON.stringify({ error: message }),
+            trace: {
+                tool_name: toolName,
+                summary: `Tool '${toolName}' timed out or failed`,
+            },
+        };
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
+}
+
 async function processToolCalls(
     assistantMsg: ChatMessage,
     messagesToSend: ChatMessage[],
@@ -219,7 +259,7 @@ async function processToolCalls(
         }
 
         const toolDb = tc.function.name === 'get_my_saved_theses' ? adminDb : publicDb;
-        const { result, trace } = await executeChatTool(
+        const { result, trace } = await executeToolWithTimeout(
             tc.function.name,
             parsedArgs,
             toolDb,
@@ -293,7 +333,7 @@ async function settleAnswer(
 
     return {
         ...assistantMsg,
-        content,
+        content: content ?? '',
         suggested_questions,
         tool_traces: traces.length > 0 ? traces : undefined,
     };
@@ -386,17 +426,80 @@ interface ChatTurn {
 
 const chatTurns = new Map<string, ChatTurn>();
 
-function pruneChatTurns(now: number): void {
-    for (const [key, turn] of chatTurns) {
+function pruneTurnMap(turns: Map<string, { settledAt: number | null }>, now: number): void {
+    for (const [key, turn] of turns) {
         if (turn.settledAt !== null && now - turn.settledAt > CHAT_TURN_TTL_MS) {
-            chatTurns.delete(key);
+            turns.delete(key);
         }
     }
-    while (chatTurns.size > CHAT_TURN_MAX_ENTRIES) {
-        const oldest = chatTurns.keys().next().value;
-        if (oldest === undefined) break;
-        chatTurns.delete(oldest);
+    if (turns.size <= CHAT_TURN_MAX_ENTRIES) return;
+    // Evict oldest settled turns only; never drop an in-flight promise.
+    for (const [key, turn] of turns) {
+        if (turns.size <= CHAT_TURN_MAX_ENTRIES) break;
+        if (turn.settledAt !== null) {
+            turns.delete(key);
+        }
     }
+}
+
+function pruneChatTurns(now: number): void {
+    pruneTurnMap(chatTurns, now);
+}
+
+/** Test hook verifying pruneTurnMap never evicts in-flight turns. */
+export function pruneChatTurnsForTest(
+    turns: Map<string, { promise: Promise<unknown>; settledAt: number | null }>,
+    now: number,
+): void {
+    pruneTurnMap(turns, now);
+}
+
+export function validateChatTurnPayload(raw: unknown): ChatTurnPayload {
+    if (typeof raw !== 'object' || raw === null) {
+        throw new Error('Invalid chat payload: expected an object.');
+    }
+    const input = raw as Record<string, unknown>;
+    if (!Array.isArray(input.messages) || input.messages.length === 0) {
+        throw new Error('Invalid chat payload: messages must be a non-empty array.');
+    }
+    if (input.messages.length > MAX_CHAT_MESSAGES) {
+        throw new Error(`Invalid chat payload: at most ${MAX_CHAT_MESSAGES} messages are allowed.`);
+    }
+    const messages: ChatMessage[] = input.messages.map((item, idx) => {
+        if (typeof item !== 'object' || item === null) {
+            throw new Error(`Invalid message at index ${idx}: expected an object.`);
+        }
+        const msg = item as Record<string, unknown>;
+        if (msg.role !== 'user' && msg.role !== 'assistant') {
+            throw new Error(
+                `Invalid message role at index ${idx}: only user and assistant roles are allowed.`,
+            );
+        }
+        if (typeof msg.content !== 'string') {
+            throw new Error(`Invalid message content at index ${idx}: expected a string.`);
+        }
+        if (msg.content.length > MAX_CHAT_MESSAGE_CONTENT_LENGTH) {
+            throw new Error(
+                `Message content at index ${idx} exceeds ${MAX_CHAT_MESSAGE_CONTENT_LENGTH} characters.`,
+            );
+        }
+        return {
+            role: msg.role,
+            content: msg.content,
+            ...(typeof msg.id === 'string' ? { id: msg.id } : {}),
+        };
+    });
+
+    return {
+        messages,
+        ...(typeof input.requestId === 'string' ? { requestId: input.requestId } : {}),
+        ...(typeof input.turnstileToken === 'string' || input.turnstileToken === null
+            ? { turnstileToken: input.turnstileToken }
+            : {}),
+        ...(typeof input.fingerprint === 'string' || input.fingerprint === null
+            ? { fingerprint: input.fingerprint }
+            : {}),
+    };
 }
 
 /**
@@ -609,7 +712,7 @@ export function requireSignedInCaller(caller: CallerIdentity): CallerIdentity {
 }
 
 export const sendChatMessageFn = createServerFn({ method: 'POST' })
-    .validator((d: ChatTurnPayload) => d)
+    .validator((d: unknown) => validateChatTurnPayload(d))
     .handler(async ({ data }) => {
         const { recordAbuseStrike, resolveCallerIdentity } = await import(
             '~/shared/auth/caller-identity'

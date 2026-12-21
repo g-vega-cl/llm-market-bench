@@ -2,6 +2,26 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Route } from './how-it-works';
 
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+    return {
+        ...actual,
+        Link: ({
+            to,
+            children,
+            className,
+        }: {
+            to: string;
+            children: React.ReactNode;
+            className?: string;
+        }) => (
+            <a href={to} className={className}>
+                {children}
+            </a>
+        ),
+    };
+});
+
 // Mock the JSON import to simulate dynamic phase description loading
 vi.mock('~/config/how-it-works.json', () => ({
     default: [

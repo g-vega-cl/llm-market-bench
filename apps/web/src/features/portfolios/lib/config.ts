@@ -15,6 +15,9 @@ export function normalizeOwnerId(ownerId: string | null): string {
 
 let cachedActiveOwnerIds: string[] | null = null;
 
+const NON_PORTFOLIO_MODEL_KEYS = new Set(['GEMINI_EMBEDDING_MODEL', 'JEV_MODEL']);
+const EXTRA_SYSTEM_OWNER_IDS = new Set(['lin-renko-agent-deepseek-flash']);
+
 /**
  * Returns the list of active owner IDs from the models.json config.
  * These are the owner_ids that should be considered "active" portfolios.
@@ -26,20 +29,20 @@ export function getActiveOwnerIds(): string[] {
     }
 
     try {
-        const values = Object.values(modelsConfig as Record<string, unknown>);
-        const portfolioModels = (modelsConfig as Record<string, unknown>).PORTFOLIO_MODELS;
+        const configObj = modelsConfig as Record<string, unknown>;
+        const values = Object.entries(configObj)
+            .filter(([key, val]) => !NON_PORTFOLIO_MODEL_KEYS.has(key) && typeof val === 'string')
+            .map(([, val]) => val as string);
+        const portfolioModels = configObj.PORTFOLIO_MODELS;
         const slotKeys =
             portfolioModels && typeof portfolioModels === 'object'
                 ? Object.keys(portfolioModels as Record<string, unknown>)
                 : [];
         // Normalize all owner IDs for consistent comparison, filtering for strings only.
         // The version-free portfolio slots (PORTFOLIO_MODELS keys) are active owners too.
-        cachedActiveOwnerIds = Array.from(
-            new Set([
-                ...values.filter((val): val is string => typeof val === 'string'),
-                ...slotKeys,
-            ]),
-        ).map((id) => normalizeOwnerId(id));
+        cachedActiveOwnerIds = Array.from(new Set([...values, ...slotKeys])).map((id) =>
+            normalizeOwnerId(id),
+        );
         return cachedActiveOwnerIds;
     } catch (error) {
         console.error('Failed to load models.json:', error);
@@ -48,11 +51,12 @@ export function getActiveOwnerIds(): string[] {
 }
 
 /**
- * Returns true if an owner ID represents a mechanical/system portfolio (starts with 'sys-').
+ * Returns true if an owner ID represents a mechanical/system portfolio (starts with 'sys-' or is a standalone systematic agent).
  */
 export function isSystemPortfolio(ownerId: string | null): boolean {
     if (!ownerId) return false;
-    return normalizeOwnerId(ownerId).startsWith('sys-');
+    const normalized = normalizeOwnerId(ownerId);
+    return normalized.startsWith('sys-') || EXTRA_SYSTEM_OWNER_IDS.has(normalized);
 }
 
 let cachedArchivedOwnerIds: Set<string> | null = null;

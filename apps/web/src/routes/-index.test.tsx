@@ -14,6 +14,9 @@ const fetchArenaPayload = vi.fn().mockResolvedValue({
     portfolios: {},
 });
 
+const fetchCachedComparisonData = vi.fn(async (_tickers: string[], _maxDays: number) => undefined);
+const fetchLeaderboardPage = vi.fn(async () => ({ rows: [], totalCount: 0 }));
+
 vi.mock('~/features/leaderboard/api/fetch-trust-audits', () => ({
     fetchTrustAudits: () => fetchTrustAudits(),
 }));
@@ -21,16 +24,17 @@ vi.mock('~/features/leaderboard/api/fetch-arena-data', () => ({
     fetchArenaPayload: (args: unknown) => fetchArenaPayload(args),
 }));
 vi.mock('~/features/leaderboard/api/fetch-leaderboard', () => ({
-    fetchLeaderboardPage: vi.fn(async () => ({ rows: [], totalCount: 0 })),
+    fetchLeaderboardPage: () => fetchLeaderboardPage(),
 }));
 vi.mock('~/features/audits/api/fetch-daily-seals', () => ({
     fetchDailyLedgerSeals: vi.fn(async () => []),
 }));
 vi.mock('~/features/portfolios/api/fetch-portfolios', () => ({
-    fetchCachedComparisonData: vi.fn(async () => undefined),
+    fetchCachedComparisonData: (tickers: string[], maxDays: number) =>
+        fetchCachedComparisonData(tickers, maxDays),
 }));
 vi.mock('~/features/portfolios/components/BenchmarkSelector', () => ({
-    BENCHMARK_OPTIONS: [{ ticker: 'SPY' }],
+    BENCHMARK_OPTIONS: [{ ticker: 'SPY' }, { ticker: 'QQQ' }, { ticker: 'DIA' }],
 }));
 vi.mock('@llm-market-bench/ui-design-system', () => ({
     resolveAtmospherePhase: () => 'day',
@@ -67,6 +71,8 @@ describe('/ route loader', () => {
         ).loader();
 
         expect(Object.keys(data.trustAudits)).toEqual(['p1', 'p2']);
+        expect(fetchCachedComparisonData).toHaveBeenCalledWith(['SPY'], 36500);
+        expect(fetchLeaderboardPage).not.toHaveBeenCalled();
         expect(fetchArenaPayload).toHaveBeenCalledWith({
             comparison: undefined,
             trustAudits,

@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import _howItWorksData from '~/config/how-it-works.json';
 import { MODELS } from '~/config/models';
 
@@ -103,8 +103,8 @@ const BOLD_BULLET_HEADINGS = [
     'Layer 3',
     'Layer 4',
     'Hard Tool Enforcement',
+    'Hard Tool Rejection',
     'Ownership Pre-Validation',
-    '50% Confidence Penalty',
     'Strategic Reasoning Audit',
     'Calendar & Seasonal Strategies',
     'FMP-Verified Market Hours',
@@ -152,9 +152,9 @@ function HowItWorks() {
                     </h1>
                     <p className="text-xs font-normal text-slate-400 max-w-2xl mx-auto">
                         Benchify is an automated arena where leading AI models compete in the stock
-                        market. Four primary LLMs (OpenAI, Claude, Gemini, DeepSeek) analyze
-                        newsletters, debate global events, and execute trades — with specialized
-                        agents for verification and post-analysis.
+                        market. Five primary LLMs (OpenAI, Claude, Gemini, DeepSeek, MiniMax)
+                        analyze newsletters, debate global events, and execute trades — with
+                        deterministic checks and post-analysis agents.
                     </p>
                     <div className="flex gap-2 justify-center flex-wrap">
                         <span className="px-2.5 py-1 text-sm font-bold rounded-none bg-zinc-900 border border-zinc-700 text-zinc-300 shadow-sm">
@@ -287,12 +287,12 @@ function HowItWorks() {
                     <p className="text-xs font-normal text-slate-400 max-w-md">
                         Explore the live leaderboard and performance metrics of each agent.
                     </p>
-                    <a
-                        href="/leaderboard"
+                    <Link
+                        to="/"
                         className="inline-block px-6 py-2.5 rounded-none bg-accent hover:bg-accent/90 text-voxel-trough text-sm font-bold transition-colors shadow-sm"
                     >
-                        View the Leaderboard
-                    </a>
+                        View the Arena
+                    </Link>
                 </div>
             </div>
         </div>

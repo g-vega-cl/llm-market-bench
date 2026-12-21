@@ -14,6 +14,9 @@ export interface FrameSize {
  * scaled `viewBox` is measured in user units and cannot be pinned to 12px. It
  * measures the drawing, never the layout.
  */
+const useIsomorphicLayoutEffect =
+    typeof window !== 'undefined' ? React.useLayoutEffect : React.useEffect;
+
 export function useChartFrameSize(): {
     frameRef: React.RefObject<HTMLDivElement | null>;
     size: FrameSize;
@@ -21,7 +24,7 @@ export function useChartFrameSize(): {
     const frameRef = React.useRef<HTMLDivElement>(null);
     const [size, setSize] = React.useState<FrameSize>({ width: 0, height: 0 });
 
-    React.useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         const frame = frameRef.current;
         if (!frame) return;
 

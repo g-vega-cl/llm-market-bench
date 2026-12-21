@@ -2,8 +2,12 @@ import type { OnchainAnchorProof, TradeWithReasoning } from '@llm-market-bench/d
 import { getDbServerClient } from '~/lib/db';
 
 export const TRADE_PAGE_SIZE = 500;
+const MAX_TRADE_PAGES = 100;
+const DECISION_IN_CHUNK_SIZE = 100;
+const TRADE_SCALAR_COLUMNS =
+    'id, portfolio_id, ticker, signal, quantity, price, total_cost, realized_pnl, realized_pnl_pct, executed_at, alpaca_status, alpaca_order_id, alpaca_submitted_at, alpaca_filled_at, alpaca_note, audit_flag, audit_note, decision_id, idempotency_key, model_version, reasoning, reasoning_source';
 
-type FetchedTrade = Omit<TradeWithReasoning, 'executed_at'> & {
+type FetchedTrade = Omit<TradeWithReasoning, 'executed_at' | 'reasoning_trace'> & {
     executed_at: string;
     reasoning_source?: string | null;
 };
@@ -23,10 +27,10 @@ async function fetchPortfolioTradePages(portfolioId: string): Promise<FetchedTra
     const trades: FetchedTrade[] = [];
     let from = 0;
 
-    while (true) {
+    for (let pageIdx = 0; pageIdx < MAX_TRADE_PAGES; pageIdx++) {
         const { data: page, error: pageError } = await db
             .from('trades')
-            .select('*')
+            .select(TRADE_SCALAR_COLUMNS)
             .eq('portfolio_id', portfolioId)
             .order('executed_at', { ascending: false })
             .order('id', { ascending: false })
@@ -35,7 +39,7 @@ async function fetchPortfolioTradePages(portfolioId: string): Promise<FetchedTra
         if (pageError) throw pageError;
         if (!page || page.length === 0) break;
 
-        trades.push(...(page as FetchedTrade[]));
+        trades.push(...(page as unknown as FetchedTrade[]));
         if (page.length < TRADE_PAGE_SIZE) break;
         from += TRADE_PAGE_SIZE;
     }
@@ -155,6 +159,30 @@ async function fetchPickReasoningMap(
     return pickMap;
 }
 
+async function fetchDecisionsInChunks(
+    db: ReturnType<typeof getDbServerClient>,
+    column: 'id' | 'trade_id',
+    ids: string[],
+): Promise<DecisionRecord[]> {
+    if (ids.length === 0) return [];
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += DECISION_IN_CHUNK_SIZE) {
+        chunks.push(ids.slice(i, i + DECISION_IN_CHUNK_SIZE));
+    }
+    const results = await Promise.all(
+        chunks.map(async (chunk) => {
+            const { data, error } = await db
+                .from('decisions')
+                .select('id, ticker, signal, reasoning, trade_id, created_at, metadata')
+                .in(column, chunk)
+                .limit(DECISION_IN_CHUNK_SIZE);
+            if (error) throw error;
+            return (data ?? []) as DecisionRecord[];
+        }),
+    );
+    return results.flat();
+}
+
 export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoning[]> {
     const trades = await fetchPortfolioTradePages(portfolioId);
     if (trades.length === 0) return [];
@@ -166,26 +194,26 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
             cleanStoredReasoning(t.reasoning) === null ||
             (Boolean(t.decision_id) && t.reasoning_source !== 'stock_pick'),
     );
-    const decisionIds = Array.from(
+    const missingDecisionIds = Array.from(
         new Set(missingTrades.map((t) => t.decision_id).filter((id): id is string => Boolean(id))),
     );
-    const tickers = Array.from(new Set(decisionLookupTrades.map((t) => t.ticker)));
+    const lookupDecisionIds = Array.from(
+        new Set(
+            decisionLookupTrades
+                .map((t) => t.decision_id)
+                .filter((id): id is string => Boolean(id)),
+        ),
+    );
+    const lookupTradeIds = Array.from(new Set(decisionLookupTrades.map((t) => t.id)));
 
-    const [decRes, anchorRows] = await Promise.all([
-        decisionLookupTrades.length > 0 && tickers.length > 0
-            ? db
-                  .from('decisions')
-                  .select('id, ticker, signal, reasoning, trade_id, created_at, metadata')
-                  .in('ticker', tickers)
-                  .order('created_at', { ascending: false })
-                  .limit(200)
-            : Promise.resolve({ data: [] as DecisionRecord[], error: null }),
+    const [decByIdRows, decByTradeRows, anchorRows] = await Promise.all([
+        fetchDecisionsInChunks(db, 'id', lookupDecisionIds),
+        fetchDecisionsInChunks(db, 'trade_id', lookupTradeIds),
         fetchAllAnchorItems(portfolioId),
     ]);
 
-    if (decRes.error) throw decRes.error;
-    const index = indexDecisions((decRes.data ?? []) as DecisionRecord[]);
-    const unresolvedBasketIds = decisionIds.filter((id) => !index.decisionsById.has(id));
+    const index = indexDecisions([...decByIdRows, ...decByTradeRows]);
+    const unresolvedBasketIds = missingDecisionIds.filter((id) => !index.decisionsById.has(id));
     const pickMap = await fetchPickReasoningMap(db, unresolvedBasketIds);
     const anchorByTradeId = buildAnchorMap(anchorRows);
 
@@ -201,6 +229,7 @@ export async function fetchTrades(portfolioId: string): Promise<TradeWithReasoni
                 : null;
         return {
             ...trade,
+            reasoning_trace: null,
             onchain_proof: anchorByTradeId.get(trade.id) ?? null,
             reasoning:
                 stored ??

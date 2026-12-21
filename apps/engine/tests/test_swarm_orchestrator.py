@@ -1,0 +1,285 @@
+"""Hermetic unit tests for scripts/swarm_{audit,workers,orchestrator}.py."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import swarm_audit  # noqa: E402
+import swarm_orchestrator  # noqa: E402
+import swarm_workers  # noqa: E402
+
+
+def _make_worker_result(
+    worker_id: int,
+    *,
+    status: swarm_audit.WorkerStatus = swarm_audit.WorkerStatus.OK,
+    raw_text: str = "",
+    duration_s: float = 1.0,
+    input_tokens: int = 100,
+    output_tokens: int = 50,
+    provider: str = "groq",
+    model: str = "gpt-oss-120b",
+    error: str = "",
+) -> swarm_audit.WorkerResult:
+    return swarm_audit.WorkerResult(
+        worker_id=worker_id,
+        is_baseline=(worker_id == 1),
+        status=status,
+        duration_s=duration_s,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        raw_text=raw_text,
+        provider=provider,
+        model=model,
+        error=error,
+    )
+
+
+def test_parse_review_verdict_extracts_sections() -> None:
+    text = """
+VERDICT: FAIL
+BLOCKING:
+- apps/engine/foo.py:42 negative qty allowed. Repro: sell 15 when holding 10.
+- apps/engine/bar.py:10 missing timeout. Repro: hang forever.
+NON-BLOCKING:
+- apps/engine/foo.py:8 rename var.
+OUT-OF-SCOPE:
+- apps/engine/legacy.py:3 unused import.
+UNVERIFIED: None
+SIMPLER DESIGN: Inline the 3-line wrapper.
+"""
+    verdict = swarm_audit.parse_review_verdict(text)
+    assert verdict.verdict == "FAIL"
+    assert len(verdict.blocking) == 2
+    assert "foo.py:42" in verdict.blocking[0]
+    assert len(verdict.non_blocking) == 1
+    assert len(verdict.out_of_scope) == 1
+    assert verdict.unverified == ()
+    assert "Inline the 3-line wrapper" in verdict.simpler_design
+
+
+def test_parse_review_verdict_inline_none_returns_pass() -> None:
+    text = "VERDICT: PASS | BLOCKING: None | NON-BLOCKING: None | OUT-OF-SCOPE: None | UNVERIFIED: None"
+    verdict = swarm_audit.parse_review_verdict(text)
+    assert verdict.verdict == "PASS"
+    assert verdict.blocking == ()
+    assert verdict.non_blocking == ()
+    assert verdict.out_of_scope == ()
+
+
+def test_parse_review_verdict_block_with_pipe_keeps_fail_and_blocking() -> None:
+    text = (
+        "VERDICT: FAIL\n"
+        "BLOCKING:\n"
+        "- apps/engine/foo.py:42 handle int | None. Repro: pass None.\n"
+        "NON-BLOCKING: None\n"
+        "OUT-OF-SCOPE: None\n"
+        "UNVERIFIED: None"
+    )
+    verdict = swarm_audit.parse_review_verdict(text)
+    assert verdict.verdict == "FAIL"
+    assert len(verdict.blocking) == 1
+    assert "int | None" in verdict.blocking[0]
+
+
+def test_dedupe_findings_collapses_same_file_line_and_whitespace() -> None:
+    items = [
+        "apps/engine/foo.py:42 negative qty allowed. Repro: pass 15",
+        "apps/engine/foo.py:42   negative qty allowed. Repro: pass 15",
+        "apps/engine/bar.py:7 division by zero",
+    ]
+    deduped = swarm_audit.dedupe_findings(items)
+    assert len(deduped) == 2
+    assert deduped[0].startswith("apps/engine/foo.py:42")
+    assert deduped[1].startswith("apps/engine/bar.py:7")
+
+
+def test_aggregate_reviews_zero_success_fails_closed() -> None:
+    results = [
+        _make_worker_result(1, status=swarm_audit.WorkerStatus.TIMEOUT, error="timeout"),
+        _make_worker_result(2, status=swarm_audit.WorkerStatus.ERROR, error="exit 1"),
+        _make_worker_result(3, status=swarm_audit.WorkerStatus.ERROR, error="exit 1"),
+    ]
+    summary = swarm_audit.aggregate_reviews(results)
+    assert summary["verdict"] == "UNVERIFIED"
+    assert summary["exit_code"] == 1
+    assert summary["succeeded"] == 0
+    assert summary["failed"] == 3
+    assert any("0/3" in msg for msg in summary["unverified"])
+
+
+def test_aggregate_reviews_partial_failure_returns_survivors_and_lift() -> None:
+    results = [
+        _make_worker_result(
+            1,
+            raw_text="VERDICT: PASS\nBLOCKING: None\nNON-BLOCKING: None\nOUT-OF-SCOPE: None\nUNVERIFIED: None",
+        ),
+        _make_worker_result(
+            2,
+            raw_text=(
+                "VERDICT: FAIL\n"
+                "BLOCKING:\n"
+                "- apps/engine/order.py:88 stale lot sum. Repro: double sell.\n"
+                "NON-BLOCKING: None\nOUT-OF-SCOPE: None\nUNVERIFIED: None"
+            ),
+            provider="opencode-go",
+            model="deepseek-v4.1-flash",
+        ),
+        _make_worker_result(3, status=swarm_audit.WorkerStatus.TIMEOUT, error="180s cap"),
+    ]
+    summary = swarm_audit.aggregate_reviews(results)
+    assert summary["verdict"] == "FAIL"
+    assert summary["exit_code"] == 0
+    assert summary["succeeded"] == 2
+    assert summary["failed"] == 1
+    assert summary["baseline_blocking_count"] == 0
+    assert summary["swarm_unique_blocking_count"] == 1
+    assert any("UNVERIFIED: 1/3 workers failed" in msg for msg in summary["unverified"])
+
+
+def test_build_pi_command_enforces_auto_go_and_tool_allowlist() -> None:
+    cmd = swarm_workers.build_pi_command(
+        "Review this diff",
+        model="auto-go",
+        tools="read,bash",
+        system_prompt_file=Path(".pi/agents/reviewer.md"),
+    )
+    assert cmd[:6] == ["pi", "-p", "--mode", "json", "--no-session", "--model"]
+    assert "auto-go" in cmd
+    assert "--tools" in cmd
+    assert "read,bash" in cmd
+    assert "--append-system-prompt" in cmd
+
+
+def test_parse_pi_json_output_extracts_text_and_tokens() -> None:
+    stdout = "\n".join(
+        [
+            json.dumps({"type": "message_start"}),
+            json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "VERDICT: PASS\nBLOCKING: None"}],
+                        "usage": {"input": 420, "output": 80},
+                    },
+                }
+            ),
+        ]
+    )
+    text, inp, out = swarm_workers.parse_pi_json_output(stdout)
+    assert "VERDICT: PASS" in text
+    assert inp == 420
+    assert out == 80
+
+
+def test_run_pi_worker_handles_timeout_gracefully(tmp_path: Path) -> None:
+    def _timeout_runner(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(cmd=["pi"], timeout=1.0)
+
+    result = swarm_workers.run_pi_worker(
+        2,
+        "prompt",
+        cwd=tmp_path,
+        timeout_s=1.0,
+        runner=_timeout_runner,
+    )
+    assert result.worker_id == 2
+    assert result.is_baseline is False
+    assert result.status == swarm_audit.WorkerStatus.TIMEOUT
+    assert "timeout" in result.error.lower()
+
+
+def test_ephemeral_worktree_cleans_up_on_exception(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    with (
+        pytest.raises(RuntimeError, match="boom"),
+        swarm_workers.ephemeral_worktree(tmp_path, base_ref="HEAD", runner=_fake_run) as wt_path,
+    ):
+        assert wt_path.exists()
+        raise RuntimeError("boom")
+
+    assert any("add" in c and "--detach" in c for c in calls)
+    assert any("remove" in c and "--force" in c for c in calls)
+
+
+def test_ledger_append_load_and_report(tmp_path: Path) -> None:
+    ledger = tmp_path / "runs.jsonl"
+    swarm_audit.append_run(
+        {
+            "mode": "review",
+            "succeeded": 3,
+            "failed": 0,
+            "total_tokens": 100000,
+            "wall_clock_s": 42.0,
+            "baseline_blocking_count": 1,
+            "swarm_unique_blocking_count": 2,
+            "providers": ["groq", "opencode-go"],
+        },
+        path=ledger,
+    )
+    runs = swarm_audit.load_runs(path=ledger)
+    assert len(runs) == 1
+    report = swarm_audit.build_report(runs)
+    assert report["modes"]["review"]["runs"] == 1
+    assert report["modes"]["review"]["lift_per_100k_tokens"] == pytest.approx(2.0)
+    rendered = swarm_audit.format_report(report)
+    assert "review" in rendered
+    assert "groq" in rendered
+
+
+def test_orchestrator_review_cli_runs_with_mocked_workers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ledger = tmp_path / "runs.jsonl"
+    mock_run = MagicMock(
+        side_effect=[
+            _make_worker_result(1, raw_text="VERDICT: PASS\nBLOCKING: None"),
+            _make_worker_result(
+                2,
+                raw_text="VERDICT: FAIL\nBLOCKING:\n- apps/engine/a.py:5 bad math. Repro: 1+1=3",
+                provider="opencode-go",
+            ),
+            _make_worker_result(3, raw_text="VERDICT: PASS\nBLOCKING: None"),
+        ]
+    )
+    monkeypatch.setattr(swarm_orchestrator, "run_pi_worker", mock_run)
+    monkeypatch.setattr(swarm_orchestrator, "fetch_proxy_models", lambda *_a, **_kw: [])
+    monkeypatch.setattr(swarm_orchestrator, "_git_diff", lambda *_a, **_kw: "diff --git a/x b/x\n+print(1)\n")
+
+    rc = swarm_orchestrator.main(["review", "--goal", "check math", "--workers", "3", "--ledger", str(ledger)])
+    assert rc == 0
+    assert mock_run.call_count == 3
+    runs = swarm_audit.load_runs(path=ledger)
+    assert len(runs) == 1
+    assert runs[0]["swarm_unique_blocking_count"] == 1
+
+
+def test_orchestrator_review_cli_fails_closed_on_zero_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ledger = tmp_path / "runs.jsonl"
+    monkeypatch.setattr(
+        swarm_orchestrator,
+        "run_pi_worker",
+        lambda wid, *_a, **_kw: _make_worker_result(wid, status=swarm_audit.WorkerStatus.ERROR, error="down"),
+    )
+    monkeypatch.setattr(swarm_orchestrator, "fetch_proxy_models", lambda *_a, **_kw: [])
+    monkeypatch.setattr(swarm_orchestrator, "_git_diff", lambda *_a, **_kw: "diff --git a/x b/x\n+print(1)\n")
+
+    rc = swarm_orchestrator.main(["review", "--goal", "check math", "--workers", "2", "--ledger", str(ledger)])
+    assert rc == 1
+    runs = swarm_audit.load_runs(path=ledger)
+    assert runs[0]["verdict"] == "UNVERIFIED"

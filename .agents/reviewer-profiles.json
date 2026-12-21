@@ -1,6 +1,14 @@
 {
     "description": "Cross-model cold-context reviewer subagent profiles for Antigravity CLI, Pi, and Hermes (/verify Tier 7). Required on >2 prod files or high-risk/Red-Line diffs; optional on localized low-risk diffs. Canonical reviewer prompt lives in .pi/agents/reviewer.md.",
     "harnesses": {
+        "autoGoSwarm": {
+            "command": "./apps/engine/.venv/bin/python3 scripts/swarm_orchestrator.py review --goal \"<1-sentence goal>\" --workers 3",
+            "model": "auto-go",
+            "timeoutSeconds": 180,
+            "trigger": "every-verify",
+            "failurePolicy": "partial-fail warns UNVERIFIED; 0/N fails closed",
+            "ledgerPath": "$XDG_DATA_HOME/llm-market-bench/swarm-audit/runs.jsonl"
+        },
         "antigravity": {
             "tool": "invoke_subagent",
             "subagentType": "research",

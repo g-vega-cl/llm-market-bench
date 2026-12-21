@@ -50,7 +50,7 @@ Unbounded `pytest -n auto` and an unpinned `pnpm test` are prohibited in both th
 
 ### Subagent Delegation and Reviewer Contract
 
-Tier 7 delegates cold-context adversarial review through each runtime's native subagent tool (`invoke_subagent` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes), passing strictly the 1-sentence goal and `git diff` with zero author rationalizations. The canonical diff-scoped audit checklist, finding classes (`BLOCKING`, `NON-BLOCKING`, `OUT-OF-SCOPE`, advisory `SIMPLER DESIGN`), and per-runtime bindings live in `.pi/agents/reviewer.md` and `.agents/reviewer-profiles.json` rather than being duplicated here.
+Tier 7 runs the auto-on `auto-go` cold review panel (`scripts/swarm_orchestrator.py review --workers 3`, 180s cap per worker, headless `pi -p --mode json --no-session --model auto-go --tools read,bash`) on every diff regardless of risk tier, logging metrics and baseline-vs-swarm lift to `$XDG_DATA_HOME/llm-market-bench/swarm-audit/runs.jsonl` and failing closed on `0/N` successes. Native subagent delegation (`invoke_subagent` on Antigravity, `reviewer` on Pi, `delegate_task` on Hermes) remains configured as a fallback, passing strictly the 1-sentence goal and `git diff` with zero author rationalizations. The canonical diff-scoped audit checklist, finding classes (`BLOCKING`, `NON-BLOCKING`, `OUT-OF-SCOPE`, advisory `SIMPLER DESIGN`), and per-runtime bindings live in `.pi/agents/reviewer.md` and `.agents/reviewer-profiles.json` rather than being duplicated here.
 
 ### Migration Detection & Edge Replica Reminder
 

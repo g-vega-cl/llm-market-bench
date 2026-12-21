@@ -283,3 +283,79 @@ def test_orchestrator_review_cli_fails_closed_on_zero_success(tmp_path: Path, mo
     assert rc == 1
     runs = swarm_audit.load_runs(path=ledger)
     assert runs[0]["verdict"] == "UNVERIFIED"
+
+
+def test_aggregate_reviews_does_not_count_extra_when_baseline_failed() -> None:
+    results = [
+        _make_worker_result(1, status=swarm_audit.WorkerStatus.TIMEOUT, error="180s cap"),
+        _make_worker_result(
+            2,
+            raw_text=(
+                "VERDICT: FAIL\n"
+                "BLOCKING:\n"
+                "- apps/engine/a.py:10 real bug. Repro: pass 0.\n"
+                "NON-BLOCKING: None\nOUT-OF-SCOPE: None\nUNVERIFIED: None"
+            ),
+        ),
+    ]
+    summary = swarm_audit.aggregate_reviews(results)
+    assert summary["verdict"] == "FAIL"
+    assert summary["baseline_succeeded"] is False
+    assert summary["baseline_blocking_count"] == 0
+    assert summary["swarm_unique_blocking_count"] == 0
+    assert len(summary["blocking"]) == 1
+    assert any("UNVERIFIED: 1/2 workers failed" in msg for msg in summary["unverified"])
+
+
+def test_build_report_excludes_rows_without_baseline_from_lift() -> None:
+    runs = [
+        {
+            "mode": "replay",
+            "baseline_succeeded": False,
+            "total_tokens": 50000,
+            "wall_clock_s": 180.0,
+            "baseline_blocking_count": 0,
+            "swarm_unique_blocking_count": 4,
+            "providers": [],
+        },
+        {
+            "mode": "replay",
+            "baseline_succeeded": True,
+            "total_tokens": 100000,
+            "wall_clock_s": 90.0,
+            "baseline_blocking_count": 1,
+            "swarm_unique_blocking_count": 0,
+            "providers": ["groq"],
+        },
+    ]
+    report = swarm_audit.build_report(runs)
+    stats = report["modes"]["replay"]
+    assert stats["runs"] == 2
+    assert stats["baseline_runs"] == 1
+    assert stats["extra_hits"] == 0
+    assert stats["recommendation"] == "NEEDS_DATA"
+
+
+def test_truncate_diff_cuts_on_line_boundary_and_flags_truncation() -> None:
+    diff_text = "line1\nlogger = logging.getLogger(__name__)\nline3\n"
+    truncated, was_truncated = swarm_orchestrator._truncate_diff(diff_text, max_chars=25)
+    assert was_truncated is True
+    assert "logging.get" not in truncated
+    assert truncated == "line1"
+
+
+def test_review_prompt_includes_truncation_notice() -> None:
+    prompt = swarm_orchestrator._review_prompt("goal", "line1", worker_id=1, truncated=True, orig_chars=99999)
+    assert "DIFF TRUNCATED" in prompt
+    assert "99999" in prompt
+
+
+def test_load_env_key_prefers_environ_and_reads_file_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env_file = tmp_path / "proxy.env"
+    env_file.write_text("OTHER_KEY=foo\nFREE_PROXY_MASTER_KEY='secret-from-file'\n", encoding="utf-8")
+
+    monkeypatch.delenv("FREE_PROXY_MASTER_KEY", raising=False)
+    assert swarm_orchestrator._load_env_key("FREE_PROXY_MASTER_KEY", (env_file,)) == "secret-from-file"
+
+    monkeypatch.setenv("FREE_PROXY_MASTER_KEY", "secret-from-env")
+    assert swarm_orchestrator._load_env_key("FREE_PROXY_MASTER_KEY", (env_file,)) == "secret-from-env"

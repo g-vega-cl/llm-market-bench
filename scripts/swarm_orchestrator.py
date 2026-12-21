@@ -72,9 +72,45 @@ def _recent_fix_commits(repo_root: Path, limit: int) -> list[tuple[str, str]]:
     return commits
 
 
+DEFAULT_MAX_DIFF_CHARS = 40_000
+DEFAULT_ENV_FILES = (
+    REPO_ROOT / "apps" / "free_llm_proxy" / ".env",
+    REPO_ROOT / "apps" / "engine" / ".env",
+)
+
+
+def _load_env_key(key: str, env_files: tuple[Path, ...] = DEFAULT_ENV_FILES) -> str | None:
+    """Resolve an env key from os.environ or local .env files in-process without printing."""
+    existing = os.environ.get(key)
+    if existing:
+        return existing
+    prefix = f"{key}="
+    for path in env_files:
+        if not path.is_file():
+            continue
+        try:
+            for raw_line in path.read_text(encoding="utf-8").splitlines():
+                line = raw_line.strip()
+                if line.startswith(prefix):
+                    return line[len(prefix) :].strip().strip('"').strip("'") or None
+        except OSError:
+            logger.exception("Failed to read env file %s", path.name)
+    return None
+
+
+def _truncate_diff(diff_text: str, max_chars: int = DEFAULT_MAX_DIFF_CHARS) -> tuple[str, bool]:
+    """Truncate diff strictly on a line boundary so code lines are never cut mid-token."""
+    if len(diff_text) <= max_chars:
+        return diff_text, False
+    cut = diff_text.rfind("\n", 0, max_chars)
+    if cut <= 0:
+        return diff_text[:max_chars], True
+    return diff_text[:cut], True
+
+
 def _enrich_providers(results: list[WorkerResult], since_iso: str) -> list[str]:
-    proxy_url = os.environ.get("FREE_LLM_PROXY_URL", DEFAULT_PROXY_URL)
-    master_key = os.environ.get("FREE_PROXY_MASTER_KEY")
+    proxy_url = _load_env_key("FREE_LLM_PROXY_URL") or DEFAULT_PROXY_URL
+    master_key = _load_env_key("FREE_PROXY_MASTER_KEY")
     telemetry = fetch_proxy_models(proxy_url, master_key, since_iso)
     providers = sorted(
         {r.provider for r in results if r.provider} | {t["provider"] for t in telemetry if t["provider"]}
@@ -82,18 +118,32 @@ def _enrich_providers(results: list[WorkerResult], since_iso: str) -> list[str]:
     return providers
 
 
-def _review_prompt(goal: str, diff_text: str, worker_id: int) -> str:
+def _review_prompt(
+    goal: str,
+    diff_text: str,
+    worker_id: int,
+    *,
+    truncated: bool = False,
+    orig_chars: int = 0,
+) -> str:
     focus = (
         "Focus on correctness, edge cases, and regressions."
         if worker_id == 1
         else "Be adversarial: hunt for state-space bugs, missing failure handling, and broken invariants."
     )
+    trunc_note = (
+        f"\n[DIFF TRUNCATED at {len(diff_text)}/{orig_chars} chars on a line boundary; "
+        "inspect full files via read/bash before flagging missing definitions or syntax errors.]\n"
+        if truncated
+        else ""
+    )
     return (
         f"Goal: {goal}\n"
         f"{focus}\n"
         "Inspect 100% of modified production files referenced in the diff below. "
-        "Follow the exact output format (VERDICT, BLOCKING, NON-BLOCKING, OUT-OF-SCOPE, UNVERIFIED, SIMPLER DESIGN).\n\n"
-        f"```diff\n{diff_text[:40000]}\n```"
+        "Follow the exact output format (VERDICT, BLOCKING, NON-BLOCKING, OUT-OF-SCOPE, UNVERIFIED, SIMPLER DESIGN).\n"
+        f"{trunc_note}\n"
+        f"```diff\n{diff_text}\n```"
     )
 
 
@@ -105,10 +155,13 @@ def _cmd_review(args: argparse.Namespace) -> int:
         print("VERDICT: PASS | BLOCKING: None | NON-BLOCKING: None | OUT-OF-SCOPE: None | UNVERIFIED: empty diff")
         return 0
 
+    orig_chars = len(diff_text)
+    sliced_diff, was_truncated = _truncate_diff(diff_text, args.max_diff_chars)
+
     def _run_one(wid: int) -> WorkerResult:
         return run_pi_worker(
             wid,
-            _review_prompt(args.goal, diff_text, wid),
+            _review_prompt(args.goal, sliced_diff, wid, truncated=was_truncated, orig_chars=orig_chars),
             cwd=REPO_ROOT,
             timeout_s=args.timeout,
             model=DEFAULT_MODEL,
@@ -118,6 +171,9 @@ def _cmd_review(args: argparse.Namespace) -> int:
 
     results = run_parallel([lambda w=wid: _run_one(w) for wid in range(1, args.workers + 1)], max_workers=args.workers)
     summary = aggregate_reviews(results)
+    if was_truncated:
+        summary["diff_truncated"] = True
+        summary["unverified"].append(f"diff truncated at {len(sliced_diff)}/{orig_chars} chars")
     summary["providers"] = _enrich_providers(results, since_iso) or summary["providers"]
     wall_s = round(time.monotonic() - start, 2)
     ledger_path = Path(args.ledger) if args.ledger else None
@@ -249,11 +305,13 @@ def _cmd_replay_audit(args: argparse.Namespace) -> int:
                 timeout=20,
                 check=False,
             ).stdout
+            orig_chars = len(diff_text)
+            sliced_diff, was_truncated = _truncate_diff(diff_text, args.max_diff_chars)
             results = run_parallel(
                 [
-                    lambda w=wid, s=subject, d=diff_text, wd=wt_dir: run_pi_worker(
+                    lambda w=wid, s=subject, d=sliced_diff, wd=wt_dir, tr=was_truncated, oc=orig_chars: run_pi_worker(
                         w,
-                        _review_prompt(s, d, w),
+                        _review_prompt(s, d, w, truncated=tr, orig_chars=oc),
                         cwd=wd,
                         timeout_s=args.timeout,
                         model=DEFAULT_MODEL,
@@ -265,6 +323,9 @@ def _cmd_replay_audit(args: argparse.Namespace) -> int:
                 max_workers=args.workers,
             )
             summary = aggregate_reviews(results)
+            if was_truncated:
+                summary["diff_truncated"] = True
+                summary["unverified"].append(f"diff truncated at {len(sliced_diff)}/{orig_chars} chars")
             summary["providers"] = _enrich_providers(results, since_iso) or summary["providers"]
             append_run(
                 {
@@ -299,6 +360,7 @@ def build_parser() -> argparse.ArgumentParser:
     rev.add_argument("--base", default="HEAD")
     rev.add_argument("--workers", type=int, default=3)
     rev.add_argument("--timeout", type=float, default=180.0)
+    rev.add_argument("--max-diff-chars", type=int, default=DEFAULT_MAX_DIFF_CHARS)
     rev.add_argument("--ledger", default="")
     rev.set_defaults(func=_cmd_review)
 
@@ -321,7 +383,8 @@ def build_parser() -> argparse.ArgumentParser:
     rep = sub.add_parser("replay-audit", help="Replay recent fix commits to measure swarm lift")
     rep.add_argument("--commits", type=int, default=5)
     rep.add_argument("--workers", type=int, default=3)
-    rep.add_argument("--timeout", type=float, default=180.0)
+    rep.add_argument("--timeout", type=float, default=240.0)
+    rep.add_argument("--max-diff-chars", type=int, default=DEFAULT_MAX_DIFF_CHARS)
     rep.add_argument("--ledger", default="")
     rep.set_defaults(func=_cmd_replay_audit)
 

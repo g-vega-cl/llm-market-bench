@@ -198,6 +198,7 @@ def aggregate_reviews(results: list[WorkerResult]) -> dict[str, Any]:
             "non_blocking": [],
             "out_of_scope": [],
             "unverified": [f"0/{total} workers succeeded"],
+            "baseline_succeeded": False,
             "baseline_blocking_count": 0,
             "swarm_unique_blocking_count": 0,
             "input_tokens": inp,
@@ -228,10 +229,15 @@ def aggregate_reviews(results: list[WorkerResult]) -> dict[str, Any]:
     if failed > 0:
         all_unverified.append(f"UNVERIFIED: {failed}/{total} workers failed")
 
+    baseline_ok = any(res.is_baseline for res, _ in parsed)
     deduped_baseline = dedupe_findings(baseline_blocking)
     baseline_keys = {_finding_key(item) for item in deduped_baseline}
-    unique_extra = [item for item in dedupe_findings(extra_blocking) if _finding_key(item) not in baseline_keys]
-    all_blocking = dedupe_findings([*deduped_baseline, *unique_extra])
+    unique_extra = (
+        [item for item in dedupe_findings(extra_blocking) if _finding_key(item) not in baseline_keys]
+        if baseline_ok
+        else []
+    )
+    all_blocking = dedupe_findings([*deduped_baseline, *extra_blocking])
 
     return {
         "verdict": worst,
@@ -242,6 +248,7 @@ def aggregate_reviews(results: list[WorkerResult]) -> dict[str, Any]:
         "non_blocking": dedupe_findings(all_non_blocking)[:5],
         "out_of_scope": dedupe_findings(all_out_of_scope)[:3],
         "unverified": dedupe_findings(all_unverified),
+        "baseline_succeeded": baseline_ok,
         "baseline_blocking_count": len(deduped_baseline),
         "swarm_unique_blocking_count": len(unique_extra),
         "input_tokens": inp,
@@ -327,11 +334,13 @@ def build_report(runs: list[dict[str, Any]]) -> dict[str, Any]:
     for mode, items in sorted(grouped.items()):
         total_tokens = sum(int(r.get("total_tokens") or 0) for r in items)
         wall_s = sum(float(r.get("wall_clock_s") or 0.0) for r in items)
-        baseline_hits = sum(int(r.get("baseline_blocking_count") or 0) for r in items)
-        extra_hits = sum(int(r.get("swarm_unique_blocking_count") or r.get("extra_wins") or 0) for r in items)
+        baseline_items = [r for r in items if r.get("baseline_succeeded", True) is not False]
+        baseline_tokens = sum(int(r.get("total_tokens") or 0) for r in baseline_items)
+        baseline_hits = sum(int(r.get("baseline_blocking_count") or 0) for r in baseline_items)
+        extra_hits = sum(int(r.get("swarm_unique_blocking_count") or r.get("extra_wins") or 0) for r in baseline_items)
         providers = sorted({p for r in items for p in r.get("providers", []) if p})
-        lift_per_100k = (extra_hits / total_tokens * 100_000.0) if total_tokens > 0 else 0.0
-        if len(items) < 5:
+        lift_per_100k = (extra_hits / baseline_tokens * 100_000.0) if baseline_tokens > 0 else 0.0
+        if len(baseline_items) < 5:
             verdict = "NEEDS_DATA"
         elif extra_hits > 0:
             verdict = "KEEP"
@@ -339,6 +348,7 @@ def build_report(runs: list[dict[str, Any]]) -> dict[str, Any]:
             verdict = "CUT"
         modes[mode] = {
             "runs": len(items),
+            "baseline_runs": len(baseline_items),
             "total_tokens": total_tokens,
             "avg_wall_clock_s": round(wall_s / len(items), 2),
             "baseline_hits": baseline_hits,
@@ -356,12 +366,13 @@ def format_report(report: dict[str, Any]) -> str:
         return "No swarm audit runs recorded yet."
     lines = [
         f"Swarm audit summary ({report['total_runs']} runs)",
-        "mode      runs  tokens    avg_s  base  extra  lift/100k  rec         providers",
+        "mode      runs  base_ok  tokens    avg_s  base  extra  lift/100k  rec         providers",
     ]
     for mode, stats in report["modes"].items():
         providers = ",".join(stats["providers"]) or "-"
         lines.append(
-            f"{mode:<9} {stats['runs']:>4}  {stats['total_tokens']:>6}  {stats['avg_wall_clock_s']:>5.1f}  "
+            f"{mode:<9} {stats['runs']:>4}  {stats.get('baseline_runs', stats['runs']):>7}  "
+            f"{stats['total_tokens']:>6}  {stats['avg_wall_clock_s']:>5.1f}  "
             f"{stats['baseline_hits']:>4}  {stats['extra_hits']:>5}  {stats['lift_per_100k_tokens']:>9.2f}  "
             f"{stats['recommendation']:<10}  {providers}"
         )

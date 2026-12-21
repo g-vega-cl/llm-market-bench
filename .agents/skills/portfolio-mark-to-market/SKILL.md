@@ -26,6 +26,15 @@ Apply these rules when editing marks loops, quote persistence, intraday P&L audi
 - **Homepage header stats (`get_homepage_header_stats`)**: Ranks `portfolio_trust_audits`-gated cohort (`live_days >= 60`, `total_trades >= 10`, `alpaca_match_pct >= 95`, `auditor_passed IS NOT FALSE`, not `COLLECTING DATA`/`DECAYING`). Check `cohort_size` and `as_of_date` before interpreting aggregates as AI vs SPY. Note that `portfolio_performance.total_equity` (15-min refresh) can trail `portfolios.total_equity` (5-min `apps/engine/execution/mtm_loop.py`) by up to ~0.1pp.
 - **Live universe**: Use `portfolio_leaderboard` and exclude `ARCHIVED_PORTFOLIO_OWNER_IDS` (`packages/config/models.json`).
 
+## Midday Snapshots for Copy and Cards
+
+- Build the book snapshot from `daily-recap --json` rows (they apply the archived-owner filter). For a refresh, compute `(portfolio_performance.total_equity - open_equity) / open_equity` per active book and keep the 15-min `portfolio_performance.total_equity` rather than 5-min `portfolios.total_equity` so the numbers match the site's 1D basis.
+- Override the recap's SPY mark mid-session: use live `market_data_cache.price` against today's `price_history.open`. `daily-recap`'s `spy.current` and `open_to_current_pct` read the today `price_history` row, whose `close` can trail the live cache during the session.
+- Re-read immediately before presenting and stamp the ET time from `market_data_cache.fetched_at` in both copy and card. Live marks move tenths of a point per minute, so an un-stamped midday quote is stale by the time it posts.
+- Make breadth sum: up + down + flat equals the active count. Include flat books (`8 up, 20 down, 4 flat` of 32) and check the arithmetic before showing copy or card.
+- Run from `apps/engine`: `set -a && . ../../.env; set +a; env -u PYTHONPATH ./.venv/bin/python3 main.py daily-recap --json`. `python -m cli` fails because the package has no `__main__`; an inherited `PYTHONPATH` can load another Python's pydantic into the engine venv and break imports.
+- Ad-hoc 1200x675 cards: reuse `marketing.cards.render_card_png` with a `RenderedPost`; caps and QA steps are in the `xurl` skill's post-copy-rules reference.
+
 ## Loop Mechanics & Verification
 
 - `get_quotes(..., force_refresh=True)` can fall back up to 24h on provider errors; do not re-stamp stale fallbacks as fresh observations.

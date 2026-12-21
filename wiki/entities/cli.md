@@ -17,7 +17,7 @@ The `apps/engine/cli/` package is the command-line interface layer for the engin
 | `cli/predictions.py` | Daily predictor, prediction evaluation, daily/gainers postmortems, newsletter generation, on-demand company research, historical analog research, and the daily stock picker / stock-pick evaluation handlers. |
 | `cli/trading.py` | Sector rotation, daily SPY MOO/target/close trades, Frontier Tech, and Future Forces thematic portfolios. |
 | `cli/autoresearch.py` | Continuous autoresearch loops, bootstrap, daily autoresearch, multi-week backtests, and weekly stock-picker autoresearch. |
-| `cli/audit.py` | Pipeline integrity audit, Alpaca reconciliation, read-only system health auditor, and database cleanup. |
+| `cli/audit.py` | Pipeline integrity audit, Alpaca reconciliation, read-only system health auditor, statistical trust audit (`audit-trust`), model epoch sync (`model-epoch`), and database cleanup. |
 
 ## Dispatch Flow
 
@@ -55,12 +55,14 @@ The autoresearch handler accepts `--cold-start` (forcing a clean-sheet mutation)
 ./apps/engine/.venv/bin/python3 apps/engine/main.py picks-trade --action entry|exit|status [--target-date YYYY-MM-DD] [--dry-run]
 ```
 
-## Audit and Reconciliation Commands
+## Audit, Trust, and Epoch Commands
 
-`cli/audit.py` routes diagnostic and self-healing commands:
+`cli/audit.py` routes diagnostic, statistical trust, and bookkeeping commands (35 commands total in `DISPATCH_MAP` on `main`; 36 with `daily-recap`, landing on `feat/agent-harness-unification`):
 - `audit` (`COMMAND_AUDIT`): Pipeline integrity audit across LLM predictions and DB records.
 - `audit-alpaca` (`COMMAND_AUDIT_ALPACA`): Reconciles simulated broker trade decisions against Alpaca API executions.
-- `audit-portfolios` (`COMMAND_AUDIT_PORTFOLIOS`): Dispatches `run_portfolio_auditor_cli` in `apps/engine/audit/portfolio_auditor.py` (see [[entities/portfolio-auditor]]). Audits holdings, detects unliquidated Friday sector legs, flags missing daily SPY executions or entry-price drift (`INVALID_ENTRY_PRICE_DAILY_SPY`). When invoked with `--fix`, the auto-healer reconstructs missing executions from canonical historical OHLC prints, compounds equity chronologically, and tags repaired trades with `alpaca_status = "BACKFILLED"` (see [[concepts/backfilled-trades]]).
+- `audit-portfolios` (`COMMAND_AUDIT_PORTFOLIOS`): Dispatches `run_portfolio_auditor_cli` in `apps/engine/audit/portfolio_auditor.py` (see [[entities/portfolio-auditor]]). Strictly read-only with no `--fix` flag: flags unliquidated Friday sector legs, missing daily SPY executions, entry-price drift (`INVALID_ENTRY_PRICE_DAILY_SPY`), and stale picks legs without modifying the ledger.
+- `audit-trust` (`COMMAND_AUDIT_TRUST`): Runs `apps/engine/audit/strategy_trust.py` to compute Newey-West HAC p-values, sequential mSPRT, CUSUM decay, Alpaca receipt coverage, and 4-state promotion verdicts into `portfolio_trust_audits` and `portfolio_trust_audit_history` (see [[entities/strategy-trust]]).
+- `model-epoch` (`COMMAND_MODEL_EPOCH`): Closes the open `portfolio_model_epochs` row and opens the next epoch for `--slot <slot>` after a model version bump in `packages/config/models.json`.
 - `cleanup` (`COMMAND_CLEANUP`): Log retention and database table pruning.
 
 ## Design Notes

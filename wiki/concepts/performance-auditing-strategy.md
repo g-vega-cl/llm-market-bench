@@ -11,7 +11,7 @@ Establish a high-fidelity, low-friction, cloud-native performance auditing pipel
 
 Web performance is a critical factor for trading dashboards and high-interactivity applications. Historically, developers audited performance via local headless browser passes (e.g. Husky pre-commit hooks), which introduced severe velocity bottlenecks and flaky false-positives due to local CPU and network resource variance.
 
-To build a scalable engineering workflow, we offload heavy synthetic auditing to our hosting provider's cloud edge (**Netlify Deploy Previews**) while keeping local developer loops fast and lightweight.
+To keep local commits fast, heavy synthetic auditing runs asynchronously against the live self-hosted Docker deployment (`docker/archive/deploy_web.sh`, [[entities/self-hosted-web-deployment]]) instead of blocking local git hooks. (Netlify Deploy Previews were replaced by self-hosted Docker in December 2026.)
 
 ---
 
@@ -62,7 +62,7 @@ graph TD
 
 ### Post-Deployment Lighthouse CI Workflow
 
-The pipeline utilizes `@lhci/cli` in `.github/workflows/lighthouse.yml`. It runs automatically on successful Netlify deployments and can also be triggered manually via `workflow_dispatch` against any live URL. Threshold budgets are managed dynamically inside `lighthouserc.json`.
+The pipeline uses `@lhci/cli` in `.github/workflows/lighthouse.yml`. It runs against the live self-hosted Docker web app (`https://www.benchify.dev` deployed via `docker/archive/deploy_web.sh`, see [[entities/self-hosted-web-deployment]]) or any `workflow_dispatch` `target_url`. Threshold budgets live in `lighthouserc.json`.
 
 #### lighthouserc.json Configuration:
 ```json
@@ -213,50 +213,10 @@ If a deploy check fails because of a score drop:
    - Core Web Vitals issues such as Cumulative Layout Shifts (`CLS`) or Largest Contentful Paint (`LCP`) regressions.
 
 ### TDD Zero-Load Regression Testing
-To guarantee that high-volume tables (e.g., raw reasoning conversation logs) are never fetched on performance-critical pages (like the homepage loader) and prevent performance regressions during future refactors, write a module-level mock unit test that asserts:
-1.  The specific heavy table is **never queried** by the Supabase client (e.g., spy on the client `.from` call and assert `not.toHaveBeenCalledWith('heavy_table')`).
-2.  The returned payload does **not contain** the heavy data keys.
-
-Example test block (as implemented in `fetch-today-data.test.ts`):
-```typescript
-describe('fetchTodayData zero-load TDD checks', () => {
-    it('does not load reasoning logs and does not return them', async () => {
-        const fromSpy = vi.fn().mockImplementation(() => ({
-            select: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockImplementation(() => Promise.resolve({ data: [] })),
-            // ...
-        }));
-        mockSupabaseClient = { from: fromSpy };
-        const result = await fetchTodayData();
-        expect(fromSpy).not.toHaveBeenCalledWith('llm_reasoning_logs');
-        expect(result).not.toHaveProperty('logs');
-    });
-});
-```
+To ensure high-volume tables (such as raw reasoning logs) are never fetched on hot SSR loaders, mock the DB client and assert `.from` is never called with the heavy table and the returned payload omits heavy keys. (The retired Today page fetch-today-data test was removed in December 2026.)
 
 ### TDD Hydration Regression Testing
-To guarantee that pages render symmetrically between server-side generation (SSR) and client-side hydration without needing heavy E2E tests, write unit tests leveraging our unified hydration test helper:
-
-1. **Test Helper**: `apps/web/src/test/hydration-test-helper.tsx` (`assertHydrationSymmetry`) simulates the edge SSR step via `ReactDOMServer.renderToString()` and client-side hydration via `hydrateRoot()` in JSDOM. It registers a global event listener to intercept React 19's asynchronous scheduler mismatch exceptions, returning a list of caught errors.
-2. **Regression Suite**: Add test cases to `apps/web/src/test/hydration.test.tsx` wrapping your components inside necessary providers (e.g. `QueryClientProvider`).
-3. **Execution**: Runs automatically as part of the `pnpm test` script triggered by Husky before every local git commit.
-
-Example hydration check block:
-```typescript
-import { assertHydrationSymmetry } from '~/test/hydration-test-helper';
-import { MarketStatusHero } from './MarketStatusHero';
-
-describe('MarketStatusHero Hydration Check', () => {
-    it('hydrates flawlessly with symmetric data', () => {
-        const errors = assertHydrationSymmetry(<MarketStatusHero data={mockData} />);
-        expect(errors).toEqual([]);
-    });
-});
-```
-
-#### ICU Space Simulation Testing
-To guarantee date formatters do not leak unnormalized narrow non-breaking spaces, our test runner runs in JSDOM where both SSR and hydration normally execute under Node.js's same standard whitespace formatting environment.
-To address this testing blindspot, `apps/web/src/test/hydration.test.tsx` implements an **ICU Space Simulation Test**. It spies on `ReactDOMServer.renderToString` and `Date.prototype.toLocaleDateString` to dynamically replace all standard spaces with browser-specific narrow non-breaking spaces (`\u202f`) during client hydration, asserting that components like `FutureCatalysts` hydrate flawlessly under browser-like whitespace deltas.
+`apps/web/src/test/hydration-test-helper.tsx` (`assertHydrationSymmetry`) simulates SSR via `ReactDOMServer.renderToString()` and client hydration via `hydrateRoot()` in JSDOM, catching React 19 mismatch errors. Add cases to `apps/web/src/test/hydration.test.tsx`. (The retired MarketStatusHero and FutureCatalysts Today-page examples were removed in December 2026.)
 
 
 ### Bypassing in Emergencies

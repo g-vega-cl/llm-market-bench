@@ -5,7 +5,7 @@ category: entity
 
 # Agent Rules and Instructions
 
-The canonical source of truth for agent behavior, instructions, and operational commands is `AGENTS.md` at the repository root (`GEMINI.md` symlinks to `AGENTS.md` for backward compatibility). Antigravity CLI, Pi, and Hermes share this 4-layer progressive context architecture (`[[concepts/agentic-worktree-spine]]`), paired with `apps/engine/AGENTS.md`, `apps/web/AGENTS.md`, `PRODUCT.md`, and `.agents/rules/design-spec.md`.
+The canonical source of truth for agent behavior, instructions, and operational commands is `AGENTS.md` at the repository root (`GEMINI.md` symlinks to `AGENTS.md` for backward compatibility). Antigravity CLI, Pi, Hermes, and Grok share this 4-layer progressive context architecture (`[[concepts/agentic-worktree-spine]]`), paired with `apps/engine/AGENTS.md`, `apps/web/AGENTS.md`, `PRODUCT.md`, `.agents/rules/communication.md`, and `.agents/rules/design-spec.md`.
 
 ## Role and Authority
 
@@ -28,8 +28,8 @@ To prevent silent truncation and minimize per-turn context noise, repository ins
    - Multi-session or stalled runs track live state in optional ephemeral `specs/<slug>/PROGRESS.md` (`Done` / `Failed Attempts` / `Next`) while keeping `specs/<slug>/SPEC.md` immutable (`<= 60` lines); `/ship` folds durable lessons into skills, regression tests, or `wiki/` before deleting `PROGRESS.md`.
    - Enforced by `validate_agent_rules_budget` in `apps/engine/wiki_lint.py` and tested in `apps/engine/tests/test_wiki_consistency.py` and `apps/engine/tests/test_agentic_context_layout.py`.
 2. **Layer 2 (Guard): Scoped Domain Rules, Deterministic Hooks & Blind-Spot Compounding**:
-   - Subdirectory `AGENTS.md` files (`apps/engine/AGENTS.md`, `apps/web/AGENTS.md`) load progressively alongside `PRODUCT.md`, `.agents/rules/design-spec.md` (`globs: "**/*.tsx, **/*.ts, **/*.css"`), and `.agents/rules/python-execution.md` (`globs: "**/*.py"`).
-   - Hard boundaries are enforced programmatically via fail-closed `PreToolUse` / `tool_call` shims (`.agents/hooks.json`, `.pi/extensions/bench-gate.ts`, `.pi/extensions/finish-gate.ts`, `apps/engine/agent_pre_tool_gate.py`, and `apps/engine/agent_finish_status.py`) rather than prose alone.
+   - Subdirectory `AGENTS.md` files (`apps/engine/AGENTS.md`, `apps/web/AGENTS.md`) load progressively alongside `PRODUCT.md`, `.agents/rules/communication.md` (3-line Goal Card and `<= 10`-line scannable layout, see [[concepts/goal-card-communication]]), `.agents/rules/design-spec.md` (`globs: "**/*.tsx, **/*.ts, **/*.css"`), and `.agents/rules/python-execution.md` (`globs: "**/*.py"`).
+   - Hard boundaries are enforced programmatically via fail-closed `PreToolUse` / `tool_call` shims (`.agents/hooks.json`, `.grok/hooks/pre-tool-gate.json`, `.pi/extensions/bench-gate.ts`, `.pi/extensions/finish-gate.ts`, `apps/engine/agent_pre_tool_gate.py`, and `apps/engine/agent_finish_status.py`) rather than prose alone.
    - When the loop hits a repeatable blind spot, agents update the relevant skill or hook and lock in a regression test instead of bloating `AGENTS.md`.
 3. **Layer 3 (Review): Unified Procedural Skills, Cold Critique & Multimodal QA (`.agents/skills/*/SKILL.md` & `.pi/skills/*`)**:
    - Loaded on demand for `/grill-me`, `/implement`, `/qa`, `/verify`, `/ship`, `wayfinder`, `qmd-wiki`, `last30days`, `unslop`, and `code-hotspots`.

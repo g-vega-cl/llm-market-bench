@@ -84,7 +84,7 @@ Score, audit and learn from the finished session.
 *(Note: Contrarian Agent was removed and is enforced absent by `tests/test_contrarian_removal.py`.)*
 
 - **Post-Close Audits (`.github/workflows/post-analysis.yml`)**: Two independent jobs: 5/14/30-day trade post-mortems (`post-analysis`) and the trust audit — systematic portfolio health reconciliation (`audit-portfolios`) plus daily statistical trust + CUSUM decay scoring (`audit-trust`, `[[entities/strategy-trust]]`).
-- **Weekly & Periodic Tasks**: Missed gainers post-mortem (`gainers-postmortem`), cause-and-effect impact audits, `generate-newsletter` + `research-company` dossiers, isolated `lin-renko-agent-deepseek-flash` execution, and Sunday 22:00 UTC multi-track autoresearch (`[[entities/autoresearch]]`).
+- **Weekly & Periodic Tasks**: Missed gainers post-mortem (`gainers-postmortem`), cause-and-effect impact audits, `generate-newsletter` + `research-company` dossiers, isolated `lin-renko-agent-deepseek-flash` execution, and Sunday evening autoresearch on local systemd timers (`Sun 19:00/19:30/20:00 ET`, `scripts/install-predictor-lane-units.sh`; see [[entities/local-predictor-lane]] and [[entities/autoresearch]]).
 
 ## Related
 

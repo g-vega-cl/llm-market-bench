@@ -3,7 +3,7 @@ tags: [autoresearch, double-ratchet, curriculum, tournament, checkpoint, resume,
 category: concept
 ---
 
-> **⚠️ DEPRECATED: Laya was removed from the engine** — this page previously documented a "Strata-Laya Double Ratchet" that co-evolved an ingestion prompt and a Laya decision-criteria. Laya (`convaiinnovations/laya-typed-decisions`) was a failed experiment removed on 2026-12-17. The current implementation is a **Strata Qwen Double Ratchet** using Qwen 32B for both ingestion and directional decision-criteria. The filename retains its slug for link compatibility; see [[concepts/strata-laya-double-ratchet]] for the modern architecture.
+> **DEPRECATED: Laya was removed from the engine.** This page previously documented a "Strata-Laya Double Ratchet" that co-evolved an ingestion prompt and a Laya decision-criteria. Laya (`convaiinnovations/laya-typed-decisions`) was removed on 2026-12-17. The current implementation is a **Strata Qwen Double Ratchet** using Qwen 32B for both ingestion and directional decision-criteria. The filename retains its slug for link compatibility; see [[entities/local-autoresearch]] for the orchestrator.
 
 # Strata Qwen Double Ratchet
 

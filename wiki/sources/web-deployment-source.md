@@ -3,6 +3,8 @@ tags: [web, deployment, netlify]
 category: source
 ---
 
+> **SUPERSEDED:** Benchify moved from Netlify to self-hosted Docker + Nginx behind Cloudflare Anycast Tunnel (`docker/archive/deploy_web.sh`). See [[entities/self-hosted-web-deployment]].
+
 # Source: Web Deployment Guide
 
 Synthesized from `raw/docs/web/tanstack-start-deploy-official.md`.

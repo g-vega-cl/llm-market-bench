@@ -26,9 +26,10 @@ To avoid blanket suppressions, wildcard `noExplicitAny` overrides have been comp
 
 | Group | Files | Rules suppressed | Rationale |
 |---|---|---|---|
-| Chart/visualization | PerformanceChart, PortfolioComparisonChart, PositionsTable, TradesTable, UncorrelatedPairs, FutureCatalysts, MarketStatusHero, HumanFriendlyPrompt, HumanFriendlyResponse, ReasoningPage, MemoryCard, MarketOverviewPage, MemoryFlow, ConceptMap, EventChainPage, fetch-portfolios, FormattedContent, DataCard, AgentInsights, CorrelationHeatmap | `noExcessiveCognitiveComplexity`, `noStaticElementInteractions`, `useKeyWithClickEvents`, `noNonNullAssertion`, `noArrayIndexKey` | D3 rendering pipelines, complex visual interactivity, static-layout index keys |
-| Interactive cards | TradeActivity | `noArrayIndexKey`, `noExcessiveCognitiveComplexity`, `noStaticElementInteractions`, `useKeyWithClickEvents`, `useSemanticElements` | Expandable trade cards with nested interactive elements |
+| Chart/visualization | PerformanceChart, PositionsTable, TradesTable, UncorrelatedPairs, HumanFriendlyPrompt, HumanFriendlyResponse, ReasoningPage, MemoryCard, MarketOverviewPage, MemoryFlow, ConceptMap, EventChainPage, fetch-portfolios, FormattedContent, DataCard, CorrelationHeatmap | `noExcessiveCognitiveComplexity`, `noStaticElementInteractions`, `useKeyWithClickEvents`, `noNonNullAssertion`, `noArrayIndexKey` | D3 rendering pipelines, complex visual interactivity, static-layout index keys |
 | Static indicators | ThoughtProcessFlow, MemoryCard | `noArrayIndexKey` | Deterministic dot indicators and asset grids |
+
+*(Retired Today component overrides for FutureCatalysts, MarketStatusHero, AgentInsights, and TradeActivity are obsolete after the Today page removal in December 2026; PortfolioComparisonChart is superseded by ArenaChartPanel on `/`.)*
 
 ### Localized `noExplicitAny` Overrides
 Because global wildcard overrides for `noExplicitAny` are disabled, any genuine use of `any` required for database serialization, third-party libraries, or frameworks (such as TanStack Start `createServerFn` deep inference boundaries) **must** be suppressed locally in-file using inline comments:

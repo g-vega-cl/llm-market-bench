@@ -5,7 +5,9 @@ category: entity
 
 # Portfolio Comparison Selector
 
-A React component in `apps/web/src/features/portfolios/components/PortfolioComparisonSelector.tsx` that lets users choose which agents (portfolios) appear in the [[entities/web-app]] performance comparison chart. It enforces a hard cap of **5 simultaneously compared portfolios** and pairs with `PortfolioComparisonChart` to drive the rendered series.
+> **Retired (December 2026):** PortfolioComparisonSelector and PortfolioComparisonChart were removed after `/` moved to the 2-sided SPY Arena (`[[concepts/homepage-live-arena]]`).
+
+A former React component (PortfolioComparisonSelector.tsx, deleted) that let users choose which agents (portfolios) appeared in the [[entities/web-app]] performance comparison chart. It enforced a hard cap of **5 simultaneously compared portfolios** and paired with PortfolioComparisonChart to drive the rendered series.
 
 ## Purpose
 

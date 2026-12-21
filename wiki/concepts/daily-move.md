@@ -34,20 +34,16 @@ and stays consistent across surfaces.
 
 ### Portfolio Detail Page
 
-A `Daily Move` metric tile sits alongside `Total Equity` and `Cash` (see
-[[entities/web-app]]). Its icon is `📈` for gains and `📉` for losses, and the
-value is formatted with a leading `+` for non-negative changes (e.g. `+1.00%`,
-`-1.50%`). The tile is only rendered when at least two history points exist.
+A plain `Daily Move` `MetricTile` sits alongside `Total Equity` and `Cash` (see
+[[entities/web-app]]) with zero emoji icons. The value is formatted with a leading `+`
+for non-negative changes (e.g. `+1.00%`, `-1.50%`) and only renders when at least two
+history points exist.
 
-### Portfolios Page
+### Portfolios Index Redirect
 
-Each active portfolio card shows a compact badge with the same percentage — a
-`success` color scheme for gains, `danger` for losses. Retired portfolios do not
-show the badge. The values are pulled from the comparison performance dataset
-(`fetchAllActivePortfolioPerformance`) and indexed by portfolio id, so cards do
-not need to fetch history individually. Below the cash and buying power metrics,
-each card renders a subtle `Last updated` footer indicating the exact Eastern Time
-timestamp of the portfolio's latest valuation.
+`/portfolios` 301-redirects to `/` (`apps/web/src/routes/portfolios/index.tsx`). Active
+strategies and their equity metrics appear in `PortfolioTrustAuditsTable` on `/`;
+retired portfolios live at `/retired-agents`.
 
 
 ## Since Open vs Daily Move

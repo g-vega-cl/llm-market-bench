@@ -24,7 +24,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ### 2.1 Trade Validation Pipeline
 
-- **Source Files**: [`apps/engine/execution/validation.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/execution/validation.py), [`apps/engine/pipeline/decision_processor.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/pipeline/decision_processor.py)
+- **Source Files**: `apps/engine/execution/validation.py`, `apps/engine/pipeline/decision_processor.py`
 - **Type Implementations**:
   - `ValidationStatus(Enum)` in `apps/engine/execution/validation.py`: `PASSED`, `REJECTED_HALLUCINATION`, `REJECTED_LIQUIDITY`, `REJECTED_REDUNDANCY`, `REJECTED_MARKET_CLOSED`, `REJECTED_STALE_QUOTE`, `ERROR_PROVIDER`
   - Downstream pipeline statuses in `apps/engine/pipeline/decision_processor.py`: `REJECTED_MARGIN` (insufficient cash/buying power), `REJECTED_MIN_TICKET` (trade value below the dynamic minimum floor), `REJECTED_POSITION_CAP`, `REJECTED_OWNERSHIP`
@@ -67,7 +67,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ### 2.2 Alpaca Broker Order Lifecycle
 
-- **Source Files**: [`apps/engine/scripts/sync_alpaca_orders.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/scripts/sync_alpaca_orders.py), [`apps/engine/execution/alpaca_broker.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/execution/alpaca_broker.py), [`apps/engine/execution/portfolio.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/execution/portfolio.py)
+- **Source Files**: `apps/engine/scripts/sync_alpaca_orders.py`, `apps/engine/execution/alpaca_broker.py`, `apps/engine/execution/portfolio.py`
 - **Database Column**: `trades.alpaca_status`
 - **States**: `SUBMITTED`, `FILLED`, `CANCELED`, `EXPIRED`, `REJECTED`, `ERROR`, `BACKFILLED`, `SKIPPED_NO_POSITION`, `DISABLED`, `NO_MIRROR`
 
@@ -93,34 +93,34 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
   - `trades_alpaca_status_check` (`db/migrations/20261126120000_add_alpaca_status_check.sql`) enforces the 10-state enum (`SUBMITTED`, `FILLED`, `CANCELED`, `EXPIRED`, `REJECTED`, `ERROR`, `BACKFILLED`, `SKIPPED_NO_POSITION`, `DISABLED`, `NO_MIRROR`, or `NULL`), and `trades_alpaca_columns_check` (`db/migrations/20261126140000_enforce_alpaca_state_machine_and_no_mirror.sql`) enforces cross-column invariants (`alpaca_order_id` + `alpaca_submitted_at` required on `SUBMITTED`/`FILLED`/`CANCELED`/`EXPIRED`; `alpaca_filled_at` required on `FILLED`; `alpaca_order_id IS NULL` on `NULL`/`ERROR`/`SKIPPED_NO_POSITION`/`DISABLED`/`BACKFILLED`/`NO_MIRROR`; `REJECTED` allows either).
   - `BACKFILLED` is reserved exclusively for post-market reconstructed fills (`[[concepts/backfilled-trades]]`).
   - `DISABLED` means *not attempted* (no broker wired, or no Alpaca client because keys are missing); `ERROR` means attempted and failed transiently/ambiguously; `REJECTED` means the broker explicitly refused the order. Do not collapse them.
-  - `NO_MIRROR` marks structurally non-mirrored lanes at insert time (`daily_session_orders.py` `SHORT`/`COVER` for both lanes, `stock_picks_trading.py` `SHORT`/`SELL`/`COVER`, `sector_trading.py` `SHORT`/`COVER`, `system_portfolios.py`, `daily_trading.py` default, and `Portfolio.execute_trade(..., skip_alpaca_mirror=True)` via `execute_portfolio_trade(..., p_alpaca_status='NO_MIRROR')`) plus backfilled historical non-mirrored/silent-window trades so `sync_alpaca_orders.py` repair needs no `owner_id` prefix heuristics.
+  - `NO_MIRROR` marks structurally non-mirrored or legacy lanes at insert time (`Portfolio.execute_trade(..., skip_alpaca_mirror=True)` via `execute_portfolio_trade(..., p_alpaca_status='NO_MIRROR')`) plus backfilled historical silent-window trades. Active daily session `SHORT`/`COVER` legs attest live on the secondary Alpaca account (`SPY_LANE` and `TLT_LANE`, both `mirror=True`), and picks exits attest inline via `_attest_legs`. See [[concepts/external-order-attestation]].
   - The ledger is authoritative: none of these values ever rolls back a ledger trade. See [[concepts/external-order-attestation]].
 
 ---
 
 ### 2.3 Daily SPY & TLT Intraday Prediction & Trading Lifecycle
 
-- **Source Files**: [`apps/engine/tasks/daily_predictor.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/tasks/daily_predictor.py), [`apps/engine/tasks/bond_predictor.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/tasks/bond_predictor.py), [`apps/engine/analysis/daily_postmortem.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/analysis/daily_postmortem.py)
+- **Source Files**: `apps/engine/tasks/daily_predictor.py`, `apps/engine/tasks/bond_predictor.py`, `apps/engine/analysis/daily_postmortem.py`
 - **Nature**: Multi-phase temporal state machine tied to market hours (`America/New_York`).
 
 ```text
   09:15 ET                   09:31 ET                     15:57 ET                      16:15 ET
 [PRE-MARKET PREDICTED] ────▶ [SESSION ENTERED]   ────▶ [POSITION LIQUIDATED] ────▶ [POSTMORTEM AUDITED]
- (prediction stored,         (quote-priced market       (close - 3 min; close - 10   (GPT-6 audit runs,
-  no trade ID yet)            order, entry_trade_id      min for the close family)    root cause classified)
-                              bound)
+ (prediction stored)         (quote-priced market       (close - 3 min; close - 10   (GPT-6 audit runs,
+                              order; deterministic       min for the close family)    root cause classified)
+                              uuid5 trade id in trades)
 ```
 
 - **Invariants**:
-  - `entry_trade_id` is assigned at 09:31 ET when the session lane writes the entry row and submits the one-share broker receipt (`[[concepts/daily-spy-live-trading]]`).
-  - `exit_trade_id` is set strictly once, by the session exit at close - 3 min (15:57 ET; close - 10 min for the close family).
+  - `daily_predictions` has no `entry_trade_id` or `exit_trade_id` columns. Daily session legs live in `trades` under deterministic `uuid5(portfolio, date, leg)` primary keys, with crash-recovery markers (`session-entry:cash:*`, `session-exit:credited`) isolated in `trades.ledger_note` since `db/migrations/20261219140000_trade_reasoning_snapshot.sql`.
+  - Session exits run at `close - 3 min` (15:57 ET) for intraday SPY and `close - 10 min` (15:50 ET) for close-family SPY and TLT.
   - Prediction evaluation (`actual_change_pct`, `direction_hit`) requires the official 4:00 PM close bar; never evaluate using midday quotes.
 
 ---
 
 ### 2.4 Catalyst Radar 4-Stage Digestion
 
-- **Source File**: [`apps/engine/analysis/catalyst_radar.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/analysis/catalyst_radar.py) (function `calculate_date_offset`)
+- **Source File**: `apps/engine/analysis/catalyst_radar.py` (function `calculate_date_offset`)
 - **Concept Page**: `[[concepts/catalyst-radar]]`
 - **States**: `upcoming` $\to$ `active` $\to$ `digesting` $\to$ `expired`
 
@@ -138,7 +138,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ### 2.5 Free LLM Proxy Provider Cooldowns & Live Intraday Streaming
 
-- **Source Files**: [`apps/free_llm_proxy/circuit_breaker.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/free_llm_proxy/circuit_breaker.py), [`apps/free_llm_proxy/server.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/free_llm_proxy/server.py), [`apps/free_llm_proxy/router.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/free_llm_proxy/router.py), [`apps/engine/trading/runner.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/trading/runner.py), [`apps/engine/trading/tape_stream.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/trading/tape_stream.py)
+- **Source Files**: `apps/free_llm_proxy/circuit_breaker.py`, `apps/free_llm_proxy/server.py`, `apps/free_llm_proxy/router.py`, `apps/engine/trading/runner.py`, `apps/engine/trading/tape_stream.py`
 - **Current Runtime Nature**:
   - `CircuitBreaker` in `apps/free_llm_proxy/circuit_breaker.py` tracks provider cooldown timestamps via `_cooldowns: dict[str, float]` and consecutive failure counts via `_failures: dict[str, int]`.
   - A provider is deemed healthy when `now >= cooldown_until`. On HTTP 429 or 2 consecutive 5xx errors, cooldown is set to `now + default_cooldown_seconds` (or parsed `retry-after`).
@@ -164,7 +164,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ### 2.6 Frontend Query Settlement Gate
 
-- **Source File**: [`apps/web/src/lib/query-client.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/lib/query-client.tsx)
+- **Source File**: `apps/web/src/lib/query-client.tsx`
 - **Concept**: `isQuerySettled(queries, isTransitionPending)`
 - **Problem Solved**: Prevents UI flicker, layout shift, and volatile badge popping by collapsing multi-boolean TanStack Query and React states into a binary gate.
 
@@ -189,7 +189,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ### 2.7 Daily Stock Picker Arena (`daily_stock_baskets` & `daily_stock_picks`)
 
-- **Source Files**: [`apps/engine/tasks/stock_picker.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/tasks/stock_picker.py), [`apps/engine/tasks/evaluate_stock_picks.py`](file:///home/cv/Documents/Code/llm-market-bench/apps/engine/tasks/evaluate_stock_picks.py), [`db/migrations/20261112000000_create_daily_stock_picks.sql`](file:///home/cv/Documents/Code/llm-market-bench/db/migrations/20261112000000_create_daily_stock_picks.sql)
+- **Source Files**: `apps/engine/tasks/stock_picker.py`, `apps/engine/tasks/evaluate_stock_picks.py`, `db/migrations/20261112000000_create_daily_stock_picks.sql`
 - **States**: `pending` $\to$ `evaluated` | `cancelled`
 
 ```text
@@ -205,7 +205,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ### 2.8 Dynamic Chunk Error Recovery (`ChunkRecoveryPhase`)
 
-- **Source Files**: [`apps/web/src/utils/chunk-reload.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/utils/chunk-reload.ts), [`apps/web/src/components/ui/DefaultCatchBoundary.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/components/ui/DefaultCatchBoundary.tsx)
+- **Source Files**: `apps/web/src/utils/chunk-reload.ts`, `apps/web/src/components/ui/DefaultCatchBoundary.tsx`
 - **States**: `checking` (pre-commit render) $\to$ `reloading` $\to$ `dispatched` | `circuit_open`
 - **Invariants**:
   - `claimChunkReloadAttempt()` atomically validates `sessionStorage` retry state (`Number.isFinite` and non-negative) and fails closed (`circuit_open`) whenever storage is unavailable, throws `SecurityError`/`QuotaExceededError`, or holds corrupted `NaN` values, preventing infinite reload loops.
@@ -229,9 +229,9 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ---
 
-### 2.13 Auth Sign-In Card (`AuthPhase`)
+### 2.11 Auth Sign-In Card (`AuthPhase`)
 
-- **Source Files**: [`apps/web/src/shared/auth/components/Auth.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/shared/auth/components/Auth.tsx), [`apps/web/src/shared/auth/pending-auth.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/shared/auth/pending-auth.ts), [`apps/web/src/routes/auth_.callback.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/routes/auth_.callback.tsx)
+- **Source Files**: `apps/web/src/shared/auth/components/Auth.tsx`, `apps/web/src/shared/auth/pending-auth.ts`, `apps/web/src/routes/auth_.callback.tsx`
 - **Entity Page**: [[concepts/google-only-auth]]
 - **States**:
   - `AuthPhase = { kind: 'idle' } | { kind: 'redirecting' } | { kind: 'error'; message: string }` — collapses `isSubmitting`, `errorMessage`, and URL `errorCode` seeding into one mutually exclusive union.
@@ -240,9 +240,9 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
   - `pageshow` (`event.persisted`) resets `redirecting` to `idle` and clears `benchify_auth_started` without re-deriving a stale URL `errorCode`.
   - URL `?error=` parameters map strictly through bounded error codes (`access_denied`, `exchange_failed`, `oauth_failed`) rather than reflecting arbitrary query strings.
 
-### 2.14 `/autoresearch` Live Actual Returns (`ActualsState`)
+### 2.12 `/autoresearch` Live Actual Returns (`ActualsState`)
 
-- **Source Files**: [`apps/web/src/features/autoresearch/components/daily-score/useActualReturns.ts`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/autoresearch/components/daily-score/useActualReturns.ts), [`apps/web/src/features/autoresearch/components/DailyScoreDisplay.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/autoresearch/components/DailyScoreDisplay.tsx), [`apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx`](file:///home/cv/Documents/Code/llm-market-bench/apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx)
+- **Source Files**: `apps/web/src/features/autoresearch/components/daily-score/useActualReturns.ts`, `apps/web/src/features/autoresearch/components/DailyScoreDisplay.tsx`, `apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx`
 - **Entity Page**: [[entities/autoresearch-arena]]
 - **States**:
   - `ActualsState = { status: 'idle' } | { status: 'loading' } | { status: 'ready'; actualReturns: ActualReturns | null; actualSpyReturn: number | null } | { status: 'error'; error: string }`.
@@ -251,7 +251,7 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
   - `data` and `error` cannot coexist; stale cross-experiment telemetry cannot leak onto an errored or pending experiment.
   - Monotonic `requestSeqRef` + `isMountedRef` ensures superseded responses never overwrite a newer selection.
 
-### 2.15 Coding Agent Turn Finish Gate (`TurnState`)
+### 2.13 Coding Agent Turn Finish Gate (`TurnState`)
 
 - **Source Files**: `apps/engine/agent_finish_status.py`, `.pi/extensions/finish-gate.ts`
 - **Concept Page**: `[[concepts/agentic-worktree-spine]]`
@@ -269,8 +269,8 @@ Audited via `apps/engine/state_audit.py` and `.agents/skills/state-audit/SKILL.m
 
 | Priority | Surface | Current Implicit Mechanism | Concrete Illegal State / Stuck Transition | Target Refactored State |
 | :--- | :--- | :--- | :--- | :--- |
-| **P0** | **Venue Order Attestations** | `order_attestations.status` (`db/migrations/20261202100000_order_attestations.sql`) has no `CHECK`/trigger and mixes venue outcomes with local states (`SUBMITTING`, `PENDING_OPEN`, `SUPERSEDED`, `ABANDONED`) across `apps/engine/execution/attestation.py`, `apps/engine/execution/receipt_book.py` and `apps/engine/audit/attestation_reconciler.py`. | Reconciler `upsert_rows` overwrites `SUPERSEDED`/`ABANDONED` back to `EXPIRED`/`CANCELED`, re-triggering duplicate venue retries; `stamp_trades` omits `duplicate_of`, and `_suffix_attempts(base)` loops on already-stripped `trade_id IS NULL` recipe receipts. | Split immutable `venue_status` (`CHECK` enum) from local `disposition` (`active`, `superseded`, `abandoned`, `duplicate`) with a `BEFORE UPDATE` trigger blocking retired-row overwrites. |
-| **P0** | **Daily Session Leg Lifecycle** | Leg phase reconstructed from `portfolio_positions`, `trades.realized_pnl IS NULL`, and cash markers in `trades.reasoning` across `apps/engine/execution/daily_session_orders.py`, `apps/engine/execution/daily_session_reads.py`, and `apps/engine/execution/daily_session_reconcile.py`. | Any `>$0.01` cash drift strands a leg in `"unknown"` blocking all entries/exits; `_complete_entry` can double-debit cash without CAS; `open_daily_session_leg` silently overwrites an open position via `ON CONFLICT DO UPDATE`. | Explicit `leg_status` (`OPEN` \| `CLOSED`) + `closed_by_trade_id` FK with partial unique index (`WHERE leg_status = 'OPEN'`) updated solely inside atomic open/close RPCs. |
+| **P0** | **Venue Order Attestations** | `order_attestations.status` (`db/migrations/20261202100000_order_attestations.sql`) had no `CHECK`/trigger on `main` and mixes venue outcomes with local states (`SUBMITTING`, `PENDING_OPEN`, `SUPERSEDED`, `ABANDONED`) across `apps/engine/execution/attestation.py`, `apps/engine/execution/receipt_book.py` and `apps/engine/audit/attestation_reconciler.py`. | Reconciler `upsert_rows` can overwrite `SUPERSEDED`/`ABANDONED` back to `EXPIRED`/`CANCELED`, and a post-submit `write_row` can clobber `FILLED` back to `SUBMITTED`. | `order_attestations` status `CHECK` constraint and monotonic `FILLED` protection trigger (landing in migration 20261220160000_harden_order_attestations_and_rpc_fixes.sql on `fix/engine-money-and-receipt-guards`). |
+| **P0** | **Daily Session Leg Lifecycle** | Crash-recovery markers (`session-entry:cash:*`, `session-exit:credited`) moved out of `trades.reasoning` into `trades.ledger_note` in `db/migrations/20261219140000_trade_reasoning_snapshot.sql`, but leg phase is still reconstructed from `portfolio_positions`, `trades.realized_pnl IS NULL`, and `trades.ledger_note` across `apps/engine/execution/daily_session_orders.py`, `apps/engine/execution/daily_session_reads.py`, and `apps/engine/execution/daily_session_reconcile.py`. | Any `>$0.01` cash drift strands a leg in `"unknown"` blocking all entries/exits; `_complete_entry` can double-debit cash without CAS; `open_daily_session_leg` overwrites an open position via `ON CONFLICT DO UPDATE`. | Explicit `leg_status` (`OPEN` \| `CLOSED`) + `closed_by_trade_id` FK with partial unique index (`WHERE leg_status = 'OPEN'`) updated solely inside atomic open/close RPCs. |
 | **P0** | **Future Forces Liquidation** | `future_forces.status` (`db/migrations/20260925100000_create_future_forces.sql`) has no `CHECK`/trigger; `apps/engine/execution/future_forces.py` and `apps/engine/tasks/future_forces_task.py` collapse invalidation and realization into `pending_liquidation`. | Next-open replay defaults `is_realized=False`, corrupting realized wins into `invalidated`; `execute_force_invalidation` submits live `SELL`s without checking current `status` and logs DB update failures at `DEBUG`, leaving forces `active` for rebalance re-buys. | `CHECK (status IN ('active','pending_invalidation','pending_realization','invalidated','realized'))` + `BEFORE UPDATE` terminal-state lock + fail-loud CAS update. |
 | **P0** | **Decision Attribution & Execution** | `decisions.status` (`db/migrations/20260119000001_add_status_to_decisions.sql`) is unconstrained `TEXT` with 12+ string literals in `apps/engine/pipeline/decision_processor.py` and `apps/engine/attribution/service.py`. | Retried rejection `save_decision()` upserts can clobber an `EXECUTED` row back to `REJECTED_*` (`trade_id = NULL`), and `VALIDATED` is overloaded for terminal `HOLD` and transient pre-execution locks. | `DecisionStatus(StrEnum)` splitting `PENDING_EXECUTION` from `HOLD_VALIDATED`/`EXECUTED`/`REJECTED_*`, with DB `CHECK` (`EXECUTED => trade_id IS NOT NULL`) and terminal-lock trigger. |
 | **P1** | **Trade Broadcast Outbox** | `trade_broadcasts.status = 'sending'` (`db/migrations/20261205120000_create_trade_broadcast_outbox.sql`, `db/migrations/20261205140000_trade_broadcast_send_intent.sql`) implicitly splits reclaimable vs in-flight via `send_started_at IS NULL`. | `mark_trade_broadcast_attempt` filters only `status NOT IN ('sent','canceled')`, letting a late 429/5xx resurrect a lease-expired `failed` (`delivery unknown`) row back to `pending` for duplicate delivery. | 6-state `CHECK (status IN ('pending','claimed','in_flight','sent','failed','canceled'))` + cross-column timestamp `CHECK` + `BEFORE UPDATE` terminal lock. |
@@ -289,5 +289,5 @@ Audited via `apps/engine/state_audit.py` and `.agents/skills/state-audit/SKILL.m
 Whenever modifying any state machine or lifecycle:
 1. Verify the change against this registry.
 2. Ensure illegal states cannot be created or queried (diff-time cold review checks this via `.pi/agents/reviewer.md`, and `apps/engine/tests/test_migration_grants.py` blocks unconstrained new `*status TEXT` migration columns).
-3. Update this page as part of **Tier 8 (Wiki Synchronization)** in [`.agents/skills/verify/SKILL.md`](file:///home/cv/Documents/Code/llm-market-bench/.agents/skills/verify/SKILL.md).
+3. Update this page as part of **Tier 8 (Wiki Synchronization)** in `.agents/skills/verify/SKILL.md`.
 4. Periodically re-discover implicit state debt via `apps/engine/state_audit.py` and `.agents/skills/state-audit/SKILL.md`.

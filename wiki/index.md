@@ -13,11 +13,11 @@
 - [[entities/triage-inbox]] — Quarantine queue for sanity-checked `[UNVERIFIED]` out-of-scope observations logged during `/ship`, keeping `ROADMAP.md` product-focused
 - [[entities/agent-pre-tool-gate]] — deterministic PreToolUse hook blocking blanket git staging, multiline python -c, and raw .env dumps
 - [[entities/prompt-library]] — public `/prompts` library: benchmark generated prompt catalog (`/prompts/system/$slug`) and live AI trader tracks (`/prompts/trader/$track`) with 30-day returns
-- [[entities/daily-stock-picker]] — Auto-indexed page
+- [[entities/daily-stock-picker]] — Daily multi-model 3-up / 3-down equity selection arena (`apps/engine/tasks/stock_picker.py`) with close spread scoring and weekly autoresearch
 - [[entities/company-research-reports]] — Institutional stock & sector research dossiers extracted from daily briefings, with `/companies` explorer, CLI command, and TTL deduplication
-- [[entities/sentiment-fader]] — Auto-indexed page
+- [[entities/sentiment-fader]] — `sys-sentiment-fader` contrarian SPY/QQQ strategy fading extreme options Put/Call volume ratios during regular trading hours
 - [[entities/intraday-portfolio]] - Intraday portfolio management system with 20% equity cap and dual-layer execution
-- [[entities/government-ingestion]] — Auto-indexed page
+- [[entities/government-ingestion]] — Six-stage fiscal, procurement, 13D/13G whale, STOCK Act, and insider trading ingestion pipeline (`apps/engine/ingest/government.py`)
 - [[entities/performance-chart]] — single-portfolio D3 performance chart with clipped, date-bounded benchmark overlay
 - [[entities/conversational-explainer]] — decoupled audience Q&A worker that answers community questions in Markdown prose, isolated from the live trader's decision loop
 - [[entities/secret-scanner]] — pre-commit and wiki-lint scanner that blocks commits containing leaked API keys
@@ -25,7 +25,7 @@
 - [[entities/secondary-minipc-edge]] — 24/7 dedicated MiniPC edge gateway, read-replica, reverse proxy, and live tape streaming host (deploy_secondary.sh automated deployment)
 - [[entities/operator-runbook]] — how one person rebuilds, fails over and restores the system: hosts, port map, deploy, failover, restore, credential inventory by path, and three loss checklists
 - [[entities/reset-state]] — portfolio reset script (LLM-only by default, `--all` for system portfolios)
-- [[entities/daily-market-predictor]] — Daily S&P 500 predictor arena with four-model comparison including DeepSeek Flash, MiniMax-M3.1-Flash, Jev Baseline, and Jev Four-Regime Champion
+- [[entities/daily-market-predictor]] — Daily S&P 500 predictor arena comparing DeepSeek Flash, MiniMax-M3.1-Flash, and Jev Baseline
 - [[entities/free-llm-proxy]] — model-agnostic, OpenAI-compatible proxy pooling free-tier LLM inference with circuit-breaker failover
 - [[entities/rotate-secrets]] — utility that generates secure secrets and mints PostgREST JWTs for the archive DB stack
 - [[entities/compare-8k-vs-16k]] — head-to-head Strata ORCA benchmark of 8k vs 16k reasoning budgets on non-continuous sessions
@@ -36,7 +36,7 @@
 - [[entities/treasury-yield-curve-tool]] — no-arg tool returning live US Treasury benchmark yields, 1d bps changes, and curve spreads from FRED
 - [[entities/daily-bond-trading]] — systematic TLT close-exit execution into per-model sys-daily-tlt-close-{model} portfolios
 - [[entities/bond-predictor]] — daily fixed-income open-to-close predictor for TLT (tool-first arena: gpt-6-luna, deepseek-flash, Jev)
-- [[entities/earnings-predictor]] — Auto-indexed page
+- [[entities/earnings-predictor]] — Candidate discovery and day-1 directional earnings prediction arena across OpenAI reasoning, DeepSeek Flash, and TypeSafe Jev
 - [[entities/verify-skill]] — eight-tier post-coding verification protocol, runner script, and report format
 - [[entities/whale-holdings]] — Institutional 13F holdings and Schedule 13D/13G blockholder tracker exposed via the `get_whale_holdings` tool
 - [[entities/insider-trades]] — SEC Form 4 corporate insider trading tracker (FMP ingestion, Supabase cache, `get_insider_trades` tool)
@@ -51,7 +51,7 @@
 - [[entities/analysis-pipeline]] — vertical-slice package for prompt assembly, response parsing, and validation in the LLM analysis flow
 - [[entities/portfolio-auditor]] — health-check and auto-heal reconciliation island for systematic portfolios
 - [[entities/daily-postmortem]] — GPT-6 Luna post-close audit of daily SPY predictions with a closed root-cause taxonomy
-- [[entities/future-forces-portfolio]] — Auto-indexed page
+- [[entities/future-forces-portfolio]] — System-managed thematic portfolio rebalancing against long-horizon structural trends (`apps/engine/tasks/future_forces_task.py`)
 - [[entities/historical-analogs]] — Precedent-identification + empirical price-tape engine behind `research_historical_market_analog`
 - [[entities/gainers-postmortem]] — Adversarial missed gainers audit pipeline using GPT-6 Luna with thinking
 - [[entities/sector-horizon-trading]] — Systematic 30-day and 90-day sector long/short horizon execution engine
@@ -72,14 +72,14 @@
 - [[entities/smid-compounder]] — Zero-ceiling small/mid-cap quality compounder system portfolio
 - [[entities/earnings-audit]] — Earnings Alpha & PEAD audit dashboard with PEAD, bellwether radar, and analyst revision tabs
 - [[entities/earnings-alpha]] — Engine analytics and pipeline for PEAD, SUE, Sloan accruals, analyst revisions, and sector bellwether signals
-- [[entities/massive-options]] — Auto-indexed page
+- [[entities/massive-options]] — Dual-tier Massive.com (formerly Polygon.io) OPRA options client providing IV, Greeks, and chains with free-tier fallback
 - [[entities/tool-registry]] — Centralized canonical tool registry (packages/config/tools.json)
 - [[entities/hotspots]] — Git churn forensics and code hotspot analyzer
 - [[entities/investment-chat-gateway]] — Gated conversational agent with real-time memory and database access
 - [[entities/chat-tools]] — Server-side tool definitions and handlers for the Investment Chat Gateway
 - [[entities/alpaca-audit]] — Alpaca portfolio reconciliation audit engine
 - [[entities/daily-score-breakdown]] — Interactive score calculation and breakdown component for daily ratchet score auditability
-- [[entities/lin-renko-agent]] — Auto-indexed page
+- [[entities/lin-renko-agent]] — Single-stock Linde (`LIN`) quantitative agent pairing ATR-based Renko brick signals with industrial gas domain context
 - [[entities/generated-newsletters]] — Auto-generated daily market briefings with 6-minute read target (~1,200–1,500 words) and 5-section macro/sector/internals/trade/catalyst structure
 - [[entities/cron-dispatcher]] — Cloudflare Worker edge cron dispatcher for GitHub Actions workflows
 - [[entities/daily-predictor-backtest-arena]] — Web UI and engine backtest system for S&P 500 daily open-to-close predictions with prompt mutation
@@ -103,7 +103,7 @@
 - [[entities/database]] — Self-hosted PostgreSQL 15.4 + pgvector + PostgREST archive DB (Supabase Cloud for Google OAuth only)
 - [[entities/pipeline]] — Full daily pipeline from ingestion and consensus to cash-only settlement, two-account Alpaca attestation, and post-close trust audits
 - [[entities/autoresearch]] — Karpathy-style autonomous prompt improvement loop
-- [[entities/macro-tracker]] — 23-ticker global macro regime monitoring
+- [[entities/macro-tracker]] — 24-ticker global macro regime monitoring
 - [[entities/sector-predictor-arena]] — Weekly top and worst sector predictions with S&P 500 alpha scoring and model arena dashboard
 - [[entities/local-predictor-lane]] — systemd user timers, receipt and Monday watchdog that replaced the late GitHub `schedule:` triggers for the three weekly predictor jobs
 - [[entities/llm-leaderboard]] — Historical unified leaderboard RPC spec (superseded by [[entities/leaderboard]]; `user_bot` excluded and `/` defaults to trust sort)
@@ -115,6 +115,8 @@
 ## Concepts
 
 - [[concepts/agentic-worktree-spine]] — 4-layer progressive `AGENTS.md` context, shared `.agents/skills/` spine, isolated git worktrees, and Rendezvous-Hashed proxy sessions across Antigravity CLI, Pi, and Hermes
+- [[concepts/goal-card-communication]] — 3-line Goal Card, 10-line scannable replies, numbered text `/grill-me` rounds, live-product probing, and phase-scoped approvals
+- [[concepts/homepage-live-arena]] — `/` live arena eligibility parity, CSS-px `useChartFrameSize`, settled-first 180D playback, 16s replay, `MOTION.md`, and `render-audit.mjs`
 - [[concepts/retired-experiment-guards]] — source-tree guard that keeps retired PostHog flags and deleted WebGL components from returning
 - [[concepts/intraday-atomic-rpc-execution]] — intraday BUY/SELL fills committed atomically via the execute_portfolio_trade RPC with idempotency keys
 - [[concepts/market-session-consolidation]] — MarketCalendar as the single market-session implementation after MarketSessionManager removal
@@ -137,26 +139,26 @@
 - [[concepts/comparison-timeframe-precompute]] — 4-hour comparison payload cache with last-known-good fallback and O(1) precomputed timeframe slices
 - [[concepts/yield-curve-regime]] — Treasury curve regime classification with FRED fallback and an explicit UNAVAILABLE state
 - [[concepts/grill-me]] — interview skill that resolves the design tree one decision at a time before any code is written
-- [[concepts/state-machines]] — Auto-indexed page
+- [[concepts/state-machines]] — Canonical registry of explicit and implicit FSMs, transition guards, and state-space minimization targets across engine, DB, proxy, and web
 - [[concepts/in-flow-inspection]] — Zero floating tooltips/popovers; secondary telemetry renders in-flow in recessed `.voxel-trough` slots with keyboard-operable triggers
-- [[concepts/overreaction-mean-reversion]] — Auto-indexed page
-- [[concepts/iv-hist-iv-ratio]] — Auto-indexed page
+- [[concepts/overreaction-mean-reversion]] — Three-verdict framework separating statistical overreactions from justified repricings via `audit_price_overreaction`
+- [[concepts/iv-hist-iv-ratio]] — Volatility dislocation screen comparing 30-day ATM implied vol to 20-day realized vol (`get_high_iv_ratio_watchlist`)
 - [[concepts/chunk-reload-recovery]] — self-healing recovery from stale hashed chunks after a deploy (`vite:preloadError` listener + chunk-aware catch boundary with a 15s reload cooldown)
-- [[concepts/options-sentiment-fading]] — Auto-indexed page
-- [[concepts/staff-engineer-verification]] — Auto-indexed page
-- [[concepts/window-focus-refresh]] — Auto-indexed page
+- [[concepts/options-sentiment-fading]] — Microstructure basis for fading extreme retail options Put/Call panic and euphoria behind `sys-sentiment-fader`
+- [[concepts/staff-engineer-verification]] — Principal/distinguished architectural critique lens checking anti-sycophancy, coupling, and failure modes beyond passing tests
+- [[concepts/window-focus-refresh]] — Event-driven route-loader refresh on window focus and tab visibility change (`useWindowFocusRefresh.ts`), avoiding idle polling
 - [[concepts/zero-dependency-markdown-renderer]] — dependency-free Markdown parser/renderer with URL safety and nested-list support
 - [[concepts/auth-db-client-separation]] — Auth (Supabase Cloud) vs DB (self-hosted PostgREST archive) client split
 - [[concepts/multi-horizon-reference]] — multi-horizon percentile, moving-average, Z-score, and volatility regime context for newsletter assets
 - [[concepts/vector-egress-stripping]] — Explicit scalar column projections that strip invisible pgvector `embedding` egress from web queries
-- [[concepts/max-pain-data-sources]] — Auto-indexed page
+- [[concepts/max-pain-data-sources]] — Full-chain open-interest rule for Max Pain strikes after rejecting the 4-contract Massive free-tier volume approximation
 - [[concepts/eod-timestamp-formatting]] — distinguishing EOD daily bars from intraday quotes when rendering timestamps
 - [[concepts/env-based-secrets]] — keeping credentials out of version control via env-var injection and rotation
 - [[concepts/sized-trading-pnl]] — confidence-scaled PnL, Sharpe/drawdown metrics, quant feature vectors, walk-forward splits, and two-sided promotion gates
 - [[concepts/quant-ml-sp500-directional-blueprint]] — Econometric and machine learning blueprint for S&P 500 daily open-to-close directional prediction
-- [[concepts/portfolio-vs-spy-significance]] — Auto-indexed page
-- [[concepts/ground-truth-autoresearch-leakage-guards]] — Auto-indexed page
-- [[concepts/single-prompt-ratchet]] — Auto-indexed page
+- [[concepts/portfolio-vs-spy-significance]] — Oct 2026 statistical audit showing Holm/BH-adjusted p-values >= 0.96 across 24 active portfolios versus SPY
+- [[concepts/ground-truth-autoresearch-leakage-guards]] — Four leakage guards preventing timestamp lookahead, class-imbalance bias, and date memorization in local prompt tournaments
+- [[concepts/single-prompt-ratchet]] — Production-aligned optimization evolving `DAILY_PREDICTOR_PROMPT` directly against real un-simulated market sessions
 - [[concepts/significance-funnel]] — adaptive two-stage escalation with exact binomial significance testing for double-ratchet candidates
 - [[concepts/trend-profile]] — point-in-time multi-day momentum vector (5-day return, SMA20, 3-day sequence) with zero lookahead and zero hallucination
 - [[concepts/weekend-prediction-evaluation]] — evaluates Monday-maturing sector predictions over the weekend
@@ -166,8 +168,8 @@
 - [[concepts/trade-reasoning]] — optional `reason` persisted on each trade for auditability
 - [[concepts/etf-valuation-exemption]] — verifier SOP rule exempting ETFs/index funds from single-stock DCF audits
 - [[concepts/strata-laya-double-ratchet]] — Two-pass co-evolutionary prompt optimization pairing Qwen 32B ingestion with Qwen 32B predictive reasoning over a 10-week curriculum with 3B student distillation roadmap
-- [[concepts/daily-directional-predictability-limits]] — Auto-indexed page
-- [[concepts/pure-directional-scoring]] — Auto-indexed page
+- [[concepts/daily-directional-predictability-limits]] — Postmortem of the 300-iteration Locked Vault tournament explaining why binary open-to-close accuracy plateaued at 52%-56%
+- [[concepts/pure-directional-scoring]] — Categorical binary evaluation metric used for Jev System One in local autoresearch without price-target or magnitude formulas
 - [[concepts/baseline-calibration]] — re-scoring the active baseline on the current dataset so candidates beat a fair watermark
 - [[concepts/engine-import-hygiene]] — engine code must import relative to apps/engine root, never via apps.engine.*
 - [[concepts/multi-seed-archetypes]] — quantitative seed archetypes that start autoresearch in disjoint design-space regions
@@ -179,7 +181,7 @@
 - [[concepts/anthropic-adaptive-thinking]] — Haiku 5.5 adaptive thinking + effort levels via `get_anthropic_thinking_kwargs`
 - [[concepts/macroeconomic-data-fred]] — macroeconomic data (FRED) series aliases, curated dashboard, and dollar index integration
 - [[concepts/unified-daily-predictor]] — single page serving both SPY and TLT prediction arenas via an asset switcher
-- [[concepts/cumulative-layout-shift]] — Auto-indexed page
+- [[concepts/cumulative-layout-shift]] — Zero-CLS rules using SSR-first data, Voxel skeletons over spinners, and stable bounding boxes across dashboard transitions
 - [[concepts/daily-tlt-live-trading]] — the daily duration day-trading loop for TLT: predict, enter at open, exit at close
 - [[concepts/hydration-symmetry]] — forcing explicit locales and shared date helpers so SSR and client renders match
 - [[concepts/wiki-synchronization]] — the mandatory wiki-sync step baked into the verify workflow (hotspot refresh, auto-index, QMD re-embed)
@@ -205,31 +207,31 @@
 - [[concepts/daily-move]] — day-over-day percentage change in total equity, shown on portfolio cards and the detail page
 - [[concepts/prompt-experiment-lifecycle]] — active vs. evaluated states, ratchet flow, and the pending-evaluation UI placeholder
 - [[concepts/daily-postmortem-taxonomy]] — closed set of prediction failure modes feeding weekly autoresearch
-- [[concepts/future-forces]] — Auto-indexed page
-- [[concepts/fluent-responsive-design]] — Auto-indexed page
+- [[concepts/future-forces]] — Multi-horizon thematic investment framework mapping structural catalysts across geopolitical, macro, and technology cycles
+- [[concepts/fluent-responsive-design]] — Breakpoint-free fluid layout principles using `flex-wrap`, `auto-fit` grids, and container queries instead of viewport media rules
 - [[concepts/jev-decisions-model]] — TypeSafe Jev System One classifier via the OpenRouter Decisions API with evolvable UP/DOWN criteria
 - [[concepts/historical-market-analogs]] — Hybrid LLM-precedent + verified-return benchmarking for macro analog playbooks
 - [[concepts/python-execution-protocol]] — Mandatory file-based Python execution protocol (no inline `-c`) enforced by Antigravity security grants
 - [[concepts/rls-enforcement-standard]] — Comprehensive RLS enforcement standard with migration test suite and CI integration
 - [[concepts/transparency-standard]] — Unified 3-domain transparency layer (score audit, tool tracking, prompt segmentation) across portfolio, daily, and sector prediction UIs
 - [[concepts/system-heavy-prompt]] — System-heavy and pull-based context injection design
-- [[concepts/thinking-agents]] — Auto-indexed page
+- [[concepts/thinking-agents]] — Architecture letting reasoning models run extended thinking alongside tool calls and structured extraction without API conflicts
 - [[concepts/honcho-dialectic-memory]] — Honcho persistent memory evaluation, multi-pass reconciliation patterns, and blueprint for chat gateway user modeling
-- [[concepts/triple-barrier-probabilities]] — Auto-indexed page
-- [[concepts/calendar-scenario-analysis]] — Auto-indexed page
+- [[concepts/triple-barrier-probabilities]] — Regime-conditioned horizontal stop/target and vertical time-barrier touch probabilities (Lopez de Prado, 2018)
+- [[concepts/calendar-scenario-analysis]] — Forward-looking catalyst queries and probability-weighted scenario playbooks countering temporal drift and headline myopia
 - [[concepts/ad-stripping-audit]] — De-advertisement cleaner empirical audit, guardrail architecture, and pure ad filtering
 - [[concepts/zero-frontend-compute]] — Mandate that all heavy computation be pre-materialized in background pipelines, never performed on the web frontend
 - [[concepts/catalyst-radar]] — 4-stage digestion lifecycle and vector-matched concept-calendar radar for upcoming and digesting market events
 - [[concepts/weekly-audit]] — Weekly ingestion and consensus pipeline audit with sampling, LLM analysis, and SQL checks
 - [[concepts/structured-historical-parallel]] — Structured historical precedent capture, persistence, and UI rendering pattern
 - [[concepts/private-memory-vault]] — User-curated private market thesis storage with RLS isolation and distillation workflow
-- [[concepts/small-cap-quality-premium]] — Auto-indexed page
+- [[concepts/small-cap-quality-premium]] — Empirical analysis of Russell 2000 junk contamination and June reconstitution drag versus the small-cap quality factor
 - [[concepts/anthropic-fs-insights]] — Architectural synthesis and tool-first implementation strategy from Anthropic Financial Services
-- [[concepts/earnings-prediction-strategies]] — Auto-indexed page
-- [[concepts/creative-ideation]] — Auto-indexed page
-- [[concepts/api-data-verification]] — Auto-indexed page
-- [[concepts/hallucination-audit]] — Auto-indexed page
-- [[concepts/release-and-canary-deployments]] — Auto-indexed page
+- [[concepts/earnings-prediction-strategies]] — Event-driven earnings approaches (PEAD, revision momentum, bellwethers) avoiding naive penny-EPS forecasting pitfalls
+- [[concepts/creative-ideation]] — Divergent workflow exhausting 3 obvious baselines first before forcing 10 distinct non-obvious architectural alternatives
+- [[concepts/api-data-verification]] — Data-plausibility checks for external market data and LLM APIs handling subscription tiers, rate limits, and silent errors
+- [[concepts/hallucination-audit]] — Empirical audit of numerical hallucination in early reasoning logs resolved by four-layer tool enforcement
+- [[concepts/release-and-canary-deployments]] — Decoupling deployment from feature release across web assets, server code, migrations, and gradual canary rollouts
 - [[concepts/hybrid-database-archival]] — Unified self-hosted PostgreSQL, PostgREST, and Cloudflare Tunnel infrastructure replacing cloud egress dependencies
 - [[concepts/code-hotspots]] — Git churn, bug density, and temporal coupling analysis for targeted regression testing
 - [[concepts/unslop-editing]] — Structured editing skill for removing AI pattern tells and injecting human voice
@@ -241,7 +243,7 @@
 - [[concepts/worst-sector-scoring]] — Two-sided sector prediction, worst sector percentile scoring, and S&P 500 alpha bonus
 - [[concepts/brier-score]] — Brier score calibration diagnostic (no longer a scoring input)
 - [[concepts/conviction-points]] — Proper log-score confidence metric replacing the Brier accuracy penalty across daily, earnings, sector, and leaderboard surfaces
-- [[concepts/renko-atr-sizing]] — Auto-indexed page
+- [[concepts/renko-atr-sizing]] — Noise-filtering Renko brick construction using periodic locked Average True Range box thresholds without retroactive distortion
 - [[concepts/modular-prompt-blocks]] — Reusable trading discipline and reasoning blocks dynamically toggled by the Auto-Researcher
 - [[concepts/intraday-hit-metrics]] — Two-dimensional evaluation for daily predictions measuring intraday price target achievement
 - [[concepts/thematic-rotation]] — Adjacent trade pattern, stranded-asset pivot, and AI intra-cycle rotation sequence (infra → hyperscalers)

@@ -54,11 +54,11 @@ in `[close-11m, close]`, otherwise `None`. Holidays have no session and therefor
 4. Skips a portfolio that already has a trade stamped today (idempotent across ticks).
 5. Sizes `shares = int(cash_balance // quote)`, so a leg that rounds to zero shares is skipped
    rather than renormalised.
-6. `UP` → `BUY` row + `portfolio_positions` upsert + cash debit + a one-share Alpaca **DAY**
-   market order on the primary account. `DOWN` → a `SHORT` row that sends its own one-share
-   sell receipt, on the **secondary** account: both directions reach the broker at the open,
-   and the two accounts are what stop a buy and a sell for the same symbol from meeting as a
-   wash trade. `NO_MIRROR` is now only for lanes that do not mirror at all (TLT).
+6. `UP` becomes a `BUY` row, `portfolio_positions` upsert, cash debit, and a one-share Alpaca **DAY**
+   market order on the primary account. `DOWN` becomes a `SHORT` row with its own one-share
+   sell receipt on the **secondary** account. Both directions reach the broker at the open,
+   and the two accounts prevent a buy and a sell for the same symbol from colliding as a
+   wash trade. Both `SPY_LANE` and `TLT_LANE` mirror live (`TLT_LANE.mirror = True` in `apps/engine/execution/daily_session_orders.py`).
 
 ## Exit
 

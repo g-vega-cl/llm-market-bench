@@ -72,7 +72,7 @@ Generic social-feed patterns must be evaluated against Benchify's stricter finan
 | Generic Feed Concept | Benchify Standard / Rule | Why |
 | :--- | :--- | :--- |
 | **Optimistic UI & offline outbox** | **Prohibited on financial/persisted mutations** (`.agents/rules/design-spec.md` §7.3, [[concepts/cumulative-layout-shift]] §8) | Speculative `onMutate` rewrites risk showing unconfirmed financial state and cause layout-shift whiplash on rollback. Use confirmed writes with `Button[isLoading]` and `ErrorCard`. |
-| **Adaptive request sizing via JS viewport height** | **No JS viewport measurement for layout** (`.agents/rules/design-spec.md` §1–2); use fixed aggressive SSR bounds (`.limit(5)`) | `window.innerWidth`, `matchMedia`, and `ResizeObserver` are banned for layout/column math. CSS Grid `auto-fit` owns layout; SSR uses lean fixed slices (`limit: 5` -> `50`/`200`). |
+| **Adaptive request sizing via JS viewport height** | **No JS viewport measurement for layout** (`.agents/rules/design-spec.md` §1-2); use fixed SSR bounds (`.limit(5)`) | `window.innerWidth`, `matchMedia`, and `ResizeObserver` are banned for layout/column math, with an explicit carve-out for SVG/canvas drawing boxes (`useChartFrameSize` in `ArenaChartPanel.tsx` and `SPYCandlestickChart.tsx`). CSS Grid `auto-fit` owns layout. |
 | **Intersection Observer infinite scroll** | **Prefer Hybrid SSR + background hydration for bounded feeds** ([[concepts/performance-auditing-strategy]] §5) | Avoids custom scroll-trigger plumbing for moderate lists; reserve `IntersectionObserver` (never synchronous `onScroll`) strictly for genuinely unbounded feeds or lazy offscreen media. |
 | **Lazy hover cards & floating menus** | **Banned** (`.agents/rules/design-spec.md` §10, [[concepts/in-flow-inspection]]) | Floating tooltips, popovers, and hover cards obscure financial telemetry and fail touch/keyboard accessibility. Defer heavy detail data instead into in-flow recessed `.voxel-trough` slots on click/focus. |
 | **Service Worker cached reads** | **HTTP immutable assets + TanStack Query + server in-memory fallback** ([[concepts/chunk-reload-recovery]]) | Hashed `/assets/*` use `Cache-Control: public, max-age=31536000, immutable`; avoiding a custom Service Worker prevents stale financial payloads and Netlify atomic-deploy chunk skew. |
@@ -81,9 +81,9 @@ Generic social-feed patterns must be evaluated against Benchify's stricter finan
 
 ## Measurement & Enforcement
 
-- **Automated CI Gate**: `.github/workflows/lighthouse.yml` runs Lighthouse CI (`lighthouserc.json`) against Netlify Deploy Previews on public routes, asserting `minScore: 0.9` across Performance, Accessibility, Best Practices, and SEO.
+- **Automated CI Gate**: `.github/workflows/lighthouse.yml` runs Lighthouse CI (`lighthouserc.json`) against the live self-hosted Docker deployment (`docker/archive/deploy_web.sh`, see [[entities/self-hosted-web-deployment]]) or any `workflow_dispatch` target URL, asserting `minScore: 0.9` across Performance, Accessibility, Best Practices, and SEO.
 - **Manual Whole-Site Audits**: Run Unlighthouse against `https://www.benchify.dev` ([[concepts/performance-auditing-strategy]]) to inspect route-by-route LCP, INP/TBT, and CLS regressions.
-- **Unit & Static Guardrails**: Hydration symmetry (`hydration.test.tsx`), AAA contrast & token audit (`contrast-audit.test.tsx`), and zero-load SSR loader tests (`fetch-today-data.test.ts`).
+- **Unit & Static Guardrails**: Hydration symmetry (`hydration.test.tsx`), brace-balanced AAA contrast and token audit (`contrast-audit.test.tsx`), and Playwright render auditing (`scripts/render-audit.mjs`). The former fetch-today-data test was retired with the Today page in December 2026.
 
 ---
 

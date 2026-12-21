@@ -11,16 +11,16 @@ every LLM agent's context before trading decisions.
 
 ## How It Works
 
-1. **Batch fetch**: All 23 macro tickers are quoted in a single batch call
-2. **30-day history**: For each ticker, computes daily % returns and rolling volatility
-3. **Regime flagging**: Flags movements as "Normal", "❗ UNUSUAL" (>1.5σ), or "⚠️ HIGHLY UNUSUAL" (>2σ)
-4. **Context injection**: A `--- GLOBAL MACRO ENVIRONMENT ---` block is prepended to the user prompt
+1. **Batch fetch**: All 24 macro tickers are quoted in a single batch call.
+2. **30-day history**: For each ticker, computes daily % returns and rolling volatility.
+3. **Regime flagging**: Flags movements as "Normal", "UNUSUAL" (>1.5 sigma), or "HIGHLY UNUSUAL" (>2 sigma).
+4. **Context injection**: A `--- GLOBAL MACRO ENVIRONMENT ---` block is prepended to the user prompt.
 
-## Categories (23 tickers)
+## Categories (24 tickers)
 
 | Category | Tickers | Count |
 |---|---|---|
-| Equities | SPY (S&P 500), QQQ (Nasdaq 100), DIA (Dow Jones), IWM (Russell 2000) | 4 |
+| Equities | SPY (S&P 500), QQQ (Nasdaq 100), DIA (Dow Jones), IWM (Russell 2000), LIN (Linde plc) | 5 |
 | International | EWJ (Japan), EWY (South Korea), VGK (Europe), MCHI (China), EEM (EM), EWU (UK), EWC (Canada), INDA (India) | 8 |
 | Commodities | GLD (Gold), SLV (Silver), CPER (Copper), USO (Oil), UNG (Natural Gas) | 5 |
 | Fixed Income | IEF (7-10yr Treasury), TLT (20+yr Treasury), TIP (TIPS/Inflation) | 3 |
@@ -33,11 +33,11 @@ every LLM agent's context before trading decisions.
 - **Indices & ETF proxies**: Indices like VIX use canonical `^VIX`; rates and currencies are tracked via ETFs (`UUP` for DXY, `IEF`/`TLT` for yields).
 - **Unique tickers only**: No duplicates across categories; batch fetch deduplicates implicitly
 
-## Frontend Integration & Yield Rules
+## Yield Rules & Prompt Integration
 
-The exact same 23 tickers and volatility calculations are mirrored on the Web App Dashboard Today page:
-- **Inverse Bond Yields Rule**: Explains the inverse price-to-yield mechanics of `IEF` (7-10 Year Treasury) and `TLT` (20+ Year Treasury) ETF prices to actual interest yields (price drop = rising yields; price rise = falling yields).
-- **Prompt Parity**: Because the Python engine injects this exact same macro block into every LLM agent's prompt during decision cycles (via the `{macro_context}` slot in `prompts.py`), there is 100% parity between what the user sees on the dashboard and what the AI models analyze when determining trade triggers.
+The 24 tickers and volatility calculations feed the engine's `{macro_context}` slot (`prompts.py`) and market tools (the former standalone Today dashboard page was retired in December 2026):
+- **Inverse Bond Yields Rule**: Documents the inverse price-to-yield mechanics of `IEF` (7-10 Year Treasury) and `TLT` (20+ Year Treasury) ETF prices to interest yields (price drop means rising yields; price rise means falling yields).
+- **Market Overview**: Current macro regime and sentiment data surface through `/live-trader`, `/chat`, and `/lab` rather than a retired Today page.
 
 ## Execution & Scheduling
 
@@ -50,12 +50,12 @@ The fetch is owned by the MiniPC `live-spy-trader` daemon, not by GitHub Actions
 - **Manual refresh**: `python3 -m scripts.update_prices` still performs one marks + history pass (it no longer triggers strategy hooks). The GitHub Actions `update-prices` workflow was deleted so prices are never fetched by two schedulers.
 - **Ingestion Pipeline Sync**: In addition to the dedicated price updater, the primary daily ingestion and consensus pipeline workflow (`.github/workflows/ingest.yml`) triggers **3 times daily** (at **9:35 AM ET, 11:35 AM ET, and 3:30 PM ET**) on trading days via the Cloudflare Worker edge dispatcher (`apps/cron-dispatcher`). Pre-market or off-hour runs are gracefully skipped by the engine's `is_market_open()` failsafe. Dispatched via edge `workflow_dispatch` calls to eliminate GitHub Actions queue delays.
 
-- **Cache Persistence**: The calculated statistics (rolling 30-day volatility `stdev_pct`, `today_pct_change`, `price`, `regime_flag`) are saved to the persistent Supabase `market_data_cache` table. This allows the serverless loader (`fetch-today-data.ts`) to retrieve all 23 tickers in a single consolidated database query in less than 5ms.
+- **Cache Persistence**: Calculated statistics (rolling 30-day volatility `stdev_pct`, `today_pct_change`, `price`, `regime_flag`) are saved to the PostgreSQL `market_data_cache` table so loaders and agent tools retrieve all 24 tickers in one query.
 
 ## Tool Execution & Autoresearcher Integration
 
 For pull-based agents (e.g., candidate variants managed by the auto-researcher), the macro context is not automatically injected in the user prompt. Instead, the agent can call two specific tools to retrieve macro and volatility states:
-- **`get_global_macro_context`**: Fetches the raw global macro environment status for all 23 economic indicators, interest rates, commodities, and volatility regime classifications from the database cache.
+- **`get_global_macro_context`**: Fetches the raw global macro environment status for all 24 economic indicators, interest rates, commodities, and volatility regime classifications from the database cache.
 - **`get_volatility_index_details`**: Performs high-fidelity calculations anchoring spot volatility to the canonical Cboe Volatility Index (`^VIX`) while isolating VIX proxy ETFs (`VIXY` and `VIXM`) strictly for futures curve structure (Contango vs. Backwardation) and roll decay awareness. Computes spot VIX percentiles, moving average trends, and rolling 30-day Pearson correlation with `SPY` without contango drag distortions.
 
 *Decoupling Note:* Core instructions previously appended to the raw macro text block (encouraging risk-on/risk-off analysis and advising against betting against macro trends) have been decoupled from the database data generator and moved directly into the static prompt templates (`ANALYSIS_USER_PROMPT_TEMPLATE` in `prompts.py`), keeping the tool outputs clean and raw.

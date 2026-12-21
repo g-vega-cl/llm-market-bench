@@ -13,14 +13,14 @@ Ambiguous tasks get silently resolved by the model's median assumptions, which i
 
 ## Execution Model
 
-The skill is a structured interview, not a checklist:
+The skill uses plain numbered text rounds rather than modal `clarify` pickers (see [[concepts/goal-card-communication]]):
 
-1. **One question at a time** — never batch questions; each answer reshapes the next question.
-2. **Explore before asking** — if the codebase can answer it, read the codebase instead of spending a user turn.
-3. **Recommend an answer first** — every question ships with the agent's proposed answer, so the user can confirm rather than compose from scratch.
-4. **Dependency order** — ask the question whose answer constrains the most downstream questions first, resolving the design tree top-down.
-5. **No implementation until shared understanding** — no code, no plan files, no edits while the interview is open.
-6. **Keep grilling** — the first acceptable answer is not the end; the tree is only done when it is fully resolved.
+1. **One question (or small numbered round) in plain text** — avoid modal `clarify` pickers so the user can reply concisely by number or override freely.
+2. **Explore and probe before asking** — read the codebase first; when an issue is visible in the running product, probe the live database and interactive UI states (filters, tabs, replay playheads) before asking.
+3. **Recommend an answer first** — every question includes a recommended default so the user can confirm without composing from scratch.
+4. **Dependency order** — resolve the decision that constrains the most downstream questions first.
+5. **No implementation until shared understanding** — no code, plan files, or edits while the interview is open.
+6. **Keep grilling** — stop only once the design tree is resolved.
 
 ## Design-Spec Guardrail
 

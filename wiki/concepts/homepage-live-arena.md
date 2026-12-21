@@ -1,0 +1,53 @@
+---
+tags: [ui, homepage, leaderboard, arena, motion, testing]
+category: concept
+---
+
+# Homepage Live Arena
+
+The homepage (`/`) renders an evidence-first live benchmark arena orchestrated by `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx`. It pairs a compact header stats bar, a 180-day excess-vs-SPY comparison chart, a live trade receipts tape, and the trust audits table inside a single `SceneStage` shell with `CedarRidgeBackdrop`.
+
+## 1. Eligibility Parity Across All Four Surfaces
+
+All four homepage components share one cohort gate defined in `apps/web/src/features/leaderboard/lib/arena-timeline.ts` (`isArenaEligible` and `filterArenaEligibleAudits`, aligned with `apps/engine/audit/strategy_trust.py`):
+
+- `live_days >= 60` (`ARENA_MIN_LIVE_DAYS`)
+- `total_trades >= 10` (`ARENA_MIN_TRADES`)
+- `alpaca_match_pct >= 95` (`ARENA_MIN_ALPACA_MATCH_PCT`)
+- `auditor_passed !== false`
+- `verdict` not in `['COLLECTING DATA', 'DECAYING']`
+
+Archived portfolios are stripped via `isArchivedPortfolio` (`apps/web/src/features/portfolios/lib/config.ts`) and `fetchAllPortfolioOwners` (`apps/web/src/features/leaderboard/api/fetch-arena-data.ts`).
+
+| Surface | Component | Role |
+|---|---|---|
+| Header bar | `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx` | Stacked `1D` / `7D` / `30D` excess-vs-SPY bar (defaults to `30D`) for the Arena-eligible cohort. Zero refetches on switch. |
+| Arena chart | `apps/web/src/features/leaderboard/components/ArenaChartPanel.tsx` | `180D Top 5 Trustworthy vs SPY` curves ranked with `compareTrustMetrics` and gated by `filterArenaEligibleAudits`. |
+| Receipts tape | `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx` | Verified fills aligned to playhead or latest session, with Base anchor links and Alpaca receipt badges. |
+| Trust table | `apps/web/src/features/leaderboard/components/PortfolioTrustAuditsTable.tsx` | Full ranked trust audit ledger with category and gate filters. Labels rows without owner metadata as `System` instead of slicing raw IDs. |
+
+## 2. CSS-Pixel Chart Sizing (`useChartFrameSize`)
+
+`apps/web/src/features/portfolios/lib/use-chart-frame-size.ts` measures the chart container via `ResizeObserver` and rounds dimensions to whole CSS pixels. `ArenaChartPanel` renders a height-matched `Skeleton` during SSR and first paint (`size.width <= 120`) before mounting the SVG, keeping axis text at real CSS pixel sizes instead of scaled `viewBox` user units.
+
+## 3. Settled-First 180D Playback & 16s Replay
+
+First load opens settled on today's live session (`finalIndex`) with zero mount `requestAnimationFrame` work, satisfying LCP and reduced-motion rules:
+
+- `Replay 180D` (shown at the end of the timeline; `Play` mid-timeline; `Pause` while running) triggers one `requestAnimationFrame` clock (`SWEEP_DURATION_MS = 16_000`).
+- Top-5 membership swaps trigger a 900ms hold (`SWAP_DWELL_MS = 900`) via `advancePlaybackStep`, highlighting `[IN]` / `[OUT]` curve transitions.
+- Playback settles on the final session instead of looping back to session 1. Clicking a portfolio or scrubbing pauses playback immediately.
+
+## 4. Motion Spec & Render Audit
+
+- `MOTION.md` codifies the homepage motion contract: intensity 1 quiet for data, intensity 2 expressive only for the 16s Arena replay and footer `CedarRidgeBackdrop`, `transform`/`opacity`/`clip-path` only, and `prefers-reduced-motion` parity for every animation.
+- `scripts/render-audit.mjs` drives system Chromium over raw CDP (zero npm deps) across `[320, 360, 390, 768, 1280]` viewports to catch layout defects jsdom misses: horizontal overflow, minimum axis label font size (`>= 10px`), and right-side plot gutter (`<= 24px`).
+
+## Related
+
+- [[entities/leaderboard]]
+- [[entities/strategy-trust]]
+- [[entities/performance-chart]]
+- [[concepts/living-scene-backdrops]]
+- [[concepts/core-web-vitals]]
+- [[concepts/cumulative-layout-shift]]

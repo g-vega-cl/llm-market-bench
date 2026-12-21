@@ -69,7 +69,7 @@ Benchmark series are filtered by the same cutoff, so the benchmark line can neve
 - `apps/web/src/features/portfolios/api/fetch-portfolios.test.ts` — TTL hit returns the same object reference without re-querying `portfolios`, and an expired-TTL fetch failure returns the previous payload.
 - `apps/web/src/features/portfolios/lib/comparison-timeframes.test.ts` — empty-payload slices, 7D vs ALL leader inversion, cutoff derived from `endDate` when `now` is omitted.
 - `apps/web/src/test/hydration.test.tsx` — `LeaderboardPage` renders symmetrically from `initialComparisonData` (no hydration mismatch, no client-only mount). The `PortfoliosPage` test that asserted the `7D`-click slice replay was deleted with the page.
-- `apps/web/src/features/portfolios/components/PortfolioComparisonSelector.test.tsx` — chip grid classes, truncation, and zero `dark:` utility escapes.
+- PortfolioComparisonSelector.test.tsx (deleted in December 2026 Arena cleanup alongside PortfolioComparisonChart) — historical chip grid classes, truncation, and zero `dark:` utility escapes.
 
 ## Related
 

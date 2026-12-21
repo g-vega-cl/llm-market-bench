@@ -84,19 +84,20 @@ The receipt book is the truth and `trades.alpaca_status` is a copy of it, stampe
 
 So: corroboration strong enough to settle "did the bot actually send this order?", not a compliance or legal record.
 
-## Candidate: cryptographic ledger
+## Shipped Cryptographic Ledger
 
-A second, independent attestation layer is plausible: an append-only hash-chained log of `(trade_id, ticker, side, qty, price, client_order_id, submitted_at)`, where each entry commits to the previous one, and the daily Merkle root is anchored somewhere we cannot rewrite (a public chain, a timestamping service, or a counterparty's inbox).
+Alongside Alpaca receipts, Benchify ships an independent on-chain anchoring layer (see [[entities/onchain-ledger]], `db/migrations/20261214000000_onchain_ledger_anchors.sql`). Live trade digests are anchored in Base UTF-8 calldata via `ledger_anchor_outbox`, `ledger_anchor_batches`, and `ledger_anchor_items`; end-of-day Merkle roots are sealed with Bitcoin OpenTimestamps in `daily_ledger_seals` and mirrored via `/sync-ledger`.
 
-It would earn its place only if two things become true: an outside party asks to verify fills without trusting us or Alpaca, and the atomic anchor (a 32-byte root per day) costs less than maintaining a second brokerage account. Until then it is a candidate, not a plan — and it would sit **beside** the ledger, never instead of it.
+An outside verifier can check a trade's `reasoning_sha256` and ledger digest against Base calldata and Bitcoin OpenTimestamps proofs without trusting Benchify or Alpaca.
 
 ## Known debt
 
-- **Atomic ledger writes.** `execute_intraday_portfolio_turn` (`apps/engine/trading/intraday_portfolio.py`) now executes trades atomically via `execute_portfolio_trade` (`db/migrations/20261126150000_execute_portfolio_trade_reasoning_trace.sql`) with a deterministic UUIDv5 `p_idempotency_key` before `_mirror_to_alpaca`.
-- **Two short-storage models.** Recipes hold shorts as negative shares in `paper_positions`; `sys-*` lanes keep them as `trades` rows with `signal='SHORT'` and FIFO matching, because `portfolio_positions` enforces `quantity >= 0`.
+- **Atomic ledger writes.** `execute_intraday_portfolio_turn` (`apps/engine/trading/intraday_portfolio.py`) executes trades atomically via `execute_portfolio_trade` (`db/migrations/20261219140000_trade_reasoning_snapshot.sql`, 12 arguments including `p_reasoning_source`) with a deterministic UUIDv5 `p_idempotency_key` before `_mirror_to_alpaca`.
+- **Short storage.** Active `sys-*` lanes keep shorts as `trades` rows with `signal='SHORT'` and FIFO matching because `portfolio_positions` enforces `quantity >= 0`. (The former Recipes negative-share storage model was removed in December 2026.)
 
 ## Related
 
 - [[entities/alpaca-audit]] — reconciliation pipeline, `client_order_id` matching, discrepancy reporting
+- [[entities/onchain-ledger]] — Base calldata trade anchoring and Bitcoin OpenTimestamps daily seals
 - [[entities/live-agent-trader]] — the ledger-first execution turn that emits the receipt
 - [[concepts/alpaca-order-sync]] — the 15-minute status reconciler

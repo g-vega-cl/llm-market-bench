@@ -31,7 +31,7 @@ The chat agent (DeepSeek Flash) uses these tools against Supabase:
 
 ### Private memory promotion workflow
 Users can promote assistant answers into structured private theses instead of saving full chat logs or running unbounded self-critique loops:
-- **Review modal.** Clicking "Promote to Memory" calls `distillChatMemoryFn` on the server. The function distills the exchange into ticker, core thesis, tags, and an importance score between 1 and 10. The modal supports manual edits and an optional prompt to re-distill.
+- **Review panel (in-flow).** Clicking "Promote to Memory" opens the in-flow `PromoteMemoryPanel.tsx` (no modal) and calls `distillChatMemoryFn` on the server. The function distills the exchange into ticker, core thesis, tags, and an importance score between 1 and 10, with manual edits and an optional prompt to re-distill.
 - **Strict storage isolation.** Saved theses live in `chat_memories` with `user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE`. Row-level security restricts read, write, update, and delete actions to `auth.uid() = user_id`.
 - **Agent boundary.** Automated engine agents and the daily predictor query public benchmark `memories` where `user_id IS NULL`. They never read `chat_memories`. This keeps user notes private and blocks prompt injections from entering automated trading pipelines.
 
@@ -42,7 +42,7 @@ Users can promote assistant answers into structured private theses instead of sa
 
 ### Authorization
 - `/chat` is gated at the route (`beforeLoad` redirects an unauthenticated visitor to `/login` with the return path); inside the terminal there is no per-email allowlist and no in-page beta gate.
-- The server picks the model and budget from the caller: guests get `free-fast` plus a per-day message allowance (`guest_daily_usage`, 15/day), signed-in users get `auto-go`. Every caller is charged a strike for an off-topic answer, keyed by `ownerKey` ([[entities/chat-tools]]).
+- Server functions enforce `requireSignedInCaller` (`apps/web/src/features/chat/chat-server.ts`) so guests fail closed with an error rather than falling through to a free tier. Signed-in callers route through Free LLM Proxy `auto-go` ([[entities/free-llm-proxy]]), and off-topic strikes are tracked per `ownerKey` ([[entities/chat-tools]]).
 
 ### Conversation History & Next Best Questions
 - Messages are persisted to `localStorage` under key `benchify_chat_messages_v2`; an empty list removes the key.
@@ -53,7 +53,7 @@ Users can promote assistant answers into structured private theses instead of sa
 ## Tool Execution Flow
 
 1. **System prompt** instructs the LLM to use tools, format responses with Markdown, and end responses with structured `<suggested_questions>` blocks.
-2. **executeSingleStep**: Sends messages to DeepSeek API with tool definitions.
+2. **executeSingleStep**: Sends messages to the Free LLM Proxy `auto-go` endpoint (not direct DeepSeek) with tool definitions.
 3. **processToolCalls**: For each tool call, executes the appropriate backend function, accumulates a `ToolTrace` with tool name and summary.
 4. **MAX_TOOL_STEPS = 4**: Up to 4 back-and-forth rounds of tool calls allowed.
 5. **ToolTraces and Suggested Questions** are extracted and returned with the final assistant message for interactive UI display.

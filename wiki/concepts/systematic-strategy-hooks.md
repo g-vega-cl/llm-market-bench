@@ -26,9 +26,9 @@ All time-gated strategy triggers live behind one function that is called **befor
 | ≥ exit deadline (15:50 ET; early-close − 10 min) | any day | `run_max_pain_task(action="exit")` — market-close Max Pain liquidation |
 | 09:00–exit deadline | any day | `run_max_pain_task(action="entry")` — intraday Max Pain evaluation/entry |
 | 09:35–10:35 | any day | `run_pead_drift_task(...)` — morning PEAD drift evaluation and rebalance |
-| 09:35–15:45 | any day | `run_sentiment_fader_task(...)` — contrarian options sentiment fader evaluation |
+| 09:35–16:00 | any day | `run_sentiment_fader_task(...)` — contrarian options sentiment fader evaluation (guard checks `9:35` through `16:00` ET) |
 | 09:31–10:00 | weekday | `run_picks_trade(action="entry")` — daily stock pick legs open at the RTH open print |
-| 16:00–16:05 | weekday | `run_picks_trade(action="exit")` — daily stock pick legs close at the official closing print |
+| 15:57–16:00 | weekday | `run_picks_trade(action="exit")` — daily stock pick legs close pre-bell (early-close aware via `PICKS_EXIT_ET` / `SESSION_CLOSE_ET`) and attest inline via `_attest_legs` |
 
 ### Sector exits (Friday / horizon)
 
@@ -40,11 +40,11 @@ Two windows: entries and intraday target/stop checks run during the regular intr
 
 ### PEAD drift ([[concepts/pead-drift]])
 
-A single morning window (09:35–10:35 ET) rebalances the `sys-pead-drift` portfolio as the post-earnings drift position is established into the open. The same task is *also* invoked as a hook from the earnings-alpha pipeline (see below), but `run_pead_drift_task()` itself refuses live runs outside that window (`pead_rebalance_window_open()` in `apps/engine/execution/pead_drift.py`), so a late caller cannot trade after hours.
+A single morning window (09:35-10:35 ET) rebalances the `sys-pead-drift` portfolio as the post-earnings drift position is established into the open. The same task is also invoked as a hook from the earnings-alpha pipeline, and `run_pead_drift_task()` refuses live runs outside that window (`pead_rebalance_window_open()` in `apps/engine/execution/pead_drift.py`). On `main` the 5-minute daemon hook re-invokes it across the window; a once-per-ET-day guard is landing on `fix/engine-money-and-receipt-guards` so Jev evaluation runs once per morning instead of roughly 13 times.
 
 ### Daily stock pick legs (`sys-picks-*`)
 
-`_run_picks_portfolio_hook` opens the 3 UP / 3 DOWN legs of every Daily Stock Picker basket at the official RTH open print (09:31–10:00 ET) and closes them at the official closing print (16:00–16:05 ET). A late basket is never filled on a stale open print — past 10:00 the session is skipped. See [[entities/daily-stock-picker]] and [[concepts/system-portfolios]] §13.
+`_run_picks_portfolio_hook` opens the 3 UP / 3 DOWN legs of every Daily Stock Picker basket at the official RTH open print (09:31-10:00 ET) and closes them in the 15:57-16:00 ET pre-close window (`PICKS_EXIT_ET` to `SESSION_CLOSE_ET`, early-close aware), attesting exits inline via `_attest_legs` while the session is still open. A late basket is never filled on a stale open print; past 10:00 the session is skipped. See [[entities/daily-stock-picker]] and [[concepts/system-portfolios]] §13.
 
 ## Dry-Run Support
 

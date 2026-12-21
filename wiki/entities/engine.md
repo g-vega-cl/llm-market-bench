@@ -11,7 +11,7 @@ The Python data and trading engine in `apps/engine/` powering ingestion, multi-m
 
 `apps/engine/main.py` delegates to vertical slices under `apps/engine/`:
 
-- **`cli/`**: `argparse` schema (`cli/parser.py`) and 34-command dispatch map (`cli/router.py`).
+- **`cli/`**: `argparse` schema (`cli/parser.py`) and 35-command dispatch map (`cli/router.py`, including `audit-trust` and `model-epoch`; 36 commands with `daily-recap`, landing on `feat/agent-harness-unification`).
 - **`core/`**: Config (`core/config.py` loading `packages/config/models.json`), DB client (`core/db.py`), Pydantic models (`core/models.py`), conviction scoring, and LLM provider/tool handlers (`core/llm/`).
 - **`ingest/`**: Gmail newsletter scraper, cleaners, FMP/FRED/calendar fetchers, SEC 13F/13D/13G/Form 4, STOCK Act Congress trades, Monid `$0` news lane, Firecrawl, and Agent-Reach.
 - **`analysis/`**: Macro consensus (`consensus.py`), parallel LLM trading (`analyze.py`), two-stage adversarial debate (`HistoricalParallelDetail`), calendar scenario analysis, market feeling, intraday news vetting, post-mortems, gainers audit, and company research dossiers.

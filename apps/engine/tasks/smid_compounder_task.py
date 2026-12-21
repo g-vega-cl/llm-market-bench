@@ -21,6 +21,7 @@ from analytics.smid_quality import (
 )
 from core.config import FMP_API_KEY, MASSIVE_API_KEY, MASSIVE_BASE_URL, logger
 from core.db import get_db_client
+from core.time_utils import EASTERN_TZ
 from execution.portfolio import Portfolio
 from execution.smid_compounder import (
     DEFAULT_SLIPPAGE_BPS,
@@ -178,7 +179,7 @@ async def run_smid_compounder_task(
     await portfolio.initialize()
 
     # Determine execution mode if auto
-    now = datetime.now(UTC)
+    now = datetime.now(EASTERN_TZ)
     active_mode = mode.lower()
     if active_mode == "auto":
         # If portfolio is empty, do a full initial rebalance
@@ -277,7 +278,7 @@ async def run_smid_compounder_task(
 
         # Update performance record in DB
         db = get_db_client()
-        today_str = now.strftime("%Y-%m-%d")
+        today_str = now.date().isoformat()
         total_equity = portfolio.cash_balance + sum(
             pos.quantity * current_prices.get(t, pos.average_cost_basis) for t, pos in portfolio.positions.items()
         )

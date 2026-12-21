@@ -543,6 +543,7 @@ async def analyze_market_feeling(weekend_mode: bool = False) -> dict[str, Any] |
             messages=messages,
             temperature=0.4,  # Lower for more consistent structured output
             max_completion_tokens=16384,
+            reasoning_effort="low",
         )
 
         await minimax.close()

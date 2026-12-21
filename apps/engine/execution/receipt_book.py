@@ -23,6 +23,7 @@ from core.config import logger
 RECEIPT_UNKNOWN = "UNKNOWN"
 #: Claimed, order not yet confirmed. The row is later rewritten with the venue's answer.
 SUBMITTING = "SUBMITTING"
+_NON_TERMINAL_STATUSES = frozenset({"PENDING_OPEN", "SUBMITTING", "SUBMITTED", "ERROR"})
 
 
 def existing_receipt(sb: Any, trade_id: Any) -> dict[str, Any] | None:
@@ -60,24 +61,23 @@ def existing_receipt(sb: Any, trade_id: Any) -> dict[str, Any] | None:
     return next((row for row in rows if row.get("status") != "ERROR"), rows[0])
 
 
-def claim_receipt(sb: Any, row: dict[str, Any], *, replace: bool = False) -> bool:
+def claim_receipt(sb: Any, row: dict[str, Any], *, replace: bool = False, expected_status: str = "ERROR") -> bool:
     """Take ownership of a trade's receipt row; False when another caller already owns it.
 
     Both branches must be atomic, because both answer "may I send this order?":
 
     * a fresh receipt is an INSERT with ``resolution=ignore-duplicates`` on the UNIQUE
       ``client_order_id``, so the row comes back to exactly one caller;
-    * a retry over a row whose last attempt *errored* is a conditional UPDATE that only
-      matches while the row still says ``ERROR``. Returning True here without reading the
-      result (the first shape of this function) let two callers that both read the same
-      ERROR row both submit one ``client_order_id``.
+    * a retry over a row whose last attempt is in ``expected_status`` (``ERROR`` or
+      ``PENDING_OPEN``) is a conditional UPDATE that only matches while the row still
+      holds that status.
     """
     if sb is None:
         return True
     try:
         table = sb.table("order_attestations")
         if replace:
-            pending = table.update(row).eq("client_order_id", row["client_order_id"]).eq("status", "ERROR")
+            pending = table.update(row).eq("client_order_id", row["client_order_id"]).eq("status", expected_status)
         else:
             pending = table.upsert(row, on_conflict="client_order_id", ignore_duplicates=True)
         res = pending.execute()
@@ -88,14 +88,43 @@ def claim_receipt(sb: Any, row: dict[str, Any], *, replace: bool = False) -> boo
     return bool(getattr(res, "data", None))
 
 
+def is_filled_receipt(sb: Any, cid: str | None) -> bool | None:
+    """True if FILLED, False if confirmed non-FILLED/absent, None if unreadable."""
+    if sb is None or not cid:
+        return False
+    try:
+        res = sb.table("order_attestations").select("status").eq("client_order_id", str(cid)).limit(1).execute()
+        data = getattr(res, "data", None)
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            return str(data[0].get("status") or "").upper() == "FILLED"
+        return False
+    except Exception:
+        logger.exception("[Alpaca] Could not check existing receipt status for %s", cid)
+        return None
+
+
 def write_row(sb: Any, row: dict[str, Any]) -> None:
-    """Upsert the receipt row with the venue's answer (never raises into the caller)."""
+    """Upsert the receipt row with the venue's answer (never downgrades terminal FILLED)."""
     if sb is None:
         return
+    cid = row.get("client_order_id")
+    incoming_status = str(row.get("status") or "").upper()
+    if incoming_status != "FILLED":
+        filled_state = is_filled_receipt(sb, cid)
+        if filled_state is True:
+            logger.info("[Alpaca] Preserving terminal FILLED status on receipt %s (ignoring %s)", cid, incoming_status)
+            return
+        if filled_state is None:
+            logger.warning(
+                "[Alpaca] Refusing to overwrite receipt %s with %s: existing status unreadable",
+                cid,
+                incoming_status,
+            )
+            return
     try:
         sb.table("order_attestations").upsert(row, on_conflict="client_order_id").execute()
     except Exception:
-        logger.exception("[Alpaca] Failed to write attestation row %s", row.get("client_order_id"))
+        logger.exception("[Alpaca] Failed to write attestation row %s", cid)
 
 
 def lane_for_trade(sb: Any, trade: dict[str, Any]) -> str | None:

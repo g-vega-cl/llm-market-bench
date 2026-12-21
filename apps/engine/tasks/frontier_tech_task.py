@@ -10,7 +10,7 @@ Executes the monthly discovery, qualification, and portfolio allocation for sys-
 
 import argparse
 import asyncio
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -22,6 +22,7 @@ from analytics.frontier_tech import (
 )
 from core.config import FMP_API_KEY, logger
 from core.db import get_db_client
+from core.time_utils import EASTERN_TZ
 from execution.frontier_tech import (
     DEFAULT_SLIPPAGE_BPS,
     DEFAULT_TARGET_POSITION_WEIGHT,
@@ -268,7 +269,7 @@ async def _persist_frontier_rebalance(
         )
         logger.info(f"Executed BUY {shares} {ticker} @ {exec_p:.2f}")
 
-    today_str = now.strftime("%Y-%m-%d")
+    today_str = now.astimezone(EASTERN_TZ).date().isoformat()
     updated_equity = portfolio.cash_balance + sum(
         pos.quantity * current_prices.get(t, pos.average_cost_basis) for t, pos in portfolio.positions.items()
     )
@@ -299,7 +300,7 @@ async def run_frontier_tech_task(
     """Executes the monthly Frontier Technology Supercycle portfolio task."""
     logger.info(f"Starting Frontier Tech Supercycle Task (mode={mode}, dry_run={dry_run})")
     db = get_db_client()
-    now = datetime.now(UTC)
+    now = datetime.now(EASTERN_TZ)
 
     portfolio = Portfolio(SYS_FRONTIER_TECH_OWNER_ID)
     await portfolio.initialize()

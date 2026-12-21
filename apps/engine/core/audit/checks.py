@@ -46,6 +46,21 @@ AUDIT_CHECKS = [
         "analysis_method": "SQL_CHECK",
     },
     {
+        "id": "orphan_portfolio_performance",
+        "title": "Performance Snapshots with Invalid Portfolio",
+        "description": "Portfolio performance rows referencing portfolio_id that doesn't exist",
+        "query": """
+            SELECT row_to_json(t)::jsonb FROM (
+                SELECT portfolio_id, date
+                FROM portfolio_performance
+                WHERE NOT EXISTS (SELECT 1 FROM portfolios WHERE portfolios.id = portfolio_performance.portfolio_id)
+            ) t
+        """,
+        "severity": "HIGH",
+        "source_table": "portfolio_performance",
+        "analysis_method": "SQL_CHECK",
+    },
+    {
         "id": "executed_without_trade",
         "title": "Executed Decisions Without Trade Record",
         "description": "Decisions marked EXECUTED but no corresponding trade exists",
@@ -69,7 +84,7 @@ AUDIT_CHECKS = [
             SELECT row_to_json(t)::jsonb FROM (
                 SELECT id, status, created_at
                 FROM decisions
-                WHERE status NOT IN ('CREATED', 'EXECUTED', 'VALIDATED', 'REJECTED_MARGIN', 'REJECTED_MIN_TICKET', 'REJECTED_OWNERSHIP', 'REJECTED_REDUNDANCY', 'REJECTED_TOOL_USAGE', 'REJECTED_VERIFICATION', 'REJECTED_HALLUCINATION', 'REJECTED_PRICE_DEVIATION', 'REJECTED_LIQUIDITY', 'REJECTED_MARKET_CLOSED', 'REJECTED_LIMIT_PRICE', 'REJECTED_STALE_QUOTE', 'ERROR_PROVIDER')
+                WHERE status NOT IN ('CREATED', 'EXECUTED', 'EXECUTED_DRY_RUN', 'VALIDATED', 'REJECTED_MARGIN', 'REJECTED_MIN_TICKET', 'REJECTED_OWNERSHIP', 'REJECTED_POSITION_CAP', 'REJECTED_REDUNDANCY', 'REJECTED_TOOL_USAGE', 'REJECTED_VERIFICATION', 'REJECTED_HALLUCINATION', 'REJECTED_PRICE_DEVIATION', 'REJECTED_LIQUIDITY', 'REJECTED_MARKET_CLOSED', 'REJECTED_LIMIT_PRICE', 'REJECTED_STALE_QUOTE', 'ERROR_EXECUTION', 'ERROR_PROVIDER')
             ) t
         """,
         "severity": "MEDIUM",

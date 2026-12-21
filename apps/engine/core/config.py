@@ -7,6 +7,7 @@ constants used throughout the application.
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -286,11 +287,20 @@ AUTORESEARCH_TRACK_MODELS = dict(
 ARCHIVED_PORTFOLIO_OWNER_IDS = frozenset(_models.get("ARCHIVED_PORTFOLIO_OWNER_IDS", []))
 
 
+def _normalize_owner_id(owner_id: str | None) -> str:
+    if not owner_id:
+        return ""
+    return re.sub(r"[\s_-]+", "-", str(owner_id).lower()).strip("-")
+
+
+_NORMALIZED_ARCHIVED_OWNER_IDS = frozenset(_normalize_owner_id(oid) for oid in ARCHIVED_PORTFOLIO_OWNER_IDS)
+
+
 def is_archived_portfolio(owner_id: str | None) -> bool:
     """Return True when this portfolio owner is retired and must stop being updated."""
     if not owner_id:
         return False
-    return str(owner_id).strip() in ARCHIVED_PORTFOLIO_OWNER_IDS
+    return _normalize_owner_id(owner_id) in _NORMALIZED_ARCHIVED_OWNER_IDS
 
 
 # Canonical Daily SPY system portfolio allowlist (derived from models.json; excludes OPENAI_MODEL / gpt-6-luna).

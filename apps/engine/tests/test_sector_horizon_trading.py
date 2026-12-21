@@ -203,6 +203,7 @@ async def test_execute_horizon_sector_entries_skips_when_open_and_enters_when_em
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
+    mock_chain.in_.return_value = mock_chain
     mock_chain.lte.return_value = mock_chain
     mock_chain.order.return_value = mock_chain
     mock_chain.range.return_value = mock_chain
@@ -258,6 +259,7 @@ async def test_execute_horizon_sector_exits_holds_until_maturity():
     mock_chain = MagicMock()
     mock_chain.select.return_value = mock_chain
     mock_chain.eq.return_value = mock_chain
+    mock_chain.in_.return_value = mock_chain
     mock_chain.is_.return_value = mock_chain
     mock_client.table.return_value = mock_chain
 

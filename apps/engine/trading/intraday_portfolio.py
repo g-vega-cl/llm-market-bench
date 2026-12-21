@@ -10,10 +10,11 @@ Manages the persistent paper portfolio for the live intraday homepage trader:
 
 import asyncio
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from core.config import logger
+from core.time_utils import EASTERN_TZ
 
 LIVE_TRADER_OWNER_ID = "live-spy-trader"
 INITIAL_PORTFOLIO_CASH = 10000.0
@@ -362,7 +363,7 @@ async def execute_intraday_portfolio_turn(
     alpaca_status: str | None = None
     realized_pnl = 0.0
 
-    today_str = date.today().isoformat()
+    today_str = datetime.now(EASTERN_TZ).date().isoformat()
 
     # 4. Handle BUY / SELL atomically via execute_portfolio_trade RPC
     if trade_signal in ("BUY", "SELL") and shares > 0:

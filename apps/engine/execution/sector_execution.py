@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.config import logger
-from execution.sector_exit import apply_cash, load_exit_plan, refusal_for_open_legs
+from execution.sector_exit import _COMPLETE, apply_cash, load_exit_plan, plan_exits, read_trades, refusal_for_open_legs
 from execution.sector_ledger import (
     ENTRY_SIGNALS,
     NO_VENUE_EVIDENCE,
@@ -16,6 +16,7 @@ from execution.sector_ledger import (
     booked_legs,
     decision_stamp,
     enter_sector_legs,
+    ledger_cash,
     leg_id,
     sized_legs,
 )
@@ -32,15 +33,46 @@ def _persist_entry_portfolio_state(
     client: Any,
     portfolio_id: str,
     current_cash: float,
-    total_long_spent: float,
+    entered_trades: list[dict[str, Any]],
+    *,
+    session_day: str = "",
+    all_trades: list[dict[str, Any]] | None = None,
+    read_status: str | None = None,
 ) -> float:
-    remaining_cash = max(0.0, current_cash - total_long_spent)
+    total_new_long_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades if t["side"] == "LONG")
+    if (
+        all_trades is not None
+        and read_status == _COMPLETE
+        and (all_trades or abs(current_cash - INITIAL_PORTFOLIO_CASH) < 0.01)
+    ):
+        seen_ids = {str(row.get("id")) for row in all_trades if row.get("id")}
+        missing_rows = [
+            {"signal": "BUY", "total_cost": t["shares"] * t["entry_price"]}
+            for t in entered_trades
+            if t["side"] == "LONG" and str(t.get("trade_id")) not in seen_ids
+        ]
+        remaining_cash = max(0.0, ledger_cash([*all_trades, *missing_rows], INITIAL_PORTFOLIO_CASH))
+        # Use plan_exits so any BUY already closed by a SELL row whose realized_pnl
+        # stamp failed is excluded instead of double-counted alongside SELL proceeds.
+        open_buys = plan_exits(all_trades, portfolio_id, session_day, ("BUY",)).open_entries
+        open_long_cost = sum(
+            float(
+                r.get("total_cost")
+                if r.get("total_cost") is not None
+                else float(r.get("price") or 0.0) * float(r.get("quantity") or 0.0)
+            )
+            for r in [*open_buys, *missing_rows]
+        )
+        equity = remaining_cash + open_long_cost
+    else:
+        remaining_cash = max(0.0, current_cash - total_new_long_spent)
+        equity = current_cash
     client.table("portfolios").update(
         {
             "cash_balance": remaining_cash,
-            "total_equity": current_cash,
-            "buying_power": current_cash,
-            "excess_liquidity": current_cash,
+            "total_equity": equity,
+            "buying_power": equity,
+            "excess_liquidity": equity,
             "last_updated_at": datetime.now(UTC).isoformat(),
         }
     ).eq("id", portfolio_id).execute()
@@ -155,6 +187,12 @@ async def execute_system_sector_entry_impl(
         return {"status": "skipped", "reason": "Already entered for this cycle"}
 
     reasons_by_ticker = _sector_prediction_reasons(predictions)
+    all_trades: list[dict[str, Any]] | None = None
+    read_status: str | None = None
+    if not dry_run:
+        all_trades, read_status = read_trades(
+            client, str(portfolio.id), "id, ticker, signal, price, quantity, total_cost, realized_pnl, executed_at"
+        )
     entered_trades = enter_sector_legs(
         client,
         str(portfolio.id),
@@ -184,9 +222,16 @@ async def execute_system_sector_entry_impl(
         )
     )
 
-    total_long_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades if t["side"] == "LONG")
     if not dry_run:
-        _persist_entry_portfolio_state(client, str(portfolio.id), current_cash, total_long_spent)
+        _persist_entry_portfolio_state(
+            client,
+            str(portfolio.id),
+            current_cash,
+            entered_trades,
+            session_day=session_day,
+            all_trades=all_trades,
+            read_status=read_status,
+        )
         await attest_sector_trades(client, owner_id, entered_trades, now)
 
     logger.info(
@@ -243,6 +288,12 @@ async def execute_mechanical_sector_entry_impl(
         return {"status": "skipped", "reason": "Already entered for this cycle"}
 
     rule_reason = _mechanical_sector_rule_reason(owner_id, clean_sectors)
+    all_trades: list[dict[str, Any]] | None = None
+    read_status: str | None = None
+    if not dry_run:
+        all_trades, read_status = read_trades(
+            client, str(portfolio.id), "id, ticker, signal, price, quantity, total_cost, realized_pnl, executed_at"
+        )
     entered_trades = enter_sector_legs(
         client,
         str(portfolio.id),
@@ -255,9 +306,16 @@ async def execute_mechanical_sector_entry_impl(
         default_reason=rule_reason,
         reasoning_source="mechanical",
     )
-    total_spent = sum(t["shares"] * t["entry_price"] for t in entered_trades)
     if not dry_run:
-        _persist_entry_portfolio_state(client, str(portfolio.id), current_cash, total_spent)
+        _persist_entry_portfolio_state(
+            client,
+            str(portfolio.id),
+            current_cash,
+            entered_trades,
+            session_day=session_day,
+            all_trades=all_trades,
+            read_status=read_status,
+        )
         await attest_sector_trades(client, owner_id, entered_trades, now)
 
     logger.info(
@@ -350,10 +408,12 @@ async def _execute_sector_exit_common(
     total_realized_pnl = 0.0
     exited_trades: list[dict[str, Any]] = []
     planned_exits: list[dict[str, Any]] = []
+    unpriced_entries: list[str] = []
     for entry in plan.open_entries:
         ticker = entry["ticker"]
         p = price_map.get(ticker)
         if not p or p <= 0:
+            unpriced_entries.append(str(ticker))
             continue
         entry_p = float(entry["price"])
         shares = int(entry["quantity"])
@@ -390,7 +450,15 @@ async def _execute_sector_exit_common(
         client, portfolio, all_trades, planned_exits, INITIAL_PORTFOLIO_CASH, write=not dry_run, status=read_status
     )
     if not dry_run:
-        _persist_exit_portfolio_state(client, str(portfolio.id), week_end_date, new_cash)
+        if unpriced_entries:
+            logger.warning(
+                "Leaving total_equity unchanged for %s (%s): unpriced open leg(s) remain (%s)",
+                owner_id,
+                week_end_date,
+                ", ".join(sorted(set(unpriced_entries))),
+            )
+        else:
+            _persist_exit_portfolio_state(client, str(portfolio.id), week_end_date, new_cash)
         await attest_sector_trades(client, owner_id, planned_exits, now)
 
     logger.info(

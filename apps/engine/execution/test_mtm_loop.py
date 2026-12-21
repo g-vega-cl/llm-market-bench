@@ -112,7 +112,7 @@ def test_update_portfolio_mtm_keeps_buying_power_cash_only_and_skips_archived(mo
         }
     )
 
-    asyncio.run(mtm_loop.update_portfolio_mtm(client, {"NVDA": 100.0}))
+    asyncio.run(mtm_loop.update_portfolio_mtm(client, {"NVDA": 100.0, "OLD": 50.0}))
 
     assert len(client.updates) == 1
     _table, payload, eq = client.updates[0]

@@ -62,24 +62,25 @@ def enqueue_mirror_alert(
         )
         prior = (
             sb.table("trade_broadcasts")
-            .select("trade_id,status,meta,quantity")
+            .select("trade_id,status,meta,quantity", count="exact")
             .eq("owner_id", lane)
             .eq("kind", "mirror_alert")
             .eq("ticker", marker)
             .gte("executed_at", session_start)
             .order("created_at", desc=True)
-            .limit(50)
             .execute()
         )
         history = list(getattr(prior, "data", None) or [])
+        prior_count = getattr(prior, "count", None)
     except Exception:
         logger.exception("[Alpaca] Could not read prior mirror alerts for %s", lane)
         history = []
+        prior_count = None
 
     pending = next((row for row in history if row.get("status") == "pending"), None)
     already_named: set[str] = set()
     for row in history:
-        if row.get("status") != "sent":
+        if row.get("status") not in ("sent", "sending"):
             continue
         meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
         already_named |= {str(leg) for leg in meta.get("trade_ids", [])}
@@ -94,7 +95,7 @@ def enqueue_mirror_alert(
         logger.info("[Alpaca] Mirror alert for %s already names these legs; not resending", lane)
         return False
     else:
-        generation = len(history) + 1
+        generation = (prior_count if isinstance(prior_count, int) else len(history)) + 1
         digest_id = str(uuid5(NAMESPACE_URL, f"{lane}|{session}|{slot}|{generation}"))
         # A new generation names everything so far, not only the newly found leg.
         merged = sorted({*already_named, *ids})

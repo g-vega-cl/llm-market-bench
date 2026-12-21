@@ -476,6 +476,7 @@ async def _settle_stale_leg(
         settle_id = leg_trade_id(portfolio_id, today, "SETTLE-COVER")
         logger.warning(f"[daily-session] settling a stale short for {portfolio['owner_id']} at {price:.2f}")
         close_short(lane, client, portfolio, short_trade, price, today, stamp, trade_id=settle_id)
+        await _submit(client, lane, settle_id, str(portfolio["owner_id"]), "COVER", int(short_trade["quantity"]))
         return True
 
     orphan = reads.orphan_buy(client, portfolio_id, lane, today)

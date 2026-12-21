@@ -12,7 +12,7 @@ import argparse
 import asyncio
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -627,8 +627,7 @@ async def _execute_max_pain_plan(
 
         db = get_db_client()
         if db:
-            now = datetime.now(UTC)
-            today_str = now.strftime("%Y-%m-%d")
+            today_str = now_et.date().isoformat()
             total_equity = portfolio.total_equity
             db.table("portfolio_performance").upsert(
                 {

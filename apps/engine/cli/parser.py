@@ -193,10 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated focus assets (e.g. TLT,GLD,BTCUSD)",
     )
     parser.add_argument(
-        "--horizon",
-        type=str,
-        default="1m",
-        help="Reaction horizon for historical analog (default: 1m)",
+        "--horizon", type=str, default="1m", help="Reaction horizon for historical analog (default: 1m)"
     )
 
     return parser

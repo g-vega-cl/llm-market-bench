@@ -493,13 +493,16 @@ async def test_minimax_daily_prediction_includes_strict_json_prompt_and_tokens()
 
     minimax_calls = []
 
-    async def mock_minimax_chat(messages, model=None, max_completion_tokens=None, temperature=0.3):
+    async def mock_minimax_chat(
+        messages, model=None, max_completion_tokens=None, temperature=0.3, reasoning_effort=None
+    ):
         minimax_calls.append(
             {
                 "messages": messages,
                 "model": model,
                 "max_completion_tokens": max_completion_tokens,
                 "temperature": temperature,
+                "reasoning_effort": reasoning_effort,
             }
         )
         return {

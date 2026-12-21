@@ -88,7 +88,9 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
             counters["rejected"] += 1
         return False
 
-    validation_res = portfolio.validate_trade(d.ticker, qty, exec_price, d.signal, is_sell_tool_used=True)
+    validation_res = portfolio.validate_trade(
+        d.ticker, qty, exec_price, d.signal, is_sell_tool_used=getattr(d, "sell_tool_called", False)
+    )
     if not validation_res.passed:
         rejection_status = _validation_rejection_status(validation_res)
         log.warning(f"[MiniMax][{d.ticker}] REJECTED ({rejection_status}): {validation_res.reason}")
@@ -137,12 +139,10 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
                 "info": f"[MiniMax] Market order {d.signal} {qty} @ ${exec_price:.2f}",
             }
             alpaca_limit = exec_price
-            import asyncio as _asyncio
-
             from execution.alpaca_broker import AlpacaBroker
 
-            _asyncio.create_task(
-                AlpacaBroker().submit_limit_order(
+            try:
+                await AlpacaBroker().submit_limit_order(
                     trade_id=trade_id,
                     ticker=d.ticker,
                     quantity=qty,
@@ -150,7 +150,8 @@ async def _execute_minimax_order(d, portfolio, validation, sb_client, record_fn,
                     limit_price=alpaca_limit,
                     agent_id=portfolio_owner_for_model(d.model_name),
                 )
-            )
+            except Exception:
+                log.exception(f"[MiniMax][{d.ticker}] Alpaca limit order mirror failed for trade {trade_id}")
         else:
             status = "ERROR_EXECUTION"
             meta = {"info": "MiniMax execution failed"}

@@ -589,7 +589,7 @@ async def _execute_model_daily_prediction(
                 {"role": "user", "content": minimax_user_msg},
             ]
             parsed_json = await minimax_client.chat_with_json_response(
-                messages, model=model_name, max_completion_tokens=8192
+                messages, model=model_name, max_completion_tokens=8192, reasoning_effort="low"
             )
             return (
                 str(parsed_json.get("predicted_direction", "UP")).upper(),

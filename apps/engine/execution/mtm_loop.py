@@ -16,6 +16,7 @@ import logging
 import signal
 import sys
 from datetime import UTC
+from pathlib import Path
 
 from core.config import is_allowed_daily_spy_owner, is_archived_portfolio
 from execution.market_data import MarketDataManager
@@ -30,6 +31,17 @@ log = logging.getLogger("mtm_loop")
 
 # Loop interval
 LOOP_INTERVAL_SECONDS = 300  # 5 minutes
+HEARTBEAT_PATH = Path("/tmp/mtm_loop.heartbeat")
+
+
+def _write_heartbeat(ts: datetime.datetime | None = None) -> None:
+    """Persist the last completed MTM cycle timestamp for container healthchecks."""
+    stamp = (ts or datetime.datetime.now(UTC)).astimezone(UTC).isoformat()
+    try:
+        HEARTBEAT_PATH.write_text(stamp, encoding="utf-8")
+    except OSError:
+        log.exception("Failed to write MTM heartbeat file %s", HEARTBEAT_PATH)
+
 
 # Graceful shutdown
 shutdown_requested = False
@@ -48,7 +60,7 @@ signal.signal(signal.SIGINT, signal_handler)
 async def get_active_portfolios(client) -> list[dict]:
     """Return portfolios eligible for marking: archived and unapproved daily SPY rows excluded."""
     try:
-        response = client.table("portfolios").select("id, owner_id, cash_balance").execute()
+        response = client.table("portfolios").select("id, owner_id, cash_balance, total_equity").execute()
         active = []
         for portfolio in response.data or []:
             owner = portfolio.get("owner_id")
@@ -58,8 +70,8 @@ async def get_active_portfolios(client) -> list[dict]:
                 continue
             active.append(portfolio)
         return active
-    except Exception as e:
-        log.error(f"Failed to fetch active portfolios: {e}")
+    except Exception:
+        log.exception("Failed to fetch active portfolios")
         return []
 
 
@@ -78,8 +90,8 @@ async def get_all_portfolio_tickers(client, portfolio_ids: set[str] | None = Non
         )
         log.info(f"Found {len(tickers)} unique tickers across active portfolios")
         return tickers
-    except Exception as e:
-        log.error(f"Failed to fetch portfolio tickers: {e}")
+    except Exception:
+        log.exception("Failed to fetch portfolio tickers")
         return []
 
 
@@ -94,8 +106,8 @@ def _open_short_rows(client, portfolio_ids: set[str] | None = None) -> list[dict
             .execute()
         )
         rows = response.data or []
-    except Exception as e:
-        log.error(f"Failed to fetch open SHORT legs: {e}")
+    except Exception:
+        log.exception("Failed to fetch open SHORT legs")
         return []
     if portfolio_ids is None:
         return rows
@@ -127,8 +139,8 @@ async def fetch_quotes(market_data: MarketDataManager, tickers: list[str]) -> di
 
         return {t: quotes[t].price for t in successful}
 
-    except Exception as e:
-        log.error(f"Error fetching quotes: {e}")
+    except Exception:
+        log.exception("Error fetching quotes")
         return {}
 
 
@@ -157,41 +169,53 @@ async def update_portfolio_mtm(client, prices: dict[str, float], portfolios: lis
             pid = short["portfolio_id"]
             shorts_by_portfolio.setdefault(pid, []).append(short)
 
+        updated_count = 0
         for portfolio in active_portfolios:
             pid = portfolio["id"]
             cash = float(portfolio.get("cash_balance") or 0)
+            held_longs = positions_by_portfolio.get(pid, [])
+            held_shorts = shorts_by_portfolio.get(pid, [])
 
-            mtm_positions = 0.0
-            for pos in positions_by_portfolio.get(pid, []):
-                ticker = pos["ticker"].upper()
-                qty = pos["quantity"]
-                if ticker in prices:
-                    mtm_positions += qty * prices[ticker]
-                else:
-                    mtm_positions += qty * float(pos["average_cost_basis"])
-            for short in shorts_by_portfolio.get(pid, []):
+            missing_tickers = sorted(
+                {
+                    str(row["ticker"]).upper()
+                    for row in [*held_longs, *held_shorts]
+                    if row.get("ticker") and str(row["ticker"]).upper() not in prices
+                }
+            )
+            if missing_tickers:
+                log.warning(
+                    "Skipping MTM update for portfolio %s: missing quote(s) for %s",
+                    pid,
+                    ", ".join(missing_tickers),
+                )
+                continue
+
+            long_mtm = sum(int(pos["quantity"]) * prices[pos["ticker"].upper()] for pos in held_longs)
+            short_unrealized = 0.0
+            for short in held_shorts:
                 # Open SHORT legs live in the trades ledger (portfolio_positions is long-only):
                 # add only their unrealized P&L, not a second position value.
                 ticker = str(short["ticker"]).upper()
                 qty = int(short["quantity"])
                 entry_px = float(short["price"])
-                mark_px = prices.get(ticker, entry_px)
-                mtm_positions += (entry_px - mark_px) * qty
+                short_unrealized += (entry_px - prices[ticker]) * qty
 
             cash_only = max(0.0, cash)
             client.table("portfolios").update(
                 {
-                    "total_equity": cash + mtm_positions,
+                    "total_equity": cash + long_mtm + short_unrealized,
                     "buying_power": cash_only,
-                    "excess_liquidity": cash_only,
+                    "excess_liquidity": cash_only + short_unrealized,
                     "last_updated_at": datetime.datetime.now(UTC).isoformat(),
                 }
             ).eq("id", pid).execute()
+            updated_count += 1
 
-        log.info(f"Updated MTM equity for {len(active_portfolios)} portfolios")
+        log.info(f"Updated MTM equity for {updated_count} portfolios")
 
-    except Exception as e:
-        log.error(f"Failed to update portfolio MTM: {e}")
+    except Exception:
+        log.exception("Failed to update portfolio MTM")
 
 
 async def run_mtm_cycle(market_data: MarketDataManager, client) -> None:
@@ -202,20 +226,26 @@ async def run_mtm_cycle(market_data: MarketDataManager, client) -> None:
     portfolios = await get_active_portfolios(client)
     if not portfolios:
         log.warning("No active portfolios found, skipping cycle")
+        _write_heartbeat()
         return
 
     portfolio_ids = {p["id"] for p in portfolios if p.get("id")}
     tickers = await get_all_portfolio_tickers(client, portfolio_ids)
     if not tickers:
         log.warning("No tickers found in portfolio positions, skipping cycle")
+        _write_heartbeat()
         return
 
     prices = await fetch_quotes(market_data, tickers)
 
     if prices:
-        await update_portfolio_mtm(client, prices, portfolios)
+        # Re-read portfolios (cash) alongside positions and shorts after quotes
+        # so mid-fetch fills never mix stale cash with fresh positions.
+        await update_portfolio_mtm(client, prices)
 
-    cycle_duration = (datetime.datetime.now(UTC) - cycle_start).total_seconds()
+    cycle_end = datetime.datetime.now(UTC)
+    _write_heartbeat(cycle_end)
+    cycle_duration = (cycle_end - cycle_start).total_seconds()
     log.info(f"=== MTM Cycle Complete in {cycle_duration:.1f}s ===")
 
 
@@ -229,6 +259,7 @@ async def main():
 
     market_data = MarketDataManager()
     client = market_data.client
+    _write_heartbeat()
 
     if not await market_data.is_market_open():
         log.info("Outside market hours at startup. Will wait for market open.")
@@ -246,6 +277,7 @@ async def main():
             else:
                 if cycle_count == 0 or cycle_count % 12 == 0:
                     log.info("Outside market hours. Sleeping...")
+                _write_heartbeat()
 
         except Exception as e:
             log.exception(f"Unexpected error in MTM loop: {e}")

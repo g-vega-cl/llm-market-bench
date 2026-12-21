@@ -25,7 +25,7 @@ from core.config import (
     SECONDARY_ACCOUNT_ENABLED,
 )
 from core.db import get_db_client
-from execution.receipt_book import SUBMITTING, claim_receipt, existing_receipt
+from execution.receipt_book import RECEIPT_UNKNOWN, SUBMITTING, claim_receipt, existing_receipt
 from execution.receipt_book import write_row as _write_receipt_row
 from execution.shortability import not_shortable
 from execution.venue_side import PRIMARY, SECONDARY, account_for, account_for_side, venue_side
@@ -235,6 +235,86 @@ class AlpacaBroker:
         qty = self.try_get_alpaca_position(ticker)
         return qty if qty is not None else 0.0
 
+    async def _check_prior_receipt(
+        self, book: Any, trade_id: UUID | str, venue_account: str | None
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Inspect existing receipt for ``trade_id``; returns ``(prior, early_response)``."""
+        prior = existing_receipt(book, trade_id)
+        if prior is None:
+            return None, None
+        status = prior.get("status")
+        if status == RECEIPT_UNKNOWN:
+            logger.warning("[Alpaca] Receipt for trade %s unreadable; refusing to send another", trade_id)
+            return prior, {
+                "status": RECEIPT_UNKNOWN,
+                "order_id": None,
+                "skipped": "receipt_unreadable",
+                "venue_account": venue_account,
+            }
+        if status == SUBMITTING:
+            logger.warning("[Alpaca] Trade %s already has a SUBMITTING receipt; not claiming another", trade_id)
+            return prior, {
+                "status": SUBMITTING,
+                "order_id": prior.get("order_id"),
+                "skipped": "already_claimed",
+                "venue_account": venue_account,
+            }
+        if status not in (None, "ERROR"):
+            logger.info("[Alpaca] Trade %s already has receipt %s; not sending another", trade_id, status)
+            await self._update_trade(trade_id, prior.get("order_id"), str(status))
+            return prior, {
+                "status": str(status),
+                "order_id": prior.get("order_id"),
+                "skipped": "already_attested",
+                "venue_account": venue_account,
+            }
+        return prior, None
+
+    def _park_pending_open_order(
+        self,
+        *,
+        book: Any,
+        client_order_id: str,
+        trade_id: UUID | str,
+        ticker: str,
+        side: OrderSide,
+        signal: str,
+        attest_qty: int,
+        venue_account: str,
+        is_error_retry: bool,
+    ) -> dict[str, Any]:
+        from execution.attestation import PENDING_OPEN
+
+        claimed_pending = claim_receipt(
+            book,
+            {
+                "client_order_id": client_order_id,
+                "trade_id": str(trade_id) if trade_id else None,
+                "symbol": str(ticker).upper(),
+                "side": "buy" if side == OrderSide.BUY else "sell",
+                "ledger_signal": str(signal).upper(),
+                "attest_qty": attest_qty,
+                "venue_account": venue_account,
+                "status": PENDING_OPEN,
+                "kind": "trade",
+                "submitted_at": None,
+            },
+            replace=is_error_retry,
+        )
+        if not claimed_pending:
+            logger.warning(
+                "[Alpaca] Receipt %s already claimed while parking; not recording PENDING_OPEN",
+                client_order_id,
+            )
+            return {
+                "status": SUBMITTING,
+                "order_id": None,
+                "skipped": "already_claimed",
+                "venue_account": venue_account,
+            }
+        logger.info("[Alpaca] Receipt parked as PENDING_OPEN for %s %s: session closed", signal, ticker)
+        return {"status": PENDING_OPEN, "order_id": None, "venue_account": venue_account}
+
     async def _submit_order(
         self,
         *,
@@ -293,35 +373,54 @@ class AlpacaBroker:
             return {"status": "ERROR", "order_id": None, "persisted": persisted, "venue_account": venue_account}
 
         # Two spellings of one portfolio (owner_id vs uuid) build two cids, so the
-        # trade_id is the only key both agree on. A receipt there means an order exists.
-        prior = existing_receipt(book, trade_id)
-        if prior is not None and prior.get("status") not in (None, "ERROR", SUBMITTING):
-            logger.info("[Alpaca] Trade %s already has receipt %s; not sending another", trade_id, prior.get("status"))
-            await self._update_trade(trade_id, prior.get("order_id"), str(prior.get("status")))
-            return {
-                "status": str(prior.get("status")),
-                "order_id": prior.get("order_id"),
-                "skipped": "already_attested",
-                "venue_account": venue_account,
-            }
+        # trade_id is the only key both agree on.
+        prior, early = await self._check_prior_receipt(book, trade_id, venue_account)
+        if early is not None:
+            return early
+
+        is_error_retry = bool(prior is not None and prior.get("status") == "ERROR")
+        if is_error_retry and prior.get("client_order_id"):
+            client_order_id = str(prior["client_order_id"])
+
+        from execution.attestation import session_is_open
+
+        if not session_is_open():
+            return self._park_pending_open_order(
+                book=book,
+                client_order_id=client_order_id,
+                trade_id=trade_id,
+                ticker=ticker,
+                side=side,
+                signal=signal,
+                attest_qty=attest_qty,
+                venue_account=venue_account,
+                is_error_retry=is_error_retry,
+            )
+
+        if side == OrderSide.SELL and str(signal).upper() == "SHORT" and not_shortable_asset:
+            reason = f"asset {ticker} is not shortable at the venue (preflight)"
+            logger.warning("[Alpaca] %s order refused for %s: %s", log_description, ticker, reason)
+            persisted = bool(await self._update_trade(trade_id, None, "REJECTED", note=reason))
+            self._record_receipt(book, client_order_id, trade_id, ticker, side, signal, "REJECTED", None, venue_account)
+            return {"status": "REJECTED", "order_id": None, "persisted": persisted, "venue_account": venue_account}
 
         # Claim before the order. `client_order_id` is UNIQUE and is the lock: the
         # unattested sweep reads this row 60 s later and must find evidence, not a gap.
-        claimed = claim_receipt(
-            book,
-            {
-                "client_order_id": client_order_id,
-                "trade_id": str(trade_id) if trade_id else None,
-                "symbol": str(ticker).upper(),
-                "side": "buy" if side == OrderSide.BUY else "sell",
-                "ledger_signal": str(signal).upper(),
-                "attest_qty": attest_qty,
-                "venue_account": venue_account,
-                "status": SUBMITTING,
-                "kind": "trade",
-                "submitted_at": None,
-            },
-        )
+        claim_row: dict[str, Any] = {
+            "client_order_id": client_order_id,
+            "trade_id": str(trade_id) if trade_id else None,
+            "symbol": str(ticker).upper(),
+            "side": "buy" if side == OrderSide.BUY else "sell",
+            "ledger_signal": str(signal).upper(),
+            "attest_qty": attest_qty,
+            "venue_account": venue_account,
+            "status": SUBMITTING,
+            "kind": "trade",
+            "submitted_at": None,
+        }
+        if is_error_retry:
+            claim_row["attempts"] = int((prior or {}).get("attempts") or 1) + 1
+        claimed = claim_receipt(book, claim_row, replace=is_error_retry)
         if not claimed:
             logger.warning("[Alpaca] Receipt %s already claimed; not sending another", client_order_id)
             return {
@@ -488,9 +587,22 @@ class AlpacaBroker:
         status: str,
         note: str | None = None,
     ) -> bool:
-        """Update the trades row with Alpaca metadata. Returns True when persisted."""
+        """Update the trades row with Alpaca metadata (never downgrading FILLED)."""
         try:
             db = self._sb or get_db_client()
+            if status in ("PENDING_OPEN", SUBMITTING, "SUBMITTED", "ERROR"):
+                existing = await asyncio.to_thread(
+                    lambda: db.table("trades").select("alpaca_status").eq("id", str(trade_id)).limit(1).execute()
+                )
+                rows = getattr(existing, "data", None)
+                if (
+                    isinstance(rows, list)
+                    and rows
+                    and isinstance(rows[0], dict)
+                    and str(rows[0].get("alpaca_status") or "").upper() == "FILLED"
+                ):
+                    logger.info("[Alpaca] Preserving FILLED status on trade %s (ignoring %s)", trade_id, status)
+                    return False
             payload: dict = {"alpaca_status": status}
             if status != "DISABLED":
                 payload["alpaca_submitted_at"] = datetime.now(UTC).isoformat()

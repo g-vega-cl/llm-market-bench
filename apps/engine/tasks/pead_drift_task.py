@@ -12,6 +12,7 @@ import asyncio
 import os
 import sys
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -30,6 +31,7 @@ from core.llm.pead_prompts import (
     PEAD_JEV_QUESTION_TYPE,
     PEAD_SHORT_CRITERIA,
 )
+from core.time_utils import EASTERN_TZ
 from execution.pead_drift import (
     DEFAULT_MAX_HOLDING_DAYS,
     DEFAULT_MAX_HOLDINGS,
@@ -547,8 +549,7 @@ async def _execute_pead_plan(
     apply_open_shorts_to_metrics(portfolio, remaining_shorts, current_prices)
     await portfolio.save_metrics()
 
-    now = datetime.now(UTC)
-    today_str = now.strftime("%Y-%m-%d")
+    today_str = datetime.now(EASTERN_TZ).date().isoformat()
     total_equity = portfolio.total_equity
     db.table("portfolio_performance").upsert(
         {
@@ -564,6 +565,24 @@ async def _execute_pead_plan(
     ).execute()
 
 
+PEAD_RUN_STATE_PATH = Path("/tmp/pead_drift_last_run.date")
+
+
+def _has_completed_pead_session(session_day: str) -> bool:
+    try:
+        return PEAD_RUN_STATE_PATH.is_file() and PEAD_RUN_STATE_PATH.read_text(encoding="utf-8").strip() == session_day
+    except OSError:
+        logger.exception("Failed reading PEAD run state file %s", PEAD_RUN_STATE_PATH)
+        return False
+
+
+def _record_completed_pead_session(session_day: str) -> None:
+    try:
+        PEAD_RUN_STATE_PATH.write_text(session_day, encoding="utf-8")
+    except OSError:
+        logger.exception("Failed writing PEAD run state file %s", PEAD_RUN_STATE_PATH)
+
+
 async def run_pead_drift_task(
     dry_run: bool = False,
     max_holdings: int = DEFAULT_MAX_HOLDINGS,
@@ -572,19 +591,24 @@ async def run_pead_drift_task(
     min_confidence: float = 70.0,
     trailing_stop_pct: float = DEFAULT_TRAILING_STOP_PCT,
     now: datetime | None = None,
+    force: bool = False,
 ) -> dict[str, Any]:
     """Runs the systematic PEAD Drift strategy.
 
     Live runs execute only inside the 09:35-10:35 ET morning window on a trading
     day; `dry_run` stays available for inspection and never trades.
     """
-    now_et = (now or datetime.now(UTC)).astimezone(ZoneInfo("America/New_York"))
+    now_et = (now or datetime.now(UTC)).astimezone(EASTERN_TZ)
+    session_day = now_et.date().isoformat()
     if not dry_run and not pead_rebalance_window_open(now_et):
         logger.info(
             "PEAD Drift Task skipped: outside the 09:35-10:35 ET rebalance window (%s ET)",
             now_et.strftime("%Y-%m-%d %H:%M"),
         )
         return {"status": "skipped", "reason": "outside_pead_rebalance_window", "dry_run": dry_run}
+    if not dry_run and not force and _has_completed_pead_session(session_day):
+        logger.info("PEAD Drift Task skipped: already ran for %s ET", session_day)
+        return {"status": "skipped", "reason": "already_ran_today", "session_day": session_day, "dry_run": dry_run}
 
     logger.info(
         f"Starting PEAD Drift Task (Dry Run: {dry_run}, Max Holdings: {max_holdings}, "
@@ -638,7 +662,8 @@ async def run_pead_drift_task(
                     seen_entry_tickers.add(ticker)
                     price = fetch_current_price(client, ticker, FMP_API_KEY)
                     if price <= 0:
-                        price = float(cand.get("target_consensus_price") or 100.0)
+                        logger.warning(f"PEAD skipped {signal} {ticker}: no live price available (price={price})")
+                        continue
                     current_prices[ticker] = price
 
                     qualified_candidates.append(
@@ -663,6 +688,7 @@ async def run_pead_drift_task(
 
     if not dry_run and portfolio.id:
         await _execute_pead_plan(db, portfolio, plan, open_shorts, current_prices)
+        _record_completed_pead_session(session_day)
 
     return {
         "status": "success",

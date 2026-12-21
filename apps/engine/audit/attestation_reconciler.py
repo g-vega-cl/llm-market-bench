@@ -62,8 +62,11 @@ def _side_value(order: Any) -> str:
 
 
 def _trade_id_from_client_order_id(cid: str) -> str | None:
-    """The final `__` segment is a trades row id when it parses as a UUID."""
+    """The final `__` segment (with any `-rN` retry suffix stripped) when it parses as a UUID."""
     tail = cid.rsplit("__", 1)[-1] if "__" in cid else ""
+    head, sep, suffix = tail.rpartition("-r")
+    if sep and suffix.isdigit():
+        tail = head
     try:
         return str(UUID(tail))
     except (ValueError, AttributeError, TypeError):
@@ -271,21 +274,32 @@ def fetch_venue_records(
 
         from core.config import ALPACA_API_KEY, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY
 
-        response = requests.get(
-            f"{ALPACA_PAPER_ENDPOINT.rstrip('/')}/v2/account/activities",
-            headers={
-                "APCA-API-KEY-ID": str(key or ALPACA_API_KEY or ""),
-                "APCA-API-SECRET-KEY": str(secret or ALPACA_SECRET_KEY or ""),
-            },
-            params={
+        url = f"{ALPACA_PAPER_ENDPOINT.rstrip('/')}/v2/account/activities"
+        headers = {
+            "APCA-API-KEY-ID": str(key or ALPACA_API_KEY or ""),
+            "APCA-API-SECRET-KEY": str(secret or ALPACA_SECRET_KEY or ""),
+        }
+        page_token: str | None = None
+        for _ in range(20):  # bounded cap: up to 2,000 FILL activities per sync
+            params: dict[str, Any] = {
                 "activity_types": "FILL",
                 "after": after.date().isoformat(),
                 "page_size": 100,
-            },
-            timeout=30,
-        )
-        response.raise_for_status()
-        activities = response.json() or []
+            }
+            if page_token:
+                params["page_token"] = page_token
+            response = requests.get(url, headers=headers, params=params, timeout=30)
+            response.raise_for_status()
+            page = response.json() or []
+            if not isinstance(page, list) or not page:
+                break
+            activities.extend(page)
+            if len(page) < 100:
+                break
+            next_token = str(page[-1].get("id") or "")
+            if not next_token or next_token == page_token:
+                break
+            page_token = next_token
     except Exception:
         logger.exception("Attestation refresh could not read venue activities")
     return list(orders), list(activities)
@@ -424,7 +438,7 @@ def stamp_trades(sb: Any, *, days: int = STAMP_WINDOW_DAYS, now: datetime | None
         res = (
             sb.table("order_attestations")
             .select(
-                "client_order_id,trade_id,order_id,status,submitted_at,filled_at,filled_qty,filled_price,activity_id"
+                "client_order_id,trade_id,order_id,status,submitted_at,filled_at,filled_qty,filled_price,activity_id,duplicate_of"
             )
             .or_(f"submitted_at.gte.{cutoff},status.eq.PENDING_OPEN")
             .execute()

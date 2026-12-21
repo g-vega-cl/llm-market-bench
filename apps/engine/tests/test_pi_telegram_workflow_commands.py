@@ -70,14 +70,14 @@ process.env.PI_CODING_AGENT_DIR = {json.dumps(str(empty_agent_dir))};
 await registerWorkflowCommands({{}});
 assert.equal(globalThis.__mockPiTelegramCommands__, undefined);
 
-// 2. Installed @llblab/pi-telegram registers /verify and /ship in menu.
+// 2. Installed @llblab/pi-telegram registers /verify, /ship, and /grill_me in menu.
 process.env.PI_CODING_AGENT_DIR = {json.dumps(str(fake_agent_dir))};
 await registerWorkflowCommands({{}});
 const registry = globalThis.__mockPiTelegramCommands__;
 assert.ok(registry instanceof Map, 'expected mock command registry');
-assert.deepEqual([...registry.keys()].sort(), ['ship', 'verify']);
+assert.deepEqual([...registry.keys()].sort(), ['grill_me', 'ship', 'verify']);
 
-for (const name of ['verify', 'ship']) {{
+for (const name of ['verify', 'ship', 'grill_me']) {{
     const entry = registry.get(name);
     assert.equal(entry.showInMenu, true, `${{name}} must set showInMenu: true`);
     assert.ok(typeof entry.description === 'string' && entry.description.length > 0);
@@ -123,7 +123,7 @@ assert.ok(prompts[3].endsWith('\\n</skill>\\n\\npr'));
 
 // 3. Re-running factory (Pi /reload) must dispose previous entries cleanly without duplicate errors.
 await registerWorkflowCommands({{}});
-assert.deepEqual([...registry.keys()].sort(), ['ship', 'verify']);
+assert.deepEqual([...registry.keys()].sort(), ['grill_me', 'ship', 'verify']);
 console.log('OK');
 """,
         encoding="utf-8",

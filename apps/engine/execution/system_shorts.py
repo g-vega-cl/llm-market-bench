@@ -73,6 +73,37 @@ def query_open_short_rows(client: Any, portfolio_id: Any) -> list[dict[str, Any]
     return raw if isinstance(raw, list) else []
 
 
+_SHORTS_PAGE_SIZE = 1000
+_SHORTS_READ_CAP = 20000
+
+
+def _fetch_short_cover_rows(client: Any, portfolio_id: Any) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    while len(rows) < _SHORTS_READ_CAP:
+        query = (
+            client.table("trades")
+            .select("id, ticker, signal, quantity, price, realized_pnl, executed_at")
+            .eq("portfolio_id", str(portfolio_id))
+            .in_("signal", ["SHORT", "COVER"])
+            .order("executed_at")
+            .order("id")
+        )
+        range_fn = getattr(query, "range", None)
+        if callable(range_fn):
+            query = range_fn(offset, offset + _SHORTS_PAGE_SIZE - 1)
+        res = query.execute()
+        raw = getattr(res, "data", None)
+        page = raw if isinstance(raw, list) else []
+        if not page:
+            break
+        rows.extend(r for r in page if isinstance(r, dict))
+        if not callable(range_fn) or len(page) < _SHORTS_PAGE_SIZE:
+            break
+        offset += len(page)
+    return rows
+
+
 def load_open_shorts(client: Any, portfolio_id: Any) -> list[OpenShort]:
     """Load FIFO-matched open SHORT lots for ``portfolio_id`` from ``trades``."""
     if not client or not portfolio_id or str(portfolio_id).startswith("mock-"):
@@ -80,29 +111,18 @@ def load_open_shorts(client: Any, portfolio_id: Any) -> list[OpenShort]:
     supabase_url = str(getattr(client, "supabase_url", "") or "")
     if supabase_url.startswith("https://mock.supabase.co"):
         return []
-    res = (
-        client.table("trades")
-        .select("id, ticker, signal, quantity, price, realized_pnl, executed_at")
-        .eq("portfolio_id", str(portfolio_id))
-        .in_("signal", ["SHORT", "COVER"])
-        .order("executed_at")
-        .execute()
-    )
-    raw = getattr(res, "data", None)
-    rows = raw if isinstance(raw, list) else []
+    rows = _fetch_short_cover_rows(client, portfolio_id)
 
     lots_by_ticker: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        if not isinstance(row, dict):
-            continue
         ticker = str(row.get("ticker") or "").upper().strip()
         sig = str(row.get("signal") or "").upper().strip()
         qty = int(row.get("quantity") or 0)
         if not ticker or qty <= 0:
             continue
         if sig == "SHORT":
-            if row.get("realized_pnl") is not None:
-                continue
+            # Keep closed SHORT rows in FIFO order so their historical COVER row
+            # drains them instead of consuming a newer open SHORT lot.
             lots_by_ticker.setdefault(ticker, []).append(
                 {
                     "trade_id": str(row.get("id") or ""),
@@ -110,6 +130,7 @@ def load_open_shorts(client: Any, portfolio_id: Any) -> list[OpenShort]:
                     "remaining_qty": qty,
                     "entry_price": float(row.get("price") or 0.0),
                     "executed_at": row.get("executed_at"),
+                    "already_closed": row.get("realized_pnl") is not None,
                 }
             )
         elif sig == "COVER":
@@ -127,7 +148,7 @@ def load_open_shorts(client: Any, portfolio_id: Any) -> list[OpenShort]:
     open_shorts: list[OpenShort] = []
     for lots in lots_by_ticker.values():
         for lot in lots:
-            if lot["remaining_qty"] > 0 and lot["trade_id"]:
+            if lot["remaining_qty"] > 0 and lot["trade_id"] and not lot["already_closed"]:
                 open_shorts.append(
                     OpenShort(
                         trade_id=lot["trade_id"],
@@ -322,15 +343,34 @@ async def execute_short_cover(
         ).execute()
 
         new_cash = max(0.0, float(portfolio.cash_balance) + realized_pnl)
-        client.table("portfolios").update(
-            {
-                "cash_balance": new_cash,
-                "realized": new_cash,
-                "buying_power": new_cash,
-                "excess_liquidity": new_cash,
-                "last_updated_at": datetime.now(UTC).isoformat(),
-            }
-        ).eq("id", str(portfolio.id)).execute()
+        has_open_longs = bool(getattr(portfolio, "positions", None))
+        if not has_open_longs:
+            try:
+                pos_res = (
+                    client.table("portfolio_positions")
+                    .select("ticker, quantity")
+                    .eq("portfolio_id", str(portfolio.id))
+                    .execute()
+                )
+                pos_rows = getattr(pos_res, "data", None)
+                if isinstance(pos_rows, list):
+                    has_open_longs = any(int(r.get("quantity") or 0) > 0 for r in pos_rows if isinstance(r, dict))
+            except Exception:
+                logger.exception(
+                    "Could not verify open long positions for %s before updating realized on COVER",
+                    portfolio.id,
+                )
+                has_open_longs = True
+
+        update_payload: dict[str, Any] = {
+            "cash_balance": new_cash,
+            "buying_power": new_cash,
+            "excess_liquidity": new_cash,
+            "last_updated_at": datetime.now(UTC).isoformat(),
+        }
+        if not has_open_longs:
+            update_payload["realized"] = new_cash
+        client.table("portfolios").update(update_payload).eq("id", str(portfolio.id)).execute()
         portfolio.cash_balance = new_cash
     except Exception:
         logger.exception("Failed executing COVER trade for %s %s", portfolio.owner_id, open_short.ticker)

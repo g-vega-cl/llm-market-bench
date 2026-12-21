@@ -141,17 +141,10 @@ def test_daily_predictor_workflow_env_keys():
     choices = str(config.get("on", config.get(True, {})) or "")
     assert "daily-trade" not in choices, "daily-trade must not be dispatchable from the workflow"
 
-    heal_step = next(
-        (s for s in steps if s.get("name") == "Reconcile & Report System Portfolio Health (read-only)"), None
+    # Duplicate audit-portfolios step was removed from daily-predictor.yml (owned by post-analysis.yml).
+    assert not [s for s in steps if "audit-portfolios" in str(s.get("run", ""))], (
+        "daily-predictor.yml must not duplicate audit-portfolios (scheduled in post-analysis.yml)"
     )
-    assert heal_step is not None, (
-        "Could not find 'Reconcile & Report System Portfolio Health (read-only)' step in daily-predictor.yml"
-    )
-    heal_env = heal_step.get("env", {})
-    assert "ARCHIVE_DB_URL" in heal_env
-    # Read-only by construction: the auditor must never reconstruct a trade.
-    assert "audit-portfolios --lookback-days 5" in heal_step.get("run", "")
-    assert "--fix" not in heal_step.get("run", "")
 
 
 def test_generate_newsletter_workflow_schedule():

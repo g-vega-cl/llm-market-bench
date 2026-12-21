@@ -58,9 +58,8 @@ def test_system_shorts_fifo_and_deployable_cash_cap():
             "executed_at": "2026-12-01T15:30:00Z",
         },
     ]
-    client.table.return_value.select.return_value.eq.return_value.in_.return_value.order.return_value.execute.return_value = MagicMock(
-        data=rows
-    )
+    q = client.table.return_value.select.return_value.eq.return_value.in_.return_value.order.return_value
+    q.order.return_value.range.return_value.execute.return_value = MagicMock(data=rows)
 
     open_shorts = load_open_shorts(client, "pf-1")
     assert len(open_shorts) == 1
@@ -273,7 +272,7 @@ def test_pead_drift_short_trailing_stop_and_mixed_ranking():
 
 
 @pytest.mark.asyncio
-async def test_pead_drift_task_live_short_and_cover_execution():
+async def test_pead_drift_task_live_short_and_cover_execution(tmp_path):
     """PEAD drift task fetches negative-SUE short candidates and executes SHORT/COVER trades live."""
     from tasks.pead_drift_task import run_pead_drift_task
 
@@ -296,6 +295,7 @@ async def test_pead_drift_task_live_short_and_cover_execution():
     jev_eval = {"is_qualified": True, "choice": "QUALIFIED", "confidence": 85.0}
 
     with (
+        patch("tasks.pead_drift_task.PEAD_RUN_STATE_PATH", tmp_path / "pead.date"),
         patch("tasks.pead_drift_task.get_db_client", return_value=mock_db),
         patch("tasks.pead_drift_task.Portfolio", return_value=mock_portfolio),
         patch("tasks.pead_drift_task.load_open_shorts", return_value=[open_short]),

@@ -9,7 +9,8 @@ Two kinds of rows land in ``order_attestations``:
 
 * ``kind='trade'``   — one 1-share market order per live ledger trade.
 * ``kind='flatten'`` — one order per non-zero venue position inside the closing
-  window (15:50 ET .. close), which returns the receipt book to flat each session.
+  window (close - 150s .. close, i.e. 15:57:30 ET .. 16:00 ET on regular days),
+  which returns the receipt book to flat each session.
 
 A flatten is deliberately refused outside that window: a DAY market order submitted
 after the bell is *accepted* by Alpaca and fills at the next open, which would drift
@@ -162,6 +163,17 @@ def _write_trade_evidence(
     if note:
         payload["alpaca_note"] = note
     try:
+        if status in ("PENDING_OPEN", SUBMITTING, "SUBMITTED", "ERROR"):
+            existing = sb.table("trades").select("alpaca_status").eq("id", str(trade_id)).limit(1).execute()
+            existing_rows = getattr(existing, "data", None)
+            if (
+                isinstance(existing_rows, list)
+                and existing_rows
+                and isinstance(existing_rows[0], dict)
+                and str(existing_rows[0].get("alpaca_status") or "").upper() == "FILLED"
+            ):
+                logger.info("[Alpaca] Preserving FILLED status on trade %s (ignoring %s)", trade_id, status)
+                return False
         sb.table("trades").update(payload).eq("id", str(trade_id)).execute()
         return True
     except Exception:
@@ -434,6 +446,74 @@ def _base_client_order_id(cid: str) -> str:
     return head if sep and tail.isdigit() else cid
 
 
+async def _claim_and_submit_pending_row(
+    sb_client: Any,
+    client: Any,
+    row: dict[str, Any],
+    *,
+    cid: str,
+    side: str,
+    signal: str,
+    venue_account: str | None,
+    not_shortable_asset: bool,
+    now: datetime,
+) -> bool:
+    """Claim, shortability-check, submit, and record one drained receipt row."""
+    raw_cid = str(row["client_order_id"])
+    stamp = now.isoformat()
+    is_parked = row.get("status") == PENDING_OPEN and cid == raw_cid
+    claim_row = _row(
+        cid, row["symbol"], side, signal, row.get("trade_id"), SUBMITTING, None, None, None, venue_account=venue_account
+    )
+    if not claim_receipt(sb_client, claim_row, replace=is_parked, expected_status=PENDING_OPEN):
+        logger.warning("[Alpaca] Receipt %s already claimed while draining; not sending another", cid)
+        return False
+
+    if side == "sell" and signal.upper() == "SHORT" and not_shortable_asset:
+        note = f"asset {row['symbol']} is not shortable at the venue (preflight)"
+        logger.warning("[Alpaca] Drain %s %s refused: %s", side, row["symbol"], note)
+        _write_attestation_row(
+            sb_client,
+            _row(
+                cid,
+                row["symbol"],
+                side,
+                signal,
+                row.get("trade_id"),
+                "REJECTED",
+                None,
+                note,
+                stamp,
+                venue_account=venue_account,
+            ),
+        )
+        if cid != raw_cid:
+            _mark_superseded(sb_client, raw_cid)
+        _write_trade_evidence(sb_client, row.get("trade_id"), "REJECTED", None, note, stamp)
+        return False
+
+    result = await _submit(client, row["symbol"], side, ATTEST_QTY, cid)
+    _write_attestation_row(
+        sb_client,
+        _row(
+            cid,
+            row["symbol"],
+            side,
+            signal,
+            row.get("trade_id"),
+            result["status"],
+            result["order_id"],
+            result["note"],
+            stamp,
+            venue_account=venue_account,
+        ),
+    )
+    if result["status"] == "SUBMITTED" and cid != raw_cid:
+        _mark_superseded(sb_client, raw_cid)
+    _write_trade_evidence(sb_client, row.get("trade_id"), result["status"], result["order_id"], result["note"], stamp)
+    return True
+
+
 async def drain_pending_receipts(
     *,
     sb: Any = None,
@@ -505,9 +585,6 @@ async def drain_pending_receipts(
         if venue_account is None:
             venue_account = getattr(broker, "account_for_side", lambda _s: None)(side)
         if client is None:
-            # Fail closed, and record it. Leaving the row PENDING_OPEN would retry this
-            # warning every drain for eternity and never tell the audit why no order
-            # exists; a REJECTED row is the same evidence the submit path writes.
             note = f"no {account} account configured"
             _write_attestation_row(
                 sb_client,
@@ -530,9 +607,6 @@ async def drain_pending_receipts(
         raw_cid = str(row["client_order_id"])
         base = _base_client_order_id(raw_cid)
         if row.get("status") == PENDING_OPEN:
-            # Parked means never sent, so this is the first attempt: reuse the row's own
-            # cid (the upsert rewrites it) instead of minting a -r2 that leaves the
-            # parked row alive for the next tick to send again.
             attempts = 0
         else:
             attempts = _attempt_count(sb_client, row) if row.get("trade_id") else _suffix_attempts(raw_cid)
@@ -544,32 +618,19 @@ async def drain_pending_receipts(
         else:
             suffix = f"-r{attempts + 1}"
             cid = f"{base[: CLIENT_ORDER_ID_MAX - len(suffix)]}{suffix}"
-        result = await _submit(client, row["symbol"], side, ATTEST_QTY, cid)
-        stamp = now.isoformat()
-        _write_attestation_row(
+
+        if await _claim_and_submit_pending_row(
             sb_client,
-            _row(
-                cid,
-                row["symbol"],
-                side,
-                signal,
-                row.get("trade_id"),
-                result["status"],
-                result["order_id"],
-                result["note"],
-                stamp,
-                venue_account=venue_account,
-            ),
-        )
-        if result["status"] == "SUBMITTED" and cid != row["client_order_id"]:
-            # Retire the row this attempt replaces, whatever its prior status: on
-            # 2026-12-02 the drain re-read an EXPIRED row 30 s later and sent a second
-            # order, and a parked row left alive does the same on every tick.
-            _mark_superseded(sb_client, row["client_order_id"])
-        _write_trade_evidence(
-            sb_client, row.get("trade_id"), result["status"], result["order_id"], result["note"], stamp
-        )
-        submitted += 1
+            client,
+            row,
+            cid=cid,
+            side=side,
+            signal=signal,
+            venue_account=venue_account,
+            not_shortable_asset=not_shortable_asset,
+            now=now,
+        ):
+            submitted += 1
     if submitted:
         logger.info("[Alpaca] Draining receipts: %d submitted at the open/retry", submitted)
     return submitted
@@ -619,6 +680,9 @@ async def drain_unattested_trades(
     broker: Any = None,
     now_utc: datetime | None = None,
     limit: int = 25,
+    statuses: tuple[str | None, ...] = (NO_VENUE_EVIDENCE, None, "ERROR"),
+    close_et: datetime | None = None,
+    clock: Any = None,
 ) -> int:
     """Attest today's legs written as NO_MIRROR, or with no broker status at all.
 
@@ -632,15 +696,32 @@ async def drain_unattested_trades(
     the life of the trade (SPY BUY, 2026-12-04). The upper bound on both passes is the
     double-order guard in `UNATTESTED_GRACE_SECONDS`.
     """
+    from execution.flatten import FLATTEN_CLOSE_MARGIN_SECONDS
+
     now = now_utc or datetime.now(UTC)
     if not session_is_open(now):
         return 0
+    deadline = (
+        close_et.astimezone(UTC) - timedelta(seconds=FLATTEN_CLOSE_MARGIN_SECONDS) if close_et is not None else None
+    )
+
+    def _clock() -> datetime:
+        if clock is not None:
+            return clock()
+        return now_utc if now_utc is not None else datetime.now(UTC)
+
+    if deadline is not None and _clock() >= deadline:
+        logger.warning("[Alpaca] Unattested drain skipped: past the pre-close deadline")
+        return 0
 
     sb_client = sb if sb is not None else get_db_client()
-    rows = _unattested_rows(sb_client, now, limit)
+    rows = _unattested_rows(sb_client, now, limit, statuses=statuses)
 
     attested = 0
     for trade in rows:
+        if deadline is not None and _clock() >= deadline:
+            logger.warning("[Alpaca] Unattested drain stopped: past the pre-close deadline")
+            break
         ticker = str(trade.get("ticker") or "").upper()
         if not ticker:
             continue
@@ -674,10 +755,16 @@ async def drain_unattested_trades(
     return attested
 
 
-def _unattested_rows(sb_client: Any, now: datetime, limit: int) -> list[dict[str, Any]]:
-    """Rows this sweep may claim: today's, older than the grace, `NO_MIRROR` or `NULL`.
+def _unattested_rows(
+    sb_client: Any,
+    now: datetime,
+    limit: int,
+    *,
+    statuses: tuple[str | None, ...] = (NO_VENUE_EVIDENCE, None, "ERROR"),
+) -> list[dict[str, Any]]:
+    """Rows this sweep may claim: today's, older than the grace, filtered by ``statuses``.
 
-    Two passes rather than one `or=()` filter: each status has its own index path, and a
+    Separate passes rather than one `or=()` filter: each status has its own index path, and a
     fake that narrows on `eq` still proves the selector in tests. Each pass gets the full
     `limit`, so a 25-leg NO_MIRROR day cannot starve the NULL class this sweep was widened
     to catch.
@@ -685,7 +772,7 @@ def _unattested_rows(sb_client: Any, now: datetime, limit: int) -> list[dict[str
     oldest = trading_day_start_utc_iso(now)
     newest = (now - timedelta(seconds=UNATTESTED_GRACE_SECONDS)).isoformat()
     rows: list[dict[str, Any]] = []
-    for status in (NO_VENUE_EVIDENCE, None, "ERROR"):
+    for status in statuses:
         try:
             query = (
                 sb_client.table("trades")

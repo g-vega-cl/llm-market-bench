@@ -32,6 +32,7 @@ async def run_receipt_loop(
         flatten_receipts,
         in_flatten_window,
     )
+    from execution.flatten import FLATTEN_CLOSE_MARGIN_SECONDS
     from trading.market_calendar import get_market_calendar
 
     logger.info(f"Starting receipt loop (interval={interval_seconds}s)")
@@ -42,10 +43,12 @@ async def run_receipt_loop(
             session = get_market_calendar().session_for(now_et.date())
             close_et = session[1] if session else None
             in_window = close_et is not None and in_flatten_window(now_et, close_et)
-            if in_window:
-                # No new trade receipts inside the flatten window: the flatten refuses
-                # a symbol with a live order, so a receipt submitted now waits for the
-                # next session instead of being cancelled.
+            if in_window and close_et is not None:
+                # Drain only current-session NULL/ERROR unattested legs before the pre-close
+                # margin (close - 5s) so failed 15:57 exits don't deadlock overnight, while
+                # never sending stale PENDING_OPEN/EXPIRED/CANCELED retries before flatten.
+                if now_et < close_et - timedelta(seconds=FLATTEN_CLOSE_MARGIN_SECONDS):
+                    await drain_unattested_trades(statuses=(None, "ERROR"), close_et=close_et)
                 await flatten_receipts(close_et=close_et)
             else:
                 await drain_unattested_trades()

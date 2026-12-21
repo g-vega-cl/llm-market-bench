@@ -110,25 +110,39 @@ async def initialize_with_retry(owner: str) -> Portfolio:
 async def _run_picks_portfolio_hook(now_et: datetime, dry_run: bool = False) -> None:
     """Open daily stock pick legs at the open and close them before the bell.
 
-    Entry window 09:31-10:00 ET; exit window 15:57-16:00 ET. The exit is deliberately
+    Entry window 09:31-10:00 ET; exit window close-3m .. close (15:57-16:00 ET on
+    full days, 12:57-13:00 ET on early-close days). The exit is deliberately
     *before* the close: its legs are written with `alpaca_status='NO_MIRROR'` and only
     `drain_unattested_trades` sends their one-share receipts, and that sweep runs only
-    while the session is open. A close written at 16:03 is a leg the venue never sees.
+    while the session is open. A close written after the bell is a leg the venue never sees.
     A late basket is never filled on a stale open print: past 10:00 the session is skipped.
     """
     from execution.stock_picks_trading import PICKS_EXIT_ET, SESSION_CLOSE_ET, run_picks_trade
+    from trading.market_calendar import session_bounds
 
+    if now_et.tzinfo is None:
+        now_et = now_et.replace(tzinfo=ZoneInfo("America/New_York"))
     if now_et.weekday() >= 5:
         return
 
     minutes_et = now_et.hour * 60 + now_et.minute
-    exit_minutes = PICKS_EXIT_ET.hour * 60 + PICKS_EXIT_ET.minute
-    close_minutes = SESSION_CLOSE_ET.hour * 60 + SESSION_CLOSE_ET.minute
+    session = session_bounds(now_et.date())
+    if session is not None:
+        close_at = session[1]
+        exit_start = close_at - timedelta(minutes=3)
+    else:
+        close_at = datetime.combine(now_et.date(), SESSION_CLOSE_ET, tzinfo=ZoneInfo("America/New_York"))
+        exit_start = datetime.combine(now_et.date(), PICKS_EXIT_ET, tzinfo=ZoneInfo("America/New_York"))
+
     if 571 <= minutes_et <= 600:
         logger.info("Picks entry window (09:31-10:00 ET) — opening daily stock pick legs...")
         await run_picks_trade(action="entry", dry_run=dry_run)
-    elif exit_minutes <= minutes_et < close_minutes:
-        logger.info("Picks pre-close window (15:57-16:00 ET) — closing daily stock pick legs...")
+    elif exit_start <= now_et < close_at:
+        logger.info(
+            "Picks pre-close window (%s-%s ET) — closing daily stock pick legs...",
+            exit_start.strftime("%H:%M"),
+            close_at.strftime("%H:%M"),
+        )
         await run_picks_trade(action="exit", dry_run=dry_run)
 
 

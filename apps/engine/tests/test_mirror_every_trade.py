@@ -89,7 +89,7 @@ async def test_sweep_retries_error_row(monkeypatch):
     monkeypatch.setattr(
         att,
         "_unattested_rows",
-        lambda sb, now, limit: [
+        lambda sb, now, limit, statuses=None: [
             {"id": "t1", "portfolio_id": "p1", "ticker": "SPY", "signal": "BUY", "executed_at": "2026-12-14T14:30:00Z"}
         ],
     )
@@ -112,7 +112,7 @@ async def test_sweep_alerts_at_attempt_cap(monkeypatch):
     monkeypatch.setattr(
         att,
         "_unattested_rows",
-        lambda sb, now, limit: [
+        lambda sb, now, limit, statuses=None: [
             {"id": "t1", "portfolio_id": "p1", "ticker": "SPY", "signal": "BUY", "executed_at": "2026-12-14T14:30:00Z"}
         ],
     )
@@ -315,7 +315,7 @@ async def test_sweep_never_retries_a_submitting_row(monkeypatch):
     monkeypatch.setattr(
         att,
         "_unattested_rows",
-        lambda sb, now, limit: [
+        lambda sb, now, limit, statuses=None: [
             {"id": "t1", "portfolio_id": "p1", "ticker": "SPY", "signal": "BUY", "executed_at": "2026-12-14T14:30:00Z"}
         ],
     )

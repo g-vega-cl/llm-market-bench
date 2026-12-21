@@ -494,6 +494,8 @@ def _sync_systemctl(
             seen.append(args)
         if args[0] == "is-enabled":
             return CompletedProcess(args, 0, f"{enabled}\n", "")
+        if args[0] == "is-active":
+            return CompletedProcess(args, 0, "active\n", "")
         return CompletedProcess(
             args,
             0,

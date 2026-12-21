@@ -150,6 +150,7 @@ async def run_news_synthesis_worker_loop_impl(
     cheap_proxy_url: str = DEFAULT_CHEAP_PROXY_URL,
     interval_seconds: int = 1800,
     broadcaster: TapeBroadcaster | None = None,
+    timeout_seconds: float = 120.0,
     *,
     synthesize_fn: Callable[..., Awaitable[str | None]],
     sleep_fn: Callable[[float], Awaitable[Any]] = asyncio.sleep,
@@ -161,11 +162,14 @@ async def run_news_synthesis_worker_loop_impl(
             await run_monid_stage(broadcaster, interval_seconds)
             try:
                 if sb_client:
-                    summary = await synthesize_fn(
-                        sb_client=sb_client,
-                        http_client=http_client,
-                        strata_url=strata_url,
-                        cheap_proxy_url=cheap_proxy_url,
+                    summary = await asyncio.wait_for(
+                        synthesize_fn(
+                            sb_client=sb_client,
+                            http_client=http_client,
+                            strata_url=strata_url,
+                            cheap_proxy_url=cheap_proxy_url,
+                        ),
+                        timeout=timeout_seconds,
                     )
                     if summary:
                         logger.info(f"AI News Synthesis complete: {summary[:80]}...")

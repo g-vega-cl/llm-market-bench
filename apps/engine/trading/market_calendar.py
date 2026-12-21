@@ -209,6 +209,9 @@ def _coerce_et(day: date, value: Any) -> datetime | None:
     return None
 
 
+MAX_SESSION_CACHE_SIZE = 128
+
+
 class MarketCalendar:
     """Regular-session gate backed by Alpaca's clock when a client is supplied."""
 
@@ -295,7 +298,12 @@ class MarketCalendar:
 
         return _local_seconds_to_next_open(now_dt)
 
-    def session_for(self, day: date) -> tuple[datetime, datetime] | None:
+    def _cache_session(self, day: date, session: tuple[datetime, datetime] | None) -> None:
+        if day not in self._sessions and len(self._sessions) >= MAX_SESSION_CACHE_SIZE:
+            self._sessions.pop(next(iter(self._sessions)))
+        self._sessions[day] = session
+
+    def session_for(self, day: date, *, now_dt: datetime | None = None) -> tuple[datetime, datetime] | None:
         """Regular session (open, close) in ET for `day`, or None when the market is shut.
 
         Uses Alpaca's /v2/calendar, which omits holidays and reports the early
@@ -310,19 +318,22 @@ class MarketCalendar:
             session = (
                 None if not _local_is_session_day(day) else (_at(day, time(9, 30)), _at(day, _local_close_time(day)))
             )
-            self._sessions[day] = session
+            self._cache_session(day, session)
             return session
 
         # Cache a failed lookup for the TTL too, or an Alpaca outage turns every
         # 5-minute hook tick into another blocking request.
-        now_et = datetime.now(ET)
-        if self._session_error_at is not None and (now_et - self._session_error_at).total_seconds() < self._ttl:
+        now_et = _as_et(now_dt or datetime.now(ET))
+        if self._session_error_at is not None and 0 <= (now_et - self._session_error_at).total_seconds() < self._ttl:
             return None
 
         with self._lock:
             if day in self._sessions:
                 return self._sessions[day]
-            if self._session_error_at is not None and (now_et - self._session_error_at).total_seconds() < self._ttl:
+            if (
+                self._session_error_at is not None
+                and 0 <= (now_et - self._session_error_at).total_seconds() < self._ttl
+            ):
                 return None
 
             try:
@@ -346,7 +357,7 @@ class MarketCalendar:
                     session = (open_at, close_at)
                     break
 
-            self._sessions[day] = session
+            self._cache_session(day, session)
             return session
 
     def is_session_day(self, day: date) -> bool:

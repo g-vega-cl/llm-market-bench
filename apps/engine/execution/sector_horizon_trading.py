@@ -5,11 +5,12 @@ Executes and manages multi-week horizon sector portfolios:
 2. sys-sector-ls-90d: 90-Day Consensus Sector Long/Short Strategy.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from core.config import logger
 from core.db import get_db_client
+from execution.sector_ledger import ENTRY_SIGNALS, session_day_of
 from execution.session_prices import resolve_entry_prices
 from execution.system_portfolios import (
     SYS_SECTOR_LS_30D_OWNER_ID,
@@ -56,8 +57,9 @@ async def execute_horizon_sector_entries(
             )
             open_trades_res = (
                 client.table("trades")
-                .select("id, ticker, executed_at")
+                .select("id, ticker, executed_at, signal")
                 .eq("portfolio_id", str(portfolio.id))
+                .in_("signal", list(ENTRY_SIGNALS))
                 .is_("realized_pnl", "null")
                 .execute()
             )
@@ -68,9 +70,9 @@ async def execute_horizon_sector_entries(
                 holding_days = cfg["holding_days"]
                 today_date = date.fromisoformat(today_str)
                 entry_dates = [
-                    datetime.fromisoformat(t["executed_at"].replace("Z", "+00:00")).date()
+                    date.fromisoformat(day_s)
                     for t in (open_trades_res.data or [])
-                    if t.get("executed_at")
+                    if (day_s := session_day_of(t.get("executed_at"))) is not None
                 ]
                 matured = False
                 if entry_dates:
@@ -95,14 +97,21 @@ async def execute_horizon_sector_entries(
 
                         from execution.sector_trading import execute_system_sector_exit
 
-                        await execute_system_sector_exit(
+                        exit_res = await execute_system_sector_exit(
                             week_end_date=today_str,
                             price_map=active_price_map,
                             owner_id=owner_id,
                             dry_run=dry_run,
                         )
-                        portfolio = await get_or_create_system_portfolio(owner_id)
-                        matured = True
+                        if exit_res.get("status") == "success":
+                            portfolio = await get_or_create_system_portfolio(owner_id)
+                            matured = True
+                        else:
+                            logger.warning(
+                                "Horizon exit for %s did not succeed (%s); deferring re-entry.",
+                                owner_id,
+                                exit_res.get("status"),
+                            )
 
                 if not matured:
                     logger.info(f"Portfolio {owner_id} already has active open positions. Skipping new entry.")
@@ -181,6 +190,7 @@ async def execute_horizon_sector_exits(
                 client.table("trades")
                 .select("id, executed_at, ticker, signal")
                 .eq("portfolio_id", str(portfolio.id))
+                .in_("signal", list(ENTRY_SIGNALS))
                 .is_("realized_pnl", "null")
                 .execute()
             )
@@ -189,11 +199,11 @@ async def execute_horizon_sector_exits(
                 results[owner_id] = {"status": "skipped", "reason": "No open trades"}
                 continue
 
-            # Determine entry date from earliest open trade
+            # Determine entry date from earliest open trade (in America/New_York session date)
             entry_dates = [
-                datetime.fromisoformat(t["executed_at"].replace("Z", "+00:00")).date()
+                date.fromisoformat(day_s)
                 for t in open_trades
-                if t.get("executed_at")
+                if (day_s := session_day_of(t.get("executed_at"))) is not None
             ]
             if not entry_dates:
                 continue

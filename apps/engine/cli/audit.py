@@ -121,7 +121,20 @@ def sync_model_epochs(
             summary["unchanged"].append(owner_id)
             continue
         client.table("portfolio_model_epochs").update({"ended_at": stamp}).eq("id", current["id"]).execute()
-        open_epoch(portfolio["id"])
+        try:
+            open_epoch(portfolio["id"])
+        except Exception:
+            try:
+                client.table("portfolio_model_epochs").update({"ended_at": None}).eq("id", current["id"]).execute()
+            except Exception:
+                from core.config import logger
+
+                logger.exception(
+                    "Failed to reopen model epoch %s after new epoch insert failed for %s",
+                    current["id"],
+                    owner_id,
+                )
+            raise
         summary["closed"].append(owner_id)
         summary["opened"].append(owner_id)
     return summary

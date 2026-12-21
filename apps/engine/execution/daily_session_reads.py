@@ -39,11 +39,11 @@ def latest_trade(client: Any, portfolio_id: str, signal: str) -> dict[str, Any] 
         .select("id, signal, quantity, price, executed_at, realized_pnl, reasoning, ledger_note, alpaca_status")
         .eq("portfolio_id", str(portfolio_id))
         .eq("signal", signal)
+        .order("executed_at", desc=True)
+        .limit(1)
         .execute()
     ).data or []
-    if not rows:
-        return None
-    return max(rows, key=lambda r: str(r["executed_at"]))
+    return rows[0] if rows else None
 
 
 def exit_already_recorded(client: Any, portfolio_id: str, entry_signal: str, exit_signal: str) -> dict[str, Any] | None:

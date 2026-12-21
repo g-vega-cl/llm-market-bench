@@ -15,6 +15,11 @@ from tasks.pead_drift_task import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_pead_state_path(tmp_path, monkeypatch):
+    monkeypatch.setattr("tasks.pead_drift_task.PEAD_RUN_STATE_PATH", tmp_path / "pead.date")
+
+
 @pytest.mark.asyncio
 async def test_evaluate_candidate_with_jev_qualified():
     """Verify evaluate_candidate_with_jev parses QUALIFIED decision from OpenRouter Decisions API."""

@@ -107,6 +107,7 @@ class FakeQuery:
 
     def update(self, payload):
         self.payload = payload
+        self.mode = "update"
         return self
 
     def execute(self):
@@ -126,6 +127,11 @@ class FakeQuery:
         if self.mode == "upsert":
             # `resolution=ignore-duplicates` returns the row it inserted, so the claim wins.
             return SimpleNamespace(data=[getattr(self, "_claimed", {})])
+        if self.mode == "update" and self.table_name == "order_attestations" and self.status_filter:
+            kind, wanted = self.status_filter
+            rows = self.store.get("select_rows", [])
+            matched = [r for r in rows if (r.get("status") == wanted if kind == "eq" else r.get("status") in wanted)]
+            return SimpleNamespace(data=matched)
         return SimpleNamespace(data=None)
 
 

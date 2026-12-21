@@ -189,14 +189,15 @@ def _fetch_repair_candidates(db, repair_cutoff: str) -> list[tuple[dict, str | N
     ]
 
 
-def _lookup_order_by_client_id(client, trade_id: str, client_order_id: str, counts: dict):
+def _lookup_order_by_client_id(client, trade_id: str, client_order_id: str, counts: dict, *, quiet_404: bool = False):
     """Fetch an Alpaca order by client_order_id, updating skipped/errors counters on miss."""
     try:
         return client.get_order_by_client_id(client_order_id)
     except APIError as exc:
         if getattr(exc, "status_code", None) == 404:
-            logger.debug(f"  repair {trade_id}: no broker order for this client_order_id")
-            counts["skipped"] += 1
+            if not quiet_404:
+                logger.debug(f"  repair {trade_id}: no broker order for this client_order_id")
+                counts["skipped"] += 1
             return None
         logger.error(f"  repair {trade_id}: Alpaca API error: {exc}")
         counts["errors"] += 1
@@ -205,6 +206,41 @@ def _lookup_order_by_client_id(client, trade_id: str, client_order_id: str, coun
         logger.error(f"  repair {trade_id}: unexpected error: {exc}")
         counts["errors"] += 1
         return None
+
+
+def _lookup_order_by_client_id_with_fallbacks(
+    clients: dict[str, TradingClient],
+    trade_id: str,
+    client_order_id: str,
+    counts: dict,
+    *,
+    orders_by_client_id: dict[str, object] | None = None,
+    batch_complete: bool = False,
+):
+    """Look up base CID and `-r2`/`-r3` retry CIDs, trying primary on non-shortable SELL misses."""
+    client_map = orders_by_client_id or {}
+    cids = [client_order_id, f"{client_order_id}-r2", f"{client_order_id}-r3"]
+    for cid in cids:
+        if cid in client_map:
+            return client_map[cid]
+    if batch_complete:
+        counts["skipped"] += 1
+        return None
+
+    preferred = _client_for_cid(clients, client_order_id)
+    candidates = [preferred]
+    parts = str(client_order_id).split("__")
+    primary = clients.get(PRIMARY)
+    if len(parts) >= 3 and parts[2].upper() in ("SELL", "COVER") and primary is not None and primary is not preferred:
+        candidates.append(primary)
+
+    for client in candidates:
+        for cid in cids:
+            order = _lookup_order_by_client_id(client, trade_id, cid, counts, quiet_404=True)
+            if order is not None:
+                return order
+    counts["skipped"] += 1
+    return None
 
 
 def _build_repair_payload(order, prev_status: str | None, existing_note: str | None) -> dict | None:
@@ -282,15 +318,14 @@ def _repair_missing_order_ids(
             continue
 
         client_order_id = f"{agent_id}__{row['ticker']}__{row['signal']}__{row['id']}"
-        if client_order_id in client_map:
-            order = client_map[client_order_id]
-        elif batch_complete:
-            counts["skipped"] += 1
-            continue
-        else:
-            order = _lookup_order_by_client_id(
-                _client_for_cid(clients, client_order_id), row_id, client_order_id, counts
-            )
+        order = _lookup_order_by_client_id_with_fallbacks(
+            clients,
+            row_id,
+            client_order_id,
+            counts,
+            orders_by_client_id=client_map,
+            batch_complete=batch_complete,
+        )
         if order is None:
             continue
 

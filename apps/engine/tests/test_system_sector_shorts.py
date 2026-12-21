@@ -184,7 +184,7 @@ async def test_execute_horizon_sector_entries_resolves_missing_30d_and_90d_price
     def _table_stateful(name):
         nonlocal sp_calls
         chain = MagicMock()
-        for method in ("select", "eq", "is_", "lte", "order", "limit"):
+        for method in ("select", "eq", "in_", "is_", "lte", "order", "limit"):
             getattr(chain, method).return_value = chain
         if name == "sector_predictions":
             sp_calls += 1
@@ -235,7 +235,7 @@ async def test_execute_horizon_sector_exits_resolves_matured_quotes():
     def _table_side_effect(name):
         nonlocal call_idx
         chain = MagicMock()
-        for method in ("select", "eq", "is_"):
+        for method in ("select", "eq", "in_", "is_"):
             getattr(chain, method).return_value = chain
         if name == "trades":
             call_idx += 1

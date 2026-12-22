@@ -1,34 +1,50 @@
 ---
 name: qmd-wiki
-description: Search this repo's QMD-indexed wiki, git-history, and knowledge-db collections before answering project questions or planning code changes across Antigravity CLI, Pi, and Hermes.
+description: Search project wiki and knowledge-db via QMD before tasks.
+version: 1.0.0
+author: llm-market-bench
+license: MIT
+metadata:
+  hermes:
+    tags: [wiki, qmd, search, knowledge-db, memory]
+    related_skills: [pipeline-freshness-triage]
 ---
 
 # QMD Wiki Search
 
-Use this skill before answering questions about `llm-market-bench` architecture, past decisions, runbooks, trading strategies, or UI conventions (`AGENTS.md` Search First rule).
+## When to Use
+
+Search this repo's QMD-indexed `wiki`, `git-history`, `knowledge-db`, and `specs` collections before answering project questions, planning changes, or editing code (`AGENTS.md` Search First rule).
 
 ## Procedure
 
-1. **Query via QMD MCP first** (configured in `.mcp.json` and `.pi/mcp.json`, and globally in `~/.gemini/config/mcp_config.json` for Antigravity; `context7` is in `.agents/plugins/context7/`):
+1. **Query via QMD MCP first** (configured in `.mcp.json` and `.pi/mcp.json`, and globally in `~/.gemini/config/mcp_config.json`):
    - Call `mcp__qmd__query` with `searches: [{ "type": "lex", "query": "..." }]`, `collections: ["wiki", "git-history", "knowledge-db", "specs"]`, and a clear `intent`.
    - Use `lex` (BM25) first; add `vec` or `hyde` only if lexical search misses.
 2. **Read full pages, not snippets**:
    - Fetch full documents via `mcp__qmd__get` or `mcp__qmd__multi_get` (or `read_file` on `wiki/<path>.md`).
-3. **Shell fallback under Node 24**:
+3. **Shell fallback under Node 24** (source `nvm` in the same shell call):
    ```sh
    export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm use 24
    qmd search "keywords" -c wiki -n 10
    qmd get "entities/engine.md"
    ```
-- **Reverse code-to-wiki lookup**:
-   - Before or after modifying source files, run:
-     ```sh
-     ./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py --affected-by apps/free_llm_proxy/router.py
-     ```
+4. **Reverse code-to-wiki lookup**:
+   - `./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py --affected-by apps/free_llm_proxy/router.py`
    - Fallback catalog: `wiki/index.md` or `./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py --topic-map`.
+5. **After editing wiki pages**: run `cd apps/engine && ./.venv/bin/python3 wiki_lint.py`, then `TERM=xterm qmd update && TERM=xterm qmd embed` from the main checkout (worktree edits stay invisible until landed).
 
-## Pitfalls
+## Core Rules
 
-- QMD's native SQLite/tree-sitter modules require Node 22-25 (Node 26+ fails); always run under Node 24 (`nvm use 24`), which `.mcp.json` wraps automatically.
-- Inside sandboxed shells without `~/.config/qmd` write access, prefer the `qmd` MCP tools or `wiki_lint.py --affected-by` / `read_file` on `wiki/index.md`.
-- `qmd embed` runs asynchronously via the Fedora `systemd --user` timer; do not block fast git commits on GPU embedding.
+- **Verify before claiming "live".** A wiki page describes intent, not deployment state. Prove UI wiring, applied schema, and live producer rows before stating something is visible.
+- **Read runtime constants, not wiki prose**, for cadence, quotas, or schedules.
+- **QMD uses local GGUF via `node-llama-cpp`**, never Ollama; check `.nvmrc` (Node 24 ABI) on `NODE_MODULE_VERSION` errors.
+- **Filter multi-collection searches** (`-c wiki` or `grep '^qmd://wiki/'`). For `knowledge-db` newsletter/article hits, never hand-edit files (re-synced by `pnpm knowledge:sync`).
+- **Triage-inbox entries** are `[UNVERIFIED]` observations, not tasks; split compound clauses and delete lines only after fixes land.
+
+## References (load on demand)
+
+- `references/qmd-commands.md` — QMD command matrix (`search` vs `query` vs `vsearch`), GGUF sizes, and low-RAM BM25 paths.
+- `references/verifying-feature-claims.md` — three-layer check (UI wiring, schema, producer) and stale-doc audit commands.
+- `references/triage-inbox-disposition.md` — claim-class probes, risk grouping, and delete-not-strike rules.
+- `references/wiki-maintenance.md` — full archived `wiki-research` rules and edge-case pitfalls (merged from Hermes local skills).

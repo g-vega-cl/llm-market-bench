@@ -10,19 +10,24 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
 ## 1. Pre-flight contract check
 
 1. **Ground in QMD first** (`AGENTS.md` Search First): before drafting or approving the plan, query the compiled wiki with `lex` (BM25) over `wiki`, `git-history`, `knowledge-db` via `mcp__qmd__query`, then read the full pages with `mcp__qmd__get`. If the MCP tools are not surfaced, use the Node 24 CLI fallback (`qmd search "..." -c wiki -n 10`). Cite the pages that constrain the work in the plan or `SPEC.md`; a plan citing no prior art is a Red flag, not a shortcut.
-2. **Pre-Plan Alignment Gate (mandatory before `SPEC.md` or code on features / ambiguous behavior changes)**: When a request asks to build a feature or change product behavior and scope is not already pinned down, reply first with the 3-line Goal Card (`.agents/rules/communication.md`):
+2. **Pre-Plan Alignment Gate (mandatory before `SPEC.md` or code on every feature / ambiguous behavior change)**: Every feature must lock a concrete `Goal`, `Metric`, and `Invariants` before writing `SPEC.md` or touching code. If any of those three is missing or unmeasurable, grill the user with up to **4 numbered text questions** (`(Recommended)` defaults first) and STOP until all three are locked. Present the 4-line Goal Card (`.agents/rules/communication.md`):
    ```text
    Goal: <one concrete outcome>
-   Done when: <checkable condition or test command>
+   Done when: <checkable metric, score, or test command>
+   Invariants: <what must not break or change>
    Not doing: <1-2 explicit exclusions>
    ```
-   Include a 1-2 sentence **Simplest Acceptable Version** on multi-file features and up to **4 product questions** with `(Recommended)` defaults when decisions cannot be answered from code. Wait for `"go"` or a tweak before writing `SPEC.md` or touching code. Skip this gate for pure questions and already-exact instructions.
-3. Confirm explicit plan sign-off exists in the session or ticket. If missing, present a compact plan (exact files, invariants, QMD pages found, and failing TDD test case) and wait for approval first.
+   Include a 1-2 sentence **Simplest Acceptable Version** on multi-file features and wait for `"go"` or a tweak before writing `SPEC.md` or touching code. Skip this gate only for pure questions and already-exact instructions that already name file, change, metric/test, and invariants.
+3. Confirm explicit plan sign-off exists in the session or ticket. If missing, present a compact plan (exact files, metric, invariants, QMD pages found, and failing TDD test case) and wait for approval first. Lock exact `Permitted Paths` and failing tests by default (mandatory when a strong planner hands off to a cheap implementer or DeepSeek runs end-to-end); leave implementation steps open only when a frontier model (Gemini Neon) both plans and codes an optimization or research task.
 4. For multi-file features, database migrations, API changes, or trading/risk logic, verify `specs/<slug>/SPEC.md` exists and stays **1 page (`<= 60` lines)**; put heavy measurements or research dumps in `specs/<slug>/RESEARCH.md`. If exploring `>5` files or unfamiliar systems, delegate discovery to a read-only subagent (`.pi/agents/researcher.md` on Pi, `research` on Antigravity) to return a compressed summary. Localized bug fixes need only the approved chat plan and failing test case. Use this minimal skeleton for `specs/<slug>/SPEC.md`:
    ```markdown
    # <Task Title>
    ## Objective
    <1 sentence stating what changes and why>
+   ## Metric
+   <Checkable score, number, or test command that defines success>
+   ## Invariants
+   - <What must not break or change>
    ## Simplest Acceptable Version
    <1-2 sentences describing the smallest working build>
    ## Non-goals
@@ -63,16 +68,18 @@ If running a long uninterrupted suite on Fedora, wrap heavy commands with `./scr
 
 ## 3. Strict Red-Green-Refactor TDD loop
 
+State a 1-2 sentence plan before starting, then post a brief update only when starting a major phase, changing plan, or launching a slow command. Work one vertical slice at a time (`<= 3` files per edit-test cycle) and keep tool outputs narrow (`pytest path/to/test.py -q`, line-ranged reads) so long sessions stay clean on smaller models like DeepSeek.
+
 For each vertical behavior in the plan:
 
-1. **Red**: Write a minimal, hermetic reproduction test (`< 100ms`, zero network sockets, zero artificial sleep) in the colocated test file (`foo.py` -> `test_foo.py`, `Foo.tsx` -> `Foo.test.tsx`). Run it and confirm it fails for the expected reason. Construct fixtures through production parsers/serializers rather than hand-rolled dicts with extra fields, and verify real behavior rather than mocking the unit under test. For security, financial, or safety-gate fixes, also run a quick mutation check (temporarily remove the guard while no hook/verify run is active, confirm the test fails, then restore).
+1. **Red**: Write a minimal, hermetic reproduction test (`< 100ms`, zero network sockets, zero artificial sleep) in the colocated test file (`foo.py` -> `test_foo.py`, `Foo.tsx` -> `Foo.test.tsx`). Run it once and confirm it fails for the expected reason. Construct fixtures through production parsers/serializers rather than hand-rolled dicts with extra fields, and verify real behavior rather than mocking the unit under test. For security, financial, or safety-gate fixes, also run a quick mutation check (temporarily remove the guard while no hook/verify run is active, confirm the test fails, then restore).
 2. **Green**: Climb the Ponytail Minimal-Code Ladder (`AGENTS.md`):
    - Delete dead code or collapse boolean flag sprawl first (`[[concepts/state-machines]]`).
    - Prefer config, SQL/PostgREST, or stdlib/existing repo helpers over new code.
    - Keep modules under the 400 LOC soft ceiling (800 LOC hard ceiling, or lower legacy per-file caps). When changing a client or query builder chain, update all test doubles in one pass.
    - **Fail-closed lookups**: when a filter joins rows through an auxiliary lookup (owner map, allowlist, ref table), make the loader distinguish failure (`null`) from empty (`[]`), drop rows whose join key is unknown, and fail the caller closed on a failed lookup. A `[]`-default table mock hides the leak — add tests for the error response, the empty-rows response, and the unknown-key row, and update existing fixtures' mocks to answer the newly queried table (they otherwise silently return no rows).
-   Run the targeted test and confirm it turns green.
-3. **Refactor & Hold for `/ship`**: Clean up duplication and verify lint/types on touched files. Do not commit before `/ship` unless the user explicitly asks. When committing on `/ship` (or when asked), stage strictly task-specific paths (`git add path/to/file`, including `specs/<slug>/SPEC.md` when created for the task) and use an atomic Conventional Commit (`feat`, `fix`, `perf`, and `refactor` require a body of at least 15 characters; use `git commit -F <file>` when multiline).
+   Run the targeted test once and confirm it turns green. If the same error repeats after 2 fix attempts, stop patching, write `specs/<slug>/PROGRESS.md` (`Done` / `Failed Attempts` / `Next`), and escalate instead of looping.
+3. **Refactor & Hold for `/ship`**: Clean up duplication and verify lint/types on touched files. When responding to Tier 7 reviewer or swarm findings, verify each `BLOCKING` item against `file:line` or repro before editing; push back with concrete `file:line` or test output rather than blindly obeying or dismissing. Do not commit before `/ship` unless the user explicitly asks. When committing on `/ship` (or when asked), stage strictly task-specific paths (`git add path/to/file`, including `specs/<slug>/SPEC.md` when created for the task) and use an atomic Conventional Commit (`feat`, `fix`, `perf`, and `refactor` require a body of at least 15 characters; use `git commit -F <file>` when multiline).
 
 ## 4. Red-line boundaries & stall escalation
 

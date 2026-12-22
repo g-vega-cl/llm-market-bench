@@ -9,14 +9,15 @@ Audit changes through all eight tiers below after every coding round or when inv
 
 ## 1. Scope decision matrix & quick commands
 
-Match your diff to the row below, then always finish with Tier 7 (cold reviewer) and Tier 8 (`wiki_lint.py`).
+Match your diff to the row below, then finish with Tier 7 and Tier 8 (`wiki_lint.py`). Small edits (`<= 2` non-risky prod files/docs) run targeted tests once + scoped `verify.sh`; skip benchmarking, re-runs, and the 3-worker swarm unless asked.
 
 | What changed | Required commands |
 | :--- | :--- |
-| Docs, skills, hooks, config only | `./.agents/skills/verify/scripts/verify.sh --fast` (+ cold reviewer if Red-Line) |
-| `apps/engine/**` | `./.agents/skills/verify/scripts/verify.sh --engine` (+ cold reviewer if `> 2` prod files or high-risk) |
-| `apps/web/**` or `packages/ui-design-system/**` | `./.agents/skills/verify/scripts/verify.sh --web` + `/qa` (if visual/flow changed) (+ cold reviewer if `> 2` prod files or `apps/web/src/routes/`) |
-| Full-stack or `db/migrations/**` | `./.agents/skills/verify/scripts/verify.sh` + MiniPC replica reload check + cold reviewer |
+| Docs, skills, hooks, config only | `./.agents/skills/verify/scripts/verify.sh --fast` (+ reviewer if Red-Line) |
+| `apps/engine/**` (`<= 2` non-risky prod files) | Targeted pytest + `./.agents/skills/verify/scripts/verify.sh --engine` (no swarm) |
+| `apps/engine/**` (`> 2` prod or `execution/`, `trading/`, `autoresearch/`, Red-Line) | `./.agents/skills/verify/scripts/verify.sh --engine` + 3-worker swarm |
+| `apps/web/**` or `packages/ui-design-system/**` | `./.agents/skills/verify/scripts/verify.sh --web` + `/qa` (+ swarm if `> 2` prod or `routes/`) |
+| Full-stack or `db/migrations/**` | `./.agents/skills/verify/scripts/verify.sh` + MiniPC replica check + 3-worker swarm |
 
 ```bash
 # Bundled runner (cap workers at 4 locally to protect host memory; never run pytest -n auto)
@@ -79,8 +80,8 @@ Log tracebacks with `logger.exception("Context")` in `except` blocks; never swal
 ### Tier 7. Principal / Distinguished Engineer / Technical Fellow critical review
 Audit the diff and its direct callers/callees (`[[concepts/staff-engineer-verification]]`): *"Can diff code be deleted or configured instead?"*, *"What breaks on crash or 10x?"*
 
-1. **Auto-on `auto-go` cold review panel (every diff)**: Run `./apps/engine/.venv/bin/python3 scripts/swarm_orchestrator.py review --goal "<goal>" --workers 3` on every `/verify` run regardless of risk tier (logs telemetry and baseline-vs-swarm lift to `$XDG_DATA_HOME/llm-market-bench/swarm-audit/runs.jsonl`; partial-fail warns `UNVERIFIED: K/N`, `0/N` fails closed). High-risk diffs also retain the native subagent fallback in `.agents/reviewer-profiles.json`. Follow `.pi/agents/reviewer.md`: `VERDICT`, `BLOCKING` (with `Repro:`), `NON-BLOCKING` (max 5), `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, optional `SIMPLER DESIGN`. Run `probe`, `race`, `replay-audit`, and `report` on demand.
-2. **2-round review cap**: Fix `BLOCKING` items only in Round 1. Round 2 verifies only Round 1 fixes. If Round 2 still `FAIL`, stop and escalate (architecture change or stronger model). For each `OUT-OF-SCOPE` item (max 3), run a 30-second sanity check against `file:line` and QMD; drop false positives. Surviving items appended to `wiki/entities/triage-inbox.md` on `/ship`.
+1. **Risk-tiered cold review panel**: Run `./apps/engine/.venv/bin/python3 scripts/swarm_orchestrator.py review --goal "<goal>" --workers 3` on risky diffs (`> 2` prod files, `execution/`, `trading/`, `autoresearch/`, `db/migrations/`, `apps/web/src/routes/`, Red-Line); skip on small non-risky edits unless asked (logs to `$XDG_DATA_HOME/llm-market-bench/swarm-audit/runs.jsonl`; `0/N` fails closed). Native subagent fallback: `.agents/reviewer-profiles.json`. Format per `.pi/agents/reviewer.md`: `VERDICT`, `BLOCKING` (`Repro:`), `NON-BLOCKING` (max 5), `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, `SIMPLER DESIGN`.
+2. **2-round cap & proof-based pushback**: Check every `BLOCKING` item at `file:line` or repro before fixing; push back only with concrete evidence. Round 1 fixes `BLOCKING` only; Round 2 checks Round 1 fixes (escalate if still `FAIL`). Sanity-check `OUT-OF-SCOPE` items (max 3) against `file:line`/QMD; `/ship` logs survivors to `wiki/entities/triage-inbox.md`.
 3. **SOLID, System Design & State-Space Minimization**: Keep domain logic pure (`C901 <= 10`, `15` hard ceiling in `apps/engine/ruff.toml`), enforce CP fail-closed writes vs AP cached reads, and bound external calls with timeouts + `asyncio.Semaphore`. Check the System Design rubric: append-only financial mutability, index alignment + `.limit()`/date bounds, write -> PostgREST -> TanStack Query invalidation, single points of failure (SPOFs) + graceful degradation on `429`/`500`, and 10x scale limits. Follow "Make Illegal States Unrepresentable" (`StrEnum`/discriminated unions over multi-boolean flags; `[[concepts/state-machines]]`).
 4. **10/10 Agentic Debugging Protocol**: 1. Locate & Reproduce (pinpoint file/line + hermetic failing test) -> 2. Formulate Hypotheses (rank 2-3 root causes) -> 3. Gather Evidence (trace via `.scratch/`) -> 4. Isolate State/Invariant (`why`, not just `what`) -> 5. Minimal Fix & Proof.
 5. **Throwaway Adversarial Probe (`Testo` pattern)**: When changes touch trading, risk, API, migration, or safety-gate files, write and run a temporary edge-case/fault-injection probe in `.scratch/` using only `SPEC.md` and `git diff`, report any `BLOCKING` findings, and delete the probe before commit.

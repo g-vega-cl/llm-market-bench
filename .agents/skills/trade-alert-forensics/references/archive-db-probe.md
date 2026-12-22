@@ -18,6 +18,14 @@ import core.config as cfg        # dotenv is loaded at import
 
 If a constant is not re-exported there, use the client the engine itself builds (`get_db_client()` / the `core.supabase` module) instead of reaching for the file. Running the same file from the repo root dies with `ModuleNotFoundError: core`.
 
+**From a worktree**, `apps/engine/.env` is gitignored and absent, so the same script run with the worktree as cwd resolves no keys (`alpaca auth failed: unauthorized`, empty `ARCHIVE_DB_*`); the secret-protection gate refuses creating or symlinking a `.env` there, and copying the file would duplicate secrets. Run the worktree copy under the main checkout's engine cwd instead:
+
+```bash
+cd /path/to/main/apps/engine && ./.venv/bin/python3 ../../.worktrees/<slug>/apps/engine/scripts/trade_watch.py
+```
+
+The main `.env` resolves through `core.config` while the script under test is the branch's file. Same trick for any host script (`trade_watch.py`, `market_open_check.py`) whose live output you need before `/ship`.
+
 ## Query helper
 
 ```python
@@ -74,7 +82,7 @@ Same probe, wider filter: `{'select': '*', 'executed_at': 'gte.<iso>', 'order': 
 
 - `trades` has **no `created_at`** — "was this row inserted late?" cannot be answered from the row. Use the matching `trade_broadcasts.created_at` or `alpaca_submitted_at` instead.
 - `portfolios` has **no `name`** and no `is_active`: the label is `owner_id`, a `sys-*` slug or a model name. Batch ids with `id=in.(<uuid>,…)`.
-- `order_attestations` carries a null `trade_id` on flatten receipts, so its row count exceeds the trade count by design; dedupe on `client_order_id` before counting anything.
+- `order_attestations` carries a null `trade_id` on flatten receipts, so its row count exceeds the trade count by design; dedupe on `client_order_id` before counting anything. Its order id column is `order_id` — there is no `alpaca_order_id` (that select is a 400).
 - Enumerate columns with `select=*&limit=1` rather than trusting a select list: PostgREST answers an unknown column with 400, and the error body names the column (`"column portfolios.name does not exist"`).
 
 Classification, per row, before any summary:
@@ -102,7 +110,17 @@ from public.trade_broadcasts where status in ('pending','sending');
 
 The date trap: `attestation_feed.day` is `(submitted_at at time zone 'UTC')::date`, and Alpaca re-stamps an overnight-queued DAY order at 04:01 ET (09:01:25Z) on the session it fills. A post-close flatten whose orders queue overnight therefore appears under the next day's date while its `client_order_id` still names the session it was generated for. When the flatten clause reports "N rows but positions open", split the rows by cid date and check the venue's own `submitted_at` for one cid (`GET /v2/orders:by_client_order_id?client_order_id=flatten__…`) to prove which session they belong to.
 
-Residual positions: probe both paper accounts' `/v2/positions` (the same `core.config` key pairs `scripts/trade_watch.py::_total_positions` uses), then grep the trader container for `Flatten <SYM> on <acct> skipped` to get the guard that skipped it; a symbol with no skip line and no row was not in the pass's positions snapshot (a position that opened mid-pass). A late trade receipt (agent lane or picks exit) landing inside `[15:57:30, 16:00)` is the usual source of both.
+Residual positions: probe both paper accounts' `/v2/positions` (the same `core.config` key pairs `scripts/trade_watch.py::_total_positions` uses), then grep the trader container for `Flatten <SYM> on <acct> skipped` to get the guard that skipped it. A symbol with no skip line and no row is either absent from the pass's positions snapshot (a position that opened mid-pass; a late trade receipt inside `[15:57:30, 16:00)` is the usual source) or a **kept receipt share**: the flatten retains one share per open long leg in a non-shortable ticker (`execution/flatten.py::keep_targets`), so `held − target == 0`, it submits nothing, and line `if delta == 0: continue` logs nothing. Decide between the two by checking the asset (`GET /v2/assets/<SYM>` → `shortable=false`), counting open long legs (`portfolio_positions.quantity > 0`, active owners only), and running the helper from `apps/engine`:
+
+```python
+from core.db import get_db_client
+from execution.alpaca_broker import AlpacaBroker
+from execution.flatten import keep_targets
+from execution.venue_side import PRIMARY
+targets = keep_targets(get_db_client(), AlpacaBroker().clients[PRIMARY])  # e.g. {'XBI': 2}
+```
+
+When every venue symbol's share count equals `targets.get(sym, 0)`, the close pass did its job: `trade_watch` nets the keep set (`receipt_keep_shares` to `residual_positions`) before its verdict, so a surviving alert means excess shares or an unreadable keep set — not a flatten miss.
 
 ## Counts, caps and receipt outcomes
 

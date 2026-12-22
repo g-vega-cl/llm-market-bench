@@ -29,11 +29,18 @@ Apply these rules when editing marks loops, quote persistence, intraday P&L audi
 ## Midday Snapshots for Copy and Cards
 
 - Build the book snapshot from `daily-recap --json` rows (they apply the archived-owner filter). For a refresh, compute `(portfolio_performance.total_equity - open_equity) / open_equity` per active book and keep the 15-min `portfolio_performance.total_equity` rather than 5-min `portfolios.total_equity` so the numbers match the site's 1D basis.
-- Override the recap's SPY mark mid-session: use live `market_data_cache.price` against today's `price_history.open`. `daily-recap`'s `spy.current` and `open_to_current_pct` read the today `price_history` row, whose `close` can trail the live cache during the session.
+- Override the recap's SPY mark mid-session only: use live `market_data_cache.price` against today's `price_history.open`. `daily-recap`'s `spy.current` and `open_to_current_pct` read the today `price_history` row, whose `close` can trail the live cache during the session. After the close, use the settled `price_history` close; a post-close cache tick can be an outlier.
 - Re-read immediately before presenting and stamp the ET time from `market_data_cache.fetched_at` in both copy and card. Live marks move tenths of a point per minute, so an un-stamped midday quote is stale by the time it posts.
 - Make breadth sum: up + down + flat equals the active count. Include flat books (`8 up, 20 down, 4 flat` of 32) and check the arithmetic before showing copy or card.
-- Run from `apps/engine`: `set -a && . ../../.env; set +a; env -u PYTHONPATH ./.venv/bin/python3 main.py daily-recap --json`. `python -m cli` fails because the package has no `__main__`; an inherited `PYTHONPATH` can load another Python's pydantic into the engine venv and break imports.
+- Run from `apps/engine`: `env -u PYTHONPATH ./.venv/bin/python3 main.py daily-recap --json`. `main.py` loads `.env` through `core.config`, so do not source `.env` in the command; the Secret Protection Gate blocks `. ../../.env`. `python -m cli` fails because the package has no `__main__`; an inherited `PYTHONPATH` can load another Python's pydantic into the engine venv and break imports.
 - Ad-hoc 1200x675 cards: reuse `marketing.cards.render_card_png` with a `RenderedPost`; caps and QA steps are in the `xurl` skill's post-copy-rules reference.
+
+## After-Close Audit for Recap Copy
+
+- Freshness: `portfolio_performance` has no `updated_at`. Check `portfolios.last_updated_at` for the active rows; at the close all active books should carry the final 5-min MTM stamp. A second `daily-recap --json` run minutes later returning identical numbers confirms the mark is frozen.
+- Reconcile every active book before quoting: `cash_balance + sum(qty * market_data_cache price) + sum(open SHORT qty * (entry - price)) == total_equity`. Omit the open `SHORT` rows from `trades` (`signal='SHORT'`, `realized_pnl IS NULL`) and sector long/short books look overvalued. Confirm each flat book has `cash_balance == total_equity`, no positions, and no trades today before counting it in breadth.
+- SPY after the close: use today's `price_history` `open -> close`; its `fetched_at` is date-stamped midnight, so filter on the date prefix. A post-close `market_data_cache` tick can be an outlier, so cross-check it against `price_history.close` and an external close before overriding.
+- Report the basis: book returns are `open_equity -> mark`. Compare them with SPY open-to-close, not Friday close to today close, and put "from the open" beside both figures in copy.
 
 ## Loop Mechanics & Verification
 

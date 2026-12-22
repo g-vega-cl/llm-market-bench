@@ -10,6 +10,7 @@ from analysis.research_ingest import (
     claim_hash,
     content_hash,
     ingest_research_payload,
+    persist_raw_articles,
     raw_item_hash,
 )
 
@@ -398,6 +399,20 @@ def test_raw_count_reports_only_rows_actually_inserted():
 
     assert result["raw_stored"] == 0
     assert sb.rows("research_runs")[-1]["raw_count"] == 0
+
+
+def test_raw_receipt_count_update_omits_required_columns_absent_from_partial_row():
+    # PostgREST checks NOT NULL before resolving ON CONFLICT; a partial upsert without
+    # default_to_null=False sends slot=None and fails even though run_id already exists.
+    sb = FakeSB()
+    item = {"source": "Firecrawl (example.com)", "url": "https://example.com/a", "title": "t", "body": "body"}
+
+    assert persist_raw_articles("run-raw", "Firecrawl archive", [item], sb_client=sb) == 1
+
+    upserts = sb.tables["research_runs"].upserts
+    assert len(upserts) == 2
+    assert upserts[1]["rows"] == [{"run_id": "run-raw", "raw_count": 1}]
+    assert upserts[1]["kwargs"].get("default_to_null") is False
 
 
 def test_malformed_claims_and_items_shapes_do_not_raise():

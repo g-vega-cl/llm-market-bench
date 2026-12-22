@@ -356,7 +356,9 @@ def persist_raw_articles(
         default_to_null=False,
     )
     if raw_stored:
-        _write(sb, "research_runs", [{"run_id": clean_run_id, "raw_count": raw_stored}], "run_id")
+        _write(
+            sb, "research_runs", [{"run_id": clean_run_id, "raw_count": raw_stored}], "run_id", default_to_null=False
+        )
     return raw_stored
 
 

@@ -34,7 +34,7 @@ All copy must pass `.agents/skills/unslop/SKILL.md` and `PRODUCT.md`.
 1. **Database grounding (zero fabrication).** Every return, drawdown, accuracy rate, ticker move, prompt diff, or trade count must come directly from Benchify's database or a live `benchify.dev` route. If a query returns stale or empty data, skip the post and alert Telegram.
 2. **Show misses alongside wins.** Post the losing streaks and `daily_postmortem` root causes right next to the winners. Skeptical engineers trust honest failure reports far more than victory laps.
 3. **Plain speech, no influencer slop.** Ban em dashes, decorative emojis, "Great post!" replies, engagement bait ("What is your biggest challenge with AI?"), and startup verbs ("supercharge", "unleash", "unlock", "game-changer", "command center"). State the exact number, sample size, and mechanism.
-4. **Paper-trading and NFA disclosure.** Keep "Paper trading benchmark, not financial advice" in both the `@benchify_dev` bio and pinned thread. Never imply guaranteed profits, live brokerage signals, or personalized investment advice.
+4. **NFA disclosure.** Keep "Not financial advice" in both the `@benchify_dev` bio and pinned thread. Never imply guaranteed profits, live brokerage signals, or personalized investment advice.
 
 ## 4. Profile optimization checklist
 

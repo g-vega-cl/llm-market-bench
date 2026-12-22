@@ -198,13 +198,15 @@ def weather_alert(scan: LogScan) -> str | None:
     return None
 
 
-def flatten_alert(rows_today: int | None, positions: int | str) -> str | None:
+def flatten_alert(rows_today: int | None, positions: int | str, detail: str = "") -> str | None:
     """The close-time verdict on the flatten: rows landed *and* the book is actually flat.
 
     Rows alone are not the pass condition. A day can write 53 flatten rows whose sells are all
     rejected and still hold 53 positions, and a flat book needs no flatten rows at all — both
     cases were misreported by counting rows only. Zero positions is decisive; an unreadable
-    count on either side is reported, never assumed.
+    count on either side is reported, never assumed. ``positions`` is the *residual* count
+    after subtracting the receipt shares the flatten deliberately keeps on the primary, and
+    ``detail`` names those residual tickers for the reader.
     """
     if isinstance(positions, int) and positions == 0:
         return None
@@ -214,9 +216,12 @@ def flatten_alert(rows_today: int | None, positions: int | str) -> str | None:
         if not rows_today:
             return "no flatten rows for today's session (position count unknown)"
         return "flatten rows landed for today's session but the venue position count is unreadable"
+    suffix = f" ({detail})" if detail else ""
     if not rows_today:
-        return f"no flatten rows for today's session ({positions} position(s) still open at the venue)"
-    return f"{rows_today} flatten row(s) for today's session but {positions} position(s) still open at the venue"
+        return f"no flatten rows for today's session ({positions} position(s) still open at the venue{suffix})"
+    return (
+        f"{rows_today} flatten row(s) for today's session but {positions} position(s) still open at the venue{suffix}"
+    )
 
 
 def flatten_day_params(day_iso: str) -> list[tuple[str, str]]:
@@ -248,33 +253,94 @@ def stuck_claim_params(now_utc: datetime, age_minutes: int = 10) -> list[tuple[s
     ]
 
 
-def _total_positions(primary_count: int | None) -> int | str:
-    """Both accounts, because the flatten covers both and one account's count is half the truth.
+def _secondary_positions() -> object:
+    """The second account's positions body, or None when no second account is configured.
 
-    A non-list body (an auth/5xx error page) is unreadable, not zero: counting it as zero would
-    turn a held book into a flat one. A deployment with no secondary configured reports the
-    primary's count, which is the whole book it can see.
+    A non-list body (an auth/5xx error page) is returned as-is, so the caller reports it as
+    unreadable instead of counting it as an empty book. A failed read is reported as ``"?"``.
     """
-    if primary_count is None:
-        return "?"
     try:
         from core.config import ALPACA_API_KEY_ACC0002, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY_ACC0002
     except Exception:
-        return primary_count
+        return None
     if not (ALPACA_API_KEY_ACC0002 and ALPACA_SECRET_KEY_ACC0002):
-        return primary_count
+        return None
     try:
-        second = requests.get(
+        return requests.get(
             f"{ALPACA_PAPER_ENDPOINT}/v2/positions",
             headers={"APCA-API-KEY-ID": ALPACA_API_KEY_ACC0002, "APCA-API-SECRET-KEY": ALPACA_SECRET_KEY_ACC0002},
             timeout=15,
         ).json()
     except Exception:
         return "?"
-    if not isinstance(second, list):
-        # `{"message": "unauthorized."}` parses fine and is not an empty book.
+
+
+def _total_positions(primary: object, secondary: object = None) -> int | str:
+    """Position rows across both accounts, or ``"?"`` when either read is unreadable.
+
+    A deployment with no secondary configured reports the primary's count, which is the whole
+    book it can see. ``secondary=None`` means unconfigured, not empty.
+    """
+    if not isinstance(primary, list):
         return "?"
-    return primary_count + len(second)
+    if secondary is None:
+        return len(primary)
+    if not isinstance(secondary, list):
+        return "?"
+    return len(primary) + len(secondary)
+
+
+def residual_positions(primary: object, secondary: object, keep: dict[str, int] | None) -> dict[str, float] | str:
+    """Venue shares the close flatten was not meant to keep, or ``"?"`` when unreadable.
+
+    ``primary``/``secondary`` are Alpaca ``/v2/positions`` bodies (a non-list body is an
+    auth/5xx error page, not an empty book; ``secondary=None`` means no second account).
+    ``keep`` is the receipt-share map the flatten leaves on the primary — one share per open
+    long leg in a ticker the venue will not short — so a kept share is not an open position.
+    An unreadable keep set is ``"?"``: treating it as empty would report every kept share as
+    a miss (2026-12-21: XBI x2), and the shares are what a later long exit needs (2026-12-18).
+    """
+    if keep is None or not isinstance(primary, list):
+        return "?"
+    if secondary is not None and not isinstance(secondary, list):
+        return "?"
+    residual: dict[str, int] = {}
+    for rows, kept in ((primary, keep), (secondary or [], {})):
+        for row in rows:
+            if not isinstance(row, dict) or not str(row.get("symbol") or "").strip():
+                return "?"
+            ticker = str(row["symbol"]).upper()
+            try:
+                qty = float(row.get("qty"))
+            except (TypeError, ValueError):
+                return "?"
+            # A short is never covered by the long receipt-share keep set.
+            free = abs(qty) if qty < 0 else max(0.0, qty - kept.get(ticker, 0))
+            if free > 0:
+                residual[ticker] = residual.get(ticker, 0.0) + free
+    return residual
+
+
+def receipt_keep_shares() -> dict[str, int] | None:
+    """The primary's designed receipt shares at the close, or None when unreadable.
+
+    Calls the flatten's own ``keep_targets`` so the close check cannot drift from the pass
+    it judges. A missing key pair, a bad ledger read or a failed asset read returns None:
+    the check is fail-closed and never treats an unknown keep set as empty.
+    """
+    try:
+        from alpaca.trading.client import TradingClient
+
+        from core.config import ALPACA_API_KEY, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY
+        from core.db import get_db_client
+        from execution.flatten import keep_targets
+
+        if not (ALPACA_API_KEY and ALPACA_SECRET_KEY):
+            return None
+        client = TradingClient(ALPACA_API_KEY, ALPACA_SECRET_KEY, paper=True, url_override=ALPACA_PAPER_ENDPOINT)
+        return keep_targets(get_db_client(), client)
+    except Exception:
+        return None
 
 
 def status_window(now_utc: datetime) -> tuple[str, str]:
@@ -513,6 +579,8 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     # 8. venue ----------------------------------------------------------------------
     venue = "not checked"
     venue_positions: int | str = "?"
+    primary_positions: object = None
+    secondary_positions: object = None
     try:
         from core.config import ALPACA_API_KEY, ALPACA_PAPER_ENDPOINT, ALPACA_SECRET_KEY
 
@@ -527,9 +595,11 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
             venue = f"auth failed: {str(account.get('message') or 'no account fields')[:40]}"
             alerts.append(f"alpaca account {venue}")
         else:
-            positions = requests.get(f"{ALPACA_PAPER_ENDPOINT}/v2/positions", headers=headers, timeout=15).json()
-            held = len(positions) if isinstance(positions, list) else None
-            venue_positions = _total_positions(held)
+            primary_positions = requests.get(
+                f"{ALPACA_PAPER_ENDPOINT}/v2/positions", headers=headers, timeout=15
+            ).json()
+            secondary_positions = _secondary_positions()
+            venue_positions = _total_positions(primary_positions, secondary_positions)
             venue = f"positions={venue_positions} status={account.get('status')} cash={account.get('cash')}"
             if account.get("status") != "ACTIVE":
                 alerts.append(f"alpaca account status={account.get('status')}")
@@ -541,7 +611,18 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     if now_et.weekday() < 5 and now_et.hour >= 16:
         n_flat = count("order_attestations", flatten_day_params(today), column="client_order_id")
         flatten = f"rows_today={n_flat if n_flat is not None else '?'}"
-        verdict = flatten_alert(n_flat, venue_positions)
+        keep = receipt_keep_shares()
+        residual = residual_positions(primary_positions, secondary_positions, keep)
+        detail = ""
+        if isinstance(residual, dict):
+            # The flatten keeps a receipt share per open non-shortable long; only what is
+            # left past that keep set is an open position.
+            venue_positions = len(residual)
+            detail = ", ".join(f"{ticker} x{qty:g}" for ticker, qty in sorted(residual.items()))
+            venue = f"{venue} kept={sum(keep.values()) if keep is not None else '?'} residual={venue_positions}"
+        else:
+            venue_positions = "?"
+        verdict = flatten_alert(n_flat, venue_positions, detail)
         if verdict:
             alerts.append(verdict)
     elif session_open:

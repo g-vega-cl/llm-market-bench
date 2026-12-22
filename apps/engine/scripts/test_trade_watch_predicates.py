@@ -271,26 +271,86 @@ def _alpaca(monkeypatch, body, *, key: str | None = "k2", secret: str | None = "
 def test_the_position_count_sums_both_accounts(monkeypatch):
     _alpaca(monkeypatch, [{"symbol": "A"}, {"symbol": "B"}])
 
-    assert tw._total_positions(3) == 5
+    assert tw._total_positions([{"symbol": "C"}], tw._secondary_positions()) == 3
 
 
 def test_an_error_body_is_not_an_empty_second_account(monkeypatch):
     """`{'message': 'unauthorized.'}` parses fine and must not count as zero positions."""
     _alpaca(monkeypatch, {"message": "unauthorized."})
 
-    assert tw._total_positions(3) == "?"
+    assert tw._total_positions([{"symbol": "C"}], tw._secondary_positions()) == "?"
 
 
 def test_a_secondary_read_failure_is_unknown_not_half(monkeypatch):
     _alpaca(monkeypatch, ConnectionError("blip"))
 
-    assert tw._total_positions(3) == "?"
+    assert tw._total_positions([{"symbol": "C"}], tw._secondary_positions()) == "?"
 
 
 def test_a_single_account_deployment_reports_the_primary_count(monkeypatch):
     _alpaca(monkeypatch, [], key=None, secret=None)
 
-    assert tw._total_positions(3) == 3
+    assert tw._total_positions([{"symbol": "A"}, {"symbol": "B"}, {"symbol": "C"}], tw._secondary_positions()) == 3
+
+
+# --- the close flatten keeps invented receipt shares, so the venue is not "open" ---
+
+
+def test_kept_receipt_shares_are_not_residual_positions():
+    """2026-12-21: 45 flatten rows and XBI x2 still on the primary — the keep set, not a miss."""
+    primary = [{"symbol": "XBI", "qty": "2"}]
+
+    assert tw.residual_positions(primary, [], {"XBI": 2}) == {}
+    assert tw.flatten_alert(45, len(tw.residual_positions(primary, [], {"XBI": 2}))) is None
+
+
+def test_a_share_beyond_the_keep_set_is_still_open():
+    primary = [{"symbol": "XBI", "qty": "3"}]
+
+    assert tw.residual_positions(primary, [], {"XBI": 2}) == {"XBI": 1}
+
+
+def test_the_keep_set_covers_only_the_primary():
+    """The keep column exists because a non-shortable exit routes to the primary; a
+    leftover on the secondary is never explained by it."""
+    assert tw.residual_positions([], [{"symbol": "XBI", "qty": "1"}], {"XBI": 2}) == {"XBI": 1}
+
+
+def test_a_short_position_is_never_covered_by_the_long_keep_set():
+    assert tw.residual_positions([{"symbol": "XBI", "qty": "-2"}], [], {"XBI": 2}) == {"XBI": 2}
+
+
+def test_a_fractional_residue_is_not_truncated_into_flat():
+    assert tw.residual_positions([{"symbol": "XBI", "qty": "2.5"}], [], {"XBI": 2}) == {"XBI": 0.5}
+
+
+def test_an_unreadable_keep_set_is_not_an_empty_one():
+    """Fail closed: counting the kept shares as residual would alert every close; counting
+    them as absent would hide a genuinely unreadable ledger read."""
+    residual = tw.residual_positions([{"symbol": "XBI", "qty": "2"}], [], None)
+
+    assert residual == "?"
+    assert tw.flatten_alert(45, "?") is not None
+
+
+def test_a_non_list_position_body_is_unreadable():
+    assert tw.residual_positions({"message": "unauthorized."}, [], {"XBI": 2}) == "?"
+    assert tw.residual_positions([], {"message": "unauthorized."}, {"XBI": 2}) == "?"
+
+
+def test_the_flatten_alert_names_the_residual_symbols():
+    alert = tw.flatten_alert(45, 1, "XBI x2")
+
+    assert alert is not None
+    assert "XBI x2" in alert
+
+
+def test_the_keep_set_needs_primary_keys(monkeypatch):
+    import core.config as cfg
+
+    monkeypatch.setattr(cfg, "ALPACA_API_KEY", None, raising=False)
+
+    assert tw.receipt_keep_shares() is None
 
 
 def test_a_claim_that_never_became_an_order_is_a_fault():

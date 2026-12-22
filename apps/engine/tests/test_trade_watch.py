@@ -119,6 +119,13 @@ def test_main_uses_nullslast_preserves_checked_at_on_ssh_fail_and_keeps_duplicat
         def json(self):
             return {"status": "ACTIVE", "cash": "10000"}
 
+    def fake_get(url: str, *a, **k):
+        class _Resp(_FakeResp):
+            def json(self):
+                return [] if "/v2/positions" in url else {"status": "ACTIVE", "cash": "10000"}
+
+        return _Resp()
+
     class _FixedDatetime(datetime):
         @classmethod
         def now(cls, tz=None):
@@ -129,8 +136,8 @@ def test_main_uses_nullslast_preserves_checked_at_on_ssh_fail_and_keeps_duplicat
     monkeypatch.setattr(tw, "count", fake_count)
     monkeypatch.setattr(tw, "sh", fake_sh)
     monkeypatch.setattr(tw, "datetime", _FixedDatetime)
-    monkeypatch.setattr(tw.requests, "get", lambda *a, **k: _FakeResp())
-    monkeypatch.setattr(tw, "_total_positions", lambda _n: 0)
+    monkeypatch.setattr(tw.requests, "get", fake_get)
+    monkeypatch.setattr(tw, "receipt_keep_shares", lambda: {})
 
     tw.main()
 
@@ -160,17 +167,90 @@ def test_main_handles_remote_non_numeric_stderr_and_distinguishes_zero_matches(m
     monkeypatch.setattr(tw, "q", lambda *a, **k: [])
     monkeypatch.setattr(tw, "count", lambda *a, **k: 0)
 
-    class _FakeResp:
-        status_code = 200
+    def fake_get(url: str, *a, **k):
+        class _FakeResp:
+            status_code = 200
 
-        def json(self):
-            return {"status": "ACTIVE", "cash": "10000"}
+            def json(self):
+                return [] if "/v2/positions" in url else {"status": "ACTIVE", "cash": "10000"}
 
-    monkeypatch.setattr(tw.requests, "get", lambda *a, **k: _FakeResp())
-    monkeypatch.setattr(tw, "_total_positions", lambda _n: 0)
+        return _FakeResp()
+
+    monkeypatch.setattr(tw.requests, "get", fake_get)
+    monkeypatch.setattr(tw, "receipt_keep_shares", lambda: {})
 
     tw.main()
     out = capsys.readouterr().out
     assert "local containers 0/" in out
     assert f"minipc containers 0/{len(tw.REMOTE_CONTAINERS)}" in out
     assert "minipc unreachable" not in out
+
+
+def _close_watch(monkeypatch, tmp_path, *, positions, keep):
+    """Run main() at 16:05 ET Monday with the given primary positions and keep set."""
+    state_file = tmp_path / "trade_watch_state.json"
+    monkeypatch.setattr(tw, "STATE", state_file)
+
+    def fake_sh(cmd: str, timeout: int = 30):
+        if "ssh " in cmd and "docker logs" in cmd:
+            return 0, ""
+        if "ssh " in cmd:
+            return 0, "\n".join(tw.REMOTE_CONTAINERS)
+        return 0, "\n".join(tw.LOCAL_CONTAINERS)
+
+    def fake_get(url: str, *a, **k):
+        class _FakeResp:
+            status_code = 200
+
+            def json(self):
+                if "/v2/positions" in url:
+                    return positions
+                if "/v2/account" in url:
+                    return {"status": "ACTIVE", "cash": "10000"}
+                return []
+
+        return _FakeResp()
+
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            base = datetime(2026, 12, 21, 21, 5, tzinfo=UTC)  # 16:05 ET Monday
+            return base.astimezone(tz) if tz else base.replace(tzinfo=None)
+
+    def fake_q(path: str, **params):
+        if path == "attestation_coverage_daily":
+            return [
+                {"trades": 1, "verified": 1, "pending_venue": 0, "not_sent": 0, "unattested": 0, "verified_pct": 100}
+            ]
+        return []
+
+    def fake_count(path: str, params=None, column="id"):
+        return 45 if any(key == "kind" and value == "eq.flatten" for key, value in (params or [])) else 0
+
+    monkeypatch.setattr(tw, "q", fake_q)
+    monkeypatch.setattr(tw, "count", fake_count)
+    monkeypatch.setattr(tw, "sh", fake_sh)
+    monkeypatch.setattr(tw, "datetime", _FixedDatetime)
+    monkeypatch.setattr(tw.requests, "get", fake_get)
+    monkeypatch.setattr(tw, "_secondary_positions", lambda: [])
+    monkeypatch.setattr(tw, "receipt_keep_shares", lambda: keep)
+
+
+def test_main_does_not_alert_on_a_kept_receipt_share(monkeypatch, tmp_path, capsys):
+    """2026-12-21: 45 flatten rows and XBI x2 on the primary are the keep set, not a miss."""
+    _close_watch(monkeypatch, tmp_path, positions=[{"symbol": "XBI", "qty": "2"}], keep={"XBI": 2})
+
+    tw.main()
+    out = capsys.readouterr().out
+
+    assert "ALERTS: none" in out
+    assert "kept=2 residual=0" in out
+
+
+def test_main_alerts_on_a_venue_position_past_the_keep_set(monkeypatch, tmp_path, capsys):
+    _close_watch(monkeypatch, tmp_path, positions=[{"symbol": "XBI", "qty": "3"}], keep={"XBI": 2})
+
+    tw.main()
+    out = capsys.readouterr().out
+
+    assert "45 flatten row(s) for today's session but 1 position(s) still open at the venue (XBI x1)" in out

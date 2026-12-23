@@ -265,9 +265,11 @@ describe('LeaderboardPage live Top-5 arena', () => {
         );
         expect(screen.getByTestId('homepage-header-bar')).not.toHaveTextContent('SPY: -5.86%');
 
-        expect(screen.getByTestId('receipts-summary')).toHaveTextContent(
-            '56 fills · independent ledger 74% since Dec 14 · all-time 74%',
-        );
+        // Each receipt fragment is its own trough so the strip can wrap between
+        // them instead of overflowing the section on narrow viewports.
+        expect(screen.getByText('56 fills')).toBeInTheDocument();
+        expect(screen.getByText('independent ledger 74%')).toBeInTheDocument();
+        expect(screen.getByText('since Dec 14 · all-time 74%')).toBeInTheDocument();
         expect(screen.queryByText('Live / Needed')).not.toBeInTheDocument();
         expect(screen.queryByText(/Alpaca/)).not.toBeInTheDocument();
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/2 PROMOTED');

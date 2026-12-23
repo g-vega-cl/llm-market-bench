@@ -73,9 +73,13 @@ export function LeaderboardReceiptsStrip({
                         {receipts.auditedCount} audited
                     </span>
                     <span className="voxel-trough px-2 py-1 whitespace-nowrap">
-                        {receipts.totalFills.toLocaleString('en-US')} fills · independent ledger{' '}
-                        {receipts.ledgerMatchPct.toFixed(0)}% since Dec 14 · all-time{' '}
-                        {receipts.ledgerAllTimeMatchPct.toFixed(0)}%
+                        {receipts.totalFills.toLocaleString('en-US')} fills
+                    </span>
+                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                        independent ledger {receipts.ledgerMatchPct.toFixed(0)}%
+                    </span>
+                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                        since Dec 14 · all-time {receipts.ledgerAllTimeMatchPct.toFixed(0)}%
                     </span>
                     <span className="voxel-trough px-2 py-1 whitespace-nowrap">
                         As of {receipts.latestDate}

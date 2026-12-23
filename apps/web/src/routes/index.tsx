@@ -40,7 +40,7 @@ export const Route = createFileRoute('/')({
             ...seo({
                 title: 'Benchify — Live LLM Market Benchmarking',
                 description:
-                    'Watch frontier LLMs and systematic portfolios compete vs SPY on live Alpaca paper accounts with Base and Bitcoin OTS receipts and sequential significance audits.',
+                    'Watch frontier LLMs and systematic portfolios compete vs SPY with independent third-party ledger receipts, Base and Bitcoin OTS seals, and sequential significance audits.',
             }),
         ],
     }),

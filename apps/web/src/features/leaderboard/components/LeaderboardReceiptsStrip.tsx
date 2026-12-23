@@ -4,16 +4,16 @@ import { Link } from '@tanstack/react-router';
 export interface ReceiptsSummary {
     auditedCount: number;
     totalFills: number;
-    alpacaMatchPct: number;
-    alpacaAllTimeMatchPct: number;
+    ledgerMatchPct: number;
+    ledgerAllTimeMatchPct: number;
     latestDate: string;
 }
 
 /**
  * Aggregate external proof across every audit: how many strategies were audited,
- * how many fills they hold, and what share of those fills the venue itself
- * matched. Fills weight the match percentage, so a strategy with 300 fills moves
- * it more than one with 3.
+ * how many fills they hold, and what share of those fills the independent
+ * third-party ledger matched. Fills weight the match percentage, so a strategy
+ * with 300 fills moves it more than one with 3.
  */
 export function summarizeReceipts(
     audits: Record<string, PortfolioTrustAudit>,
@@ -27,8 +27,8 @@ export function summarizeReceipts(
             ? entries.reduce((sum, a) => sum + (a[key] ?? 0) * (a.total_trades ?? 0), 0) /
               totalFills
             : entries.reduce((sum, a) => sum + (a[key] ?? 0), 0) / entries.length;
-    const alpacaMatchPct = weighted('alpaca_match_pct');
-    const alpacaAllTimeMatchPct = weighted('alpaca_all_time_match_pct');
+    const ledgerMatchPct = weighted('alpaca_match_pct');
+    const ledgerAllTimeMatchPct = weighted('alpaca_all_time_match_pct');
     const latestDate = entries.reduce(
         (latest, a) => (a.as_of_date > latest ? a.as_of_date : latest),
         entries[0]?.as_of_date ?? '',
@@ -37,15 +37,15 @@ export function summarizeReceipts(
     return {
         auditedCount: entries.length,
         totalFills,
-        alpacaMatchPct,
-        alpacaAllTimeMatchPct,
+        ledgerMatchPct,
+        ledgerAllTimeMatchPct,
         latestDate,
     };
 }
 
 /**
  * The evidence items that sit beside the page title: audited strategies,
- * verified fills, venue match rate, the audit date, and the way to the full
+ * verified fills, independent ledger match rate, the audit date, and the way to the full
  * ledger. Inline rather than a panel — the header is a bar, not a card.
  */
 export function LeaderboardReceiptsStrip({
@@ -73,9 +73,9 @@ export function LeaderboardReceiptsStrip({
                         {receipts.auditedCount} audited
                     </span>
                     <span className="voxel-trough px-2 py-1 whitespace-nowrap">
-                        {receipts.totalFills.toLocaleString('en-US')} fills · Alpaca{' '}
-                        {receipts.alpacaMatchPct.toFixed(0)}% since Dec 14 · all-time{' '}
-                        {receipts.alpacaAllTimeMatchPct.toFixed(0)}%
+                        {receipts.totalFills.toLocaleString('en-US')} fills · independent ledger{' '}
+                        {receipts.ledgerMatchPct.toFixed(0)}% since Dec 14 · all-time{' '}
+                        {receipts.ledgerAllTimeMatchPct.toFixed(0)}%
                     </span>
                     <span className="voxel-trough px-2 py-1 whitespace-nowrap">
                         As of {receipts.latestDate}

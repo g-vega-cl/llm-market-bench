@@ -775,4 +775,12 @@ describe('RootDocument PostHog identity synchronization', () => {
             sizes: '180x180',
         });
     });
+
+    it('declares independent ledger metadata without Alpaca copy', async () => {
+        const headResult = await Route.options.head?.({} as never);
+        const meta = JSON.stringify(headResult?.meta ?? []);
+
+        expect(meta).toContain('independent ledger receipts');
+        expect(meta).not.toMatch(/Alpaca/i);
+    });
 });

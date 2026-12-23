@@ -110,7 +110,15 @@ describe('PortfolioTrustAuditsTable', () => {
             />,
         );
 
-        expect(screen.getByText('42 / 163d')).toBeInTheDocument();
+        expect(screen.getByText('42 sessions')).toBeInTheDocument();
+        expect(screen.queryByText('42 / 163d')).not.toBeInTheDocument();
+        expect(screen.queryByText('Live / Needed')).not.toBeInTheDocument();
+        expect(screen.getByText("Chance it's luck (p_seq)")).toBeInTheDocument();
+        expect(screen.getByText('Adjusted chance (q_bh)')).toBeInTheDocument();
+        expect(screen.getByText('Independent ledger (since Dec 14)')).toBeInTheDocument();
+        expect(screen.getAllByText('74% matched')).toHaveLength(2);
+        expect(screen.getAllByText('all-time 74%')).toHaveLength(2);
+        expect(screen.queryByText(/Alpaca/)).not.toBeInTheDocument();
         expect(screen.getByText('+13.55%')).toBeInTheDocument();
 
         const gateSelect = screen.getByLabelText('Filter by verdict gate');
@@ -123,11 +131,27 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.getByText('Gemini (flash-lite)')).toBeInTheDocument();
         expect(screen.queryByText('Sys Sector Uncorr 7d')).not.toBeInTheDocument();
 
-        fireEvent.click(screen.getByText('42 / 163d'));
+        fireEvent.click(screen.getByText('42 sessions'));
         expect(mockNavigate).toHaveBeenCalledWith({
             to: '/portfolios/$portfolioId',
             params: { portfolioId: 'p1' },
         });
+    });
+
+    it('keeps an exploding days_needed projection off the page', () => {
+        render(
+            <PortfolioTrustAuditsTable
+                trustAudits={{
+                    p1: makeAudit({ portfolio_id: 'p1', days_needed: 16_000, live_days: 42 }),
+                }}
+                portfoliosMeta={METAS}
+                leaderboardRows={[]}
+            />,
+        );
+
+        expect(screen.getByText('42 sessions')).toBeInTheDocument();
+        expect(screen.queryByText(/16,?000/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/needed/i)).not.toBeInTheDocument();
     });
 
     it('hides an archived owner and classes non-MODELS owners as System', () => {

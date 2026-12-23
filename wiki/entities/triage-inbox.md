@@ -122,6 +122,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/features/reasoning/components/HumanFriendlyResponse.tsx`:18 — `navigator.clipboard.writeText(serialized)` has no `.catch(...)` handler or `undefined` guard (noticed 2026-12-19 during `feat/agent-trace-ui-cleanup`; read from the code, not reproduced).
 - [ ] `apps/engine/agent_pre_tool_gate.py`:107 — `_leading_command_index` skips `env`/`command`/`exec` but not `sudo`, so `sudo`-prefixed commands bypass shell policy checks (noticed 2026-12-19 during `feat/harness-followups`; verified directly at line 107, pre-existing).
 - [ ] `.grok/hooks/pre-tool-gate.json`:5 — Grok `PreToolUse` matcher omits `read_file`/`read`/`view_file`, matching the assertion at `apps/engine/tests/test_agent_pre_tool_gate.py:96` (noticed 2026-12-19 during `feat/harness-followups`; verified directly at line 5, pre-existing).
+- [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/lib/significance-summary.ts`:86 — `formatSignificanceLines` still renders a `${liveDays}/${daysNeeded} sessions` horizon; it has no production caller and is referenced only by its test (noticed 2026-12-22 during `feat/homepage-copy-clarity`; grep confirmed test-only, left untouched to keep homepage scope).
 
 ## Related
 

@@ -111,8 +111,6 @@ function AuditTableRow({
     onOpen: (portfolioId: string) => void;
 }) {
     const { audit, name, categoryLabel } = item;
-    const needed = audit.days_needed && audit.days_needed > 0 ? audit.days_needed : null;
-    const powerPct = needed ? Math.min(100, Math.round((audit.live_days / needed) * 100)) : 0;
     const isPos = audit.excess_return_pct >= 0;
 
     return (
@@ -136,17 +134,9 @@ function AuditTableRow({
                 </div>
             </TableCell>
             <TableCell align="right">
-                <div className="flex flex-col items-end gap-1 font-mono text-xs font-normal tabular-nums">
-                    <span className="text-voxel-ink whitespace-nowrap">
-                        {needed ? `${audit.live_days} / ${needed}d` : `${audit.live_days}d`}
-                    </span>
-                    <div className="w-20 h-1 bg-voxel-trough overflow-hidden">
-                        <div
-                            className={`h-full bg-accent ${audit.live_days > 0 ? 'min-w-1' : ''}`}
-                            style={{ width: `${powerPct}%` }}
-                        />
-                    </div>
-                </div>
+                <span className="font-mono text-xs font-normal tabular-nums text-voxel-ink whitespace-nowrap">
+                    {audit.live_days} {audit.live_days === 1 ? 'session' : 'sessions'}
+                </span>
             </TableCell>
             <TableCell align="right">
                 <span
@@ -170,7 +160,7 @@ function AuditTableRow({
             <TableCell align="right">
                 <div className="flex flex-col items-end gap-0.5 font-mono text-xs font-normal tabular-nums">
                     <span className="text-voxel-ink whitespace-nowrap">
-                        {audit.alpaca_match_pct.toFixed(0)}% since Dec 14
+                        {audit.alpaca_match_pct.toFixed(0)}% matched
                     </span>
                     <span className="text-voxel-muted whitespace-nowrap">
                         all-time {audit.alpaca_all_time_match_pct.toFixed(0)}%
@@ -253,8 +243,11 @@ export function PortfolioTrustAuditsTable({
                         Portfolio Trust Audits
                     </h2>
                     <p className="text-xs font-normal text-voxel-muted">
-                        Every portfolio is scored on overlapping live sessions vs SPY using
-                        Newey-West HAC, mixture SPRT (p_seq), and Benjamini-Hochberg FDR (q_bh).
+                        Scored on overlapping live sessions vs SPY. Chance it's luck (p_seq) is the
+                        probability the excess is noise, valid even when checked daily; adjusted
+                        chance (q_bh) corrects for testing every book at once. Lower is better;
+                        p_seq and q_bh under 0.05 clear the promotion statistical bar. Independent
+                        ledger is the share of fills confirmed by third-party venue records.
                     </p>
                 </div>
 
@@ -320,11 +313,11 @@ export function PortfolioTrustAuditsTable({
                     <TableHeader>
                         <TableRow isHoverable={false}>
                             <TableHead>Portfolio / Model</TableHead>
-                            <TableHead align="right">Live / Needed</TableHead>
+                            <TableHead align="right">Live sessions</TableHead>
                             <TableHead align="right">Excess vs SPY</TableHead>
-                            <TableHead align="right">p_seq (SPRT)</TableHead>
-                            <TableHead align="right">q_bh (FDR)</TableHead>
-                            <TableHead align="right">Alpaca Match (since Dec 14)</TableHead>
+                            <TableHead align="right">Chance it's luck (p_seq)</TableHead>
+                            <TableHead align="right">Adjusted chance (q_bh)</TableHead>
+                            <TableHead align="right">Independent ledger (since Dec 14)</TableHead>
                             <TableHead align="right">Verdict Gate</TableHead>
                         </TableRow>
                     </TableHeader>

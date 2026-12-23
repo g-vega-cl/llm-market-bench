@@ -17,7 +17,7 @@ export function SiteFooter() {
                     </p>
                     <p className="text-xs leading-relaxed">
                         Audited live AI and systematic trading strategies benchmarked against SPY
-                        with external Alpaca receipts. Research and auditing only.
+                        with independent third-party ledger receipts. Research and auditing only.
                     </p>
                     <FinancialDisclaimer />
                 </div>

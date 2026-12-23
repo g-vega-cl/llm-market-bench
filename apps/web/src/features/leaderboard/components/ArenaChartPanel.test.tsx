@@ -182,6 +182,11 @@ describe('ArenaChartPanel', () => {
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent(
             '1/2 cleared Arena bar',
         );
+        expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent(
+            "Chance it's luck 0.450",
+        );
+        expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('72/163');
+        expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('p_seq');
         expect(screen.getByText('SPY = 0.0% BENCHMARK')).toBeInTheDocument();
         expect(screen.getByTestId('arena-spy-strip')).toBeInTheDocument();
         expect(screen.getByTestId('arena-spy-readout')).toHaveTextContent('SPY ACTUAL +5.0%');
@@ -389,6 +394,7 @@ describe('ArenaChartPanel', () => {
         );
         const emptyText = screen.getByText(/Awaiting portfolios clearing 60\+ live sessions/i);
         expect(emptyText).toHaveClass('h-84');
+        expect(emptyText).toHaveTextContent('independent ledger');
     });
 
     it('captures the pointer while scrubbing so leaving the SVG does not break drag, and isolates a curve on mouse hover', () => {

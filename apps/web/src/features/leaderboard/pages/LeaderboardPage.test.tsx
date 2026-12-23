@@ -265,6 +265,11 @@ describe('LeaderboardPage live Top-5 arena', () => {
         );
         expect(screen.getByTestId('homepage-header-bar')).not.toHaveTextContent('SPY: -5.86%');
 
+        expect(screen.getByTestId('receipts-summary')).toHaveTextContent(
+            '56 fills · independent ledger 74% since Dec 14 · all-time 74%',
+        );
+        expect(screen.queryByText('Live / Needed')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Alpaca/)).not.toBeInTheDocument();
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/2 PROMOTED');
         expect(screen.getByTestId('arena-session-readout')).toHaveTextContent(
             'Session 2 / 2 · 2026-12-12',

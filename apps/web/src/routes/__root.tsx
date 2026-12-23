@@ -158,9 +158,9 @@ export const Route = createRootRoute({
             ...seo({
                 title: 'Benchify — Audited live trading strategies',
                 description:
-                    'Live AI and systematic trading portfolios benchmarked against SPY with full trade ledgers, Alpaca paper-order receipts, and postmortem audits.',
+                    'Live AI and systematic trading portfolios benchmarked against SPY with full trade ledgers, independent ledger receipts, and postmortem audits.',
                 keywords:
-                    'audited trading strategies, LLM benchmark, Alpaca receipts, paper trading, Benchify',
+                    'audited trading strategies, LLM benchmark, independent ledger receipts, paper trading, Benchify',
             }),
         ],
         links: [

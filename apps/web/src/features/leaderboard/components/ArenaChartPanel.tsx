@@ -72,9 +72,6 @@ function ArenaSignificanceBanner({
     const values = Object.values(trustAudits);
     const noEdge = values.filter((a) => a.verdict === 'NO EDGE').length;
     const collecting = values.filter((a) => a.verdict === 'COLLECTING DATA').length;
-    const horizon = sig.best.daysNeeded
-        ? `(${sig.best.liveDays}/${sig.best.daysNeeded}d)`
-        : `(${sig.best.liveDays}d)`;
 
     return (
         <div
@@ -90,9 +87,7 @@ function ArenaSignificanceBanner({
             <span className="whitespace-nowrap">
                 Leader {formatSignedPct(sig.best.excessReturnPct)}
             </span>
-            <span className="whitespace-nowrap">
-                p_seq {sig.best.pSeq.toFixed(3)} {horizon}
-            </span>
+            <span className="whitespace-nowrap">Chance it's luck {sig.best.pSeq.toFixed(3)}</span>
             <span className="whitespace-nowrap">{noEdge} NO EDGE</span>
             <span className="whitespace-nowrap">{collecting} COLLECTING</span>
         </div>
@@ -112,7 +107,7 @@ function buildExitStatusText(payload: ArenaPayload, frame: ArenaFrame): string {
     if (frame.enteringIds.length > 0) {
         return `Entered Top 5: ${formatNames(frame.enteringIds)}`;
     }
-    return 'Arena cohort requires >=60 live sessions (~90 cal days), >=10 trades, >=95% Alpaca match since Dec 14';
+    return 'Arena cohort requires >=60 live sessions (~90 cal days), >=10 trades, >=95% independent ledger match since Dec 14';
 }
 
 function ArenaLegendGrid({
@@ -277,7 +272,7 @@ export function ArenaChartPanel({
                 ) : totalSessions === 0 || activeCurves.length === 0 ? (
                     <div className="h-84 flex items-center justify-center px-4 text-center text-xs font-normal text-voxel-muted">
                         Awaiting portfolios clearing 60+ live sessions (~90 calendar days), 10+
-                        trades, and 95%+ Alpaca receipt match since Dec 14.
+                        trades, and 95%+ independent ledger match since Dec 14.
                     </div>
                 ) : (
                     <ArenaPlotCanvas

@@ -39,7 +39,11 @@ vi.mock('~/features/portfolios/components/BenchmarkSelector', () => ({
 vi.mock('@llm-market-bench/ui-design-system', () => ({
     resolveAtmospherePhase: () => 'day',
 }));
-vi.mock('~/lib/seo', () => ({ seo: () => [] }));
+vi.mock('~/lib/seo', () => ({
+    seo: (args: { description?: string }) => [
+        { name: 'description', content: args.description ?? '' },
+    ],
+}));
 vi.mock('~/features/leaderboard/pages/LeaderboardPage', () => ({
     LeaderboardPage: () => null,
 }));
@@ -77,5 +81,18 @@ describe('/ route loader', () => {
             comparison: undefined,
             trustAudits,
         });
+    });
+
+    it('describes independent ledger receipts without Alpaca copy', async () => {
+        const { Route } = await import('./index');
+        const head = (
+            Route as unknown as {
+                head: () => { meta: Array<{ name?: string; content?: string }> };
+            }
+        ).head();
+        const description = head.meta.find((entry) => entry.name === 'description')?.content ?? '';
+
+        expect(description).toContain('independent third-party ledger receipts');
+        expect(description).not.toMatch(/Alpaca/i);
     });
 });

@@ -434,3 +434,31 @@ def test_daily_predictor_no_duplicate_subcommand_execution():
             if re.search(rf"main\.py {re.escape(action)}\s*$", resolved, re.MULTILINE):
                 invocations.append(step.get("name"))
         assert len(invocations) == 1, f"Action {action!r} invoked {len(invocations)} times: {invocations}"
+
+
+def test_workflow_task_scripts_bootstrap_engine_root():
+    """Workflows that run ``tasks/<name>.py`` directly need the engine root on ``sys.path``.
+
+    A bare ``./venv/bin/python3 tasks/smid_compounder_task.py`` puts ``apps/engine/tasks``
+    on ``sys.path`` instead of ``apps/engine``, so every scheduled run dies on
+    ``ModuleNotFoundError: No module named 'analytics'``. Each task script must either
+    carry the sibling-task bootstrap or be invoked with a ``PYTHONPATH=.`` prefix.
+    """
+    root = Path(__file__).resolve().parent.parent.parent.parent
+    engine = root / "apps" / "engine"
+    bootstrap = "sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))"
+    missing: list[str] = []
+
+    for workflow in sorted((root / ".github" / "workflows").glob("*.yml")):
+        config = yaml.safe_load(workflow.read_text()) or {}
+        for job in (config.get("jobs") or {}).values():
+            for step in job.get("steps") or []:
+                for line in (step.get("run") or "").splitlines():
+                    match = re.search(r"python3\s+(tasks/[\w./-]+\.py)", line)
+                    if not match or "PYTHONPATH=." in line:
+                        continue
+                    script = engine / match.group(1)
+                    if bootstrap not in script.read_text():
+                        missing.append(f"{workflow.name}: {match.group(1)}")
+
+    assert not missing, f"Workflow task scripts missing the apps/engine sys.path bootstrap: {missing}"

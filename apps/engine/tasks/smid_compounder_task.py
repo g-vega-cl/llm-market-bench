@@ -8,8 +8,12 @@ Executes the Zero-Ceiling compounder strategy:
 
 import argparse
 import asyncio
+import os
+import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import httpx
 

@@ -20,7 +20,7 @@ System portfolio (`sys-smid-quality-compounder`) implementing a zero-ceiling sma
 1. **Entry Screen**: Market cap $1B–$10B, 4 quarters positive GAAP net income, positive TTM FCF, ROIC > 10%, debt/equity ≤ 3.0, top quintile 12-month momentum.
 2. **Zero-Ceiling Invariant**: Never sell a holding because it grew into a large cap. Multi-baggers ride indefinitely.
 3. **Strict Exit**: Sell only if TTM net income turns negative, 2 consecutive quarters of negative FCF, or debt/equity exceeds 3.0.
-4. **Cadence**: Quarterly rebalance (Feb, May, Aug, Nov) + monthly health check.
+4. **Cadence**: Quarterly rebalance on the 20th of Feb/May/Aug/Nov + monthly health check on the 1st via `.github/workflows/smid-compounder.yml`, which invokes `tasks/smid_compounder_task.py` directly (the task adds `apps/engine` to `sys.path` itself, so the step needs no `PYTHONPATH`).
 
 ## Related
 

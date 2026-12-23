@@ -1,4 +1,5 @@
 import type { PortfolioTrustAudit } from '@llm-market-bench/database';
+import { ARENA_MIN_LIVE_DAYS, ARENA_MIN_TRADES } from './arena-timeline';
 
 export interface SignificanceSummary {
     auditedCount: number;
@@ -81,6 +82,87 @@ function formatSignedPct(value: number): string {
 function formatBeta(value: number): string {
     const rounded = Math.round(value * 100) / 100;
     return (rounded === 0 ? 0 : rounded).toFixed(2);
+}
+
+export interface NextVerdictCandidate {
+    portfolioId: string;
+    liveDays: number;
+    totalTrades: number;
+    ledgerMatchPct: number;
+    sessionsShort: number;
+    tradesShort: number;
+}
+
+export interface NextVerdictSummary {
+    auditedCount: number;
+    collectingCount: number;
+    next: NextVerdictCandidate | null;
+}
+
+/**
+ * Distance to the verdict gate for the collecting cohort: the nearest
+ * `COLLECTING DATA` book by missing gate counts (60 sessions, 10 trades).
+ * Reads stored columns only; never projects `days_needed`.
+ */
+export function summarizeNextVerdict(
+    audits: Record<string, PortfolioTrustAudit>,
+): NextVerdictSummary | null {
+    const entries = Object.values(audits).filter(
+        (audit): audit is PortfolioTrustAudit => audit != null && typeof audit === 'object',
+    );
+    if (entries.length === 0) return null;
+
+    const collecting = entries.filter((audit) => audit.verdict === 'COLLECTING DATA');
+    if (collecting.length === 0) {
+        return { auditedCount: entries.length, collectingCount: 0, next: null };
+    }
+
+    const candidates: NextVerdictCandidate[] = collecting.map((audit) => {
+        const liveDays = isFiniteNumber(audit.live_days) ? Math.max(0, audit.live_days) : 0;
+        const totalTrades = isFiniteNumber(audit.total_trades)
+            ? Math.max(0, audit.total_trades)
+            : 0;
+        return {
+            portfolioId: audit.portfolio_id,
+            liveDays,
+            totalTrades,
+            ledgerMatchPct: isFiniteNumber(audit.alpaca_match_pct) ? audit.alpaca_match_pct : 0,
+            sessionsShort: Math.max(0, ARENA_MIN_LIVE_DAYS - liveDays),
+            tradesShort: Math.max(0, ARENA_MIN_TRADES - totalTrades),
+        };
+    });
+    candidates.sort(
+        (a, b) =>
+            a.sessionsShort + a.tradesShort - (b.sessionsShort + b.tradesShort) ||
+            b.liveDays - a.liveDays ||
+            b.ledgerMatchPct - a.ledgerMatchPct ||
+            a.portfolioId.localeCompare(b.portfolioId),
+    );
+
+    return {
+        auditedCount: entries.length,
+        collectingCount: collecting.length,
+        next: candidates[0],
+    };
+}
+
+export function formatNextVerdictGap(
+    next: Pick<NextVerdictCandidate, 'sessionsShort' | 'tradesShort'>,
+): string {
+    const parts: string[] = [];
+    if (next.sessionsShort > 0) {
+        parts.push(`${next.sessionsShort} ${next.sessionsShort === 1 ? 'session' : 'sessions'}`);
+    }
+    if (next.tradesShort > 0) {
+        parts.push(`${next.tradesShort} ${next.tradesShort === 1 ? 'trade' : 'trades'}`);
+    }
+    return parts.length > 0 ? `in ${parts.join(' + ')}` : 'due';
+}
+
+export function formatLedgerMatchPct(value: number): string {
+    if (!Number.isFinite(value)) return '0%';
+    const rounded = Math.round(value * 10) / 10;
+    return `${rounded.toFixed(1).replace(/\.0$/, '')}%`;
 }
 
 export function formatSignificanceLines(summary: SignificanceSummary): SignificanceLines {

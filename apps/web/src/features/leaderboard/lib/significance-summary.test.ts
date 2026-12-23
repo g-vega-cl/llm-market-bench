@@ -1,6 +1,12 @@
 import type { PortfolioTrustAudit } from '@llm-market-bench/database';
 import { describe, expect, it } from 'vitest';
-import { formatSignificanceLines, summarizeSignificance } from './significance-summary';
+import {
+    formatLedgerMatchPct,
+    formatNextVerdictGap,
+    formatSignificanceLines,
+    summarizeNextVerdict,
+    summarizeSignificance,
+} from './significance-summary';
 
 const makeAudit = (over: Partial<PortfolioTrustAudit> = {}): PortfolioTrustAudit => ({
     portfolio_id: 'p-test',
@@ -149,5 +155,85 @@ describe('summarizeSignificance', () => {
         } as unknown as Parameters<typeof summarizeSignificance>[0]);
         expect(withMissing?.auditedCount).toBe(1);
         expect(withMissing?.best.pSeq).toBe(0.4);
+    });
+});
+
+describe('summarizeNextVerdict', () => {
+    it('picks the collecting book with the fewest missing gate counts', () => {
+        const summary = summarizeNextVerdict({
+            near: makeAudit({
+                portfolio_id: 'near',
+                live_days: 59,
+                total_trades: 12,
+                alpaca_match_pct: 100,
+            }),
+            tradesOnly: makeAudit({
+                portfolio_id: 'tradesOnly',
+                live_days: 73,
+                total_trades: 7,
+                alpaca_match_pct: 100,
+            }),
+            far: makeAudit({
+                portfolio_id: 'far',
+                live_days: 50,
+                total_trades: 73,
+                alpaca_match_pct: 100,
+            }),
+            done: makeAudit({
+                portfolio_id: 'done',
+                verdict: 'NO EDGE',
+                live_days: 75,
+                total_trades: 40,
+            }),
+        });
+
+        expect(summary?.auditedCount).toBe(4);
+        expect(summary?.collectingCount).toBe(3);
+        expect(summary?.next).toMatchObject({
+            portfolioId: 'near',
+            sessionsShort: 1,
+            tradesShort: 0,
+        });
+        expect(formatNextVerdictGap(summary?.next ?? { sessionsShort: 0, tradesShort: 0 })).toBe(
+            'in 1 session',
+        );
+    });
+
+    it('phrases trade-only and combined gaps', () => {
+        const tradesOnly = summarizeNextVerdict({
+            t: makeAudit({ portfolio_id: 't', live_days: 73, total_trades: 7 }),
+        });
+        expect(tradesOnly?.next).toMatchObject({
+            portfolioId: 't',
+            sessionsShort: 0,
+            tradesShort: 3,
+        });
+        expect(formatNextVerdictGap(tradesOnly?.next ?? { sessionsShort: 0, tradesShort: 0 })).toBe(
+            'in 3 trades',
+        );
+
+        const both = summarizeNextVerdict({
+            b: makeAudit({ portfolio_id: 'b', live_days: 55, total_trades: 8 }),
+        });
+        expect(formatNextVerdictGap(both?.next ?? { sessionsShort: 0, tradesShort: 0 })).toBe(
+            'in 5 sessions + 2 trades',
+        );
+    });
+
+    it('returns null when empty and next null when nothing is collecting', () => {
+        expect(summarizeNextVerdict({})).toBeNull();
+
+        const noCollecting = summarizeNextVerdict({
+            d: makeAudit({ verdict: 'NO EDGE', live_days: 75, total_trades: 40 }),
+        });
+        expect(noCollecting).toEqual({ auditedCount: 1, collectingCount: 0, next: null });
+        expect(formatNextVerdictGap({ sessionsShort: 0, tradesShort: 0 })).toBe('due');
+    });
+
+    it('formats ledger percentages with at most one decimal', () => {
+        expect(formatLedgerMatchPct(100)).toBe('100%');
+        expect(formatLedgerMatchPct(89)).toBe('89%');
+        expect(formatLedgerMatchPct(94.44)).toBe('94.4%');
+        expect(formatLedgerMatchPct(Number.NaN)).toBe('0%');
     });
 });

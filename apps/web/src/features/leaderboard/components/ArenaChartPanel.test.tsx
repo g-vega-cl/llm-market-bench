@@ -477,4 +477,81 @@ describe('ArenaChartPanel', () => {
         ).map((node) => node.getAttribute('opacity'));
         expect(restored.every((op) => op === '1')).toBe(true);
     });
+
+    it('shows the nearest collecting book and its distance to the verdict gate', () => {
+        const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);
+        const leadingAudits: Record<string, PortfolioTrustAudit> = {
+            p1: {
+                ...AUDITS.p1,
+                live_days: 59,
+                total_trades: 12,
+                alpaca_match_pct: 100,
+                verdict: 'COLLECTING DATA',
+            },
+            p2: {
+                ...AUDITS.p1,
+                portfolio_id: 'p2',
+                live_days: 72,
+                total_trades: 40,
+                alpaca_match_pct: 98,
+                verdict: 'NO EDGE',
+            },
+            p3: {
+                ...AUDITS.p1,
+                portfolio_id: 'p3',
+                live_days: 50,
+                total_trades: 73,
+                alpaca_match_pct: 100,
+                verdict: 'COLLECTING DATA',
+            },
+        };
+        render(
+            <ArenaChartPanel
+                payload={PAYLOAD}
+                frame={frame}
+                trustAudits={leadingAudits}
+                isPlaying={false}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        const row = screen.getByTestId('arena-next-verdict');
+        expect(row).toHaveTextContent('Next verdict in 1 session:');
+        expect(row).toHaveTextContent('Gemini 3.5 Flash Lite');
+        expect(row).toHaveTextContent('59/60 sessions');
+        expect(row).toHaveTextContent('12/10 trades');
+        expect(row).toHaveTextContent('100% ledger');
+        expect(row).toHaveTextContent('2/3 collecting');
+        expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('Next verdict');
+    });
+
+    it('hides the next-verdict row when no book is collecting', () => {
+        const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);
+        const settledAudits: Record<string, PortfolioTrustAudit> = {
+            p1: {
+                ...AUDITS.p1,
+                live_days: 72,
+                total_trades: 40,
+                alpaca_match_pct: 98,
+                verdict: 'NO EDGE',
+            },
+        };
+        render(
+            <ArenaChartPanel
+                payload={PAYLOAD}
+                frame={frame}
+                trustAudits={settledAudits}
+                isPlaying={false}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        expect(screen.queryByTestId('arena-next-verdict')).not.toBeInTheDocument();
+    });
 });

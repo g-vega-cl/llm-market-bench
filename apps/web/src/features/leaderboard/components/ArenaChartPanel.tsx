@@ -3,12 +3,19 @@ import { Badge, Button, Skeleton } from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { useChartFrameSize } from '~/features/portfolios/lib/use-chart-frame-size';
 import {
+    ARENA_MIN_LIVE_DAYS,
+    ARENA_MIN_TRADES,
     type ArenaCurveState,
     type ArenaFrame,
     filterArenaEligibleAudits,
     type SpyBenchmarkPoint,
 } from '../lib/arena-timeline';
-import { summarizeSignificance } from '../lib/significance-summary';
+import {
+    formatLedgerMatchPct,
+    formatNextVerdictGap,
+    summarizeNextVerdict,
+    summarizeSignificance,
+} from '../lib/significance-summary';
 import {
     ArenaPlotCanvas,
     EXCESS_BOTTOM,
@@ -60,10 +67,13 @@ function buildXTicks(sessions: string[]): Array<{ idx: number; label: string }> 
 
 function ArenaSignificanceBanner({
     trustAudits,
+    portfolios,
 }: {
     trustAudits: Record<string, PortfolioTrustAudit>;
+    portfolios: ArenaPayload['portfolios'];
 }) {
     const sig = React.useMemo(() => summarizeSignificance(trustAudits), [trustAudits]);
+    const nextVerdict = React.useMemo(() => summarizeNextVerdict(trustAudits), [trustAudits]);
     const eligibleCount = React.useMemo(
         () => filterArenaEligibleAudits(trustAudits).length,
         [trustAudits],
@@ -72,24 +82,57 @@ function ArenaSignificanceBanner({
     const values = Object.values(trustAudits);
     const noEdge = values.filter((a) => a.verdict === 'NO EDGE').length;
     const collecting = values.filter((a) => a.verdict === 'COLLECTING DATA').length;
+    const next = nextVerdict?.next ?? null;
+    const nextName = next ? (portfolios[next.portfolioId]?.name ?? next.portfolioId) : null;
 
     return (
-        <div
-            data-testid="arena-significance-bar"
-            className="voxel-trough px-3 py-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono text-xs font-normal text-voxel-muted min-w-0"
-        >
-            <span className="text-voxel-ink whitespace-nowrap">
-                {sig.promotedCount}/{sig.auditedCount} PROMOTED
-            </span>
-            <span className="text-accent whitespace-nowrap">
-                {eligibleCount}/{sig.auditedCount} cleared Arena bar
-            </span>
-            <span className="whitespace-nowrap">
-                Leader {formatSignedPct(sig.best.excessReturnPct)}
-            </span>
-            <span className="whitespace-nowrap">Chance it's luck {sig.best.pSeq.toFixed(3)}</span>
-            <span className="whitespace-nowrap">{noEdge} NO EDGE</span>
-            <span className="whitespace-nowrap">{collecting} COLLECTING</span>
+        <div className="voxel-trough px-3 py-2 flex flex-col gap-2 min-w-0 font-mono text-xs font-normal text-voxel-muted">
+            <div
+                data-testid="arena-significance-bar"
+                className="flex flex-wrap items-baseline gap-x-4 gap-y-1 min-w-0"
+            >
+                <span className="text-voxel-ink whitespace-nowrap">
+                    {sig.promotedCount}/{sig.auditedCount} PROMOTED
+                </span>
+                <span className="text-accent whitespace-nowrap">
+                    {eligibleCount}/{sig.auditedCount} cleared Arena bar
+                </span>
+                <span className="whitespace-nowrap">
+                    Leader {formatSignedPct(sig.best.excessReturnPct)}
+                </span>
+                <span className="whitespace-nowrap">
+                    Chance it's luck {sig.best.pSeq.toFixed(3)}
+                </span>
+                <span className="whitespace-nowrap">{noEdge} NO EDGE</span>
+                <span className="whitespace-nowrap">{collecting} COLLECTING</span>
+            </div>
+            {next && nextName && nextVerdict ? (
+                <div
+                    data-testid="arena-next-verdict"
+                    className="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0 tabular-nums"
+                >
+                    <span className="flex flex-wrap items-baseline gap-x-1 min-w-0">
+                        <span className="text-voxel-ink">
+                            Next verdict {formatNextVerdictGap(next)}:
+                        </span>
+                        <span className="text-accent min-w-0 break-words">{nextName}</span>
+                    </span>
+                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0">
+                        <span className="whitespace-nowrap">
+                            {next.liveDays}/{ARENA_MIN_LIVE_DAYS} sessions
+                        </span>
+                        <span className="whitespace-nowrap">
+                            {next.totalTrades}/{ARENA_MIN_TRADES} trades
+                        </span>
+                        <span className="whitespace-nowrap">
+                            {formatLedgerMatchPct(next.ledgerMatchPct)} ledger
+                        </span>
+                        <span className="whitespace-nowrap">
+                            {nextVerdict.collectingCount}/{nextVerdict.auditedCount} collecting
+                        </span>
+                    </span>
+                </div>
+            ) : null}
         </div>
     );
 }
@@ -264,7 +307,7 @@ export function ArenaChartPanel({
                 </span>
             </div>
 
-            <ArenaSignificanceBanner trustAudits={trustAudits} />
+            <ArenaSignificanceBanner trustAudits={trustAudits} portfolios={payload.portfolios} />
 
             <div ref={frameRef} className="voxel-trough p-2 min-w-0">
                 {!isMeasured ? (

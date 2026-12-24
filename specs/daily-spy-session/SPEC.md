@@ -134,6 +134,8 @@ close). Post-condition: zero open daily-lane legs, shorts paired 1:1 with covers
 portfolio, `cash_balance == total_equity` on a flat book.
 `specs/daily-spy-session/verify_close.py` is the acceptance check for a session: every
 portfolio that entered must carry an exit on its family's minute and be flat after it.
+Both it and `apps/engine/scripts/picks_close_check.py` derive their exit slots from the
+exchange calendar, so a 13:00 half day expects close-10/close-3 stamps (12:50/12:57 ET).
 
 ## Failure containment (added after cold review, round 2)
 

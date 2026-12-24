@@ -3,9 +3,10 @@
 
 Read-only, no writes, no restarts. Two invariants, both from the 2026-12-09 fix:
 
-1. The picks close is written 15:57-16:00 ET (before the bell) and every SELL/COVER leg
-   gets a one-share venue receipt. A stamp at/after 16:00, or a leg left NO_MIRROR, means
-   the session-gated receipt sweep could not attest it.
+1. The picks close is written 15:57-16:00 ET on a regular day (12:57-13:00 ET on a
+   13:00 half day) and every SELL/COVER leg gets a one-share venue receipt. A stamp
+   at/after the session bell, or a leg left NO_MIRROR, means the session-gated receipt
+   sweep could not attest it.
 2. Sector rebalance legs carry the ET session edge (09:30 / 16:00), not the legacy
    13:30:00Z / 20:00:00Z literals that read as 08:30 / 15:00 ET in winter.
 
@@ -17,20 +18,22 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
 
-sys.path.insert(0, ".")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core.config import ARCHIVE_DB_SERVICE_ROLE_KEY, ARCHIVE_DB_URL  # noqa: E402
-from trading.market_calendar import is_us_trading_day  # noqa: E402
+from trading.market_calendar import is_us_trading_day, session_bounds  # noqa: E402
 
 ET = ZoneInfo("America/New_York")
-BASE = ARCHIVE_DB_URL.rstrip("/")
+BASE = (ARCHIVE_DB_URL or "").rstrip("/")
+ARCHIVE_KEY = ARCHIVE_DB_SERVICE_ROLE_KEY or ""
 HEADERS = {
-    "apikey": ARCHIVE_DB_SERVICE_ROLE_KEY,
-    "Authorization": f"Bearer {ARCHIVE_DB_SERVICE_ROLE_KEY}",
+    "apikey": ARCHIVE_KEY,
+    "Authorization": f"Bearer {ARCHIVE_KEY}",
     "Accept": "application/json",
 }
 PICKS_OWNERS = (
@@ -39,11 +42,22 @@ PICKS_OWNERS = (
     "sys-picks-gpt-luna",
     "sys-picks-consensus",
 )
-WINDOW_START = time(15, 57)
-BELL = time(16, 0)
 # Deploy instant of the ET-stamp migration; rows before it legitimately carry 13:30Z.
 ET_STAMP_DEPLOYED = "2026-12-10T00:00:00Z"
 LEGACY_ET_TIMES = {time(8, 30), time(15, 0)}
+
+
+def exit_window(day: date) -> tuple[time, time] | None:
+    """(first allowed exit stamp, session bell) in ET; None when the exchange is shut.
+
+    Derived from the session calendar: 15:57-16:00 ET on a regular day and
+    12:57-13:00 ET on a 13:00 half day.
+    """
+    session = session_bounds(day)
+    if session is None:
+        return None
+    close_at = session[1]
+    return (close_at - timedelta(minutes=3)).time(), close_at.time()
 
 
 def q(path: str, params: dict[str, str]) -> list[dict] | None:
@@ -75,10 +89,12 @@ def portfolios_for(filters: dict[str, str]) -> dict[str, str] | None:
 def main() -> int:  # noqa: C901 - a linear report of independent invariants
     now = datetime.now(ET)
     today = now.date()
-    if not is_us_trading_day(today):
+    window = exit_window(today)
+    if not is_us_trading_day(today) or window is None:
         print(f"PICKS-CLOSE: SKIP — {today} is not a US trading day")
         return 0
-    if now.time() < time(16, 5):
+    window_start, bell = window
+    if now < datetime.combine(today, bell, tzinfo=ET) + timedelta(minutes=5):
         print(f"PICKS-CLOSE: SKIP — {now:%H:%M} ET is before the close")
         return 0
 
@@ -108,8 +124,8 @@ def main() -> int:  # noqa: C901 - a linear report of independent invariants
     exits = [t for t in trades if t["signal"] in ("SELL", "COVER")]
     entries = [t for t in trades if t["signal"] in ("BUY", "SHORT")]
     unmirrored = [t for t in exits if t["alpaca_status"] != "FILLED" or not t.get("alpaca_order_id")]
-    late = [t for t in exits if et(t["executed_at"]).time() >= BELL]
-    early = [t for t in exits if et(t["executed_at"]).time() < WINDOW_START]
+    late = [t for t in exits if et(t["executed_at"]).time() >= bell]
+    early = [t for t in exits if et(t["executed_at"]).time() < window_start]
     stamps = [et(t["executed_at"]) for t in exits]
     window = f"{min(stamps):%H:%M:%S}-{max(stamps):%H:%M:%S} ET" if stamps else "n/a"
     statuses = dict(Counter(t["alpaca_status"] for t in exits))
@@ -146,7 +162,7 @@ def main() -> int:  # noqa: C901 - a linear report of independent invariants
     for label, group in (
         ("unattested", unmirrored),
         ("at/after the bell", late),
-        ("before 15:57", early),
+        (f"before {window_start:%H:%M}", early),
     ):
         for trade in group:
             issue_tags.setdefault(trade["id"], []).append(label)

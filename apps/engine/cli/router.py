@@ -18,6 +18,7 @@ from cli.autoresearch import (
     handle_daily_autoresearch,
     handle_stock_picker_autoresearch,
 )
+from cli.etoro import handle_etoro_smoke, handle_etoro_status, handle_etoro_sync_initial
 from cli.ingest import (
     handle_calendar,
     handle_cause_and_effect,
@@ -66,6 +67,9 @@ from core.config import (
     COMMAND_DAILY_PREDICTOR,
     COMMAND_DAILY_TRADE,
     COMMAND_EARNINGS_PREDICTOR,
+    COMMAND_ETORO_SMOKE,
+    COMMAND_ETORO_STATUS,
+    COMMAND_ETORO_SYNC_INITIAL,
     COMMAND_EVALUATE_DAILY_PREDICTIONS,
     COMMAND_EVALUATE_EARNINGS_PREDICTIONS,
     COMMAND_EVALUATE_STOCK_PICKS,
@@ -125,6 +129,9 @@ DISPATCH_MAP: dict[str, Callable[[argparse.Namespace], None]] = {
     COMMAND_AUDIT_TRUST: handle_audit_trust,
     COMMAND_MODEL_EPOCH: handle_model_epoch,
     COMMAND_DAILY_RECAP: handle_daily_recap,
+    COMMAND_ETORO_STATUS: handle_etoro_status,
+    COMMAND_ETORO_SMOKE: handle_etoro_smoke,
+    COMMAND_ETORO_SYNC_INITIAL: handle_etoro_sync_initial,
 }
 
 

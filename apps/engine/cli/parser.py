@@ -2,6 +2,7 @@
 
 import argparse
 
+from cli.etoro import register_etoro_args
 from cli.recap import COMMAND_DAILY_RECAP
 from core.config import (
     COMMAND_AUDIT,
@@ -19,6 +20,9 @@ from core.config import (
     COMMAND_DAILY_PREDICTOR,
     COMMAND_DAILY_TRADE,
     COMMAND_EARNINGS_PREDICTOR,
+    COMMAND_ETORO_SMOKE,
+    COMMAND_ETORO_STATUS,
+    COMMAND_ETORO_SYNC_INITIAL,
     COMMAND_EVALUATE_DAILY_PREDICTIONS,
     COMMAND_EVALUATE_EARNINGS_PREDICTIONS,
     COMMAND_EVALUATE_STOCK_PICKS,
@@ -84,6 +88,9 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_AUDIT_TRUST,
             COMMAND_MODEL_EPOCH,
             COMMAND_DAILY_RECAP,
+            COMMAND_ETORO_STATUS,
+            COMMAND_ETORO_SMOKE,
+            COMMAND_ETORO_SYNC_INITIAL,
         ],
         help="Action to perform",
     )
@@ -150,50 +157,16 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["auto", "rebalance", "health_check", "bootstrap", "sentinel", "all"],
         help="Execution mode for tasks (default: auto)",
     )
+    parser.add_argument("--force-market", action="store_true", help="Bypass market hours check for scheduled tasks")
+    parser.add_argument("--target-weight", type=float, default=0.03, help="Target position weight (default: 0.03)")
     parser.add_argument(
-        "--force-market",
-        action="store_true",
-        help="Bypass market hours check for scheduled tasks (for testing/simulations)",
+        "--timeframe", type=str, default="all", choices=["daily", "weekly", "monthly", "all"], help="Target timeframe"
     )
-    parser.add_argument(
-        "--target-weight",
-        type=float,
-        default=0.03,
-        help="Target position weight for portfolio tasks (default: 0.03)",
-    )
-    parser.add_argument(
-        "--timeframe",
-        type=str,
-        default="all",
-        choices=["daily", "weekly", "monthly", "all"],
-        help="Target timeframe for gainers post-mortem (daily, weekly, monthly, all)",
-    )
-    parser.add_argument(
-        "--limit",
-        type=int,
-        default=3,
-        help="Number of top gainers to audit per timeframe (default: 3)",
-    )
-    parser.add_argument(
-        "--no-save-memory",
-        action="store_true",
-        help="Skip saving post-mortem results into Supabase memories table",
-    )
-    parser.add_argument(
-        "--situation",
-        "--query",
-        type=str,
-        default=None,
-        help="Market situation or query for historical analog research",
-    )
-    parser.add_argument(
-        "--assets",
-        type=str,
-        default=None,
-        help="Comma-separated focus assets (e.g. TLT,GLD,BTCUSD)",
-    )
-    parser.add_argument(
-        "--horizon", type=str, default="1m", help="Reaction horizon for historical analog (default: 1m)"
-    )
+    parser.add_argument("--limit", type=int, default=3, help="Number of top gainers to audit per timeframe")
+    parser.add_argument("--no-save-memory", action="store_true", help="Skip saving post-mortem into memories table")
+    parser.add_argument("--situation", "--query", type=str, default=None, help="Market situation for analog research")
+    parser.add_argument("--assets", type=str, default=None, help="Comma-separated focus assets (e.g. TLT,GLD,BTCUSD)")
+    parser.add_argument("--horizon", type=str, default="1m", help="Reaction horizon for historical analog")
+    register_etoro_args(parser)
 
     return parser

@@ -191,6 +191,9 @@ COMMAND_EVALUATE_EARNINGS_PREDICTIONS = "evaluate-earnings-predictions"
 COMMAND_STOCK_PICKER = "stock-picker"
 COMMAND_EVALUATE_STOCK_PICKS = "evaluate-stock-picks"
 COMMAND_STOCK_PICKER_AUTORESEARCH = "stock-picker-autoresearch"
+COMMAND_ETORO_STATUS = "etoro-status"
+COMMAND_ETORO_SMOKE = "etoro-smoke"
+COMMAND_ETORO_SYNC_INITIAL = "etoro-sync-initial"
 
 
 # --- Content Constants ---
@@ -372,3 +375,7 @@ ALPACA_API_KEY_ACC0002 = os.getenv("ALPACA_API_KEY_ACC0002")
 ALPACA_SECRET_KEY_ACC0002 = os.getenv("ALPACA_SECRET_KEY_ACC0002")
 SECONDARY_ACCOUNT_ENABLED = bool(ALPACA_API_KEY_ACC0002 and ALPACA_SECRET_KEY_ACC0002)
 ALPACA_PAPER_ENDPOINT = "https://paper-api.alpaca.markets"  # Hardcoded — not configurable
+
+# --- eToro Mirror Credentials (secrets only; mode/budgets live in execution/etoro_mirror.py) ---
+ETORO_PUBLIC_KEY = os.getenv("ETORO_PUBLIC_KEY", "").strip()
+ETORO_PRIVATE_KEY = os.getenv("ETORO_PRIVATE_KEY", "").strip()

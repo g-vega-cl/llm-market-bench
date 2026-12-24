@@ -18,6 +18,7 @@ from core.config import (
 )
 from core.db import get_db_client
 from execution.alpaca_broker import AlpacaBroker
+from execution.etoro_loop import ETORO_INTERVAL_SECONDS, run_etoro_mirror_loop
 from execution.receipt_loop import RECEIPT_INTERVAL_SECONDS, run_receipt_loop
 from trading import live_intraday_agent as _live_agent
 from trading.daemon_loops import (
@@ -373,6 +374,9 @@ async def run_loop(
             asyncio.create_task(run_daily_spy_session_loop(DAILY_SESSION_INTERVAL_SECONDS, strategy_lock, broadcaster)),
             asyncio.create_task(run_receipt_loop(interval_seconds=RECEIPT_INTERVAL_SECONDS, broadcaster=broadcaster)),
             asyncio.create_task(run_anchor_loop(interval_seconds=ANCHOR_INTERVAL_SECONDS, broadcaster=broadcaster)),
+            asyncio.create_task(
+                run_etoro_mirror_loop(interval_seconds=ETORO_INTERVAL_SECONDS, broadcaster=broadcaster)
+            ),
         ]
         await asyncio.gather(*tasks)
     finally:

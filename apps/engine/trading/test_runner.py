@@ -240,6 +240,7 @@ async def test_run_loop_executes_turn_when_open():
         patch("trading.runner.run_qa_worker_loop", new=AsyncMock()),
         patch("trading.runner.run_news_synthesis_worker_loop", new=AsyncMock()),
         patch("trading.runner.run_receipt_loop", new=AsyncMock()),
+        patch("trading.runner.run_etoro_mirror_loop", new=AsyncMock()),
         patch("asyncio.sleep", side_effect=mock_sleep),
         pytest.raises(asyncio.CancelledError),
     ):
@@ -271,6 +272,7 @@ async def test_run_loop_executes_in_24_7_off_hours_mode():
         patch("trading.runner.run_qa_worker_loop", new=AsyncMock()),
         patch("trading.runner.run_news_synthesis_worker_loop", new=AsyncMock()),
         patch("trading.runner.run_receipt_loop", new=AsyncMock()),
+        patch("trading.runner.run_etoro_mirror_loop", new=AsyncMock()),
         patch("asyncio.sleep", side_effect=mock_sleep),
         pytest.raises(asyncio.CancelledError),
     ):

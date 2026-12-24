@@ -449,3 +449,28 @@ def test_handle_daily_trade_refuses_a_spy_replay_date():
         handle_daily_trade(argparse.Namespace(action="exit", target_date="2026-12-03", dry_run=False))
 
     mock_entry.assert_not_awaited()
+
+
+def test_parser_and_dispatch_etoro_commands():
+    """Verify eToro CLI subcommands parse cleanly and dispatch to handlers."""
+    parser = build_parser()
+    assert parser.parse_args(["etoro-status"]).command == "etoro-status"
+    assert parser.parse_args(["etoro-smoke"]).command == "etoro-smoke"
+    sync_args = parser.parse_args(["etoro-sync-initial", "--owner", "gemini-flash-lite", "--confirm"])
+    assert sync_args.command == "etoro-sync-initial"
+    assert sync_args.owner == "gemini-flash-lite"
+    assert sync_args.confirm is True
+
+    with patch("cli.etoro.build_etoro_client") as mock_build, patch("cli.etoro.run_demo_smoke") as mock_smoke:
+        fake_client = mock_build.return_value
+        fake_client.__enter__.return_value = fake_client
+        mock_smoke.return_value = {
+            "mode": "demo",
+            "legs": [
+                {"label": "AAPL_LONG", "status": "FILLED", "close_order_id": 1},
+                {"label": "SPY_SHORT_PROXY_SH", "status": "FILLED", "close_order_id": 2},
+            ],
+        }
+        run_cli(["etoro-smoke"])
+        mock_build.assert_called_once_with(mode="demo")
+        mock_smoke.assert_called_once_with(fake_client)

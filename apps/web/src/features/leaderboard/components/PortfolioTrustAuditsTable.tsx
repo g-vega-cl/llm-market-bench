@@ -20,12 +20,61 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import * as React from 'react';
 import { isLlmOwnerId } from '~/config/models';
 import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
-import { isArenaEligible, rankTrustAudits } from '../lib/arena-timeline';
+import { isArenaEligible, rankTrustAudits, VERDICT_TIER } from '../lib/arena-timeline';
 import { getModelDisplayInfo } from '../lib/model-helper';
 
 type AuditGateFilter = 'ALL' | 'CLEARED' | 'NO EDGE' | 'COLLECTING DATA' | 'PROMOTED';
 type CategoryFilter = 'all' | LeaderboardEntityType;
-type AuditSort = 'trust' | 'excess';
+type AuditSortKey = 'name' | 'live_days' | 'excess' | 'p_seq' | 'q_bh' | 'match' | 'verdict';
+type SortDirection = 'asc' | 'desc';
+
+interface AuditSortColumn {
+    key: AuditSortKey;
+    label: string;
+    align: 'left' | 'right';
+    defaultDirection: SortDirection;
+}
+
+const AUDIT_SORT_COLUMNS: AuditSortColumn[] = [
+    { key: 'name', label: 'Portfolio / Model', align: 'left', defaultDirection: 'asc' },
+    { key: 'live_days', label: 'Live sessions', align: 'right', defaultDirection: 'desc' },
+    { key: 'excess', label: 'Excess vs SPY', align: 'right', defaultDirection: 'desc' },
+    { key: 'p_seq', label: "Chance it's luck (p_seq)", align: 'right', defaultDirection: 'desc' },
+    { key: 'q_bh', label: 'Adjusted chance (q_bh)', align: 'right', defaultDirection: 'desc' },
+    {
+        key: 'match',
+        label: 'Independent ledger (since Dec 14)',
+        align: 'right',
+        defaultDirection: 'desc',
+    },
+    { key: 'verdict', label: 'Verdict Gate', align: 'right', defaultDirection: 'asc' },
+];
+
+function auditSortValue(item: EnrichedAuditRow, key: AuditSortKey): number | string {
+    const audit = item.audit;
+    switch (key) {
+        case 'name':
+            return item.name.toLowerCase();
+        case 'live_days':
+            return audit.live_days;
+        case 'excess':
+            return audit.excess_return_pct;
+        case 'p_seq':
+            return audit.p_seq;
+        case 'q_bh':
+            return audit.q_bh;
+        case 'match':
+            return audit.alpaca_match_pct;
+        case 'verdict':
+            return VERDICT_TIER[audit.verdict] ?? 4;
+    }
+}
+
+function sortGlyph(direction: SortDirection | null): string {
+    if (direction === 'asc') return '↑';
+    if (direction === 'desc') return '↓';
+    return '↕';
+}
 
 interface PortfolioTrustAuditsTableProps {
     trustAudits: Record<string, PortfolioTrustAudit>;
@@ -168,7 +217,12 @@ function AuditTableRow({
                 </div>
             </TableCell>
             <TableCell align="right">
-                <Badge variant="solid" colorScheme={verdictBadgeColor(audit.verdict)} size="xs">
+                <Badge
+                    variant="solid"
+                    colorScheme={verdictBadgeColor(audit.verdict)}
+                    size="xs"
+                    className="whitespace-nowrap"
+                >
                     {audit.verdict}
                 </Badge>
             </TableCell>
@@ -184,7 +238,21 @@ export function PortfolioTrustAuditsTable({
     const navigate = useNavigate();
     const [gateFilter, setGateFilter] = React.useState<AuditGateFilter>('ALL');
     const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>('all');
-    const [sortBy, setSortBy] = React.useState<AuditSort>('trust');
+    const [sort, setSort] = React.useState<{
+        key: AuditSortKey;
+        direction: SortDirection;
+    } | null>(null);
+
+    const handleSort = (column: AuditSortColumn) => {
+        setSort((current) =>
+            current?.key === column.key
+                ? {
+                      key: column.key,
+                      direction: current.direction === 'asc' ? 'desc' : 'asc',
+                  }
+                : { key: column.key, direction: column.defaultDirection },
+        );
+    };
 
     const enrichedRows = React.useMemo<EnrichedAuditRow[]>(
         () => buildEnrichedAuditRows(trustAudits, portfoliosMeta, leaderboardRows),
@@ -213,13 +281,20 @@ export function PortfolioTrustAuditsTable({
             return true;
         });
 
-        if (sortBy === 'excess') {
-            return [...subset].sort(
-                (a, b) => b.audit.excess_return_pct - a.audit.excess_return_pct,
-            );
-        }
-        return subset;
-    }, [enrichedRows, categoryFilter, gateFilter, sortBy]);
+        if (!sort) return subset;
+
+        const canonicalRank = new Map(subset.map((item, index) => [item, index]));
+        return [...subset].sort((a, b) => {
+            const aVal = auditSortValue(a, sort.key);
+            const bVal = auditSortValue(b, sort.key);
+            const diff =
+                typeof aVal === 'string' && typeof bVal === 'string'
+                    ? aVal.localeCompare(bVal)
+                    : Number(aVal) - Number(bVal);
+            const directed = sort.direction === 'asc' ? diff : -diff;
+            return directed || (canonicalRank.get(a) ?? 0) - (canonicalRank.get(b) ?? 0);
+        });
+    }, [enrichedRows, categoryFilter, gateFilter, sort]);
 
     const gateOptions: Array<{ value: AuditGateFilter; label: string }> = [
         { value: 'ALL', label: `All verdicts (${counts.all})` },
@@ -282,29 +357,6 @@ export function PortfolioTrustAuditsTable({
                             </Button>
                         ))}
                     </div>
-
-                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={sortBy === 'trust' ? 'solid' : 'outline'}
-                            colorScheme={sortBy === 'trust' ? 'accent' : 'neutral'}
-                            aria-pressed={sortBy === 'trust'}
-                            onClick={() => setSortBy('trust')}
-                        >
-                            Trustworthy
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={sortBy === 'excess' ? 'solid' : 'outline'}
-                            colorScheme={sortBy === 'excess' ? 'accent' : 'neutral'}
-                            aria-pressed={sortBy === 'excess'}
-                            onClick={() => setSortBy('excess')}
-                        >
-                            Excess Return
-                        </Button>
-                    </div>
                 </div>
             </div>
 
@@ -312,13 +364,39 @@ export function PortfolioTrustAuditsTable({
                 <Table>
                     <TableHeader>
                         <TableRow isHoverable={false}>
-                            <TableHead>Portfolio / Model</TableHead>
-                            <TableHead align="right">Live sessions</TableHead>
-                            <TableHead align="right">Excess vs SPY</TableHead>
-                            <TableHead align="right">Chance it's luck (p_seq)</TableHead>
-                            <TableHead align="right">Adjusted chance (q_bh)</TableHead>
-                            <TableHead align="right">Independent ledger (since Dec 14)</TableHead>
-                            <TableHead align="right">Verdict Gate</TableHead>
+                            {AUDIT_SORT_COLUMNS.map((column) => {
+                                const activeDirection =
+                                    sort?.key === column.key ? sort.direction : null;
+                                return (
+                                    <TableHead
+                                        key={column.key}
+                                        align={column.align}
+                                        aria-sort={
+                                            activeDirection === null
+                                                ? 'none'
+                                                : activeDirection === 'asc'
+                                                  ? 'ascending'
+                                                  : 'descending'
+                                        }
+                                    >
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            colorScheme="neutral"
+                                            onClick={() => handleSort(column)}
+                                            className={`select-none ${
+                                                column.align === 'right' ? 'ml-auto' : ''
+                                            }`}
+                                        >
+                                            <span className="leading-tight">{column.label}</span>
+                                            <span aria-hidden="true">
+                                                {sortGlyph(activeDirection)}
+                                            </span>
+                                        </Button>
+                                    </TableHead>
+                                );
+                            })}
                         </TableRow>
                     </TableHeader>
                     <TableBody>

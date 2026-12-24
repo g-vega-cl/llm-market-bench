@@ -80,6 +80,19 @@ const METAS: Record<string, ArenaPortfolioMeta> = {
     },
 };
 
+function renderedRowNames(): string[] {
+    return screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.querySelector('a')?.textContent ?? '');
+}
+
+function columnHeader(label: string): HTMLElement {
+    const header = screen.getByText(label).closest('th');
+    if (!header) throw new Error(`No column header for ${label}`);
+    return header;
+}
+
 describe('PortfolioTrustAuditsTable', () => {
     it('filters by verdict gate and category, sorts by excess return, and navigates on row click', () => {
         mockNavigate.mockClear();
@@ -120,6 +133,8 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.getAllByText('all-time 74%')).toHaveLength(2);
         expect(screen.queryByText(/Alpaca/)).not.toBeInTheDocument();
         expect(screen.getByText('+13.55%')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Trustworthy' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Excess Return' })).not.toBeInTheDocument();
 
         const gateSelect = screen.getByLabelText('Filter by verdict gate');
         fireEvent.change(gateSelect, { target: { value: 'NO EDGE' } });
@@ -136,6 +151,103 @@ describe('PortfolioTrustAuditsTable', () => {
             to: '/portfolios/$portfolioId',
             params: { portfolioId: 'p1' },
         });
+    });
+
+    it('sorts rows from column headers with aria-sort and canonical trust tiebreak', () => {
+        const audits = {
+            pA: makeAudit({
+                portfolio_id: 'pA',
+                verdict: 'PROMOTED',
+                live_days: 70,
+                excess_return_pct: 5,
+                p_seq: 0.02,
+                q_bh: 0.03,
+                alpaca_match_pct: 98,
+            }),
+            pB: makeAudit({
+                portfolio_id: 'pB',
+                verdict: 'NO EDGE',
+                live_days: 80,
+                excess_return_pct: 12,
+                p_seq: 0.4,
+                q_bh: 0.5,
+                alpaca_match_pct: 90,
+            }),
+            pC: makeAudit({
+                portfolio_id: 'pC',
+                verdict: 'COLLECTING DATA',
+                live_days: 60,
+                excess_return_pct: 5,
+                p_seq: 0.7,
+                q_bh: 0.6,
+                alpaca_match_pct: 95,
+            }),
+            pD: makeAudit({
+                portfolio_id: 'pD',
+                verdict: 'DECAYING',
+                live_days: 90,
+                excess_return_pct: 20,
+                p_seq: 0.5,
+                q_bh: 0.8,
+                alpaca_match_pct: 40,
+            }),
+        };
+        const metas = {
+            pA: { ...METAS.p1, portfolio_id: 'pA', name: 'Alpha' },
+            pB: { ...METAS.p1, portfolio_id: 'pB', name: 'Beta' },
+            pC: { ...METAS.p1, portfolio_id: 'pC', name: 'Gamma' },
+            pD: { ...METAS.p1, portfolio_id: 'pD', name: 'Delta' },
+        };
+
+        render(
+            <PortfolioTrustAuditsTable
+                trustAudits={audits}
+                portfoliosMeta={metas}
+                leaderboardRows={[]}
+            />,
+        );
+
+        // Default: canonical trust order, no header marked active.
+        expect(renderedRowNames()).toEqual(['Alpha', 'Gamma', 'Beta', 'Delta']);
+        expect(columnHeader('Excess vs SPY')).toHaveAttribute('aria-sort', 'none');
+
+        // Numeric header: first click high-to-low; ties fall back to canonical trust order.
+        fireEvent.click(screen.getByRole('button', { name: 'Excess vs SPY' }));
+        expect(renderedRowNames()).toEqual(['Delta', 'Beta', 'Alpha', 'Gamma']);
+        expect(columnHeader('Excess vs SPY')).toHaveAttribute('aria-sort', 'descending');
+        expect(columnHeader('Verdict Gate')).toHaveAttribute('aria-sort', 'none');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Excess vs SPY' }));
+        expect(renderedRowNames()).toEqual(['Alpha', 'Gamma', 'Beta', 'Delta']);
+        expect(columnHeader('Excess vs SPY')).toHaveAttribute('aria-sort', 'ascending');
+
+        // Verdict header: best-first ascending, then reversed.
+        fireEvent.click(screen.getByRole('button', { name: 'Verdict Gate' }));
+        expect(renderedRowNames()).toEqual(['Alpha', 'Gamma', 'Beta', 'Delta']);
+        expect(columnHeader('Verdict Gate')).toHaveAttribute('aria-sort', 'ascending');
+        expect(columnHeader('Excess vs SPY')).toHaveAttribute('aria-sort', 'none');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Verdict Gate' }));
+        expect(renderedRowNames()).toEqual(['Delta', 'Beta', 'Gamma', 'Alpha']);
+        expect(columnHeader('Verdict Gate')).toHaveAttribute('aria-sort', 'descending');
+
+        // Name header: A-to-Z first.
+        fireEvent.click(screen.getByRole('button', { name: 'Portfolio / Model' }));
+        expect(renderedRowNames()).toEqual(['Alpha', 'Beta', 'Delta', 'Gamma']);
+        expect(columnHeader('Portfolio / Model')).toHaveAttribute('aria-sort', 'ascending');
+
+        // Remaining numeric headers sort descending first.
+        fireEvent.click(screen.getByRole('button', { name: 'Live sessions' }));
+        expect(renderedRowNames()).toEqual(['Delta', 'Beta', 'Alpha', 'Gamma']);
+
+        fireEvent.click(screen.getByRole('button', { name: "Chance it's luck (p_seq)" }));
+        expect(renderedRowNames()).toEqual(['Gamma', 'Delta', 'Beta', 'Alpha']);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Adjusted chance (q_bh)' }));
+        expect(renderedRowNames()).toEqual(['Delta', 'Gamma', 'Beta', 'Alpha']);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Independent ledger (since Dec 14)' }));
+        expect(renderedRowNames()).toEqual(['Alpha', 'Gamma', 'Beta', 'Delta']);
     });
 
     it('keeps an exploding days_needed projection off the page', () => {

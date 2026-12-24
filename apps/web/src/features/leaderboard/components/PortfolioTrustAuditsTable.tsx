@@ -336,7 +336,7 @@ export function PortfolioTrustAuditsTable({
                         />
                     </div>
 
-                    <div className="voxel-trough flex flex-wrap items-center gap-1 p-1">
+                    <div className="voxel-trough grid grid-cols-3 gap-1 p-1">
                         {(
                             [
                                 { id: 'all', label: 'All' },
@@ -351,6 +351,7 @@ export function PortfolioTrustAuditsTable({
                                 variant={categoryFilter === tab.id ? 'solid' : 'outline'}
                                 colorScheme={categoryFilter === tab.id ? 'accent' : 'neutral'}
                                 aria-pressed={categoryFilter === tab.id}
+                                className="w-full whitespace-nowrap"
                                 onClick={() => setCategoryFilter(tab.id)}
                             >
                                 {tab.label}
@@ -385,9 +386,7 @@ export function PortfolioTrustAuditsTable({
                                             size="sm"
                                             colorScheme="neutral"
                                             onClick={() => handleSort(column)}
-                                            className={`select-none ${
-                                                column.align === 'right' ? 'ml-auto' : ''
-                                            }`}
+                                            className="select-none w-full h-16"
                                         >
                                             <span className="leading-tight">{column.label}</span>
                                             <span aria-hidden="true">

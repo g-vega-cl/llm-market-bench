@@ -410,4 +410,28 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.queryByText('Low Match Bot')).not.toBeInTheDocument();
         expect(screen.queryByText('Collecting Bot')).not.toBeInTheDocument();
     });
+
+    it('renders equal-width category chips and uniform-height sort headers', () => {
+        render(
+            <PortfolioTrustAuditsTable
+                trustAudits={{ p1: makeAudit({}) }}
+                portfoliosMeta={METAS}
+                leaderboardRows={[]}
+            />,
+        );
+
+        const chips = ['All', 'LLMs', 'System'].map((name) => screen.getByRole('button', { name }));
+        expect(chips[0].parentElement).toHaveClass('grid', 'grid-cols-3');
+        for (const chip of chips) {
+            expect(chip).toHaveClass('w-full', 'whitespace-nowrap');
+        }
+
+        const headers = screen
+            .getAllByRole('button')
+            .filter((button) => button.closest('thead') !== null);
+        expect(headers).toHaveLength(7);
+        for (const header of headers) {
+            expect(header).toHaveClass('w-full', 'h-16');
+        }
+    });
 });

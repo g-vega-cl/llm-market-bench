@@ -205,6 +205,54 @@ def _record_skipped(
     )
 
 
+def _live_position_map(portfolio_snapshot: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    """Index live eToro positions by integer positionID (fail-closed on malformed payloads)."""
+    if not isinstance(portfolio_snapshot, dict) or "positions" not in portfolio_snapshot:
+        raise RuntimeError("Malformed eToro portfolio snapshot: missing positions key")
+    positions = portfolio_snapshot["positions"]
+    if not isinstance(positions, list):
+        raise RuntimeError("Malformed eToro portfolio snapshot: positions is not a list")
+    result: dict[int, dict[str, Any]] = {}
+    for pos in positions:
+        if not isinstance(pos, dict):
+            raise RuntimeError("Malformed eToro portfolio snapshot: position entry is not an object")
+        raw_pid = pos.get("positionID") if pos.get("positionID") is not None else pos.get("positionId")
+        if raw_pid is None:
+            raise RuntimeError("Malformed eToro portfolio snapshot: position missing positionID")
+        result[int(raw_pid)] = pos
+    return result
+
+
+def _managed_open_value_usd(sb: Any, mode: str, live_positions: dict[int, dict[str, Any]]) -> Decimal:
+    """Sum open value of Benchify-managed positions only (excludes personal eToro holdings)."""
+    resp = (
+        sb.table("etoro_orders")
+        .select("etoro_position_id,amount_usd,remaining_amount_usd,status")
+        .eq("mode", mode)
+        .eq("execution_action", "OPEN_LONG")
+        .in_("status", ["SUBMITTING", "SUBMITTED", "FILLED"])
+        .is_("closed_at", "null")
+        .execute()
+    )
+    rows = getattr(resp, "data", None)
+    if rows is None:
+        raise RuntimeError(f"Failed to load managed open eToro positions for mode={mode}")
+    total = Decimal("0")
+    for r in rows:
+        raw_pid = r.get("etoro_position_id")
+        if raw_pid is not None:
+            pid = int(raw_pid)
+            if pid in live_positions:
+                total += max(Decimal("0"), _dec(live_positions[pid].get("amount")))
+            elif r.get("status") != EtoroOrderStatus.FILLED.value:
+                rem = r.get("remaining_amount_usd")
+                total += max(Decimal("0"), _dec(rem if rem is not None else r.get("amount_usd")))
+        elif r.get("status") != EtoroOrderStatus.FILLED.value:
+            rem = r.get("remaining_amount_usd")
+            total += max(Decimal("0"), _dec(rem if rem is not None else r.get("amount_usd")))
+    return total.quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
 def _compute_open_amount_usd(
     *,
     owner_id: str,
@@ -212,19 +260,22 @@ def _compute_open_amount_usd(
     paper_equity: Decimal,
     deployed_usd: Decimal,
     free_credit: Decimal,
+    managed_open_value_usd: Decimal = Decimal("0"),
 ) -> tuple[Decimal, str | None]:
     sleeve_cap = ETORO_SLEEVE_BUDGETS[owner_id]
     if paper_equity <= Decimal("0") or paper_notional <= Decimal("0"):
         return Decimal("0"), "Non-positive paper equity or trade notional"
+    sleeve_count = Decimal(max(1, len(ETORO_SLEEVE_BUDGETS)))
+    live_sleeve_equity = min(sleeve_cap, max(Decimal("0"), (free_credit + managed_open_value_usd) / sleeve_count))
     weight = min(Decimal("1"), paper_notional / paper_equity)
-    target = (sleeve_cap * weight).quantize(_CENT, rounding=ROUND_DOWN)
+    target = (live_sleeve_equity * weight).quantize(_CENT, rounding=ROUND_DOWN)
     sleeve_room = max(Decimal("0"), sleeve_cap - deployed_usd)
     spendable_credit = max(Decimal("0"), free_credit - ETORO_CASH_RESERVE_BUFFER_USD)
     amount = min(target, sleeve_room, spendable_credit, ETORO_MAX_ORDER_USD).quantize(_CENT, rounding=ROUND_DOWN)
     if amount < ETORO_MIN_ORDER_USD:
         return Decimal("0"), (
             f"Sized ${amount} below minimum ${ETORO_MIN_ORDER_USD} "
-            f"(target=${target}, sleeve_room=${sleeve_room}, credit=${free_credit})"
+            f"(target=${target}, sleeve_eq=${live_sleeve_equity}, sleeve_room=${sleeve_room}, credit=${free_credit})"
         )
     return amount, None
 
@@ -236,7 +287,8 @@ def _handle_open_trade(
     trade: dict[str, Any],
     portfolio: dict[str, Any],
     free_credit: Decimal,
-) -> tuple[str, Decimal]:
+    managed_open_value_usd: Decimal = Decimal("0"),
+) -> tuple[str, Decimal, Decimal]:
     mode = client.mode
     trade_id = str(trade["id"])
     owner_id = str(portfolio["owner_id"])
@@ -256,7 +308,7 @@ def _handle_open_trade(
                 execution_action="OPEN_LONG",
                 reason=f"Shorting disabled for sleeve {owner_id}",
             )
-            return "skipped", free_credit
+            return "skipped", free_credit, managed_open_value_usd
         exec_ticker = ETORO_SHORT_PROXY_MAP.get(source_ticker)
         if not exec_ticker:
             _record_skipped(
@@ -270,7 +322,7 @@ def _handle_open_trade(
                 execution_action="OPEN_LONG",
                 reason=f"No inverse-ETF proxy configured for short {source_ticker}",
             )
-            return "skipped", free_credit
+            return "skipped", free_credit, managed_open_value_usd
     else:
         exec_ticker = source_ticker
 
@@ -287,7 +339,7 @@ def _handle_open_trade(
             execution_action="OPEN_LONG",
             reason=f"Instrument {exec_ticker} not tradable on eToro",
         )
-        return "skipped", free_credit
+        return "skipped", free_credit, managed_open_value_usd
 
     deployed = _sleeve_deployed_usd(sb, mode, owner_id)
     paper_notional = _dec(trade.get("quantity")) * _dec(trade.get("price"))
@@ -298,6 +350,7 @@ def _handle_open_trade(
         paper_equity=paper_equity,
         deployed_usd=deployed,
         free_credit=free_credit,
+        managed_open_value_usd=managed_open_value_usd,
     )
     if skip_reason is not None:
         _record_skipped(
@@ -311,7 +364,7 @@ def _handle_open_trade(
             execution_action="OPEN_LONG",
             reason=skip_reason,
         )
-        return "skipped", free_credit
+        return "skipped", free_credit, managed_open_value_usd
 
     req_id = _deterministic_request_id(mode, trade_id)
     claimed = _claim_order_row(
@@ -332,7 +385,7 @@ def _handle_open_trade(
         },
     )
     if claimed is None:
-        return "duplicate", free_credit
+        return "duplicate", free_credit, managed_open_value_usd
 
     try:
         res = client.open_long_by_amount(instrument_id=instrument_id, amount_usd=amount_usd, request_id=req_id)
@@ -343,7 +396,7 @@ def _handle_open_trade(
             str(claimed["id"]),
             {"status": EtoroOrderStatus.ERROR.value, "error_message": str(exc)[:240]},
         )
-        return "error", free_credit
+        return "error", free_credit, managed_open_value_usd
 
     try:
         _update_order_row(
@@ -374,7 +427,7 @@ def _handle_open_trade(
         amount_usd,
         res.order_id,
     )
-    return "submitted", max(Decimal("0"), free_credit - amount_usd)
+    return "submitted", max(Decimal("0"), free_credit - amount_usd), managed_open_value_usd + amount_usd
 
 
 def _paper_remaining_qty(sb: Any, portfolio_id: str, ticker: str) -> Decimal:
@@ -400,6 +453,7 @@ def _handle_close_trade(
     trade: dict[str, Any],
     portfolio: dict[str, Any],
     now: datetime,
+    live_positions: dict[int, dict[str, Any]],
 ) -> str:
     mode = client.mode
     trade_id = str(trade["id"])
@@ -426,13 +480,33 @@ def _handle_close_trade(
         )
         return "deferred"
 
-    open_rows = _load_open_managed_rows(
+    db_open_rows = _load_open_managed_rows(
         sb,
         mode=mode,
         owner_id=owner_id,
         source_ticker=source_ticker,
         entry_signal=entry_signal,
     )
+    # Cross-check live eToro positions: if a managed positionID is gone on eToro
+    # (closed manually in app / stopped out), reconcile it closed locally instead of sending a close.
+    open_rows: list[dict[str, Any]] = []
+    for row in db_open_rows:
+        pos_id = int(row["etoro_position_id"])
+        if pos_id in live_positions:
+            open_rows.append(row)
+        else:
+            logger.info(
+                "[eToro:%s] Managed position %s (%s %s) missing on eToro; marking closed locally",
+                mode,
+                pos_id,
+                owner_id,
+                source_ticker,
+            )
+            _update_order_row(
+                sb,
+                str(row["id"]),
+                {"closed_at": now.isoformat(), "remaining_units": 0.0, "remaining_amount_usd": 0.0},
+            )
     if not open_rows:
         _record_skipped(
             sb,
@@ -443,7 +517,7 @@ def _handle_close_trade(
             source_signal=signal,
             execution_ticker=exec_ticker,
             execution_action="CLOSE_POSITION",
-            reason=f"No managed open eToro position for {owner_id}/{source_ticker} ({entry_signal})",
+            reason=f"No live managed open eToro position for {owner_id}/{source_ticker} ({entry_signal})",
         )
         return "skipped"
 
@@ -599,7 +673,10 @@ def mirror_recent_trades(
     if not pending_trades:
         return {"submitted": 0, "skipped": 0, "errors": 0}
 
-    free_credit = _dec(client.get_portfolio().get("credit"))
+    snapshot = client.get_portfolio()
+    free_credit = _dec(snapshot.get("credit"))
+    live_positions = _live_position_map(snapshot)
+    managed_open_value_usd = _managed_open_value_usd(sb, client.mode, live_positions)
     counts = {"submitted": 0, "skipped": 0, "errors": 0}
 
     for trade in pending_trades:
@@ -608,11 +685,23 @@ def mirror_recent_trades(
             continue
         signal = str(trade.get("signal") or "").strip().upper()
         if signal in ("BUY", "SHORT"):
-            outcome, free_credit = _handle_open_trade(
-                sb, client, trade=trade, portfolio=portfolio, free_credit=free_credit
+            outcome, free_credit, managed_open_value_usd = _handle_open_trade(
+                sb,
+                client,
+                trade=trade,
+                portfolio=portfolio,
+                free_credit=free_credit,
+                managed_open_value_usd=managed_open_value_usd,
             )
         elif signal in ("SELL", "COVER"):
-            outcome = _handle_close_trade(sb, client, trade=trade, portfolio=portfolio, now=now)
+            outcome = _handle_close_trade(
+                sb,
+                client,
+                trade=trade,
+                portfolio=portfolio,
+                now=now,
+                live_positions=live_positions,
+            )
         else:
             continue
 

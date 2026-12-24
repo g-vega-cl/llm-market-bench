@@ -146,14 +146,24 @@ class EtoroClient:
             raise EtoroAPIError(resp.status_code, f"Invalid JSON response: {exc}") from exc
 
     def get_portfolio(self) -> dict[str, Any]:
-        """Fetch account credit (free cash), open positions, and pending orders."""
+        """Fetch account credit (free cash), open positions, and pending orders (fail-closed)."""
         path = f"/trading/info/{self._mode_segment()}portfolio"
         _, payload = self._request_json("GET", path)
-        cp = payload.get("clientPortfolio", payload) if isinstance(payload, dict) else {}
+        if not isinstance(payload, dict):
+            raise EtoroAPIError(200, "Malformed portfolio response: expected JSON object")
+        cp = payload.get("clientPortfolio", payload)
+        if not isinstance(cp, dict):
+            raise EtoroAPIError(200, "Malformed portfolio response: clientPortfolio is not an object")
+        credit = _to_decimal(cp.get("credit"))
+        if credit is None:
+            raise EtoroAPIError(200, "Malformed portfolio response: missing credit")
+        positions = cp.get("positions")
+        if not isinstance(positions, list):
+            raise EtoroAPIError(200, "Malformed portfolio response: missing or non-list positions")
         return {
-            "credit": _to_decimal(cp.get("credit")) or Decimal("0"),
+            "credit": credit,
             "bonus_credit": _to_decimal(cp.get("bonusCredit")) or Decimal("0"),
-            "positions": list(cp.get("positions") or []),
+            "positions": list(positions),
             "orders": list(cp.get("orders") or []),
         }
 

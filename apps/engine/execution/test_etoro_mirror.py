@@ -152,6 +152,7 @@ class _FakeEtoroClient:
         self._next_pid += 1
         pid = self._next_pid
         self.opened.append({"instrument_id": instrument_id, "amount_usd": amount_usd, "request_id": request_id})
+        self.personal_positions.append({"positionID": pid, "instrumentID": instrument_id, "amount": float(amount_usd)})
         self.order_responses.setdefault(
             oid,
             EtoroOrderResult(
@@ -427,6 +428,7 @@ def test_partial_sell_deducts_proportional_units():
         }
     )
     client = _FakeEtoroClient(mode="demo")
+    client.personal_positions.append({"positionID": 777001, "instrumentID": 4236, "amount": 300.0})
     res = mirror_recent_trades(db, client, now=now, start_at="2026-12-24T15:00:00+00:00")
     assert res["submitted"] == 1
     assert client.closed[0]["position_id"] == 777001

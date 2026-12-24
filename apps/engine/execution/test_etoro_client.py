@@ -259,3 +259,25 @@ def test_explicit_http_error_handling(code: int):
     with pytest.raises(EtoroAPIError) as exc_info:
         client.get_portfolio()
     assert exc_info.value.status_code == code
+
+
+@pytest.mark.parametrize(
+    "bad_body",
+    [
+        "null",
+        "[]",
+        "{}",
+        '{"clientPortfolio": null}',
+        '{"clientPortfolio": {}}',
+        '{"clientPortfolio": {"credit": 100.0}}',
+        '{"clientPortfolio": {"credit": 100.0, "positions": null}}',
+        '{"clientPortfolio": {"positions": []}}',
+    ],
+)
+def test_get_portfolio_fails_closed_on_malformed_200_payload(bad_body: str):
+    client = _make_client(
+        lambda req: httpx.Response(200, text=bad_body, headers={"content-type": "application/json"}),
+        mode="demo",
+    )
+    with pytest.raises(EtoroAPIError, match="Malformed portfolio response"):
+        client.get_portfolio()

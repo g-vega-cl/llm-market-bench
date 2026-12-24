@@ -133,7 +133,9 @@ def sync_initial_holdings(
         _compute_open_amount_usd,
         _dec,
         _handle_open_trade,
+        _live_position_map,
         _load_allowlisted_portfolios,
+        _managed_open_value_usd,
         _sleeve_deployed_usd,
     )
 
@@ -154,7 +156,10 @@ def sync_initial_holdings(
     if holdings is None:
         raise RuntimeError(f"Failed to load portfolio_positions for {owner_id}")
     paper_equity = _dec(portfolio.get("total_equity"))
-    free_credit = _dec(client.get_portfolio().get("credit"))
+    snapshot = client.get_portfolio()
+    free_credit = _dec(snapshot.get("credit"))
+    live_positions = _live_position_map(snapshot)
+    managed_open_value_usd = _managed_open_value_usd(sb, client.mode, live_positions)
     deployed = _sleeve_deployed_usd(sb, client.mode, owner_id)
 
     planned: list[dict[str, Any]] = []
@@ -173,6 +178,7 @@ def sync_initial_holdings(
             paper_equity=paper_equity,
             deployed_usd=deployed,
             free_credit=free_credit,
+            managed_open_value_usd=managed_open_value_usd,
         )
         sync_trade_id = str(uuid5(_ETORO_NS, f"initial-sync|{client.mode}|{owner_id}|{ticker}"))
         planned.append(
@@ -186,6 +192,7 @@ def sync_initial_holdings(
         if not confirm:
             deployed += amount_usd
             free_credit = max(Decimal("0"), free_credit - amount_usd)
+            managed_open_value_usd += amount_usd
             continue
 
         fake_trade = {
@@ -196,8 +203,13 @@ def sync_initial_holdings(
             "quantity": float(qty),
             "price": float(cost),
         }
-        outcome, free_credit = _handle_open_trade(
-            sb, client, trade=fake_trade, portfolio=portfolio, free_credit=free_credit
+        outcome, free_credit, managed_open_value_usd = _handle_open_trade(
+            sb,
+            client,
+            trade=fake_trade,
+            portfolio=portfolio,
+            free_credit=free_credit,
+            managed_open_value_usd=managed_open_value_usd,
         )
         if outcome == "submitted":
             submitted += 1

@@ -431,7 +431,7 @@ describe('PortfolioTrustAuditsTable', () => {
             .filter((button) => button.closest('thead') !== null);
         expect(headers).toHaveLength(7);
         for (const header of headers) {
-            expect(header).toHaveClass('w-full', 'h-16');
+            expect(header).toHaveClass('w-full', 'h-22');
         }
     });
 });

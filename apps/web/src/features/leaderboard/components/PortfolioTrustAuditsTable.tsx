@@ -386,7 +386,7 @@ export function PortfolioTrustAuditsTable({
                                             size="sm"
                                             colorScheme="neutral"
                                             onClick={() => handleSort(column)}
-                                            className="select-none w-full h-16"
+                                            className="select-none w-full h-22"
                                         >
                                             <span className="leading-tight">{column.label}</span>
                                             <span aria-hidden="true">

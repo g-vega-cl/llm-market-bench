@@ -274,5 +274,35 @@ describe('Design Variant Budget (max two variants per component)', () => {
                 .map((f) => relative(REPO_ROOT, f));
             expect(offenders, `marketing buzzwords found in: ${offenders.join(', ')}`).toEqual([]);
         });
+
+        it('bans new thick left accent stripes (border-l-2/4/8) outside legacy allowlist', () => {
+            // 2-sided Voxel bevel highlights (`border-t-* border-l-*`) stay permitted.
+            // Shrink this allowlist as existing sites migrate to neutral dividers or `.voxel-trough`.
+            const legacyLeftAccentFiles = new Set([
+                'apps/web/src/components/ThoughtProcessFlow.tsx',
+                'apps/web/src/components/ui/markdown-blocks.tsx',
+                'apps/web/src/features/autoresearch/components/DailyScoreDisplay.tsx',
+                'apps/web/src/features/autoresearch/components/PromptChanges.tsx',
+                'apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx',
+                'apps/web/src/features/chat/ChatInterface.tsx',
+                'apps/web/src/features/chat/PromoteMemoryPanel.tsx',
+                'apps/web/src/features/daily-predictions/components/DailyScoreBreakdown.tsx',
+                'apps/web/src/features/daily-predictions/pages/DailyPredictionsBacktestPage.tsx',
+                'apps/web/src/features/home/components/ConsoleQueueCard.tsx',
+                'apps/web/src/features/memories/pages/EventChainPage.tsx',
+                'apps/web/src/features/reasoning/components/FormattedContent.tsx',
+                'apps/web/src/features/reasoning/components/HumanFriendlyPrompt.tsx',
+                'apps/web/src/features/reasoning/pages/ReasoningPage.tsx',
+                'apps/web/src/shared/auth/components/Auth.tsx',
+            ]);
+            const leftStripeOffenders = sourceFiles()
+                .filter((f) => /\bborder-l-(?:2|4|8)\b/.test(read(f)))
+                .map((f) => relative(REPO_ROOT, f))
+                .filter((rel) => !legacyLeftAccentFiles.has(rel));
+            expect(
+                leftStripeOffenders,
+                `new border-l-2/4/8 left accent stripes found in: ${leftStripeOffenders.join(', ')}`,
+            ).toEqual([]);
+        });
     });
 });

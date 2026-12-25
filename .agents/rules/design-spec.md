@@ -67,7 +67,7 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
 
 1. Use `Skeleton` (`text | block | card | row`, `animate-pulse motion-reduce:animate-none`, `aria-hidden="true"`) and `LoadingBoundary`.
 2. Ban `LoadingSpinner` and `animate-spin`; use `Button[isLoading]` (`aria-busy="true"`).
-3. Enforce Core Web Vitals p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`.
+3. Enforce Core Web Vitals p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` ([[concepts/core-web-vitals]]).
 
 ## 8. Zero floating tooltips & print-ink charts
 

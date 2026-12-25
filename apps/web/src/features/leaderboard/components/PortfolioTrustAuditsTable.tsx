@@ -20,7 +20,12 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import * as React from 'react';
 import { isLlmOwnerId } from '~/config/models';
 import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
-import { isArenaEligible, rankTrustAudits, VERDICT_TIER } from '../lib/arena-timeline';
+import {
+    isArenaEligible,
+    rankTrustAudits,
+    VERDICT_LABEL,
+    VERDICT_TIER,
+} from '../lib/arena-timeline';
 import { getModelDisplayInfo } from '../lib/model-helper';
 import { summarizeCohortDistribution } from './CohortDistributionPlot';
 
@@ -256,11 +261,11 @@ function AuditTableRow({
                             size="xs"
                             className="whitespace-nowrap"
                         >
-                            {audit.verdict}
+                            {VERDICT_LABEL[audit.verdict]}
                         </Badge>
                     ) : (
                         <span className="text-xs font-normal uppercase tracking-wider text-muted whitespace-nowrap">
-                            {audit.verdict}
+                            {VERDICT_LABEL[audit.verdict]}
                         </span>
                     )}
                     <span aria-hidden="true" className="text-muted font-mono">
@@ -365,7 +370,7 @@ export function PortfolioTrustAuditsTable({
             ? [{ value: 'PROMOTED' as const, label: `Promoted (${counts.promoted})` }]
             : []),
         { value: 'CLEARED', label: `Arena bar (${counts.cleared})` },
-        { value: 'NO EDGE', label: `No Edge (${counts.noEdge})` },
+        { value: 'NO EDGE', label: `${VERDICT_LABEL['NO EDGE']} (${counts.noEdge})` },
         { value: 'COLLECTING DATA', label: `Collecting (${counts.collecting})` },
     ];
 

@@ -11,6 +11,7 @@ import {
     isArenaEligible,
     MUTED_SERIES_COLOR,
     rankTrustAudits,
+    VERDICT_LABEL,
 } from './arena-timeline';
 
 const BASE_PAYLOAD: ArenaPayload = {
@@ -432,5 +433,14 @@ describe('arena-timeline', () => {
         expect(colors.p1.stroke).not.toBe(MUTED_SERIES_COLOR.stroke);
         expect(colors.p5.stroke).not.toBe(MUTED_SERIES_COLOR.stroke);
         expect(colors.p6).toEqual(MUTED_SERIES_COLOR);
+    });
+
+    it('renders the NO EDGE verdict with the UNPROVEN display label', () => {
+        expect(VERDICT_LABEL).toEqual({
+            PROMOTED: 'PROMOTED',
+            'COLLECTING DATA': 'COLLECTING DATA',
+            'NO EDGE': 'UNPROVEN',
+            DECAYING: 'DECAYING',
+        });
     });
 });

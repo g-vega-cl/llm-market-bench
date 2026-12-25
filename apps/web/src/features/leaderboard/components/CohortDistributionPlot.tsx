@@ -3,6 +3,7 @@ import { Skeleton } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
 import { useChartFrameSize } from '~/features/portfolios/lib/use-chart-frame-size';
+import { VERDICT_LABEL } from '../lib/arena-timeline';
 
 export const PLOT_HEIGHT = 140;
 export const PAD_X = 24;
@@ -220,7 +221,7 @@ function CohortDotMarker({
             role="option"
             tabIndex={0}
             aria-selected={isSelected}
-            aria-label={`${dot.name}, ${formatSignedPct(dot.excessReturnPct)} vs SPY, ${dot.verdict}`}
+            aria-label={`${dot.name}, ${formatSignedPct(dot.excessReturnPct)} vs SPY, ${VERDICT_LABEL[dot.verdict]}`}
             className="cursor-pointer focus:outline-none"
             onClick={() => onSelect(dot.portfolioId)}
             onFocus={() => onSelect(dot.portfolioId)}
@@ -260,7 +261,7 @@ function CohortReadoutBar({ item }: { item: CohortDotItem }) {
                     {formatSignedPct(item.excessReturnPct)} vs SPY
                 </span>
                 <span className="text-muted tabular-nums whitespace-nowrap">
-                    {item.liveDays} {sessionLabel} · {item.verdict}
+                    {item.liveDays} {sessionLabel} · {VERDICT_LABEL[item.verdict]}
                 </span>
             </div>
             <Link

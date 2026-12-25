@@ -9,6 +9,7 @@ import {
     type ArenaFrame,
     filterArenaEligibleAudits,
     type SpyBenchmarkPoint,
+    VERDICT_LABEL,
 } from '../lib/arena-timeline';
 import {
     formatLedgerMatchPct,
@@ -103,7 +104,9 @@ function ArenaSignificanceBanner({
                 <span className="whitespace-nowrap">
                     Chance it's luck {sig.best.pSeq.toFixed(3)}
                 </span>
-                <span className="whitespace-nowrap">{noEdge} NO EDGE</span>
+                <span className="whitespace-nowrap">
+                    {noEdge} {VERDICT_LABEL['NO EDGE']}
+                </span>
                 <span className="whitespace-nowrap">{collecting} COLLECTING</span>
             </div>
             {next && nextName && nextVerdict ? (

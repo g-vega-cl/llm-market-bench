@@ -141,9 +141,13 @@ describe('PortfolioTrustAuditsTable', () => {
 
         const table = screen.getByRole('table');
         const gateSelect = screen.getByLabelText('Filter by verdict gate');
+        expect(screen.getByRole('option', { name: 'UNPROVEN (1)' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'No Edge (1)' })).not.toBeInTheDocument();
         fireEvent.change(gateSelect, { target: { value: 'NO EDGE' } });
         expect(within(table).queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
         expect(within(table).getByText('Sys Sector Uncorr 7d')).toBeInTheDocument();
+        expect(within(table).getByText('UNPROVEN')).toBeInTheDocument();
+        expect(within(table).queryByText('NO EDGE')).not.toBeInTheDocument();
 
         fireEvent.change(gateSelect, { target: { value: 'ALL' } });
         fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));

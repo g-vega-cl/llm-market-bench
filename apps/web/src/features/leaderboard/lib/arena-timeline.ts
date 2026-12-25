@@ -79,6 +79,13 @@ export const VERDICT_TIER: Record<StrategyTrustVerdict, number> = {
     DECAYING: 3,
 };
 
+export const VERDICT_LABEL: Record<StrategyTrustVerdict, string> = {
+    PROMOTED: 'PROMOTED',
+    'COLLECTING DATA': 'COLLECTING DATA',
+    'NO EDGE': 'UNPROVEN',
+    DECAYING: 'DECAYING',
+};
+
 function compareNumbersDesc(a: number, b: number): number {
     return b - a;
 }

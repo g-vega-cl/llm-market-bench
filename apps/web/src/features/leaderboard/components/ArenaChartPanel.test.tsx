@@ -185,6 +185,8 @@ describe('ArenaChartPanel', () => {
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent(
             "Chance it's luck 0.450",
         );
+        expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('1 UNPROVEN');
+        expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('NO EDGE');
         expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('72/163');
         expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('p_seq');
         expect(screen.queryByText('SPY = 0.0% BENCHMARK')).not.toBeInTheDocument();

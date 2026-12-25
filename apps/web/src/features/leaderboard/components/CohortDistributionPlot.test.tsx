@@ -179,6 +179,10 @@ describe('CohortDistributionPlot component', () => {
         expect(readout).toHaveTextContent('+12.40% vs SPY');
         expect(readout).toHaveTextContent('84 sessions');
         expect(readout.querySelector('a')).toHaveAttribute('href', '/portfolios/p-win');
+        expect(screen.getByTestId('cohort-dot-p-loss')).toHaveAttribute(
+            'aria-label',
+            'Llama Scout, -5.30% vs SPY, UNPROVEN',
+        );
 
         // Clicking or pressing Enter on another dot triggers selection.
         fireEvent.click(screen.getByTestId('cohort-dot-p-loss'));

@@ -175,10 +175,9 @@ describe('HomepageHeaderBar', () => {
         expect(link).not.toHaveClass('ml-auto');
     });
 
-    it('keeps Best/Avg/Med in one non-wrapping group outside the basis label', () => {
+    it('groups the basis label with the metrics so mobile rows put the label on its own line', () => {
         render(<HomepageHeaderBar stats={STATS} />);
 
-        const bar = screen.getByTestId('homepage-header-bar');
         const group = screen.getByTestId('homepage-header-metrics');
         expect(group).toHaveClass('inline-flex');
         expect(group).not.toHaveClass('flex-wrap');
@@ -186,10 +185,15 @@ describe('HomepageHeaderBar', () => {
         expect(group).toHaveTextContent('Avg +6.49%');
         expect(group).toHaveTextContent('Med +6.60%');
         expect(group).not.toHaveTextContent('excess vs SPY');
-        const cohortLabel = Array.from(bar.children).find((child) =>
+        const stats = screen.getByTestId('homepage-header-stats');
+        expect(stats).toHaveClass('flex-wrap');
+        expect(stats).toContainElement(group);
+        const cohortLabel = Array.from(stats.children).find((child) =>
             child.textContent?.includes("6 books' excess vs SPY:"),
         );
         expect(cohortLabel).toBeDefined();
         expect(group.contains(cohortLabel as Node)).toBe(false);
+        const toggle = screen.getByRole('group', { name: 'Time window' });
+        expect(stats.contains(toggle)).toBe(false);
     });
 });

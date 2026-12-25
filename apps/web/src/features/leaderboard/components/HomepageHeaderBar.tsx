@@ -82,28 +82,37 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                     ))}
                 </fieldset>
 
-                <span key={`cohort-${windowDays}`} className={`whitespace-nowrap${statSwapClass}`}>
-                    <span className="sr-only">Active portfolios: </span>
-                    {cohortLabel}
-                </span>
-
-                {/* One flex item so wrapped rows keep Best/Avg/Med together instead of splitting them around the basis label. */}
-                <span
-                    data-testid="homepage-header-metrics"
-                    className="inline-flex items-center gap-x-4"
+                {/* One wrapping item: holds the label + metrics together so a narrow bar gives the label its own row rather than stranding it beside the toggle. */}
+                <div
+                    data-testid="homepage-header-stats"
+                    className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0"
                 >
-                    {metrics.map((metric) => (
-                        <span
-                            key={`${metric.label}-${windowDays}`}
-                            className={`whitespace-nowrap tabular-nums${statSwapClass}`}
-                        >
-                            {metric.label}{' '}
-                            <span className={toneClass(metric.value)}>
-                                {formatSignedPct(metric.value)}
+                    <span
+                        key={`cohort-${windowDays}`}
+                        className={`whitespace-nowrap${statSwapClass}`}
+                    >
+                        <span className="sr-only">Active portfolios: </span>
+                        {cohortLabel}
+                    </span>
+
+                    {/* One flex item so wrapped rows keep Best/Avg/Med together instead of splitting them around the basis label. */}
+                    <span
+                        data-testid="homepage-header-metrics"
+                        className="inline-flex items-center gap-x-4"
+                    >
+                        {metrics.map((metric) => (
+                            <span
+                                key={`${metric.label}-${windowDays}`}
+                                className={`whitespace-nowrap tabular-nums${statSwapClass}`}
+                            >
+                                {metric.label}{' '}
+                                <span className={toneClass(metric.value)}>
+                                    {formatSignedPct(metric.value)}
+                                </span>
                             </span>
-                        </span>
-                    ))}
-                </span>
+                        ))}
+                    </span>
+                </div>
 
                 <a
                     href="#trust-audits"

@@ -43,9 +43,6 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     const [hasSwitched, setHasSwitched] = React.useState(false);
     const stat = findStat(stats, windowDays);
     const statSwapClass = hasSwitched ? ' header-stat-swap' : '';
-    const cohortSize = stat?.cohortSize ?? 0;
-    const cohortLabel =
-        cohortSize === 1 ? "1 book's excess vs SPY:" : `${cohortSize} books' excess vs SPY:`;
     const metrics: Array<{ label: string; value: number | null }> = [
         { label: 'Best', value: stat?.bestExcessPct ?? null },
         { label: 'Avg', value: stat?.avgExcessPct ?? null },
@@ -82,20 +79,14 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                     ))}
                 </fieldset>
 
-                {/* One wrapping item: holds the label + metrics together so a narrow bar gives the label its own row rather than stranding it beside the toggle. */}
+                {/* One wrapping item: compact basis label + metrics so narrow bars keep the basis beside Best/Avg/Med instead of the toggle. */}
                 <div
                     data-testid="homepage-header-stats"
                     className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0"
                 >
-                    <span
-                        key={`cohort-${windowDays}`}
-                        className={`whitespace-nowrap${statSwapClass}`}
-                    >
-                        <span className="sr-only">Active portfolios: </span>
-                        {cohortLabel}
-                    </span>
+                    <span className="whitespace-nowrap">vs SPY</span>
 
-                    {/* One flex item so wrapped rows keep Best/Avg/Med together instead of splitting them around the basis label. */}
+                    {/* One flex item so wrapped rows keep Best/Avg/Med together. */}
                     <span
                         data-testid="homepage-header-metrics"
                         className="inline-flex items-center gap-x-4"

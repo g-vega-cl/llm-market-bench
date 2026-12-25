@@ -269,7 +269,8 @@ describe('LeaderboardPage live Top-5 arena', () => {
         expect(screen.queryByText(/Alpaca paper accounts vs SPY/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/real capital/i)).not.toBeInTheDocument();
         expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('Best +13.62%');
-        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent(
+        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('vs SPY');
+        expect(screen.getByTestId('homepage-header-bar')).not.toHaveTextContent(
             "24 books' excess vs SPY:",
         );
         expect(screen.getByTestId('homepage-header-bar')).not.toHaveTextContent('SPY: -5.86%');

@@ -5,11 +5,14 @@ on day T+N must never inherit the quote from the day it happens to execute.
 """
 
 from collections.abc import Awaitable, Callable
-from datetime import date
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from core.config import logger
 from core.db import get_db_client
+
+ET_TZ = ZoneInfo("America/New_York")
 
 QuoteFetcher = Callable[[list[str]], Awaitable[dict[str, Any]]]
 
@@ -81,7 +84,7 @@ async def resolve_entry_prices(
     """
     wanted = sorted({str(t).upper() for t in tickers if t})
     session_date = session_date[:10]
-    today = (today or date.today().isoformat())[:10]
+    today = (today or datetime.now(ET_TZ).date().isoformat())[:10]
 
     if session_date == today:
         quotes = await (quote_fetcher or _live_quotes)(wanted)

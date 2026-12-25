@@ -467,6 +467,26 @@ async def get_daily_market_context(
     return full_text
 
 
+def _daily_model_configs() -> list[dict[str, str]]:
+    """Return enabled arena models; Jev is omitted when OpenRouter is unconfigured."""
+    models = [
+        {"name": DEEPSEEK_FLASH_MODEL, "type": "instructor", "provider": "deepseek"},
+        {"name": MINIMAX_MODEL, "type": "minimax", "provider": "minimax"},
+    ]
+    if OPENROUTER_API_KEY:
+        models.append({"name": JEV_MODEL, "type": "jev", "provider": "openrouter"})
+    return models
+
+
+class DailyPredictionIncompleteError(RuntimeError):
+    """Raised when at least one enabled arena model failed to produce a prediction."""
+
+    def __init__(self, failures: list[str], results: list[dict]):
+        super().__init__(f"Incomplete daily prediction: failed models={failures}")
+        self.failures = failures
+        self.results = results
+
+
 async def _can_run_daily_prediction(now_et: datetime, today, ticker: str) -> bool:
     from execution.market_data import MarketDataManager
 
@@ -494,17 +514,29 @@ async def _can_run_daily_prediction(now_et: datetime, today, ticker: str) -> boo
     client = get_db_client()
     existing = (
         client.table("daily_predictions")
-        .select("id")
+        .select("model_name")
         .eq("target_date", today.isoformat())
         .eq("ticker", ticker.upper())
         .execute()
     )
-    if existing and getattr(existing, "data", None) and isinstance(existing.data, list) and len(existing.data) > 0:
+    existing_data = getattr(existing, "data", None)
+    existing_models = {
+        row.get("model_name")
+        for row in (existing_data if isinstance(existing_data, list) else [])
+        if isinstance(row, dict) and row.get("model_name")
+    }
+    expected_models = {cfg["name"] for cfg in _daily_model_configs()}
+    missing_models = expected_models - existing_models
+    if not missing_models:
         logger.warning(
-            f"Daily predictions for {ticker} on {today} already exist in database ({len(existing.data)} records). "
-            f"Refusing to overwrite existing morning predictions. Use --force to override."
+            f"Daily predictions for {ticker} on {today} already exist for all enabled models "
+            f"({sorted(existing_models)}). Refusing to overwrite existing morning predictions. Use --force to override."
         )
         return False
+    if existing_models:
+        logger.info(
+            f"Daily predictions for {ticker} on {today} are incomplete; missing models: {sorted(missing_models)}"
+        )
     return True
 
 
@@ -643,6 +675,19 @@ async def run_daily_prediction(ticker: str = "SPY", force: bool = False) -> list
         return []
 
     client = get_db_client()
+    existing_resp = (
+        client.table("daily_predictions")
+        .select("model_name")
+        .eq("target_date", today.isoformat())
+        .eq("ticker", ticker.upper())
+        .execute()
+    )
+    existing_rows = getattr(existing_resp, "data", None)
+    existing_models = {
+        row.get("model_name")
+        for row in (existing_rows if isinstance(existing_rows, list) else [])
+        if isinstance(row, dict) and row.get("model_name")
+    }
     ctx_res = await get_daily_market_context(ticker=ticker, return_data_record=True)
     if isinstance(ctx_res, tuple) and len(ctx_res) == 2:
         context, data_record = ctx_res
@@ -656,17 +701,17 @@ async def run_daily_prediction(ticker: str = "SPY", force: bool = False) -> list
         f"at 4:00 PM ET today compared to the 9:30 AM ET Open price."
     )
 
-    models = [
-        {"name": DEEPSEEK_FLASH_MODEL, "type": "instructor", "provider": "deepseek"},
-        {"name": MINIMAX_MODEL, "type": "minimax", "provider": "minimax"},
-        {"name": JEV_MODEL, "type": "jev", "provider": "openrouter"},
-    ]
+    models = _daily_model_configs()
 
-    results = []
+    results: list[dict] = []
+    failures: list[str] = []
 
     for model_cfg in models:
         model_name = model_cfg["name"]
         m_type = model_cfg["type"]
+        if not force and model_name in existing_models:
+            logger.info(f"Skipping existing daily prediction for {model_name} on {today} ({ticker}).")
+            continue
         prompt_tag, raw_prompt_content = await fetch_active_daily_prompt(model_name=model_name)
         if m_type not in ("jev", "jev_curated"):
             header, mutable, footer = split_daily_predictor_prompt(raw_prompt_content)
@@ -727,8 +772,11 @@ async def run_daily_prediction(ticker: str = "SPY", force: bool = False) -> list
                 if attempt < 2 and not os.environ.get("PYTEST_CURRENT_TEST"):
                     await asyncio.sleep(2)
         if not success:
+            failures.append(model_name)
             logger.error(f"Daily prediction failed for {model_name} on {ticker} after 3 attempts.")
 
+    if failures:
+        raise DailyPredictionIncompleteError(failures, results)
     return results
 
 

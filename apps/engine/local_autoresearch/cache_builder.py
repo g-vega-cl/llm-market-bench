@@ -10,15 +10,24 @@ import json
 import os
 import sqlite3
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 # Ensure apps/engine root is in path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.config import logger
+from core.config import AUTORESEARCH_MODEL, logger
 
 DEFAULT_CACHE_DB = ".local_autoresearch_cache.db"
+ET_TZ = ZoneInfo("America/New_York")
+
+
+def _et_cutoff_utc_iso(day_str: str, hour: int, minute: int) -> str:
+    """Return an America/New_York wall-clock cutoff as a UTC ISO timestamp."""
+    day = date.fromisoformat(str(day_str)[:10])
+    local = datetime.combine(day, time(hour, minute), tzinfo=ET_TZ)
+    return local.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def init_cache_db(db_path: str = DEFAULT_CACHE_DB) -> None:
@@ -212,26 +221,54 @@ async def build_cache_from_supabase(
     client,
     limit_days: int = 300,
     db_path: str = DEFAULT_CACHE_DB,
+    canonical_model: str | None = None,
 ) -> int:
-    """Extract evaluated historical predictions and point-in-time newsletters from Supabase into local cache."""
+    """Extract evaluated historical predictions and point-in-time newsletters from Supabase into local cache.
+
+    Only rows from one canonical model (AUTORESEARCH_MODEL by default) are cached, so
+    each target_date maps to a deterministic prediction row.
+    """
     init_cache_db(db_path)
+    chosen_model = canonical_model or AUTORESEARCH_MODEL
 
     try:
-        # Read evaluated predictions (SPY only, non-backtest)
-        resp = (
-            client.table("daily_predictions")
-            .select("*")
-            .eq("ticker", "SPY")
-            .eq("status", "evaluated")
-            .order("target_date", desc=True)
-            .limit(limit_days)
-            .execute()
-        )
-        preds = [
-            p
-            for p in (resp.data or [])
-            if not (p.get("prompt_variant_tag") and "backtest" in p["prompt_variant_tag"].lower())
-        ]
+        # Read evaluated predictions (SPY only, canonical model, non-backtest) across
+        # all pages so row count cannot starve distinct trading days.
+        raw_rows: list[dict[str, Any]] = []
+        page_size = 1000
+        offset = 0
+        while True:
+            resp = (
+                client.table("daily_predictions")
+                .select("*")
+                .eq("ticker", "SPY")
+                .eq("status", "evaluated")
+                .eq("model_name", chosen_model)
+                .or_("prompt_variant_tag.is.null,prompt_variant_tag.not.ilike.%backtest%")
+                .order("target_date", desc=True)
+                .order("id", desc=True)
+                .range(offset, offset + page_size - 1)
+                .execute()
+            )
+            page = resp.data or []
+            raw_rows.extend(page)
+            if len(page) < page_size:
+                break
+            offset += page_size
+
+        preds: list[dict[str, Any]] = []
+        seen_dates: set[str] = set()
+        for p in raw_rows:
+            tag = p.get("prompt_variant_tag")
+            if tag and "backtest" in str(tag).lower():
+                continue
+            target_date = str(p.get("target_date"))
+            if target_date in seen_dates:
+                continue
+            seen_dates.add(target_date)
+            preds.append(p)
+            if len(preds) >= limit_days:
+                break
         if not preds:
             logger.warning("No evaluated daily predictions found in Supabase.")
             return 0
@@ -243,11 +280,14 @@ async def build_cache_from_supabase(
             t_date = p["target_date"]
 
             # Pull newsletters strictly prior to 09:15 ET on target_date
+            target_day = date.fromisoformat(str(t_date)[:10])
+            window_start = _et_cutoff_utc_iso((target_day - timedelta(days=1)).isoformat(), 20, 0)
+            cutoff_end = _et_cutoff_utc_iso(t_date, 9, 15)
             news_resp = (
                 client.table("newsletter_snapshots")
                 .select("sender, subject, content, date")
-                .gte("date", f"{t_date}T00:00:00Z")
-                .lte("date", f"{t_date}T13:15:00Z")  # 09:15 AM ET is 13:15 UTC (or 14:15 daylight)
+                .gte("date", window_start)
+                .lte("date", cutoff_end)
                 .limit(20)
                 .execute()
             )
@@ -255,14 +295,19 @@ async def build_cache_from_supabase(
 
             day_rec = extract_features_from_prediction_record(p, newsletters=raw_news)
 
-            # Fallback for synthetic newsletter if not captured in legacy market_context
+            # Fallback for synthetic newsletter if not captured in legacy market_context.
+            # The open briefing workflow dispatches at 09:17 ET and lands before the 09:30 ET open.
             if not day_rec.get("synthetic_newsletter"):
                 try:
+                    day_start = _et_cutoff_utc_iso(t_date, 0, 0)
+                    open_briefing_cutoff = _et_cutoff_utc_iso(t_date, 9, 30)
                     gen_resp = (
                         client.table("generated_newsletters")
                         .select("summary, bullet_points, content")
-                        .gte("created_at", f"{t_date}T00:00:00")
-                        .lte("created_at", f"{t_date}T23:59:59")
+                        .eq("session", "open")
+                        .gte("created_at", day_start)
+                        .lte("created_at", open_briefing_cutoff)
+                        .order("created_at", desc=True)
                         .limit(1)
                         .execute()
                     )
@@ -400,8 +445,8 @@ def _build_single_cache_day(
         f"- Prior Session VWAP: ${p_vwap:.2f} | CLV: {clv:+.2f}"
     )
 
-    cutoff_start = f"{prev_date}T20:00:00Z"
-    cutoff_end = f"{t_date}T13:15:00Z"
+    cutoff_start = _et_cutoff_utc_iso(prev_date, 20, 0)
+    cutoff_end = _et_cutoff_utc_iso(t_date, 9, 15)
 
     cursor.execute(
         """

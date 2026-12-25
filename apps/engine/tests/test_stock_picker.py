@@ -152,7 +152,7 @@ async def test_run_daily_stock_picker_orchestration():
     mock_db.table().select().eq().eq().execute.return_value = MagicMock(data=[])
 
     # Mock morning newsletter
-    mock_db.table().select().order().limit().execute.return_value = MagicMock(
+    mock_db.table.return_value.select.return_value.eq.return_value.gte.return_value.lte.return_value.order.return_value.limit.return_value.execute.return_value = MagicMock(
         data=[{"content": "Morning briefing: **NVDA** and **TSM** look strong. Watch **ABNB** down."}]
     )
 
@@ -189,3 +189,6 @@ async def test_run_daily_stock_picker_orchestration():
         assert result["target_date"] == "2026-11-12"
         assert result["consensus_basket_id"] == "b-123"
         assert len(result["models_run"]) == 3
+        # Morning briefing cutoff must reach 09:30 ET (14:30 UTC in EST) so 09:17 ET open briefings are included.
+        lte_calls = mock_db.table.return_value.select.return_value.eq.return_value.gte.return_value.lte.call_args_list
+        assert any(call.args == ("created_at", "2026-11-12T14:30:00+00:00") for call in lte_calls)

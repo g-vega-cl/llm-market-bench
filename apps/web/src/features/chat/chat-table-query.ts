@@ -51,7 +51,9 @@ function stripVectorFields(rows: Record<string, unknown>[]): Record<string, unkn
 }
 
 function resolveSafeSelectColumns(tableName: string, requestedCols: unknown): string {
-    const defaultCols = ALLOWED_READ_TABLES[tableName];
+    const defaultCols = Object.hasOwn(ALLOWED_READ_TABLES, tableName)
+        ? ALLOWED_READ_TABLES[tableName]
+        : '';
     const raw = typeof requestedCols === 'string' ? requestedCols.trim() : '';
     if (!raw || raw.includes('*')) {
         return defaultCols;
@@ -166,7 +168,7 @@ export async function executeDatabaseQueryTool(
         };
     }
 
-    if (!(tableName in ALLOWED_READ_TABLES)) {
+    if (!Object.hasOwn(ALLOWED_READ_TABLES, tableName)) {
         return {
             result: JSON.stringify({
                 error: `Table '${tableName}' is not allowed for query_database_table.`,
@@ -178,7 +180,9 @@ export async function executeDatabaseQueryTool(
         };
     }
 
-    const defaultOrderBy = DEFAULT_ORDER_BY_COLUMN[tableName] ?? 'created_at';
+    const defaultOrderBy = Object.hasOwn(DEFAULT_ORDER_BY_COLUMN, tableName)
+        ? DEFAULT_ORDER_BY_COLUMN[tableName]
+        : 'created_at';
     const allowedCols = new Set(
         ALLOWED_READ_TABLES[tableName].split(',').map((c) => c.trim().toLowerCase()),
     );

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from local_autoresearch.cache_builder import (
+    _et_cutoff_utc_iso,
     build_cache_from_raw_db,
     build_cache_from_supabase,
     extract_features_from_prediction_record,
@@ -158,7 +159,9 @@ async def test_build_cache_from_supabase_hermetic(temp_cache_db):
         }
     ]
 
-    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = mock_pred_data
+    mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.or_.return_value.order.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(
+        data=mock_pred_data
+    )
     mock_db.table.return_value.select.return_value.gte.return_value.lte.return_value.limit.return_value.execute.return_value.data = mock_news_data
 
     count = await build_cache_from_supabase(mock_db, limit_days=10, db_path=temp_cache_db)
@@ -329,3 +332,8 @@ def test_build_cache_from_raw_db_populates_macro_calendar_and_proxies(tmp_path):
     assert "2-Year Treasury Yield: 4.15%" in econ
     assert "10Y-2Y Spread" in econ
     assert "215,000" in econ
+
+
+def test_et_cutoff_uses_dst_offset_year_round():
+    assert _et_cutoff_utc_iso("2026-07-01", 9, 15) == "2026-07-01T13:15:00Z"
+    assert _et_cutoff_utc_iso("2026-01-15", 9, 15) == "2026-01-15T14:15:00Z"

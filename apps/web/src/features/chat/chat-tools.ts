@@ -522,9 +522,25 @@ export async function executeChatTool(
     dbClient: unknown,
     userId?: string,
 ): Promise<{ result: string; trace: ToolTrace }> {
-    const executor = TOOL_EXECUTORS[toolName];
-    if (executor) {
-        return await executor(args, dbClient, userId);
+    if (typeof toolName === 'string' && Object.hasOwn(TOOL_EXECUTORS, toolName)) {
+        const executor = TOOL_EXECUTORS[toolName];
+        const output = await executor(args, dbClient, userId);
+        if (
+            output &&
+            typeof output === 'object' &&
+            typeof output.result === 'string' &&
+            output.trace &&
+            typeof output.trace === 'object'
+        ) {
+            return output;
+        }
+        return {
+            result: JSON.stringify({ error: `Tool '${toolName}' returned an invalid result.` }),
+            trace: {
+                tool_name: toolName,
+                summary: `Invalid tool result from '${toolName}'`,
+            },
+        };
     }
     return {
         result: JSON.stringify({ error: `Unknown tool: '${toolName}'` }),

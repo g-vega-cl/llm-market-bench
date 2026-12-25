@@ -19,7 +19,7 @@ export interface AgentQueueStatus {
 export const MAX_QUEUE_MESSAGE_LENGTH = 500;
 
 export function validateQueueMessage(rawMessage: string | null | undefined): string {
-    if (!rawMessage?.trim()) {
+    if (typeof rawMessage !== 'string' || !rawMessage.trim()) {
         throw new Error('Message cannot be empty.');
     }
     const trimmed = rawMessage.trim();
@@ -32,10 +32,11 @@ export function validateQueueMessage(rawMessage: string | null | undefined): str
 export async function handleSubmitAgentQueueQuestion(data: {
     message: string;
 }): Promise<{ success: boolean; item: AgentQueueItem }> {
-    const trimmedMessage = validateQueueMessage(data.message);
+    const trimmedMessage = validateQueueMessage(data?.message);
 
     const { getAuthServerClient } = await import('~/lib/auth');
     const { getDbAdminClient } = await import('~/lib/db');
+    const { assertUserNotBlocked } = await import('~/shared/auth/blocked-identities');
     const authClient = getAuthServerClient();
 
     const { data: authData, error: authError } = await authClient.auth.getUser();
@@ -44,6 +45,7 @@ export async function handleSubmitAgentQueueQuestion(data: {
     if (authError || !user?.id) {
         throw new Error('UNAUTHORIZED: You must be signed in to submit to the queue.');
     }
+    await assertUserNotBlocked(user.id);
 
     const displayName = user.email ? user.email.split('@')[0] : 'Analyst';
 

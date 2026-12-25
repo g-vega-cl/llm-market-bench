@@ -171,11 +171,12 @@ def extract_prompt_preview(messages: list[Any], max_length: int = 60) -> str | N
         text = " ".join(content.split()).strip()
     elif isinstance(content, list):
         parts = [
-            part.get("text", "")
+            part["text"]
             for part in content
             if isinstance(part, dict)
             and part.get("type") == "text"
-            and part.get("text")
+            and isinstance(part.get("text"), str)
+            and part["text"]
         ]
         text = " ".join(" ".join(parts).split()).strip()
     else:
@@ -212,6 +213,10 @@ def normalize_non_streaming_choices(body: Any) -> None:
     """Ensure every choice message carries a string content field."""
     if isinstance(body, dict):
         for choice in body.get("choices", []):
-            msg = choice.get("message", {})
-            if "content" not in msg or msg["content"] is None:
+            if not isinstance(choice, dict):
+                continue
+            msg = choice.get("message")
+            if isinstance(msg, dict) and (
+                "content" not in msg or msg["content"] is None
+            ):
                 msg["content"] = ""

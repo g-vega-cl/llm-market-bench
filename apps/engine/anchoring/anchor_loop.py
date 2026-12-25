@@ -297,14 +297,20 @@ async def run_anchor_loop(
             ):
                 existing = (
                     sb.table("daily_ledger_seals")
-                    .select("session_date")
+                    .select("session_date, base_block_number")
                     .eq("session_date", session_str)
                     .limit(1)
                     .execute()
                 )
-                if not existing.data:
-                    await seal_session(sb, base_client, ots_client, session_date=session_str, seal_kind="daily")
-                sealed_dates.add(session_str)
+                row = existing.data[0] if isinstance(existing.data, list) and existing.data else None
+                if row is None or row.get("base_block_number") is None:
+                    sealed = await seal_session(
+                        sb, base_client, ots_client, session_date=session_str, seal_kind="daily"
+                    )
+                    if isinstance(sealed, dict) and sealed.get("base_block_number") is not None:
+                        sealed_dates.add(session_str)
+                else:
+                    sealed_dates.add(session_str)
 
             now_mono = asyncio.get_running_loop().time()
             if now_mono - last_upgrade_check >= 1800:

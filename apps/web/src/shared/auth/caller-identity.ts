@@ -1,5 +1,6 @@
 import { getAuthServerClient } from '~/lib/auth';
 import { getDbAdminClient } from '~/lib/db';
+import { assertUserNotBlocked } from './blocked-identities';
 import { type EnsureGuestOptions, ensureGuestSession } from './guest-session';
 import { guestOwnerKey, userOwnerKey } from './owner-keys';
 
@@ -17,6 +18,29 @@ export type CallerIdentity =
           balance: number;
       };
 
+export type SignedInCaller = Extract<CallerIdentity, { kind: 'user' }>;
+
+/**
+ * Resolves an authenticated user for signed-in-only server functions. Rejects
+ * anonymous callers before any guest session is created or minted.
+ */
+export async function resolveSignedInCaller(): Promise<SignedInCaller> {
+    const auth = getAuthServerClient();
+    const {
+        data: { user },
+    } = await auth.auth.getUser();
+    if (!user?.id) {
+        throw new Error('Authentication required: sign in with Google to use chat.');
+    }
+    await assertUserNotBlocked(user.id);
+    return {
+        kind: 'user',
+        userId: user.id,
+        ownerKey: userOwnerKey(user.id),
+        email: user.email ?? null,
+    };
+}
+
 /**
  * Resolves the caller as either an authenticated user or a verified guest,
  * failing closed if the user is suspended in `blocked_identities` or if the
@@ -31,19 +55,7 @@ export async function resolveCallerIdentity(
     } = await auth.auth.getUser();
 
     if (user?.id) {
-        const db = getDbAdminClient();
-        const { data: blockedRow } = await db
-            .from('blocked_identities')
-            .select('reason, expires_at')
-            .eq('kind', 'user_id')
-            .eq('identity_hash', user.id)
-            .maybeSingle();
-
-        const row = blockedRow as { reason?: string; expires_at?: string | null } | null;
-        if (row && (!row.expires_at || new Date(row.expires_at).getTime() > Date.now())) {
-            throw new Error(row.reason || 'AI access suspended due to repeated abuse.');
-        }
-
+        await assertUserNotBlocked(user.id);
         return {
             kind: 'user',
             userId: user.id,

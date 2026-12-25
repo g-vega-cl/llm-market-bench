@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NotFound } from '~/components/ui/NotFound';
 import { LlmLogsPage } from '~/features/llm-logs/LlmLogsPage';
 import { canViewLlmLogsFn, fetchLlmLogsFn } from '~/features/llm-logs/llm-logs-server';
@@ -35,25 +35,37 @@ function LlmLogsRouteComponent() {
 
     const [filter, setFilter] = useState<LlmLogsFilter>({ limit: 50, offset: 0 });
     const [data, setData] = useState<LlmLogsResponse | null>(null);
+    const [loadedOffset, setLoadedOffset] = useState<number>(0);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(false);
+    const requestSeqRef = useRef(0);
 
     const loadLogs = useCallback(
         async (activeFilter: LlmLogsFilter) => {
             if (!isAuthorized) return;
+            const requestSeq = ++requestSeqRef.current;
             setIsLoading(true);
             setErrorMessage(null);
             try {
                 const res = await fetchLlmLogsFn({ data: activeFilter });
+                if (requestSeq !== requestSeqRef.current) return;
                 setData(res);
+                setLoadedOffset(res.isFallbackRecentOnly ? 0 : (activeFilter.offset ?? 0));
             } catch (err) {
+                if (requestSeq !== requestSeqRef.current) return;
                 setErrorMessage(err instanceof Error ? err.message : 'Failed to load proxy logs');
             } finally {
-                setIsLoading(false);
+                if (requestSeq === requestSeqRef.current) setIsLoading(false);
             }
         },
         [isAuthorized],
     );
+
+    useEffect(() => {
+        return () => {
+            requestSeqRef.current += 1;
+        };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -86,6 +98,7 @@ function LlmLogsRouteComponent() {
     return (
         <LlmLogsPage
             data={data}
+            loadedOffset={loadedOffset}
             errorMessage={errorMessage}
             isLoading={isLoading}
             filter={filter}

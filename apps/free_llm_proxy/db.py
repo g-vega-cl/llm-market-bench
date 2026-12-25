@@ -71,7 +71,8 @@ class AuditDB:
                 client_ip TEXT,
                 user_agent TEXT,
                 purpose TEXT,
-                prompt_preview TEXT
+                prompt_preview TEXT,
+                billing TEXT DEFAULT 'free'
             )
             """
         )
@@ -106,6 +107,7 @@ class AuditDB:
             )
         if "duration_ms" in added:
             conn.execute("UPDATE call_logs SET duration_ms = latency_ms")
+        self._billing_column_added = "billing" in added
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_call_logs_timestamp ON call_logs(timestamp)"
         )
@@ -191,22 +193,68 @@ class AuditDB:
             conn.close()
         return call_id
 
-    def backfill_paid_billing(self, paid_providers: list[str]) -> int:
-        """Relabel rows from paid providers that the new column defaulted to 'free'."""
+    def backfill_paid_billing(
+        self,
+        paid_providers: list[str],
+        *,
+        provider_configs: dict[str, dict[str, Any]] | None = None,
+        only_if_migrated: bool = False,
+    ) -> int:
+        """Relabel legacy rows from paid providers that the new column defaulted to 'free'.
+
+        Skips plan-included (non-metered) models when ``provider_configs`` is provided so
+        per-model ``free`` rows on hybrid providers like ``opencode-go`` are never clobbered.
+        """
+        if only_if_migrated and not getattr(self, "_billing_column_added", False):
+            return 0
         providers = [p for p in paid_providers if p]
         if not providers:
             return 0
         placeholders = ",".join("?" * len(providers))
         conn = self._get_connection()
-        cursor = conn.execute(
-            f"UPDATE call_logs SET billing = 'paid' "  # noqa: S608 - placeholders only
-            f"WHERE billing = 'free' AND routed_provider IN ({placeholders})",
-            providers,
-        )
-        conn.commit()
-        if self._persistent_conn is None:
-            conn.close()
-        return int(cursor.rowcount or 0)
+        try:
+            if provider_configs is None:
+                cursor = conn.execute(
+                    f"UPDATE call_logs SET billing = 'paid' "  # noqa: S608 - placeholders only
+                    f"WHERE billing = 'free' AND routed_provider IN ({placeholders})",
+                    providers,
+                )
+                updated = int(cursor.rowcount or 0)
+            else:
+                from apps.free_llm_proxy.failover import is_plan_model
+
+                rows = conn.execute(
+                    f"SELECT id, routed_provider, routed_model FROM call_logs "  # noqa: S608 - placeholders only
+                    f"WHERE billing = 'free' AND routed_provider IN ({placeholders})",
+                    providers,
+                ).fetchall()
+                metered_ids = [
+                    row["id"] if isinstance(row, sqlite3.Row) else row[0]
+                    for row in rows
+                    if not is_plan_model(
+                        provider_configs.get(
+                            row["routed_provider"]
+                            if isinstance(row, sqlite3.Row)
+                            else row[1]
+                        )
+                        or {},
+                        row["routed_model"] if isinstance(row, sqlite3.Row) else row[2],
+                    )
+                ]
+                updated = 0
+                for idx in range(0, len(metered_ids), 500):
+                    chunk = metered_ids[idx : idx + 500]
+                    id_placeholders = ",".join("?" * len(chunk))
+                    cursor = conn.execute(
+                        f"UPDATE call_logs SET billing = 'paid' WHERE id IN ({id_placeholders})",  # noqa: S608
+                        chunk,
+                    )
+                    updated += int(cursor.rowcount or 0)
+            conn.commit()
+            return updated
+        finally:
+            if self._persistent_conn is None:
+                conn.close()
 
     def get_metrics(self) -> dict[str, Any]:
         """Aggregate counters over the rows currently retained.

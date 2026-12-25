@@ -120,6 +120,19 @@ describe('Chat Server Handler (handleChatMessage)', () => {
                         }),
                     }),
                     upsert: async () => ({ error: null }),
+                    insert: async () => ({ error: null }),
+                    update: () => ({
+                        eq: () => ({
+                            eq: () => ({
+                                eq: () => ({
+                                    select: async () => ({
+                                        data: [{ chat_messages: 1 }],
+                                        error: null,
+                                    }),
+                                }),
+                            }),
+                        }),
+                    }),
                 };
             }
             return {

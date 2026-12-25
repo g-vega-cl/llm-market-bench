@@ -382,9 +382,25 @@ async def run_daily_stock_picker(
         logger.info(f"Consensus basket already exists for {session_date}. Skipping (use --force to overwrite).")
         return {"status": "skipped", "target_date": session_date, "reason": skip_reason}
 
-    # Fetch latest morning briefing text
-    briefing_res = db.table("generated_newsletters").select("content").order("created_at", desc=True).limit(1).execute()
-    briefing_text = briefing_res.data[0]["content"] if briefing_res.data else ""
+    # Fetch the target morning's pre-open briefing (09:17 ET cron lands before 09:30 ET open)
+    target_day = datetime.strptime(session_date[:10], "%Y-%m-%d").replace(tzinfo=ZoneInfo("America/New_York"))
+    day_start_utc = target_day.replace(hour=0, minute=0, second=0).astimezone(ZoneInfo("UTC")).isoformat()
+    day_cutoff_utc = target_day.replace(hour=9, minute=30, second=0).astimezone(ZoneInfo("UTC")).isoformat()
+    briefing_res = (
+        db.table("generated_newsletters")
+        .select("content")
+        .eq("session", "open")
+        .gte("created_at", day_start_utc)
+        .lte("created_at", day_cutoff_utc)
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    briefing_rows = getattr(briefing_res, "data", None)
+    if not isinstance(briefing_rows, list) or not briefing_rows:
+        logger.warning(f"No morning briefing found for {session_date}; skipping stock picker.")
+        return {"status": "skipped", "target_date": session_date, "reason": "no-briefing"}
+    briefing_text = briefing_rows[0]["content"]
     candidate_pool = extract_candidate_tickers(briefing_text)
     logger.info(f"Candidate pool for {session_date}: {candidate_pool}")
 

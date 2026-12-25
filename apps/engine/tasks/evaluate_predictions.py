@@ -1,7 +1,7 @@
 import asyncio
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 # Add the engine root directory to path for sibling package imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -105,6 +105,7 @@ def calculate_sector_brier_score(
     confidence: float | None,
     sector_percentile_score: float,
     worst_sector_percentile_score: float | None = None,
+    worst_confidence: float | None = None,
 ) -> float:
     """Calculate Brier Score for sector prediction calibration.
 
@@ -115,6 +116,8 @@ def calculate_sector_brier_score(
 
     If worst_sector_percentile_score is provided, Brier score is the mean calibration error
     across both the best and worst sector predictions. Otherwise, falls back to best sector only.
+    The worst leg uses its own stated probability when supplied; legacy rows without
+    worst_confidence fall back to the best-sector confidence.
     """
     p = (float(confidence) / 100.0) if confidence is not None else 0.5
     p = max(0.0, min(1.0, p))
@@ -123,7 +126,8 @@ def calculate_sector_brier_score(
 
     if worst_sector_percentile_score is not None:
         y_worst = 1.0 if worst_sector_percentile_score >= 50.0 else 0.0
-        bs_worst = (p - y_worst) ** 2
+        p_worst = max(0.0, min(1.0, float(worst_confidence) / 100.0)) if worst_confidence is not None else p
+        bs_worst = (p_worst - y_worst) ** 2
         return float((bs_best + bs_worst) / 2.0)
 
     return float(bs_best)
@@ -160,8 +164,10 @@ def calculate_sector_conviction_records(
     return records
 
 
-def get_price_for_date(history: list[dict], target_date) -> float | None:
-    """Find price closest to or on target_date. Returns None if history is empty."""
+def get_price_for_date(
+    history: list[dict], target_date, *, exact_match: bool = False, on_or_after: bool = False
+) -> float | None:
+    """Find price on target_date, on/after target_date, or closest date."""
     if not history:
         return None
 
@@ -184,6 +190,15 @@ def get_price_for_date(history: list[dict], target_date) -> float | None:
     for dt, price in parsed_history:
         if dt == target_date:
             return price
+
+    if exact_match:
+        return None
+
+    if on_or_after:
+        for dt, price in parsed_history:
+            if dt >= target_date:
+                return price
+        return None
 
     # Fallback to closest available date
     closest_price = None
@@ -271,7 +286,7 @@ def _evaluate_single_sector_prediction(
     for ticker in ref_tickers_upper:
         history = prices_history.get(ticker, [])
         p_start = get_price_for_date(history, pred_date)
-        p_end = get_price_for_date(history, target_date)
+        p_end = get_price_for_date(history, target_date, on_or_after=True)
         if p_start is not None and p_end is not None and p_start > 0:
             ret = ((p_end / p_start) - 1.0) * 100.0
             sector_returns[ticker] = ret
@@ -298,7 +313,9 @@ def _evaluate_single_sector_prediction(
 
     confidence_val = p.get("confidence")
     worst_confidence_val = p.get("worst_confidence")
-    brier_score = calculate_sector_brier_score(confidence_val, sec_score, worst_sec_score)
+    brier_score = calculate_sector_brier_score(
+        confidence_val, sec_score, worst_sec_score, worst_confidence=worst_confidence_val
+    )
 
     conviction_records = calculate_sector_conviction_records(
         confidence=confidence_val,
@@ -360,13 +377,7 @@ async def run_evaluation(force: bool = False, date_anchor: date | None = None):
     """
     client = get_db_client()
     today = date_anchor or datetime.now(EASTERN_TZ).date()
-
-    if today.weekday() == 6:
-        max_eval_date = today + timedelta(days=1)
-    elif today.weekday() == 5:
-        max_eval_date = today + timedelta(days=2)
-    else:
-        max_eval_date = today
+    max_eval_date = today
 
     try:
         query = client.table("sector_predictions").select("*")

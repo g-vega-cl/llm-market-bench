@@ -640,3 +640,80 @@ def test_all_time_match_separates_pre_window_unmirrored_trades():
 
     assert _alpaca_match_pct(trades, filled) == 50.0
     assert _alpaca_all_time_match_pct(trades, filled) == 40.0
+
+
+def test_fill_and_audit_helpers_pick_latest_records():
+    from audit.strategy_trust import _attestation_fill_metadata, _audit_history_by_portfolio, _build_cohort_as_of
+
+    filled, filled_at = _attestation_fill_metadata(
+        [
+            {"trade_id": "t1", "status": "FILLED", "submitted_at": "2026-12-10T15:00:00Z"},
+            {"trade_id": "t1", "status": "FILLED", "filled_at": "2026-12-12T15:00:00Z"},
+        ]
+    )
+    assert filled == {"t1"}
+    assert filled_at["t1"] == "2026-12-12T15:00:00Z"
+
+    history = _audit_history_by_portfolio(
+        [
+            {"source_id": "p1", "status": "OPEN", "created_at": "2026-12-01T00:00:00Z"},
+            {
+                "source_id": "p1",
+                "status": "RESOLVED",
+                "created_at": "2026-12-05T00:00:00Z",
+                "resolved_at": "2026-12-06T00:00:00Z",
+            },
+            {
+                "source_id": "p2",
+                "status": "RESOLVED",
+                "created_at": "2026-12-01T00:00:00Z",
+                "resolved_at": "2026-12-20T00:00:00Z",
+            },
+        ]
+    )
+    assert history["p1"] == [
+        {"created_at": "2026-12-01T00:00:00Z", "resolved_at": None, "status": "OPEN", "passed": False},
+        {
+            "created_at": "2026-12-05T00:00:00Z",
+            "resolved_at": "2026-12-06T00:00:00Z",
+            "status": "RESOLVED",
+            "passed": True,
+        },
+    ]
+
+    # Clean portfolios pass; older OPEN anomalies stay failing even after newer RESOLVED rows;
+    # anomalies resolved in-place after as_of_date remain failing as of as_of_date.
+    cohort = _build_cohort_as_of(
+        [
+            {
+                "portfolio_id": "p-clean",
+                "equity_series": [(date(2026, 12, 10), 10000.0)],
+                "trades": [{"id": "t1", "executed_at": "2026-12-10T15:00:00Z"}],
+                "audit_history": [],
+                "auditor_passed": True,
+                "auditor_checked_at": None,
+            },
+            {
+                "portfolio_id": "p-open",
+                "equity_series": [(date(2026, 12, 10), 10000.0)],
+                "trades": [{"id": "t2", "executed_at": "2026-12-10T15:00:00Z"}],
+                "audit_history": history["p1"],
+                "auditor_passed": True,
+                "auditor_checked_at": None,
+            },
+            {
+                "portfolio_id": "p-future-resolved",
+                "equity_series": [(date(2026, 12, 10), 10000.0)],
+                "trades": [{"id": "t3", "executed_at": "2026-12-10T15:00:00Z"}],
+                "audit_history": history["p2"],
+                "auditor_passed": True,
+                "auditor_checked_at": None,
+            },
+        ],
+        filled,
+        date(2026, 12, 15),
+    )
+    by_id = {c["portfolio_id"]: c for c in cohort}
+    assert by_id["p-clean"]["auditor_passed"] is True
+    assert by_id["p-open"]["auditor_passed"] is False
+    assert by_id["p-future-resolved"]["auditor_passed"] is False

@@ -2,6 +2,7 @@
 """Deterministic fail-closed PreToolUse safety gate for Antigravity, Pi, and Hermes."""
 
 import json
+import posixpath
 import re
 import sys
 from pathlib import PurePosixPath
@@ -43,6 +44,7 @@ LEADING_SHELL_KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "while", 
 
 GIT_GLOBAL_OPTS_WITH_ARG = {"-C", "--git-dir", "--work-tree", "-c", "--exec-path", "--namespace", "--config-env"}
 GIT_ADD_BLANKET_TOKEN_RE = re.compile(r"^(?:-[a-zA-Z]*[Au][a-zA-Z]*|--all|--update|\.\.?/?)$")
+GIT_ADD_MAGIC_PREFIX_RE = re.compile(r"^:(?:\([^)]*\)|[/!^]+)")
 GIT_COMMIT_OPTS_WITH_ARG = {"-m", "--message", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message"} | {
     "--author",
     "--date",
@@ -261,9 +263,33 @@ def _strip_opt_values(args: list[str], opts_with_arg: set[str]) -> list[str]:
     return filtered
 
 
+def _is_blanket_git_add_token(tok: str) -> bool:
+    if GIT_ADD_BLANKET_TOKEN_RE.match(tok):
+        return True
+    if tok == "--":
+        return False
+    candidate = tok
+    if candidate.startswith(":"):
+        if candidate.startswith((":!", ":^")):
+            return True
+        magic_match = GIT_ADD_MAGIC_PREFIX_RE.match(candidate)
+        if not magic_match:
+            return candidate == ":"
+        magic = magic_match.group(0)
+        if "!" in magic or "^" in magic or "exclude" in magic.lower():
+            return True
+        candidate = candidate[magic_match.end() :]
+        if not candidate:
+            return True
+    cleaned = candidate.lstrip("./")
+    if cleaned in {"", "*", "**"} or set(cleaned) <= {"*", "/"}:
+        return True
+    return posixpath.normpath(candidate) in {".", "..", "/"}
+
+
 def _check_git_segment(segment: str) -> tuple[Decision, str]:
     subcmd, raw_args = _tokenize_git_subcommand(segment)
-    if subcmd == "add" and any(GIT_ADD_BLANKET_TOKEN_RE.match(tok) for tok in raw_args):
+    if subcmd in {"add", "stage"} and any(_is_blanket_git_add_token(tok) for tok in raw_args):
         return "deny", BLANKET_STAGE_REASON
     if subcmd == "commit":
         args = _strip_opt_values(raw_args, GIT_COMMIT_OPTS_WITH_ARG)

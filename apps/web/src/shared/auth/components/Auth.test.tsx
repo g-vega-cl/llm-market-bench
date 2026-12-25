@@ -196,4 +196,16 @@ describe('Auth — Google OAuth', () => {
         render(<Auth />);
         expect(window.sessionStorage.getItem('benchify_auth_started')).toBeNull();
     });
+
+    it('rejects Object.prototype keys like __proto__ and toString without crashing render', () => {
+        const { rerender } = render(<Auth errorCode="__proto__" />);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'Google sign-in could not be completed. Please try again.',
+        );
+
+        rerender(<Auth errorCode="toString" />);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'Google sign-in could not be completed. Please try again.',
+        );
+    });
 });

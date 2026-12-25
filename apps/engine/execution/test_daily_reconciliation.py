@@ -74,7 +74,11 @@ async def test_get_daily_session_open_price_falls_back_to_the_quote_open(mock_db
         ),
         patch("execution.market_data.MarketDataManager.get_quote", new=AsyncMock(return_value=quote)),
     ):
-        open_p = await get_daily_session_open_price("TLT", "2026-10-02", client=mock_db)
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        today_et = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+        open_p = await get_daily_session_open_price("TLT", today_et, client=mock_db)
         assert open_p == 701.25
 
 

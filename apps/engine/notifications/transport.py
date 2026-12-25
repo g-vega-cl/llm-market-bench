@@ -36,7 +36,8 @@ def _retry_after_ms(payload: Any) -> int:
     """Both APIs put the wait in different places; both are seconds."""
     if not isinstance(payload, dict):
         return 0
-    params = payload.get("parameters") or {}
+    raw_params = payload.get("parameters")
+    params = raw_params if isinstance(raw_params, dict) else {}
     for raw in (payload.get("retry_after"), params.get("retry_after")):
         try:
             if raw is not None:
@@ -80,10 +81,13 @@ class TelegramTransport:
 
         payload: dict[str, Any] = {}
         with contextlib.suppress(ValueError):
-            payload = response.json()
+            parsed = response.json()
+            if isinstance(parsed, dict):
+                payload = parsed
 
         if response.status_code == 200 and payload.get("ok"):
-            result = payload.get("result") or {}
+            raw_result = payload.get("result")
+            result = raw_result if isinstance(raw_result, dict) else {}
             return SendResult(True, 200, message_id=str(result.get("message_id") or "") or None)
 
         description = str(payload.get("description") or "no description")[:160]
@@ -123,8 +127,11 @@ class DiscordTransport:
             return _classify(exc, "discord")
 
         if response.status_code in (200, 204):
+            payload: dict[str, Any] = {}
             with contextlib.suppress(ValueError):
-                payload = response.json()
+                parsed = response.json()
+                if isinstance(parsed, dict):
+                    payload = parsed
             return SendResult(True, response.status_code, message_id=str(payload.get("id") or "") or None)
 
         payload: Any = {}

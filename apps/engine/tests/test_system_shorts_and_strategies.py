@@ -72,12 +72,6 @@ def test_system_shorts_fifo_and_deployable_cash_cap():
 async def test_execute_short_entry_and_cover_attest_and_settle_cash():
     """execute_short_entry respects gross cap and attests; execute_short_cover settles realized PnL."""
     client = MagicMock()
-    chain = MagicMock()
-    for method in ("select", "insert", "update", "eq", "in_", "order"):
-        getattr(chain, method).return_value = chain
-    chain.execute.return_value = MagicMock(data=[])
-    client.table.return_value = chain
-
     portfolio = MagicMock(
         id="pf-short-1",
         owner_id="sys-sentiment-fader",
@@ -85,7 +79,10 @@ async def test_execute_short_entry_and_cover_attest_and_settle_cash():
         metrics=MagicMock(total_equity=10000.0, excess_liquidity=10000.0),
     )
 
-    # Exceeding deployable cash must reject
+    # Exceeding deployable cash must reject via atomic RPC
+    client.rpc.return_value.execute.return_value = MagicMock(
+        data={"ok": False, "reason": "insufficient_deployable_cash", "available": 10000.0, "notional": 12500.0}
+    )
     rejected = await execute_short_entry(
         client,
         portfolio,
@@ -102,6 +99,9 @@ async def test_execute_short_entry_and_cover_attest_and_settle_cash():
             "execution.system_shorts.attest_trade", new_callable=AsyncMock, return_value={"status": "SUBMITTED"}
         ) as mock_attest,
     ):
+        client.rpc.return_value.execute.return_value = MagicMock(
+            data={"ok": True, "already": False, "trade_id": "short-rpc-1", "cash_balance": 10000.0, "reserved": 5000.0}
+        )
         trade_id = await execute_short_entry(
             client,
             portfolio,
@@ -112,7 +112,7 @@ async def test_execute_short_entry_and_cover_attest_and_settle_cash():
             now=datetime(2026, 12, 11, 15, 0, 0, tzinfo=UTC),
             open_shorts=[],
         )
-        assert trade_id is not None
+        assert trade_id == "short-rpc-1"
         assert mock_attest.await_args.kwargs["signal"] == "SHORT"
 
         # Mark-to-market equity rises when SPY drops to $480
@@ -121,6 +121,15 @@ async def test_execute_short_entry_and_cover_attest_and_settle_cash():
         assert unr == 200.0
         assert portfolio.metrics.total_equity == 10200.0
 
+        client.rpc.return_value.execute.return_value = MagicMock(
+            data={
+                "ok": True,
+                "already": False,
+                "trade_id": "cover-rpc-1",
+                "realized_pnl": 200.0,
+                "cash_balance": 10200.0,
+            }
+        )
         cover_id = await execute_short_cover(
             client,
             portfolio,
@@ -129,7 +138,7 @@ async def test_execute_short_entry_and_cover_attest_and_settle_cash():
             reason="Take profit",
             now=datetime(2026, 12, 11, 16, 0, 0, tzinfo=UTC),
         )
-        assert cover_id is not None
+        assert cover_id == "cover-rpc-1"
         assert portfolio.cash_balance == 10200.0
         assert mock_attest.await_args.kwargs["signal"] == "COVER"
 
@@ -320,19 +329,9 @@ async def test_pead_drift_task_live_short_and_cover_execution(tmp_path):
 
 @pytest.mark.asyncio
 async def test_execute_short_cover_preserves_cash_on_db_error_and_stamps_short_row():
-    """COVER stamps realized_pnl onto the SHORT row and avoids mutating cash_balance if DB update fails."""
+    """COVER routes through atomic close_system_short RPC and leaves cash untouched on DB failure."""
     client = MagicMock()
-    trades_chain = MagicMock()
-    for method in ("insert", "update", "eq"):
-        getattr(trades_chain, method).return_value = trades_chain
-    trades_chain.execute.return_value = MagicMock(data=[{"id": "x"}])
-
-    portfolios_chain = MagicMock()
-    for method in ("update", "eq"):
-        getattr(portfolios_chain, method).return_value = portfolios_chain
-    portfolios_chain.execute.side_effect = RuntimeError("db write failed")
-
-    client.table.side_effect = lambda name: trades_chain if name == "trades" else portfolios_chain
+    client.rpc.return_value.execute.side_effect = RuntimeError("db write failed")
     portfolio = MagicMock(id="pf-err", owner_id="sys-max-pain", cash_balance=10000.0)
     short_lot = OpenShort(trade_id="short-row-1", ticker="SPY", quantity=10, entry_price=500.0)
 
@@ -346,7 +345,9 @@ async def test_execute_short_cover_preserves_cash_on_db_error_and_stamps_short_r
     )
     assert res is None
     assert portfolio.cash_balance == 10000.0
-    trades_chain.update.assert_called_once_with({"realized_pnl": 200.0, "realized_pnl_pct": 4.0})
+    assert client.rpc.call_args[0][0] == "close_system_short"
+    assert client.rpc.call_args[0][1]["p_short_trade_id"] == "short-row-1"
+    assert client.table.call_count == 0
 
 
 @pytest.mark.asyncio
@@ -550,3 +551,73 @@ async def test_fader_and_max_pain_live_short_cover_dispatch():
     assert mp_res["status"] == "success"
     mp_cov.assert_awaited_once()
     mp_sh.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_execute_short_entry_and_cover_use_atomic_rpcs_and_handle_races():
+    """execute_short_entry and execute_short_cover use atomic Postgres RPCs, allowing negative cash and rejecting double-cover."""
+    client = MagicMock()
+    portfolio = MagicMock(
+        id="pf-rpc-1",
+        owner_id="sys-sentiment-fader",
+        cash_balance=1000.0,
+    )
+
+    # 1. open_system_short rejects when deployable cash is insufficient under lock
+    client.rpc.return_value.execute.return_value = MagicMock(
+        data={"ok": False, "reason": "insufficient_deployable_cash", "available": 200.0, "notional": 5000.0}
+    )
+    rejected = await execute_short_entry(
+        client,
+        portfolio,
+        ticker="SPY",
+        quantity=10,
+        price=500.0,
+        skip_alpaca_mirror=True,
+    )
+    assert rejected is None
+    assert client.rpc.call_args[0][0] == "open_system_short"
+
+    # 2. open_system_short succeeds atomically and returns the trade_id
+    client.rpc.return_value.execute.return_value = MagicMock(
+        data={"ok": True, "already": False, "trade_id": "rpc-short-1", "cash_balance": 1000.0, "reserved": 500.0}
+    )
+    opened = await execute_short_entry(
+        client,
+        portfolio,
+        ticker="SPY",
+        quantity=1,
+        price=500.0,
+        skip_alpaca_mirror=True,
+    )
+    assert opened == "rpc-short-1"
+
+    # 3. close_system_short settles a loss larger than cash without clamping to zero
+    lot = OpenShort(trade_id="rpc-short-1", ticker="SPY", quantity=10, entry_price=100.0)
+    client.rpc.return_value.execute.return_value = MagicMock(
+        data={"ok": True, "already": False, "trade_id": "rpc-cover-1", "realized_pnl": -1500.0, "cash_balance": -500.0}
+    )
+    covered = await execute_short_cover(
+        client,
+        portfolio,
+        open_short=lot,
+        price=250.0,
+        skip_alpaca_mirror=True,
+    )
+    assert covered == "rpc-cover-1"
+    assert portfolio.cash_balance == -500.0
+    assert client.rpc.call_args[0][0] == "close_system_short"
+
+    # 4. Concurrent double-cover returns None cleanly without mutating cash
+    client.rpc.return_value.execute.return_value = MagicMock(
+        data={"ok": False, "reason": "already_closed", "trade_id": "rpc-short-1", "cash_balance": -500.0}
+    )
+    dup = await execute_short_cover(
+        client,
+        portfolio,
+        open_short=lot,
+        price=250.0,
+        skip_alpaca_mirror=True,
+    )
+    assert dup is None
+    assert portfolio.cash_balance == -500.0

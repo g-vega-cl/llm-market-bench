@@ -3,7 +3,7 @@
   "name": "market-bench-cron-dispatcher",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "triggers": {
     "crons": [
       "17 13,14 * * MON-FRI",

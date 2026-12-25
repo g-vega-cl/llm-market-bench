@@ -199,6 +199,45 @@ async def get_sector_portfolios_status() -> dict[str, Any]:
     return status_summary
 
 
+_BENIGN_SECTOR_SKIP_PREFIXES = (
+    "active positions exist",
+    "already entered",
+    "already exited",
+    "already closed",
+    "before start date",
+    "holding",
+    "no open positions",
+    "no open trades",
+    "no positions",
+    "no predictions",
+    "no stranded legs",
+    "no valid sectors",
+    "not a us trading day",
+)
+
+
+def _is_failed_sector_result(res: dict[str, Any]) -> bool:
+    sub_status = str(res.get("status") or "").lower()
+    if sub_status in ("error", "failed", "partial"):
+        return True
+    if sub_status == "skipped":
+        reason = str(res.get("reason") or "").strip().lower()
+        return bool(reason) and not any(reason.startswith(prefix) for prefix in _BENIGN_SECTOR_SKIP_PREFIXES)
+    return False
+
+
+def _sector_run_status(blocked: set[str], named_results: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Aggregate sector sub-operation failures into top-level status and failed labels."""
+    failed = [f"blocked:{owner}" for owner in sorted(blocked)]
+    for label, res in named_results:
+        if not isinstance(res, dict):
+            continue
+        if _is_failed_sector_result(res):
+            failed.append(label)
+    failed = sorted(set(failed))
+    return {"status": "partial" if failed else "success", "failed": failed}
+
+
 async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds one branch
     action: str = "entry",
     target_date_str: str | None = None,
@@ -300,8 +339,14 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
                 )
 
         res_horizons = await execute_horizon_sector_entries(today_str=today_str, price_map=price_map, dry_run=dry_run)
+        named_results: list[tuple[str, Any]] = [("consensus", res_consensus)]
+        named_results.extend((f"mechanical:{owner}", res) for owner, res in mech_results.items())
+        if isinstance(res_horizons, dict):
+            named_results.extend((f"horizon:{owner}", res) for owner, res in res_horizons.items())
+        summary = _sector_run_status(blocked, named_results)
         return {
-            "status": "partial" if blocked else "success",
+            "status": summary["status"],
+            "failed": summary["failed"],
             "action": "entry",
             "dry_run": dry_run,
             "consensus": res_consensus,
@@ -347,8 +392,14 @@ async def run_sector_trade(  # noqa: C901 - fail-closed trading-day guard adds o
                 mech_results[owner_id] = {"status": "error", "reason": str(exc)}
 
         res_horizons = await execute_horizon_sector_exits(today_str=today_str, price_map=price_map, dry_run=dry_run)
+        named_results = [("consensus", res_consensus)]
+        named_results.extend((f"mechanical:{owner}", res) for owner, res in mech_results.items())
+        if isinstance(res_horizons, dict):
+            named_results.extend((f"horizon:{owner}", res) for owner, res in res_horizons.items())
+        summary = _sector_run_status(set(), named_results)
         return {
-            "status": "success",
+            "status": summary["status"],
+            "failed": summary["failed"],
             "action": "exit",
             "dry_run": dry_run,
             "consensus": res_consensus,

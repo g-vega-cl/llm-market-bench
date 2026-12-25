@@ -494,5 +494,6 @@ async def execute_all_system_mechanical_sector_rebalances(
             results.append(res)
         except Exception as e:
             logger.exception(f"Failed to execute mechanical rebalance for {owner_id}: {e}")
+            results.append({"owner_id": owner_id, "status": "error", "error": str(e)})
 
     return results

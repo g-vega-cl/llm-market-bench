@@ -44,9 +44,11 @@ def derive_session_id(
             seed_parts.append(content)
         elif isinstance(content, list):
             seed_parts.extend(
-                part.get("text", "")
+                part["text"]
                 for part in content
-                if isinstance(part, dict) and part.get("type") == "text"
+                if isinstance(part, dict)
+                and part.get("type") == "text"
+                and isinstance(part.get("text"), str)
             )
         break
 

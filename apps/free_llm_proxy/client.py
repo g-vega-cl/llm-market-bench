@@ -57,6 +57,8 @@ async def execute_completion(
         client = httpx.AsyncClient(timeout=build_timeout())
         should_close = True
 
+    resp: httpx.Response | None = None
+    handed_off = False
     try:
         if not stream:
             try:
@@ -98,8 +100,6 @@ async def execute_completion(
                 req = client.build_request("POST", url, headers=headers, json=payload)
                 resp = await client.send(req, stream=True)
             except httpx.TimeoutException as exc:
-                if should_close:
-                    await client.aclose()
                 return (
                     504,
                     {
@@ -111,8 +111,6 @@ async def execute_completion(
                     {},
                 )
             except httpx.RequestError as exc:
-                if should_close:
-                    await client.aclose()
                 return (
                     503,
                     {
@@ -126,16 +124,25 @@ async def execute_completion(
             resp_headers = dict(resp.headers)
 
             if resp.status_code != 200:
-                await resp.aread()
+                try:
+                    await resp.aread()
+                except (httpx.TimeoutException, httpx.RequestError) as exc:
+                    return (
+                        resp.status_code,
+                        {
+                            "error": {
+                                "message": f"Failed reading error body: {exc}",
+                                "status_code": resp.status_code,
+                            }
+                        },
+                        resp_headers,
+                    )
                 try:
                     err_body = resp.json()
                 except Exception:
                     err_body = {
                         "error": {"message": resp.text, "status_code": resp.status_code}
                     }
-                await resp.aclose()
-                if should_close:
-                    await client.aclose()
                 return resp.status_code, err_body, resp_headers
 
             async def sse_generator() -> AsyncGenerator[bytes, None]:
@@ -143,12 +150,20 @@ async def execute_completion(
                     async for chunk in resp.aiter_bytes():
                         yield chunk
                 finally:
-                    await resp.aclose()
-                    if should_close:
-                        await client.aclose()
+                    try:
+                        await resp.aclose()
+                    finally:
+                        if should_close:
+                            await client.aclose()
 
+            handed_off = True
             return 200, sse_generator(), resp_headers
 
     finally:
-        if should_close and not stream:
-            await client.aclose()
+        if not handed_off:
+            try:
+                if resp is not None:
+                    await resp.aclose()
+            finally:
+                if should_close:
+                    await client.aclose()

@@ -373,3 +373,80 @@ async def test_ots_outage_persists_unstamped_seal_without_duplicate_base_tx():
     stored = [r for r in db.tables["daily_ledger_seals"] if r["session_date"] == "2026-12-14"][0]
     assert stored["ots_status"] == "CONFIRMED"
     assert len(base.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_pending_seal_rebroadcasts_raw_tx_and_skips_unconfirmed_ots():
+    db = _FakeDB()
+    ots = _FakeOts()
+    base = _FakeBase(start_nonce=2)
+
+    class _FailFirstBroadcastBase(_FakeBase):
+        def __init__(self) -> None:
+            super().__init__(start_nonce=2)
+            self.fail_once = True
+            self.broadcasts: list[str] = []
+
+        async def get_confirmed_receipt(self, tx_hash: str, *, nonce: int | None = None) -> AnchorReceipt | None:
+            return None
+
+        async def broadcast_raw(self, raw_hex: str) -> str:
+            self.broadcasts.append(raw_hex)
+            if self.fail_once:
+                self.fail_once = False
+                raise RuntimeError("503 upstream rpc timeout")
+            return await super().broadcast_raw(raw_hex)
+
+    flaky_base = _FailFirstBroadcastBase()
+    with pytest.raises(RuntimeError, match="503 upstream"):
+        await seal_session(db, flaky_base, ots, session_date="2026-12-14", seal_kind="daily")
+
+    # Unconfirmed seal must NOT be stamped by upgrade_pending_seals before Base confirms.
+    assert await upgrade_pending_seals(db, ots) == 0
+    assert len(flaky_base.broadcasts) == 1
+
+    # Even if late performance/attestation writes change the live table before retry,
+    # resuming an in-flight Base tx must confirm the already-signed manifest instead of throwing.
+    db.tables["portfolio_performance"].append(
+        {"portfolio_id": "p-1", "date": "2026-12-14", "total_equity": 99999.0, "cash_balance": 99999.0}
+    )
+
+    # Retry must re-broadcast the persisted raw_tx_hex (no second nonce) and confirm batch row.
+    resumed = await seal_session(db, flaky_base, ots, session_date="2026-12-14", seal_kind="daily")
+    assert resumed["base_block_number"] is not None
+    assert len(flaky_base.broadcasts) == 2
+    assert flaky_base.broadcasts[0] == flaky_base.broadcasts[1]
+    seal_batch = [b for b in db.tables["ledger_anchor_batches"] if b.get("payload_kind") == "seal"][0]
+    assert seal_batch["status"] == "confirmed"
+    assert seal_batch["raw_tx_hex"] is None
+    assert base is not None
+
+
+@pytest.mark.asyncio
+async def test_unanchored_prepare_failure_draft_does_not_deadlock_retry_when_manifest_changes():
+    db = _FakeDB()
+    ots = _FakeOts()
+
+    class _FailPrepareOnceBase(_FakeBase):
+        def __init__(self) -> None:
+            super().__init__(start_nonce=2)
+            self.fail_prepare = True
+
+        async def prepare_calldata(self, calldata: bytes) -> PreparedTx:
+            if self.fail_prepare:
+                self.fail_prepare = False
+                raise RuntimeError("Base RPC 503 during prepare")
+            return await super().prepare_calldata(calldata)
+
+    flaky_base = _FailPrepareOnceBase()
+    with pytest.raises(RuntimeError, match="503 during prepare"):
+        await seal_session(db, flaky_base, ots, session_date="2026-12-14", seal_kind="daily")
+
+    # Mutate live performance before retry so recomputed merkle root differs from unanchored draft.
+    db.tables["portfolio_performance"].append(
+        {"portfolio_id": "p-1", "date": "2026-12-14", "total_equity": 10500.0, "cash_balance": 5500.0}
+    )
+
+    sealed = await seal_session(db, flaky_base, ots, session_date="2026-12-14", seal_kind="daily")
+    assert sealed["base_block_number"] is not None
+    assert sealed["base_tx_hash"] is not None

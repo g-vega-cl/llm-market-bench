@@ -7,10 +7,13 @@ session's open; anything that prices an order off it would reintroduce the defec
 the entry was stamped at a pre-market print (TLT 80.36 against a 79.75 open).
 """
 
-from datetime import date
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from core.config import logger
+
+ET_TZ = ZoneInfo("America/New_York")
 
 
 def _get_client(client: Any | None = None) -> Any:
@@ -33,7 +36,7 @@ async def get_daily_session_open_price(
     2. RTH hourly bars or intraday OHLC from fetch_intraday_prices.
     3. Live quote open_price from MarketDataManager.
     """
-    target_date_str = target_date or date.today().isoformat()
+    target_date_str = target_date or datetime.now(ET_TZ).date().isoformat()
     sb = _get_client(client)
 
     # 1. Check daily_predictions table
@@ -72,7 +75,9 @@ async def get_daily_session_open_price(
     except Exception as e:
         logger.debug(f"fetch_intraday_prices open lookup failed for {ticker} on {target_date_str}: {e}")
 
-    # 3. Check live quote open_price if checking today
+    # 3. Check live quote open_price only when resolving today's ET session.
+    if target_date_str != datetime.now(ET_TZ).date().isoformat():
+        return None
     try:
         from execution.market_data import MarketDataManager
 

@@ -137,6 +137,17 @@ def test_sector_conviction_handles_missing_scores():
     assert calculate_sector_conviction_records(90.0, None) == []
 
 
+def test_sector_brier_worst_leg_uses_worst_confidence():
+    """Worst-sector Brier leg must not borrow the best-sector confidence."""
+    score = calculate_sector_brier_score(
+        confidence=90.0,
+        sector_percentile_score=100.0,
+        worst_sector_percentile_score=40.0,
+        worst_confidence=10.0,
+    )
+    assert score == pytest.approx(0.01)
+
+
 def test_sector_prediction_response_schema():
     """Verify SectorPredictionResponse model requires confidence field."""
     payload = {

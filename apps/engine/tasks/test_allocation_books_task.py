@@ -394,3 +394,24 @@ async def test_failed_sell_aborts_buys_and_skips_snapshot():
     assert res["status"] == "error"
     assert calls == ["SELL:SPY"]
     assert portfolio.snapshots == []
+
+
+@pytest.mark.asyncio
+async def test_force_allows_resuming_partially_rebalanced_monthly_book():
+    from core.time_utils import EASTERN_TZ
+
+    now = datetime(2027, 1, 4, 10, 0, tzinfo=EASTERN_TZ)
+    pid = "00000000-0000-0000-0000-000000000010"
+    dec_id = monthly_decision_id(SYS_TREND_TSM_OWNER_ID, now.date())
+    db = _FakeDB(trades=[{"id": "t1", "portfolio_id": pid, "decision_id": dec_id}])
+    portfolio = _FakePortfolio(SYS_TREND_TSM_OWNER_ID, pid=pid)
+
+    with (
+        patch("tasks.allocation_books_task.get_db_client", return_value=db),
+        patch("tasks.allocation_books_task.get_or_create_system_portfolio", AsyncMock(return_value=portfolio)),
+        patch("tasks.allocation_books_task.MarketDataManager", return_value=_FakeMDM()),
+    ):
+        res = await run_allocation_books_task(owners=[SYS_TREND_TSM_OWNER_ID], now=now, force=True)
+
+    assert res["books"][SYS_TREND_TSM_OWNER_ID]["status"] == "executed"
+    assert len(portfolio.executed) > 0

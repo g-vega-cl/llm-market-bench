@@ -478,6 +478,41 @@ def _build_cohort_as_of(
         day_eq = [(d, v) for d, v in (entry.get("equity_series") or []) if d <= as_of_date]
         if not day_eq:
             continue
+        visible_filled = {
+            t.get("id")
+            for t in day_trades
+            if t.get("id") in filled_trade_ids and (not t.get("_filled_at") or str(t.get("_filled_at"))[:10] <= day_iso)
+        }
+        checked_at = entry.get("auditor_checked_at")
+        audit_history = entry.get("audit_history")
+        if audit_history is not None:
+            visible_audits = [
+                item for item in audit_history if item.get("created_at") and str(item["created_at"])[:10] <= day_iso
+            ]
+            if visible_audits:
+                latest_visible = max(visible_audits, key=lambda item: str(item["created_at"]))
+                checked_as_of = latest_visible.get("created_at")
+                any_open_as_of = any(
+                    (
+                        str(item.get("status") or "").upper() == "OPEN"
+                        if "status" in item
+                        else not bool(item.get("passed"))
+                    )
+                    or (item.get("resolved_at") and str(item["resolved_at"])[:10] > day_iso)
+                    for item in visible_audits
+                )
+                auditor_passed = not any_open_as_of
+            else:
+                # system_audits only records anomaly rows (and prunes resolved rows after 30d),
+                # so zero visible incidents as of day_iso means the portfolio passed audit.
+                checked_as_of = None
+                auditor_passed = True
+        elif checked_at and str(checked_at)[:10] > day_iso:
+            checked_as_of = None
+            auditor_passed = True
+        else:
+            checked_as_of = checked_at
+            auditor_passed = bool(entry.get("auditor_passed", True))
         last_trade_at = max((str(t.get("executed_at") or "") for t in day_trades), default=None) or None
         cohort.append(
             {
@@ -485,10 +520,10 @@ def _build_cohort_as_of(
                 "equity_series": day_eq,
                 "total_trades": len(day_trades),
                 "last_trade_at": last_trade_at,
-                "alpaca_match_pct": _alpaca_match_pct(day_trades, filled_trade_ids),
-                "alpaca_all_time_match_pct": _alpaca_all_time_match_pct(day_trades, filled_trade_ids),
-                "auditor_passed": bool(entry.get("auditor_passed", True)),
-                "auditor_checked_at": entry.get("auditor_checked_at"),
+                "alpaca_match_pct": _alpaca_match_pct(day_trades, visible_filled),
+                "alpaca_all_time_match_pct": _alpaca_all_time_match_pct(day_trades, visible_filled),
+                "auditor_passed": auditor_passed,
+                "auditor_checked_at": checked_as_of,
             }
         )
     return cohort
@@ -518,20 +553,69 @@ def build_daily_trust_history(
     return history_rows
 
 
+def _attestation_fill_metadata(att_rows: list[dict[str, Any]]) -> tuple[set[str], dict[str, str]]:
+    filled: set[str] = set()
+    filled_at: dict[str, str] = {}
+    for row in att_rows:
+        tid = row.get("trade_id")
+        if not tid or row.get("status") != "FILLED":
+            continue
+        tid_str = str(tid)
+        filled.add(tid_str)
+        ts = row.get("filled_at") or row.get("submitted_at") or row.get("refreshed_at")
+        if ts and (tid_str not in filled_at or str(ts) > filled_at[tid_str]):
+            filled_at[tid_str] = str(ts)
+    return filled, filled_at
+
+
+def _group_trades_by_portfolio(
+    trade_rows: list[dict[str, Any]], filled_at_by_trade: dict[str, str]
+) -> dict[str, list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for raw in trade_rows:
+        pid = raw.get("portfolio_id")
+        if not pid:
+            continue
+        trade = dict(raw)
+        filled_at = filled_at_by_trade.get(str(trade.get("id")))
+        if filled_at:
+            trade["_filled_at"] = filled_at
+        grouped.setdefault(pid, []).append(trade)
+    return grouped
+
+
+def _audit_history_by_portfolio(audit_rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    history: dict[str, list[dict[str, Any]]] = {}
+    for row in audit_rows:
+        meta = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+        pid = meta.get("portfolio_id") or row.get("source_id")
+        if not pid:
+            continue
+        status = str(row.get("status") or "").upper()
+        history.setdefault(str(pid), []).append(
+            {
+                "created_at": row.get("created_at"),
+                "resolved_at": row.get("resolved_at"),
+                "status": status,
+                "passed": status != "OPEN",
+            }
+        )
+    return history
+
+
 def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]], set[str]]:
     spy_closes = _fetch_spy_closes(sb)
     port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id")
     perf_rows = _fetch_all_rows(sb, "portfolio_performance", "portfolio_id, date, total_equity", order_col="date")
     trade_rows = _fetch_all_rows(sb, "trades", "id, portfolio_id, executed_at")
-    att_rows = _fetch_all_rows(sb, "order_attestations", "trade_id, status, kind", eq_filters=(("kind", "trade"),))
-    audit_rows = (
-        sb.table("system_audits")
-        .select("source_id, metadata, status, created_at")
-        .order("created_at", desc=True)
-        .limit(500)
-        .execute()
-        .data
-        or []
+    att_rows = _fetch_all_rows(
+        sb,
+        "order_attestations",
+        "trade_id, status, kind, filled_at, submitted_at, refreshed_at",
+        eq_filters=(("kind", "trade"),),
+    )
+    audit_rows = _fetch_all_rows(
+        sb, "system_audits", "source_id, metadata, status, created_at, resolved_at", order_col="created_at"
     )
 
     eq_by_port: dict[str, list[tuple[date, float]]] = {}
@@ -540,19 +624,9 @@ def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]]
         if pid and r.get("date") and r.get("total_equity") is not None:
             eq_by_port.setdefault(pid, []).append((date.fromisoformat(str(r["date"])[:10]), float(r["total_equity"])))
 
-    filled_trade_ids = {r["trade_id"] for r in att_rows if r.get("trade_id") and r.get("status") == "FILLED"}
-    trades_by_port: dict[str, list[dict[str, Any]]] = {}
-    for t in trade_rows:
-        pid = t.get("portfolio_id")
-        if pid:
-            trades_by_port.setdefault(pid, []).append(t)
-
-    latest_audit_by_port: dict[str, tuple[bool, str | None]] = {}
-    for a in audit_rows:
-        meta = a.get("metadata") if isinstance(a.get("metadata"), dict) else {}
-        pid = meta.get("portfolio_id") or a.get("source_id")
-        if pid and pid not in latest_audit_by_port:
-            latest_audit_by_port[str(pid)] = (str(a.get("status") or "").upper() != "OPEN", a.get("created_at"))
+    filled_trade_ids, filled_at_by_trade = _attestation_fill_metadata(att_rows)
+    trades_by_port = _group_trades_by_portfolio(trade_rows, filled_at_by_trade)
+    audit_history_by_port = _audit_history_by_portfolio(audit_rows)
 
     portfolios_raw: list[dict[str, Any]] = []
     for p in port_rows:
@@ -564,14 +638,15 @@ def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]]
         p_trades = trades_by_port.get(pid, [])
         if not p_trades:
             continue
-        auditor_ok, auditor_ts = latest_audit_by_port.get(pid, (True, None))
+        audit_history = audit_history_by_port.get(pid, [])
         portfolios_raw.append(
             {
                 "portfolio_id": pid,
                 "equity_series": eq_by_port.get(pid, []),
                 "trades": p_trades,
-                "auditor_passed": auditor_ok,
-                "auditor_checked_at": auditor_ts,
+                "auditor_passed": True,
+                "auditor_checked_at": None,
+                "audit_history": audit_history,
             }
         )
     return spy_closes, portfolios_raw, filled_trade_ids

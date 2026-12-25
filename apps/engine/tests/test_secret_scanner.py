@@ -121,3 +121,41 @@ def test_detects_telegram_bot_token():
 def test_detects_discord_webhook_url():
     findings = scan_text(f"DISCORD_TRADE_WEBHOOK_URL={_DUMMY_DISCORD}", filename="scripts/setup.sh")
     assert any("Discord" in f["rule"] for f in findings)
+
+
+def test_detects_secrets_on_lines_containing_placeholder_punctuation_or_example():
+    """Lines with <, >, ..., or 'example' elsewhere must still flag real secret tokens."""
+    lines = [
+        f"<div>{_DUMMY_GROQ}</div>",
+        f"curl -H 'Authorization: Bearer {_DUMMY_GEMINI}' > /dev/null",
+        f"const opts = {{ ...base, apiKey: '{_DUMMY_GHP}' }};",
+        f"# example config: API_KEY={_DUMMY_FREE_MASTER}",
+        f"gsk_placeholder_00000000000000000000 and real {_DUMMY_GROQ}",
+    ]
+    for line in lines:
+        findings = scan_text(line, filename="docs/leak.md")
+        assert len(findings) == 1, f"Expected 1 finding for {line!r}, got {findings}"
+
+
+def test_allows_placeholder_tokens_inside_matched_value():
+    """Explicit placeholder tokens inside the matched value itself remain allowlisted."""
+    content = "\n".join(
+        [
+            "GROQ_API_KEY=gsk_placeholder_00000000000000000000",
+            "GROQ_API_KEY=gsk_example_key_00000000000000000000",
+            "PROXY_KEY=sk-free-proxy-secret-key-12345",
+        ]
+    )
+    assert scan_text(content, filename="docs/guide.md") == []
+
+
+def test_detects_secrets_in_markdown_and_yaml_bullet_lines():
+    """Lines beginning with '-' in Markdown or YAML lists must still be scanned."""
+    content = "\n".join(
+        [
+            f"- DISCORD_WEBHOOK_URL={_DUMMY_DISCORD}",
+            f"- {_DUMMY_OPENROUTER}",
+        ]
+    )
+    findings = scan_text(content, filename="docs/runbook.md")
+    assert len(findings) == 2

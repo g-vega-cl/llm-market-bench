@@ -18,7 +18,9 @@ export type AuthPhase =
 
 export function resolveAuthErrorMessage(code: unknown): string | null {
     if (typeof code !== 'string' || !code) return null;
-    return AUTH_ERROR_MESSAGES[code] ?? AUTH_ERROR_MESSAGES.oauth_failed;
+    return Object.hasOwn(AUTH_ERROR_MESSAGES, code)
+        ? AUTH_ERROR_MESSAGES[code]
+        : AUTH_ERROR_MESSAGES.oauth_failed;
 }
 
 function initialPhaseFromErrorCode(errorCode?: string): AuthPhase {

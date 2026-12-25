@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LlmLogsPage } from './LlmLogsPage';
 import type { LlmLogsResponse } from './llm-logs-types';
@@ -69,5 +69,49 @@ describe('LlmLogsPage', () => {
         expect(screen.getByText('purpose: recipe-builder')).toBeInTheDocument();
         expect(screen.getByText('Build a momentum bot for NVDA')).toBeInTheDocument();
         expect(screen.getByText('failover: cerebras (HTTP 429)')).toBeInTheDocument();
+    });
+
+    it('offers pagination driven by filter.offset and total rows', () => {
+        const onFilterChange = vi.fn();
+        render(
+            <LlmLogsPage
+                data={{ ...sampleData, total: 51 }}
+                filter={{ limit: 50, offset: 50 }}
+                onFilterChange={onFilterChange}
+                onRefresh={vi.fn()}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+        expect(onFilterChange).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 }));
+    });
+
+    it('renders Rows 0–0 and disables Next on an empty page at a non-zero offset, and uses loadedOffset on error', () => {
+        const { rerender } = render(
+            <LlmLogsPage
+                data={{ ...sampleData, logs: [], total: 40 }}
+                loadedOffset={50}
+                filter={{ limit: 50, offset: 50 }}
+                onFilterChange={vi.fn()}
+                onRefresh={vi.fn()}
+            />,
+        );
+
+        expect(screen.getByText('Rows 0–0 of 40')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+        rerender(
+            <LlmLogsPage
+                data={{ ...sampleData, total: 120 }}
+                loadedOffset={0}
+                errorMessage="Proxy unavailable"
+                filter={{ limit: 50, offset: 50 }}
+                onFilterChange={vi.fn()}
+                onRefresh={vi.fn()}
+            />,
+        );
+
+        expect(screen.getByText('Rows 1–1 of 120')).toBeInTheDocument();
     });
 });

@@ -222,6 +222,19 @@ async def _attest_if_enabled(
         logger.exception("Inline attestation failed for %s %s %s (%s)", lane, signal, ticker, trade_id)
 
 
+def _rpc_payload(response: Any) -> dict[str, Any] | None:
+    """Extract a dict payload from a PostgREST JSONB RPC response."""
+    data = getattr(response, "data", None)
+    if isinstance(data, list):
+        data = data[0] if data else None
+    return data if isinstance(data, dict) else None
+
+
+def _is_missing_rpc_error(exc: Exception) -> bool:
+    text = str(exc)
+    return "PGRST202" in text or "42883" in text or "does not exist" in text
+
+
 async def execute_short_entry(
     client: Any,
     portfolio: Any,
@@ -235,7 +248,7 @@ async def execute_short_entry(
     skip_alpaca_mirror: bool = False,
     open_shorts: list[OpenShort] | None = None,
 ) -> str | None:
-    """Open a ledger-tracked SHORT trade and attest it inline on the secondary account."""
+    """Open a ledger-tracked SHORT trade atomically via Postgres RPC and attest it inline."""
     if not getattr(portfolio, "id", None):
         logger.error("Cannot execute SHORT on uninitialized portfolio.")
         return None
@@ -246,50 +259,64 @@ async def execute_short_entry(
         logger.error("REJECTED: Invalid SHORT quantity=%s or price=%s for %s.", qty, px, sym)
         return None
 
-    active_shorts = open_shorts if open_shorts is not None else load_open_shorts(client, portfolio.id)
-    available = deployable_cash_for_portfolio(float(portfolio.cash_balance), active_shorts)
-    notional = qty * px
-    if notional > available + 1e-6:
+    trade_id = str(uuid4())
+    stamp = (now or datetime.now(UTC)).isoformat()
+    params = {
+        "p_portfolio_id": str(portfolio.id),
+        "p_trade_id": trade_id,
+        "p_ticker": sym,
+        "p_quantity": qty,
+        "p_price": px,
+        "p_executed_at": stamp,
+        "p_alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
+        "p_reasoning": reason,
+        "p_reasoning_source": reasoning_source,
+    }
+    try:
+        payload = _rpc_payload(client.rpc("open_system_short", params).execute())
+    except Exception as exc:
+        if _is_missing_rpc_error(exc):
+            logger.error(
+                "open_system_short RPC is missing; apply db/migrations/20261225130000_atomic_system_short_ops.sql"
+            )
+            return None
+        logger.exception("Failed executing open_system_short RPC for %s %s", portfolio.owner_id, sym)
+        return None
+
+    if not payload:
+        logger.error("open_system_short returned empty or invalid payload for %s %s", portfolio.owner_id, sym)
+        return None
+    if not payload.get("ok"):
         logger.error(
-            "REJECTED: Cannot short %s %s for $%.2f; deployable cash is $%.2f.",
+            "REJECTED: Cannot short %s %s (%s; available=%s, notional=%s).",
             qty,
             sym,
-            notional,
-            available,
+            payload.get("reason"),
+            payload.get("available"),
+            payload.get("notional"),
         )
         return None
 
-    trade_id = str(uuid4())
-    stamp = (now or datetime.now(UTC)).isoformat()
-    record: dict[str, Any] = {
-        "id": trade_id,
-        "portfolio_id": str(portfolio.id),
-        "ticker": sym,
-        "signal": "SHORT",
-        "quantity": qty,
-        "price": px,
-        "total_cost": notional,
-        "executed_at": stamp,
-        "reasoning": reason,
-        "reasoning_source": reasoning_source,
-        "alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
-    }
-    try:
-        client.table("trades").insert(record).execute()
-    except Exception:
-        logger.exception("Failed inserting SHORT trade for %s %s", portfolio.owner_id, sym)
-        return None
+    resolved_id = str(payload.get("trade_id") or trade_id)
+    if not payload.get("already"):
+        await _attest_if_enabled(
+            lane=portfolio.owner_id,
+            ticker=sym,
+            signal="SHORT",
+            trade_id=resolved_id,
+            client=client,
+            now=now,
+            skip_alpaca_mirror=skip_alpaca_mirror,
+        )
+    return resolved_id
 
-    await _attest_if_enabled(
-        lane=portfolio.owner_id,
-        ticker=sym,
-        signal="SHORT",
-        trade_id=trade_id,
-        client=client,
-        now=now,
-        skip_alpaca_mirror=skip_alpaca_mirror,
-    )
-    return trade_id
+
+def _numeric_or(value: Any, fallback: float) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return parsed if math.isfinite(parsed) else fallback
 
 
 async def execute_short_cover(
@@ -303,7 +330,7 @@ async def execute_short_cover(
     now: datetime | None = None,
     skip_alpaca_mirror: bool = False,
 ) -> str | None:
-    """Close an open SHORT lot with a symmetrical COVER trade and settle PnL into cash."""
+    """Close an open SHORT lot atomically via Postgres RPC and settle PnL into cash."""
     if not getattr(portfolio, "id", None):
         logger.error("Cannot execute COVER on uninitialized portfolio.")
         return None
@@ -314,78 +341,60 @@ async def execute_short_cover(
         )
         return None
 
-    realized_pnl = (open_short.entry_price - px) * open_short.quantity
-    realized_pnl_pct = (
-        ((open_short.entry_price - px) / open_short.entry_price) * 100.0 if open_short.entry_price > 0 else 0.0
-    )
     cover_id = str(uuid4())
     stamp = (now or datetime.now(UTC)).isoformat()
-
-    cover_record: dict[str, Any] = {
-        "id": cover_id,
-        "portfolio_id": str(portfolio.id),
-        "ticker": open_short.ticker,
-        "signal": "COVER",
-        "quantity": open_short.quantity,
-        "price": px,
-        "total_cost": open_short.quantity * px,
-        "realized_pnl": realized_pnl,
-        "realized_pnl_pct": realized_pnl_pct,
-        "executed_at": stamp,
-        "reasoning": reason,
-        "reasoning_source": reasoning_source,
-        "alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
+    params = {
+        "p_portfolio_id": str(portfolio.id),
+        "p_cover_trade_id": cover_id,
+        "p_short_trade_id": str(open_short.trade_id),
+        "p_ticker": open_short.ticker,
+        "p_quantity": int(open_short.quantity),
+        "p_price": px,
+        "p_executed_at": stamp,
+        "p_alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
+        "p_reasoning": reason,
+        "p_reasoning_source": reasoning_source,
     }
     try:
-        client.table("trades").insert(cover_record).execute()
-        client.table("trades").update({"realized_pnl": realized_pnl, "realized_pnl_pct": realized_pnl_pct}).eq(
-            "id", open_short.trade_id
-        ).execute()
-
-        new_cash = max(0.0, float(portfolio.cash_balance) + realized_pnl)
-        has_open_longs = bool(getattr(portfolio, "positions", None))
-        if not has_open_longs:
-            try:
-                pos_res = (
-                    client.table("portfolio_positions")
-                    .select("ticker, quantity")
-                    .eq("portfolio_id", str(portfolio.id))
-                    .execute()
-                )
-                pos_rows = getattr(pos_res, "data", None)
-                if isinstance(pos_rows, list):
-                    has_open_longs = any(int(r.get("quantity") or 0) > 0 for r in pos_rows if isinstance(r, dict))
-            except Exception:
-                logger.exception(
-                    "Could not verify open long positions for %s before updating realized on COVER",
-                    portfolio.id,
-                )
-                has_open_longs = True
-
-        update_payload: dict[str, Any] = {
-            "cash_balance": new_cash,
-            "buying_power": new_cash,
-            "excess_liquidity": new_cash,
-            "last_updated_at": datetime.now(UTC).isoformat(),
-        }
-        if not has_open_longs:
-            update_payload["realized"] = new_cash
-        client.table("portfolios").update(update_payload).eq("id", str(portfolio.id)).execute()
-        portfolio.cash_balance = new_cash
-    except Exception:
-        logger.exception("Failed executing COVER trade for %s %s", portfolio.owner_id, open_short.ticker)
+        payload = _rpc_payload(client.rpc("close_system_short", params).execute())
+    except Exception as exc:
+        if _is_missing_rpc_error(exc):
+            logger.error(
+                "close_system_short RPC is missing; apply db/migrations/20261225130000_atomic_system_short_ops.sql"
+            )
+            return None
+        logger.exception("Failed executing close_system_short RPC for %s %s", portfolio.owner_id, open_short.ticker)
         return None
 
-    await _attest_if_enabled(
-        lane=portfolio.owner_id,
-        ticker=open_short.ticker,
-        signal="COVER",
-        trade_id=cover_id,
-        client=client,
-        now=now,
-        skip_alpaca_mirror=skip_alpaca_mirror,
-    )
-    return cover_id
+    if not payload:
+        logger.error(
+            "close_system_short returned empty or invalid payload for %s %s", portfolio.owner_id, open_short.ticker
+        )
+        return None
+    if not payload.get("ok"):
+        logger.warning(
+            "SKIPPED COVER for %s %s (%s): %s",
+            portfolio.owner_id,
+            open_short.ticker,
+            open_short.trade_id,
+            payload.get("reason"),
+        )
+        return None
+
+    fallback_cash = float(portfolio.cash_balance) + (open_short.entry_price - px) * open_short.quantity
+    portfolio.cash_balance = _numeric_or(payload.get("cash_balance"), fallback_cash)
+    resolved_id = str(payload.get("trade_id") or cover_id)
+    if not payload.get("already"):
+        await _attest_if_enabled(
+            lane=portfolio.owner_id,
+            ticker=open_short.ticker,
+            signal="COVER",
+            trade_id=resolved_id,
+            client=client,
+            now=now,
+            skip_alpaca_mirror=skip_alpaca_mirror,
+        )
+    return resolved_id
 
 
 def find_open_short_for_cover(cover: dict[str, Any], open_shorts: list[OpenShort]) -> OpenShort | None:

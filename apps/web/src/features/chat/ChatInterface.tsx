@@ -22,6 +22,17 @@ import {
 import { PromoteMemoryPanel } from './PromoteMemoryPanel';
 
 const STORAGE_KEY = 'benchify_chat_messages_v2';
+const MAX_OUTBOUND_MESSAGES = 40;
+const MAX_OUTBOUND_CONTENT_LENGTH = 16_000;
+
+export function prepareOutboundMessages(history: ChatMessage[]): ChatMessage[] {
+    return history.slice(-MAX_OUTBOUND_MESSAGES).map((msg) => {
+        if (typeof msg.content === 'string' && msg.content.length > MAX_OUTBOUND_CONTENT_LENGTH) {
+            return { ...msg, content: msg.content.slice(0, MAX_OUTBOUND_CONTENT_LENGTH) };
+        }
+        return msg;
+    });
+}
 
 /**
  * Gaps before re-sending a turn whose browser connection dropped. The server keeps the
@@ -488,7 +499,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
 
         try {
             const assistantMsg = await sendTurnWithRetry(
-                updatedMessages,
+                prepareOutboundMessages(updatedMessages),
                 requestId,
                 setIsReconnecting,
             );

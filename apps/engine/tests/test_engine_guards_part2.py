@@ -272,51 +272,39 @@ def test_load_open_shorts_does_not_desync_on_closed_short_and_paginates():
 
 @pytest.mark.asyncio
 async def test_execute_short_cover_preserves_realized_when_longs_open():
+    from pathlib import Path
+
     from execution.system_shorts import OpenShort, execute_short_cover
 
-    portfolio_updates: list[dict] = []
+    rpc_calls: list[tuple[str, dict]] = []
 
-    class _FakeTable:
-        def __init__(self, name: str):
+    class _FakeRpc:
+        def __init__(self, name: str, params: dict):
             self.name = name
-            self.op = None
-            self.payload = None
-
-        def insert(self, payload):
-            self.op = "insert"
-            self.payload = payload
-            return self
-
-        def update(self, payload):
-            self.op = "update"
-            self.payload = payload
-            return self
-
-        def select(self, *_a):
-            self.op = "select"
-            return self
-
-        def eq(self, *_a):
-            return self
+            self.params = params
 
         def execute(self):
-            if self.op == "select" and self.name == "portfolio_positions":
-                return SimpleNamespace(data=[{"ticker": "AAPL", "quantity": 5}])
-            if self.op == "update" and self.name == "portfolios":
-                portfolio_updates.append(self.payload)
-            return SimpleNamespace(data=[])
+            rpc_calls.append((self.name, self.params))
+            return SimpleNamespace(
+                data={"ok": True, "already": False, "trade_id": self.params["p_cover_trade_id"], "cash_balance": 5020.0}
+            )
 
     portfolio = SimpleNamespace(id="pf-1", owner_id="sys-pead-drift", cash_balance=5000.0, positions={})
     lot = OpenShort(trade_id="s-1", ticker="SPY", quantity=2, entry_price=500.0)
-    await execute_short_cover(
-        SimpleNamespace(table=lambda n: _FakeTable(n)),
+    cover_id = await execute_short_cover(
+        SimpleNamespace(rpc=lambda name, params: _FakeRpc(name, params)),
         portfolio,
         open_short=lot,
         price=490.0,
         skip_alpaca_mirror=True,
     )
-    assert portfolio_updates and "realized" not in portfolio_updates[0]
-    assert portfolio_updates[0]["cash_balance"] == pytest.approx(5020.0)
+    assert cover_id is not None
+    assert rpc_calls and rpc_calls[0][0] == "close_system_short"
+    assert portfolio.cash_balance == pytest.approx(5020.0)
+    migration_sql = (
+        Path(__file__).resolve().parents[3] / "db" / "migrations" / "20261225130000_atomic_system_short_ops.sql"
+    ).read_text(encoding="utf-8")
+    assert "realized = CASE WHEN v_has_open_longs THEN realized ELSE v_new_cash END" in migration_sql
 
 
 @pytest.mark.asyncio

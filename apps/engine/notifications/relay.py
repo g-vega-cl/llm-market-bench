@@ -181,12 +181,13 @@ class Outbox:
 
     def backoff(self, channel: str, seconds: float) -> None:
         column = f"{channel}_next_at"
-        self._client.patch(
+        response = self._client.patch(
             f"{self._base}/rest/v1/trade_broadcast_pacer?id=eq.1",
             json={column: _iso(datetime.now(UTC) + timedelta(seconds=seconds))},
             headers={**self._headers, "Prefer": "return=minimal"},
             timeout=TIMEOUT,
         )
+        response.raise_for_status()
 
     def _count(self, table: str, column: str, minutes: int) -> int:
         since = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
@@ -229,6 +230,63 @@ class Outbox:
         return list(response.json() or [])
 
 
+def _record_sent(
+    outbox: Outbox,
+    ids: list[str],
+    channel: str,
+    message_id: Any,
+    sleep: Callable[[float], None],
+) -> str:
+    marked = 0
+    for attempt in range(3):
+        try:
+            marked = outbox.mark_sent(ids, channel, message_id)
+            break
+        except httpx.HTTPError:
+            if attempt == 2:
+                # Provider has it, we cannot record it. The marker keeps the
+                # sweep from re-posting it; it becomes "delivery unknown".
+                log.error("mark_sent failed 3x after a 200 on %s", channel)
+                return "error"
+            sleep(0.2 * (attempt + 1))
+    if marked != len(ids):
+        log.warning("mark_sent updated %d of %d rows on %s", marked, len(ids), channel)
+    return "sent"
+
+
+def _record_failed_delivery(
+    outbox: Outbox,
+    ids: list[str],
+    channel: str,
+    result: Any,
+    group: list[dict[str, Any]],
+) -> str:
+    try:
+        if result.status == 429:
+            try:
+                outbox.backoff(channel, max(result.retry_after_ms, 1000) / 1000)
+            except httpx.HTTPError:
+                log.warning("could not record pacer backoff on %s", channel)
+                outbox.mark_attempt(ids, channel, result.retry_after_ms, result.error, charge=False)
+                return "error"
+            outbox.mark_attempt(ids, channel, result.retry_after_ms, result.error, charge=False)
+            return "retry"
+        if result.uncertain:
+            # A timeout may have been accepted; re-sending would duplicate.
+            outbox.mark_failed(ids, channel, result.error or "timeout: delivery unknown")
+            return "failed"
+        if result.transient:
+            attempts = max(int(group[0].get("send_attempts") or 0), 0)
+            delay = BACKOFF_MS[min(attempts, len(BACKOFF_MS) - 1)]
+            outbox.mark_attempt(ids, channel, delay, result.error, charge=True)
+            return "retry"
+        outbox.mark_failed(ids, channel, result.error)
+        return "failed"
+    except httpx.HTTPError:
+        log.warning("could not record the outcome on %s", channel)
+        return "error"
+
+
 def _deliver(
     outbox: Outbox,
     transport: Any,
@@ -265,45 +323,20 @@ def _deliver(
         log.warning("skipping %d rows on %s: %d markable", len(ids), channel, marked_intent)
         return "skip"
 
-    result = transport.send(text)
+    try:
+        result = transport.send(text)
+    except Exception as exc:
+        log.exception("transport raised while sending on %s", channel)
+        try:
+            outbox.mark_failed(ids, channel, f"transport exception: {type(exc).__name__}"[:200])
+        except httpx.HTTPError:
+            log.warning("could not record transport exception on %s", channel)
+            return "error"
+        return "failed"
 
     if result.ok:
-        marked = 0
-        for attempt in range(3):
-            try:
-                marked = outbox.mark_sent(ids, channel, result.message_id)
-                break
-            except httpx.HTTPError:
-                if attempt == 2:
-                    # Provider has it, we cannot record it. The marker keeps the
-                    # sweep from re-posting it; it becomes "delivery unknown".
-                    log.error("mark_sent failed 3x after a 200 on %s", channel)
-                    return "error"
-                sleep(0.2 * (attempt + 1))
-        if marked != len(ids):
-            log.warning("mark_sent updated %d of %d rows on %s", marked, len(ids), channel)
-        return "sent"
-
-    try:
-        if result.status == 429:
-            outbox.backoff(channel, max(result.retry_after_ms, 1000) / 1000)
-            outbox.mark_attempt(ids, channel, result.retry_after_ms, result.error, charge=False)
-            return "retry"
-        if result.uncertain:
-            # A timeout may have been accepted; re-sending would duplicate.
-            outbox.mark_failed(ids, channel, result.error or "timeout: delivery unknown")
-            return "failed"
-        if result.transient:
-            attempts = max(int(group[0].get("send_attempts") or 0), 0)
-            delay = BACKOFF_MS[min(attempts, len(BACKOFF_MS) - 1)]
-            outbox.mark_attempt(ids, channel, delay, result.error, charge=True)
-            return "retry"
-        # Permanent rejection (400/403/404): retrying cannot help.
-        outbox.mark_failed(ids, channel, result.error)
-        return "failed"
-    except httpx.HTTPError:
-        log.warning("could not record the outcome on %s", channel)
-        return "error"
+        return _record_sent(outbox, ids, channel, result.message_id, sleep)
+    return _record_failed_delivery(outbox, ids, channel, result, group)
 
 
 def _drain_one(

@@ -310,7 +310,7 @@ async def _run_single_book(
     decision_id = _decision_id_for_book(owner_id, today)
 
     if portfolio.id and db:
-        if _has_trade_for_decision(db, str(portfolio.id), decision_id):
+        if not force and _has_trade_for_decision(db, str(portfolio.id), decision_id):
             reason = "already_rebalanced_this_month" if owner_id in MONTHLY_BOOKS else "already_rebalanced_today"
             return {"status": "skipped", "reason": reason, "decision_id": decision_id}
         if (

@@ -133,48 +133,4 @@ export default {
       console.log(`[Cron Dispatcher] Successfully dispatched '${target.workflowFile}' (HTTP ${result.status})`);
     }
   },
-
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-    const action = url.searchParams.get('action');
-    const session = url.searchParams.get('session') || 'open';
-    const targetParam = url.searchParams.get('target') || url.searchParams.get('workflow');
-
-    let target: DispatchTarget;
-    if (targetParam === 'ingest' || targetParam === 'ingest.yml' || action === 'ingest') {
-      target = { workflowFile: 'ingest.yml' };
-    } else if (
-      targetParam === 'generate-newsletter' ||
-      targetParam === 'generate-newsletter.yml' ||
-      action === 'generate-newsletter'
-    ) {
-      target = { workflowFile: 'generate-newsletter.yml', inputs: { session } };
-    } else {
-      target = {
-        workflowFile: 'daily-predictor.yml',
-        inputs: { action: action || 'daily-predictor' },
-      };
-    }
-
-    const result = await dispatchWorkflow(target, env);
-    if (!result.success) {
-      return new Response(JSON.stringify({ error: result.message, status: result.status }), {
-        status: result.status,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    return new Response(
-      JSON.stringify({
-        message: `Successfully dispatched GitHub workflow '${target.workflowFile}'`,
-        inputs: target.inputs || null,
-        status: result.status,
-        timestamp: new Date().toISOString(),
-      }),
-      {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }
-    );
-  },
 };

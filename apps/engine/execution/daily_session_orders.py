@@ -288,7 +288,9 @@ async def _exit_one(
             logger.warning(
                 f"[daily-session] {owner_id} long was sold on {str(already['executed_at'])[:10]}; clearing it"
             )
-            stamp_entry_pnl(client, portfolio_id, day, already.get("realized_pnl"))
+            stamp_entry_pnl(
+                client, portfolio_id, date.fromisoformat(str(already["executed_at"])[:10]), already.get("realized_pnl")
+            )
             client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).eq(
                 "ticker", lane.ticker
             ).execute()
@@ -304,6 +306,8 @@ async def _exit_one(
             }
         await _cancel_open_orders(lane, owner_id)
         entry_trade = next((t for t in day_trades if t.get("signal") == "BUY"), None)
+        if entry_trade is None:
+            entry_trade = reads.latest_trade(client, portfolio_id, "BUY")
         realized, trade_id, _ok = close_long(
             lane, client, portfolio, position, price, day, entry_trade, _stamp(now), trade_id=sell_id
         )
@@ -460,7 +464,7 @@ async def _settle_stale_leg(
             position,
             price,
             today,
-            None,
+            entry_trade,
             stamp,
             trade_id=leg_trade_id(portfolio_id, today, "SETTLE-SELL"),
             reasoning=f"Stale long settlement ({today})",

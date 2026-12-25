@@ -418,3 +418,204 @@ def test_transient_429_still_cascades_inside_provider(client, monkeypatch):
     post(client, "auto-go")
 
     assert len(dispatched) > 1
+
+
+def test_daily_quota_429_stops_before_other_models_or_metered_last_resort(
+    client, monkeypatch
+):
+    """A futile per-day wall on the first plan model must stop the attempt loop."""
+    _install(monkeypatch, chain=PAID_ONLY)
+    dispatched = _dispatch(
+        monkeypatch,
+        lambda provider_cfg_, payload: (
+            429,
+            {"error": {"message": "requests per day quota exceeded for free tier"}},
+            {},
+        ),
+    )
+
+    resp = post(client, "auto-go")
+
+    assert len(dispatched) == 1
+    assert dispatched[0][1]["model"] == "beam-free"
+    assert resp.status_code == 502
+
+
+def test_billing_label_reflects_plan_vs_metered_model():
+    paid_cfg = provider_cfg("opencode-go")
+    assert server._billing_for_model(paid_cfg, "beam-free") == "free"
+    assert server._billing_for_model(paid_cfg, "deepseek-v4.1-flash") == "paid"
+
+
+def test_backfill_paid_billing_preserves_plan_models_and_skips_when_already_migrated(
+    tmp_path,
+):
+    from apps.free_llm_proxy.db import AuditDB
+
+    db_path = tmp_path / "audit.db"
+    adb = AuditDB(db_path=str(db_path))
+    adb.log_call(
+        requested_model="auto-go",
+        routed_provider="opencode-go",
+        routed_model="beam-free",
+        prompt_tokens=10,
+        completion_tokens=10,
+        total_tokens=20,
+        latency_ms=100.0,
+        status_code=200,
+        billing="free",
+    )
+    adb.log_call(
+        requested_model="auto-go",
+        routed_provider="opencode-go",
+        routed_model="deepseek-v4.1-flash",
+        prompt_tokens=10,
+        completion_tokens=10,
+        total_tokens=20,
+        latency_ms=100.0,
+        status_code=200,
+        billing="free",
+    )
+    paid_cfg = provider_cfg("opencode-go")
+    # Restart (column already exists): only_if_migrated=True must be a no-op
+    assert (
+        adb.backfill_paid_billing(
+            ["opencode-go"],
+            provider_configs={"opencode-go": paid_cfg},
+            only_if_migrated=True,
+        )
+        == 0
+    )
+    # Explicit migration relabels only metered rows and leaves plan-included models free
+    assert (
+        adb.backfill_paid_billing(
+            ["opencode-go"],
+            provider_configs={"opencode-go": paid_cfg},
+            only_if_migrated=False,
+        )
+        == 1
+    )
+    logs = adb.get_logs(limit=10)["logs"]
+    by_model = {row["routed_model"]: row["billing"] for row in logs}
+    assert by_model["beam-free"] == "free"
+    assert by_model["deepseek-v4.1-flash"] == "paid"
+
+
+def test_vision_only_keeps_cooling_vision_providers_when_text_provider_healthy():
+    from apps.free_llm_proxy.circuit_breaker import CircuitBreaker
+    from apps.free_llm_proxy.discovery import ModelDiscovery
+    from apps.free_llm_proxy.router import Router
+
+    cb = CircuitBreaker(default_cooldown_seconds=60)
+    r = Router(circuit_breaker=cb, discovery=ModelDiscovery())
+    r.providers = {
+        "kilo": {
+            "enabled": True,
+            "requires_auth": False,
+            "billing": "free",
+            "tier": 1,
+            "vision": False,
+            "models": ["a"],
+        },
+        "gemini": {
+            "enabled": True,
+            "requires_auth": False,
+            "billing": "free",
+            "tier": 1,
+            "vision": True,
+            "models": ["g"],
+        },
+    }
+    cb.record_failure("gemini", 429)
+    chain = r.get_candidate_chain("free-auto", vision_only=True)
+    assert [p_id for p_id, _ in chain] == ["gemini"]
+
+
+@pytest.mark.asyncio
+async def test_streaming_error_aread_exception_returns_status_and_closes_client():
+    import httpx
+
+    from apps.free_llm_proxy import client as proxy_client
+
+    closed_resp = False
+    closed_client = False
+
+    class _BadResp:
+        status_code = 502
+        headers = {"x-test": "1"}
+
+        async def aread(self):
+            raise httpx.ReadError("socket reset")
+
+        async def aclose(self):
+            nonlocal closed_resp
+            closed_resp = True
+            raise RuntimeError("close error")
+
+    class _FakeClient:
+        def build_request(self, *args, **kwargs):
+            return object()
+
+        async def send(self, req, stream=False):
+            return _BadResp()
+
+        async def aclose(self):
+            nonlocal closed_client
+            closed_client = True
+
+    original_async_client = httpx.AsyncClient
+    httpx.AsyncClient = lambda *a, **kw: _FakeClient()  # type: ignore[misc]
+    try:
+        with pytest.raises(RuntimeError, match="close error"):
+            await proxy_client.execute_completion(
+                provider_cfg={"base_url": "https://example.invalid/v1"},
+                payload={"model": "m", "messages": []},
+                stream=True,
+            )
+    finally:
+        httpx.AsyncClient = original_async_client
+
+    assert closed_resp is True
+    assert closed_client is True
+
+    # Non-throwing aclose returns clean 502 error dict instead of raising httpx.ReadError
+    class _CleanCloseBadResp(_BadResp):
+        async def aclose(self):
+            nonlocal closed_resp
+            closed_resp = True
+
+    class _CleanClient(_FakeClient):
+        async def send(self, req, stream=False):
+            return _CleanCloseBadResp()
+
+    status, body, _ = await proxy_client.execute_completion(
+        provider_cfg={"base_url": "https://example.invalid/v1"},
+        payload={"model": "m", "messages": []},
+        stream=True,
+        client=_CleanClient(),
+    )
+    assert status == 502
+    assert "Failed reading error body" in body["error"]["message"]
+
+
+def test_extract_prompt_preview_ignores_non_string_multimodal_text_parts():
+    from types import SimpleNamespace
+
+    from apps.free_llm_proxy.request_helpers import extract_prompt_preview
+
+    msgs = [
+        SimpleNamespace(
+            role="user",
+            content=[
+                {"type": "text", "text": 123},
+                {"type": "text", "text": "hello world"},
+            ],
+        )
+    ]
+    assert extract_prompt_preview(msgs) == "hello world"
+    assert (
+        extract_prompt_preview(
+            [SimpleNamespace(role="user", content=[{"type": "text", "text": 123}])]
+        )
+        is None
+    )

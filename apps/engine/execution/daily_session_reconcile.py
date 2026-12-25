@@ -104,6 +104,8 @@ def stamp_entry_pnl(client: Any, portfolio_id: str, day: date, pnl: float | None
     if pnl is None:
         return
     entry = reads.entry_for_day(client, portfolio_id, day, "BUY")
+    if entry is None:
+        entry = reads.latest_trade(client, portfolio_id, "BUY")
     if entry is None or entry.get("realized_pnl") is not None:
         return
     client.table("trades").update({"realized_pnl": pnl}).eq("id", entry["id"]).execute()

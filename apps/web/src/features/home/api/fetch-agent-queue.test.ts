@@ -74,8 +74,21 @@ describe('handleSubmitAgentQueueQuestion', () => {
                     error: null,
                 }),
             },
-            from: vi.fn().mockReturnValue({
-                insert: mockInsert,
+            from: vi.fn((table: string) => {
+                if (table === 'blocked_identities') {
+                    return {
+                        select: vi.fn().mockReturnValue({
+                            eq: vi.fn().mockReturnValue({
+                                eq: vi.fn().mockReturnValue({
+                                    maybeSingle: vi
+                                        .fn()
+                                        .mockResolvedValue({ data: null, error: null }),
+                                }),
+                            }),
+                        }),
+                    };
+                }
+                return { insert: mockInsert };
             }),
         };
 
@@ -91,6 +104,40 @@ describe('handleSubmitAgentQueueQuestion', () => {
                 status: 'pending',
             }),
         );
+    });
+
+    it('rejects suspended users listed in blocked_identities', async () => {
+        const mockInsert = vi.fn();
+        mockSupabaseClient = {
+            auth: {
+                getUser: vi.fn().mockResolvedValue({
+                    data: { user: { id: 'usr-blocked', email: 'bad@example.com' } },
+                    error: null,
+                }),
+            },
+            from: vi.fn((table: string) => {
+                if (table === 'blocked_identities') {
+                    return {
+                        select: vi.fn().mockReturnValue({
+                            eq: vi.fn().mockReturnValue({
+                                eq: vi.fn().mockReturnValue({
+                                    maybeSingle: vi.fn().mockResolvedValue({
+                                        data: { expires_at: '2099-01-01T00:00:00Z' },
+                                        error: null,
+                                    }),
+                                }),
+                            }),
+                        }),
+                    };
+                }
+                return { insert: mockInsert };
+            }),
+        };
+
+        await expect(
+            handleSubmitAgentQueueQuestion({ message: 'Can I bypass suspension?' }),
+        ).rejects.toThrow(/suspended/i);
+        expect(mockInsert).not.toHaveBeenCalled();
     });
 });
 

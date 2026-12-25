@@ -351,6 +351,8 @@ def test_security_definer_mutating_rpcs_revoked_from_public_anon_authenticated()
     protected_rpcs = (
         "open_daily_session_leg",
         "close_daily_session_leg",
+        "open_system_short",
+        "close_system_short",
         "pop_next_queue_item",
         "cleanup_old_market_feelings",
         "cleanup_old_correlation_runs",

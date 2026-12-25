@@ -20,6 +20,7 @@ import type { LlmLogEntry, LlmLogsFilter, LlmLogsResponse } from './llm-logs-typ
 
 interface LlmLogsPageProps {
     data: LlmLogsResponse | null;
+    loadedOffset?: number;
     errorMessage?: string | null;
     isLoading?: boolean;
     filter: LlmLogsFilter;
@@ -232,6 +233,7 @@ function LlmLogsHeader({
 
 export function LlmLogsPage({
     data,
+    loadedOffset,
     errorMessage,
     isLoading = false,
     filter,
@@ -239,6 +241,14 @@ export function LlmLogsPage({
     onRefresh,
 }: LlmLogsPageProps) {
     const metrics = data?.metrics;
+    const pageSize = filter.limit ?? 50;
+    const pageOffset = loadedOffset ?? filter.offset ?? 0;
+    const rangeStart = data && data.logs.length > 0 ? pageOffset + 1 : 0;
+    const rangeEnd = data && data.logs.length > 0 ? pageOffset + data.logs.length : 0;
+    const hasPreviousPage = pageOffset > 0;
+    const hasNextPage = Boolean(
+        data && data.logs.length > 0 && pageOffset + data.logs.length < data.total,
+    );
 
     return (
         <PageLayout maxWidth="xl" className="flex flex-col gap-6">
@@ -350,6 +360,45 @@ export function LlmLogsPage({
                             ))}
                         </TableBody>
                     </Table>
+                )}
+                {data && data.total > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-normal text-muted">
+                        <span className="font-mono tabular-nums">
+                            Rows {rangeStart}–{rangeEnd} of {formatNumber(data.total)}
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                colorScheme="neutral"
+                                size="sm"
+                                disabled={!hasPreviousPage || isLoading}
+                                onClick={() =>
+                                    onFilterChange({
+                                        ...filter,
+                                        offset: Math.max(0, pageOffset - pageSize),
+                                    })
+                                }
+                            >
+                                Previous
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                colorScheme="neutral"
+                                size="sm"
+                                disabled={!hasNextPage || isLoading}
+                                onClick={() =>
+                                    onFilterChange({
+                                        ...filter,
+                                        offset: pageOffset + pageSize,
+                                    })
+                                }
+                            >
+                                Next
+                            </Button>
+                        </div>
+                    </div>
                 )}
             </Card>
         </PageLayout>

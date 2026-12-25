@@ -534,13 +534,14 @@ async def drain_pending_receipts(
         return 0
 
     sb_client = sb if sb is not None else get_db_client()
-    columns = "client_order_id,trade_id,symbol,side,ledger_signal,status"
+    columns = "client_order_id,trade_id,symbol,side,ledger_signal,status,refreshed_at"
     try:
         parked = (
             sb_client.table("order_attestations")
             .select(columns)
             .eq("status", PENDING_OPEN)
             .eq("kind", "trade")
+            .gte("refreshed_at", trading_day_start_utc_iso(now))
             .limit(limit)
             .execute()
         )

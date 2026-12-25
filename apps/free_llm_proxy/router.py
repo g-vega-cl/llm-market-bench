@@ -375,6 +375,7 @@ class Router:
         requested_model: str,
         prompt_tokens: int | None = None,
         session_id: str | None = None,
+        vision_only: bool = False,
     ) -> list[tuple[str, dict]]:
         """Returns ordered list of (provider_id, provider_cfg) to attempt for a request.
 
@@ -395,7 +396,9 @@ class Router:
 
         # Strict local Strata targeting (never falls back to free pool)
         if _is_strict_strata_target(model_lower):
-            if "strata" in active:
+            if "strata" in active and (
+                not vision_only or active["strata"].get("vision")
+            ):
                 return [("strata", active["strata"])]
             return []
 
@@ -417,6 +420,8 @@ class Router:
         paid_buckets: dict[int, list[tuple[str, dict]]] = {}
 
         for p_id, p_cfg in active.items():
+            if vision_only and not p_cfg.get("vision"):
+                continue
             # Skip providers whose documented context ceiling is below this
             # prompt; a 413 is deterministic and pre-filtering avoids a wasted
             # round trip on every oversized request.

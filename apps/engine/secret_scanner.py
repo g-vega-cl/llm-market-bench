@@ -56,27 +56,27 @@ def is_file_exempt(filename: str) -> bool:
     return any(fn_lower.endswith(sfx) for sfx in EXEMPT_FILE_SUFFIXES)
 
 
-def scan_text(text: str, filename: str = "staged") -> list[dict]:
+def scan_text(text: str, filename: str = "staged", *, skip_diff_deletions: bool = False) -> list[dict]:
     """Scans text content line-by-line against SECRET_PATTERNS."""
     if is_file_exempt(filename):
         return []
 
     findings = []
     for line_idx, line in enumerate(text.splitlines(), start=1):
-        # Ignore deleted diff lines or lines with explicit placeholders
-        if line.startswith("-") and not line.startswith("---"):
+        # Only ignore deleted diff lines when explicitly scanning unified diff output;
+        # raw files and extracted '+' lines can legitimately begin with '-' (Markdown/YAML bullets).
+        if skip_diff_deletions and line.startswith("-") and not line.startswith("---"):
             continue
 
         stripped = line.strip()
-        if any(token in stripped for token in ALLOWLIST_SUBSTRINGS):
-            continue
-
         for rule_name, pattern in SECRET_PATTERNS:
-            match = pattern.search(stripped)
-            if match:
+            for match in pattern.finditer(stripped):
                 matched_val = match.group(0)
-                # Double check matched value against allowlist
-                if any(token in matched_val for token in ALLOWLIST_SUBSTRINGS):
+                matched_lower = matched_val.lower()
+                # Check only the matched token against explicit placeholder markers so
+                # unrelated punctuation (<, >, ...) or words ("example") on the same line
+                # cannot suppress a real secret.
+                if any(token in matched_lower for token in ALLOWLIST_SUBSTRINGS):
                     continue
                 # Mask secret preview for safe terminal display
                 masked = matched_val[:8] + "..." + matched_val[-4:] if len(matched_val) > 12 else "***"

@@ -1,5 +1,11 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { CallerIdentity } from '~/shared/auth/caller-identity';
+import { chargeGuestChatBudget } from './chat-guest-budget';
+import {
+    validateDistillMemoryPayload,
+    validateFetchMemoriesPayload,
+    validateSaveChatMemoryPayload,
+} from './chat-memory-validators';
 import { EXPOSED_CHAT_READ_TOOLS, executeChatTool, getDatabaseSchemaSummary } from './chat-tools';
 import type {
     ChatMemory,
@@ -253,7 +259,10 @@ async function processToolCalls(
     for (const tc of assistantMsg.tool_calls) {
         let parsedArgs: Record<string, unknown> = {};
         try {
-            parsedArgs = JSON.parse(tc.function.arguments || '{}');
+            const rawParsed: unknown = JSON.parse(tc.function.arguments || '{}');
+            if (rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
+                parsedArgs = rawParsed as Record<string, unknown>;
+            }
         } catch {
             parsedArgs = {};
         }
@@ -281,34 +290,6 @@ type StrikeHandler = (params: {
     surface: 'chat' | 'build';
     reason: string;
 }) => Promise<{ strikes24h: number; blocked: boolean }>;
-
-type AdminDb = Awaited<ReturnType<typeof import('~/lib/db').getDbAdminClient>>;
-
-/** Charges one guest message against today's allowance, refusing at the ceiling. */
-async function chargeGuestChatBudget(db: AdminDb, guestId: string): Promise<void> {
-    const usageDay = new Date().toISOString().slice(0, 10);
-    const { data: usageRow } = await db
-        .from('guest_daily_usage')
-        .select('chat_messages')
-        .eq('guest_id', guestId)
-        .eq('usage_day', usageDay)
-        .maybeSingle();
-    const used = Number((usageRow as { chat_messages?: number } | null)?.chat_messages ?? 0);
-    if (used >= GUEST_CHAT_DAILY_LIMIT) {
-        throw new Error(
-            `Guest daily chat limit reached (${GUEST_CHAT_DAILY_LIMIT} messages). Sign in with Google for unlimited chat.`,
-        );
-    }
-    await db.from('guest_daily_usage').upsert(
-        {
-            guest_id: guestId,
-            usage_day: usageDay,
-            chat_messages: used + 1,
-            updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'guest_id,usage_day' },
-    );
-}
 
 /** Records an off-topic answer as a strike and refuses once the caller is suspended. */
 async function settleAnswer(
@@ -339,20 +320,23 @@ async function settleAnswer(
     };
 }
 
-/** The tool budget ran out: answer from whatever the transcript last said. */
-function exhaustedReply(messagesToSend: ChatMessage[], traces: ToolTrace[]): ChatMessage {
-    const lastMsg = messagesToSend[messagesToSend.length - 1];
-    const rawContent =
-        lastMsg.role === 'assistant' && lastMsg.content
-            ? lastMsg.content
-            : 'Completed database analysis and memory lookup.';
-    const { content, suggested_questions } = extractSuggestedQuestions(rawContent);
-    return {
-        role: 'assistant',
-        content,
-        suggested_questions,
-        tool_traces: traces.length > 0 ? traces : undefined,
-    };
+/** Fallback reply when the tool budget runs out: inspects only current-turn messages. */
+function buildExhaustedMessage(turnMessages: ChatMessage[]): {
+    message: ChatMessage;
+    fromAssistant: boolean;
+} {
+    for (let idx = turnMessages.length - 1; idx >= 0; idx -= 1) {
+        const msg = turnMessages[idx];
+        if (msg.role === 'assistant' && msg.content) {
+            return {
+                message: { ...msg, tool_calls: undefined, content: msg.content },
+                fromAssistant: true,
+            };
+        }
+    }
+    const lastTool = [...turnMessages].reverse().find((msg) => msg.role === 'tool' && msg.content);
+    const fallback = lastTool?.content || 'Completed database analysis and memory lookup.';
+    return { message: { role: 'assistant', content: fallback }, fromAssistant: false };
 }
 
 export async function handleChatMessage(
@@ -376,7 +360,9 @@ export async function handleChatMessage(
 
     const publicDb = getDbServerClient();
     const adminDb = getDbAdminClient();
-    if (caller.kind === 'guest') await chargeGuestChatBudget(adminDb, caller.guestId);
+    if (caller.kind === 'guest') {
+        await chargeGuestChatBudget(adminDb, caller.guestId, GUEST_CHAT_DAILY_LIMIT);
+    }
 
     const model = caller.kind === 'guest' ? CHAT_GUEST_PROXY_MODEL : CHAT_PROXY_MODEL;
     const schemaSummary = await getDatabaseSchemaSummary(publicDb);
@@ -386,6 +372,7 @@ export async function handleChatMessage(
         { role: 'system', content: systemPrompt },
         ...payload.messages,
     ];
+    const turnStartIdx = messagesToSend.length;
 
     const accumulatedTraces: ToolTrace[] = [];
 
@@ -408,7 +395,14 @@ export async function handleChatMessage(
         return settleAnswer(assistantMsg, accumulatedTraces, caller, onStrike);
     }
 
-    return exhaustedReply(messagesToSend, accumulatedTraces);
+    const exhausted = buildExhaustedMessage(messagesToSend.slice(turnStartIdx));
+    if (!exhausted.fromAssistant) {
+        return {
+            ...exhausted.message,
+            tool_traces: accumulatedTraces.length > 0 ? accumulatedTraces : undefined,
+        };
+    }
+    return settleAnswer(exhausted.message, accumulatedTraces, caller, onStrike);
 }
 
 export interface ChatTurnPayload {
@@ -619,14 +613,24 @@ Distill into JSON:`;
         importance_score?: number;
     }>(rawContent);
 
+    const parsedTicker =
+        typeof parsed?.ticker === 'string' ? parsed.ticker.trim().toUpperCase() : '';
+    const parsedThesis = typeof parsed?.thesis === 'string' ? parsed.thesis.trim() : '';
+    const parsedTags = Array.isArray(parsed?.tags)
+        ? parsed.tags
+              .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+              .map((t) => t.trim())
+        : [];
+    const parsedScore =
+        typeof parsed?.importance_score === 'number' && Number.isFinite(parsed.importance_score)
+            ? Math.max(1, Math.min(10, Math.round(parsed.importance_score)))
+            : 7;
+
     return {
-        ticker: parsed?.ticker ? parsed.ticker.trim().toUpperCase() : undefined,
-        thesis: parsed?.thesis?.trim() || rawContent,
-        tags: Array.isArray(parsed?.tags) ? parsed.tags : [],
-        importance_score:
-            typeof parsed?.importance_score === 'number'
-                ? Math.max(1, Math.min(10, Math.round(parsed.importance_score)))
-                : 7,
+        ticker: parsedTicker || undefined,
+        thesis: parsedThesis || rawContent,
+        tags: parsedTags,
+        importance_score: parsedScore,
     };
 }
 
@@ -673,7 +677,7 @@ export async function handleSaveChatMemory(
 export async function handleFetchMyChatMemories(
     payload: {
         ticker?: string;
-    },
+    } = {},
     caller: CallerIdentity = {
         kind: 'user',
         userId: 'user-1',
@@ -687,7 +691,7 @@ export async function handleFetchMyChatMemories(
     const db = getDbAdminClient();
     let query = db.from('chat_memories').select('*').eq('user_id', callerId);
 
-    if (payload.ticker) {
+    if (typeof payload?.ticker === 'string' && payload.ticker.trim()) {
         query = query.eq('ticker', payload.ticker.trim().toUpperCase());
     }
 
@@ -714,38 +718,33 @@ export function requireSignedInCaller(caller: CallerIdentity): CallerIdentity {
 export const sendChatMessageFn = createServerFn({ method: 'POST' })
     .validator((d: unknown) => validateChatTurnPayload(d))
     .handler(async ({ data }) => {
-        const { recordAbuseStrike, resolveCallerIdentity } = await import(
+        const { recordAbuseStrike, resolveSignedInCaller } = await import(
             '~/shared/auth/caller-identity'
         );
-        const caller = requireSignedInCaller(
-            await resolveCallerIdentity({
-                turnstileToken: data.turnstileToken,
-                fingerprint: data.fingerprint,
-            }),
-        );
+        const caller = await resolveSignedInCaller();
         return sendChatTurnOnce(data, caller, recordAbuseStrike);
     });
 
 export const distillChatMemoryFn = createServerFn({ method: 'POST' })
-    .validator((d: DistillMemoryRequest) => d)
+    .validator((d: unknown) => validateDistillMemoryPayload(d))
     .handler(async ({ data }) => {
-        const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
-        const caller = requireSignedInCaller(await resolveCallerIdentity());
+        const { resolveSignedInCaller } = await import('~/shared/auth/caller-identity');
+        const caller = await resolveSignedInCaller();
         return handleDistillChatMemory(data, caller);
     });
 
 export const saveChatMemoryFn = createServerFn({ method: 'POST' })
-    .validator((d: SaveChatMemoryRequest) => d)
+    .validator((d: unknown) => validateSaveChatMemoryPayload(d))
     .handler(async ({ data }) => {
-        const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
-        const caller = requireSignedInCaller(await resolveCallerIdentity());
+        const { resolveSignedInCaller } = await import('~/shared/auth/caller-identity');
+        const caller = await resolveSignedInCaller();
         return handleSaveChatMemory(data, caller);
     });
 
 export const fetchMyChatMemoriesFn = createServerFn({ method: 'GET' })
-    .validator((d: { ticker?: string }) => d)
+    .validator((d: unknown) => validateFetchMemoriesPayload(d))
     .handler(async ({ data }) => {
-        const { resolveCallerIdentity } = await import('~/shared/auth/caller-identity');
-        const caller = requireSignedInCaller(await resolveCallerIdentity());
+        const { resolveSignedInCaller } = await import('~/shared/auth/caller-identity');
+        const caller = await resolveSignedInCaller();
         return handleFetchMyChatMemories(data, caller);
     });

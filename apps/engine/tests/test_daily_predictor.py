@@ -25,7 +25,10 @@ def default_mock_premarket_time(monkeypatch):
 @pytest.fixture(autouse=True)
 def mock_unconfigured_arena_models():
     """Hermetic test fixture: isolate daily predictor tests from unconfigured Jev models and external calls."""
-    with patch("tasks.daily_predictor.predict_daily_with_jev", side_effect=RuntimeError("Jev disabled for unit test")):
+    with (
+        patch("tasks.daily_predictor.OPENROUTER_API_KEY", None),
+        patch("tasks.daily_predictor.predict_daily_with_jev", side_effect=RuntimeError("Jev disabled for unit test")),
+    ):
         yield
 
 
@@ -279,7 +282,12 @@ async def test_run_daily_prediction_partial_failure():
         patch("tasks.daily_predictor.close_client", new_callable=AsyncMock),
         patch("asyncio.sleep", new_callable=AsyncMock),
     ):
-        results = await run_daily_prediction(ticker="SPY")
+        from tasks.daily_predictor import DailyPredictionIncompleteError
+
+        with pytest.raises(DailyPredictionIncompleteError) as exc_info:
+            await run_daily_prediction(ticker="SPY")
+        results = exc_info.value.results
+        assert exc_info.value.failures == ["MiniMax-M3.1-Flash"]
         assert isinstance(results, list)
         assert len(results) == 1
         assert results[0]["model_name"] == "deepseek-flash"
@@ -824,7 +832,12 @@ async def test_run_daily_prediction_aborts_if_predictions_exist_without_force():
     # Existing prediction exists for today
     existing_query = MagicMock()
     existing_query.eq.return_value = existing_query
-    existing_query.execute.return_value = MagicMock(data=[{"id": "existing-pred-1", "ticker": "SPY"}])
+    existing_query.execute.return_value = MagicMock(
+        data=[
+            {"id": "existing-pred-1", "ticker": "SPY", "model_name": "deepseek-flash"},
+            {"id": "existing-pred-2", "ticker": "SPY", "model_name": "MiniMax-M3.1-Flash"},
+        ]
+    )
     mock_db.table.return_value.select.return_value = existing_query
 
     with (

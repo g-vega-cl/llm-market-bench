@@ -170,3 +170,45 @@ def test_hardened_destructive_git_and_merge_deploy_rules():
 
     ext_text = PI_EXTENSION.read_text()
     assert "Merge & Edge Deploy Gate" in ext_text
+
+
+def test_blocks_blanket_git_add_pathspecs_and_wildcards():
+    """git add pathspecs like :/, *, **, :(top), and normalized ./ variants must be denied."""
+    for denied in (
+        "git add :/",
+        "git add :/.",
+        "git add :/*",
+        "git add ':(top)'",
+        "git add ':(top).'",
+        "git add ':(top)/'",
+        "git add ':(glob)*'",
+        "git add ':(glob)**'",
+        "git add '*'",
+        "git add '**'",
+        "git add ./*",
+        "git add ../*",
+        "git add ././",
+        "git add ../..",
+        "git add /",
+        "git add -- :/",
+        "git add -- '*'",
+        "git stage -A",
+        "git stage .",
+        "git stage -u",
+        "git add ':!README.md'",
+        "git add ':^README.md'",
+        "git add ':(exclude)README.md'",
+        "git add ':(top,exclude)README.md'",
+    ):
+        decision, reason = evaluate_command(denied)
+        assert decision == "deny", f"Expected deny for {denied!r}, got {decision} ({reason})"
+        assert "Targeted Git Staging" in reason
+
+    for allowed in (
+        "git add apps/engine/agent_pre_tool_gate.py",
+        "git add :/apps/engine/agent_pre_tool_gate.py",
+        "git add ':(top)apps/engine/secret_scanner.py'",
+        "git add .agents/hooks.json",
+    ):
+        decision, reason = evaluate_command(allowed)
+        assert decision == "allow", f"Expected allow for {allowed!r}, got {decision} ({reason})"

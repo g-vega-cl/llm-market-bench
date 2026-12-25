@@ -384,6 +384,8 @@ async def test_drain_is_inert_while_the_session_is_closed(monkeypatch):
 async def test_drain_submits_a_parked_receipt_at_the_open(monkeypatch):
     monkeypatch.setattr(att, "_attempt_count", lambda *a, **k: 0)
     client = FakeClient()
+    from datetime import UTC, datetime
+
     parked = {
         "client_order_id": "sys-daily-spy__SPY__BUY__t1",
         "trade_id": "t1",
@@ -391,6 +393,7 @@ async def test_drain_submits_a_parked_receipt_at_the_open(monkeypatch):
         "side": "buy",
         "ledger_signal": "BUY",
         "status": att.PENDING_OPEN,
+        "refreshed_at": datetime.now(UTC).isoformat(),
     }
     sb = FakeSB(select_rows=[parked])
 

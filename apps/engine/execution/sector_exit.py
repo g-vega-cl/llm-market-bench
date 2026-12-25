@@ -390,8 +390,11 @@ def load_exit_plan(
         )
     plan = plan_exits(rows, portfolio.id, week_end_date, entry_signals, only_entry_ids=only_entry_ids)
     if write:
+        # Repairing closed entries only touches pairs present in the read and is safe even
+        # for a partial read; clearing positions is gated on a complete ledger below.
         repair_closed_entries(client, plan.exit_id_by_entry, plan.entries_by_id, plan.exits_by_id)
-        clear_closed_positions(client, portfolio.id, plan)
+        if status == _COMPLETE:
+            clear_closed_positions(client, portfolio.id, plan)
     return rows, plan, status
 
 
@@ -414,11 +417,12 @@ def apply_cash(
     """
     if status == _COMPLETE:
         whole = True
-    elif status is not None and strict_reads():
+    elif status is not None:
+        # Explicit TRUNCATED/UNVERIFIED status must never authorize a durable cash overwrite,
+        # even when the partial row count looks small.
         whole = False
     else:
-        # Log-only mode (and callers that pass no status) keep the pre-fix rule, so the first
-        # production cycle behaves byte-for-byte as it does today.
+        # Legacy callers that pass no status keep the old length heuristic.
         whole = len(rows) < LEDGER_ROW_CEILING
     if whole:
         expected = max(0.0, ledger_cash([*rows, *planned_exits], initial_cash))

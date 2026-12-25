@@ -46,6 +46,7 @@ async def test_daily_predictor_enables_thinking_for_deepseek():
         ),
         patch("tasks.daily_predictor.get_db_client") as mock_sb,
         patch("tasks.daily_predictor.MiniMaxClient") as mock_minimax_cls,
+        patch("tasks.daily_predictor.OPENROUTER_API_KEY", None),
     ):
         mock_minimax = MagicMock()
         mock_minimax.chat_with_json_response = AsyncMock(

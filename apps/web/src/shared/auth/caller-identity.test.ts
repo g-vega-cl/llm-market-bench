@@ -28,7 +28,7 @@ vi.mock('~/lib/db', () => ({
     }),
 }));
 
-const { resolveCallerIdentity } = await import('./caller-identity');
+const { resolveCallerIdentity, resolveSignedInCaller } = await import('./caller-identity');
 
 beforeEach(() => {
     mockGetUser.mockReset();
@@ -63,6 +63,23 @@ describe('resolveCallerIdentity', () => {
         });
 
         await expect(resolveCallerIdentity()).rejects.toThrow(/suspended/i);
+    });
+
+    it('fails closed when blocked_identities lookup errors', async () => {
+        mockGetUser.mockResolvedValue({
+            data: { user: { id: 'user-1', email: 'a@example.com' } },
+            error: null,
+        });
+        mockMaybeSingle.mockResolvedValue({ data: null, error: { message: 'db down' } });
+
+        await expect(resolveCallerIdentity()).rejects.toThrow(/verify access status/i);
+    });
+
+    it('rejects anonymous callers for signed-in-only functions before guest minting', async () => {
+        mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+
+        await expect(resolveSignedInCaller()).rejects.toThrow(/Authentication required/i);
+        expect(mockEnsureGuestSession).not.toHaveBeenCalled();
     });
 
     it('falls back to verified guest identity when logged out', async () => {

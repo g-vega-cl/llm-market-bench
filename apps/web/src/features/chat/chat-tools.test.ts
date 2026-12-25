@@ -311,4 +311,9 @@ describe('chat recent market news tools', () => {
         const out = await executeChatTool('get_my_saved_theses', {}, client, 'user-1');
         expect(JSON.parse(out.result).error).toContain('saved theses failed');
     });
+
+    it('rejects prototype-chain tool names as unknown tools', async () => {
+        const out = await executeChatTool('toString', {}, {});
+        expect(JSON.parse(out.result).error).toContain('Unknown tool');
+    });
 });

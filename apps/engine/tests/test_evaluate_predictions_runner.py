@@ -174,31 +174,18 @@ async def test_run_evaluation_runner_force():
 
 
 @pytest.mark.asyncio
-async def test_run_evaluation_weekend_monday_target():
-    """Verify that when run_evaluation executes on a Sunday, it evaluates predictions maturing through Monday."""
+async def test_run_evaluation_weekend_does_not_evaluate_future_monday_target():
+    """A Sunday run must not select or evaluate Monday's immature prediction."""
     from datetime import date
 
     sunday = date(2026, 10, 18)
     monday_target = date(2026, 10, 19)
     prediction_date = date(2026, 10, 12)
 
-    mock_prediction = {
-        "id": "mock-uuid-sunday-1",
-        "prediction_date": prediction_date.isoformat(),
-        "target_date": monday_target.isoformat(),
-        "timeframe": "7d",
-        "model_name": "sunday-model",
-        "prompt_tag": "sunday-tag",
-        "predicted_sector": "XLK",
-        "predicted_pair": ["XLK", "XLU"],
-        "reasoning": "Sunday evaluation test.",
-        "status": "pending",
-    }
-
     mock_client = MagicMock()
     mock_chain = MagicMock()
     mock_select_execute = MagicMock()
-    mock_select_execute.data = [mock_prediction]
+    mock_select_execute.data = []
 
     mock_update_execute = MagicMock()
     mock_update_execute.data = [{"id": "mock-uuid-sunday-1"}]
@@ -229,9 +216,10 @@ async def test_run_evaluation_weekend_monday_target():
     ):
         await run_evaluation(date_anchor=sunday)
 
-    # On Sunday Oct 18, lte must be called with Monday Oct 19 to include mature 7d predictions
-    mock_chain.lte.assert_any_call("target_date", "2026-10-19")
-    mock_chain.update.assert_called_once()
+    # On Sunday Oct 18, lte must stop at Sunday (not include Monday's future target).
+    mock_chain.lte.assert_any_call("target_date", "2026-10-18")
+    assert not any(call.args == ("target_date", "2026-10-19") for call in mock_chain.lte.call_args_list)
+    mock_chain.update.assert_not_called()
 
 
 def test_get_price_for_date_edge_cases():
@@ -274,3 +262,13 @@ def test_get_price_for_date_edge_cases():
         {"price": 155.0, "fetched_at": "2026-08-11T00:00:00Z"},
     ]
     assert get_price_for_date(gap_history, target) == 155.0
+
+    # 6. on_or_after settles Sunday/holiday targets on the next trading bar, never on prior Friday.
+    weekend_target = date(2026, 8, 9)  # Sunday
+    friday_only = [{"price": 130.0, "fetched_at": "2026-08-07T00:00:00Z"}]
+    assert get_price_for_date(friday_only, weekend_target, on_or_after=True) is None
+    friday_and_monday = [
+        {"price": 130.0, "fetched_at": "2026-08-07T00:00:00Z"},
+        {"price": 150.0, "fetched_at": "2026-08-10T00:00:00Z"},
+    ]
+    assert get_price_for_date(friday_and_monday, weekend_target, on_or_after=True) == 150.0

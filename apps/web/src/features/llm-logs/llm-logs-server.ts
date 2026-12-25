@@ -83,6 +83,28 @@ function normalizeLogEntry(row: Record<string, unknown>): LlmLogEntry {
     };
 }
 
+function clampFiniteInt(
+    value: number | undefined,
+    fallback: number,
+    min: number,
+    max?: number,
+): number {
+    const base = typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : fallback;
+    const bounded = Math.max(min, base);
+    return max === undefined ? bounded : Math.min(bounded, max);
+}
+
+function buildLogsSearchParams(filter: LlmLogsFilter): URLSearchParams {
+    const params = new URLSearchParams({
+        limit: String(clampFiniteInt(filter.limit, 50, 1, 200)),
+        offset: String(clampFiniteInt(filter.offset, 0, 0)),
+    });
+    if (filter.status_code !== undefined) params.set('status_code', String(filter.status_code));
+    if (filter.provider) params.set('provider', filter.provider);
+    if (filter.billing) params.set('billing', filter.billing);
+    return params;
+}
+
 export async function fetchLlmLogsData(filter: LlmLogsFilter = {}): Promise<LlmLogsResponse> {
     const { getAuthServerClient } = await import('~/lib/auth');
     const authClient = getAuthServerClient();
@@ -103,22 +125,7 @@ export async function fetchLlmLogsData(filter: LlmLogsFilter = {}): Promise<LlmL
     const headers = {
         Authorization: `Bearer ${apiKey}`,
     };
-
-    const limit = Math.max(1, Math.min(filter.limit ?? 50, 200));
-    const offset = Math.max(0, filter.offset ?? 0);
-    const params = new URLSearchParams({
-        limit: String(limit),
-        offset: String(offset),
-    });
-    if (filter.status_code !== undefined) {
-        params.set('status_code', String(filter.status_code));
-    }
-    if (filter.provider) {
-        params.set('provider', filter.provider);
-    }
-    if (filter.billing) {
-        params.set('billing', filter.billing);
-    }
+    const params = buildLogsSearchParams(filter);
 
     const [metricsRes, logsRes] = await Promise.all([
         fetch(`${baseUrl}/metrics`, { headers, signal: AbortSignal.timeout(10_000) }),

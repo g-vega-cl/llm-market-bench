@@ -558,6 +558,11 @@ async def test_run_sector_trade_orchestrator():
         patch("execution.market_data.MarketDataManager", return_value=mock_mdm),
         patch("execution.sector_trading.execute_system_sector_entry", new_callable=AsyncMock) as mock_sys_entry,
         patch("execution.sector_trading.execute_mechanical_sector_entry", new_callable=AsyncMock) as mock_mech_entry,
+        patch(
+            "execution.sector_trading.execute_horizon_sector_entries",
+            new_callable=AsyncMock,
+            return_value={"sys-sector-ls-30d": {"status": "success"}},
+        ),
     ):
         mock_sys_entry.return_value = {"status": "success"}
         mock_mech_entry.return_value = {"status": "success"}
@@ -754,3 +759,31 @@ async def test_run_sector_trade_status():
     assert len(res["portfolios"]) == 7
     assert "sys-sector-ls-30d" in res["portfolios"]
     assert "sys-sector-ls-90d" in res["portfolios"]
+
+
+def test_sector_run_status_surfaces_horizon_errors_and_ignores_benign_skips():
+    from execution.sector_trading import _sector_run_status
+
+    benign = _sector_run_status(
+        set(),
+        [
+            ("consensus", {"status": "skipped", "reason": "Already entered for this cycle"}),
+            ("mechanical:sys-sector-momentum", {"status": "skipped", "reason": "No open positions to exit"}),
+            ("horizon:sys-sector-ls-30d", {"status": "skipped", "reason": "Active positions exist"}),
+            ("horizon:sys-sector-ls-90d", {"status": "skipped", "reason": "No open trades"}),
+        ],
+    )
+    assert benign == {"status": "success", "failed": []}
+
+    errored = _sector_run_status(
+        {"sys-sector-momentum"},
+        [
+            ("consensus", {"status": "success"}),
+            ("horizon:sys-sector-ls-30d", {"status": "error", "reason": "db timeout"}),
+            ("mechanical:sys-sector-momentum", {"status": "skipped", "reason": "Stranded sector legs"}),
+        ],
+    )
+    assert errored["status"] == "partial"
+    assert "horizon:sys-sector-ls-30d" in errored["failed"]
+    assert "blocked:sys-sector-momentum" in errored["failed"]
+    assert "mechanical:sys-sector-momentum" in errored["failed"]

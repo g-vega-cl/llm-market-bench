@@ -69,7 +69,11 @@ try:
         for pid, cfg in (router.providers or {}).items()
         if cfg.get("billing") == "paid"
     ]
-    audit_db.backfill_paid_billing(_PAID_PROVIDERS)
+    audit_db.backfill_paid_billing(
+        _PAID_PROVIDERS,
+        provider_configs=router.providers,
+        only_if_migrated=True,
+    )
 except Exception:  # pragma: no cover - startup hygiene must never block serving
     logger.exception("Failed to backfill paid billing column on startup")
 
@@ -208,6 +212,9 @@ async def _dispatch_candidate_attempts(
                 metered_used,
                 None,
             )
+        if is_futile_rate_limit(status_code, body_or_gen):
+            # A daily/quota wall cannot recover on another model (or a metered one).
+            break
 
     return (status_code, body_or_gen, resp_headers), None, metered_used, skip_error
 
@@ -223,7 +230,7 @@ async def _cascade_in_provider(
     available_models: list[str] | None = None,
     stream: bool,
     remaining_fn: Callable[[], float],
-) -> tuple[int, Any, dict[str, str], str]:
+) -> tuple[int, Any, dict[str, str], str, bool]:
     """Retries adjacent models on the same provider after a transient failure.
 
     Returns the winning ``(200, body, headers)`` or preserves the highest-priority
@@ -235,10 +242,11 @@ async def _cascade_in_provider(
         provider_id, provider_cfg, initial_status, target_model, available_models
     )
     if not fallbacks:
-        return initial_status, initial_body, initial_headers, target_model
+        return initial_status, initial_body, initial_headers, target_model, False
 
     status_code, body_or_gen, resp_headers = result
     best_failure = result
+    paid_used = False
     allowed = provider_cfg.get("allowed_model_patterns")
     for fallback_model in fallbacks:
         if allowed is not None and not is_allowed_model(fallback_model, allowed):
@@ -249,6 +257,10 @@ async def _cascade_in_provider(
         if budget.skip:
             break
         payload["model"] = fallback_model
+        if provider_cfg.get("billing") == "paid" and not is_plan_model(
+            provider_cfg, fallback_model
+        ):
+            paid_used = True
         status_code, body_or_gen, resp_headers = await _dispatch_with_timeout(
             provider_id=provider_id,
             provider_cfg=dispatch_cfg,
@@ -257,11 +269,11 @@ async def _cascade_in_provider(
             budget_s=budget.cap_s,
         )
         if status_code == 200:
-            return status_code, body_or_gen, resp_headers, fallback_model
+            return status_code, body_or_gen, resp_headers, fallback_model, paid_used
         if failure_priority(status_code) > failure_priority(best_failure[0]):
             best_failure = (status_code, body_or_gen, resp_headers)
 
-    return (*best_failure, target_model)
+    return (*best_failure, target_model, paid_used)
 
 
 UNAUTHORIZED_DB_LOG_INTERVAL_SECONDS = 5.0
@@ -486,6 +498,7 @@ async def _build_streaming_response(
     user_agent: str,
     purpose: str | None,
     prompt_preview: str | None,
+    billing: str,
     thinking_effort: str | None = None,
 ) -> tuple[StreamingResponse | None, dict[str, Any] | None]:
     primed: list[Any] = []
@@ -537,7 +550,7 @@ async def _build_streaming_response(
             ttft_ms=float(result.get("ttft_ms") or 0.0),
             duration_ms=float(result.get("duration_ms") or elapsed_ms),
             stream_completed=bool(result.get("completed")),
-            billing=str(p_cfg.get("billing") or "free"),
+            billing=billing,
             thinking_effort=thinking_effort,
         )
 
@@ -554,6 +567,13 @@ async def _build_streaming_response(
     )
 
 
+def _billing_for_model(p_cfg: dict[str, Any], model: str) -> str:
+    """Return the billing tier actually used by an answered/failed model."""
+    if p_cfg.get("billing") != "paid":
+        return "free"
+    return "free" if is_plan_model(p_cfg, model) else "paid"
+
+
 def _build_json_response(
     *,
     body_or_gen: Any,
@@ -567,18 +587,20 @@ def _build_json_response(
     user_agent: str,
     purpose: str | None,
     prompt_preview: str | None,
+    billing: str,
     thinking_effort: str | None = None,
 ) -> JSONResponse:
     circuit_breaker.record_success(p_id)
     normalize_non_streaming_choices(body_or_gen)
-    usage = body_or_gen.get("usage") or {}
+    raw_usage = body_or_gen.get("usage") if isinstance(body_or_gen, dict) else None
+    usage = raw_usage if isinstance(raw_usage, dict) else {}
     audit_db.log_call(
         requested_model=req.model,
         routed_provider=p_id,
         routed_model=target_model,
-        prompt_tokens=usage.get("prompt_tokens", 0),
-        completion_tokens=usage.get("completion_tokens", 0),
-        total_tokens=usage.get("total_tokens", 0),
+        prompt_tokens=int(usage.get("prompt_tokens") or 0),
+        completion_tokens=int(usage.get("completion_tokens") or 0),
+        total_tokens=int(usage.get("total_tokens") or 0),
         latency_ms=elapsed_ms,
         status_code=200,
         failover_chain=failover_log,
@@ -589,7 +611,7 @@ def _build_json_response(
         usage_available=bool(usage),
         duration_ms=elapsed_ms,
         stream_completed=True,
-        billing=str(p_cfg.get("billing") or "free"),
+        billing=billing,
         thinking_effort=thinking_effort,
     )
     return JSONResponse(content=body_or_gen, status_code=200)
@@ -692,11 +714,13 @@ async def _chat_completions_impl(
         user_agent=user_agent,
         provided=request.headers.get(SESSION_HEADER),
     )
-    candidate_chain = router.get_candidate_chain(
-        req.model,
-        prompt_tokens=prompt_tokens,
-        session_id=routing_session_id,
-    )
+    chain_kwargs: dict[str, Any] = {
+        "prompt_tokens": prompt_tokens,
+        "session_id": routing_session_id,
+    }
+    if vision_only:
+        chain_kwargs["vision_only"] = True
+    candidate_chain = router.get_candidate_chain(req.model, **chain_kwargs)
     if vision_only:
         candidate_chain = [c for c in candidate_chain if c[1].get("vision")]
         if not candidate_chain:
@@ -728,6 +752,7 @@ async def _chat_completions_impl(
     last_error = None
     paid_started: float | None = None
     metered_dispatches = 0
+    paid_exposure = False
 
     def _segment_remaining(is_paid_candidate: bool) -> float:
         """Seconds left in the segment that is currently allowed to spend."""
@@ -804,6 +829,8 @@ async def _chat_completions_impl(
             remaining_fn=lambda is_paid=is_paid: _segment_remaining(is_paid),
             failover_log=failover_log,
         )
+        if metered_dispatches > 0:
+            paid_exposure = True
         target_model = answered_model or target_model
         last_error = last_error if last_error is not None else skip_error
         if status_code == 0:
@@ -814,6 +841,7 @@ async def _chat_completions_impl(
             body_or_gen,
             resp_headers,
             target_model,
+            cascade_paid,
         ) = await _cascade_in_provider(
             p_id,
             p_cfg,
@@ -825,6 +853,8 @@ async def _chat_completions_impl(
             stream=req.stream,
             remaining_fn=lambda is_paid=is_paid: _segment_remaining(is_paid),
         )
+        paid_exposure = paid_exposure or cascade_paid
+        billing = _billing_for_model(p_cfg, target_model)
 
         elapsed_ms = round((time.perf_counter() - start_time) * 1000, 1)
         if status_code != 200:
@@ -847,6 +877,7 @@ async def _chat_completions_impl(
                 user_agent=user_agent,
                 purpose=purpose,
                 prompt_preview=prompt_preview,
+                billing=billing,
                 thinking_effort=applied_effort,
             )
             if stream_resp is not None:
@@ -866,6 +897,7 @@ async def _chat_completions_impl(
             user_agent=user_agent,
             purpose=purpose,
             prompt_preview=prompt_preview,
+            billing=billing,
             thinking_effort=applied_effort,
         )
 
@@ -883,6 +915,7 @@ async def _chat_completions_impl(
         user_agent=user_agent,
         purpose=purpose,
         prompt_preview=prompt_preview,
+        billing="paid" if paid_exposure else "free",
     )
     return JSONResponse(
         status_code=502,

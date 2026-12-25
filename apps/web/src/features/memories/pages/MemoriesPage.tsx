@@ -370,10 +370,10 @@ export function MemoriesPage({
     return (
         <div className="min-h-screen">
             {/* Header */}
-            <div className="border-b border-voxel-bevel-hi">
+            <div className="border-b border-rule">
                 <PageLayout maxWidth="md" className="flex flex-col gap-2">
                     <SectionHeading>AI Memories</SectionHeading>
-                    <p className="text-voxel-muted text-sm font-normal m-0">
+                    <p className="text-muted text-sm font-normal m-0">
                         Market insights, strategic decisions, and post-trade analysis from AI
                         agents.
                     </p>
@@ -390,9 +390,9 @@ export function MemoriesPage({
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Search memories (e.g., energy deal Trump, S&P 500 drop)..."
-                            className="w-full bg-voxel-trough border border-voxel-bevel-hi rounded-none px-4 py-2.5 pl-10 pr-10 text-sm text-voxel-ink placeholder-voxel-muted focus:outline-none focus:ring-1 focus:ring-accent transition-all font-sans"
+                            className="w-full bg-stone border border-rule rounded px-4 py-2.5 pl-10 pr-10 text-sm text-ink placeholder-muted focus:outline-none focus:ring-1 focus:ring-accent transition-all font-sans"
                         />
-                        <span className="absolute left-3.5 top-3.5 text-voxel-muted">
+                        <span className="absolute left-3.5 top-3.5 text-muted">
                             <svg
                                 className="w-4 h-4"
                                 fill="none"
@@ -441,18 +441,18 @@ export function MemoriesPage({
                         colorScheme="accent"
                         size="md"
                         isLoading={isSearching}
-                        className="rounded-none text-sm font-bold"
+                        className="rounded text-sm font-bold"
                     >
                         Search
                     </Button>
                 </form>
 
                 {activeSearchQuery && (
-                    <div className="mb-6 flex items-center justify-between text-sm text-voxel-muted bg-voxel-trough border border-voxel-bevel-hi rounded-none px-4 py-2.5">
+                    <div className="mb-6 flex items-center justify-between text-sm text-muted bg-stone border border-rule rounded px-4 py-2.5">
                         <div>
                             Showing matches for{' '}
-                            <span className="font-bold text-voxel-ink">"{activeSearchQuery}"</span>
-                            <span className="ml-1 text-xs text-voxel-muted">
+                            <span className="font-bold text-ink">"{activeSearchQuery}"</span>
+                            <span className="ml-1 text-xs text-muted">
                                 ({filteredMemories.length} results)
                             </span>
                         </div>
@@ -498,7 +498,7 @@ export function MemoriesPage({
 
                 {/* No More Data Indicator */}
                 {!canLoadMore && displayedMemories.length > 0 && (
-                    <div className="mt-8 text-center text-sm text-voxel-muted">End of memories</div>
+                    <div className="mt-8 text-center text-sm text-muted">End of memories</div>
                 )}
             </PageLayout>
         </div>

@@ -97,7 +97,7 @@ function resolveCurveAppearance(
         groupOpacity,
         strokeWidth,
         showExitPing: isExiting && isSwapDwelling,
-        headFill: isExiting && isSwapDwelling ? '#e56b55' : curve.color.stroke,
+        headFill: isExiting && isSwapDwelling ? '#b8371f' : curve.color.stroke,
     };
 }
 
@@ -170,13 +170,13 @@ export function ArenaCurveSvg({
                         width={14}
                         height={14}
                         fill="none"
-                        stroke="#e56b55"
+                        stroke="#b8371f"
                         strokeWidth={1.5}
                     />
                     <text
                         x={outLabelX}
                         y={headCoord.y + 4}
-                        fill="#e56b55"
+                        fill="#b8371f"
                         fontSize={12}
                         fontFamily="JetBrains Mono, monospace"
                         fontWeight="bold"
@@ -191,7 +191,7 @@ export function ArenaCurveSvg({
                 width={6}
                 height={6}
                 fill={style.headFill}
-                stroke="#101713"
+                stroke="#ffffff"
                 strokeWidth={1.5}
             />
         </g>
@@ -244,14 +244,14 @@ export function ArenaSpySubStripSvg({
                     y1={zeroSpyY}
                     x2={svgWidth - PAD_RIGHT}
                     y2={zeroSpyY}
-                    stroke="#26362e"
+                    stroke="#e5e0d5"
                     strokeDasharray="3 3"
                     strokeWidth={1}
                 />
                 <text
                     x={PAD_LEFT + 6}
                     y={SPY_STRIP_TOP + 14}
-                    fill="#9eb0a3"
+                    fill="#5c586e"
                     fontSize={12}
                     fontFamily="JetBrains Mono, monospace"
                 >
@@ -274,16 +274,16 @@ export function ArenaSpySubStripSvg({
                 y1={zeroSpyY}
                 x2={svgWidth - PAD_RIGHT}
                 y2={zeroSpyY}
-                stroke="#26362e"
+                stroke="#e5e0d5"
                 strokeDasharray="3 3"
                 strokeWidth={1}
             />
             <g clipPath={clipPathId ? `url(#${clipPathId})` : undefined}>
-                <path d={areaAttr} fill="#7ab89e" fillOpacity={0.14} />
+                <path d={areaAttr} fill="#2b5b84" fillOpacity={0.14} />
                 <path
                     d={dAttr}
                     fill="none"
-                    stroke="#7ab89e"
+                    stroke="#2b5b84"
                     strokeWidth={1.75}
                     strokeLinecap="square"
                     strokeLinejoin="miter"
@@ -294,8 +294,8 @@ export function ArenaSpySubStripSvg({
                 y={headCoord.y - 2.5}
                 width={5}
                 height={5}
-                fill="#7ab89e"
-                stroke="#101713"
+                fill="#2b5b84"
+                stroke="#ffffff"
                 strokeWidth={1}
             />
         </g>
@@ -404,14 +404,14 @@ export function ArenaPlotCanvas({
                             y1={y}
                             x2={svgWidth - PAD_RIGHT}
                             y2={y}
-                            stroke="#26362e"
+                            stroke="#e5e0d5"
                             strokeWidth={1}
                             strokeDasharray="3 3"
                         />
                         <text
                             x={PAD_LEFT - 6}
                             y={y + 4}
-                            fill="#9eb0a3"
+                            fill="#5c586e"
                             fontSize={12}
                             fontFamily="JetBrains Mono, monospace"
                             textAnchor="end"
@@ -427,7 +427,7 @@ export function ArenaPlotCanvas({
                 y1={zeroY}
                 x2={svgWidth - PAD_RIGHT}
                 y2={zeroY}
-                stroke="#9eb0a3"
+                stroke="#5c586e"
                 strokeWidth={1.75}
                 strokeDasharray="5 4"
             />
@@ -437,7 +437,7 @@ export function ArenaPlotCanvas({
                     key={tick.idx}
                     x={xForIndex(tick.idx)}
                     y={X_AXIS_Y}
-                    fill="#9eb0a3"
+                    fill="#5c586e"
                     fontSize={12}
                     fontFamily="JetBrains Mono, monospace"
                     textAnchor={idx === 0 ? 'start' : idx === xTicks.length - 1 ? 'end' : 'middle'}
@@ -479,7 +479,7 @@ export function ArenaPlotCanvas({
                 y1={EXCESS_BOTTOM + 14}
                 x2={svgWidth - PAD_RIGHT}
                 y2={EXCESS_BOTTOM + 14}
-                stroke="#26362e"
+                stroke="#e5e0d5"
                 strokeWidth={1}
             />
 
@@ -498,7 +498,7 @@ export function ArenaPlotCanvas({
                 y1={PAD_TOP}
                 x2={playheadX}
                 y2={SPY_STRIP_BOTTOM}
-                stroke="#f0a830"
+                stroke="#1e1b2e"
                 strokeWidth={1.5}
                 strokeOpacity={0.85}
             />
@@ -508,13 +508,13 @@ export function ArenaPlotCanvas({
                 y={zeroY - 18}
                 width={152}
                 height={15}
-                fill="#101713"
+                fill="#ffffff"
                 fillOpacity={0.94}
             />
             <text
                 x={svgWidth - PAD_RIGHT - 6}
                 y={zeroY - 6}
-                fill="#f2ead3"
+                fill="#1e1b2e"
                 fontSize={12}
                 fontFamily="JetBrains Mono, monospace"
                 textAnchor="end"
@@ -529,13 +529,13 @@ export function ArenaPlotCanvas({
                         y={SPY_STRIP_TOP + 2}
                         width={142}
                         height={14}
-                        fill="#101713"
+                        fill="#ffffff"
                         fillOpacity={0.94}
                     />
                     <text
                         x={PAD_LEFT + 8}
                         y={SPY_STRIP_TOP + 13}
-                        fill={liveSpyPct >= 0 ? '#68d391' : '#e56b55'}
+                        fill={liveSpyPct >= 0 ? '#166534' : '#b8371f'}
                         fontSize={12}
                         fontFamily="JetBrains Mono, monospace"
                     >

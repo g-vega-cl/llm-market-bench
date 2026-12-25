@@ -22,11 +22,11 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
     );
 
     return (
-        <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
+        <div className="min-h-screen bg-ground text-ink">
             <PageLayout maxWidth="xl" className="flex flex-col gap-8">
-                <header className="flex flex-col gap-3 pb-4 border-b-2 border-voxel-bevel-hi">
+                <header className="flex flex-col gap-3 pb-4 border-b-2 border-rule">
                     <SectionHeading className="text-sm">Prompt library</SectionHeading>
-                    <p className="text-xs font-normal text-voxel-muted max-w-prose">
+                    <p className="text-xs font-normal text-muted max-w-prose">
                         Every trading and prediction prompt Benchify runs in production: the
                         autoresearch-tuned model trader prompts and the frozen system prompts behind
                         the daily and sector benchmarks.
@@ -34,7 +34,7 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
                     <div className="flex flex-wrap items-center gap-4">
                         <Link
                             to="/"
-                            className="text-xs font-normal text-voxel-ink underline underline-offset-4 hover:text-accent"
+                            className="text-xs font-normal text-ink underline underline-offset-4 hover:text-accent"
                         >
                             Audited strategies
                         </Link>
@@ -44,7 +44,7 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
                 <section className="flex flex-col gap-4" aria-label="AI traders">
                     <div className="flex flex-col gap-2">
                         <SectionHeading className="text-sm">AI traders</SectionHeading>
-                        <p className="text-xs font-normal text-voxel-muted max-w-prose">
+                        <p className="text-xs font-normal text-muted max-w-prose">
                             Benchify&apos;s own model traders, each shown with the tuned prompt it
                             trades on right now and its 30-day return. Where two models share a
                             track, they share the prompt.
@@ -52,7 +52,7 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
                     </div>
                     {tradersUnavailable ? (
                         <Card padding="md">
-                            <p className="text-xs font-normal text-voxel-muted">
+                            <p className="text-xs font-normal text-muted">
                                 The AI traders could not be read right now. System prompts are still
                                 live below; reload to try again.
                             </p>
@@ -69,7 +69,7 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
                 <section className="flex flex-col gap-4" aria-label="System prompts">
                     <div className="flex flex-col gap-2">
                         <SectionHeading className="text-sm">System prompts</SectionHeading>
-                        <p className="text-xs font-normal text-voxel-muted max-w-prose">
+                        <p className="text-xs font-normal text-muted max-w-prose">
                             The prediction prompts behind the benchmark itself, each shown with the
                             models that actually run it. Where the autoresearcher is allowed to
                             write, the frozen constraints and the tuned strategy stay separate.
@@ -90,25 +90,25 @@ export function PromptsIndexPage({ data }: { data: PromptIndexPayload }) {
                                     <Link
                                         to="/prompts/system/$slug"
                                         params={{ slug: entry.slug }}
-                                        className="text-sm font-bold text-voxel-ink hover:text-accent underline decoration-voxel-bevel-hi underline-offset-4"
+                                        className="text-sm font-bold text-ink hover:text-accent underline decoration-rule underline-offset-4"
                                     >
                                         {entry.title}
                                     </Link>
-                                    <p className="text-xs font-normal text-voxel-muted">
+                                    <p className="text-xs font-normal text-muted">
                                         {entry.summary}
                                     </p>
-                                    <p className="text-xs font-normal text-voxel-muted">
+                                    <p className="text-xs font-normal text-muted">
                                         {`Run on ${entryModelLabels(entry).join(' · ')}`}
                                     </p>
                                 </div>
-                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-voxel-bevel-hi pt-3">
-                                    <span className="text-xs font-normal text-voxel-muted">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
+                                    <span className="text-xs font-normal text-muted">
                                         {entry.charCount.toLocaleString('en-US')} chars
                                     </span>
                                     <Link
                                         to="/prompts/system/$slug"
                                         params={{ slug: entry.slug }}
-                                        className="text-xs font-normal text-voxel-ink underline underline-offset-4 hover:text-accent"
+                                        className="text-xs font-normal text-ink underline underline-offset-4 hover:text-accent"
                                     >
                                         Read the prompt
                                     </Link>

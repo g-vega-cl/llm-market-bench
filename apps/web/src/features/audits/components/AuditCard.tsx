@@ -32,11 +32,11 @@ export function AuditCard({ audit }: AuditCardProps) {
                         <Badge variant="soft" size="sm">
                             {audit.severity}
                         </Badge>
-                        <span className="text-xs text-voxel-muted uppercase tracking-wider">
+                        <span className="text-xs text-muted uppercase tracking-wider">
                             {typeLabels[audit.audit_type] || audit.audit_type}
                         </span>
                         {audit.created_at && (
-                            <span className="text-xs text-voxel-muted">
+                            <span className="text-xs text-muted">
                                 {new Date(audit.created_at).toLocaleDateString('en-US', {
                                     timeZone: 'America/New_York',
                                     year: 'numeric',
@@ -46,13 +46,13 @@ export function AuditCard({ audit }: AuditCardProps) {
                             </span>
                         )}
                     </div>
-                    <h3 className="text-sm font-bold text-voxel-ink mb-2">{audit.title}</h3>
-                    <p className="text-voxel-muted text-xs font-normal">{audit.description}</p>
+                    <h3 className="text-sm font-bold text-ink mb-2">{audit.title}</h3>
+                    <p className="text-muted text-xs font-normal">{audit.description}</p>
                 </div>
             </div>
 
             {audit.suggestion && (
-                <div className="mt-4 pt-4 border-t border-voxel-bevel-hi">
+                <div className="mt-4 pt-4 border-t border-rule">
                     <Button
                         type="button"
                         variant="outline"
@@ -63,7 +63,7 @@ export function AuditCard({ audit }: AuditCardProps) {
                         {expanded ? 'Hide suggestion' : 'Show suggestion'}
                     </Button>
                     {expanded && (
-                        <div className="mt-3 p-4 bg-zinc-800/50 rounded-none text-xs font-normal text-zinc-300 font-mono whitespace-pre-wrap">
+                        <div className="mt-3 p-4 bg-stone rounded text-xs font-normal text-ink font-mono whitespace-pre-wrap">
                             {typeof audit.suggestion === 'string' &&
                             audit.suggestion.startsWith('[')
                                 ? JSON.stringify(JSON.parse(audit.suggestion), null, 2)

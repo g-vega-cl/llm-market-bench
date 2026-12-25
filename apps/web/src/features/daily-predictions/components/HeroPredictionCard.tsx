@@ -12,14 +12,14 @@ export function HeroPredictionCard({ prediction }: HeroPredictionCardProps) {
         prediction.confidence === 0;
     const isUp = prediction.predicted_direction === 'UP';
 
-    const directionColor = isHold ? 'text-amber-400' : isUp ? 'text-emerald-400' : 'text-rose-400';
+    const directionColor = isHold ? 'text-amber' : isUp ? 'text-pine' : 'text-terracotta';
 
     const directionText = isHold ? '◆ HOLD' : isUp ? '▲ UP' : '▼ DOWN';
 
     return (
-        <Card className="p-6 bg-voxel-surface text-voxel-ink rounded-none border border-voxel-bevel-hi flex flex-col gap-4 shadow-xl">
+        <Card className="p-6 bg-surface text-ink rounded border border-rule flex flex-col gap-4 shadow-xl">
             <div className="flex justify-between items-center">
-                <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                <span className="text-sm font-bold uppercase tracking-wider text-muted">
                     Latest Prediction • {prediction.target_date} ({prediction.ticker})
                 </span>
                 <Badge
@@ -34,11 +34,11 @@ export function HeroPredictionCard({ prediction }: HeroPredictionCardProps) {
 
             <div className="flex items-baseline gap-4 flex-wrap">
                 <span className={`text-sm font-bold ${directionColor}`}>{directionText}</span>
-                <span className="text-sm font-bold text-voxel-ink">
+                <span className="text-sm font-bold text-ink">
                     {prediction.confidence}% Confidence
                 </span>
                 {prediction.expected_return_pct !== null && (
-                    <span className="text-xs font-normal text-voxel-muted">
+                    <span className="text-xs font-normal text-muted">
                         (Expected Return: {prediction.expected_return_pct > 0 ? '+' : ''}
                         {prediction.expected_return_pct}%)
                     </span>
@@ -46,7 +46,7 @@ export function HeroPredictionCard({ prediction }: HeroPredictionCardProps) {
             </div>
 
             {prediction.rationale && (
-                <div className="text-xs font-normal leading-relaxed text-voxel-ink">
+                <div className="text-xs font-normal leading-relaxed text-ink">
                     <strong className="font-bold">Rationale:</strong> {prediction.rationale}
                 </div>
             )}
@@ -59,7 +59,7 @@ export function HeroPredictionCard({ prediction }: HeroPredictionCardProps) {
                             colorScheme="neutral"
                             variant="soft"
                             size="xs"
-                            className="border border-voxel-bevel-hi"
+                            className="border border-rule"
                         >
                             {cat}
                         </Badge>

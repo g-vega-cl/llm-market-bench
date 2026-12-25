@@ -23,7 +23,7 @@ export function ConceptsPage({ initialData, fetchFn, fetchMemoriesFn }: Concepts
             <PageLayout>
                 <header className="flex flex-col gap-1">
                     <SectionHeading>Concept Tracker</SectionHeading>
-                    <p className="text-voxel-muted text-xs font-normal m-0">
+                    <p className="text-muted text-xs font-normal m-0">
                         Track trending, high-volume, and emerging market concepts extracted from
                         news feeds and decision logs.
                     </p>
@@ -31,22 +31,22 @@ export function ConceptsPage({ initialData, fetchFn, fetchMemoriesFn }: Concepts
 
                 <ConceptMap data={data} fetchMemoriesFn={fetchMemoriesFn} />
 
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 border-t border-voxel-bevel-hi pt-6 items-stretch">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 border-t border-rule pt-6 items-stretch">
                     <div className="flex flex-col gap-2">
-                        <h3 className="text-sm font-bold flex items-center gap-2 text-voxel-ink m-0">
-                            <span className="w-2.5 h-2.5 rounded-none bg-accent shrink-0" />
+                        <h3 className="text-sm font-bold flex items-center gap-2 text-ink m-0">
+                            <span className="w-2.5 h-2.5 rounded bg-accent shrink-0" />
                             Dynamic Tabs
                         </h3>
-                        <p className="text-xs font-normal text-voxel-muted m-0 leading-relaxed">
+                        <p className="text-xs font-normal text-muted m-0 leading-relaxed">
                             Switch between tabs to change sorting order:
                             <br />
-                            <span className="font-bold text-voxel-ink">Trending</span>: Mentions
+                            <span className="font-bold text-ink">Trending</span>: Mentions
                             accelerating velocity.
                             <br />
-                            <span className="font-bold text-voxel-ink">Most Mentioned</span>:
-                            Highest overall volume.
+                            <span className="font-bold text-ink">Most Mentioned</span>: Highest
+                            overall volume.
                             <br />
-                            <span className="font-bold text-voxel-ink">Newest</span>: Chronological
+                            <span className="font-bold text-ink">Newest</span>: Chronological
                             discovery.
                             <br />
                             <span className="font-bold text-accent">Keep an Eye</span>: Imminent and
@@ -54,11 +54,11 @@ export function ConceptsPage({ initialData, fetchFn, fetchMemoriesFn }: Concepts
                         </p>
                     </div>
                     <div className="flex flex-col gap-2">
-                        <h3 className="text-sm font-bold flex items-center gap-2 text-voxel-ink m-0">
-                            <span className="w-2.5 h-2.5 rounded-none bg-success shrink-0" />
+                        <h3 className="text-sm font-bold flex items-center gap-2 text-ink m-0">
+                            <span className="w-2.5 h-2.5 rounded bg-success shrink-0" />
                             Status Badges
                         </h3>
-                        <p className="text-xs font-normal text-voxel-muted m-0 leading-relaxed">
+                        <p className="text-xs font-normal text-muted m-0 leading-relaxed">
                             Visual status indicators categorized by velocity score:
                             <br />
                             <span className="text-danger font-bold">Accelerating</span>: Velocity
@@ -67,16 +67,16 @@ export function ConceptsPage({ initialData, fetchFn, fetchMemoriesFn }: Concepts
                             <span className="text-success font-bold">Stable</span>: Velocity &ge;
                             1.0 (moderate persistent interest).
                             <br />
-                            <span className="text-voxel-muted font-bold">Cooling</span>: Velocity
-                            &lt; 1.0 (fading mentions).
+                            <span className="text-muted font-bold">Cooling</span>: Velocity &lt; 1.0
+                            (fading mentions).
                         </p>
                     </div>
                     <div className="flex flex-col gap-2">
-                        <h3 className="text-sm font-bold flex items-center gap-2 text-voxel-ink m-0">
-                            <span className="w-2.5 h-2.5 rounded-none bg-blue-500 shrink-0" />
+                        <h3 className="text-sm font-bold flex items-center gap-2 text-ink m-0">
+                            <span className="w-2.5 h-2.5 rounded bg-info shrink-0" />
                             Timeline & Lifespan
                         </h3>
-                        <p className="text-xs font-normal text-voxel-muted m-0 leading-relaxed">
+                        <p className="text-xs font-normal text-muted m-0 leading-relaxed">
                             First seen date, last seen date, lifespan, and related memories.
                         </p>
                     </div>

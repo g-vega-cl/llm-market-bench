@@ -458,7 +458,7 @@ describe('PortfolioTrustAuditsTable', () => {
             />,
         );
 
-        const badgeTexts = Array.from(container.querySelectorAll('.voxel-badge')).map(
+        const badgeTexts = Array.from(container.querySelectorAll('[data-color-scheme]')).map(
             (el) => el.textContent,
         );
         expect(badgeTexts).toEqual(['PROMOTED', 'DECAYING']);

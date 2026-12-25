@@ -31,16 +31,16 @@ export function ExecutionTraceView({ trace }: ExecutionTraceViewProps) {
     return (
         <div className="flex flex-col gap-3 pt-2">
             <div className="flex items-center gap-2">
-                <div className="w-1.5 h-1.5 bg-emerald-500 rounded-none shadow-sm" />
-                <span className="text-sm font-bold text-zinc-400 uppercase tracking-wider">
+                <div className="w-1.5 h-1.5 bg-pine rounded shadow-sm" />
+                <span className="text-sm font-bold text-muted uppercase tracking-wider">
                     Execution Provenance & Grounding
                 </span>
             </div>
 
-            <div className="bg-voxel-trough p-4 rounded-none border border-voxel-bevel-hi flex flex-col gap-3 text-xs">
+            <div className="bg-stone p-4 rounded border border-rule flex flex-col gap-3 text-xs">
                 {hasTools && (
                     <div>
-                        <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider block mb-1.5">
+                        <span className="text-sm font-bold text-muted uppercase tracking-wider block mb-1.5">
                             Tools Executed
                         </span>
                         <div className="flex flex-wrap gap-1.5">
@@ -64,13 +64,13 @@ export function ExecutionTraceView({ trace }: ExecutionTraceViewProps) {
 
                 {hasNewsletters && (
                     <div>
-                        <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider block mb-1.5">
+                        <span className="text-sm font-bold text-muted uppercase tracking-wider block mb-1.5">
                             Active Ingest Context ({trace.newsletters?.length} Newsletters)
                         </span>
-                        <ul className="flex flex-col gap-1 text-voxel-muted font-normal">
+                        <ul className="flex flex-col gap-1 text-muted font-normal">
                             {trace.newsletters?.map((n) => (
                                 <li key={n.source_id} className="truncate">
-                                    <span className="font-bold text-voxel-ink">
+                                    <span className="font-bold text-ink">
                                         {n.sender || 'Newsletter'}:
                                     </span>{' '}
                                     {n.subject || n.source_id}

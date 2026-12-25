@@ -80,17 +80,13 @@ export function UncorrelatedPairs({
                 <SectionHeading>Uncorrelated Pairs with Positive Momentum</SectionHeading>
             </div>
 
-            <Card
-                variant="default"
-                padding="none"
-                className="overflow-hidden rounded-none shadow-sm"
-            >
-                <div className="p-6 border-b border-voxel-bevel-hi">
+            <Card variant="default" padding="none" className="overflow-hidden rounded shadow-sm">
+                <div className="p-6 border-b border-rule">
                     <div className="flex flex-wrap items-center gap-6">
                         <div className="flex items-center gap-3">
                             <label
                                 htmlFor="max-corr-slider"
-                                className="text-sm font-bold uppercase tracking-wider text-voxel-muted"
+                                className="text-sm font-bold uppercase tracking-wider text-muted"
                             >
                                 Max Correlation:
                             </label>
@@ -112,7 +108,7 @@ export function UncorrelatedPairs({
                         <div className="flex items-center gap-3">
                             <label
                                 htmlFor="min-return-slider"
-                                className="text-sm font-bold uppercase tracking-wider text-voxel-muted"
+                                className="text-sm font-bold uppercase tracking-wider text-muted"
                             >
                                 Min {timeframe.toUpperCase()} Return:
                             </label>
@@ -130,7 +126,7 @@ export function UncorrelatedPairs({
                         </div>
 
                         <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                            <span className="text-sm font-bold uppercase tracking-wider text-muted">
                                 Method:
                             </span>
                             <Button
@@ -152,7 +148,7 @@ export function UncorrelatedPairs({
                         </div>
 
                         <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                            <span className="text-sm font-bold uppercase tracking-wider text-muted">
                                 Sort by:
                             </span>
                             <Button
@@ -177,15 +173,15 @@ export function UncorrelatedPairs({
 
                 {filteredPairs.length === 0 ? (
                     <div className="p-12 text-center">
-                        <p className="text-sm font-bold text-voxel-muted">
+                        <p className="text-sm font-bold text-muted">
                             No pairs match the current filters.
                         </p>
-                        <p className="text-xs font-normal text-voxel-muted mt-2">
+                        <p className="text-xs font-normal text-muted mt-2">
                             Try increasing the max correlation threshold.
                         </p>
                     </div>
                 ) : (
-                    <Table containerClassName="border-none shadow-none rounded-none">
+                    <Table containerClassName="border-none shadow-none rounded">
                         <TableHeader>
                             <TableRow isHoverable={false}>
                                 <TableHead>Pair</TableHead>
@@ -197,20 +193,20 @@ export function UncorrelatedPairs({
                                 <TableHead align="center">Action</TableHead>
                             </TableRow>
                         </TableHeader>
-                        <TableBody className="divide-zinc-200 divide-zinc-800">
+                        <TableBody className="divide-rule divide-rule">
                             {filteredPairs.slice(0, 50).map((pair, idx) => (
                                 <TableRow
                                     key={`${pair.ticker_a}-${pair.ticker_b}`}
-                                    className={idx === 0 ? 'bg-blue-950/20' : ''}
+                                    className={idx === 0 ? 'bg-info-tint' : ''}
                                 >
                                     <TableCell className="whitespace-nowrap">
                                         <div className="flex flex-col gap-1">
                                             <div className="flex items-center gap-2">
-                                                <span className="font-mono font-bold text-voxel-ink">
+                                                <span className="font-mono font-bold text-ink">
                                                     {pair.ticker_a}
                                                 </span>
-                                                <span className="text-voxel-muted">/</span>
-                                                <span className="font-mono font-bold text-voxel-ink">
+                                                <span className="text-muted">/</span>
+                                                <span className="font-mono font-bold text-ink">
                                                     {pair.ticker_b}
                                                 </span>
                                                 {idx === 0 && (
@@ -223,7 +219,7 @@ export function UncorrelatedPairs({
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <div className="flex items-center gap-2 text-xs font-normal text-voxel-muted max-w-[200px] sm:max-w-[300px] truncate">
+                                            <div className="flex items-center gap-2 text-xs font-normal text-muted max-w-[200px] sm:max-w-[300px] truncate">
                                                 <span className="truncate">
                                                     {etfDescriptions[pair.ticker_a] ||
                                                         pair.ticker_a}
@@ -287,15 +283,15 @@ export function UncorrelatedPairs({
                 )}
 
                 {filteredPairs.length > 50 && (
-                    <div className="p-4 border-t border-voxel-bevel-hi text-center text-xs font-normal text-voxel-muted">
+                    <div className="p-4 border-t border-rule text-center text-xs font-normal text-muted">
                         Showing top 50 of {filteredPairs.length} pairs
                     </div>
                 )}
             </Card>
 
-            <div className="p-4 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex flex-col gap-2">
-                <h3 className="text-sm font-bold text-voxel-ink">Strategy Note</h3>
-                <p className="text-xs font-normal text-voxel-muted">
+            <div className="p-4 bg-stone border border-rule rounded flex flex-col gap-2">
+                <h3 className="text-sm font-bold text-ink">Strategy Note</h3>
+                <p className="text-xs font-normal text-muted">
                     The most uncorrelated pair with positive returns is highlighted in blue. This
                     combination of assets would have provided diversification benefits during the{' '}
                     {displayWindowName} window while still generating positive returns. The XLK/XLE

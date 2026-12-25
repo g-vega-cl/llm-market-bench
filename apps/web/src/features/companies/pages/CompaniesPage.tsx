@@ -40,17 +40,17 @@ export function CompaniesPage({ initialCompanies }: CompaniesPageProps) {
         <PageLayout maxWidth="xl">
             <div className="flex flex-col gap-6">
                 {/* Header */}
-                <div className="flex flex-col gap-2 border-b border-zinc-800 pb-6">
+                <div className="flex flex-col gap-2 border-b border-rule pb-6">
                     <div className="flex items-center gap-2">
                         <Link
                             to="/generated-newsletters"
-                            className="text-xs font-normal text-electric-blue-500 hover:underline inline-flex items-center gap-1"
+                            className="text-xs font-normal text-info hover:underline inline-flex items-center gap-1"
                         >
                             ← Back to Daily Newsletters
                         </Link>
                     </div>
                     <SectionHeading>Company Intelligence & Research Dossiers</SectionHeading>
-                    <p className="text-xs font-normal text-zinc-400 max-w-2xl">
+                    <p className="text-xs font-normal text-muted max-w-2xl">
                         Deep-dive institutional research evaluating stocks and sectors spotlighted
                         in Benchify's daily briefings. Every dossier includes valuation, Warren
                         Buffett economic moat audits, options volatility, and falsification rules.
@@ -99,10 +99,10 @@ export function CompaniesPage({ initialCompanies }: CompaniesPageProps) {
                             const isBull = c.latest_verdict === 'bullish';
                             const isBear = c.latest_verdict === 'bearish';
                             const verdictColor = isBull
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                ? 'bg-pine-tint text-pine border-pine/30'
                                 : isBear
-                                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                                  : 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+                                  ? 'bg-terracotta-tint text-terracotta border-terracotta/30'
+                                  : 'bg-amber-tint text-amber border-amber/30';
 
                             return (
                                 <Link
@@ -113,13 +113,13 @@ export function CompaniesPage({ initialCompanies }: CompaniesPageProps) {
                                 >
                                     <Card
                                         variant="default"
-                                        className="h-full flex flex-col justify-between p-4 transition-transform group-hover:-translate-y-0.5 border border-zinc-800 group-hover:border-electric-blue-500/50"
+                                        className="h-full flex flex-col justify-between p-4 transition-transform group-hover:-translate-y-0.5 border border-rule group-hover:border-info/40"
                                     >
                                         <div className="flex flex-col gap-3">
                                             {/* Ticker & Verdict Row */}
                                             <div className="flex items-center justify-between gap-2">
                                                 <div className="flex items-center gap-2 min-w-0">
-                                                    <span className="text-sm font-bold text-zinc-100 group-hover:text-electric-blue-400 transition-colors">
+                                                    <span className="text-sm font-bold text-ink group-hover:text-info transition-colors">
                                                         {c.ticker}
                                                     </span>
                                                     {c.is_sector_etf && (
@@ -129,27 +129,27 @@ export function CompaniesPage({ initialCompanies }: CompaniesPageProps) {
                                                     )}
                                                 </div>
                                                 <span
-                                                    className={`px-2 py-0.5 text-sm font-bold uppercase border rounded-none ${verdictColor}`}
+                                                    className={`px-2 py-0.5 text-sm font-bold uppercase border rounded ${verdictColor}`}
                                                 >
                                                     {c.latest_verdict} {c.latest_conviction}%
                                                 </span>
                                             </div>
 
                                             {/* Company Name */}
-                                            <p className="text-sm font-bold text-zinc-300 truncate">
+                                            <p className="text-sm font-bold text-ink truncate">
                                                 {c.company_name}
                                             </p>
 
                                             {/* Sector & Stats */}
                                             {c.sector && (
-                                                <p className="text-sm font-normal text-zinc-400 truncate">
+                                                <p className="text-sm font-normal text-muted truncate">
                                                     Sector: {c.sector}
                                                 </p>
                                             )}
                                         </div>
 
                                         {/* Bottom Meta Row */}
-                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-voxel-bevel-hi pt-3 text-sm font-normal text-voxel-muted">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3 text-sm font-normal text-muted">
                                             <span>
                                                 {c.spot_price_at_report !== null
                                                     ? `$${c.spot_price_at_report.toFixed(2)}`

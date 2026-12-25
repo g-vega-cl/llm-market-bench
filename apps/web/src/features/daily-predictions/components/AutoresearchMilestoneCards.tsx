@@ -24,32 +24,30 @@ interface MilestoneCardProps {
 
 export function MilestoneCard({ title, value, subtitle, valueClassName }: MilestoneCardProps) {
     return (
-        <Card className="p-5 flex flex-col justify-between min-w-0 overflow-hidden rounded-none h-full gap-2">
-            <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
-                {title}
-            </div>
+        <Card className="p-5 flex flex-col justify-between min-w-0 overflow-hidden rounded h-full gap-2">
+            <div className="text-sm font-bold uppercase tracking-wider text-muted">{title}</div>
             <div
-                className={`text-sm font-bold font-mono break-words overflow-wrap-anywhere ${valueClassName ?? 'text-voxel-ink'}`}
+                className={`text-sm font-bold font-mono break-words overflow-wrap-anywhere ${valueClassName ?? 'text-ink'}`}
             >
                 {value}
             </div>
-            <div className="text-xs font-normal text-voxel-muted">{subtitle}</div>
+            <div className="text-xs font-normal text-muted">{subtitle}</div>
         </Card>
     );
 }
 
 function getDeltaClassName(isEvaluating: boolean, delta: number | null): string {
-    if (isEvaluating || delta === null) return 'text-voxel-muted';
+    if (isEvaluating || delta === null) return 'text-muted';
     if (delta > 0) return 'text-success';
     if (delta < 0) return 'text-danger';
-    return 'text-voxel-ink';
+    return 'text-ink';
 }
 
 function getActiveScoreClassName(isEvaluating: boolean, score: number | null): string {
-    if (isEvaluating) return 'text-voxel-muted';
+    if (isEvaluating) return 'text-muted';
     if (score !== null && Number(score) > 0) return 'text-success';
     if (score !== null) return 'text-danger';
-    return 'text-voxel-ink';
+    return 'text-ink';
 }
 
 export function AutoresearchMilestoneCards({

@@ -22,7 +22,7 @@ function formatSignedPct(value: number | null): string {
 }
 
 function toneClass(value: number | null): string {
-    if (value === null || !Number.isFinite(value)) return 'text-voxel-muted';
+    if (value === null || !Number.isFinite(value)) return 'text-muted';
     return value >= 0 ? 'text-success' : 'text-danger';
 }
 
@@ -59,12 +59,10 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
 
     return (
         <header className="flex flex-wrap items-center gap-x-4 gap-y-3 min-w-0">
-            <h1 className="text-lg font-bold text-voxel-ink min-w-0">
-                Can AI outperform the market?
-            </h1>
+            <h1 className="text-lg font-bold text-ink min-w-0">Can AI outperform the market?</h1>
             <div
                 data-testid="homepage-header-bar"
-                className="voxel-trough flex flex-1 basis-72 flex-wrap items-center gap-x-4 gap-y-2 min-w-0 px-3 py-2 text-xs font-normal font-mono text-voxel-muted"
+                className="paper-slot flex flex-1 basis-72 flex-wrap items-center gap-x-4 gap-y-2 min-w-0 px-3 py-2 text-xs font-normal font-mono text-muted"
             >
                 <fieldset
                     aria-label="Time window"

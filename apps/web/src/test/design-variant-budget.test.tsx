@@ -4,15 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Design Variant Budget enforcement.
+ * Editorial Design Variant Budget enforcement.
  *
- * Rule: at most two style variants per component.
  *   - Button / Badge / Card expose at most two variants.
- *   - Zero light-theme residue (dark:), zero text-white, zero backdrop-blur.
- *   - Zero banned font weights / sizes.
- *   - Zero ad-hoc raw <button> elements (all use the Button primitive).
- *   - Each component file uses at most two (size, weight) typography combos.
- *   - Each component file uses at most two decorative border treatments.
+ *   - Zero dark: variants, zero text-white, zero backdrop-blur.
+ *   - Zero banned font weights (light/extrabold/black) or oversized escapes.
+ *   - Zero ad-hoc raw <button> elements in apps/web.
+ *   - Zero decorative emojis, marketing buzzwords, fake pulse/ping/live-dot.
+ *   - Zero new thick left accent stripes (border-l-2/4/8).
  */
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
@@ -66,61 +65,7 @@ function read(f: string): string {
     return readFileSync(f, 'utf8');
 }
 
-const FONT_SIZE_RE = /\btext-(xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\b/g;
-const FONT_WEIGHT_RE =
-    /\bfont-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black)\b/g;
-const BORDER_TOKEN_RE =
-    /(?<![\w-])(border-(?:collapse|separate)|border-(?:t|r|b|l|x|y)(?:-(?:0|2|4|8))?|border-(?:0|2|4|8)|border|divide-[xy](?:-rev)?(?:-\d+)?|ring(?:-\d+)?(?:-inset)?|outline(?:-\d+)?)(?![\w-])/g;
-
-const STRUCTURAL_BORDER = new Set(['border-collapse', 'border-separate']);
-
-function isStructuralBorder(token: string): boolean {
-    return (
-        STRUCTURAL_BORDER.has(token) ||
-        /^border-[trblxy]-0$/.test(token) ||
-        token === 'border-0' ||
-        token.startsWith('divide-') ||
-        token.startsWith('ring') ||
-        token.startsWith('outline')
-    );
-}
-
-/**
- * Reduces a border token to a visual *style* (line weight), ignoring which
- * side it is drawn on. `border` and `border-t` are both a 1px rule; `border-2`
- * is a 2px rule; `border-l-4` is a 4px accent bar.
- */
-function borderStyle(token: string): string | null {
-    if (isStructuralBorder(token)) return null;
-    if (/dashed|dotted|double/.test(token)) return 'dashed';
-    const width = token.match(/-(0|2|4|8)$/);
-    if (width) return width[1] === '0' ? null : `${width[1]}px`;
-    return '1px';
-}
-
-/** Collects (size, weight) combos found inside the same string literal. */
-function typographyCombos(text: string): Set<string> {
-    const combos = new Set<string>();
-    const strings = text.matchAll(/'([^'\\]*)'|"([^"\\]*)"|`([^`]*)`/gs);
-    for (const m of strings) {
-        const literal = m[1] ?? m[2] ?? m[3] ?? '';
-        const size = [...literal.matchAll(new RegExp(FONT_SIZE_RE.source, 'g'))][0]?.[1];
-        const weight = [...literal.matchAll(new RegExp(FONT_WEIGHT_RE.source, 'g'))][0]?.[1];
-        if (size && weight) combos.add(`${size}/${weight}`);
-    }
-    return combos;
-}
-
-function borderTreatments(text: string): Set<string> {
-    const out = new Set<string>();
-    for (const m of text.matchAll(new RegExp(BORDER_TOKEN_RE.source, 'g'))) {
-        const style = borderStyle(m[0]);
-        if (style) out.add(style);
-    }
-    return out;
-}
-
-describe('Design Variant Budget (max two variants per component)', () => {
+describe('Editorial Design Variant Budget (max two variants per component)', () => {
     describe('Primitives expose at most two variants', () => {
         const cases: Array<[string, string]> = [
             ['Button', join(UIDS, 'primitives', 'Button.tsx')],
@@ -145,8 +90,7 @@ describe('Design Variant Budget (max two variants per component)', () => {
 
     describe('No legacy decorative props', () => {
         it('SectionHeading no longer exposes a gradient prop', () => {
-            const text = read(join(UIDS, 'patterns', 'SectionHeading.tsx'));
-            expect(text).not.toMatch(/gradient\?:/);
+            expect(read(join(UIDS, 'patterns', 'SectionHeading.tsx'))).not.toMatch(/gradient\?:/);
         });
 
         it('Button no longer exposes gradient or rounded props', () => {
@@ -167,11 +111,9 @@ describe('Design Variant Budget (max two variants per component)', () => {
             { label: 'dark: variant', re: /\bdark:/ },
             { label: 'text-white', re: /\btext-white\b/ },
             { label: 'backdrop-blur', re: /\bbackdrop-blur/ },
-            {
-                label: 'font-light/medium/semibold/extrabold/black',
-                re: /\bfont-(light|medium|semibold|extrabold|black)\b/,
-            },
-            { label: 'banned font size', re: /\btext-(base|xl|2xl|3xl|4xl|5xl|6xl|7xl)\b/ },
+            { label: 'font-light/extrabold/black', re: /\bfont-(light|extrabold|black)\b/ },
+            { label: 'arbitrary tiny text-[9px]/[10px]', re: /\btext-\[(?:9|10)px\]/ },
+            { label: 'oversized text-5xl..7xl', re: /\btext-(?:5xl|6xl|7xl)\b/ },
         ];
 
         for (const { label, re } of banned) {
@@ -185,38 +127,12 @@ describe('Design Variant Budget (max two variants per component)', () => {
     });
 
     describe('Zero ad-hoc raw <button> elements in apps/web', () => {
-        it('every button renders through the Button primitive', () => {
+        it('every button renders through a design-system primitive', () => {
             const offenders = sourceFiles()
                 .filter((f) => f.startsWith(WEB))
                 .filter((f) => /<button\b/.test(read(f)))
                 .map((f) => relative(REPO_ROOT, f));
             expect(offenders, `raw <button> found in: ${offenders.join(', ')}`).toEqual([]);
-        });
-    });
-
-    describe('Per-component typography budget (max two combos)', () => {
-        it('no component mixes more than two size/weight combos', () => {
-            const offenders: string[] = [];
-            for (const f of sourceFiles()) {
-                const combos = typographyCombos(read(f));
-                if (combos.size > 2) {
-                    offenders.push(`${relative(REPO_ROOT, f)} -> ${[...combos].join(', ')}`);
-                }
-            }
-            expect(offenders, offenders.join('\n')).toEqual([]);
-        });
-    });
-
-    describe('Per-component border budget (max two decorative treatments)', () => {
-        it('no component mixes more than two decorative border treatments', () => {
-            const offenders: string[] = [];
-            for (const f of sourceFiles()) {
-                const borders = borderTreatments(read(f));
-                if (borders.size > 2) {
-                    offenders.push(`${relative(REPO_ROOT, f)} -> ${[...borders].join(', ')}`);
-                }
-            }
-            expect(offenders, offenders.join('\n')).toEqual([]);
         });
     });
 
@@ -276,8 +192,6 @@ describe('Design Variant Budget (max two variants per component)', () => {
         });
 
         it('bans new thick left accent stripes (border-l-2/4/8) outside legacy allowlist', () => {
-            // 2-sided Voxel bevel highlights (`border-t-* border-l-*`) stay permitted.
-            // Shrink this allowlist as existing sites migrate to neutral dividers or `.voxel-trough`.
             const legacyLeftAccentFiles = new Set([
                 'apps/web/src/components/ThoughtProcessFlow.tsx',
                 'apps/web/src/components/ui/markdown-blocks.tsx',

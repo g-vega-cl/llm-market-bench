@@ -12,7 +12,7 @@ interface DailyScoreOverviewProps {
 function StatusBadges({ isActive, isPending }: { isActive: boolean; isPending: boolean }) {
     if (!isActive) {
         return (
-            <Badge variant="soft" colorScheme="neutral" className="rounded-none">
+            <Badge variant="soft" colorScheme="neutral" className="rounded">
                 COMPLETED WEEK
             </Badge>
         );
@@ -59,8 +59,8 @@ function RunningScoreDisplay({
 
     const isPositive = dailyScore >= 0;
     const scoreColor = isPositive
-        ? 'text-emerald-400 drop-shadow-[0_0_10px_rgba(52,211,153,0.15)]'
-        : 'text-rose-500';
+        ? 'text-pine drop-shadow-[0_0_10px_rgba(52,211,153,0.15)]'
+        : 'text-terracotta';
 
     return (
         <div className={`text-sm font-bold font-mono tracking-tight ${scoreColor}`}>
@@ -88,14 +88,14 @@ export function DailyScoreOverview({
                         </SectionHeading>
                         <StatusBadges isActive={isActive} isPending={isPending} />
                     </div>
-                    <p className="text-voxel-muted text-xs font-normal max-w-lg">
+                    <p className="text-muted text-xs font-normal max-w-lg">
                         Real-time daily evaluation of the Meta-Researcher prompt performance against
                         active benchmark parameters.
                     </p>
                 </div>
 
                 <div className="flex flex-col items-end">
-                    <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                    <div className="text-sm font-bold text-muted uppercase tracking-wider">
                         Running Score
                     </div>
                     <RunningScoreDisplay isPending={isPending} dailyScore={dailyScore} />
@@ -108,35 +108,29 @@ export function DailyScoreOverview({
                     label="Daily Excess Return"
                     value={
                         isPending ? (
-                            <span className="text-amber-400/80 font-mono text-sm">
-                                Pending EOD Close
-                            </span>
+                            <span className="text-amber font-mono text-sm">Pending EOD Close</span>
                         ) : (
                             <span
-                                className={
-                                    dailyExcessReturn >= 0 ? 'text-emerald-400' : 'text-rose-500'
-                                }
+                                className={dailyExcessReturn >= 0 ? 'text-pine' : 'text-terracotta'}
                             >
                                 {dailyExcessReturn >= 0 ? '+' : ''}
                                 {dailyExcessReturn.toFixed(4)}%
                             </span>
                         )
                     }
-                    className="bg-zinc-950/70 border-zinc-800 hover:border-emerald-500/20"
+                    className="bg-stone border-rule hover:border-pine/20"
                 />
                 <MetricTile
                     label="Risk-Free Excess (vs 10Y Bond)"
                     value={
                         isPending ? (
-                            <span className="text-amber-400/80 font-mono text-sm">
-                                Pending EOD Close
-                            </span>
+                            <span className="text-amber font-mono text-sm">Pending EOD Close</span>
                         ) : (
                             <span
                                 className={
                                     opportunityCost >= 0
-                                        ? 'text-emerald-400 font-mono'
-                                        : 'text-rose-400 font-mono'
+                                        ? 'text-pine font-mono'
+                                        : 'text-terracotta font-mono'
                                 }
                             >
                                 {opportunityCost >= 0 ? '+' : ''}
@@ -144,20 +138,20 @@ export function DailyScoreOverview({
                             </span>
                         )
                     }
-                    className="bg-zinc-950/70 border-zinc-800 hover:border-emerald-500/20"
+                    className="bg-stone border-rule hover:border-pine/20"
                 />
                 <MetricTile
                     label="Daily Risk Penalty"
                     value={
                         isPending ? (
-                            <span className="text-voxel-muted font-mono text-sm">0.00%</span>
+                            <span className="text-muted font-mono text-sm">0.00%</span>
                         ) : (
-                            <span className="text-rose-400 font-mono">
+                            <span className="text-terracotta font-mono">
                                 -{dailyDrawdownPenalty.toFixed(4)}%
                             </span>
                         )
                     }
-                    className="bg-zinc-950/70 border-zinc-800 hover:border-rose-500/20"
+                    className="bg-stone border-rule hover:border-terracotta/20"
                 />
             </div>
         </>

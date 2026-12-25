@@ -70,10 +70,10 @@ export function TradesTable({ trades }: TradesTableProps) {
                             <TableCell tone="muted" className="whitespace-nowrap">
                                 {trade.executed_at ? (
                                     <div className="flex flex-col">
-                                        <span className="font-bold text-voxel-ink">
+                                        <span className="font-bold text-ink">
                                             {formatEasternShortDateWithYear(trade.executed_at)}
                                         </span>
-                                        <span className="text-xs text-voxel-muted font-mono">
+                                        <span className="text-xs text-muted font-mono">
                                             {formatEasternExactTime(trade.executed_at)}
                                         </span>
                                     </div>
@@ -87,7 +87,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                         className={`transition-transform duration-200 ${expandedId === trade.id ? 'rotate-90' : ''}`}
                                     >
                                         <svg
-                                            className="w-4 h-4 text-zinc-400"
+                                            className="w-4 h-4 text-muted"
                                             fill="none"
                                             viewBox="0 0 24 24"
                                             stroke="currentColor"
@@ -151,7 +151,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                                         {trade.alpaca_status}
                                                     </Badge>
                                                 </a>
-                                                <span className="text-xs font-normal text-zinc-400">
+                                                <span className="text-xs font-normal text-muted">
                                                     1-share receipt
                                                 </span>
                                             </>
@@ -265,18 +265,18 @@ export function TradesTable({ trades }: TradesTableProps) {
                                         </Badge>
                                     </div>
                                 ) : (
-                                    <span className="text-voxel-muted">—</span>
+                                    <span className="text-muted">—</span>
                                 )}
                             </TableCell>
                         </TableRow>
                         {expandedId === trade.id && (
-                            <TableRow isHoverable={false} className="bg-voxel-trough">
+                            <TableRow isHoverable={false} className="bg-stone">
                                 <TableCell colSpan={8} className="py-4">
                                     <div className="flex flex-col gap-4">
-                                        <div className="flex flex-wrap items-center gap-4 text-xs border-b border-zinc-800 pb-3">
+                                        <div className="flex flex-wrap items-center gap-4 text-xs border-b border-rule pb-3">
                                             {trade.executed_at && (
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="text-zinc-400 font-normal">
+                                                    <span className="text-muted font-normal">
                                                         Executed:
                                                     </span>
                                                     <Badge
@@ -295,7 +295,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                             )}
                                             {trade.alpaca_filled_at && (
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="text-zinc-400 font-normal">
+                                                    <span className="text-muted font-normal">
                                                         Alpaca Filled:
                                                     </span>
                                                     <Badge
@@ -317,7 +317,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                             )}
                                             {trade.alpaca_order_id && (
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="text-zinc-400 font-normal">
+                                                    <span className="text-muted font-normal">
                                                         Order ID:
                                                     </span>
                                                     <Badge
@@ -332,9 +332,9 @@ export function TradesTable({ trades }: TradesTableProps) {
                                             )}
                                         </div>
                                         {trade.onchain_proof && (
-                                            <div className="voxel-trough flex flex-col gap-2 p-4 rounded-none min-w-0">
+                                            <div className="paper-slot flex flex-col gap-2 p-4 rounded min-w-0">
                                                 <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
-                                                    <span className="text-sm font-bold text-voxel-ink">
+                                                    <span className="text-sm font-bold text-ink">
                                                         On-Chain Anchor (Base)
                                                     </span>
                                                     <span
@@ -349,7 +349,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                                             : `LIVE ${formatAnchorLag(trade.onchain_proof.anchor_lag_seconds)}`}
                                                     </span>
                                                 </div>
-                                                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted min-w-0">
+                                                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-muted min-w-0">
                                                     <span className="whitespace-nowrap">
                                                         Nonce #{trade.onchain_proof.nonce}
                                                     </span>
@@ -374,7 +374,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                                     </a>
                                                 </div>
                                                 {trade.onchain_proof.reasoning_sha256 ? (
-                                                    <span className="text-xs font-normal font-mono text-voxel-muted break-all">
+                                                    <span className="text-xs font-normal font-mono text-muted break-all">
                                                         reasoning_sha256{' '}
                                                         {trade.onchain_proof.reasoning_sha256}
                                                     </span>
@@ -384,32 +384,32 @@ export function TradesTable({ trades }: TradesTableProps) {
                                         {(trade.audit_flag ||
                                             (trade.alpaca_status ?? '').toUpperCase() ===
                                                 'BACKFILLED') && (
-                                            <div className="voxel-trough flex flex-col gap-2 p-4 rounded-none">
+                                            <div className="paper-slot flex flex-col gap-2 p-4 rounded">
                                                 {trade.audit_flag && (
                                                     <>
                                                         <span className="text-xs font-normal uppercase tracking-wider text-warning">
                                                             AUDIT EVIDENCE
                                                         </span>
-                                                        <p className="text-xs font-normal text-voxel-ink whitespace-pre-wrap break-words">
+                                                        <p className="text-xs font-normal text-ink whitespace-pre-wrap break-words">
                                                             {trade.audit_note || trade.audit_flag}
                                                         </p>
                                                     </>
                                                 )}
                                                 {(trade.alpaca_status ?? '').toUpperCase() ===
                                                     'BACKFILLED' && (
-                                                    <p className="text-xs font-normal text-voxel-muted whitespace-pre-wrap break-words">
+                                                    <p className="text-xs font-normal text-muted whitespace-pre-wrap break-words">
                                                         Reconstructed post-market via historical
                                                         session bars
                                                     </p>
                                                 )}
                                             </div>
                                         )}
-                                        <h4 className="flex items-center gap-2 text-sm font-bold text-voxel-ink uppercase tracking-tight">
-                                            <span className="w-1.5 h-1.5 rounded-none bg-accent" />
+                                        <h4 className="flex items-center gap-2 text-sm font-bold text-ink uppercase tracking-tight">
+                                            <span className="w-1.5 h-1.5 rounded bg-accent" />
                                             Thinking Process
                                         </h4>
-                                        <div className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 sm:p-6 shadow-sm">
-                                            <p className="text-voxel-muted leading-relaxed whitespace-pre-wrap text-xs font-normal">
+                                        <div className="bg-surface border border-rule rounded p-4 sm:p-6 shadow-sm">
+                                            <p className="text-muted leading-relaxed whitespace-pre-wrap text-xs font-normal">
                                                 {trade.reasoning}
                                             </p>
                                         </div>

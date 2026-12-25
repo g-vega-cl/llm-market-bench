@@ -119,7 +119,7 @@ def test_post_merge_hook_dispatches_non_blocking_background_sync():
 
 
 def test_design_spec_stays_compact_and_preserves_section_anchors():
-    """Ensure .agents/rules/design-spec.md stays <= 11KB while preserving all section numbers and tokens."""
+    """Ensure .agents/rules/design-spec.md stays <= 11KB while preserving editorial sections and tokens."""
     design_spec = REPO_ROOT / ".agents" / "rules" / "design-spec.md"
     assert design_spec.is_file()
     byte_count = design_spec.stat().st_size
@@ -134,36 +134,28 @@ def test_design_spec_stays_compact_and_preserves_section_anchors():
         "## 3.",
         "## 4.",
         "### 4a.",
-        "### 4b.",
         "## 5.",
         "## 6.",
         "## 7.",
         "## 8.",
         "## 9.",
-        "## 10.",
-        "## 11.",
-        "## 12.",
         "withPadding={false}",
-        "isQuerySettled",
         "LCP <= 2.5s",
         "INP <= 200ms",
         "CLS <= 0.1",
-        "[[concepts/core-web-vitals]]",
-        "[[concepts/living-scene-backdrops]]",
-        "#141c18",
-        "#1d2822",
-        "#26362e",
-        "#101713",
-        "#f2ead3",
-        "#9eb0a3",
-        "#f0a830",
-        "#68d391",
-        "#e56b55",
-        "#7ab89e",
-        "rounded-none",
-        ".voxel-card",
-        ".voxel-trough",
-        ".voxel-btn",
+        "#FDFCF9",
+        "#FAF6EE",
+        "#F5F2EB",
+        "#FFFFFF",
+        "#1E1B2E",
+        "#5C586E",
+        "#E5E0D5",
+        "#166534",
+        "#B8371F",
+        "#92400E",
+        "Instrument Serif",
+        "SegmentedControl",
+        "InteractiveRow",
     ):
         assert required in text, f"design-spec.md missing required section/token: {required}"
 

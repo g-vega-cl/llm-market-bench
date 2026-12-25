@@ -25,13 +25,16 @@ describe('Profile Navigation & Route Migration TDD', () => {
         expect(postsItem).toBeUndefined();
     });
 
-    it('topbar enforces the 2-item budget: B, Lab icon (no Recipes)', () => {
-        expect(navItems).toHaveLength(2);
-        expect(navItems.map((item) => item.to).sort()).toEqual(['/', '/lab']);
-        expect(navItems.map((item) => item.ariaLabel).sort()).toEqual(['Home', 'Lab']);
-        // Non-home items must render icons, not text labels
-        const labItem = navItems.find((item) => item.to === '/lab');
-        expect(labItem?.label).not.toBe('Lab');
+    it('topbar renders editorial text nav items: Portfolios, Chat, Lab, Methodology', () => {
+        expect(navItems).toHaveLength(4);
+        expect(navItems.map((item) => item.to)).toEqual(['/', '/chat', '/lab', '/how-it-works']);
+        expect(navItems.map((item) => item.ariaLabel)).toEqual([
+            'Portfolios',
+            'Chat',
+            'Lab',
+            'Methodology',
+        ]);
+        expect(navItems.every((item) => typeof item.label === 'string')).toBe(true);
     });
 
     it('does not render user email when logged in, and keeps logout on same row without flex-wrap', async () => {

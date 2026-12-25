@@ -38,18 +38,19 @@ vi.mock('@posthog/react', () => ({
 }));
 
 describe('Root layout navigation', () => {
-    it('navItems should strictly contain 2 topbar items: B and Lab icon', () => {
-        expect(navItems).toHaveLength(2);
-        expect(navItems[0]).toEqual({ to: '/', label: 'B', ariaLabel: 'Home', exact: true });
-        expect(navItems[1].to).toBe('/lab');
-        expect(navItems[1].ariaLabel).toBe('Lab');
+    it('navItems should contain the 4 editorial topbar items: Portfolios, Chat, Lab, Methodology', () => {
+        expect(navItems).toHaveLength(4);
+        expect(navItems).toEqual([
+            { to: '/', label: 'Portfolios', ariaLabel: 'Portfolios', exact: true },
+            { to: '/chat', label: 'Chat', ariaLabel: 'Chat' },
+            { to: '/lab', label: 'Lab', ariaLabel: 'Lab' },
+            { to: '/how-it-works', label: 'Methodology', ariaLabel: 'Methodology' },
+        ]);
     });
 
-    it('NavLink should render with correct properties and shrink-0 class', async () => {
+    it('NavLink renders editorial text link with whitespace-nowrap', async () => {
         const rootRoute = createRootRoute({
-            component: () => (
-                <NavLink to="/lab" label={<BriefcaseIcon />} ariaLabel="Lab" exact={true} />
-            ),
+            component: () => <NavLink to="/lab" label="Lab" ariaLabel="Lab" exact={true} />,
         });
 
         const memoryHistory = createMemoryHistory({
@@ -63,41 +64,15 @@ describe('Root layout navigation', () => {
 
         render(<RouterProvider router={router} />);
 
-        // Wait for router resolution and element to appear
         const link = await screen.findByLabelText('Lab');
         expect(link).toBeInTheDocument();
         expect(link.tagName.toLowerCase()).toBe('a');
         expect(link).toHaveAttribute('href', '/lab');
-        expect(link).toHaveClass('shrink-0');
-        expect(link).toHaveClass('voxel-btn');
-        expect(link.querySelector('svg')).toBeInTheDocument();
+        expect(link).toHaveTextContent('Lab');
+        expect(link).toHaveClass('whitespace-nowrap');
     });
 
-    it('NavLink for B should render with aria-label="Home" and font-mono class', async () => {
-        const rootRoute = createRootRoute({
-            component: () => <NavLink to="/" label="B" ariaLabel="Home" exact={true} />,
-        });
-
-        const memoryHistory = createMemoryHistory({
-            initialEntries: ['/'],
-        });
-
-        const router = createRouter({
-            routeTree: rootRoute,
-            history: memoryHistory,
-        });
-
-        render(<RouterProvider router={router} />);
-
-        const link = await screen.findByLabelText('Home');
-        expect(link).toBeInTheDocument();
-        expect(link).toHaveTextContent('B');
-        expect(link).toHaveAttribute('href', '/');
-        expect(link).toHaveClass('font-mono');
-        expect(link).toHaveClass('voxel-btn');
-    });
-
-    it('RootDocument navbar renders B as home button without separate BENCHIFY or Home text buttons', async () => {
+    it('RootDocument navbar renders Benchify serif wordmark and editorial text nav links', async () => {
         vi.spyOn(Route, 'useRouteContext').mockReturnValue({ user: null });
 
         const testRoute = createRootRoute({
@@ -117,15 +92,15 @@ describe('Root layout navigation', () => {
 
         await screen.findByText('Content');
 
-        // B should be present as the Home link
-        const homeLink = screen.getByRole('link', { name: 'Home' });
-        expect(homeLink).toBeInTheDocument();
-        expect(homeLink).toHaveTextContent('B');
-        expect(homeLink).toHaveAttribute('href', '/');
+        const wordmark = screen.getByRole('link', { name: 'Benchify' });
+        expect(wordmark).toHaveAttribute('href', '/');
 
-        // "BENCHIFY" heading text and standalone "HOME" button should NOT exist
-        expect(screen.queryByText('BENCHIFY')).toBeNull();
-        expect(screen.queryByText('Home')).toBeNull();
+        for (const name of ['Portfolios', 'Chat', 'Lab', 'Methodology']) {
+            expect(screen.getByRole('link', { name })).toBeInTheDocument();
+        }
+
+        const loginLink = screen.getByRole('link', { name: 'Login' });
+        expect(loginLink).toHaveTextContent('Login');
 
         // Site-wide compact disclaimer banner should not be rendered above <main>
         expect(screen.queryByRole('link', { name: 'Learn more' })).toBeNull();
@@ -153,57 +128,16 @@ describe('Root layout navigation', () => {
 
         await screen.findByText('Content');
 
-        // Email should NOT be shown in the navbar
         expect(screen.queryByText('verified@example.com')).toBeNull();
 
-        // Logout icon button must be present (SVG, no visible text)
         const logoutLink = screen.getByRole('link', { name: 'Logout' });
         expect(logoutLink).toBeInTheDocument();
         expect(logoutLink).toHaveAttribute('href', '/logout');
-        expect(logoutLink.querySelector('svg')).toBeInTheDocument();
-        expect(logoutLink).toHaveTextContent('');
+        expect(logoutLink).toHaveTextContent('Logout');
 
-        // Navbar must not have flex-wrap to keep logout on the same row
         const nav = logoutLink.closest('nav');
         expect(nav).toBeInTheDocument();
         expect(nav?.className).not.toContain('flex-wrap');
-    });
-
-    it('all navbar buttons enforce uniform sizing (h-9 w-9 for nav items and auth icon buttons)', async () => {
-        vi.spyOn(Route, 'useRouteContext').mockReturnValue({ user: null });
-
-        const testRoute = createRootRoute({
-            component: () => (
-                <RootDocument>
-                    <div>Content</div>
-                </RootDocument>
-            ),
-        });
-
-        const memoryHistory = createMemoryHistory({ initialEntries: ['/'] });
-        const router = createRouter({ routeTree: testRoute, history: memoryHistory });
-
-        render(<RouterProvider router={router} />, {
-            container: document.documentElement.parentNode as HTMLElement,
-        });
-
-        await screen.findByText('Content');
-
-        for (const name of ['Home', 'Lab']) {
-            const link = screen.getByRole('link', { name });
-            expect(link).toHaveClass('inline-flex', 'items-center', 'justify-center', 'h-9', 'w-9');
-        }
-
-        const loginLink = screen.getByRole('link', { name: 'Login' });
-        expect(loginLink).toHaveClass(
-            'inline-flex',
-            'items-center',
-            'justify-center',
-            'h-9',
-            'w-9',
-        );
-        expect(loginLink.querySelector('svg')).toBeInTheDocument();
-        expect(loginLink).toHaveTextContent('');
     });
 
     it('BriefcaseIcon, BeakerIcon, LoginIcon, and LogoutIcon render recognizable SVGs', () => {

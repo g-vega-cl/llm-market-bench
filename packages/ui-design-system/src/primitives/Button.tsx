@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
  *
  * Variant budget: exactly two variants (`solid`, `outline`).
  * Sizes: `sm`, `md`.
- * Color schemes are semantic, not stylistic variants.
+ * Deep ink (#1E1B2E) drives primary actions; pine/terracotta/amber are semantic.
  */
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -20,33 +20,33 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const colorSchemeMap: Record<string, Record<string, string>> = {
     accent: {
-        solid: 'bg-accent text-voxel-trough hover:bg-accent-hover',
-        outline: 'border border-accent text-accent hover:bg-accent/10',
+        solid: 'bg-ink text-on-ink border border-ink hover:bg-accent-hover',
+        outline: 'border border-rule bg-surface text-ink hover:bg-parchment',
     },
     success: {
-        solid: 'bg-success text-voxel-trough hover:bg-success/80',
-        outline: 'border border-success text-success hover:bg-success/10',
+        solid: 'bg-pine text-on-ink border border-pine hover:opacity-90',
+        outline: 'border border-pine/40 bg-surface text-pine hover:bg-pine-tint',
     },
     danger: {
-        solid: 'bg-danger text-voxel-trough hover:bg-danger/80',
-        outline: 'border border-danger text-danger hover:bg-danger/10',
+        solid: 'bg-terracotta text-on-ink border border-terracotta hover:opacity-90',
+        outline: 'border border-terracotta/40 bg-surface text-terracotta hover:bg-terracotta-tint',
     },
     info: {
-        solid: 'bg-info text-voxel-trough hover:bg-info/80',
-        outline: 'border border-info text-info hover:bg-info/10',
+        solid: 'bg-info text-on-ink border border-info hover:opacity-90',
+        outline: 'border border-info/40 bg-surface text-info hover:bg-info-tint',
     },
     warning: {
-        solid: 'bg-warning text-voxel-trough hover:bg-warning/80',
-        outline: 'border border-warning text-warning hover:bg-warning/10',
+        solid: 'bg-amber text-on-ink border border-amber hover:opacity-90',
+        outline: 'border border-amber/40 bg-surface text-amber hover:bg-amber-tint',
     },
     neutral: {
-        solid: 'bg-voxel-elevated text-voxel-ink hover:bg-voxel-surface',
-        outline: 'border border-voxel-bevel-hi text-voxel-ink hover:bg-voxel-surface',
+        solid: 'bg-stone text-ink border border-rule hover:bg-parchment',
+        outline: 'border border-rule bg-surface text-muted hover:text-ink hover:bg-parchment',
     },
 };
 
 const sizeMap = {
-    sm: 'px-3 py-1.5 text-sm',
+    sm: 'px-3 py-1.5 text-xs',
     md: 'px-4 py-2 text-sm',
 };
 
@@ -67,7 +67,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref,
     ) => {
         const base =
-            'voxel-btn inline-flex items-center justify-center gap-2 font-bold focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed';
+            'inline-flex items-center justify-center gap-2 rounded font-medium transition-colors duration-100 ease-out active:scale-[0.98] motion-reduce:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed';
         const colorClasses = colorSchemeMap[colorScheme]?.[variant] ?? colorSchemeMap.accent.solid;
         const sizeClasses = sizeMap[size];
 
@@ -84,7 +84,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                     <span
                         aria-hidden="true"
                         data-slot="button-pending-dot"
-                        className="inline-block w-2 h-2 rounded-none bg-current animate-pulse motion-reduce:animate-none"
+                        className="inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse motion-reduce:animate-none"
                     />
                 )}
                 {!isLoading && leftIcon}

@@ -75,7 +75,7 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 {/* Featured Ticker Quick Switch Pills */}
                 <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                    <span className="text-sm font-bold uppercase tracking-wider text-muted">
                         Switch Chain:
                     </span>
                     {FEATURED_TICKERS.map((ticker) => (
@@ -85,7 +85,7 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
                             variant="outline"
                             colorScheme="neutral"
                             onClick={() => handleTickerClick(ticker)}
-                            className="rounded-none text-sm font-bold"
+                            className="rounded text-sm font-bold"
                         >
                             ${ticker}
                         </Button>
@@ -105,9 +105,9 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
                             if (results.length > 0) setIsOpen(true);
                         }}
                         placeholder="Search another chain..."
-                        className="w-full bg-voxel-trough border border-voxel-bevel-hi rounded-none px-3 py-1.5 pl-8 pr-8 text-xs text-voxel-ink placeholder-voxel-muted focus:outline-none focus:ring-1 focus:ring-accent transition-all font-sans"
+                        className="w-full bg-stone border border-rule rounded px-3 py-1.5 pl-8 pr-8 text-xs text-ink placeholder-muted focus:outline-none focus:ring-1 focus:ring-accent transition-all font-sans"
                     />
-                    <span className="absolute left-2.5 top-2 text-voxel-muted">
+                    <span className="absolute left-2.5 top-2 text-muted">
                         <svg
                             className="w-3.5 h-3.5"
                             fill="none"
@@ -126,7 +126,7 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
                     {isLoading && (
                         <span
                             aria-hidden="true"
-                            className="absolute right-2.5 top-3 inline-block w-2 h-2 rounded-none bg-accent animate-pulse motion-reduce:animate-none"
+                            className="absolute right-2.5 top-3 inline-block w-2 h-2 rounded bg-accent animate-pulse motion-reduce:animate-none"
                         />
                     )}
                 </div>
@@ -134,8 +134,8 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
 
             {/* Dropdown Results Box */}
             {isOpen && results.length > 0 && (
-                <div className="absolute top-full right-0 left-0 sm:left-auto sm:w-96 z-50 mt-1 bg-voxel-surface border border-voxel-bevel-hi shadow-xl max-h-72 overflow-y-auto">
-                    <div className="p-2 border-b border-voxel-bevel-lo text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="absolute top-full right-0 left-0 sm:left-auto sm:w-96 z-50 mt-1 bg-surface border border-rule shadow-xl max-h-72 overflow-y-auto">
+                    <div className="p-2 border-b border-rule text-sm font-bold text-muted uppercase tracking-wider">
                         Available Memory Chains ({results.length})
                     </div>
                     <div className="flex flex-col">
@@ -162,7 +162,7 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
                                                     ${mem.metadata.ticker}
                                                 </Badge>
                                             )}
-                                            <span className="text-xs font-mono text-voxel-muted">
+                                            <span className="text-xs font-mono text-muted">
                                                 {mem.created_at
                                                     ? formatEasternShortDate(mem.created_at)
                                                     : 'Recent'}
@@ -174,7 +174,7 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-xs font-normal text-voxel-ink line-clamp-2 m-0">
+                                    <p className="text-xs font-normal text-ink line-clamp-2 m-0">
                                         {mem.content}
                                     </p>
                                 </Button>

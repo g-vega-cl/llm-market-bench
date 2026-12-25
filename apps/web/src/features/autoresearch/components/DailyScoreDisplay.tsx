@@ -54,9 +54,9 @@ export function DailyScoreDisplay({ experiment }: DailyScoreDisplayProps) {
     const multiplier = selectedDayName ? DAY_MULTIPLIERS[selectedDayName] || 1.0 : 1.0;
 
     return (
-        <Card className="p-8 space-y-6 bg-gradient-to-br from-zinc-900 to-black border-zinc-800 text-zinc-100 shadow-xl overflow-hidden relative">
+        <Card className="p-8 space-y-6 bg-gradient-to-br from-stone to-black border-rule text-ink shadow-xl overflow-hidden relative">
             {/* Cyberpunk Grid Background */}
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,#27272a_1px,transparent_1px),linear-gradient(to_bottom,#27272a_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-20 pointer-events-none" />
+            <div className="absolute inset-0 bg-[linear-gradient(to_right,#e5e0d5_1px,transparent_1px),linear-gradient(to_bottom,#e5e0d5_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-20 pointer-events-none" />
 
             <DailyScoreOverview
                 isActive={isActive}
@@ -70,13 +70,13 @@ export function DailyScoreDisplay({ experiment }: DailyScoreDisplayProps) {
             {actualsError ? (
                 <div
                     role="alert"
-                    className="relative z-10 voxel-trough p-3 flex flex-wrap items-center justify-between gap-3"
+                    className="relative z-10 paper-slot p-3 flex flex-wrap items-center justify-between gap-3"
                 >
                     <div className="flex flex-col gap-0.5 min-w-0">
                         <span className="text-sm font-bold text-danger">
                             Live portfolio returns unavailable
                         </span>
-                        <span className="text-xs font-normal text-voxel-muted break-words">
+                        <span className="text-xs font-normal text-muted break-words">
                             Could not refresh constituent returns from the archive database (
                             {actualsError}).{' '}
                             {isActive && metrics.portfolio_return_pct == null

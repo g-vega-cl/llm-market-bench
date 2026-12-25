@@ -1,117 +1,81 @@
 ---
 trigger: glob
 globs: "**/*.tsx, **/*.ts, **/*.css"
-description: Canonical Benchify web design specification and styling rules
+description: Canonical Benchify editorial web design specification and styling rules
 ---
 
-# Benchify design specification
+# Benchify editorial design specification
 
-Canonical UI rules for `apps/web` & `packages/ui-design-system`.
+Canonical UI rules for `apps/web` and `packages/ui-design-system`. Single-theme light warm newsprint palette blending FT Alphaville, The New York Times, and Apple product craft.
 
 ## 1. CSS-first layout
 
 1. **Grid/Flex over JS**: Use `grid`, `flex`, `flex-wrap`, `items-stretch`, `justify-between`. Never use `window.innerWidth`, `matchMedia`, or `ResizeObserver` for layout, except `<canvas>`/WebGL and CSS-px SVG charts reading their own box.
-2. **No inline `style` for design**: Use Tailwind grids (`grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]`) and tokens (`text-success`, `text-danger`, `text-voxel-muted`, `bg-voxel-trough`). `style` only for runtime percentages (`width: `${percent}%``).
-3. **CSS pseudo-classes over JS**: Use `:hover`, `:active`, `:focus-within`, `group-hover:`, `.voxel-btn:active` instead of hover state listeners or JS loops.
+2. **No inline `style` for design**: Use Tailwind grids (`grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]`) and editorial tokens (`text-pine`, `text-terracotta`, `text-muted`, `bg-stone`). `style` only for runtime percentages (`width: `${percent}%``).
+3. **CSS pseudo-classes over JS**: Use `:hover`, `:active`, `:focus-within`, `group-hover:`.
 
 ## 2. Fluent responsive design
 
-1. **No viewport breakpoints**: Ban `sm:`/`md:`/`lg:`/`xl:`/`2xl:` and `@media (min-width: ...)` for layout switches; use `flex-wrap` and `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`.
-2. **Equal-height grids**: Pair `items-stretch` on grid parents with `h-full flex flex-col justify-between` on child `Card`s; ban `items-end` / `min-h-[...]`.
+1. **No viewport breakpoints for layout switches**: Use `flex-wrap` and `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`.
+2. **Equal-height grids**: Pair `items-stretch` on grid parents with `h-full flex flex-col justify-between` on child `Card`s.
 3. **Master-detail**: Wrap `flex flex-wrap gap-6 items-start min-w-0 w-full` around `flex-1 basis-72 min-w-0` + `flex-[3] basis-96 min-w-0 flex flex-col gap-4`.
-4. **No pixel widths or `dvh`**: Ban `w-[320px]`, `min-w-72`, `dvh`/`dvb`. Use `rem` tokens (`basis-72`, `basis-96`) and intrinsic height.
+4. **No pixel widths or `dvh`**: Ban `dvh`/`dvb`/`dvi`/`dvmin`/`dvmax`. Use `rem` tokens (`basis-72`, `basis-96`) and intrinsic height (`min-h-svh`).
 
 ## 3. Parent-owns-spacing
 
-1. **No child margins**: Children never use `m-*`, `mt-*`, `mb-*`, `ml-*`, `mr-*`, `space-y-*`, `space-x-*`. Parents own spacing via `gap-*`.
-2. **Gap scale**: `gap-2` (8px inline/pairs), `gap-4` (16px stacks/toolbars), `gap-6` (24px grids/sections; `gap-8` on top-level `PageLayout` only).
-3. **Edge anchors**: Only `mt-auto` (card footers) and `ml-auto` (trailing toolbar items) allowed.
-4. **PageLayout padding**: Default `withPadding` sets `px-6 md:px-12 py-8 md:py-12`. Custom pages pass `withPadding={false}` + explicit padding; never mix `p-*`/`px-*`/`py-*`/`pt-*`/`pb-*` with default `withPadding`.
+1. **No child margins**: Prefer parent `gap-*` (`gap-2`, `gap-4`, `gap-6`, `gap-8` on top-level `PageLayout`).
+2. **Edge anchors**: `mt-auto` (card footers) and `ml-auto` (trailing toolbar items) are permitted.
+3. **PageLayout padding**: Default `withPadding` sets `px-6 py-8`. Custom pages pass `withPadding={false}` + explicit padding.
 
-## 4. Strict 3-combination typography budget
+## 4. 5-tier editorial typography
 
-| Tier | Tokens | Scope |
-| :--- | :--- | :--- |
-| **Tier 1** | `text-lg font-bold`, `.type-heading` | Browse titles (§4a), `h2`, `SectionHeading`, hero metrics (`font-mono tabular-nums`). |
-| **Tier 2** | `text-sm font-bold`, `.type-control` | Buttons, card titles, `SubHeading`, `Label`, `Input`, `Select`, `TableHead`, `Badge`. |
-| **Tier 3** | `text-xs font-normal`, `.type-body` | Body copy, `TableCell`, timestamps, traces. |
+Loaded fonts: `Instrument Serif` (400), `Inter` (400, 500, 600), `JetBrains Mono` (400, 500).
 
-Ban `text-base`, `text-2xl`..`text-7xl`, `text-[9px]`/`text-[10px]`, and `font-medium`..`font-black`.
+| Tier | Token / Class | Spec | Scope |
+| :--- | :--- | :--- | :--- |
+| **Display** | `.type-display` | `Instrument Serif` `clamp(30px, 4vw, 44px)` / `1.1` / `400` | Broadsheet masthead `<h1>` on `/` |
+| **Headline** | `.type-headline`, `.type-headline-md` | `Instrument Serif` `28px/34px` or `22px/28px` / `400` | `SectionHeading`, card/dossier `<h2>` |
+| **Title / Label** | `.type-title`, `.type-label`, `.type-label-sm` | `Inter` `16px/600` · `13px/500` · `12px/500` | Buttons, nav links, `Label`, `TableHead`, `Badge` |
+| **Body** | `.type-body`, `.type-body-sm` | `Inter` `15px/24px` · `13px/20px` / `400` | Prose, descriptions, methodology |
+| **Mono** | `.type-mono-lg`, `.type-mono`, `.type-mono-sm` | `JetBrains Mono` `18px/500` · `13px/400` · `12px/400` (`tabular-nums`) | Returns, metrics, timestamps, hashes |
+
+Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`..`text-7xl`.
 
 ### 4a. Page titles
 
-- **Action surfaces** (`/chat`): Zero visible title blocks above the first control; one `sr-only` `<h1>` matching `<title>` per branch.
-- **Browse surfaces**: One visible `h1`/`SectionHeading` plus at most one description line (`page-surface-conventions.test.tsx`).
+- **Action surfaces** (`/chat`): Zero visible title blocks above the first control; one `sr-only` `<h1>` matching `<title>`.
+- **Browse surfaces**: One visible `h1` / broadsheet masthead plus at most one description line (`page-surface-conventions.test.tsx`).
 
-### 4b. Primary action front and center
+## 5. Warm newsprint palette and Apple craft geometry
 
-1. **Top slot = task + CTA**: At 360px, only a compact status/banner precedes the primary input/CTA.
-2. **Context below**: Roadmaps, chips, history, coverage note, and secondary links sit below the CTA across all sub-states.
-3. **Form & commit flows**: Anchor totals/summaries directly above the commit button; match real financial app conventions instead of inventing layouts.
+1. **Palette (single light theme, zero `dark:`)**:
+   - Ground `#FDFCF9` (`bg-ground`), Parchment `#FAF6EE` (`bg-parchment`), Stone `#F5F2EB` (`bg-stone`), Surface `#FFFFFF` (`bg-surface`)
+   - Ink `#1E1B2E` (`text-ink`, `bg-ink` primary CTAs), On-Ink `#FDFCF9` (`text-on-ink`), Muted `#5C586E` (`text-muted`), Rule `#E5E0D5` (`border-rule`)
+   - Pine `#166534` / `#ECFDF5` (`pine` / `pine-tint`), Terracotta `#B8371F` / `#FEF2F2` (`terracotta` / `terracotta-tint`), Amber `#92400E` / `#FFFBEB` (`amber` / `amber-tint`), Info `#2B5B84` / `#EFF6FF` (`info` / `info-tint`)
+2. **Flat paper depth**: 1px `border-rule` hairlines, quiet tonal shifts (`surface` / `parchment` / `stone`), zero drop shadows, zero `backdrop-blur`, zero `voxel-*` bevels, zero Cedar Ridge backdrops.
+3. **Radii**: `rounded-sm` (`4px` inputs/segments), `rounded` (`6px` cards/buttons), `rounded-md` (`8px` large panels), `rounded-full` (exception badges and rank circles).
+4. **Motion**: `100-150ms` `cubic-bezier(0.23, 1, 0.32, 1)` transitions and `active:scale-[0.98]` button feedback, disabled under `prefers-reduced-motion`.
+5. **No colored left borders**: Ban new `border-l-2`/`4`/`8` stripes (`design-variant-budget.test.tsx`).
 
-## 5. Tactile Matcha & Cedar / Cheddar Voxel geometry
+## 6. Global chrome and layout budgets
 
-1. **Sharp Voxel**: `rounded-none` (ban `rounded-md`/`xl`/`2xl`/`full`). `.voxel-card` has 2px bevels (`border-voxel-bevel-hi` top/left, `-lo` bottom/right) + `4px 4px 0` shadow; `.voxel-trough` inverts bevels; `.voxel-btn` presses `translate(2px, 2px)`.
-2. **Tonal depth**: Reserve bevels/`4px` shadows for `.voxel-card`/`.voxel-btn`. Use flat fills (`bg-voxel-trough`/`surface`/`elevated`) or hairlines inside; never nest borders. Zero `backdrop-blur`.
-3. **Palette**: Canvas `#141c18`, Card `#1d2822`, Elevated `#26362e`, Trough `#101713`, Ink `#f2ead3`, Muted `#9eb0a3`, `accent` `#f0a830`, `success` `#68d391`, `danger` `#e56b55`, `info` `#7ab89e`.
-4. **WCAG AAA (`>= 7:1`)**: Solid `bg-accent` uses `text-voxel-trough`; badge dots use `gap-1.5`.
-5. **No emojis**: Text and square pixels only.
-6. **No colored left borders**: Ban `border-l-2`/`4`/`8` stripes (`design-variant-budget.test.tsx`). Use neutral dividers or `.voxel-trough`; keep 2-sided bevels (`border-t-* border-l-*`).
-
-## 6. Information density & layout budgets
-
-1. **Topbar**: Compact nav (Home, Strategies/Chat, Lab/Portfolios) + `Login`/`Logout` at `h-9`. No sidebars.
-2. **Budgets**: Max 3 vertical blocks/page; max 3 stats/row or card slot.
-3. **Flat layout**: Never nest `.voxel-card` inside `.voxel-card` (use `.voxel-trough`). Zero collapsibles; move secondary telemetry to `/lab`.
-4. **Critique, then delete more**: Run a subtraction pass to cut greetings, decorative KPIs, source subtext, and unused filter tabs; keep `PRODUCT.md` receipts and caveats.
+1. **Topbar**: Sticky `bg-ground border-b border-rule` with `Benchify` serif wordmark (`/`), plain text links (`Portfolios`, `Chat`, `Lab`, `Methodology`), and `Login`/`Logout`.
+2. **Max-2 variants**: `Button` (`solid | outline`), `Badge` (`solid | soft`), `Card` (`default | outlined`).
+3. **Segmented controls & interactive rows**: Use `SegmentedControl` (stone track + white active segment) and `InteractiveRow` (full-row clickable/keyboard target with trailing `›` chevron) instead of raw `<button>` tags.
 
 ## 7. Loading states, CLS prevention & zero spinners
 
-1. **SSR & `keepPreviousData`**: Prefer `fallback={null}` and `placeholderData: keepPreviousData` on tab/timeframe switches.
-2. **One skeleton, zero spinners**: Use `Skeleton`/`LoadingBoundary` (`rounded-none`, `animate-pulse motion-reduce:animate-none`, `aria-hidden="true"`). Match final row/card geometry (no generic bars/mismatched grids) and never flash empty states ("No X yet") before load settles. Ban `LoadingSpinner`/`animate-spin`; use `Button[isLoading]` (`aria-busy="true"`).
-3. **No optimistic mutations**: Wait for server confirmation (`Button[isLoading]`, `ErrorCard`); retain last valid payload on transient disconnects.
-4. **Stability**: Keep auxiliary tabs below tables/charts; gate volatile CTAs/badges with `isQuerySettled(queries, isTransitionPending)` (`lib/query-client.tsx`).
-5. **Core Web Vitals**: p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` via 3-tier JS loading (`[[concepts/core-web-vitals]]`).
-6. **Fixed controls**: Never reveal controls after first keystroke (mount disabled/omit). One height tier per action group; fixed-height scrollable textareas (`h-24 overflow-y-auto`).
-7. **Reserve media/chart space**: Give hero images, media, and charts explicit `aspect-*` or height containers before load so content never shifts.
+1. Use `Skeleton` (`text | block | card | row`, `animate-pulse motion-reduce:animate-none`, `aria-hidden="true"`) and `LoadingBoundary`.
+2. Ban `LoadingSpinner` and `animate-spin`; use `Button[isLoading]` (`aria-busy="true"`).
+3. Enforce Core Web Vitals p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`.
 
-## 8. Overflow & text wrapping
+## 8. Zero floating tooltips & print-ink charts
 
-1. Set `min-w-0` on flex children and `1fr` tracks.
-2. `<pre>`: `whitespace-pre-wrap break-words`. Hashes/UUIDs/snake_case: `break-all`.
-3. Formula bars: `wordBreak: 'break-word'`, `overflowWrap: 'anywhere'`, `overflowX: 'auto'`.
+1. Ban floating tooltips, popovers, HTML `title`, SVG `<title>`, nested modals, and accordions. Inspect points in-flow inside `bg-stone border border-rule rounded` slots.
+2. Charts use the editorial print-ink palette: dashed `#1E1B2E` SPY baseline, `#166534` leader, `#2B5B84` / `#9B2C2C` / `#B45309` / `#6B3FA0` series inks on `#E5E0D5` hairlines.
 
-## 9. Mobile text rows
+## 9. Data-driven tables & anti-slop microcopy
 
-1. Meta rows use `flex flex-wrap items-baseline gap-x-* gap-y-1` + child `min-w-0`; never pair `justify-between` with `items-center` without `flex-wrap`.
-2. Wrap each label, timestamp, and `•` + value in `whitespace-nowrap`; apply `min-w-0 truncate` or `break-words` to handles/emails.
-3. Verify touched rows at 360px and assert `flex-wrap` / `whitespace-nowrap` in tests.
-
-## 10. Zero floating tooltips & popovers
-
-1. Ban floating tooltips, poppers, popovers, HTML `title`, and SVG `<title>` hovers.
-2. Inspect points in-flow inside `.voxel-trough`, inspector bars, or bottom drawers. Markers need `tabindex="0"`, `role="button"`, `aria-label`, `Enter`/`Space` + click handlers.
-3. **Planning gate**: No tooltips, modals (never nested), or accordions; use inline controls inside a single `.voxel-trough`/workspace flow.
-
-## 11. Data-driven tables
-
-1. **Right-align numbers**: Numeric/date cells and matching `TableHead` use `align="right"` (`numeric`) and `tabular-nums font-mono`.
-2. **Left-align text**: Tickers, names, handles, prompts use `align="left"` with `min-w-0` + `truncate`/`break-words`.
-3. **Badges are for exceptions**: Routine/default states (`ACTIVE`, `READY`, `CLOSED`, `HOLD`, `ON TIME`, `DELIVERED`) render plain text; reserve `Badge` for exceptions/alerts and active signals (`HALTED`, `DELAYED`, `BUY`/`SELL`).
-4. **Inactive rows**: Pass `isInactive` on `TableRow` for halted, archived, or disabled rows; keep non-interactive.
-5. **Cell clarification**: Click truncated cells/formulas to inspect in-flow below the table.
-6. **Full row clickable**: Make navigable rows full-row click/keyboard targets with hover fill and trailing `>` chevron instead of "View" links.
-
-## 12. Living scene backdrops & expressive motion
-
-1. **Layered dioramas**: Split sky, midground, and sprites into layers; ban flat video loops (`[[concepts/living-scene-backdrops]]`).
-2. **Containment**: Clip in `SceneStage`/`HeroBackground` (`overflow-hidden isolate`); protect CTAs with `.voxel-btn`, `.scene-scrim`, `.voxel-card`, or sky vignettes (`>= 4.5:1`), never `backdrop-blur`. `backdropMode="page"` uses fixed `z-0 h-lvh` + `z-10` content (no `100vh`/`dvh`).
-3. **Atmosphere & motion**: Use `.scene-atmosphere-{dawn|daylight|dusk|after-hours}` + `resolveAtmospherePhase(date, mode)` (`America/New_York` default, SSR `'dusk'`). Declare `data-motion-role` (`background`/`reactive`/`story`); ban WebGL takeovers/scroll-jacking on data routes.
-4. **Perf & a11y**: Anchor parallax to container/`window.innerHeight` with resize invalidation, cap `<= 30fps`, add `aria-hidden="true"` + `pointer-events-none`, honor `prefers-reduced-motion`.
-
-## 13. Motivated telemetry, eyebrows & UI microcopy
-
-1. **Motivated pulse**: Limit `animate-pulse` (ban `animate-ping`, `.live-dot`, `pulse-live`) to `Skeleton`, `Button[isLoading]`, and active `isLoading`/`isStreaming`; never static badges.
-2. **Exception badges only**: Never show badges/dots for perpetual defaults (`ACTIVE`, `READY`, `DELIVERED`).
-3. **No decorative eyebrows**: Reserve `font-mono` for numbers, tickers, timestamps, and code (never `// 01` kickers).
-4. **Plain copy & delete extra text**: Use functional labels ("Files", "Backups", "Deleted files"), strip intros, helper blurbs, CTA disclaimers, plumbing jargon, and buzzwords (`design-variant-budget.test.tsx`). Keep `PRODUCT.md` receipts and caveats.
+1. Right-align numbers (`align="right"` / `numeric`, `tabular-nums font-mono`). Left-align text.
+2. Reserve `Badge` for exceptions/alerts and directional signals (`HALTED`, `DECAYING`, `BUY`/`SELL`). Routine defaults render plain text.
+3. Ban decorative emojis, fake pulsing telemetry (`animate-ping`, `.live-dot`), and startup marketing buzzwords.

@@ -39,7 +39,7 @@ function slippageOf(receipt: LedgerReceipt): string {
  */
 export function LedgerReceiptsSection({ receipts }: { receipts: LedgerReceipt[] }) {
     if (receipts.length === 0) {
-        return <p className="text-xs font-normal text-voxel-muted">No receipts published yet.</p>;
+        return <p className="text-xs font-normal text-muted">No receipts published yet.</p>;
     }
 
     return (
@@ -47,9 +47,9 @@ export function LedgerReceiptsSection({ receipts }: { receipts: LedgerReceipt[] 
             {receipts.map((receipt) => {
                 const status = statusOf(receipt);
                 return (
-                    <li key={receipt.id} className="voxel-trough flex flex-col gap-2 p-4 min-w-0">
+                    <li key={receipt.id} className="paper-slot flex flex-col gap-2 p-4 min-w-0">
                         <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
-                            <span className="text-sm font-bold text-voxel-ink break-words min-w-0">
+                            <span className="text-sm font-bold text-ink break-words min-w-0">
                                 {receipt.subject_label}
                             </span>
                             <span
@@ -58,7 +58,7 @@ export function LedgerReceiptsSection({ receipts }: { receipts: LedgerReceipt[] 
                                 {status.label}
                             </span>
                         </div>
-                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs font-normal text-voxel-muted min-w-0">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs font-normal text-muted min-w-0">
                             <span className="whitespace-nowrap">{receipt.dataset_source}</span>
                             <span className="whitespace-nowrap">{receipt.oracle_engine}</span>
                             <span className="whitespace-nowrap">{receipt.date_window}</span>
@@ -66,7 +66,7 @@ export function LedgerReceiptsSection({ receipts }: { receipts: LedgerReceipt[] 
                             <span className="whitespace-nowrap">{slippageOf(receipt)}</span>
                             <span className="break-all">{receipt.return_basis}</span>
                         </div>
-                        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs font-normal text-voxel-ink min-w-0">
+                        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs font-normal text-ink min-w-0">
                             {statsOf(receipt).map((stat) => (
                                 <span key={stat} className="whitespace-nowrap">
                                     {stat}

@@ -113,8 +113,8 @@ function PredictorExperimentRow({
     return (
         <TableRow
             onClick={() => onSelect(exp.id)}
-            className={`cursor-pointer border-slate-800 hover:bg-slate-800/30 ${
-                isSelected ? 'bg-slate-800/50' : ''
+            className={`cursor-pointer border-rule hover:bg-parchment ${
+                isSelected ? 'bg-stone' : ''
             }`}
         >
             {showModelBadge && (
@@ -160,9 +160,9 @@ function PredictorTrackHeaderCards({
 }) {
     return (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-6 items-stretch">
-            <div className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-6 flex flex-col justify-between h-full">
+            <div className="bg-surface border border-rule rounded p-6 flex flex-col justify-between h-full">
                 <div className="flex justify-between items-start">
-                    <h2 className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                    <h2 className="text-sm font-bold text-muted uppercase tracking-wider">
                         {trackConfig?.label ?? 'Model'} All-Time Baseline Score
                     </h2>
                     <Badge
@@ -173,15 +173,15 @@ function PredictorTrackHeaderCards({
                         {trackConfig?.shortLabel}
                     </Badge>
                 </div>
-                <div className="text-sm font-bold text-emerald-400 font-mono">{baselineScore}</div>
-                <p className="text-voxel-muted text-xs font-normal">
+                <div className="text-sm font-bold text-pine font-mono">{baselineScore}</div>
+                <p className="text-muted text-xs font-normal">
                     Ratchet high-water mark for {trackConfig?.label ?? 'this model track'}
                 </p>
             </div>
 
-            <div className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-6 flex flex-col justify-between h-full">
+            <div className="bg-surface border border-rule rounded p-6 flex flex-col justify-between h-full">
                 <div className="flex justify-between items-start">
-                    <h2 className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                    <h2 className="text-sm font-bold text-muted uppercase tracking-wider">
                         {trackConfig?.label ?? 'Model'} Active Prompt
                     </h2>
                     <Badge
@@ -193,7 +193,7 @@ function PredictorTrackHeaderCards({
                     </Badge>
                 </div>
                 <div className="text-sm font-bold text-accent font-mono">{activeVariant}</div>
-                <p className="text-voxel-muted text-xs font-normal">
+                <p className="text-muted text-xs font-normal">
                     The currently deployed strategy for {trackConfig?.label ?? 'this model track'}
                 </p>
             </div>
@@ -212,10 +212,10 @@ function PredictorPromptInspector({
 
     if (!isSplit) {
         return (
-            <Card className="p-6 bg-slate-800/20 border-slate-700/50 flex flex-col gap-4 rounded-none shadow-sm">
-                <SectionHeading className="text-slate-200">The Predictor Prompt</SectionHeading>
+            <Card className="p-6 bg-parchment border-rule flex flex-col gap-4 rounded shadow-sm">
+                <SectionHeading className="text-ink">The Predictor Prompt</SectionHeading>
                 <div className="relative group">
-                    <pre className="p-4 bg-slate-950 text-slate-300 rounded-none overflow-x-auto text-xs font-mono leading-relaxed border border-slate-800 max-h-96 overflow-y-auto shadow-sm whitespace-pre-wrap break-words">
+                    <pre className="p-4 bg-ground text-ink rounded overflow-x-auto text-xs font-mono leading-relaxed border border-rule max-h-96 overflow-y-auto shadow-sm whitespace-pre-wrap break-words">
                         {promptContent}
                     </pre>
                 </div>
@@ -226,36 +226,36 @@ function PredictorPromptInspector({
     return (
         <div className="flex flex-col gap-4">
             {header && (
-                <div className="p-4 bg-voxel-canvas border border-voxel-bevel-hi rounded-none flex flex-col gap-2">
-                    <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="p-4 bg-ground border border-rule rounded flex flex-col gap-2">
+                    <div className="text-sm font-bold text-muted uppercase tracking-wider">
                         Frozen System Constraints (Header)
                     </div>
-                    <pre className="whitespace-pre-wrap font-mono text-xs font-normal text-voxel-muted max-h-48 overflow-y-auto">
+                    <pre className="whitespace-pre-wrap font-mono text-xs font-normal text-muted max-h-48 overflow-y-auto">
                         {header}
                     </pre>
                 </div>
             )}
 
-            <div className="p-4 bg-voxel-trough border border-emerald-500/30 rounded-none flex flex-col gap-2">
+            <div className="p-4 bg-stone border border-pine/30 rounded flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                    <div className="text-sm font-bold text-emerald-400 uppercase tracking-wider">
+                    <div className="text-sm font-bold text-pine uppercase tracking-wider">
                         Mutable Analytical Strategies (Evolved by Autoresearch)
                     </div>
-                    <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-none font-mono font-normal">
+                    <span className="text-xs bg-pine-tint text-pine px-2 py-0.5 rounded font-mono font-normal">
                         v{variantTag}
                     </span>
                 </div>
-                <pre className="whitespace-pre-wrap font-mono text-xs font-normal text-emerald-100 max-h-96 overflow-y-auto">
+                <pre className="whitespace-pre-wrap font-mono text-xs font-normal text-pine max-h-96 overflow-y-auto">
                     {mutable}
                 </pre>
             </div>
 
             {footer && (
-                <div className="p-4 bg-voxel-canvas border border-voxel-bevel-hi rounded-none flex flex-col gap-2">
-                    <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="p-4 bg-ground border border-rule rounded flex flex-col gap-2">
+                    <div className="text-sm font-bold text-muted uppercase tracking-wider">
                         Frozen Output Schema (Footer)
                     </div>
-                    <pre className="whitespace-pre-wrap font-mono text-xs font-normal text-voxel-muted max-h-48 overflow-y-auto">
+                    <pre className="whitespace-pre-wrap font-mono text-xs font-normal text-muted max-h-48 overflow-y-auto">
                         {footer}
                     </pre>
                 </div>
@@ -277,7 +277,7 @@ function PredictorExperimentDetailsPane({
 }) {
     if (!selectedExperiment) {
         return (
-            <div className="h-full flex items-center justify-center p-12 border-2 border-dashed border-voxel-bevel-hi rounded-none text-voxel-muted text-xs font-normal shadow-sm">
+            <div className="h-full flex items-center justify-center p-12 border-2 border-dashed border-rule rounded text-muted text-xs font-normal shadow-sm">
                 Select an experiment to view details
             </div>
         );
@@ -297,12 +297,12 @@ function PredictorExperimentDetailsPane({
     return (
         <div className="space-y-6">
             <div className="flex items-center space-x-4 px-2">
-                <SectionHeading className="text-voxel-ink">Experiment Details</SectionHeading>
-                <div className="h-px flex-1 bg-voxel-bevel-hi" />
+                <SectionHeading className="text-ink">Experiment Details</SectionHeading>
+                <div className="h-px flex-1 bg-rule" />
                 <Badge variant="soft" colorScheme={trkInfo.colorScheme} size="sm">
                     {trkInfo.label}
                 </Badge>
-                <span className="text-sm font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                <span className="text-sm font-mono text-pine bg-pine-tint px-2 py-0.5 rounded border border-pine/20">
                     {selectedExperiment.variant_tag}
                 </span>
             </div>
@@ -335,10 +335,10 @@ function PredictorExperimentDetailsPane({
             />
 
             {/* Metadata Row & Change Description */}
-            <Card className="p-6 bg-voxel-surface border-voxel-bevel-hi flex flex-col gap-6">
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4 p-4 bg-voxel-trough rounded-none border border-voxel-bevel-hi text-xs font-normal items-stretch">
+            <Card className="p-6 bg-surface border-rule flex flex-col gap-6">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4 p-4 bg-stone rounded border border-rule text-xs font-normal items-stretch">
                     <div>
-                        <div className="text-voxel-muted text-sm font-bold uppercase tracking-wider mb-1">
+                        <div className="text-muted text-sm font-bold uppercase tracking-wider mb-1">
                             Experiment Type
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -359,37 +359,37 @@ function PredictorExperimentDetailsPane({
                         </div>
                     </div>
                     <div>
-                        <div className="text-voxel-muted text-sm font-bold uppercase tracking-wider mb-1">
+                        <div className="text-muted text-sm font-bold uppercase tracking-wider mb-1">
                             Active Period
                         </div>
-                        <div className="text-voxel-ink font-normal">
+                        <div className="text-ink font-normal">
                             {formatStableDate(selectedExperiment.week_start)} -{' '}
                             {formatStableDate(selectedExperiment.week_end)}
                         </div>
                     </div>
                     <div>
-                        <div className="text-voxel-muted text-sm font-bold uppercase tracking-wider mb-1">
+                        <div className="text-muted text-sm font-bold uppercase tracking-wider mb-1">
                             Parent Variant
                         </div>
-                        <div className="text-voxel-ink font-mono font-normal">
+                        <div className="text-ink font-mono font-normal">
                             {selectedExperiment.parent_tag || (
-                                <span className="text-voxel-muted italic">None (Root)</span>
+                                <span className="text-muted italic">None (Root)</span>
                             )}
                         </div>
                     </div>
                     <div>
-                        <div className="text-voxel-muted text-sm font-bold uppercase tracking-wider mb-1">
+                        <div className="text-muted text-sm font-bold uppercase tracking-wider mb-1">
                             Created At
                         </div>
-                        <div className="text-voxel-ink font-normal">
+                        <div className="text-ink font-normal">
                             {formatStableDate(selectedExperiment.created_at)}
                         </div>
                     </div>
                 </div>
 
                 <div className="flex flex-col gap-2">
-                    <SubHeading className="text-voxel-ink">Change Description</SubHeading>
-                    <p className="text-voxel-muted italic text-xs font-normal">
+                    <SubHeading className="text-ink">Change Description</SubHeading>
+                    <p className="text-muted italic text-xs font-normal">
                         "{selectedExperiment.change_description || 'No description provided.'}"
                     </p>
                 </div>
@@ -495,20 +495,18 @@ export function PredictorAutoresearchTab({
                 />
             )}
 
-            <Card className="p-6 bg-slate-800/20 border-slate-700/50 space-y-4">
-                <SectionHeading className="text-slate-200">
-                    Sector Ratchet Scoring Formula
-                </SectionHeading>
-                <p className="text-slate-400 text-sm leading-relaxed">
+            <Card className="p-6 bg-parchment border-rule space-y-4">
+                <SectionHeading className="text-ink">Sector Ratchet Scoring Formula</SectionHeading>
+                <p className="text-muted text-sm leading-relaxed">
                     Evaluates weekly sector calls across 11 S&P sectors, rewarding relative
                     percentile ranking and benchmark outperformance while docking uncalibrated
                     probability confidence:
                 </p>
-                <div className="py-4 px-6 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex flex-col items-center justify-center gap-2">
-                    <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="py-4 px-6 bg-stone border border-rule rounded flex flex-col items-center justify-center gap-2">
+                    <div className="text-sm font-bold text-muted uppercase tracking-wider">
                         Ratchet Baseline Formula
                     </div>
-                    <div className="text-sm font-mono font-bold text-voxel-ink text-center leading-relaxed">
+                    <div className="text-sm font-mono font-bold text-ink text-center leading-relaxed">
                         Score = Base Percentile + S&amp;P Alpha Bonus − (Mean Brier × 50.0)
                     </div>
                 </div>
@@ -518,27 +516,27 @@ export function PredictorAutoresearchTab({
                 {/* Sidebar: List of Experiments */}
                 <div className="w-full flex-1 basis-72 min-w-0 flex flex-col gap-6">
                     <div className="flex items-center justify-between px-2">
-                        <SectionHeading className="text-voxel-ink">
+                        <SectionHeading className="text-ink">
                             {activeTrack === 'all'
                                 ? 'All Experiments'
                                 : `${activeTrackConfig?.shortLabel ?? ''} History`}
                         </SectionHeading>
-                        <span className="text-xs font-normal text-voxel-muted uppercase tracking-widest">
+                        <span className="text-xs font-normal text-muted uppercase tracking-widest">
                             {filteredExperiments.length} Experiments
                         </span>
                     </div>
-                    <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none overflow-hidden">
+                    <div className="bg-stone border border-rule rounded overflow-hidden">
                         <Table>
                             <TableHeader>
-                                <TableRow isHoverable={false} className="border-slate-800">
+                                <TableRow isHoverable={false} className="border-rule">
                                     {activeTrack === 'all' && (
-                                        <TableHead className="text-slate-300">Model</TableHead>
+                                        <TableHead className="text-ink">Model</TableHead>
                                     )}
-                                    <TableHead className="text-slate-300">Variant</TableHead>
-                                    <TableHead className="text-slate-300">Type</TableHead>
-                                    <TableHead className="text-slate-300">Score</TableHead>
-                                    <TableHead className="text-slate-300">Period</TableHead>
-                                    <TableHead className="text-slate-300">Status</TableHead>
+                                    <TableHead className="text-ink">Variant</TableHead>
+                                    <TableHead className="text-ink">Type</TableHead>
+                                    <TableHead className="text-ink">Score</TableHead>
+                                    <TableHead className="text-ink">Period</TableHead>
+                                    <TableHead className="text-ink">Status</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>

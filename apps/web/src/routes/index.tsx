@@ -1,4 +1,3 @@
-import { resolveAtmospherePhase } from '@llm-market-bench/ui-design-system';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { fetchDailyLedgerSeals } from '~/features/audits/api/fetch-daily-seals';
@@ -10,8 +9,7 @@ import { fetchCachedComparisonData } from '~/features/portfolios/api/fetch-portf
 import { seo } from '~/lib/seo';
 
 const getHomepageData = createServerFn({ method: 'GET' }).handler(async () => {
-    const [initialAtmosphere, trustAudits, seals, comparisonData, headerStats] = await Promise.all([
-        Promise.resolve(resolveAtmospherePhase(new Date(), 'market-et')),
+    const [trustAudits, seals, comparisonData, headerStats] = await Promise.all([
         fetchTrustAudits(),
         fetchDailyLedgerSeals().catch(() => []),
         fetchCachedComparisonData(['SPY'], 36500),
@@ -24,7 +22,6 @@ const getHomepageData = createServerFn({ method: 'GET' }).handler(async () => {
     });
 
     return {
-        initialAtmosphere,
         trustAudits,
         latestSeal: seals[0] ?? null,
         comparisonData,
@@ -48,18 +45,11 @@ export const Route = createFileRoute('/')({
 });
 
 function RouteComponent() {
-    const {
-        initialAtmosphere,
-        comparisonData,
-        trustAudits,
-        latestSeal,
-        arenaPayload,
-        headerStats,
-    } = Route.useLoaderData();
+    const { comparisonData, trustAudits, latestSeal, arenaPayload, headerStats } =
+        Route.useLoaderData();
 
     return (
         <LeaderboardPage
-            initialAtmosphere={initialAtmosphere}
             initialComparisonData={comparisonData}
             initialTrustAudits={trustAudits}
             initialLatestSeal={latestSeal}

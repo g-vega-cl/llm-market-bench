@@ -152,7 +152,7 @@ export function AIPredictionChart({ data }: { data: SectorPrediction[] }) {
             .attr('class', 'grid')
             .call(yAxisGrid)
             .selectAll('line')
-            .style('stroke', '#334155')
+            .style('stroke', '#e5e0d5')
             .style('stroke-dasharray', '3 3');
 
         svg.select('.domain').remove();
@@ -161,12 +161,12 @@ export function AIPredictionChart({ data }: { data: SectorPrediction[] }) {
         svg.append('g')
             .attr('transform', `translate(0,${height})`)
             .call(d3.axisBottom(x).ticks(5))
-            .style('color', '#94a3b8')
+            .style('color', '#5c586e')
             .style('font-size', '12px');
 
         svg.append('g')
             .call(d3.axisLeft(y).ticks(5))
-            .style('color', '#94a3b8')
+            .style('color', '#5c586e')
             .style('font-size', '12px');
 
         // Line generator
@@ -180,10 +180,10 @@ export function AIPredictionChart({ data }: { data: SectorPrediction[] }) {
 
         // Model Series Configurations
         const seriesConfig: { key: ModelKey; label: string; color: string }[] = [
-            { key: 'deepseek', label: 'DeepSeek Flash', color: '#60a5fa' },
-            { key: 'minimax', label: 'MiniMax-M3.1-Flash', color: '#34d399' },
-            { key: 'gemini', label: 'Gemini 3.5', color: '#f59e0b' },
-            { key: 'openai', label: 'OpenAI GPT-6', color: '#a855f7' },
+            { key: 'deepseek', label: 'DeepSeek Flash', color: '#2b5b84' },
+            { key: 'minimax', label: 'MiniMax-M3.1-Flash', color: '#166534' },
+            { key: 'gemini', label: 'Gemini 3.5', color: '#b45309' },
+            { key: 'openai', label: 'OpenAI GPT-6', color: '#6b3fa0' },
         ];
 
         // Render lines and dots for each model series
@@ -204,7 +204,7 @@ export function AIPredictionChart({ data }: { data: SectorPrediction[] }) {
                 .attr('cy', (d) => y(d[key] ?? 0))
                 .attr('r', 4)
                 .attr('fill', color)
-                .attr('stroke', '#1e293b')
+                .attr('stroke', '#fdfcf9')
                 .attr('stroke-width', 2);
         });
 
@@ -224,7 +224,7 @@ export function AIPredictionChart({ data }: { data: SectorPrediction[] }) {
                 .attr('x', 10)
                 .attr('y', yOffset + 4)
                 .text(label)
-                .style('fill', '#f8fafc')
+                .style('fill', '#1e1b2e')
                 .style('font-size', '12px')
                 .attr('alignment-baseline', 'middle');
         });

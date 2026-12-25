@@ -76,7 +76,7 @@ export function ExperimentList({ experiments, onSelect, selectedId }: Experiment
                         <TableRow
                             key={exp.id}
                             onClick={() => onSelect(exp)}
-                            className={isSelected ? 'bg-voxel-elevated' : 'cursor-pointer'}
+                            className={isSelected ? 'bg-parchment' : 'cursor-pointer'}
                         >
                             <TableCell className="font-mono">
                                 <div className="flex items-center gap-2">
@@ -139,9 +139,9 @@ function StatusLabel({ status }: { status: string }) {
             return <span className="text-xs font-normal text-accent">Baseline</span>;
         case 'saved':
         case 'kept':
-            return <span className="text-xs font-normal text-voxel-muted">Saved</span>;
+            return <span className="text-xs font-normal text-muted">Saved</span>;
         case 'discarded':
-            return <span className="text-xs font-normal text-voxel-muted">Discarded</span>;
+            return <span className="text-xs font-normal text-muted">Discarded</span>;
         case 'crashed':
             return (
                 <Badge colorScheme="danger" variant="soft">
@@ -149,6 +149,6 @@ function StatusLabel({ status }: { status: string }) {
                 </Badge>
             );
         default:
-            return <span className="text-xs font-normal text-voxel-muted">{status}</span>;
+            return <span className="text-xs font-normal text-muted">{status}</span>;
     }
 }

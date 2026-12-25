@@ -54,7 +54,7 @@ function AssetSwitcher({
     picksCount,
 }: AssetSwitcherProps) {
     return (
-        <div className="flex flex-wrap items-center gap-2 p-1 bg-voxel-trough rounded-none w-fit border border-voxel-bevel-hi">
+        <div className="flex flex-wrap items-center gap-2 p-1 bg-stone rounded w-fit border border-rule">
             <Button
                 type="button"
                 variant={selectedTicker === 'SPY' ? 'solid' : 'outline'}
@@ -108,10 +108,10 @@ function PredictorHeader({ selectedTicker }: { selectedTicker: SupportedDailyTic
     const isBond = selectedTicker === 'TLT';
     return (
         <div className="flex flex-col gap-1">
-            <h1 className="text-sm font-bold tracking-tight text-voxel-ink m-0">
+            <h1 className="text-sm font-bold tracking-tight text-ink m-0">
                 {isBond ? 'Daily 20+ Year Treasury Bond Predictor' : 'Daily S&P Market Predictor'}
             </h1>
-            <p className="text-xs font-normal text-voxel-muted m-0">
+            <p className="text-xs font-normal text-muted m-0">
                 {isBond
                     ? '9:15 AM ET Intraday (Open to Close) Directional Fixed Income Predictions on TLT powered by GPT-6 Luna, DeepSeek Flash & Jev.'
                     : '9:15 AM ET Intraday (Open to Close) Directional AI Predictions powered by DeepSeek Flash & MiniMax.'}
@@ -160,7 +160,7 @@ function LegacyPredictionsView({
         <>
             <PredictorHeader selectedTicker={selectedTicker} />
 
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-voxel-bevel-hi">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-rule">
                 <div className="flex gap-2">
                     {currentModels.map((model) => {
                         const count = tickerPredictions.filter((p) =>
@@ -186,14 +186,14 @@ function LegacyPredictionsView({
                 <div className="pb-2">
                     <Link
                         to="/daily-predictions-backtest"
-                        className="voxel-btn px-4 py-2 rounded-none bg-voxel-surface text-voxel-ink no-underline font-bold text-sm border border-voxel-bevel-hi inline-flex items-center gap-1 hover:bg-voxel-elevated transition-colors"
+                        className="inline-flex items-center gap-1 rounded border border-rule bg-surface px-4 py-2 text-sm font-medium text-ink no-underline hover:bg-parchment transition-colors duration-100"
                     >
                         Backtest Arena ↗
                     </Link>
                 </div>
             </div>
 
-            <div className="inline-flex bg-voxel-trough p-1 rounded-none gap-1 border border-voxel-bevel-hi">
+            <div className="inline-flex bg-stone p-1 rounded gap-1 border border-rule">
                 <Button
                     type="button"
                     variant={viewMode === 'predictions' ? 'solid' : 'outline'}

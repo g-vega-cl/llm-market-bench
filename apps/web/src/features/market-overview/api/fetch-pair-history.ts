@@ -32,28 +32,28 @@ export async function fetchPairHistory(
     const { data, error } = await db
         .from('correlation_data')
         .select(`
-            ticker_a,
-            ticker_b,
-            pearson_corr,
-            spearman_corr,
-            returns_a_90d,
-            returns_b_90d,
-            pearson_corr_7d,
-            spearman_corr_7d,
-            returns_a_7d,
-            returns_b_7d,
-            pearson_corr_30d,
-            spearman_corr_30d,
-            returns_a_30d,
-            returns_b_30d,
-            pearson_corr_60d,
-            spearman_corr_60d,
-            returns_a_60d,
-            returns_b_60d,
-            correlation_runs!inner (
-                run_date
+ ticker_a,
+ ticker_b,
+ pearson_corr,
+ spearman_corr,
+ returns_a_90d,
+ returns_b_90d,
+ pearson_corr_7d,
+ spearman_corr_7d,
+ returns_a_7d,
+ returns_b_7d,
+ pearson_corr_30d,
+ spearman_corr_30d,
+ returns_a_30d,
+ returns_b_30d,
+ pearson_corr_60d,
+ spearman_corr_60d,
+ returns_a_60d,
+ returns_b_60d,
+ correlation_runs!inner (
+ run_date
             )
-        `)
+ `)
         .or(
             `and(ticker_a.eq.${tickerA},ticker_b.eq.${tickerB}),and(ticker_a.eq.${tickerB},ticker_b.eq.${tickerA})`,
         );

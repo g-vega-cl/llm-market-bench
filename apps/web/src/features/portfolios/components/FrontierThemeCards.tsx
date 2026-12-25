@@ -55,11 +55,11 @@ export function FrontierThemeCards({ themes, positions }: FrontierThemeCardsProp
                             key={theme.theme_name}
                             variant="outlined"
                             padding="md"
-                            className="h-full flex flex-col justify-between rounded-none hover:border-voxel-bevel-hi transition-colors gap-4"
+                            className="h-full flex flex-col justify-between rounded hover:border-rule transition-colors gap-4"
                         >
                             <div className="flex flex-col gap-3">
                                 <div className="flex items-start justify-between gap-2">
-                                    <h4 className="text-sm font-bold text-voxel-ink flex items-center gap-2">
+                                    <h4 className="text-sm font-bold text-ink flex items-center gap-2">
                                         <span>{theme.theme_name}</span>
                                     </h4>
                                     <Badge variant="soft" size="sm" colorScheme="info">
@@ -67,24 +67,24 @@ export function FrontierThemeCards({ themes, positions }: FrontierThemeCardsProp
                                     </Badge>
                                 </div>
 
-                                <p className="text-xs font-normal text-zinc-400 line-clamp-3 leading-relaxed">
+                                <p className="text-xs font-normal text-muted line-clamp-3 leading-relaxed">
                                     {theme.thesis}
                                 </p>
 
-                                <div className="text-xs font-normal text-voxel-muted bg-voxel-trough p-2.5 rounded-none border border-voxel-bevel-hi">
-                                    <span className="font-bold text-voxel-ink">Catalysts: </span>
+                                <div className="text-xs font-normal text-muted bg-stone p-2.5 rounded border border-rule">
+                                    <span className="font-bold text-ink">Catalysts: </span>
                                     {theme.catalysts}
                                 </div>
                             </div>
 
-                            <div className="pt-3 border-t border-voxel-bevel-hi flex items-center justify-between text-xs">
+                            <div className="pt-3 border-t border-rule flex items-center justify-between text-xs">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-voxel-muted">Pure Plays:</span>
+                                    <span className="text-muted">Pure Plays:</span>
                                     {Array.isArray(theme.tickers) &&
                                         theme.tickers.map((t) => (
                                             <span
                                                 key={t}
-                                                className="px-1.5 py-0.5 rounded-none bg-zinc-800 text-zinc-200 font-mono text-sm font-bold"
+                                                className="px-1.5 py-0.5 rounded bg-stone text-ink font-mono text-sm font-bold"
                                             >
                                                 {t}
                                             </span>
@@ -93,17 +93,15 @@ export function FrontierThemeCards({ themes, positions }: FrontierThemeCardsProp
 
                                 {themePositions.length > 0 && (
                                     <div className="flex items-center gap-3">
-                                        <span className="text-zinc-400">
+                                        <span className="text-muted">
                                             Weight:{' '}
-                                            <strong className="text-zinc-200">
+                                            <strong className="text-ink">
                                                 {themeWeightPct.toFixed(1)}%
                                             </strong>
                                         </span>
                                         <span
                                             className={`font-bold font-mono ${
-                                                themePnlPct >= 0
-                                                    ? 'text-emerald-400'
-                                                    : 'text-rose-400'
+                                                themePnlPct >= 0 ? 'text-pine' : 'text-terracotta'
                                             }`}
                                         >
                                             {themePnlPct >= 0 ? '+' : ''}

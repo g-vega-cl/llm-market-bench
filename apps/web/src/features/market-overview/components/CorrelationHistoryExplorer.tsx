@@ -168,13 +168,13 @@ export function CorrelationHistoryExplorer({
             <Card
                 variant="default"
                 padding="lg"
-                className="rounded-none shadow-sm border border-voxel-bevel-hi flex flex-col gap-6"
+                className="rounded shadow-sm border border-rule flex flex-col gap-6"
             >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <h3 className="text-sm font-bold text-voxel-ink uppercase tracking-tight">
+                    <h3 className="text-sm font-bold text-ink uppercase tracking-tight">
                         Historical Progression Explorer
                     </h3>
-                    <div className="flex gap-1 p-1 bg-voxel-trough rounded-none border border-voxel-bevel-hi">
+                    <div className="flex gap-1 p-1 bg-stone rounded border border-rule">
                         {(['7d', '30d', '60d', '90d'] as const).map((tf) => (
                             <Button
                                 key={tf}
@@ -195,7 +195,7 @@ export function CorrelationHistoryExplorer({
                     <div className="flex flex-col gap-2">
                         <label
                             htmlFor="select-asset-a"
-                            className="text-sm font-bold uppercase tracking-wider text-voxel-muted"
+                            className="text-sm font-bold uppercase tracking-wider text-muted"
                         >
                             Select Asset A
                         </label>
@@ -203,7 +203,7 @@ export function CorrelationHistoryExplorer({
                             id="select-asset-a"
                             value={tickerA}
                             onChange={(e) => setTickerA(e.target.value)}
-                            className="w-full px-4 py-3 bg-voxel-trough border border-voxel-bevel-hi rounded-none text-sm font-bold focus:outline-none focus:ring-2 focus:ring-accent text-voxel-ink"
+                            className="w-full px-4 py-3 bg-stone border border-rule rounded text-sm font-bold focus:outline-none focus:ring-2 focus:ring-accent text-ink"
                         >
                             <option value="">-- Choose Ticker --</option>
                             {sortedTickers.map((ticker) => (
@@ -219,7 +219,7 @@ export function CorrelationHistoryExplorer({
                     <div className="flex flex-col gap-2">
                         <label
                             htmlFor="select-asset-b"
-                            className="text-sm font-bold uppercase tracking-wider text-voxel-muted"
+                            className="text-sm font-bold uppercase tracking-wider text-muted"
                         >
                             Select Asset B
                         </label>
@@ -227,7 +227,7 @@ export function CorrelationHistoryExplorer({
                             id="select-asset-b"
                             value={tickerB}
                             onChange={(e) => setTickerB(e.target.value)}
-                            className="w-full px-4 py-3 bg-voxel-trough border border-voxel-bevel-hi rounded-none text-sm font-bold focus:outline-none focus:ring-2 focus:ring-accent text-voxel-ink"
+                            className="w-full px-4 py-3 bg-stone border border-rule rounded text-sm font-bold focus:outline-none focus:ring-2 focus:ring-accent text-ink"
                         >
                             <option value="">-- Choose Ticker --</option>
                             {sortedTickers.map((ticker) => (
@@ -241,8 +241,8 @@ export function CorrelationHistoryExplorer({
                 </div>
 
                 {/* Quick Jumps */}
-                <div className="pt-6 border-t border-voxel-bevel-hi flex flex-col gap-3">
-                    <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted block">
+                <div className="pt-6 border-t border-rule flex flex-col gap-3">
+                    <span className="text-sm font-bold uppercase tracking-wider text-muted block">
                         Featured Regime Jumps
                     </span>
                     <div className="flex flex-wrap gap-2">
@@ -274,17 +274,17 @@ export function CorrelationHistoryExplorer({
             )}
 
             {error && !loading && (
-                <div className="p-6 bg-amber-500/10 border border-amber-500/20 rounded-none text-center flex flex-col gap-2">
+                <div className="p-6 bg-amber-tint border border-amber/20 rounded text-center flex flex-col gap-2">
                     <p className="text-sm font-bold text-accent">{error}</p>
                 </div>
             )}
 
             {!tickerA || !tickerB ? (
-                <div className="p-12 border border-dashed border-voxel-bevel-hi rounded-none text-center flex flex-col gap-2">
-                    <h4 className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="p-12 border border-dashed border-rule rounded text-center flex flex-col gap-2">
+                    <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
                         Select an asset pair to view historical progression
                     </h4>
-                    <p className="text-xs font-normal text-voxel-muted">
+                    <p className="text-xs font-normal text-muted">
                         Pick two tickers or click one of the quick jumps above to begin tracking
                         historical decoupling.
                     </p>
@@ -292,7 +292,7 @@ export function CorrelationHistoryExplorer({
             ) : null}
 
             {timeframe === '7d' && history.length > 0 && !loading && !error && (
-                <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-none flex items-start gap-3 text-accent animate-slide-up">
+                <div className="p-4 bg-amber-tint border border-amber/20 rounded flex items-start gap-3 text-accent animate-slide-up">
                     <div className="text-xs font-normal">
                         <span className="font-bold block mb-0.5">
                             7-Day Correlation Disclaimer:
@@ -321,19 +321,19 @@ export function CorrelationHistoryExplorer({
                         <div className="flex flex-col gap-6">
                             <Card
                                 padding="md"
-                                className="rounded-none shadow-sm border border-voxel-bevel-hi flex flex-col gap-4"
+                                className="rounded shadow-sm border border-rule flex flex-col gap-4"
                             >
-                                <h4 className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                                <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
                                     Historical Statistics
                                 </h4>
 
                                 <div className="flex flex-col gap-4">
                                     {/* Average Correlation */}
                                     <div className="flex flex-col gap-1">
-                                        <span className="text-sm font-bold uppercase text-voxel-muted block">
+                                        <span className="text-sm font-bold uppercase text-muted block">
                                             Average Correlation
                                         </span>
-                                        <div className="text-sm font-bold font-mono text-voxel-ink">
+                                        <div className="text-sm font-bold font-mono text-ink">
                                             {stats.avgCorr.toFixed(3)}
                                         </div>
                                         <span
@@ -342,7 +342,7 @@ export function CorrelationHistoryExplorer({
                                                     ? 'text-success'
                                                     : Math.abs(stats.avgCorr) > 0.6
                                                       ? 'text-danger'
-                                                      : 'text-voxel-muted'
+                                                      : 'text-muted'
                                             }`}
                                         >
                                             {Math.abs(stats.avgCorr) < 0.2
@@ -355,13 +355,13 @@ export function CorrelationHistoryExplorer({
 
                                     {/* Correlation Volatility */}
                                     <div className="flex flex-col gap-1">
-                                        <span className="text-sm font-bold uppercase text-voxel-muted block">
+                                        <span className="text-sm font-bold uppercase text-muted block">
                                             Correlation Volatility (σ)
                                         </span>
-                                        <div className="text-sm font-bold font-mono text-voxel-ink">
+                                        <div className="text-sm font-bold font-mono text-ink">
                                             {stats.stdDev.toFixed(3)}
                                         </div>
-                                        <span className="text-sm font-bold text-voxel-muted">
+                                        <span className="text-sm font-bold text-muted">
                                             {stats.stdDev < 0.15
                                                 ? 'Extremely Stable Trend'
                                                 : 'High Regime Instability'}
@@ -370,13 +370,13 @@ export function CorrelationHistoryExplorer({
 
                                     {/* Maximum Decoupling Point */}
                                     <div className="flex flex-col gap-1">
-                                        <span className="text-sm font-bold uppercase text-voxel-muted block">
+                                        <span className="text-sm font-bold uppercase text-muted block">
                                             Max Decoupling Event
                                         </span>
                                         <div className="text-sm font-bold text-info font-mono">
                                             r = {stats.maxDecouplingPoint.pearson_corr?.toFixed(3)}
                                         </div>
-                                        <span className="text-xs font-normal text-voxel-muted block">
+                                        <span className="text-xs font-normal text-muted block">
                                             Observed on:{' '}
                                             {new Date(
                                                 stats.maxDecouplingPoint.run_date,
@@ -391,10 +391,10 @@ export function CorrelationHistoryExplorer({
 
                                     {/* Total Observations */}
                                     <div className="flex flex-col gap-1">
-                                        <span className="text-sm font-bold uppercase text-voxel-muted block">
+                                        <span className="text-sm font-bold uppercase text-muted block">
                                             Timeline Duration
                                         </span>
-                                        <div className="text-sm font-bold text-voxel-ink">
+                                        <div className="text-sm font-bold text-ink">
                                             {stats.totalWeeks} consecutive weeks
                                         </div>
                                     </div>

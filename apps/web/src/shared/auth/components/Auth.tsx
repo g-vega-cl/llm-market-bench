@@ -134,20 +134,20 @@ export function Auth({
         <div className="flex-1 flex items-center justify-center px-6 py-8">
             <Card variant="default" padding="lg" className="w-full max-w-md flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
-                    <h1 className="text-sm font-bold font-display uppercase tracking-wider text-voxel-ink">
+                    <h1 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
                         {headingText}
                     </h1>
-                    <p className="text-xs font-normal leading-relaxed text-voxel-muted">
+                    <p className="text-xs font-normal leading-relaxed text-muted">
                         {resolveAuthSubtitle(isSignup)}
                     </p>
                 </div>
 
                 {phase.kind === 'error' && (
-                    <div role="alert" className="voxel-trough p-4 flex flex-col gap-1">
+                    <div role="alert" className="paper-slot p-4 flex flex-col gap-1">
                         <span className="text-sm font-bold text-danger">
                             {isSignup ? 'Sign-up failed' : 'Sign-in failed'}
                         </span>
-                        <span className="text-xs font-normal leading-relaxed text-voxel-muted">
+                        <span className="text-xs font-normal leading-relaxed text-muted">
                             {phase.message}
                         </span>
                     </div>
@@ -169,14 +169,14 @@ export function Auth({
                           : 'Continue with Google'}
                 </Button>
 
-                <div className="voxel-trough p-4 flex flex-col gap-2 text-xs font-normal text-voxel-muted">
-                    <span className="text-sm font-bold text-voxel-ink">
+                <div className="paper-slot p-4 flex flex-col gap-2 text-xs font-normal text-muted">
+                    <span className="text-sm font-bold text-ink">
                         Research &amp; paper trading only
                     </span>
                     <span className="leading-relaxed">{FINANCIAL_DISCLAIMER_SHORT_TEXT}</span>
                 </div>
 
-                <div className="flex flex-col gap-2 text-xs font-normal leading-relaxed text-voxel-muted text-center">
+                <div className="flex flex-col gap-2 text-xs font-normal leading-relaxed text-muted text-center">
                     <p>
                         {isSignup ? 'Already have an account?' : 'New to Benchify?'}{' '}
                         <a href={alternateAuthHref} className="text-accent hover:underline">

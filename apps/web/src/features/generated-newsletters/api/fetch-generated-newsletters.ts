@@ -54,25 +54,25 @@ async function fetchMentionsMap(db: any, newsletterIds: string[]) {
         const { data: mentions, error: mentionsErr } = await db
             .from('newsletter_company_mentions')
             .select(`
-                newsletter_id,
-                ticker,
-                research_report_id,
-                company_research_reports (
-                    id,
-                    ticker,
-                    company_name,
-                    sector,
-                    is_sector_etf,
-                    entity_type,
-                    verdict,
-                    conviction_score,
-                    risk_reward_score,
-                    target_horizon,
-                    spot_price_at_report,
-                    catalyst_context,
-                    valuation_summary
+ newsletter_id,
+ ticker,
+ research_report_id,
+ company_research_reports (
+ id,
+ ticker,
+ company_name,
+ sector,
+ is_sector_etf,
+ entity_type,
+ verdict,
+ conviction_score,
+ risk_reward_score,
+ target_horizon,
+ spot_price_at_report,
+ catalyst_context,
+ valuation_summary
                 )
-            `)
+ `)
             .in('newsletter_id', newsletterIds);
 
         if (!mentionsErr && mentions) {

@@ -25,7 +25,7 @@ describe('Auth — layout and disclaimers', () => {
         expect(outer.className).toContain('flex-1');
         expect(outer.className).not.toContain('viewport-below-nav');
         expect(outer.className).not.toContain('dvh');
-        expect(outer.querySelector('.voxel-card')).toBeInTheDocument();
+        expect(outer.querySelector('.bg-surface.border-rule')).toBeInTheDocument();
         expect(screen.getByText('Research & paper trading only')).toBeInTheDocument();
         expect(
             screen.getByText(
@@ -83,7 +83,7 @@ describe('Auth — uses design system', () => {
 
         for (const btn of buttons) {
             expect(btn.className).toContain('inline-flex');
-            expect(btn.className).toContain('font-bold');
+            expect(btn.className).toContain('font-medium');
         }
     });
 
@@ -92,7 +92,7 @@ describe('Auth — uses design system', () => {
 
         const button = screen.getByRole('button', { name: /continue with google/i });
         expect(button.className).toContain('inline-flex');
-        expect(button.className).toContain('font-bold');
+        expect(button.className).toContain('font-medium');
     });
 
     it('does not render username or password fields', () => {

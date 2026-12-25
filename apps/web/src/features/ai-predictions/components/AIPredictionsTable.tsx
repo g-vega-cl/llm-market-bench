@@ -98,13 +98,15 @@ function PredictionValuesCell({ pred, viewMode }: { pred: SectorPrediction; view
     if (viewMode === 'sector') {
         return (
             <div className="flex flex-col gap-0.5">
-                <div className="text-sm font-bold text-voxel-ink flex items-center gap-1">
+                <div className="text-sm font-bold text-ink flex items-center gap-1">
                     <span className="text-accent text-xs font-normal uppercase">Best:</span>
                     {pred.predicted_sector}
                 </div>
                 {pred.predicted_worst_sector && pred.predicted_worst_sector !== 'UNKNOWN' && (
-                    <div className="text-xs font-normal text-rose-400 flex items-center gap-1">
-                        <span className="text-rose-400 text-xs font-normal uppercase">Worst:</span>
+                    <div className="text-xs font-normal text-terracotta flex items-center gap-1">
+                        <span className="text-terracotta text-xs font-normal uppercase">
+                            Worst:
+                        </span>
                         {pred.predicted_worst_sector}
                     </div>
                 )}
@@ -113,25 +115,23 @@ function PredictionValuesCell({ pred, viewMode }: { pred: SectorPrediction; view
     }
     if (viewMode === 'pair') {
         return (
-            <span className="text-xs font-normal text-emerald-400">
-                {pred.predicted_pair.join(' + ')}
-            </span>
+            <span className="text-xs font-normal text-pine">{pred.predicted_pair.join(' + ')}</span>
         );
     }
     return (
         <div className="flex flex-col gap-0.5">
-            <div className="text-sm font-bold text-voxel-ink flex items-center gap-1">
+            <div className="text-sm font-bold text-ink flex items-center gap-1">
                 <span className="text-accent text-xs font-normal uppercase">Sec:</span>
                 {pred.predicted_sector}
             </div>
             {pred.predicted_worst_sector && pred.predicted_worst_sector !== 'UNKNOWN' && (
-                <div className="text-xs font-normal text-rose-400 flex items-center gap-1">
-                    <span className="text-rose-400/80 text-xs font-normal uppercase">Worst:</span>
+                <div className="text-xs font-normal text-terracotta flex items-center gap-1">
+                    <span className="text-terracotta text-xs font-normal uppercase">Worst:</span>
                     {pred.predicted_worst_sector}
                 </div>
             )}
-            <div className="text-xs font-normal text-voxel-muted flex items-center gap-1">
-                <span className="text-emerald-400 text-xs font-normal uppercase">Pair:</span>
+            <div className="text-xs font-normal text-muted flex items-center gap-1">
+                <span className="text-pine text-xs font-normal uppercase">Pair:</span>
                 {pred.predicted_pair.join(' + ')}
             </div>
         </div>
@@ -152,7 +152,7 @@ function ReturnMetricRow({
     if (value == null) return null;
     const isPositive = value >= 0;
     const isGood = invertColor ? !isPositive : isPositive;
-    const textColor = isGood ? 'text-emerald-400' : 'text-rose-400';
+    const textColor = isGood ? 'text-pine' : 'text-terracotta';
     const colorClass = opacityClass ? `${textColor}/${opacityClass}` : textColor;
     const sign = isPositive ? '+' : '';
 
@@ -165,7 +165,7 @@ function ReturnMetricRow({
 
 function PerformanceValuesCell({ pred, viewMode }: { pred: SectorPrediction; viewMode: ViewMode }) {
     if (pred.status === 'pending') {
-        return <span className="text-xs text-voxel-muted italic">Pending...</span>;
+        return <span className="text-xs text-muted italic">Pending...</span>;
     }
 
     const showSector = viewMode === 'dual' || viewMode === 'sector';
@@ -177,7 +177,7 @@ function PerformanceValuesCell({ pred, viewMode }: { pred: SectorPrediction; vie
                 (pred.predicted_sector_return != null ? (
                     <ReturnMetricRow value={pred.predicted_sector_return} label="Best" />
                 ) : (
-                    <div className="text-xs font-normal text-voxel-muted">N/A</div>
+                    <div className="text-xs font-normal text-muted">N/A</div>
                 ))}
             {showSector && (
                 <ReturnMetricRow
@@ -200,7 +200,7 @@ function PerformanceValuesCell({ pred, viewMode }: { pred: SectorPrediction; vie
 
 function AlphaValuesCell({ pred, viewMode }: { pred: SectorPrediction; viewMode: ViewMode }) {
     if (pred.status === 'pending') {
-        return <span className="text-xs text-voxel-muted italic">--</span>;
+        return <span className="text-xs text-muted italic">--</span>;
     }
 
     const secAlpha = getSectorAlpha(pred);
@@ -211,7 +211,7 @@ function AlphaValuesCell({ pred, viewMode }: { pred: SectorPrediction; viewMode:
             {(viewMode === 'dual' || viewMode === 'sector') && (
                 <div
                     className={`text-sm font-bold ${
-                        (secAlpha ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        (secAlpha ?? 0) >= 0 ? 'text-pine' : 'text-terracotta'
                     }`}
                 >
                     {secAlpha != null
@@ -222,7 +222,7 @@ function AlphaValuesCell({ pred, viewMode }: { pred: SectorPrediction; viewMode:
             {(viewMode === 'dual' || viewMode === 'pair') && (
                 <div
                     className={`text-xs font-normal ${
-                        (pairAlpha ?? 0) >= 0 ? 'text-emerald-400/80' : 'text-rose-400/80'
+                        (pairAlpha ?? 0) >= 0 ? 'text-pine' : 'text-terracotta'
                     }`}
                 >
                     {pairAlpha != null
@@ -242,31 +242,31 @@ function EvaluationAuditDrawer({
     reasoning: string;
 }) {
     return (
-        <TableRow className="bg-voxel-canvas border-b border-voxel-bevel-hi">
+        <TableRow className="bg-ground border-b border-rule">
             <TableCell colSpan={7} className="flex flex-col gap-3">
                 <div className="flex flex-wrap justify-between items-start gap-4">
                     <div className="flex flex-col gap-1 max-w-3xl">
                         <h4 className="text-sm font-bold uppercase tracking-wider text-accent">
                             Reasoning & Market Audit
                         </h4>
-                        <p className="text-xs font-normal text-voxel-muted leading-relaxed italic">
+                        <p className="text-xs font-normal text-muted leading-relaxed italic">
                             "{reasoning}"
                         </p>
                     </div>
 
                     {auditData && (
-                        <div className="bg-voxel-trough p-3 rounded-none border border-voxel-bevel-hi text-xs font-normal flex flex-col gap-1.5 min-w-[240px]">
-                            <div className="text-sm font-bold text-voxel-ink border-b border-voxel-bevel-hi pb-1 flex justify-between">
+                        <div className="bg-stone p-3 rounded border border-rule text-xs font-normal flex flex-col gap-1.5 min-w-[240px]">
+                            <div className="text-sm font-bold text-ink border-b border-rule pb-1 flex justify-between">
                                 <span>Price Audit Window</span>
-                                <span className="text-voxel-muted font-mono text-xs font-normal">
+                                <span className="text-muted font-mono text-xs font-normal">
                                     {auditData.start_date} ➔ {auditData.end_date}
                                 </span>
                             </div>
 
                             {auditData.sector && (
-                                <div className="flex justify-between text-slate-300">
+                                <div className="flex justify-between text-ink">
                                     <span>Best ({auditData.sector.ticker}):</span>
-                                    <span className="font-mono text-slate-200">
+                                    <span className="font-mono text-ink">
                                         Start: ${auditData.sector.start_price.toFixed(2)} ➔ End: $
                                         {auditData.sector.end_price.toFixed(2)}
                                     </span>
@@ -274,9 +274,9 @@ function EvaluationAuditDrawer({
                             )}
 
                             {auditData.worst_sector && (
-                                <div className="flex justify-between text-rose-300">
+                                <div className="flex justify-between text-terracotta">
                                     <span>Worst ({auditData.worst_sector.ticker}):</span>
-                                    <span className="font-mono text-rose-200">
+                                    <span className="font-mono text-terracotta">
                                         Start: ${auditData.worst_sector.start_price.toFixed(2)} ➔
                                         End: ${auditData.worst_sector.end_price.toFixed(2)}
                                     </span>
@@ -284,7 +284,7 @@ function EvaluationAuditDrawer({
                             )}
 
                             {auditData.spy && (
-                                <div className="flex justify-between text-slate-400">
+                                <div className="flex justify-between text-muted">
                                     <span>S&P 500 (SPY):</span>
                                     <span className="font-mono">
                                         Start: ${auditData.spy.start_price.toFixed(2)} ➔ End: $
@@ -331,7 +331,7 @@ function AIPredictionTableRow({
         <Fragment>
             <TableRow
                 onClick={onToggleExpand}
-                className="border-slate-800/60 hover:bg-slate-800/40 cursor-pointer transition-colors"
+                className="border-rule hover:bg-parchment cursor-pointer transition-colors"
             >
                 {/* Model */}
                 <TableCell>
@@ -339,7 +339,7 @@ function AIPredictionTableRow({
                         <Badge colorScheme={colorScheme} variant="soft" className="px-2 py-0.5">
                             {displayName}
                         </Badge>
-                        <span className="text-xs font-normal text-voxel-muted font-mono">
+                        <span className="text-xs font-normal text-muted font-mono">
                             {pred.prompt_tag}
                         </span>
                     </div>
@@ -351,15 +351,15 @@ function AIPredictionTableRow({
                 {/* Target Date & Status */}
                 <TableCell>
                     <div className="flex items-center gap-1.5">
-                        <span className="text-voxel-ink font-normal">
+                        <span className="text-ink font-normal">
                             {formatDateShort(pred.target_date)}
                         </span>
                         {pred.status === 'pending' ? (
-                            <span className="text-xs font-normal px-1.5 py-0.5 rounded-none bg-accent/20 text-accent border border-accent/40">
+                            <span className="text-xs font-normal px-1.5 py-0.5 rounded bg-accent/20 text-accent border border-accent/40">
                                 Active ({pred.timeframe})
                             </span>
                         ) : (
-                            <span className="text-xs font-normal px-1.5 py-0.5 rounded-none bg-voxel-surface text-voxel-muted">
+                            <span className="text-xs font-normal px-1.5 py-0.5 rounded bg-surface text-muted">
                                 Evaluated
                             </span>
                         )}
@@ -374,11 +374,11 @@ function AIPredictionTableRow({
                 {/* Confidence */}
                 <TableCell align="center">
                     {pred.confidence != null ? (
-                        <span className="text-xs font-normal text-voxel-ink">
+                        <span className="text-xs font-normal text-ink">
                             {pred.confidence.toFixed(0)}%
                         </span>
                     ) : (
-                        <span className="text-xs font-normal text-voxel-muted">--</span>
+                        <span className="text-xs font-normal text-muted">--</span>
                     )}
                 </TableCell>
 
@@ -402,18 +402,18 @@ function AIPredictionTableRow({
                             {pred.sector_percentile_score.toFixed(1)}
                         </Badge>
                     ) : (
-                        <span className="text-xs text-voxel-muted">--</span>
+                        <span className="text-xs text-muted">--</span>
                     )}
                 </TableCell>
 
                 {/* Brier Score */}
                 <TableCell align="center">
                     {pred.brier_score != null ? (
-                        <span className="text-xs font-mono text-voxel-ink">
+                        <span className="text-xs font-mono text-ink">
                             {pred.brier_score.toFixed(4)}
                         </span>
                     ) : (
-                        <span className="text-xs text-voxel-muted">--</span>
+                        <span className="text-xs text-muted">--</span>
                     )}
                 </TableCell>
             </TableRow>
@@ -501,15 +501,13 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
 
     const renderSortArrow = (field: SortField) => {
         if (sortField !== field) return null;
-        return (
-            <span className="ml-1 text-xs text-blue-400">{sortOrder === 'asc' ? '▲' : '▼'}</span>
-        );
+        return <span className="ml-1 text-xs text-info">{sortOrder === 'asc' ? '▲' : '▼'}</span>;
     };
 
     return (
         <div className="space-y-4">
             {/* Top Toolbar Controls */}
-            <div className="flex flex-wrap justify-between items-start gap-4 bg-slate-900/60 p-4 rounded-none border border-slate-800 shadow-sm">
+            <div className="flex flex-wrap justify-between items-start gap-4 bg-surface p-4 rounded border border-rule shadow-sm">
                 <div className="flex flex-wrap items-center gap-3 w-full">
                     {/* Search Input */}
                     <div className="relative min-w-56 flex-1">
@@ -518,7 +516,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                             placeholder="Search tickers, models, reasoning..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full px-3 py-1.5 text-xs bg-voxel-trough border border-voxel-bevel-hi rounded-none text-voxel-ink placeholder:text-voxel-muted focus:outline-none focus:border-accent transition-colors shadow-sm font-normal"
+                            className="w-full px-3 py-1.5 text-xs bg-stone border border-rule rounded text-ink placeholder:text-muted focus:outline-none focus:border-accent transition-colors shadow-sm font-normal"
                         />
                         {searchQuery && (
                             <Button
@@ -548,7 +546,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                     | 'openai',
                             )
                         }
-                        className="px-3 py-1.5 text-sm bg-slate-950 border border-slate-800 rounded-none text-slate-300 focus:outline-none focus:border-blue-500 shadow-sm font-bold"
+                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info shadow-sm font-bold"
                     >
                         <option value="all">All Models</option>
                         <option value="deepseek">DeepSeek Models</option>
@@ -564,7 +562,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                         onChange={(e) =>
                             setStatusFilter(e.target.value as 'all' | 'active' | 'past')
                         }
-                        className="px-3 py-1.5 text-sm bg-slate-950 border border-slate-800 rounded-none text-slate-300 focus:outline-none focus:border-blue-500 shadow-sm font-bold"
+                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info shadow-sm font-bold"
                     >
                         <option value="all">All Statuses</option>
                         <option value="active">Active Forecasts</option>
@@ -580,7 +578,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                 e.target.value as 'all' | '7d' | '30d' | '60d' | '90d',
                             )
                         }
-                        className="px-3 py-1.5 text-sm bg-slate-950 border border-slate-800 rounded-none text-slate-300 focus:outline-none focus:border-blue-500 shadow-sm font-bold"
+                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info shadow-sm font-bold"
                     >
                         <option value="all">All Horizons</option>
                         <option value="7d">7 Days</option>
@@ -591,7 +589,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                 </div>
 
                 {/* Target View Switcher */}
-                <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1 self-end">
+                <div className="flex bg-ground p-1 rounded border border-rule gap-1 self-end">
                     <Button
                         type="button"
                         size="sm"
@@ -623,38 +621,38 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
             </div>
 
             {/* Predictions Data Table */}
-            <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none overflow-hidden overflow-x-auto shadow-xl">
+            <div className="bg-stone border border-rule rounded overflow-hidden overflow-x-auto shadow-xl">
                 <Table>
-                    <TableHeader className="bg-voxel-surface border-b border-voxel-bevel-hi">
-                        <TableRow className="border-voxel-bevel-hi hover:bg-transparent">
+                    <TableHeader className="bg-surface border-b border-rule">
+                        <TableRow className="border-rule hover:bg-transparent">
                             <TableHead
-                                className="text-voxel-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
+                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
                                 onClick={() => handleSort('model_name')}
                             >
                                 Model & Prompt {renderSortArrow('model_name')}
                             </TableHead>
                             <TableHead
-                                className="text-voxel-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
+                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
                                 onClick={() => handleSort('prediction_date')}
                             >
                                 Prediction Date {renderSortArrow('prediction_date')}
                             </TableHead>
                             <TableHead
-                                className="text-voxel-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
+                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
                                 onClick={() => handleSort('target_date')}
                             >
                                 Target Date {renderSortArrow('target_date')}
                             </TableHead>
-                            <TableHead className="text-voxel-muted font-bold text-sm uppercase tracking-wider py-3">
+                            <TableHead className="text-muted font-bold text-sm uppercase tracking-wider py-3">
                                 {viewMode === 'dual' && 'Predictions (Sector / Pair)'}
                                 {viewMode === 'sector' && 'Sector Pick'}
                                 {viewMode === 'pair' && 'Pair Combination'}
                             </TableHead>
-                            <TableHead className="text-voxel-muted font-bold text-sm uppercase tracking-wider py-3 text-center">
+                            <TableHead className="text-muted font-bold text-sm uppercase tracking-wider py-3 text-center">
                                 Confidence
                             </TableHead>
                             <TableHead
-                                className="text-voxel-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-right"
+                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-right"
                                 onClick={() =>
                                     handleSort(
                                         viewMode === 'pair' ? 'pair_return' : 'sector_return',
@@ -667,7 +665,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                 )}
                             </TableHead>
                             <TableHead
-                                className="text-voxel-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-right"
+                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-right"
                                 onClick={() =>
                                     handleSort(viewMode === 'pair' ? 'pair_alpha' : 'sector_alpha')
                                 }
@@ -678,12 +676,12 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                 )}
                             </TableHead>
                             <TableHead
-                                className="text-voxel-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-center"
+                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-center"
                                 onClick={() => handleSort('score')}
                             >
                                 Percentile {renderSortArrow('score')}
                             </TableHead>
-                            <TableHead className="text-voxel-muted font-bold text-sm uppercase tracking-wider py-3 text-center">
+                            <TableHead className="text-muted font-bold text-sm uppercase tracking-wider py-3 text-center">
                                 Brier Score
                             </TableHead>
                         </TableRow>

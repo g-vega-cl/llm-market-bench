@@ -51,13 +51,13 @@ const DIRECTION_COLOR_MAP: Record<
 > = {
     BULLISH: { text: 'text-success', dot: 'bg-success' },
     BEARISH: { text: 'text-danger', dot: 'bg-danger' },
-    NEUTRAL: { text: 'text-voxel-ink', dot: 'bg-voxel-muted' },
+    NEUTRAL: { text: 'text-ink', dot: 'bg-muted' },
 };
 
 const ACTION_COLOR_MAP: Record<LiveAgentState['action'], string> = {
     BUY: 'text-success',
     SELL: 'text-danger',
-    HOLD: 'text-voxel-muted',
+    HOLD: 'text-muted',
 };
 
 function ConsoleHeaderRibbon({
@@ -81,18 +81,18 @@ function ConsoleHeaderRibbon({
     const actionColor = ACTION_COLOR_MAP[action] ?? ACTION_COLOR_MAP.HOLD;
 
     return (
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-voxel-bevel-hi">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-rule">
             <div className="flex flex-col gap-1">
                 <SectionHeading className="text-lg">24/7 Autonomous SPY Trader</SectionHeading>
-                <div className="flex items-center gap-2 text-xs font-mono text-voxel-muted">
+                <div className="flex items-center gap-2 text-xs font-mono text-muted">
                     <span className="flex items-center gap-1.5">
                         <span
-                            className={`h-2 w-2 rounded-none ${
+                            className={`h-2 w-2 rounded ${
                                 isMarketOpen
                                     ? isStreaming
                                         ? 'bg-success animate-pulse'
                                         : 'bg-success'
-                                    : 'bg-voxel-muted'
+                                    : 'bg-muted'
                             }`}
                         />
                         {isMarketOpen
@@ -113,20 +113,18 @@ function ConsoleHeaderRibbon({
             <div className="flex items-center gap-2">
                 <div
                     data-testid="console-telemetry-trough"
-                    className="voxel-trough px-2.5 py-1 text-xs font-mono flex items-center gap-2"
+                    className="paper-slot px-2.5 py-1 text-xs font-mono flex items-center gap-2"
                 >
                     <span className="flex items-center gap-1.5">
-                        <span
-                            className={`h-1.5 w-1.5 shrink-0 rounded-none ${directionStyle.dot}`}
-                        />
-                        <span className="text-voxel-muted">BIAS:</span>
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded ${directionStyle.dot}`} />
+                        <span className="text-muted">BIAS:</span>
                         <span className={`font-bold ${directionStyle.text}`}>
                             {marketDirection}
                         </span>
                     </span>
-                    <span className="text-voxel-bevel-hi">/</span>
+                    <span className="text-muted">/</span>
                     <span className="flex items-center gap-1">
-                        <span className="text-voxel-muted">ACT:</span>
+                        <span className="text-muted">ACT:</span>
                         <span className={`font-bold ${actionColor}`}>{action}</span>
                     </span>
                 </div>
@@ -237,12 +235,12 @@ export function LiveAgentConsole({
 
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs font-mono">
                 {currentAgentState.sentimentLabel && (
-                    <div className="text-sm font-bold text-voxel-ink tracking-tight">
+                    <div className="text-sm font-bold text-ink tracking-tight">
                         {currentAgentState.sentimentLabel}
                     </div>
                 )}
                 {currentAgentState.modelUsed && (
-                    <span className="whitespace-nowrap text-voxel-muted">
+                    <span className="whitespace-nowrap text-muted">
                         Model: {currentAgentState.modelUsed}
                     </span>
                 )}
@@ -266,8 +264,8 @@ export function LiveAgentConsole({
 
             <SPYCandlestickChart bars={currentBars} trades={currentTrades ?? trades} height={320} />
 
-            <div className="voxel-trough p-3.5 flex flex-col gap-2">
-                <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+            <div className="paper-slot p-3.5 flex flex-col gap-2">
+                <div className="text-sm font-bold uppercase tracking-wider text-muted">
                     Intraday Thought Trace
                 </div>
                 <div
@@ -275,13 +273,13 @@ export function LiveAgentConsole({
                     className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-xs"
                 >
                     {turnTimestamp && (
-                        <span className="whitespace-nowrap text-voxel-muted">{turnTimestamp}</span>
+                        <span className="whitespace-nowrap text-muted">{turnTimestamp}</span>
                     )}
                     <span className="whitespace-nowrap font-bold text-accent">
                         {currentAgentState.action} DECISION
                     </span>
                 </div>
-                <div className="text-xs font-normal leading-relaxed text-voxel-ink break-words">
+                <div className="text-xs font-normal leading-relaxed text-ink break-words">
                     &quot;{currentAgentState.thought}&quot;
                 </div>
             </div>
@@ -295,12 +293,12 @@ export function LiveAgentConsole({
                 }}
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-voxel-bevel-hi/50 text-xs font-normal font-mono text-voxel-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-rule text-xs font-normal font-mono text-muted">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span>Autonomous intraday paper execution.</span>
                     {currentAgentState.memoriesConsulted &&
                         currentAgentState.memoriesConsulted.length > 0 && (
-                            <span className="text-voxel-muted/80">
+                            <span className="text-muted">
                                 (Grounded in {currentAgentState.memoriesConsulted.length} memory{' '}
                                 {currentAgentState.memoriesConsulted.length === 1
                                     ? 'reference'
@@ -313,10 +311,7 @@ export function LiveAgentConsole({
                     <a href="/memories" className="text-accent hover:underline">
                         Memory Vault →
                     </a>
-                    <a
-                        href="/lab"
-                        className="text-voxel-muted hover:text-voxel-ink hover:underline"
-                    >
+                    <a href="/lab" className="text-muted hover:text-ink hover:underline">
                         Lab →
                     </a>
                 </div>

@@ -82,7 +82,7 @@ export function FutureForceCards({ forces, positions }: FutureForceCardsProps) {
                             key={force.force_title}
                             variant="outlined"
                             padding="md"
-                            className="h-full flex flex-col justify-between rounded-none hover:border-voxel-bevel-hi transition-colors gap-4"
+                            className="h-full flex flex-col justify-between rounded hover:border-rule transition-colors gap-4"
                         >
                             <div className="flex flex-col gap-3">
                                 <div className="flex items-start justify-between gap-2">
@@ -108,7 +108,7 @@ export function FutureForceCards({ forces, positions }: FutureForceCardsProps) {
                                                 </Badge>
                                             )}
                                         </div>
-                                        <h4 className="text-sm font-bold text-zinc-100">
+                                        <h4 className="text-sm font-bold text-ink">
                                             {force.force_title}
                                         </h4>
                                     </div>
@@ -117,36 +117,34 @@ export function FutureForceCards({ forces, positions }: FutureForceCardsProps) {
                                     </Badge>
                                 </div>
 
-                                <p className="text-xs font-normal text-zinc-400 line-clamp-3 leading-relaxed">
+                                <p className="text-xs font-normal text-muted line-clamp-3 leading-relaxed">
                                     {force.thesis}
                                 </p>
 
-                                <div className="text-xs font-normal text-voxel-muted bg-voxel-trough p-2.5 rounded-none border border-voxel-bevel-hi flex flex-col gap-1.5">
+                                <div className="text-xs font-normal text-muted bg-stone p-2.5 rounded border border-rule flex flex-col gap-1.5">
                                     <div>
-                                        <span className="font-bold text-voxel-ink">
-                                            Milestone:{' '}
-                                        </span>
+                                        <span className="font-bold text-ink">Milestone: </span>
                                         {force.catalyst_event}
                                     </div>
                                     <div>
                                         <span className="font-bold text-danger">
                                             Invalidation Trigger:{' '}
                                         </span>
-                                        <span className="text-voxel-muted">
+                                        <span className="text-muted">
                                             {force.invalidation_triggers}
                                         </span>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="pt-3 border-t border-voxel-bevel-hi flex items-center justify-between text-xs">
+                            <div className="pt-3 border-t border-rule flex items-center justify-between text-xs">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-voxel-muted">Tickers:</span>
+                                    <span className="text-muted">Tickers:</span>
                                     {Array.isArray(force.tickers) &&
                                         force.tickers.map((t) => (
                                             <span
                                                 key={t}
-                                                className="px-1.5 py-0.5 rounded-none bg-zinc-800 text-zinc-200 font-mono text-sm font-bold"
+                                                className="px-1.5 py-0.5 rounded bg-stone text-ink font-mono text-sm font-bold"
                                             >
                                                 {t}
                                             </span>
@@ -155,17 +153,15 @@ export function FutureForceCards({ forces, positions }: FutureForceCardsProps) {
 
                                 {forcePositions.length > 0 && (
                                     <div className="flex items-center gap-3">
-                                        <span className="text-zinc-400">
+                                        <span className="text-muted">
                                             Weight:{' '}
-                                            <strong className="text-zinc-200">
+                                            <strong className="text-ink">
                                                 {forceWeightPct.toFixed(1)}%
                                             </strong>
                                         </span>
                                         <span
                                             className={`font-bold font-mono ${
-                                                forcePnlPct >= 0
-                                                    ? 'text-emerald-400'
-                                                    : 'text-rose-400'
+                                                forcePnlPct >= 0 ? 'text-pine' : 'text-terracotta'
                                             }`}
                                         >
                                             {forcePnlPct >= 0 ? '+' : ''}

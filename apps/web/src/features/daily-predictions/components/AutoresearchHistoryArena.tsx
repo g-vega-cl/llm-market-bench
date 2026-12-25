@@ -33,7 +33,7 @@ export function SelectedVariantHeader({
     return (
         <div className="min-w-0 flex flex-col gap-2">
             <div className="flex items-center justify-between flex-wrap gap-2 min-w-0">
-                <h3 className="text-sm font-bold text-voxel-ink m-0 break-all">
+                <h3 className="text-sm font-bold text-ink m-0 break-all">
                     {experiment.variant_tag}
                 </h3>
                 <div className="flex gap-2 items-center">
@@ -43,7 +43,7 @@ export function SelectedVariantHeader({
                         </Badge>
                     )}
                     {isActiveVariant && (
-                        <span className="text-sm font-bold px-2 py-0.5 rounded-none bg-emerald-950/60 text-success border border-emerald-500/30">
+                        <span className="text-sm font-bold px-2 py-0.5 rounded bg-pine-tint text-success border border-pine/30">
                             CURRENT ACTIVE
                         </span>
                     )}
@@ -53,7 +53,7 @@ export function SelectedVariantHeader({
                 </div>
             </div>
 
-            <div className="flex gap-4 text-xs font-normal text-voxel-muted flex-wrap min-w-0">
+            <div className="flex gap-4 text-xs font-normal text-muted flex-wrap min-w-0">
                 <div>
                     <strong>Score:</strong> {score !== null ? Number(score).toFixed(2) : 'Pending'}
                 </div>
@@ -100,7 +100,7 @@ export function AutoresearchHistoryArena({
 
     if (experiments.length === 0) {
         return (
-            <div className="p-8 text-center text-voxel-muted bg-voxel-surface rounded-none border border-voxel-bevel-hi">
+            <div className="p-8 text-center text-muted bg-surface rounded border border-rule">
                 No prompt experiments or autoresearch runs recorded for this model track yet. Runs
                 execute weekly (Sun 6:00 PM ET / 10:00 PM UTC).
             </div>
@@ -108,13 +108,13 @@ export function AutoresearchHistoryArena({
     }
 
     return (
-        <div className="p-5 min-w-0 w-full overflow-hidden bg-voxel-surface rounded-none border border-voxel-bevel-hi shadow-sm flex flex-col gap-4">
+        <div className="p-5 min-w-0 w-full overflow-hidden bg-surface rounded border border-rule shadow-sm flex flex-col gap-4">
             <div className="flex flex-wrap justify-between items-center gap-3">
-                <h2 className="text-sm font-bold text-voxel-ink m-0">
+                <h2 className="text-sm font-bold text-ink m-0">
                     Autoresearch Prompt Lineage & Benchmarks
                 </h2>
                 {activePromptTag && (
-                    <div className="inline-flex items-center gap-1.5 bg-emerald-950/40 border border-emerald-500/30 px-3 py-1 rounded-none text-sm text-success font-bold">
+                    <div className="inline-flex items-center gap-1.5 bg-pine-tint border border-pine/30 px-3 py-1 rounded text-sm text-success font-bold">
                         <span>Active Runtime:</span>
                         <code className="font-mono font-bold">{activePromptTag}</code>
                     </div>

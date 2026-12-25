@@ -5,8 +5,7 @@ import { cn } from '../lib/cn';
  * Badge primitive.
  *
  * Variant budget: exactly two variants (`solid`, `soft`).
- * Sizes: `xs`, `sm`, `md`.
- * Color schemes are semantic, not stylistic variants.
+ * Reserved for exceptions, alerts, and directional signals (routine states render plain text).
  */
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
@@ -18,53 +17,44 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 
 const badgeColors: Record<string, Record<string, string>> = {
     accent: {
-        solid: 'bg-accent text-voxel-trough',
-        soft: 'bg-accent/20 text-accent',
+        solid: 'bg-ink text-on-ink',
+        soft: 'bg-stone text-ink border border-rule',
     },
     success: {
-        solid: 'bg-success text-voxel-trough',
-        soft: 'bg-success/20 text-success',
+        solid: 'bg-pine text-on-ink',
+        soft: 'bg-pine-tint text-pine',
     },
     danger: {
-        solid: 'bg-danger text-voxel-trough',
-        soft: 'bg-danger/20 text-danger',
+        solid: 'bg-terracotta text-on-ink',
+        soft: 'bg-terracotta-tint text-terracotta',
     },
     info: {
-        solid: 'bg-info text-voxel-trough',
-        soft: 'bg-info/20 text-info',
+        solid: 'bg-info text-on-ink',
+        soft: 'bg-info-tint text-info',
     },
     warning: {
-        solid: 'bg-warning text-voxel-trough',
-        soft: 'bg-warning/20 text-warning',
+        solid: 'bg-amber text-on-ink',
+        soft: 'bg-amber-tint text-amber',
     },
     neutral: {
-        solid: 'bg-voxel-elevated text-voxel-ink',
-        soft: 'bg-voxel-surface text-voxel-muted',
+        solid: 'bg-muted text-on-ink',
+        soft: 'bg-stone text-muted',
     },
 };
 
 const dotColors: Record<string, string> = {
-    accent: 'bg-accent',
-    success: 'bg-success',
-    danger: 'bg-danger',
+    accent: 'bg-ink',
+    success: 'bg-pine',
+    danger: 'bg-terracotta',
     info: 'bg-info',
-    warning: 'bg-warning',
-    neutral: 'bg-voxel-muted',
-};
-
-const solidDotColors: Record<string, string> = {
-    accent: 'bg-voxel-trough',
-    success: 'bg-voxel-trough',
-    danger: 'bg-voxel-trough',
-    info: 'bg-voxel-trough',
-    warning: 'bg-voxel-trough',
-    neutral: 'bg-voxel-muted',
+    warning: 'bg-amber',
+    neutral: 'bg-muted',
 };
 
 const sizeMap = {
-    xs: 'px-1.5 py-0.5 text-sm',
-    sm: 'px-2 py-0.5 text-sm',
-    md: 'px-2.5 py-1 text-sm',
+    xs: 'px-2 py-0.5 text-xs',
+    sm: 'px-2 py-0.5 text-xs',
+    md: 'px-2.5 py-1 text-xs',
 };
 
 export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
@@ -80,13 +70,10 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
         },
         ref,
     ) => {
-        const base =
-            'voxel-badge inline-flex items-center gap-1.5 font-bold uppercase tracking-wider rounded-none';
+        const base = 'inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap';
         const colorClasses = badgeColors[colorScheme]?.[variant] ?? badgeColors.neutral.soft;
         const dotColorClass =
-            variant === 'solid'
-                ? (solidDotColors[colorScheme] ?? 'bg-voxel-muted')
-                : (dotColors[colorScheme] ?? dotColors.neutral);
+            variant === 'solid' ? 'bg-on-ink' : (dotColors[colorScheme] ?? dotColors.neutral);
 
         return (
             <span
@@ -96,7 +83,7 @@ export const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
                 {...props}
             >
                 {showDot && (
-                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-none', dotColorClass)} />
+                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotColorClass)} />
                 )}
                 {children}
             </span>

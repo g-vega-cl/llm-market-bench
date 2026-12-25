@@ -32,7 +32,7 @@ function PredictionTableRow({ pred }: { pred: EarningsPrediction }) {
             : null;
 
     return (
-        <TableRow key={pred.id} className="border-zinc-800/50 hover:bg-zinc-800/30">
+        <TableRow key={pred.id} className="border-rule hover:bg-parchment">
             <TableCell>{pred.ticker}</TableCell>
             <TableCell tone="muted">{pred.target_date}</TableCell>
             <TableCell>
@@ -123,10 +123,10 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
         <div className="flex flex-col gap-6">
             {/* Header info */}
             <div>
-                <h2 className="text-sm font-bold font-display uppercase tracking-wider text-voxel-ink">
+                <h2 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
                     Day-1 Earnings Movement Arena
                 </h2>
-                <p className="text-xs font-normal text-voxel-muted">
+                <p className="text-xs font-normal text-muted">
                     Benchmarking LLMs on Regular Trading Hours (09:30 Open to 16:00 Close)
                     continuation versus fade reactions.
                 </p>
@@ -137,30 +137,28 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
                 {modelStats.map((stat) => (
                     <Card
                         key={stat.modelId}
-                        className="p-4 bg-zinc-900/60 border-zinc-800 rounded-none shadow-sm flex flex-col justify-between gap-3"
+                        className="p-4 bg-surface border-rule rounded shadow-sm flex flex-col justify-between gap-3"
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-bold text-voxel-ink">
-                                {stat.displayName}
-                            </span>
+                            <span className="text-sm font-bold text-ink">{stat.displayName}</span>
                             <Badge variant="soft" colorScheme="neutral" size="sm">
                                 {stat.total} Predictions
                             </Badge>
                         </div>
                         <div className="flex items-baseline justify-between">
                             <div>
-                                <div className="text-xs font-normal text-zinc-400">
+                                <div className="text-xs font-normal text-muted">
                                     Hit Rate (Open to Close)
                                 </div>
-                                <div className="text-sm font-bold font-mono text-emerald-400">
+                                <div className="text-sm font-bold font-mono text-pine">
                                     {stat.evaluatedCount > 0 ? `${stat.hitRate}%` : 'Pending'}
                                 </div>
                             </div>
                             <div className="text-right">
-                                <div className="text-xs font-normal text-zinc-400">
+                                <div className="text-xs font-normal text-muted">
                                     Conviction Score
                                 </div>
-                                <div className="text-sm font-bold font-mono text-zinc-300">
+                                <div className="text-sm font-bold font-mono text-ink">
                                     {stat.conviction === null ? 'N/A' : stat.conviction.toFixed(1)}
                                 </div>
                             </div>
@@ -170,9 +168,9 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
             </div>
 
             {/* Filters Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-none bg-zinc-900/40 p-3 border border-zinc-800 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded bg-stone/70 p-3 border border-rule shadow-sm">
                 <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-voxel-muted">Model:</span>
+                    <span className="text-sm font-bold text-muted">Model:</span>
                     <Button
                         type="button"
                         size="sm"
@@ -214,7 +212,7 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-voxel-muted">Direction:</span>
+                    <span className="text-sm font-bold text-muted">Direction:</span>
                     <Button
                         type="button"
                         size="sm"
@@ -246,20 +244,20 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
             </div>
 
             {/* Predictions Table */}
-            <div className="rounded-none border border-zinc-800 bg-zinc-900/30 overflow-hidden shadow-sm">
+            <div className="rounded border border-rule bg-parchment overflow-hidden shadow-sm">
                 <Table>
-                    <TableHeader className="bg-zinc-900/80">
-                        <TableRow className="border-zinc-800">
-                            <TableHead className="text-zinc-400">Ticker</TableHead>
-                            <TableHead className="text-zinc-400">Target Date</TableHead>
-                            <TableHead className="text-zinc-400">Timing</TableHead>
-                            <TableHead className="text-zinc-400">Model</TableHead>
-                            <TableHead className="text-center text-zinc-400">Prediction</TableHead>
-                            <TableHead className="text-right text-zinc-400">Confidence</TableHead>
-                            <TableHead className="text-right text-zinc-400">RTH Open</TableHead>
-                            <TableHead className="text-right text-zinc-400">RTH Close</TableHead>
-                            <TableHead className="text-right text-zinc-400">Day-1 Return</TableHead>
-                            <TableHead className="text-center text-zinc-400">Outcome</TableHead>
+                    <TableHeader className="bg-surface">
+                        <TableRow className="border-rule">
+                            <TableHead className="text-muted">Ticker</TableHead>
+                            <TableHead className="text-muted">Target Date</TableHead>
+                            <TableHead className="text-muted">Timing</TableHead>
+                            <TableHead className="text-muted">Model</TableHead>
+                            <TableHead className="text-center text-muted">Prediction</TableHead>
+                            <TableHead className="text-right text-muted">Confidence</TableHead>
+                            <TableHead className="text-right text-muted">RTH Open</TableHead>
+                            <TableHead className="text-right text-muted">RTH Close</TableHead>
+                            <TableHead className="text-right text-muted">Day-1 Return</TableHead>
+                            <TableHead className="text-center text-muted">Outcome</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>

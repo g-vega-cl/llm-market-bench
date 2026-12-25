@@ -48,19 +48,19 @@ export function CorrelationHeatmap({ correlationData, tickers }: CorrelationHeat
     }, [correlationData, tickers, method]);
 
     const getColor = (value: number): string => {
-        // Red for high positive, blue for negative/uncorrelated
-        if (value >= 0.7) return 'bg-rose-600';
-        if (value >= 0.4) return 'bg-rose-700';
-        if (value >= 0.2) return 'bg-rose-900';
-        if (value >= 0) return 'bg-voxel-elevated';
-        if (value >= -0.2) return 'bg-blue-950';
-        if (value >= -0.4) return 'bg-blue-900';
-        if (value >= -0.6) return 'bg-blue-700';
-        return 'bg-blue-600';
+        // Terracotta for positive correlation, slate-blue for inverse/uncorrelated
+        if (value >= 0.7) return 'bg-terracotta text-on-ink';
+        if (value >= 0.4) return 'bg-terracotta/40 text-ink';
+        if (value >= 0.2) return 'bg-terracotta-tint text-ink';
+        if (value >= 0) return 'bg-parchment text-ink';
+        if (value >= -0.2) return 'bg-info-tint text-ink';
+        if (value >= -0.4) return 'bg-info/30 text-ink';
+        if (value >= -0.6) return 'bg-info/30 text-ink';
+        return 'bg-info text-on-ink';
     };
 
     const getTextColor = (_value: number): string => {
-        return 'text-voxel-ink';
+        return '';
     };
 
     // For large matrices, we might want to show a simplified version
@@ -72,7 +72,7 @@ export function CorrelationHeatmap({ correlationData, tickers }: CorrelationHeat
                 <SectionHeading>Correlation Matrix</SectionHeading>
                 <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2 text-sm">
-                        <span className="text-voxel-muted">Method:</span>
+                        <span className="text-muted">Method:</span>
                         <Button
                             size="sm"
                             variant={method === 'pearson' ? 'solid' : 'outline'}
@@ -112,43 +112,43 @@ export function CorrelationHeatmap({ correlationData, tickers }: CorrelationHeat
                     />
                 )}
 
-                <div className="flex items-center justify-center gap-6 mt-6 pt-4 border-t border-voxel-bevel-hi">
+                <div className="flex items-center justify-center gap-6 mt-6 pt-4 border-t border-rule">
                     <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-none bg-blue-600" />
-                        <span className="text-xs text-voxel-muted">-1.0 (Inverse)</span>
+                        <div className="w-4 h-4 rounded bg-info" />
+                        <span className="text-xs text-muted">-1.0 (Inverse)</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-none bg-voxel-elevated border border-voxel-bevel-hi" />
-                        <span className="text-xs text-voxel-muted">0.0 (Uncorrelated)</span>
+                        <div className="w-4 h-4 rounded bg-parchment border border-rule" />
+                        <span className="text-xs text-muted">0.0 (Uncorrelated)</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-none bg-rose-600" />
-                        <span className="text-xs text-voxel-muted">+1.0 (Perfect)</span>
+                        <div className="w-4 h-4 rounded bg-terracotta" />
+                        <span className="text-xs text-muted">+1.0 (Perfect)</span>
                     </div>
                 </div>
             </Card>
 
             {hoveredCell && (
-                <div className="mt-4 p-4 bg-voxel-surface rounded-none border border-voxel-bevel-hi">
+                <div className="mt-4 p-4 bg-surface rounded border border-rule">
                     <div className="flex items-center gap-4 text-xs font-normal flex-wrap">
                         <div className="flex flex-col gap-0.5">
-                            <span className="font-mono font-bold text-sm text-voxel-ink">
+                            <span className="font-mono font-bold text-sm text-ink">
                                 {hoveredCell.ticker_a}
                             </span>
-                            <span className="text-xs text-voxel-muted max-w-[120px] truncate">
+                            <span className="text-xs text-muted max-w-[120px] truncate">
                                 {etfDescriptions[hoveredCell.ticker_a] || 'Unknown'}
                             </span>
                         </div>
-                        <span className="text-voxel-muted">/</span>
+                        <span className="text-muted">/</span>
                         <div className="flex flex-col gap-0.5">
-                            <span className="font-mono font-bold text-sm text-voxel-ink">
+                            <span className="font-mono font-bold text-sm text-ink">
                                 {hoveredCell.ticker_b}
                             </span>
-                            <span className="text-xs text-voxel-muted max-w-[120px] truncate">
+                            <span className="text-xs text-muted max-w-[120px] truncate">
                                 {etfDescriptions[hoveredCell.ticker_b] || 'Unknown'}
                             </span>
                         </div>
-                        <span className="text-voxel-muted ml-2">|</span>
+                        <span className="text-muted ml-2">|</span>
                         <span>
                             Pearson:{' '}
                             <span className="font-bold">
@@ -164,7 +164,7 @@ export function CorrelationHeatmap({ correlationData, tickers }: CorrelationHeat
                         <span>
                             90d A:{' '}
                             <span
-                                className={`font-bold ${(hoveredCell.returns_a_90d ?? 0) >= 0 ? 'text-neon-green-500' : 'text-alert-red-400'}`}
+                                className={`font-bold ${(hoveredCell.returns_a_90d ?? 0) >= 0 ? 'text-pine' : 'text-terracotta'}`}
                             >
                                 {hoveredCell.returns_a_90d?.toFixed(2) ?? 'N/A'}%
                             </span>
@@ -172,7 +172,7 @@ export function CorrelationHeatmap({ correlationData, tickers }: CorrelationHeat
                         <span>
                             90d B:{' '}
                             <span
-                                className={`font-bold ${(hoveredCell.returns_b_90d ?? 0) >= 0 ? 'text-neon-green-500' : 'text-alert-red-400'}`}
+                                className={`font-bold ${(hoveredCell.returns_b_90d ?? 0) >= 0 ? 'text-pine' : 'text-terracotta'}`}
                             >
                                 {hoveredCell.returns_b_90d?.toFixed(2) ?? 'N/A'}%
                             </span>
@@ -203,7 +203,7 @@ function FullMatrix({
                 <div className="w-16 shrink-0" />
                 {tickers.map((ticker) => (
                     <div key={ticker} className="w-10 shrink-0 text-center">
-                        <div className="text-sm font-mono font-bold text-voxel-muted truncate">
+                        <div className="text-sm font-mono font-bold text-muted truncate">
                             {ticker}
                         </div>
                     </div>
@@ -213,7 +213,7 @@ function FullMatrix({
             {tickers.map((rowTicker) => (
                 <div key={rowTicker} className="flex items-center">
                     <div className="w-16 shrink-0 text-right pr-2">
-                        <span className="text-sm font-mono font-bold text-voxel-muted truncate">
+                        <span className="text-sm font-mono font-bold text-muted truncate">
                             {rowTicker}
                         </span>
                     </div>
@@ -222,7 +222,7 @@ function FullMatrix({
                         return (
                             <div
                                 key={colTicker}
-                                className={`w-10 h-10 shrink-0 ${getColor(value)} flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-electric-blue-500 transition-all`}
+                                className={`w-10 h-10 shrink-0 ${getColor(value)} flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-info transition-all`}
                                 onMouseEnter={() =>
                                     onHover({
                                         ticker_a: rowTicker,
@@ -272,7 +272,7 @@ function SimplifiedMatrix({
                 {tickers.map((ticker, _i) => (
                     <div key={ticker} className="w-8 shrink-0 text-center">
                         <div
-                            className="text-sm font-mono font-bold text-voxel-muted truncate transform -rotate-45 origin-center"
+                            className="text-sm font-mono font-bold text-muted truncate transform -rotate-45 origin-center"
                             style={{
                                 height: '40px',
                                 display: 'flex',
@@ -291,7 +291,7 @@ function SimplifiedMatrix({
                 return (
                     <div key={rowTicker} className="flex items-center">
                         <div className="w-16 shrink-0 text-right pr-2">
-                            <span className="text-sm font-mono font-bold text-voxel-muted truncate">
+                            <span className="text-sm font-mono font-bold text-muted truncate">
                                 {rowTicker}
                             </span>
                         </div>
@@ -301,7 +301,7 @@ function SimplifiedMatrix({
                             return (
                                 <div
                                     key={colTicker}
-                                    className={`w-8 h-8 shrink-0 flex items-center justify-center ${i <= j ? getColor(value) : 'bg-voxel-trough'}`}
+                                    className={`w-8 h-8 shrink-0 flex items-center justify-center ${i <= j ? getColor(value) : 'bg-stone'}`}
                                     onMouseEnter={() =>
                                         i < j &&
                                         onHover({

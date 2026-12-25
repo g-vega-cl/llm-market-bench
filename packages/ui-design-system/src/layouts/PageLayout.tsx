@@ -5,7 +5,6 @@ import { cn } from '../lib/cn';
  * PageLayout primitive.
  *
  * Standard content wrapper with consistent padding and max-width.
- * Pages add their own outer divs for background color, min-h-screen, etc.
  */
 
 export interface PageLayoutProps {
@@ -19,7 +18,7 @@ const maxWidthMap = {
     sm: 'max-w-3xl',
     md: 'max-w-5xl',
     lg: 'max-w-7xl',
-    xl: 'max-w-[90rem]',
+    xl: 'max-w-7xl',
     full: 'max-w-none',
 };
 
@@ -34,7 +33,7 @@ export function PageLayout({
             className={cn(
                 'mx-auto w-full',
                 maxWidthMap[maxWidth],
-                withPadding && 'px-6 md:px-12 py-8 md:py-12',
+                withPadding && 'px-6 py-8',
                 className,
             )}
         >

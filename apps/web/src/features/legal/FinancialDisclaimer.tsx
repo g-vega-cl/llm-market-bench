@@ -10,10 +10,10 @@ export const FINANCIAL_DISCLAIMER_SHORT_TEXT =
 export function FinancialDisclaimer({ className = '' }: FinancialDisclaimerProps) {
     return (
         <div className={`flex flex-col gap-2 ${className}`}>
-            <p className="text-xs font-bold uppercase tracking-wider text-voxel-ink">
+            <p className="text-xs font-bold uppercase tracking-wider text-ink">
                 Financial disclaimer
             </p>
-            <p className="text-xs leading-relaxed text-voxel-muted">
+            <p className="text-xs leading-relaxed text-muted">
                 {FINANCIAL_DISCLAIMER_SHORT_TEXT} Backtests are simulations, past results do not
                 predict future performance, and no content on Benchify is a recommendation to buy or
                 sell a security.{' '}

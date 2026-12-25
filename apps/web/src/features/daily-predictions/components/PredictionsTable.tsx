@@ -35,15 +35,15 @@ function PredictionExpandedDetail({
     matchingExp?: PromptExperiment;
 }) {
     return (
-        <TableRow className="bg-voxel-trough border-b border-voxel-bevel-hi">
+        <TableRow className="bg-stone border-b border-rule">
             <TableCell colSpan={11}>
                 <div className="flex flex-col gap-4">
                     {/* Rationale & Catalysts */}
                     <div>
-                        <div className="text-sm font-bold text-voxel-muted mb-1.5 uppercase tracking-wider">
+                        <div className="text-sm font-bold text-muted mb-1.5 uppercase tracking-wider">
                             Prediction Rationale & Catalysts
                         </div>
-                        <p className="text-sm text-voxel-ink mb-2.5 leading-relaxed">
+                        <p className="text-sm text-ink mb-2.5 leading-relaxed">
                             {p.rationale || 'No detailed rationale recorded for this prediction.'}
                         </p>
                         {p.catalysts && p.catalysts.length > 0 && (
@@ -58,7 +58,7 @@ function PredictionExpandedDetail({
                     </div>
 
                     {/* Price & Intraday Metrics */}
-                    <div className="flex gap-5 text-xs text-voxel-muted flex-wrap">
+                    <div className="flex gap-5 text-xs text-muted flex-wrap">
                         <div>
                             <strong>Expected Return:</strong>{' '}
                             {p.expected_return_pct !== null
@@ -99,14 +99,14 @@ function PredictionExpandedDetail({
                     {/* System Prompt Used */}
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-voxel-muted">
+                            <span className="text-sm font-bold text-muted">
                                 SYSTEM PROMPT VARIANT:
                             </span>
                             <Badge colorScheme="info" variant="soft" size="xs">
                                 {p.prompt_variant_tag || 'baseline'}
                             </Badge>
                         </div>
-                        <pre className="whitespace-pre-wrap break-words font-mono text-xs bg-voxel-surface p-3.5 rounded-none border border-voxel-bevel-hi text-voxel-ink m-0">
+                        <pre className="whitespace-pre-wrap break-words font-mono text-xs bg-surface p-3.5 rounded border border-rule text-ink m-0">
                             {matchingExp?.prompt_content ||
                                 'Standard baseline system prompt active during prediction.'}
                         </pre>
@@ -119,7 +119,7 @@ function PredictionExpandedDetail({
 
 function ConvictionCell({ value }: { value: number | null | undefined }) {
     if (value === null || value === undefined) {
-        return <span className="font-mono text-zinc-400">-</span>;
+        return <span className="font-mono text-muted">-</span>;
     }
     const sign = value >= 0 ? '+' : '';
     return (
@@ -145,7 +145,7 @@ function PredictionIntradayHitBadge({ p }: { p: DailyPrediction }) {
             </Badge>
         );
     }
-    return <span className="text-zinc-400 text-xs">-</span>;
+    return <span className="text-muted text-xs">-</span>;
 }
 
 function PredictionOutcomeBadge({ p }: { p: DailyPrediction }) {
@@ -192,7 +192,7 @@ function PredictionTableRowItem({
 
     return (
         <>
-            <TableRow className="border-b border-voxel-bevel-lo">
+            <TableRow className="border-b border-rule">
                 <TableCell className="font-mono">{p.target_date}</TableCell>
                 <TableCell>{p.ticker}</TableCell>
                 <TableCell tone={dirTone}>{p.predicted_direction}</TableCell>
@@ -231,7 +231,7 @@ export function PredictionsTable({ predictions, experiments }: PredictionsTableP
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
     return (
-        <Table containerClassName="rounded-none border border-voxel-bevel-hi">
+        <Table containerClassName="rounded border border-rule">
             <TableHeader>
                 <TableRow>
                     <TableHead>Date</TableHead>

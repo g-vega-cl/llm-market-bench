@@ -148,7 +148,7 @@ describe('SPYCandlestickChart', () => {
         const selectedMarker = container.querySelector('.trade-marker.is-selected');
         expect(selectedMarker).not.toBeNull();
         const markerPath = selectedMarker?.querySelector('path');
-        expect(markerPath?.getAttribute('stroke')).toBe('#f59e0b');
+        expect(markerPath?.getAttribute('stroke')).toBe('#92400e');
 
         // Re-clicking selected marker toggles/deselects it
         const newSelectedMarker = container.querySelector('.trade-marker.is-selected');

@@ -46,7 +46,7 @@ export function TypeCodeGrid({
                 {columnHeaders.map((header) => (
                     <span
                         key={`col-${header}`}
-                        className="text-center text-xs font-normal text-voxel-muted"
+                        className="text-center text-xs font-normal text-muted"
                     >
                         {header}
                     </span>
@@ -56,7 +56,7 @@ export function TypeCodeGrid({
                     const rowCells = cells.slice(rowIndex * columns, (rowIndex + 1) * columns);
                     return (
                         <Fragment key={`row-${header}`}>
-                            <span className="text-xs font-normal text-voxel-muted">{header}</span>
+                            <span className="text-xs font-normal text-muted">{header}</span>
                             {rowCells.map((cell) => {
                                 const active = cell.code === activeCode;
                                 return (
@@ -84,7 +84,7 @@ export function TypeCodeGrid({
             {description ? (
                 <p
                     data-testid={testId ? `${testId}-description` : undefined}
-                    className="min-w-0 break-words text-xs font-normal text-voxel-muted"
+                    className="min-w-0 break-words text-xs font-normal text-muted"
                 >
                     {description}
                 </p>

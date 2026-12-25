@@ -12,10 +12,10 @@ export function MarketContextViewer({ context }: MarketContextViewerProps) {
     if (!context?.trim()) {
         return (
             <div className="flex flex-col gap-1">
-                <div className="text-sm font-bold uppercase tracking-wider text-slate-400">
+                <div className="text-sm font-bold uppercase tracking-wider text-muted">
                     Market Context (Model Input)
                 </div>
-                <div className="p-3 bg-voxel-trough border border-voxel-bevel-hi rounded-none text-xs font-normal text-voxel-muted italic">
+                <div className="p-3 bg-stone border border-rule rounded text-xs font-normal text-muted italic">
                     Market context was not captured for predictions recorded prior to September 23,
                     2026.
                 </div>
@@ -40,7 +40,7 @@ export function MarketContextViewer({ context }: MarketContextViewerProps) {
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold uppercase tracking-wider text-slate-400">
+                    <span className="text-sm font-bold uppercase tracking-wider text-muted">
                         Market Context (Model Input)
                     </span>
                     <Badge variant="soft" colorScheme="neutral" size="sm">
@@ -69,7 +69,7 @@ export function MarketContextViewer({ context }: MarketContextViewerProps) {
             </div>
 
             {isOpen ? (
-                <pre className="whitespace-pre-wrap break-words font-mono text-xs max-h-96 overflow-y-auto bg-slate-950 border border-slate-800 text-slate-300 p-4 rounded-none select-text leading-relaxed">
+                <pre className="whitespace-pre-wrap break-words font-mono text-xs max-h-96 overflow-y-auto bg-ground border border-rule text-ink p-4 rounded select-text leading-relaxed">
                     {context}
                 </pre>
             ) : (

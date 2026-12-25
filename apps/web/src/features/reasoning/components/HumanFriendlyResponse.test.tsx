@@ -12,7 +12,7 @@ describe('HumanFriendlyResponse — uses design system', () => {
 
         for (const btn of buttons) {
             expect(btn.className).toContain('inline-flex');
-            expect(btn.className).toContain('font-bold');
+            expect(btn.className).toContain('font-medium');
         }
     });
 
@@ -24,7 +24,7 @@ describe('HumanFriendlyResponse — uses design system', () => {
 
         for (const btn of buttons) {
             expect(btn.className).toContain('inline-flex');
-            expect(btn.className).toContain('font-bold');
+            expect(btn.className).toContain('font-medium');
         }
     });
 

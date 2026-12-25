@@ -9,10 +9,10 @@ interface TraderPromptPageProps {
 }
 
 const BACK_LINK_CLASS =
-    'text-xs font-normal text-voxel-ink underline underline-offset-4 hover:text-accent';
+    'text-xs font-normal text-ink underline underline-offset-4 hover:text-accent';
 
 function returnClass(value: number | null): string {
-    if (value === null || !Number.isFinite(value)) return 'text-voxel-muted';
+    if (value === null || !Number.isFinite(value)) return 'text-muted';
     return value >= 0 ? 'text-success' : 'text-danger';
 }
 
@@ -28,7 +28,7 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
     if (result.status !== 'ok') {
         const isUnavailable = result.status === 'unavailable';
         return (
-            <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
+            <div className="min-h-screen bg-ground text-ink">
                 <PageLayout maxWidth="xl" className="flex flex-col gap-6">
                     <ErrorCard
                         title={isUnavailable ? 'Prompt could not be read' : 'Trader not available'}
@@ -51,10 +51,10 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
         prompt.weekStart && prompt.weekEnd ? `${prompt.weekStart} → ${prompt.weekEnd}` : null;
 
     return (
-        <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
+        <div className="min-h-screen bg-ground text-ink">
             <PageLayout maxWidth="xl" className="flex flex-col gap-8">
-                <header className="flex flex-col gap-3 pb-4 border-b-2 border-voxel-bevel-hi">
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted">
+                <header className="flex flex-col gap-3 pb-4 border-b-2 border-rule">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-muted">
                         <span className="text-accent whitespace-nowrap">AI trader</span>
                         {week && <span className="whitespace-nowrap">{week}</span>}
                         <span className="whitespace-nowrap tabular-nums">
@@ -69,7 +69,7 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
                                 key={model.modelName}
                                 className="flex items-baseline gap-1.5 min-w-0 whitespace-nowrap"
                             >
-                                <span className="text-xs font-normal text-voxel-muted">
+                                <span className="text-xs font-normal text-muted">
                                     {model.label}
                                 </span>
                                 <span
@@ -95,7 +95,7 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
                                 <SectionHeading className="text-sm">
                                     What changed this week
                                 </SectionHeading>
-                                <p className="text-xs font-normal text-voxel-muted max-w-prose">
+                                <p className="text-xs font-normal text-muted max-w-prose">
                                     {prompt.changeDescription}
                                 </p>
                             </section>
@@ -103,7 +103,7 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
                         <section className="flex flex-col gap-3" aria-label="Tuned prompt">
                             <SectionHeading className="text-sm">Tuned prompt</SectionHeading>
                             <Card variant="outlined" padding="md">
-                                <pre className="text-xs font-normal font-mono text-voxel-ink whitespace-pre-wrap break-words">
+                                <pre className="text-xs font-normal font-mono text-ink whitespace-pre-wrap break-words">
                                     {prompt.promptText}
                                 </pre>
                             </Card>
@@ -111,7 +111,7 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
                     </>
                 ) : (
                     <Card padding="md">
-                        <p className="text-xs font-normal text-voxel-muted">
+                        <p className="text-xs font-normal text-muted">
                             No active prompt for this track right now.
                         </p>
                     </Card>

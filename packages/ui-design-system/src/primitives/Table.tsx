@@ -2,10 +2,10 @@ import * as React from 'react';
 import { cn } from '../lib/cn';
 
 /**
- * Table primitive.
+ * Editorial Table primitive suite.
  *
- * Composable components for building data tables.
- * Includes: Table, TableHeader, TableBody, TableRow, TableHead, TableCell.
+ * Crisp paper surface, stone header band, 1px hairline dividers,
+ * right-aligned tabular mono numbers, and closed tone overrides.
  */
 
 export interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
@@ -16,7 +16,7 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
     ({ className, containerClassName, children, ...props }, ref) => (
         <div
             className={cn(
-                'overflow-x-auto voxel-trough rounded-none bg-voxel-trough',
+                'overflow-x-auto rounded border border-rule bg-surface',
                 containerClassName,
             )}
         >
@@ -36,11 +36,7 @@ export const TableHeader = React.forwardRef<
     HTMLTableSectionElement,
     React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-    <thead
-        ref={ref}
-        className={cn('bg-voxel-surface border-b border-voxel-bevel-hi', className)}
-        {...props}
-    />
+    <thead ref={ref} className={cn('bg-stone border-b border-rule', className)} {...props} />
 ));
 TableHeader.displayName = 'TableHeader';
 
@@ -48,7 +44,7 @@ export const TableBody = React.forwardRef<
     HTMLTableSectionElement,
     React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-    <tbody ref={ref} className={cn('divide-y divide-voxel-bevel-hi/40', className)} {...props} />
+    <tbody ref={ref} className={cn('divide-y divide-rule', className)} {...props} />
 ));
 TableBody.displayName = 'TableBody';
 
@@ -63,9 +59,9 @@ export const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(
             ref={ref}
             data-inactive={isInactive ? 'true' : undefined}
             className={cn(
-                'transition-colors duration-200',
-                isHoverable && !isInactive && 'hover:bg-voxel-elevated',
-                isInactive && 'opacity-60 text-voxel-muted bg-voxel-trough/30',
+                'transition-colors duration-100',
+                isHoverable && !isInactive && 'hover:bg-parchment',
+                isInactive && 'opacity-65 text-muted bg-parchment/60',
                 className,
             )}
             {...props}
@@ -86,7 +82,7 @@ export const TableHead = React.forwardRef<HTMLTableCellElement, TableHeadProps>(
             <th
                 ref={ref}
                 className={cn(
-                    'px-4 py-3 text-sm font-bold uppercase tracking-wider text-voxel-muted',
+                    'px-4 py-3 text-xs font-medium text-muted',
                     effectiveAlign === 'center' && 'text-center',
                     effectiveAlign === 'right' && 'text-right',
                     className,
@@ -101,13 +97,6 @@ TableHead.displayName = 'TableHead';
 export interface TableCellProps extends React.TdHTMLAttributes<HTMLTableCellElement> {
     align?: 'left' | 'center' | 'right';
     numeric?: boolean;
-    /**
-     * Semantic text colour. The set is closed on purpose: `cn()` is plain clsx,
-     * so a `text-success` / `text-danger` class passed through `className` loses
-     * to the cell's own `text-voxel-ink` in the emitted stylesheet order.
-     * An explicit tone also overrides the muted colour an `isInactive` row sets,
-     * so a vivid cell inside a de-emphasised row must be avoided by the caller.
-     */
     tone?: TableCellTone;
 }
 
@@ -116,9 +105,9 @@ export const TABLE_CELL_TONES = ['positive', 'negative', 'muted'] as const;
 export type TableCellTone = (typeof TABLE_CELL_TONES)[number];
 
 const TONE_CLASSES: Record<TableCellTone, string> = {
-    positive: 'text-success',
-    negative: 'text-danger',
-    muted: 'text-voxel-muted',
+    positive: 'text-pine',
+    negative: 'text-terracotta',
+    muted: 'text-muted',
 };
 
 export const TableCell = React.forwardRef<HTMLTableCellElement, TableCellProps>(
@@ -129,7 +118,7 @@ export const TableCell = React.forwardRef<HTMLTableCellElement, TableCellProps>(
                 ref={ref}
                 className={cn(
                     'px-4 py-3 text-xs transition-colors',
-                    tone ? TONE_CLASSES[tone] : 'text-voxel-ink',
+                    tone ? TONE_CLASSES[tone] : 'text-ink',
                     'font-normal',
                     effectiveAlign === 'center' && 'text-center',
                     effectiveAlign === 'right' && 'text-right font-mono tabular-nums',

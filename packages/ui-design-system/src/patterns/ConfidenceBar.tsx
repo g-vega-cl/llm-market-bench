@@ -9,11 +9,11 @@ export interface ConfidenceBarProps {
 }
 
 const segmentBg: Record<string, string> = {
-    accent: 'bg-accent',
-    success: 'bg-success',
-    danger: 'bg-danger',
+    accent: 'bg-ink',
+    success: 'bg-pine',
+    danger: 'bg-terracotta',
     info: 'bg-info',
-    warning: 'bg-warning',
+    warning: 'bg-amber',
 };
 
 const SEGMENT_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -32,15 +32,10 @@ export function ConfidenceBar({
 
     return (
         <div className={cn('flex items-center gap-2', className)}>
-            <span
-                className={cn(
-                    'text-xs font-normal uppercase tracking-wider',
-                    isHero ? 'text-voxel-ink' : 'text-voxel-muted',
-                )}
-            >
+            <span className={cn('text-xs font-medium', isHero ? 'text-ink' : 'text-muted')}>
                 {label}
             </span>
-            <div className="voxel-trough grid grid-cols-10 gap-0.5 p-1 flex-1 min-w-24 max-w-36">
+            <div className="grid grid-cols-10 gap-0.5 rounded-sm border border-rule bg-stone p-1 flex-1 min-w-24 max-w-36">
                 {SEGMENT_INDICES.map((idx) => {
                     const isFilled = idx < filledSegments;
                     return (
@@ -49,19 +44,14 @@ export function ConfidenceBar({
                             data-testid="confidence-segment"
                             data-filled={isFilled ? 'true' : 'false'}
                             className={cn(
-                                'h-2.5 rounded-none transition-colors',
-                                isFilled ? activeColorClass : 'bg-voxel-surface/50',
+                                'h-2 rounded-sm transition-colors',
+                                isFilled ? activeColorClass : 'bg-rule',
                             )}
                         />
                     );
                 })}
             </div>
-            <span
-                className={cn(
-                    'text-sm font-bold font-mono tabular-nums',
-                    isHero ? 'text-voxel-ink' : 'text-voxel-ink',
-                )}
-            >
+            <span className="text-xs font-medium font-mono tabular-nums text-ink">
                 {clampedValue}%
             </span>
         </div>

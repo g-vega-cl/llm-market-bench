@@ -216,7 +216,7 @@ export function ConceptMap({
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 {/* Tabs - Scrollable on mobile */}
                 <div className="w-full sm:w-auto overflow-x-auto max-w-full whitespace-nowrap scrollbar-none pb-1 sm:pb-0">
-                    <div className="inline-flex gap-2 bg-voxel-trough p-1.5 rounded-none border border-voxel-bevel-hi">
+                    <div className="inline-flex gap-2 bg-stone p-1.5 rounded border border-rule">
                         <Button
                             variant={activeTab === 'trending' ? 'solid' : 'outline'}
                             colorScheme={activeTab === 'trending' ? 'accent' : 'neutral'}
@@ -260,7 +260,7 @@ export function ConceptMap({
                         onChange={(e) => setSearchQuery(e.target.value)}
                         leftAddon={
                             <svg
-                                className="w-4 h-4 text-zinc-400"
+                                className="w-4 h-4 text-muted"
                                 fill="none"
                                 viewBox="0 0 24 24"
                                 stroke="currentColor"
@@ -285,7 +285,7 @@ export function ConceptMap({
                     return (
                         <div
                             key={concept.id}
-                            className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 shadow-sm flex flex-col gap-3 min-w-0 max-w-full"
+                            className="bg-surface border border-rule rounded p-4 shadow-sm flex flex-col gap-3 min-w-0 max-w-full"
                             data-testid={`mobile-concept-card-${concept.id}`}
                         >
                             <Button
@@ -296,14 +296,14 @@ export function ConceptMap({
                                 className="w-full text-left flex items-center justify-between gap-2 select-none"
                                 onClick={() => handleRowClick(concept)}
                             >
-                                <div className="flex items-center gap-2 font-bold text-sm text-voxel-ink min-w-0 flex-1 truncate">
+                                <div className="flex items-center gap-2 font-bold text-sm text-ink min-w-0 flex-1 truncate">
                                     <span
                                         className={`transition-transform duration-200 flex-shrink-0 ${
                                             isExpanded ? 'rotate-90' : ''
                                         }`}
                                     >
                                         <svg
-                                            className="w-4 h-4 text-zinc-400"
+                                            className="w-4 h-4 text-muted"
                                             fill="none"
                                             viewBox="0 0 24 24"
                                             stroke="currentColor"
@@ -325,14 +325,14 @@ export function ConceptMap({
                             </Button>
 
                             {concept.catalyst ? (
-                                <div className="flex flex-col gap-1.5 pt-2 border-t border-voxel-bevel-lo text-xs font-normal">
-                                    <div className="font-bold text-sm text-voxel-ink flex items-center justify-between gap-2">
+                                <div className="flex flex-col gap-1.5 pt-2 border-t border-rule text-xs font-normal">
+                                    <div className="font-bold text-sm text-ink flex items-center justify-between gap-2">
                                         <span className="truncate">
                                             {concept.catalyst.catalyst_title}
                                         </span>
                                         {getStageBadge(concept.catalyst.stage)}
                                     </div>
-                                    <div className="flex items-center justify-between text-voxel-muted font-mono text-xs font-normal">
+                                    <div className="flex items-center justify-between text-muted font-mono text-xs font-normal">
                                         <span>
                                             {concept.catalyst.target_date} (
                                             {concept.catalyst.date_offset_label})
@@ -341,16 +341,16 @@ export function ConceptMap({
                                     </div>
                                 </div>
                             ) : (
-                                <div className="flex items-center justify-between text-xs font-normal text-voxel-muted pt-2 border-t border-voxel-bevel-lo font-mono">
+                                <div className="flex items-center justify-between text-xs font-normal text-muted pt-2 border-t border-rule font-mono">
                                     <div>
                                         <span>Mentions: </span>
-                                        <span className="font-bold text-voxel-ink">
+                                        <span className="font-bold text-ink">
                                             {concept.mention_count}
                                         </span>
                                     </div>
                                     <div>
                                         <span>Velocity: </span>
-                                        <span className="font-bold text-voxel-ink">
+                                        <span className="font-bold text-ink">
                                             {concept.velocity_score.toFixed(2)}
                                         </span>
                                     </div>
@@ -358,7 +358,7 @@ export function ConceptMap({
                             )}
 
                             {isExpanded && (
-                                <div className="pt-2 border-t border-voxel-bevel-lo min-w-0">
+                                <div className="pt-2 border-t border-rule min-w-0">
                                     <ConceptDetails
                                         concept={concept}
                                         fetchMemoriesFn={fetchMemoriesFn}
@@ -373,7 +373,7 @@ export function ConceptMap({
                     );
                 })}
                 {processedConcepts.length === 0 && (
-                    <div className="py-12 text-center text-xs font-normal text-voxel-muted bg-voxel-surface border border-voxel-bevel-hi rounded-none">
+                    <div className="py-12 text-center text-xs font-normal text-muted bg-surface border border-rule rounded">
                         No concepts found matching your filters.
                     </div>
                 )}
@@ -417,7 +417,7 @@ export function ConceptMap({
                                                     }`}
                                                 >
                                                     <svg
-                                                        className="w-4 h-4 text-voxel-muted group-hover:text-voxel-ink"
+                                                        className="w-4 h-4 text-muted group-hover:text-ink"
                                                         fill="none"
                                                         viewBox="0 0 24 24"
                                                         stroke="currentColor"
@@ -467,7 +467,7 @@ export function ConceptMap({
                                     </TableRow>
 
                                     {isExpanded && (
-                                        <TableRow isHoverable={false} className="bg-voxel-trough">
+                                        <TableRow isHoverable={false} className="bg-stone">
                                             <TableCell
                                                 colSpan={activeTab === 'keep-an-eye' ? 5 : 4}
                                                 className="py-4"
@@ -531,10 +531,10 @@ function ConceptDetails({
     });
 
     return (
-        <div className="flex flex-col gap-6 bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 shadow-sm animate-fade-in min-w-0 max-w-full overflow-hidden">
+        <div className="flex flex-col gap-6 bg-surface border border-rule rounded p-4 shadow-sm animate-fade-in min-w-0 max-w-full overflow-hidden">
             {/* Catalyst Radar Box if linked catalyst exists */}
             {concept.catalyst && (
-                <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-none flex flex-col gap-2">
+                <div className="p-3.5 bg-amber-tint border border-amber/30 rounded flex flex-col gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-bold text-accent flex items-center gap-1.5">
                             Catalyst Radar: {concept.catalyst.catalyst_title}
@@ -544,61 +544,61 @@ function ConceptDetails({
                             {getImpactBadge(concept.catalyst.impact)}
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-4 text-xs font-normal text-voxel-muted font-mono">
+                    <div className="flex flex-wrap items-center gap-4 text-xs font-normal text-muted font-mono">
                         <div>
-                            <span className="font-bold text-voxel-muted">Target Date:</span>{' '}
+                            <span className="font-bold text-muted">Target Date:</span>{' '}
                             {concept.catalyst.target_date} ({concept.catalyst.date_offset_label})
                         </div>
                         <div>
-                            <span className="font-bold text-voxel-muted">Relevance:</span>{' '}
+                            <span className="font-bold text-muted">Relevance:</span>{' '}
                             {Math.round(concept.catalyst.similarity * 100)}% Match
                         </div>
                         {concept.catalyst.related_tickers &&
                             concept.catalyst.related_tickers.length > 0 && (
                                 <div>
-                                    <span className="font-bold text-voxel-muted">Tickers:</span>{' '}
+                                    <span className="font-bold text-muted">Tickers:</span>{' '}
                                     {concept.catalyst.related_tickers.join(', ')}
                                 </div>
                             )}
                     </div>
                     {concept.catalyst.memory_content && (
-                        <p className="text-xs font-normal text-voxel-ink pt-1.5 border-t border-amber-500/20 m-0">
+                        <p className="text-xs font-normal text-ink pt-1.5 border-t border-amber/20 m-0">
                             {concept.catalyst.memory_content}
                         </p>
                     )}
                 </div>
             )}
             {/* Top row: Metrics */}
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 sm:gap-6 pb-4 border-b border-voxel-bevel-lo items-stretch">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 sm:gap-6 pb-4 border-b border-rule items-stretch">
                 <div className="flex flex-col gap-1">
-                    <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider block">
+                    <span className="text-sm font-bold text-muted uppercase tracking-wider block">
                         Timeline Activity
                     </span>
-                    <div className="text-xs font-normal text-voxel-ink">
-                        <span className="font-bold text-voxel-muted">First Seen:</span>{' '}
+                    <div className="text-xs font-normal text-ink">
+                        <span className="font-bold text-muted">First Seen:</span>{' '}
                         {formatDate(concept.first_mention_at)}
                     </div>
-                    <div className="text-xs font-normal text-voxel-ink">
-                        <span className="font-bold text-voxel-muted">Last Seen:</span>{' '}
+                    <div className="text-xs font-normal text-ink">
+                        <span className="font-bold text-muted">Last Seen:</span>{' '}
                         {formatDate(concept.last_mention_at)}
                     </div>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                    <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider block">
+                    <span className="text-sm font-bold text-muted uppercase tracking-wider block">
                         Lifespan Duration
                     </span>
-                    <div className="text-xs font-normal text-voxel-ink">
-                        <span className="font-bold text-voxel-muted">Duration Active:</span>{' '}
+                    <div className="text-xs font-normal text-ink">
+                        <span className="font-bold text-muted">Duration Active:</span>{' '}
                         {getDurationDays(concept.first_mention_at, concept.last_mention_at)} days
                     </div>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                    <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider block">
+                    <span className="text-sm font-bold text-muted uppercase tracking-wider block">
                         Semantic Coordinates
                     </span>
-                    <div className="text-xs font-normal text-voxel-muted font-mono">
+                    <div className="text-xs font-normal text-muted font-mono">
                         X: {concept.pca_x?.toFixed(4) ?? 'N/A'}, Y:{' '}
                         {concept.pca_y?.toFixed(4) ?? 'N/A'}
                     </div>
@@ -607,12 +607,12 @@ function ConceptDetails({
 
             {/* Bottom Section: Related Memories */}
             <div className="flex flex-col gap-3 pt-2">
-                <span className="text-sm font-bold text-zinc-400 uppercase tracking-wider block">
+                <span className="text-sm font-bold text-muted uppercase tracking-wider block">
                     Sources & Related Memories
                 </span>
 
                 {isLoading && (
-                    <div className="py-4 text-center text-xs font-normal text-voxel-muted animate-pulse">
+                    <div className="py-4 text-center text-xs font-normal text-muted animate-pulse">
                         Loading related memories...
                     </div>
                 )}
@@ -624,7 +624,7 @@ function ConceptDetails({
                 )}
 
                 {!isLoading && !error && (!memories || memories.length === 0) && (
-                    <div className="py-4 text-center text-xs font-normal text-voxel-muted">
+                    <div className="py-4 text-center text-xs font-normal text-muted">
                         No related memories found.
                     </div>
                 )}
@@ -638,7 +638,7 @@ function ConceptDetails({
                             return (
                                 <div
                                     key={memory.id}
-                                    className="p-3 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex flex-col md:flex-row md:items-start justify-between gap-4 transition-all hover:bg-voxel-elevated min-w-0 max-w-full"
+                                    className="p-3 bg-stone border border-rule rounded flex flex-col md:flex-row md:items-start justify-between gap-4 transition-all hover:bg-parchment min-w-0 max-w-full"
                                 >
                                     <div className="flex flex-col gap-1.5 flex-1 min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap">
@@ -661,12 +661,12 @@ function ConceptDetails({
                                                 {matchPercentage}% Match
                                             </Badge>
                                             {memory.created_at && (
-                                                <span className="text-xs font-normal text-zinc-400 font-mono">
+                                                <span className="text-xs font-normal text-muted font-mono">
                                                     {formatDate(memory.created_at)}
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-xs font-normal text-voxel-ink leading-relaxed break-words m-0">
+                                        <p className="text-xs font-normal text-ink leading-relaxed break-words m-0">
                                             {memory.content}
                                         </p>
                                     </div>

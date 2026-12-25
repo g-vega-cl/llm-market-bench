@@ -94,7 +94,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
                     .ticks(5)
                     .tickFormat((d) => d3.timeFormat('%b %d')(d as Date)),
             )
-            .attr('color', '#94a3b8')
+            .attr('color', '#5c586e')
             .selectAll('text')
             .attr('class', 'text-xs font-normal')
             .attr('dy', '1em');
@@ -102,7 +102,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
         // Left Y Axis (Correlation)
         g.append('g')
             .call(d3.axisLeft(yLeft).ticks(5).tickFormat(d3.format('.1f')))
-            .attr('color', '#3b82f6') // Blue axis
+            .attr('color', '#2b5b84') // Blue axis
             .selectAll('text')
             .attr('class', 'text-xs font-normal');
 
@@ -112,7 +112,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
             .attr('y', -45)
             .attr('x', -height / 2)
             .attr('text-anchor', 'middle')
-            .attr('class', 'text-sm font-bold uppercase tracking-wider fill-blue-400')
+            .attr('class', 'text-sm font-bold uppercase tracking-wider fill-info')
             .text('Correlation (Pearson)');
 
         // Right Y Axis (Returns)
@@ -124,7 +124,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
                     .ticks(5)
                     .tickFormat((d) => `${d}%`),
             )
-            .attr('color', '#10b981') // Green axis
+            .attr('color', '#166534') // Green axis
             .selectAll('text')
             .attr('class', 'text-xs font-normal');
 
@@ -134,7 +134,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
             .attr('y', -width - 45)
             .attr('x', height / 2)
             .attr('text-anchor', 'middle')
-            .attr('class', 'text-sm font-bold uppercase tracking-wider fill-emerald-400')
+            .attr('class', 'text-sm font-bold uppercase tracking-wider fill-pine')
             .text('90D Trailing Return (%)');
 
         // Zero-correlation marker line
@@ -143,7 +143,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
             .attr('x2', width)
             .attr('y1', yLeft(0))
             .attr('y2', yLeft(0))
-            .attr('stroke', '#94a3b8')
+            .attr('stroke', '#5c586e')
             .attr('stroke-width', 1.5)
             .attr('stroke-dasharray', '3,3')
             .attr('opacity', 0.4);
@@ -262,7 +262,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
     const displayPoint = hoveredPoint || (data.length > 0 ? data[data.length - 1] : null);
 
     const getCorrelationColor = (val: number | null) => {
-        if (val === null) return 'text-voxel-muted';
+        if (val === null) return 'text-muted';
         const absVal = Math.abs(val);
         if (absVal < 0.35) return 'text-success'; // Highly uncorrelated
         if (val < 0) return 'text-info'; // Diversifier
@@ -272,14 +272,14 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
     return (
         <div
             ref={containerRef}
-            className="relative w-full overflow-hidden bg-voxel-surface border border-voxel-bevel-hi rounded-none p-6 shadow-sm flex flex-col gap-6"
+            className="relative w-full overflow-hidden bg-surface border border-rule rounded p-6 shadow-sm flex flex-col gap-6"
         >
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex flex-col gap-1">
-                    <h4 className="text-sm font-bold tracking-tight text-voxel-ink uppercase">
+                    <h4 className="text-sm font-bold tracking-tight text-ink uppercase">
                         Weekly Correlation & Returns Timeline
                     </h4>
-                    <p className="text-xs font-normal text-voxel-muted">
+                    <p className="text-xs font-normal text-muted">
                         Pearson correlation coefficient (solid) against 90-day returns of {tickerA}{' '}
                         and {tickerB} (dashed).
                     </p>
@@ -288,29 +288,29 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
                 {/* Custom styled legend */}
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-bold">
                     <div className="flex items-center gap-2">
-                        <span className="w-4 h-1 rounded-none bg-gradient-to-r from-blue-500 to-purple-500" />
-                        <span className="text-voxel-ink">Correlation</span>
+                        <span className="w-4 h-1 rounded bg-gradient-to-r from-blue-500 to-purple-500" />
+                        <span className="text-ink">Correlation</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <span className="w-4 h-0.5 border-t-2 border-dashed border-emerald-500" />
-                        <span className="font-mono text-voxel-ink">{tickerA} Return</span>
+                        <span className="w-4 h-0.5 border-t-2 border-dashed border-pine" />
+                        <span className="font-mono text-ink">{tickerA} Return</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <span className="w-4 h-0.5 border-t-2 border-dashed border-amber-500" />
-                        <span className="font-mono text-voxel-ink">{tickerB} Return</span>
+                        <span className="w-4 h-0.5 border-t-2 border-dashed border-amber" />
+                        <span className="font-mono text-ink">{tickerB} Return</span>
                     </div>
                 </div>
             </div>
 
             {/* Premium Cursor Metrics Status Board (Defaults to latest week in timeline) */}
             {displayPoint && (
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4 p-4 bg-voxel-trough border border-voxel-bevel-hi rounded-none shadow-inner font-sans animate-scale-in items-stretch">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4 p-4 bg-stone border border-rule rounded shadow-inner font-sans animate-scale-in items-stretch">
                     {/* Run Date */}
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                        <span className="text-sm font-bold uppercase tracking-wider text-muted">
                             Timeline Week
                         </span>
-                        <span className="text-sm font-bold text-voxel-ink uppercase">
+                        <span className="text-sm font-bold text-ink uppercase">
                             {new Date(displayPoint.run_date).toLocaleDateString('en-US', {
                                 month: 'short',
                                 day: 'numeric',
@@ -322,7 +322,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
 
                     {/* Pearson / Spearman Correlation */}
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                        <span className="text-sm font-bold uppercase tracking-wider text-muted">
                             Pearson / Spearman
                         </span>
                         <span className="text-sm font-bold font-mono">
@@ -331,8 +331,8 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
                                     ? displayPoint.pearson_corr.toFixed(3)
                                     : 'N/A'}
                             </span>
-                            <span className="text-voxel-muted mx-1">/</span>
-                            <span className="text-voxel-muted">
+                            <span className="text-muted mx-1">/</span>
+                            <span className="text-muted">
                                 {displayPoint.spearman_corr !== null
                                     ? displayPoint.spearman_corr.toFixed(3)
                                     : 'N/A'}
@@ -342,7 +342,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
 
                     {/* Asset A return */}
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted truncate">
+                        <span className="text-sm font-bold uppercase tracking-wider text-muted truncate">
                             {tickerA} ({etfDescriptions[tickerA] || 'ETF'})
                         </span>
                         <span
@@ -359,15 +359,15 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
 
                     {/* Asset B return */}
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted truncate">
+                        <span className="text-sm font-bold uppercase tracking-wider text-muted truncate">
                             {tickerB} ({etfDescriptions[tickerB] || 'ETF'})
                         </span>
                         <span
                             className={`text-sm font-bold font-mono ${
                                 displayPoint.returns_b_90d !== null &&
                                 displayPoint.returns_b_90d >= 0
-                                    ? 'text-emerald-500'
-                                    : 'text-red-500'
+                                    ? 'text-pine'
+                                    : 'text-terracotta'
                             }`}
                         >
                             {formatReturn(displayPoint.returns_b_90d)}

@@ -57,7 +57,7 @@ function PredictionTableRow({ pred }: { pred: DailyPrediction }) {
                         {isCorrect ? '✓ Correct' : '✗ Incorrect'}
                     </span>
                 ) : (
-                    <span className="text-voxel-muted">Pending</span>
+                    <span className="text-muted">Pending</span>
                 )}
             </TableCell>
             <TableCell tone="muted" className="font-mono">
@@ -100,7 +100,7 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
                             DeepSeek Flash Sandbox
                         </Badge>
                     </div>
-                    <p className="text-xs font-normal text-voxel-muted">
+                    <p className="text-xs font-normal text-muted">
                         Temporal sandbox audit of S&P 500 (SPY) daily open-to-close predictions and
                         weekly prompt mutations.
                     </p>
@@ -109,13 +109,13 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
                 <div className="flex gap-2 flex-wrap">
                     <Link
                         to="/daily-predictions"
-                        className="voxel-btn bg-voxel-surface text-voxel-ink px-4 py-2 text-sm font-bold no-underline hover:text-accent transition-colors"
+                        className="rounded border border-rule bg-surface px-4 py-2 text-sm font-medium text-ink no-underline hover:bg-parchment transition-colors duration-100"
                     >
                         ← Live Predictions
                     </Link>
                     <Link
                         to="/autoresearch-backtest"
-                        className="voxel-btn bg-voxel-surface text-voxel-ink px-4 py-2 text-sm font-bold no-underline hover:text-accent transition-colors"
+                        className="rounded border border-rule bg-surface px-4 py-2 text-sm font-medium text-ink no-underline hover:bg-parchment transition-colors duration-100"
                     >
                         Portfolio Backtests →
                     </Link>
@@ -124,63 +124,63 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
 
             {/* Metrics Overview Cards */}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4 items-stretch min-w-0">
-                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded-none">
-                    <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded">
+                    <div className="text-sm font-bold uppercase tracking-wider text-muted">
                         Backtest Directional Accuracy
                     </div>
-                    <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
+                    <div className="text-sm font-bold font-mono text-ink tabular-nums">
                         {accuracyPct}%
                     </div>
-                    <div className="text-xs font-normal text-voxel-muted">
+                    <div className="text-xs font-normal text-muted">
                         {correctCount} / {totalEvaluated} correct predictions
                     </div>
                 </Card>
 
-                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded-none">
-                    <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded">
+                    <div className="text-sm font-bold uppercase tracking-wider text-muted">
                         Conviction Score
                     </div>
-                    <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
+                    <div className="text-sm font-bold font-mono text-ink tabular-nums">
                         {convictionScore}
                     </div>
-                    <div className="text-xs font-normal text-voxel-muted">
+                    <div className="text-xs font-normal text-muted">
                         Calibrated confidence · 50 = coin flip
                     </div>
                 </Card>
 
-                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded-none">
-                    <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded">
+                    <div className="text-sm font-bold uppercase tracking-wider text-muted">
                         Backtest Runs Logged
                     </div>
-                    <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
+                    <div className="text-sm font-bold font-mono text-ink tabular-nums">
                         {initialPredictions.length}
                     </div>
-                    <div className="text-xs font-normal text-voxel-muted">
+                    <div className="text-xs font-normal text-muted">
                         Model: DeepSeek Flash (`deepseek-flash`)
                     </div>
                 </Card>
 
-                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded-none">
-                    <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                <Card className="p-5 flex flex-col justify-between gap-2 h-full rounded">
+                    <div className="text-sm font-bold uppercase tracking-wider text-muted">
                         Prompt Experiments
                     </div>
                     <div className="text-sm font-bold font-mono text-accent tabular-nums">
                         {experiments.length}
                     </div>
-                    <div className="text-xs font-normal text-voxel-muted">
+                    <div className="text-xs font-normal text-muted">
                         Mutated strategy variants tracked
                     </div>
                 </Card>
             </div>
 
             {/* Backtest Predictions Log */}
-            <Card className="p-6 flex flex-col gap-4 rounded-none min-w-0">
-                <div className="text-sm font-bold text-voxel-ink uppercase tracking-wider">
+            <Card className="p-6 flex flex-col gap-4 rounded min-w-0">
+                <div className="text-sm font-bold text-ink uppercase tracking-wider">
                     Historical Backtest Predictions Log
                 </div>
 
                 {initialPredictions.length === 0 ? (
-                    <div className="voxel-trough p-6 text-center text-xs font-normal text-voxel-muted">
+                    <div className="paper-slot p-6 text-center text-xs font-normal text-muted">
                         No backtest predictions found.
                     </div>
                 ) : (
@@ -209,20 +209,20 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
             </Card>
 
             {/* Backtest Prompt Experiments Arena */}
-            <Card className="p-6 flex flex-col gap-4 rounded-none min-w-0">
-                <div className="text-sm font-bold text-voxel-ink uppercase tracking-wider">
+            <Card className="p-6 flex flex-col gap-4 rounded min-w-0">
+                <div className="text-sm font-bold text-ink uppercase tracking-wider">
                     Backtest Prompt Experiments Arena
                 </div>
 
                 {experiments.length === 0 ? (
-                    <div className="voxel-trough p-6 text-center text-xs font-normal text-voxel-muted">
+                    <div className="paper-slot p-6 text-center text-xs font-normal text-muted">
                         No prompt experiments recorded in backtest database.
                     </div>
                 ) : (
                     <div className="flex flex-wrap gap-6 items-start min-w-0 w-full">
                         {/* Variant List Sidebar */}
                         <div className="w-full flex-1 basis-72 min-w-0 flex flex-col gap-2">
-                            <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                            <div className="text-sm font-bold uppercase tracking-wider text-muted">
                                 Variant Lineage
                             </div>
                             <div className="flex flex-col gap-2 max-h-96 overflow-y-auto pr-1 min-w-0">
@@ -240,7 +240,7 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
                                             <div className="text-sm font-bold break-all">
                                                 {exp.variant_tag}
                                             </div>
-                                            <div className="text-xs font-normal text-voxel-muted mt-1">
+                                            <div className="text-xs font-normal text-muted mt-1">
                                                 {exp.status.toUpperCase()} •{' '}
                                                 {exp.experiment_type || 'incremental'}
                                             </div>
@@ -255,10 +255,10 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
                             {selectedExperiment && (
                                 <div className="min-w-0 flex flex-col gap-4">
                                     <div className="flex justify-between items-center flex-wrap gap-2 min-w-0">
-                                        <h3 className="text-sm font-bold text-voxel-ink break-all m-0">
+                                        <h3 className="text-sm font-bold text-ink break-all m-0">
                                             Variant: {selectedExperiment.variant_tag}
                                         </h3>
-                                        <span className="text-xs font-normal text-voxel-muted">
+                                        <span className="text-xs font-normal text-muted">
                                             Created:{' '}
                                             {formatEasternShortDateWithYear(
                                                 selectedExperiment.created_at,
@@ -341,11 +341,11 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
 
                                                     if (!isSplit) {
                                                         return (
-                                                            <div className="p-4 voxel-trough rounded-none flex flex-col gap-2 min-w-0">
-                                                                <div className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                                                            <div className="p-4 paper-slot rounded flex flex-col gap-2 min-w-0">
+                                                                <div className="text-sm font-bold uppercase tracking-wider text-muted">
                                                                     The Predictor Prompt
                                                                 </div>
-                                                                <pre className="whitespace-pre-wrap break-words font-mono text-xs max-h-96 overflow-y-auto m-0 text-voxel-ink">
+                                                                <pre className="whitespace-pre-wrap break-words font-mono text-xs max-h-96 overflow-y-auto m-0 text-ink">
                                                                     {
                                                                         selectedExperiment.prompt_content
                                                                     }
@@ -357,41 +357,41 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
                                                     return (
                                                         <div className="flex flex-col gap-4 min-w-0">
                                                             {header && (
-                                                                <div className="p-4 voxel-trough rounded-none flex flex-col gap-2 min-w-0">
-                                                                    <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                                                                <div className="p-4 paper-slot rounded flex flex-col gap-2 min-w-0">
+                                                                    <div className="text-sm font-bold text-muted uppercase tracking-wider">
                                                                         Frozen System Header
                                                                     </div>
-                                                                    <pre className="whitespace-pre-wrap break-words font-mono text-xs text-voxel-muted max-h-48 overflow-y-auto m-0">
+                                                                    <pre className="whitespace-pre-wrap break-words font-mono text-xs text-muted max-h-48 overflow-y-auto m-0">
                                                                         {header}
                                                                     </pre>
                                                                 </div>
                                                             )}
 
-                                                            <div className="p-4 voxel-card rounded-none flex flex-col gap-2 min-w-0">
+                                                            <div className="p-4 paper-card rounded flex flex-col gap-2 min-w-0">
                                                                 <div className="flex items-center justify-between">
                                                                     <div className="text-sm font-bold text-success uppercase tracking-wider">
                                                                         Mutable Analytical
                                                                         Strategies
                                                                     </div>
-                                                                    <span className="text-sm text-success px-2 py-0.5 rounded-none font-mono font-bold voxel-trough">
+                                                                    <span className="text-sm text-success px-2 py-0.5 rounded font-mono font-bold paper-slot">
                                                                         v
                                                                         {
                                                                             selectedExperiment.variant_tag
                                                                         }
                                                                     </span>
                                                                 </div>
-                                                                <pre className="whitespace-pre-wrap break-words font-mono text-xs text-voxel-ink max-h-96 overflow-y-auto m-0">
+                                                                <pre className="whitespace-pre-wrap break-words font-mono text-xs text-ink max-h-96 overflow-y-auto m-0">
                                                                     {mutable}
                                                                 </pre>
                                                             </div>
 
                                                             {footer && (
-                                                                <div className="p-4 voxel-trough rounded-none flex flex-col gap-2 min-w-0">
-                                                                    <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                                                                <div className="p-4 paper-slot rounded flex flex-col gap-2 min-w-0">
+                                                                    <div className="text-sm font-bold text-muted uppercase tracking-wider">
                                                                         Frozen Output Format &
                                                                         Schema
                                                                     </div>
-                                                                    <pre className="whitespace-pre-wrap break-words font-mono text-xs text-voxel-muted max-h-48 overflow-y-auto m-0">
+                                                                    <pre className="whitespace-pre-wrap break-words font-mono text-xs text-muted max-h-48 overflow-y-auto m-0">
                                                                         {footer}
                                                                     </pre>
                                                                 </div>

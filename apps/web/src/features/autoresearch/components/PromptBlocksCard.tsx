@@ -95,7 +95,7 @@ export function PromptBlocksCard({
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
                     <SectionHeading>Modular Reasoning & Discipline Blocks</SectionHeading>
-                    <p className="text-xs text-voxel-muted">
+                    <p className="text-xs text-muted">
                         Structured trading disciplines dynamically toggled by the meta-researcher to
                         enforce risk control.
                     </p>
@@ -109,15 +109,15 @@ export function PromptBlocksCard({
 
             {/* Block Delta */}
             {hasDelta && (
-                <div className="p-4 bg-voxel-canvas rounded-none border border-voxel-bevel-hi flex flex-col gap-3">
-                    <h4 className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="p-4 bg-ground rounded border border-rule flex flex-col gap-3">
+                    <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
                         Discipline Evolution (Pivot Delta)
                     </h4>
                     <div className="flex flex-wrap gap-2">
                         {added.map((blockId) => (
                             <div
                                 key={blockId}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-normal rounded-none min-w-0"
+                                className="inline-flex items-center gap-1.5 px-3 py-1 bg-pine-tint text-pine border border-pine/20 text-xs font-normal rounded min-w-0"
                             >
                                 <span className="font-mono break-all">+ {blockId}</span>
                                 <span className="text-xs font-normal opacity-85 shrink-0">
@@ -128,7 +128,7 @@ export function PromptBlocksCard({
                         {removed.map((blockId) => (
                             <div
                                 key={blockId}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 bg-rose-500/10 text-rose-400 border border-rose-500/20 text-xs font-normal rounded-none line-through min-w-0"
+                                className="inline-flex items-center gap-1.5 px-3 py-1 bg-terracotta-tint text-terracotta border border-terracotta/20 text-xs font-normal rounded line-through min-w-0"
                             >
                                 <span className="font-mono break-all">- {blockId}</span>
                                 <span className="text-xs font-normal opacity-85 shrink-0">
@@ -150,35 +150,35 @@ export function PromptBlocksCard({
                     return (
                         <div
                             key={block.id}
-                            className={`p-4 rounded-none h-full border transition-all duration-200 flex flex-col justify-between gap-2 min-w-0 overflow-hidden ${
+                            className={`p-4 rounded h-full border transition-all duration-200 flex flex-col justify-between gap-2 min-w-0 overflow-hidden ${
                                 isEnabled
-                                    ? 'bg-voxel-trough border-voxel-bevel-hi'
-                                    : 'bg-voxel-canvas/40 border-voxel-bevel-lo opacity-40'
-                            } ${isNew ? 'ring-1 ring-emerald-500/30 border-emerald-500/30' : ''}`}
+                                    ? 'bg-stone border-rule'
+                                    : 'bg-ground/60 border-rule opacity-40'
+                            } ${isNew ? 'ring-1 ring-emerald-500/30 border-pine/30' : ''}`}
                         >
                             <div className="flex flex-col gap-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
                                     <span
-                                        className={`font-mono text-sm font-bold break-words ${isEnabled ? 'text-voxel-ink' : 'text-voxel-muted line-through'}`}
+                                        className={`font-mono text-sm font-bold break-words ${isEnabled ? 'text-ink' : 'text-muted line-through'}`}
                                     >
                                         {block.title}
                                     </span>
                                     {isEnabled ? (
-                                        <span className="text-emerald-400 text-xs font-normal flex items-center gap-1 shrink-0">
+                                        <span className="text-pine text-xs font-normal flex items-center gap-1 shrink-0">
                                             ✓{' '}
                                             {isNew && (
-                                                <span className="text-xs bg-success text-voxel-trough px-1 py-0.5 rounded-none font-sans font-normal uppercase">
+                                                <span className="text-xs bg-success text-on-ink px-1 py-0.5 rounded font-sans font-normal uppercase">
                                                     new
                                                 </span>
                                             )}
                                         </span>
                                     ) : (
-                                        <span className="text-voxel-muted text-xs font-normal shrink-0">
+                                        <span className="text-muted text-xs font-normal shrink-0">
                                             ✗
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-xs font-normal text-voxel-muted leading-normal break-words">
+                                <p className="text-xs font-normal text-muted leading-normal break-words">
                                     {block.desc}
                                 </p>
                             </div>

@@ -17,7 +17,7 @@ export function drawGridAndAxes(
         .attr('x2', width)
         .attr('y1', (d) => yScale(d))
         .attr('y2', (d) => yScale(d))
-        .attr('stroke', '#23322a')
+        .attr('stroke', '#e5e0d5')
         .attr('stroke-dasharray', '2,2')
         .attr('stroke-width', 1);
 
@@ -31,7 +31,7 @@ export function drawGridAndAxes(
         .call(yAxis)
         .call((sel) => sel.select('.domain').remove())
         .selectAll('text')
-        .attr('fill', '#93a79d')
+        .attr('fill', '#5c586e')
         .attr('font-size', '10px')
         .attr('font-family', 'ui-monospace, monospace');
 }
@@ -52,7 +52,7 @@ export function drawVolumeBars(
         .attr('y', (d) => yVolScale(d.volume))
         .attr('width', xScale.bandwidth())
         .attr('height', (d) => plotHeight - yVolScale(d.volume))
-        .attr('fill', (d) => (d.close >= d.open ? '#244837' : '#4a2825'))
+        .attr('fill', (d) => (d.close >= d.open ? '#bbf7d0' : '#fecaca'))
         .attr('opacity', 0.6);
 }
 
@@ -72,7 +72,7 @@ export function drawCandlesticks(
         .attr('x2', (d) => (xScale(d.time) ?? 0) + xScale.bandwidth() / 2)
         .attr('y1', (d) => yScale(d.high))
         .attr('y2', (d) => yScale(d.low))
-        .attr('stroke', (d) => (d.close >= d.open ? '#68d391' : '#e56b55'))
+        .attr('stroke', (d) => (d.close >= d.open ? '#166534' : '#b8371f'))
         .attr('stroke-width', 1.5);
 
     g.selectAll('rect.candlestick-body')
@@ -84,7 +84,7 @@ export function drawCandlesticks(
         .attr('y', (d) => yScale(Math.max(d.open, d.close)))
         .attr('width', xScale.bandwidth())
         .attr('height', (d) => Math.max(3, Math.abs(yScale(d.open) - yScale(d.close))))
-        .attr('fill', (d) => (d.close >= d.open ? '#68d391' : '#e56b55'))
+        .attr('fill', (d) => (d.close >= d.open ? '#166534' : '#b8371f'))
         .attr('stroke', (d) => (d.close >= d.open ? '#48bb78' : '#c53030'))
         .attr('stroke-width', 1)
         .style('cursor', 'crosshair')
@@ -203,8 +203,8 @@ function renderMarkerTriangle(
     markerGroup
         .append('path')
         .attr('d', trianglePath)
-        .attr('fill', isBuy ? '#68d391' : '#e56b55')
-        .attr('stroke', isSelected ? '#f59e0b' : '#101713')
+        .attr('fill', isBuy ? '#166534' : '#b8371f')
+        .attr('stroke', isSelected ? '#92400e' : '#ffffff')
         .attr('stroke-width', isSelected ? 2.5 : 1.5);
 }
 
@@ -233,7 +233,7 @@ export function updateMarkerSelection(
 
     el.select('path')
         .attr('d', trianglePath)
-        .attr('stroke', isSelected ? '#f59e0b' : '#101713')
+        .attr('stroke', isSelected ? '#92400e' : '#ffffff')
         .attr('stroke-width', isSelected ? 2.5 : 1.5);
 }
 

@@ -89,11 +89,11 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
     }
 
     return (
-        <div className="min-h-svh bg-voxel-canvas text-voxel-ink">
+        <div className="min-h-svh bg-ground text-ink">
             <PageLayout className="flex flex-col gap-6">
                 <header className="flex flex-col gap-2">
                     <SectionHeading>LLM Research Audit Trail</SectionHeading>
-                    <p className="max-w-3xl text-xs font-normal leading-relaxed text-voxel-muted">
+                    <p className="max-w-3xl text-xs font-normal leading-relaxed text-muted">
                         Exact prompts, tool calls, and parsed responses recorded for each model run.
                     </p>
                 </header>
@@ -101,7 +101,7 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                 {/* Filters Row (Tabs + Model Dropdown) */}
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="min-w-0 max-w-full overflow-x-auto">
-                        <div className="flex w-fit min-w-max gap-2 rounded-none bg-voxel-trough p-1.5">
+                        <div className="flex w-fit min-w-max gap-2 rounded bg-stone p-1.5">
                             {categories.map((cat) => (
                                 <Button
                                     key={cat}
@@ -114,7 +114,7 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                                             category: cat,
                                         });
                                     }}
-                                    className="whitespace-nowrap rounded-none text-sm font-bold uppercase tracking-wider"
+                                    className="whitespace-nowrap rounded text-sm font-bold uppercase tracking-wider"
                                 >
                                     {cat}
                                 </Button>
@@ -155,7 +155,7 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                                 });
                             };
                             return (
-                                // biome-ignore lint/a11y/useSemanticElements: design-variant-budget bans raw button tags and Button's .voxel-btn bevels override selection borders.
+                                // biome-ignore lint/a11y/useSemanticElements: design-variant-budget bans raw button tags in apps/web.
                                 <div
                                     key={log.id}
                                     role="button"
@@ -168,34 +168,34 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                                             selectLog();
                                         }
                                     }}
-                                    className={`flex w-full cursor-pointer flex-col gap-2 rounded-none p-4 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40 ${
+                                    className={`flex w-full cursor-pointer flex-col gap-2 rounded p-4 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40 ${
                                         isSelected
-                                            ? 'border-l-2 border-accent bg-voxel-elevated'
-                                            : 'border-l-2 border-transparent bg-voxel-surface hover:bg-voxel-elevated'
+                                            ? 'border-l-2 border-accent bg-parchment'
+                                            : 'border-l-2 border-transparent bg-surface hover:bg-parchment'
                                     }`}
                                 >
                                     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                                         <Badge variant="soft" size="sm" colorScheme="neutral">
                                             {log.task_type}
                                         </Badge>
-                                        <span className="whitespace-nowrap font-mono text-xs font-normal tabular-nums text-voxel-muted">
+                                        <span className="whitespace-nowrap font-mono text-xs font-normal tabular-nums text-muted">
                                             {log.created_at
                                                 ? formatEasternShortTime(log.created_at)
                                                 : '-'}
                                         </span>
                                     </div>
-                                    <span className="text-sm font-bold leading-tight text-voxel-ink">
+                                    <span className="text-sm font-bold leading-tight text-ink">
                                         {log.metadata?.ticker || 'Global Analysis'}
                                     </span>
                                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                         <span
                                             aria-hidden="true"
-                                            className="h-1.5 w-1.5 shrink-0 rounded-none bg-accent"
+                                            className="h-1.5 w-1.5 shrink-0 rounded bg-accent"
                                         />
-                                        <span className="min-w-0 truncate text-xs font-normal uppercase tracking-wider text-voxel-muted">
+                                        <span className="min-w-0 truncate text-xs font-normal uppercase tracking-wider text-muted">
                                             {log.model_provider}
                                         </span>
-                                        <span className="min-w-0 truncate text-xs font-normal uppercase tracking-wider text-voxel-muted">
+                                        <span className="min-w-0 truncate text-xs font-normal uppercase tracking-wider text-muted">
                                             {`• ${log.model_name}`}
                                         </span>
                                     </div>
@@ -204,7 +204,7 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                         })}
 
                         {(!filteredLogs || filteredLogs.length === 0) && !isFetching && (
-                            <div className="rounded-none bg-voxel-trough p-6 text-center text-xs font-normal text-voxel-muted">
+                            <div className="rounded bg-stone p-6 text-center text-xs font-normal text-muted">
                                 No logs found for this category.
                             </div>
                         )}
@@ -219,14 +219,14 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                                     posthog.capture('reasoning_load_more_clicked');
                                 }}
                                 isLoading={isFetchingNextPage}
-                                className="w-full rounded-none text-sm font-bold"
+                                className="w-full rounded text-sm font-bold"
                             >
                                 Load More
                             </Button>
                         )}
 
                         {!hasNextPage && filteredLogs && filteredLogs.length > 0 && (
-                            <p className="py-2 text-center text-xs font-normal uppercase tracking-wider text-voxel-muted">
+                            <p className="py-2 text-center text-xs font-normal uppercase tracking-wider text-muted">
                                 End of reasoning traces
                             </p>
                         )}
@@ -235,7 +235,7 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                     </div>
 
                     {/* Trace viewer */}
-                    <div className="voxel-card w-full flex-[3] basis-96 min-w-0 flex flex-col gap-6 rounded-none p-6">
+                    <div className="paper-card w-full flex-[3] basis-96 min-w-0 flex flex-col gap-6 rounded p-6">
                         {!selectedLog ? (
                             <EmptyState
                                 title="No trace selected"
@@ -243,10 +243,10 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                             />
                         ) : (
                             <>
-                                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-voxel-bevel-hi pb-4">
+                                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rule pb-4">
                                     <div className="flex min-w-0 flex-col gap-2">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <h2 className="text-sm font-bold tracking-tight text-voxel-ink">
+                                            <h2 className="text-sm font-bold tracking-tight text-ink">
                                                 {selectedLog.metadata?.ticker ||
                                                     selectedLog.task_type}
                                             </h2>
@@ -254,7 +254,7 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                                                 Audit Mode
                                             </Badge>
                                         </div>
-                                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 bg-voxel-trough px-2 py-1 font-mono text-xs font-normal text-voxel-muted">
+                                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 bg-stone px-2 py-1 font-mono text-xs font-normal text-muted">
                                             <span className="break-all">
                                                 UUID: {selectedLog.id}
                                             </span>

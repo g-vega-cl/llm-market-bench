@@ -36,9 +36,6 @@ vi.mock('~/features/portfolios/api/fetch-portfolios', () => ({
 vi.mock('~/features/portfolios/components/BenchmarkSelector', () => ({
     BENCHMARK_OPTIONS: [{ ticker: 'SPY' }, { ticker: 'QQQ' }, { ticker: 'DIA' }],
 }));
-vi.mock('@llm-market-bench/ui-design-system', () => ({
-    resolveAtmospherePhase: () => 'day',
-}));
 vi.mock('~/lib/seo', () => ({
     seo: (args: { description?: string }) => [
         { name: 'description', content: args.description ?? '' },

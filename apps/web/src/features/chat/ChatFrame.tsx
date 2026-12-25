@@ -27,7 +27,7 @@ export const CHAT_INPUT_PLACEHOLDER = 'Ask about a stock ticker, memory, or mark
  * suggestion grid down the page.
  */
 export const CHAT_INPUT_BOX_CLASS =
-    'w-full h-24 overflow-y-auto resize-none rounded-none border border-voxel-bevel-hi bg-voxel-trough px-3 py-2 text-xs text-voxel-ink placeholder:text-voxel-muted outline-none transition-colors focus:border-accent disabled:opacity-50';
+    'w-full h-24 overflow-y-auto resize-none rounded border border-rule bg-stone px-3 py-2 text-xs text-ink placeholder:text-muted outline-none transition-colors focus:border-accent disabled:opacity-50';
 
 /** Mirrors `EXPOSED_CHAT_READ_TOOLS` in the server-only `chat-tools.ts`. */
 export const CHAT_TOOL_COUNT = 6;
@@ -49,7 +49,7 @@ export const CHAT_META_LINE = CHAT_META_SEGMENTS.join(' · ');
 /** Page blocks: status row, chat surface, suggestion grid. */
 export const CHAT_SHELL_CLASS = 'flex w-full flex-col gap-6';
 
-const CHAT_CARD_BASE = 'flex flex-col rounded-none border border-voxel-bevel-hi bg-voxel-surface';
+const CHAT_CARD_BASE = 'flex flex-col rounded border border-rule bg-surface';
 
 /**
  * Geometry of the chat surface.
@@ -94,18 +94,16 @@ export function SendIcon() {
  */
 export function ChatStatusRow({ children }: { children?: React.ReactNode }) {
     return (
-        <div className="flex flex-col gap-2 rounded-none border border-voxel-bevel-hi bg-voxel-surface px-4 py-3">
+        <div className="flex flex-col gap-2 rounded border border-rule bg-surface px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-3">
                     <span
                         aria-hidden="true"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none border border-voxel-bevel-hi bg-voxel-elevated font-mono text-sm font-bold text-accent"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-rule bg-parchment font-mono text-sm font-bold text-accent"
                     >
                         AI
                     </span>
-                    <h2 className="truncate text-sm font-bold text-voxel-ink">
-                        Benchify AI Gateway
-                    </h2>
+                    <h2 className="truncate text-sm font-bold text-ink">Benchify AI Gateway</h2>
                 </div>
                 {children}
             </div>
@@ -113,7 +111,7 @@ export function ChatStatusRow({ children }: { children?: React.ReactNode }) {
                 {CHAT_META_SEGMENTS.map((segment, index) => (
                     <span
                         key={segment}
-                        className="whitespace-nowrap text-xs font-normal text-voxel-muted"
+                        className="whitespace-nowrap text-xs font-normal text-muted"
                     >
                         {index > 0 ? `· ${segment}` : segment}
                     </span>
@@ -137,7 +135,7 @@ export function ChatFrameSkeleton({ isFullPage }: { isFullPage: boolean }) {
     return (
         <div className={CHAT_SHELL_CLASS}>
             {/* The live region is this span alone, not the frame: the frame is removed wholesale
-                on hydration, so an aria-busy region would defer its announcement forever. */}
+ on hydration, so an aria-busy region would defer its announcement forever. */}
             <span role="status" aria-live="polite" className="sr-only">
                 Loading conversation
             </span>
@@ -162,7 +160,7 @@ export function ChatFrameSkeleton({ isFullPage }: { isFullPage: boolean }) {
             <div className={chatFrameClass(isFullPage, false)} data-chat-card>
                 {/* The terminal is client-only, so without JS the card would stay empty forever. */}
                 <noscript>
-                    <div className="border-b border-voxel-bevel-hi bg-voxel-trough px-4 py-3 text-xs font-normal text-voxel-muted">
+                    <div className="border-b border-rule bg-stone px-4 py-3 text-xs font-normal text-muted">
                         This terminal needs JavaScript. Enable it to load your conversation and ask
                         questions.
                     </div>
@@ -176,7 +174,7 @@ export function ChatFrameSkeleton({ isFullPage }: { isFullPage: boolean }) {
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <span className="text-xs font-normal uppercase text-voxel-muted">
+                        <span className="text-xs font-normal uppercase text-muted">
                             <span className="text-transparent select-none">Attach DB context</span>
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
@@ -199,14 +197,14 @@ export function ChatFrameSkeleton({ isFullPage }: { isFullPage: boolean }) {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-normal text-voxel-muted">
+                        <span className="text-xs font-normal text-muted">
                             <span className="text-transparent select-none">
                                 Reads trades, memories, briefings, and execution logs. Ctrl + Enter
                                 sends.
                             </span>
                         </span>
                         <div className="ml-auto flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-normal text-voxel-muted">
+                            <span className="text-xs font-normal text-muted">
                                 <span className="text-transparent select-none">
                                     Read-only SQL · Safe mode
                                 </span>
@@ -229,7 +227,7 @@ export function ChatFrameSkeleton({ isFullPage }: { isFullPage: boolean }) {
 
             {isFullPage && (
                 <div className="flex flex-col gap-4" aria-hidden="true">
-                    <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                    <span className="text-sm font-bold uppercase tracking-wider text-muted">
                         <span className="text-transparent select-none">Suggested inquiries</span>
                     </span>
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-stretch gap-4">

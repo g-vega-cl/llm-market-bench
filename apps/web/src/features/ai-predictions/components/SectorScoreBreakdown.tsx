@@ -197,19 +197,19 @@ export function SectorScoreBreakdown({
             : null;
 
     return (
-        <Card className="p-6 space-y-6 bg-slate-900/60 border-slate-800">
+        <Card className="p-6 space-y-6 bg-surface border-rule">
             {/* Header: Headline Score and Delta */}
-            <div className="flex flex-wrap justify-between items-start gap-4 border-b border-voxel-bevel-hi pb-6">
+            <div className="flex flex-wrap justify-between items-start gap-4 border-b border-rule pb-6">
                 <div className="flex flex-col gap-1">
                     <div className="flex items-center gap-3">
                         <SectionHeading>Sector Ratchet Score & Math Audit</SectionHeading>
-                        <span className="font-mono text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-none">
+                        <span className="font-mono text-xs text-pine bg-pine-tint border border-pine/30 px-2 py-0.5 rounded">
                             {experiment.variant_tag.toLowerCase().startsWith('v')
                                 ? experiment.variant_tag
                                 : `v${experiment.variant_tag}`}
                         </span>
                     </div>
-                    <p className="text-xs font-normal text-voxel-muted">
+                    <p className="text-xs font-normal text-muted">
                         Multi-pillar evaluation balancing relative percentile rank, S&P alpha
                         capture, and conviction-weighted confidence calibration.
                     </p>
@@ -218,12 +218,12 @@ export function SectorScoreBreakdown({
                 <div className="flex items-center gap-4">
                     {deltaVsBaseline !== null && (
                         <div className="flex flex-col items-end">
-                            <span className="text-sm uppercase font-bold text-voxel-muted">
+                            <span className="text-sm uppercase font-bold text-muted">
                                 vs Baseline
                             </span>
                             <span
                                 className={`font-mono text-sm font-bold ${
-                                    deltaVsBaseline >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                    deltaVsBaseline >= 0 ? 'text-pine' : 'text-terracotta'
                                 }`}
                             >
                                 {deltaVsBaseline >= 0 ? '+' : ''}
@@ -232,13 +232,13 @@ export function SectorScoreBreakdown({
                         </div>
                     )}
 
-                    <div className="flex flex-col items-end pl-4 border-l border-voxel-bevel-hi">
-                        <span className="text-sm uppercase font-bold text-voxel-muted">
+                    <div className="flex flex-col items-end pl-4 border-l border-rule">
+                        <span className="text-sm uppercase font-bold text-muted">
                             Ratchet Score
                         </span>
                         <span
                             className={`font-mono text-sm font-bold ${
-                                metrics.score >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                metrics.score >= 0 ? 'text-pine' : 'text-terracotta'
                             }`}
                         >
                             {metrics.score.toFixed(2)}
@@ -248,27 +248,27 @@ export function SectorScoreBreakdown({
             </div>
 
             {/* Formula Substitution Bar */}
-            <div className="p-4 bg-voxel-trough rounded-none border border-voxel-bevel-hi font-mono text-xs font-normal flex flex-col gap-2 text-voxel-ink">
-                <div className="text-sm uppercase font-sans font-bold text-voxel-muted tracking-wider">
+            <div className="p-4 bg-stone rounded border border-rule font-mono text-xs font-normal flex flex-col gap-2 text-ink">
+                <div className="text-sm uppercase font-sans font-bold text-muted tracking-wider">
                     Formula Substitution
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-sm font-bold leading-relaxed">
-                    <span className="text-voxel-muted font-normal">Score = 0.90 ×</span>
-                    <span className="text-emerald-400">
+                    <span className="text-muted font-normal">Score = 0.90 ×</span>
+                    <span className="text-pine">
                         {metrics.basePercentile.toFixed(1)}%ile (Base)
                     </span>
-                    <span className="text-voxel-muted font-normal">+</span>
-                    <span className="text-teal-400">
+                    <span className="text-muted font-normal">+</span>
+                    <span className="text-info">
                         {metrics.alphaBonus >= 0 ? '+' : ''}
                         {metrics.alphaBonus.toFixed(2)}% (Alpha)
                     </span>
-                    <span className="text-voxel-muted font-normal">+ 0.10 ×</span>
+                    <span className="text-muted font-normal">+ 0.10 ×</span>
                     <span className="text-accent">
                         {metrics.convictionNorm.toFixed(1)} (Conviction)
                     </span>
-                    <span className="text-voxel-muted font-normal">=</span>
+                    <span className="text-muted font-normal">=</span>
                     <span
-                        className={`font-bold ${metrics.score >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}
+                        className={`font-bold ${metrics.score >= 0 ? 'text-pine' : 'text-terracotta'}`}
                     >
                         {metrics.score.toFixed(2)} pts
                     </span>
@@ -280,48 +280,46 @@ export function SectorScoreBreakdown({
                 <MetricTile
                     label="Relative Percentile Rank"
                     value={
-                        <span className="font-mono text-emerald-400">
+                        <span className="font-mono text-pine">
                             {metrics.basePercentile.toFixed(1)}%
                         </span>
                     }
-                    className="bg-slate-950/60 border-slate-800"
+                    className="bg-stone border-rule"
                 />
                 <MetricTile
                     label="S&P Alpha Bonus"
                     value={
-                        <span className="font-mono text-teal-400">
+                        <span className="font-mono text-info">
                             +{metrics.alphaBonus.toFixed(2)}%
                         </span>
                     }
-                    className="bg-slate-950/60 border-slate-800"
+                    className="bg-stone border-rule"
                 />
                 <MetricTile
                     label="Conviction Score"
                     value={
                         <span
                             className={`font-mono ${
-                                metrics.convictionNorm >= 50 ? 'text-emerald-400' : 'text-rose-400'
+                                metrics.convictionNorm >= 50 ? 'text-pine' : 'text-terracotta'
                             }`}
                         >
                             {metrics.convictionNorm.toFixed(1)}
                         </span>
                     }
-                    className="bg-slate-950/60 border-slate-800"
+                    className="bg-stone border-rule"
                 />
                 <MetricTile
                     label="Brier (diagnostic)"
                     value={
-                        <span className="font-mono text-voxel-muted">
-                            {metrics.meanBrier.toFixed(4)}
-                        </span>
+                        <span className="font-mono text-muted">{metrics.meanBrier.toFixed(4)}</span>
                     }
-                    className="bg-slate-950/60 border-slate-800"
+                    className="bg-stone border-rule"
                 />
             </div>
 
             {/* Sample Warning if low N */}
             {metrics.predictionsEvaluated > 0 && metrics.predictionsEvaluated < 5 && (
-                <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-none text-amber-300 text-xs font-normal shadow-sm flex items-center gap-2">
+                <div className="p-3 bg-amber-tint border border-amber/30 rounded text-amber text-xs font-normal shadow-sm flex items-center gap-2">
                     <span>
                         Low sample window ({metrics.predictionsEvaluated} predictions evaluated).
                         Scores stabilize with $N \ge 5$.
@@ -330,7 +328,7 @@ export function SectorScoreBreakdown({
             )}
 
             {/* Collapsible Methodology Guide */}
-            <div className="border-t border-slate-800/80 pt-4">
+            <div className="border-t border-rule pt-4">
                 <Button
                     type="button"
                     variant="outline"
@@ -344,7 +342,7 @@ export function SectorScoreBreakdown({
                 </Button>
 
                 {showGuide && (
-                    <div className="mt-3 p-4 bg-voxel-canvas border border-voxel-bevel-hi rounded-none text-xs font-normal text-voxel-muted flex flex-col gap-2 leading-relaxed font-sans animate-fade-in">
+                    <div className="mt-3 p-4 bg-ground border border-rule rounded text-xs font-normal text-muted flex flex-col gap-2 leading-relaxed font-sans animate-fade-in">
                         <p>
                             <strong>1. Relative Percentile Score:</strong> Averages the percentile
                             performance of the predicted best sector, worst sector, and uncorrelated

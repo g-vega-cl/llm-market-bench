@@ -3,9 +3,6 @@ import { cn } from '../lib/cn';
 
 /**
  * MetricTile pattern.
- *
- * A small stat card with an icon/emoji, label, and value.
- * Used for detail cards inside trade activity, portfolio views, etc.
  */
 
 export interface MetricTileProps {
@@ -19,19 +16,15 @@ export function MetricTile({ icon, label, value, className }: MetricTileProps) {
     return (
         <div
             className={cn(
-                'voxel-trough rounded-none p-3 hover:bg-voxel-elevated transition-colors flex flex-col justify-between gap-1',
+                'rounded border border-rule bg-stone p-3 hover:bg-parchment transition-colors flex flex-col justify-between gap-1',
                 className,
             )}
         >
             <div className="flex items-center gap-1.5">
-                {icon && <span className="text-sm">{icon}</span>}
-                <span className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
-                    {label}
-                </span>
+                {icon && <span className="text-xs text-muted">{icon}</span>}
+                <span className="text-xs font-medium text-muted">{label}</span>
             </div>
-            <div className="text-sm font-bold text-voxel-ink text-display tabular-nums">
-                {value}
-            </div>
+            <div className="text-sm font-medium font-mono tabular-nums text-ink">{value}</div>
         </div>
     );
 }

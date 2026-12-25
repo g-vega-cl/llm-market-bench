@@ -1,575 +1,298 @@
 /**
- * App-specific styles for the LLM Market Bench web app.
+ * App-specific styles for the Benchify web app.
  *
- * This file contains app-specific animations and utilities.
- * Design system tokens are defined here via @theme inline because
- * Tailwind v4 requires @theme to be in the main CSS entry when bundled
- * with Vite. The canonical token definitions live in
- * @llm-market-bench/ui-design-system/src/theme/globals.css for reference.
+ * Canonical editorial design system tokens (FT Alphaville + NYT + Apple).
+ * Single-theme light warm newsprint palette with Instrument Serif, Inter,
+ * and JetBrains Mono.
  */
 
 @import "tailwindcss";
-@import "./cedar-ridge.css";
 @source "../../../../packages/ui-design-system/src";
 
 @theme inline {
   /* Typography */
-  --font-display: "Space Grotesk", system-ui, sans-serif;
-  --font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-headline: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Matcha & Cedar / Cheddar Voxel Tokens */
-  --color-voxel-canvas: #141c18;
-  --color-voxel-surface: #1d2822;
-  --color-voxel-elevated: #26362e;
-  --color-voxel-trough: #101713;
-  --color-voxel-bevel-hi: #3f574a;
-  --color-voxel-bevel-lo: #090d0b;
-  --color-voxel-ink: #f2ead3;
-  --color-voxel-muted: #9eb0a3;
+  /* Editorial Paper Palette */
+  --color-ground: #fdfcf9;
+  --color-parchment: #faf6ee;
+  --color-stone: #f5f2eb;
+  --color-surface: #ffffff;
+  --color-ink: #1e1b2e;
+  --color-on-ink: #fdfcf9;
+  --color-muted: #5c586e;
+  --color-rule: #e5e0d5;
 
-  /* Semantic color tokens (Matcha & Cedar / Cheddar) */
-  --color-accent: #f0a830;
-  --color-accent-hover: #d99220;
-  --color-accent-light: #fdf3d7;
-  --color-accent-dark: #3a280a;
-  --color-accent-ink: #101713;
+  /* Primary Interactive Accent (= deep ink) */
+  --color-accent: #1e1b2e;
+  --color-accent-hover: #3a3552;
+  --color-accent-tint: #f5f2eb;
+  --color-accent-ink: #fdfcf9;
 
-  --color-success: #68d391;
-  --color-success-light: #dcfce7;
-  --color-success-dark: #102a1b;
+  /* Financial & Statistical Semantic Colors */
+  --color-pine: #166534;
+  --color-pine-tint: #ecfdf5;
+  --color-terracotta: #b8371f;
+  --color-terracotta-tint: #fef2f2;
+  --color-amber: #92400e;
+  --color-amber-tint: #fffbeb;
+  --color-info: #2b5b84;
+  --color-info-tint: #eff6ff;
 
-  --color-danger: #e56b55;
-  --color-danger-light: #fee2e2;
-  --color-danger-dark: #381510;
+  /* Semantic Aliases */
+  --color-success: #166534;
+  --color-success-tint: #ecfdf5;
+  --color-success-dark: #14532d;
+  --color-danger: #b8371f;
+  --color-danger-tint: #fef2f2;
+  --color-danger-dark: #7f1d1d;
+  --color-warning: #92400e;
+  --color-warning-tint: #fffbeb;
+  --color-warning-dark: #78350f;
+  --color-info-dark: #1e3a5f;
 
-  --color-info: #7ab89e;
-  --color-info-light: #e0f2ea;
-  --color-info-dark: #142e23;
+  /* Editorial Print-Ink Chart Series */
+  --color-chart-spy: #1e1b2e;
+  --color-chart-1: #166534;
+  --color-chart-2: #2b5b84;
+  --color-chart-3: #9b2c2c;
+  --color-chart-4: #b45309;
+  --color-chart-5: #6b3fa0;
+  --color-chart-muted: #a39e93;
 
-  --color-warning: #f0a830;
-  --color-warning-light: #fef9c3;
-  --color-warning-dark: #3a280a;
-
-  --color-void-900: #1d2822;
-  --color-void-950: #141c18;
-
-  --color-steel-400: #9eb0a3;
-  --color-steel-500: #769181;
-  --color-steel-600: #3f574a;
-
-  /* Map zinc ramp to Warm Matcha & Cedar / Tatami Cream so all legacy views harmonize */
-  --color-zinc-50: #f8f4e8;
-  --color-zinc-100: #f2ead3;
-  --color-zinc-200: #dcd8c8;
-  --color-zinc-300: #c2cfc5;
-  --color-zinc-400: #9eb0a3;
-  --color-zinc-500: #769181;
-  --color-zinc-600: #597565;
-  --color-zinc-700: #3f574a;
-  --color-zinc-800: #26362e;
-  --color-zinc-900: #1d2822;
-  --color-zinc-950: #141c18;
-
-  /* Legacy physical colors mapped to Matcha & Cedar equivalents */
-  --color-electric-blue-50: #fdf3d7;
-  --color-electric-blue-100: #fae6b1;
-  --color-electric-blue-200: #f6d482;
-  --color-electric-blue-300: #f3c155;
-  --color-electric-blue-400: #f0a830;
-  --color-electric-blue-500: #f0a830;
-  --color-electric-blue-600: #d99220;
-  --color-electric-blue-700: #b87714;
-  --color-electric-blue-800: #8f5b0f;
-  --color-electric-blue-900: #66400a;
-  --color-electric-blue-950: #3a280a;
-
-  --color-neon-green-50: #f0fdf4;
-  --color-neon-green-100: #dcfce7;
-  --color-neon-green-200: #bbf7d0;
-  --color-neon-green-300: #86efac;
-  --color-neon-green-400: #68d391;
-  --color-neon-green-500: #68d391;
-  --color-neon-green-600: #48bb78;
-  --color-neon-green-700: #2f855a;
-  --color-neon-green-800: #276749;
-  --color-neon-green-900: #22543d;
-  --color-neon-green-950: #102a1b;
-
-  --color-alert-red-50: #fef2f2;
-  --color-alert-red-100: #fee2e2;
-  --color-alert-red-200: #fecaca;
-  --color-alert-red-300: #f29b8b;
-  --color-alert-red-400: #eb826f;
-  --color-alert-red-500: #e56b55;
-  --color-alert-red-600: #cc523d;
-  --color-alert-red-700: #a83f2d;
-  --color-alert-red-800: #823022;
-  --color-alert-red-900: #5c2218;
-  --color-alert-red-950: #381510;
-
-  --color-deep-purple-50: #e0f2ea;
-  --color-deep-purple-100: #c2e5d6;
-  --color-deep-purple-200: #a3d8c2;
-  --color-deep-purple-300: #8ec7af;
-  --color-deep-purple-400: #7ab89e;
-  --color-deep-purple-500: #64a389;
-  --color-deep-purple-600: #4f8770;
-  --color-deep-purple-700: #3d6b58;
-  --color-deep-purple-800: #2c4f40;
-  --color-deep-purple-900: #1e362c;
-  --color-deep-purple-950: #142e23;
-
-  --color-cyber-yellow-50: #fefce8;
-  --color-cyber-yellow-100: #fef9c3;
-  --color-cyber-yellow-200: #fef08a;
-  --color-cyber-yellow-300: #f6c967;
-  --color-cyber-yellow-400: #f3b84b;
-  --color-cyber-yellow-500: #f0a830;
-  --color-cyber-yellow-600: #d99220;
-  --color-cyber-yellow-700: #a16207;
-  --color-cyber-yellow-800: #854d0e;
-  --color-cyber-yellow-900: #713f12;
-  --color-cyber-yellow-950: #3a280a;
-
-  /* Motion tokens (awe): one easing + duration vocabulary for UI motion. */
+  /* Motion tokens */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-press: 100ms;
-  --dur-fade: 120ms;
+  --dur-fade: 150ms;
   --dur-state: 200ms;
 }
 
 @layer base {
-    html {
-        color-scheme: dark;
-        font-family: var(--font-body);
-        background-color: var(--color-voxel-canvas);
-        color: var(--color-voxel-ink);
-    }
+  html {
+    color-scheme: light;
+    font-family: var(--font-body);
+    background-color: var(--color-ground);
+    color: var(--color-ink);
+  }
 
-    body {
-        font-family: var(--font-body);
-        background-color: var(--color-voxel-canvas);
-        color: var(--color-voxel-ink);
-    }
+  body {
+    font-family: var(--font-body);
+    background-color: var(--color-ground);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-    h1,
-    h2,
-    h3,
-    h4,
-    h5,
-    h6 {
-        font-family: var(--font-display);
-    }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-headline);
+  }
 
-    code,
-    kbd,
-    samp,
-    pre {
-        font-family: var(--font-mono);
-    }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
 
-    * {
-        border-color: var(--color-voxel-bevel-hi);
-    }
+  * {
+    border-color: var(--color-rule);
+  }
 
-    .using-mouse * {
-        outline: none !important;
-    }
+  .using-mouse * {
+    outline: none !important;
+  }
 }
 
 @layer utilities {
-    /* Voxel 3D Tactile Surface Utilities */
-    .voxel-card {
-        background-color: var(--color-voxel-surface);
-        border-top: 2px solid var(--color-voxel-bevel-hi);
-        border-left: 2px solid var(--color-voxel-bevel-hi);
-        border-right: 2px solid var(--color-voxel-bevel-lo);
-        border-bottom: 2px solid var(--color-voxel-bevel-lo);
-        box-shadow: 4px 4px 0px var(--color-voxel-bevel-lo);
-    }
+  /* Editorial surface helpers */
+  .paper-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    border-radius: 6px;
+  }
 
-    /* A card that is currently selected (e.g. plotted on the chart). Declared
-       after .voxel-card on purpose: both live in this layer, so the later
-       selector is the one that paints. */
-    .voxel-card.is-plotted {
-        background-color: var(--color-voxel-elevated);
-    }
+  .paper-card.is-plotted {
+    background-color: var(--color-stone);
+    border-color: var(--color-ink);
+  }
 
-    .voxel-trough {
-        background-color: var(--color-voxel-trough);
-        border-top: 2px solid var(--color-voxel-bevel-lo);
-        border-left: 2px solid var(--color-voxel-bevel-lo);
-        border-right: 2px solid var(--color-voxel-bevel-hi);
-        border-bottom: 2px solid var(--color-voxel-bevel-hi);
-    }
+  .paper-slot {
+    background-color: var(--color-stone);
+    border: 1px solid var(--color-rule);
+    border-radius: 6px;
+  }
 
-    .voxel-btn {
-        border-top: 2px solid var(--color-voxel-bevel-hi);
-        border-left: 2px solid var(--color-voxel-bevel-hi);
-        border-right: 2px solid var(--color-voxel-bevel-lo);
-        border-bottom: 2px solid var(--color-voxel-bevel-lo);
-        box-shadow: 2px 2px 0px var(--color-voxel-bevel-lo);
-        transition:
-            transform var(--dur-press) var(--ease-out),
-            box-shadow var(--dur-press) var(--ease-out),
-            background-color var(--dur-fade) ease;
-    }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 
-    .voxel-btn:active:not(:disabled) {
-        transform: translate(2px, 2px);
-        box-shadow: 0px 0px 0px var(--color-voxel-bevel-lo);
-    }
+  /* 5-Tier Editorial Typography Utilities */
+  .type-display {
+    font-family: var(--font-display);
+    font-size: clamp(1.875rem, 4vw, 2.75rem);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-weight: 400;
+  }
 
-    /* The hero CTA: same bevel, heavier offset, so it reads as a physical block
-       on a photographic background rather than a flat rectangle. */
-    .voxel-btn--hero {
-        box-shadow: 5px 5px 0px var(--color-voxel-bevel-lo),
-            0 0 0 2px var(--color-accent-dark);
-        transition:
-            transform var(--dur-press) var(--ease-out),
-            box-shadow var(--dur-press) var(--ease-out),
-            background-color var(--dur-fade) ease;
-    }
+  .type-headline {
+    font-family: var(--font-headline);
+    font-size: 1.75rem;
+    line-height: 2.125rem;
+    letter-spacing: -0.01em;
+    font-weight: 400;
+  }
 
-    @media (hover: hover) and (pointer: fine) {
-        .voxel-btn--hero:hover:not(:disabled) {
-            transform: translate(-1px, -1px);
-            box-shadow: 6px 6px 0px var(--color-voxel-bevel-lo),
-                0 0 0 2px var(--color-accent-dark);
-        }
-    }
+  .type-headline-md {
+    font-family: var(--font-headline);
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+    letter-spacing: 0em;
+    font-weight: 400;
+  }
 
-    .voxel-btn--hero:active:not(:disabled) {
-        transform: translate(3px, 3px);
-        box-shadow: 1px 1px 0px var(--color-voxel-bevel-lo),
-            0 0 0 2px var(--color-accent-dark);
-    }
+  .type-title {
+    font-family: var(--font-body);
+    font-size: 1rem;
+    line-height: 1.375rem;
+    font-weight: 600;
+  }
 
-    .home-hero-heading {
-        text-shadow:
-            0 2px 14px rgba(8, 16, 14, 0.72),
-            0 1px 0 rgba(8, 16, 14, 0.9);
-    }
+  .type-label {
+    font-family: var(--font-body);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    font-weight: 500;
+  }
 
-    .home-hero-copy {
-        text-shadow: 0 1px 10px rgba(8, 16, 14, 0.78);
-    }
+  .type-label-sm {
+    font-family: var(--font-body);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+  }
 
-    /* Living Scene Stage: Matcha & Cedar atmospheric sky phases + opaque scrim */
-    .voxel-dot-matrix {
-        background-image: radial-gradient(
-            rgba(242, 234, 211, 0.25) 1px,
-            transparent 1px
-        );
-        background-size: 20px 20px;
-    }
+  .type-body {
+    font-family: var(--font-body);
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+    font-weight: 400;
+  }
 
-    .scene-atmosphere-dawn {
-        background:
-            linear-gradient(
-                180deg,
-                rgba(9, 18, 16, 0.58) 0%,
-                rgba(9, 18, 16, 0.48) 44%,
-                rgba(9, 18, 16, 0.56) 66%,
-                rgba(8, 16, 14, 0) 86%
-            ),
-            radial-gradient(
-                ellipse 65% 55% at 50% 84%,
-                rgba(236, 164, 124, 0.25) 0%,
-                rgba(214, 148, 112, 0.09) 48%,
-                rgba(214, 148, 112, 0) 100%
-            ),
-            linear-gradient(
-                180deg,
-                #101c1a 0%,
-                #1b2f2b 24%,
-                #2d4d45 46%,
-                #5c7a6e 66%,
-                #9e8d7b 80%,
-                #cfa07a 90%,
-                #263832 100%
-            );
-    }
+  .type-body-sm {
+    font-family: var(--font-body);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+  }
 
-    .scene-atmosphere-daylight {
-        background:
-            linear-gradient(
-                180deg,
-                rgba(10, 22, 19, 0.60) 0%,
-                rgba(10, 22, 19, 0.48) 44%,
-                rgba(10, 22, 19, 0.52) 66%,
-                rgba(8, 16, 14, 0) 86%
-            ),
-            radial-gradient(
-                ellipse 65% 55% at 50% 84%,
-                rgba(182, 224, 198, 0.22) 0%,
-                rgba(138, 192, 162, 0.08) 48%,
-                rgba(138, 192, 162, 0) 100%
-            ),
-            linear-gradient(
-                180deg,
-                #11221e 0%,
-                #1a352f 24%,
-                #285248 48%,
-                #3f7264 68%,
-                #6b9a87 82%,
-                #9abca8 92%,
-                #233d35 100%
-            );
-    }
+  .type-mono-lg {
+    font-family: var(--font-mono);
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
 
-    .scene-atmosphere-dusk {
-        background:
-            linear-gradient(
-                180deg,
-                rgba(8, 16, 14, 0.56) 0%,
-                rgba(8, 16, 14, 0.44) 44%,
-                rgba(8, 16, 14, 0.50) 66%,
-                rgba(8, 16, 14, 0) 86%
-            ),
-            radial-gradient(
-                ellipse 65% 55% at 50% 84%,
-                rgba(240, 184, 108, 0.22) 0%,
-                rgba(214, 162, 102, 0.08) 48%,
-                rgba(214, 162, 102, 0) 100%
-            ),
-            linear-gradient(
-                180deg,
-                #0c1715 0%,
-                #142622 24%,
-                #23413b 45%,
-                #45675f 64%,
-                #819587 78%,
-                #b59a78 88%,
-                #22332e 100%
-            );
-    }
+  .type-mono {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
 
-    .scene-atmosphere-after-hours {
-        background:
-            linear-gradient(
-                180deg,
-                rgba(4, 9, 8, 0.56) 0%,
-                rgba(4, 9, 8, 0.32) 44%,
-                rgba(4, 9, 8, 0.22) 66%,
-                rgba(8, 16, 14, 0) 86%
-            ),
-            radial-gradient(
-                ellipse 65% 55% at 50% 84%,
-                rgba(116, 184, 162, 0.16) 0%,
-                rgba(72, 132, 116, 0.06) 48%,
-                rgba(72, 132, 116, 0) 100%
-            ),
-            linear-gradient(
-                180deg,
-                #060c0b 0%,
-                #0b1614 26%,
-                #122420 50%,
-                #1c3530 72%,
-                #294840 86%,
-                #35574d 94%,
-                #101d1a 100%
-            );
-    }
+  .type-mono-sm {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
 
-    /* Semi-opaque Matcha scrim protecting CTAs over animated scenes (zero backdrop-blur) */
-    .scene-scrim {
-        background-color: rgba(20, 28, 24, 0.88);
-    }
+  .text-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
 
-    @media (prefers-reduced-motion: reduce) {
-        .scene-backdrop,
-        .scene-backdrop * {
-            animation: none !important;
-            transition: none !important;
-        }
-    }
+  .text-mono {
+    font-family: var(--font-mono);
+  }
 
-    .voxel-badge {
-        border-top: 1px solid var(--color-voxel-bevel-hi);
-        border-left: 1px solid var(--color-voxel-bevel-hi);
-        border-right: 1px solid var(--color-voxel-bevel-lo);
-        border-bottom: 1px solid var(--color-voxel-bevel-lo);
+  /* Animation Utilities */
+  @keyframes state-fade-in {
+    from {
+      opacity: 0;
     }
-    /* Animation Utilities */
-    .animate-slow-fade {
-        animation: fade 1s ease-in-out;
-    }
+  }
 
-    .animate-stagger-1 {
-        animation-delay: 100ms;
+  @keyframes arena-exit-ping {
+    0%,
+    100% {
+      opacity: 1;
     }
-
-    .animate-stagger-2 {
-        animation-delay: 200ms;
+    50% {
+      opacity: 0.3;
     }
+  }
 
-    .animate-stagger-3 {
-        animation-delay: 300ms;
-    }
+  .header-stat-swap,
+  .tape-enter {
+    animation: state-fade-in var(--dur-fade) var(--ease-out) both;
+  }
 
-    .animate-stagger-4 {
-        animation-delay: 400ms;
-    }
+  .arena-exit-ping {
+    animation: arena-exit-ping 450ms var(--ease-in-out) 1;
+  }
 
-    .animate-stagger-5 {
-        animation-delay: 500ms;
-    }
+  .arena-curve-fade {
+    transition: opacity var(--dur-state) var(--ease-out);
+  }
 
-    @keyframes fade {
-        from {
-            opacity: 0;
-            transform: translateY(20px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-
-    @keyframes slide-up {
-        from {
-            opacity: 0;
-            transform: translateY(30px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-
-    @keyframes scale-in {
-        from {
-            opacity: 0;
-            transform: scale(0.95);
-        }
-        to {
-            opacity: 1;
-            transform: scale(1);
-        }
-    }
-
-    .animate-slide-up {
-        animation: slide-up 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    .animate-scale-in {
-        animation: scale-in 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    /* Homepage state changes: switched stat values and newly mounted receipt
-       cards fade (opacity only), and the exiting arena curve head pulses once.
-       Opacity-only, one-shot, disabled under prefers-reduced-motion. */
-    @keyframes state-fade-in {
-        from {
-            opacity: 0;
-        }
-    }
-
-    @keyframes arena-exit-ping {
-        0%,
-        100% {
-            opacity: 1;
-        }
-        50% {
-            opacity: 0.3;
-        }
-    }
-
+  @media (prefers-reduced-motion: reduce) {
     .header-stat-swap,
-    .tape-enter {
-        animation: state-fade-in var(--dur-fade) var(--ease-out) both;
-    }
-
+    .tape-enter,
     .arena-exit-ping {
-        animation: arena-exit-ping 450ms var(--ease-in-out) 1;
+      animation: none;
     }
+  }
 
-    .arena-curve-fade {
-        transition: opacity var(--dur-state) var(--ease-out);
-    }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
 
-    @media (prefers-reduced-motion: reduce) {
-        .header-stat-swap,
-        .tape-enter,
-        .arena-exit-ping {
-            animation: none;
-        }
-    }
-
-    /* Typography Utilities */
-    .text-display {
-        font-family: var(--font-display);
-        letter-spacing: -0.02em;
-    }
-
-    .text-mono {
-        font-family: var(--font-mono);
-    }
-
-    /* Benchify Strict 3-Combination Typography Standard */
-    /* Tier 1: 18px Bold - Display / Headings / Primary Stat Values */
-    .type-heading {
-        font-size: 1.125rem;
-        line-height: 1.75rem;
-        font-weight: 700;
-    }
-
-    /* Tier 2: 14px Bold - Controls / Card Titles / Table Headers / Badges / Metric Labels */
-    .type-control {
-        font-size: 0.875rem;
-        line-height: 1.25rem;
-        font-weight: 700;
-    }
-
-    /* Tier 3: 12px Normal - Body / Descriptions / Table Rows / Timestamps / Traces */
-    .type-body {
-        font-size: 0.75rem;
-        line-height: 1rem;
-        font-weight: 400;
-    }
-
-    /* Scrollbar Hide */
-    .scrollbar-hide {
-        -ms-overflow-style: none;
-        scrollbar-width: none;
-    }
-
-    .scrollbar-hide::-webkit-scrollbar {
-        display: none;
-    }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-/* Quiz card flow: the four answer rows reserve ONE shared worst-case answer, so
-   every row is the same height at every container width. Below ~34rem of card
-   width that reservation is taller than the card's 16px rhythm can absorb on a
-   phone, so the card and the answer grid tighten to 8px instead of the card
-   growing by 60px. The 16px default is the `gap-4` utility on the elements; only
-   the compact override lives here. Container query, not a viewport breakpoint:
-   the card is narrow because it is a 42rem column, and only its own width
-   decides this. */
+/* Quiz card container query */
 .quiz-card-container {
-    container-type: inline-size;
+  container-type: inline-size;
 }
 
 @container (max-width: 34rem) {
-    .quiz-card-flow {
-        gap: 0.5rem;
-    }
+  .quiz-card-flow {
+    gap: 0.5rem;
+  }
 }
 
-/* Comparison chart: d3 draws in CSS pixels, so the frame owns the aspect and the
-   drawing reads its own box size. No viewBox, no per-viewport frame variants. */
+/* Comparison chart: d3 draws in CSS pixels, so the frame owns the aspect. */
 .chart-frame {
-    position: relative;
-    aspect-ratio: 2 / 1;
+  position: relative;
+  aspect-ratio: 2 / 1;
 }
 
 .chart-frame > svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }

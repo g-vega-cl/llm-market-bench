@@ -8,7 +8,7 @@ export function formatReturn(value: number | null): string {
 }
 
 function returnClass(value: number | null): string {
-    if (value === null || !Number.isFinite(value)) return 'text-voxel-muted';
+    if (value === null || !Number.isFinite(value)) return 'text-muted';
     return value >= 0 ? 'text-success' : 'text-danger';
 }
 
@@ -23,7 +23,7 @@ export function TraderTrackCard({ track }: { track: TraderTrackPrompt }) {
         <Link
             to="/prompts/trader/$track"
             params={{ track: track.trackId }}
-            className="text-xs font-normal text-voxel-ink underline underline-offset-4 hover:text-accent"
+            className="text-xs font-normal text-ink underline underline-offset-4 hover:text-accent"
         >
             Read the prompt
         </Link>
@@ -40,9 +40,7 @@ export function TraderTrackCard({ track }: { track: TraderTrackPrompt }) {
                     AI trader
                 </Badge>
                 {week && (
-                    <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
-                        {week}
-                    </span>
+                    <span className="text-xs font-normal text-muted whitespace-nowrap">{week}</span>
                 )}
             </div>
 
@@ -51,12 +49,12 @@ export function TraderTrackCard({ track }: { track: TraderTrackPrompt }) {
                     <Link
                         to="/prompts/trader/$track"
                         params={{ track: track.trackId }}
-                        className="text-sm font-bold text-voxel-ink hover:text-accent underline decoration-voxel-bevel-hi underline-offset-4"
+                        className="text-sm font-bold text-ink hover:text-accent underline decoration-rule underline-offset-4"
                     >
                         {track.title}
                     </Link>
                 ) : (
-                    <span className="text-sm font-bold text-voxel-ink">{track.title}</span>
+                    <span className="text-sm font-bold text-ink">{track.title}</span>
                 )}
 
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -65,9 +63,7 @@ export function TraderTrackCard({ track }: { track: TraderTrackPrompt }) {
                             key={model.modelName}
                             className="flex items-baseline gap-1.5 min-w-0 whitespace-nowrap"
                         >
-                            <span className="text-xs font-normal text-voxel-muted">
-                                {model.label}
-                            </span>
+                            <span className="text-xs font-normal text-muted">{model.label}</span>
                             <span
                                 className={`text-xs font-bold font-mono tabular-nums ${returnClass(model.returnPct)}`}
                             >
@@ -78,18 +74,18 @@ export function TraderTrackCard({ track }: { track: TraderTrackPrompt }) {
                 </div>
 
                 {!track.hasActivePrompt ? (
-                    <p className="text-xs font-normal text-voxel-muted">No active prompt.</p>
+                    <p className="text-xs font-normal text-muted">No active prompt.</p>
                 ) : (
                     track.changeDescription && (
-                        <p className="text-xs font-normal text-voxel-muted line-clamp-2">
+                        <p className="text-xs font-normal text-muted line-clamp-2">
                             {track.changeDescription}
                         </p>
                     )
                 )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-voxel-bevel-hi pt-3">
-                <span className="text-xs font-normal text-voxel-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
+                <span className="text-xs font-normal text-muted">
                     {track.promptChars.toLocaleString('en-US')} chars
                 </span>
                 {track.hasActivePrompt && detailLink}

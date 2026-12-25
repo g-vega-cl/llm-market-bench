@@ -30,13 +30,13 @@ export function HumanFriendlyPrompt({
         <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-muted">
                         Cognitive Flow
                     </h4>
-                    <div className="h-px flex-1 bg-voxel-bevel-hi" />
+                    <div className="h-px flex-1 bg-rule" />
                 </div>
                 {shouldShowTabs && (
-                    <div className="flex gap-1 overflow-x-auto rounded-none bg-voxel-trough p-1">
+                    <div className="flex gap-1 overflow-x-auto rounded bg-stone p-1">
                         {roles.map((role) => (
                             <Button
                                 key={role}
@@ -64,17 +64,17 @@ export function HumanFriendlyPrompt({
                         );
 
                     const toneClass = isAssistant
-                        ? 'border-l-2 border-accent bg-voxel-trough'
+                        ? 'border-l-2 border-accent bg-stone'
                         : isTool
-                          ? 'border-l-2 border-success bg-voxel-trough'
+                          ? 'border-l-2 border-success bg-stone'
                           : isSystem
-                            ? 'border-l-2 border-voxel-bevel-hi bg-voxel-trough'
-                            : 'border-l-2 border-info bg-voxel-elevated';
+                            ? 'border-l-2 border-rule bg-stone'
+                            : 'border-l-2 border-info bg-parchment';
 
                     return (
                         <div
                             key={`${msg.role}-${idx}`}
-                            className={`flex min-w-0 flex-col gap-2 rounded-none p-4 ${toneClass}`}
+                            className={`flex min-w-0 flex-col gap-2 rounded p-4 ${toneClass}`}
                         >
                             <div className="flex items-center gap-2">
                                 <Badge
@@ -87,7 +87,7 @@ export function HumanFriendlyPrompt({
                                     {msg.role}
                                 </Badge>
                             </div>
-                            <div className="overflow-x-hidden whitespace-pre-wrap break-words font-mono text-xs font-normal leading-relaxed text-voxel-ink">
+                            <div className="overflow-x-hidden whitespace-pre-wrap break-words font-mono text-xs font-normal leading-relaxed text-ink">
                                 <FormattedContent content={msg.content || msg.parts || msg} />
                             </div>
                         </div>

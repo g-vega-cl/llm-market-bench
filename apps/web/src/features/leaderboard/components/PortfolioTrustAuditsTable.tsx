@@ -172,7 +172,7 @@ function AuditTableRow({
     return (
         <TableRow
             tabIndex={0}
-            className="cursor-pointer active:bg-voxel-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            className="cursor-pointer active:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
             onClick={() => onOpen(audit.portfolio_id)}
             onKeyDown={handleKeyDown}
         >
@@ -182,17 +182,17 @@ function AuditTableRow({
                         to="/portfolios/$portfolioId"
                         params={{ portfolioId: audit.portfolio_id }}
                         onClick={(e) => e.stopPropagation()}
-                        className="text-sm font-bold text-voxel-ink hover:text-accent hover:underline truncate"
+                        className="text-sm font-bold text-ink hover:text-accent hover:underline truncate"
                     >
                         {name}
                     </Link>
-                    <span className="text-xs font-normal font-mono text-voxel-muted whitespace-nowrap">
+                    <span className="text-xs font-normal font-mono text-muted whitespace-nowrap">
                         {categoryLabel} · {audit.total_trades} trades
                     </span>
                 </div>
             </TableCell>
             <TableCell align="right">
-                <span className="font-mono text-xs font-normal tabular-nums text-voxel-ink whitespace-nowrap">
+                <span className="font-mono text-xs font-normal tabular-nums text-ink whitespace-nowrap">
                     {audit.live_days} {audit.live_days === 1 ? 'session' : 'sessions'}
                 </span>
             </TableCell>
@@ -206,21 +206,21 @@ function AuditTableRow({
                 </span>
             </TableCell>
             <TableCell align="right">
-                <span className="font-mono text-xs font-normal tabular-nums text-voxel-ink">
+                <span className="font-mono text-xs font-normal tabular-nums text-ink">
                     {audit.p_seq.toFixed(3)}
                 </span>
             </TableCell>
             <TableCell align="right">
-                <span className="font-mono text-xs font-normal tabular-nums text-voxel-muted">
+                <span className="font-mono text-xs font-normal tabular-nums text-muted">
                     {audit.q_bh.toFixed(3)}
                 </span>
             </TableCell>
             <TableCell align="right">
                 <div className="flex flex-col items-end gap-0.5 font-mono text-xs font-normal tabular-nums">
-                    <span className="text-voxel-ink whitespace-nowrap">
+                    <span className="text-ink whitespace-nowrap">
                         {audit.alpaca_match_pct.toFixed(0)}% matched
                     </span>
-                    <span className="text-voxel-muted whitespace-nowrap">
+                    <span className="text-muted whitespace-nowrap">
                         all-time {audit.alpaca_all_time_match_pct.toFixed(0)}%
                     </span>
                 </div>
@@ -237,11 +237,11 @@ function AuditTableRow({
                             {audit.verdict}
                         </Badge>
                     ) : (
-                        <span className="text-xs font-normal uppercase tracking-wider text-voxel-muted whitespace-nowrap">
+                        <span className="text-xs font-normal uppercase tracking-wider text-muted whitespace-nowrap">
                             {audit.verdict}
                         </span>
                     )}
-                    <span aria-hidden="true" className="text-voxel-muted font-mono">
+                    <span aria-hidden="true" className="text-muted font-mono">
                         ›
                     </span>
                 </div>
@@ -334,10 +334,10 @@ export function PortfolioTrustAuditsTable({
         >
             <div className="flex flex-wrap items-baseline justify-between gap-4 min-w-0">
                 <div className="flex flex-col gap-1 min-w-0">
-                    <h2 id="trust-audits-heading" className="text-sm font-bold text-voxel-ink">
+                    <h2 id="trust-audits-heading" className="text-sm font-bold text-ink">
                         Portfolio Trust Audits
                     </h2>
-                    <p className="text-xs font-normal text-voxel-muted">
+                    <p className="text-xs font-normal text-muted">
                         Scored on overlapping live sessions vs SPY. Chance it's luck (p_seq) is the
                         probability the excess is noise, valid even when checked daily; adjusted
                         chance (q_bh) corrects for testing every book at once. Lower is better;
@@ -356,7 +356,7 @@ export function PortfolioTrustAuditsTable({
                         />
                     </div>
 
-                    <div className="voxel-trough grid grid-cols-3 gap-1 p-1">
+                    <div className="paper-slot grid grid-cols-3 gap-1 p-1">
                         {(
                             [
                                 { id: 'all', label: 'All' },
@@ -381,7 +381,7 @@ export function PortfolioTrustAuditsTable({
                 </div>
             </div>
 
-            <div className="voxel-card rounded-none overflow-x-auto min-w-0">
+            <div className="paper-card rounded overflow-x-auto min-w-0">
                 <Table>
                     <TableHeader>
                         <TableRow isHoverable={false}>

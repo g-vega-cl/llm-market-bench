@@ -207,7 +207,7 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                                             className={`transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`}
                                         >
                                             <svg
-                                                className="w-4 h-4 text-zinc-400"
+                                                className="w-4 h-4 text-muted"
                                                 fill="none"
                                                 viewBox="0 0 24 24"
                                                 stroke="currentColor"
@@ -234,7 +234,7 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                                         )}
                                         {pos.ticker &&
                                             tickerToThemeMap.has(pos.ticker.toUpperCase()) && (
-                                                <span className="text-xs font-normal px-2 py-0.5 rounded-none bg-zinc-800 text-zinc-300 border border-zinc-700/60 font-sans tracking-tight">
+                                                <span className="text-xs font-normal px-2 py-0.5 rounded bg-stone text-ink border border-rule font-sans tracking-tight">
                                                     {tickerToThemeMap.get(pos.ticker.toUpperCase())}
                                                 </span>
                                             )}
@@ -288,7 +288,7 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                             {isExpanded && (
                                 <TableRow
                                     isHoverable={false}
-                                    className="bg-voxel-trough"
+                                    className="bg-stone"
                                     data-testid={`reasoning-row-${pos.ticker}`}
                                 >
                                     <TableCell colSpan={8} className="py-4">
@@ -302,8 +302,8 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                                                     : undefined;
                                                 if (!entryTrade) return null;
                                                 return (
-                                                    <div className="flex flex-wrap items-center gap-2 text-xs border-b border-zinc-800 pb-3">
-                                                        <span className="text-zinc-400 font-normal">
+                                                    <div className="flex flex-wrap items-center gap-2 text-xs border-b border-rule pb-3">
+                                                        <span className="text-muted font-normal">
                                                             {entryTrade.signal?.toUpperCase() ===
                                                             'SHORT'
                                                                 ? 'Sold Short:'
@@ -327,12 +327,12 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                                                     </div>
                                                 );
                                             })()}
-                                            <h4 className="flex items-center gap-2 text-sm font-bold text-voxel-ink uppercase tracking-tight">
-                                                <span className="w-1.5 h-1.5 rounded-none bg-accent" />
+                                            <h4 className="flex items-center gap-2 text-sm font-bold text-ink uppercase tracking-tight">
+                                                <span className="w-1.5 h-1.5 rounded bg-accent" />
                                                 Thinking Process
                                             </h4>
-                                            <div className="bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 sm:p-6 shadow-sm">
-                                                <p className="text-voxel-muted leading-relaxed whitespace-pre-wrap text-xs font-normal">
+                                            <div className="bg-surface border border-rule rounded p-4 sm:p-6 shadow-sm">
+                                                <p className="text-muted leading-relaxed whitespace-pre-wrap text-xs font-normal">
                                                     {pos.reasoning}
                                                 </p>
                                             </div>

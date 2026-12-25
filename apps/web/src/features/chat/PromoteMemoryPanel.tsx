@@ -114,14 +114,14 @@ export function PromoteMemoryPanel({
     return (
         <section
             aria-label="Promote Insight to Private Memory"
-            className="flex w-full max-w-[90%] flex-col gap-4 rounded-none bg-voxel-trough p-4"
+            className="flex w-full max-w-[90%] flex-col gap-4 rounded bg-stone p-4"
         >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-voxel-bevel-hi pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
                 <div className="flex min-w-0 flex-col gap-1">
-                    <h3 className="text-sm font-bold text-voxel-ink">
+                    <h3 className="text-sm font-bold text-ink">
                         Promote Insight to Private Memory
                     </h3>
-                    <p className="text-xs font-normal text-voxel-muted">
+                    <p className="text-xs font-normal text-muted">
                         Saved strictly to your personal research vault.
                     </p>
                 </div>
@@ -139,7 +139,7 @@ export function PromoteMemoryPanel({
             {error && (
                 <div
                     role="alert"
-                    className="rounded-none bg-voxel-surface p-2.5 text-xs font-normal text-danger"
+                    className="rounded bg-surface p-2.5 text-xs font-normal text-danger"
                 >
                     {error}
                 </div>
@@ -180,7 +180,7 @@ export function PromoteMemoryPanel({
                         onChange={(e) => setThesis(e.target.value)}
                         required
                         placeholder="State the core catalyst, mechanism, and actionable conclusion..."
-                        className="h-24 w-full resize-none overflow-y-auto rounded-none border border-voxel-bevel-hi bg-voxel-surface p-3 text-xs font-normal leading-relaxed text-voxel-ink placeholder:text-voxel-muted outline-none transition-colors focus:border-accent"
+                        className="h-24 w-full resize-none overflow-y-auto rounded border border-rule bg-surface p-3 text-xs font-normal leading-relaxed text-ink placeholder:text-muted outline-none transition-colors focus:border-accent"
                     />
                 </div>
 
@@ -230,7 +230,7 @@ export function PromoteMemoryPanel({
                     </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5 border-t border-voxel-bevel-hi pt-3">
+                <div className="flex flex-col gap-1.5 border-t border-rule pt-3">
                     <Label htmlFor="promote-refine">Refinement Instruction (Optional)</Label>
                     <div className="flex flex-wrap gap-2">
                         <div className="flex-1 basis-52 min-w-0">
@@ -256,7 +256,7 @@ export function PromoteMemoryPanel({
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-voxel-bevel-hi pt-3">
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-rule pt-3">
                     <Button
                         type="submit"
                         variant="solid"

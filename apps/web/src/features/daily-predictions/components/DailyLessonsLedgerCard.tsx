@@ -32,10 +32,10 @@ function LessonItem({ prediction }: { prediction: DailyPrediction }) {
         prediction.postmortem_flawed_assumption?.trim().toLowerCase() !== 'none';
 
     return (
-        <div className="p-4 rounded-none bg-zinc-900/40 border border-zinc-800 flex flex-col gap-3">
+        <div className="p-4 rounded bg-stone/70 border border-rule flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-zinc-300">
+                    <span className="font-mono text-sm font-bold text-ink">
                         {prediction.target_date}
                     </span>
                     <Badge
@@ -45,7 +45,7 @@ function LessonItem({ prediction }: { prediction: DailyPrediction }) {
                     >
                         {prediction.is_correct ? 'CORRECT' : 'MISSED'}
                     </Badge>
-                    <span className="text-sm font-bold text-zinc-400">
+                    <span className="text-sm font-bold text-muted">
                         {prediction.predicted_direction === 'UP' ? '▲ UP' : '▼ DOWN'} (
                         {prediction.confidence}%)
                     </span>
@@ -72,10 +72,10 @@ function LessonItem({ prediction }: { prediction: DailyPrediction }) {
 
             {hasFlawedAssumption && (
                 <div className="flex flex-col gap-1">
-                    <div className="text-sm font-bold uppercase tracking-wider text-rose-400">
+                    <div className="text-sm font-bold uppercase tracking-wider text-terracotta">
                         Flawed Morning Assumption
                     </div>
-                    <p className="text-xs text-rose-300/90 leading-relaxed p-2.5 rounded-none bg-rose-950/20 border border-rose-900/30 font-normal m-0">
+                    <p className="text-xs text-terracotta leading-relaxed p-2.5 rounded bg-terracotta-tint border border-terracotta/30 font-normal m-0">
                         {prediction.postmortem_flawed_assumption}
                     </p>
                 </div>
@@ -83,10 +83,10 @@ function LessonItem({ prediction }: { prediction: DailyPrediction }) {
 
             {prediction.postmortem_lesson && (
                 <div className="flex flex-col gap-1">
-                    <div className="text-sm font-bold uppercase tracking-wider text-emerald-400">
+                    <div className="text-sm font-bold uppercase tracking-wider text-pine">
                         Actionable Lesson
                     </div>
-                    <p className="text-xs text-emerald-300/90 leading-relaxed font-normal p-2.5 rounded-none bg-emerald-950/20 border border-emerald-900/30 m-0">
+                    <p className="text-xs text-pine leading-relaxed font-normal p-2.5 rounded bg-pine-tint border border-pine/30 m-0">
                         {prediction.postmortem_lesson}
                     </p>
                 </div>
@@ -106,17 +106,17 @@ export function DailyLessonsLedgerCard({ predictions = [] }: DailyLessonsLedgerC
     );
 
     return (
-        <Card className="p-5 flex flex-col gap-5 min-w-0 rounded-none">
+        <Card className="p-5 flex flex-col gap-5 min-w-0 rounded">
             <div className="flex flex-col gap-1">
                 <SectionHeading>Daily Causal Lessons & Post-Mortems</SectionHeading>
-                <p className="text-xs text-zinc-400 leading-relaxed m-0">
+                <p className="text-xs text-muted leading-relaxed m-0">
                     Durable causal rules and flawed assumptions diagnosed daily at 5:15 PM ET by
                     GPT-6 Luna to feed weekly Sunday autoresearch prompt evolution.
                 </p>
             </div>
 
             {sortedLessons.length === 0 ? (
-                <div className="p-4 bg-zinc-900/40 rounded-none border border-zinc-800 text-xs text-zinc-400 italic">
+                <div className="p-4 bg-stone/70 rounded border border-rule text-xs text-muted italic">
                     No daily post-mortem lessons recorded for this track yet. Evaluations run
                     automatically at session close (5:15 PM ET).
                 </div>

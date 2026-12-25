@@ -43,7 +43,7 @@ export function formatStableDate(dateStr: string): string {
 export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
     if (pred.status === 'pending') {
         return (
-            <span className="px-3 py-1 text-sm font-bold rounded-none bg-blue-500/20 text-blue-400 border border-blue-500/40 shadow-sm flex items-center gap-1">
+            <span className="px-3 py-1 text-sm font-bold rounded bg-info-tint text-info border border-info/30 shadow-sm flex items-center gap-1">
                 Active Forecast (Pending)
             </span>
         );
@@ -52,7 +52,7 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
     const sectorScore = pred.sector_percentile_score ?? 0;
     if (sectorScore >= 75) {
         return (
-            <span className="px-3 py-1 text-sm font-bold rounded-none bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm">
+            <span className="px-3 py-1 text-sm font-bold rounded bg-pine-tint text-pine border border-pine/30 shadow-sm">
                 Top-Quartile Call ({sectorScore.toFixed(0)}th percentile)
             </span>
         );
@@ -60,14 +60,14 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
 
     if (sectorScore >= 50) {
         return (
-            <span className="px-3 py-1 text-sm font-bold rounded-none bg-blue-500/20 text-blue-400 border border-blue-500/40 shadow-sm">
+            <span className="px-3 py-1 text-sm font-bold rounded bg-info-tint text-info border border-info/30 shadow-sm">
                 Above Benchmark ({sectorScore.toFixed(0)}th percentile)
             </span>
         );
     }
 
     return (
-        <span className="px-3 py-1 text-sm font-bold rounded-none bg-rose-500/20 text-rose-400 border border-rose-500/40 shadow-sm">
+        <span className="px-3 py-1 text-sm font-bold rounded bg-terracotta-tint text-terracotta border border-terracotta/30 shadow-sm">
             Below Benchmark ({sectorScore.toFixed(0)}th percentile)
         </span>
     );
@@ -75,14 +75,12 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
 
 export function getModelBadgeStyle(modelName: string): string {
     const lower = modelName.toLowerCase();
-    if (lower.includes('deepseek')) return 'bg-blue-500/20 text-blue-400 border border-blue-500/30';
-    if (lower.includes('minimax'))
-        return 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
-    if (lower.includes('gemini'))
-        return 'bg-amber-500/20 text-amber-400 border border-amber-500/30';
+    if (lower.includes('deepseek')) return 'bg-info-tint text-info border border-info/30';
+    if (lower.includes('minimax')) return 'bg-pine-tint text-pine border border-pine/30';
+    if (lower.includes('gemini')) return 'bg-amber-tint text-amber border border-amber/30';
     if (lower.includes('gpt') || lower.includes('openai'))
-        return 'bg-purple-500/20 text-purple-400 border border-purple-500/30';
-    return 'bg-slate-500/20 text-slate-400 border border-slate-500/30';
+        return 'bg-stone text-muted border border-rule';
+    return 'bg-stone text-muted border border-rule';
 }
 
 export function computeCompositeScore(pred: SectorPrediction) {
@@ -109,15 +107,13 @@ export function CompositeScoreBanner({ pred }: { pred: SectorPrediction }) {
     const { components, alphaBonus, compositeScore } = computeCompositeScore(pred);
 
     return (
-        <div className="bg-voxel-canvas border border-voxel-bevel-hi rounded-none p-3 text-xs flex flex-col gap-1">
+        <div className="bg-ground border border-rule rounded p-3 text-xs flex flex-col gap-1">
             <div className="flex flex-wrap justify-between items-start gap-1">
-                <span className="text-voxel-ink text-sm font-bold flex items-center gap-1.5">
+                <span className="text-ink text-sm font-bold flex items-center gap-1.5">
                     Composite Predictor Score:{' '}
-                    <strong className="text-emerald-400 font-mono text-sm">
-                        {compositeScore} / 100
-                    </strong>
+                    <strong className="text-pine font-mono text-sm">{compositeScore} / 100</strong>
                 </span>
-                <span className="text-voxel-muted font-mono text-xs font-normal">
+                <span className="text-muted font-mono text-xs font-normal">
                     Formula: ({components.map((c) => c.toFixed(1)).join(' + ')}) ÷{' '}
                     {components.length}
                     {alphaBonus > 0 ? ` + ${alphaBonus.toFixed(1)} S&P Alpha` : ''}
@@ -143,81 +139,75 @@ export function ScoreConstituentsGrid({
 
     return (
         <div className="flex flex-col gap-2">
-            <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+            <div className="text-sm font-bold text-muted uppercase tracking-wider">
                 Score Constituents Breakdown
             </div>
             <div
                 className={`grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 items-stretch`}
             >
-                <div className="bg-voxel-trough rounded-none p-3 border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
+                <div className="bg-stone rounded p-3 border border-rule flex flex-col justify-between gap-1 h-full">
                     <div className="flex justify-between items-center text-xs">
-                        <span className="text-sm font-bold text-voxel-ink">
-                            1. Best Sector Call
-                        </span>
-                        <span className="text-voxel-muted font-mono text-xs font-normal">
+                        <span className="text-sm font-bold text-ink">1. Best Sector Call</span>
+                        <span className="text-muted font-mono text-xs font-normal">
                             Best Sector Score
                         </span>
                     </div>
-                    <div className="text-sm font-bold text-voxel-ink flex items-center gap-2">
+                    <div className="text-sm font-bold text-ink flex items-center gap-2">
                         {pred.predicted_sector}
                         {!isPending && (
-                            <span className="text-xs font-normal text-emerald-400">
+                            <span className="text-xs font-normal text-pine">
                                 ({sectorScore.toFixed(1)} score)
                             </span>
                         )}
                     </div>
                     {!isPending && (
-                        <div className="text-xs font-normal text-voxel-muted">
+                        <div className="text-xs font-normal text-muted">
                             vs S&P Sector ETF Median (50th %ile)
                         </div>
                     )}
                 </div>
 
                 {hasWorst && (
-                    <div className="bg-voxel-trough rounded-none p-3 border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
+                    <div className="bg-stone rounded p-3 border border-rule flex flex-col justify-between gap-1 h-full">
                         <div className="flex justify-between items-center text-xs">
-                            <span className="text-sm font-bold text-voxel-ink">
-                                2. Worst Sector Call
-                            </span>
-                            <span className="text-voxel-muted font-mono text-xs font-normal">
+                            <span className="text-sm font-bold text-ink">2. Worst Sector Call</span>
+                            <span className="text-muted font-mono text-xs font-normal">
                                 Worst Sector Score
                             </span>
                         </div>
-                        <div className="text-sm font-bold text-rose-400 flex items-center gap-2">
+                        <div className="text-sm font-bold text-terracotta flex items-center gap-2">
                             {pred.predicted_worst_sector}
                             {!isPending && worstSectorScore != null && (
-                                <span className="text-xs font-normal text-rose-300">
+                                <span className="text-xs font-normal text-terracotta">
                                     ({worstSectorScore.toFixed(1)} score)
                                 </span>
                             )}
                         </div>
                         {!isPending && (
-                            <div className="text-xs font-normal text-voxel-muted">
+                            <div className="text-xs font-normal text-muted">
                                 Bottom sector performance rank
                             </div>
                         )}
                     </div>
                 )}
 
-                <div className="bg-voxel-trough rounded-none p-3 border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
+                <div className="bg-stone rounded p-3 border border-rule flex flex-col justify-between gap-1 h-full">
                     <div className="flex justify-between items-center text-xs">
-                        <span className="text-sm font-bold text-voxel-ink">
+                        <span className="text-sm font-bold text-ink">
                             {hasWorst ? '3. Uncorrelated Pair' : '2. Uncorrelated Pair'}
                         </span>
-                        <span className="text-voxel-muted font-mono text-xs font-normal">
-                            Pair Score
-                        </span>
+                        <span className="text-muted font-mono text-xs font-normal">Pair Score</span>
                     </div>
-                    <div className="text-sm font-bold text-voxel-ink flex items-center gap-2">
+                    <div className="text-sm font-bold text-ink flex items-center gap-2">
                         {pred.predicted_pair.join(' + ')}
                         {!isPending && (
-                            <span className="text-xs font-normal text-emerald-400">
+                            <span className="text-xs font-normal text-pine">
                                 ({pairScore.toFixed(1)} score)
                             </span>
                         )}
                     </div>
                     {!isPending && (
-                        <div className="text-xs font-normal text-voxel-muted">
+                        <div className="text-xs font-normal text-muted">
                             Multi-asset uncorrelation basket rank
                         </div>
                     )}
@@ -238,28 +228,28 @@ export function BenchmarkComparisonBlock({ pred }: { pred: SectorPrediction }) {
     const formatReturn = (val: number) => (val >= 0 ? `+${val.toFixed(1)}%` : `${val.toFixed(1)}%`);
 
     return (
-        <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none p-4 flex flex-col gap-3">
-            <div className="flex flex-wrap justify-between items-start gap-1 border-b border-voxel-bevel-hi pb-2">
-                <span className="text-sm font-bold text-voxel-ink flex items-center gap-1.5">
+        <div className="bg-stone border border-rule rounded p-4 flex flex-col gap-3">
+            <div className="flex flex-wrap justify-between items-start gap-1 border-b border-rule pb-2">
+                <span className="text-sm font-bold text-ink flex items-center gap-1.5">
                     Prediction vs S&P 500 Benchmark ({pred.timeframe} Window)
                 </span>
-                <span className="text-xs font-normal font-mono text-voxel-muted">
+                <span className="text-xs font-normal font-mono text-muted">
                     S&P 500 (SPY): {formatReturn(spyReturn)}
                 </span>
             </div>
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 text-xs font-normal items-stretch">
-                <div className="bg-voxel-canvas p-3 rounded-none border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
-                    <div className="text-voxel-muted text-sm font-bold uppercase tracking-wider">
+                <div className="bg-ground p-3 rounded border border-rule flex flex-col justify-between gap-1 h-full">
+                    <div className="text-muted text-sm font-bold uppercase tracking-wider">
                         Sector Call: {pred.predicted_sector}
                     </div>
                     <div className="flex justify-between items-baseline">
-                        <span className="text-sm font-bold text-voxel-ink">
+                        <span className="text-sm font-bold text-ink">
                             Return: {formatReturn(sectorReturn)}
                         </span>
                         <span
                             className={`font-mono text-xs font-normal ${
-                                sectorAlpha >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                sectorAlpha >= 0 ? 'text-pine' : 'text-terracotta'
                             }`}
                         >
                             {formatReturn(sectorAlpha)} vs S&P 500
@@ -267,17 +257,17 @@ export function BenchmarkComparisonBlock({ pred }: { pred: SectorPrediction }) {
                     </div>
                 </div>
 
-                <div className="bg-voxel-canvas p-3 rounded-none border border-voxel-bevel-hi flex flex-col justify-between gap-1 h-full">
-                    <div className="text-voxel-muted text-sm font-bold uppercase tracking-wider">
+                <div className="bg-ground p-3 rounded border border-rule flex flex-col justify-between gap-1 h-full">
+                    <div className="text-muted text-sm font-bold uppercase tracking-wider">
                         Pair Call: {pred.predicted_pair.join(' + ')}
                     </div>
                     <div className="flex justify-between items-baseline">
-                        <span className="text-sm font-bold text-voxel-ink">
+                        <span className="text-sm font-bold text-ink">
                             Return: {formatReturn(pairReturn)}
                         </span>
                         <span
                             className={`font-mono text-xs font-normal ${
-                                pairAlpha >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                pairAlpha >= 0 ? 'text-pine' : 'text-terracotta'
                             }`}
                         >
                             {formatReturn(pairAlpha)} vs S&P 500
@@ -298,25 +288,21 @@ export function DataAuditBlock({ auditData }: { auditData: EvaluationAuditData }
     const formatRet = (val: number) => (val >= 0 ? `+${val.toFixed(1)}%` : `${val.toFixed(1)}%`);
 
     return (
-        <div className="bg-voxel-trough border border-voxel-bevel-hi rounded-none p-3 text-xs font-normal flex flex-col gap-2">
-            <div className="flex flex-wrap justify-between items-start gap-1 text-voxel-ink text-sm font-bold border-b border-voxel-bevel-hi pb-1.5">
+        <div className="bg-stone border border-rule rounded p-3 text-xs font-normal flex flex-col gap-2">
+            <div className="flex flex-wrap justify-between items-start gap-1 text-ink text-sm font-bold border-b border-rule pb-1.5">
                 <span className="flex items-center gap-1">Data Audit & Price Verification</span>
-                <span className="text-voxel-muted font-mono text-xs font-normal">
+                <span className="text-muted font-mono text-xs font-normal">
                     Window: {auditData.start_date} ➔ {auditData.end_date}
                 </span>
             </div>
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2 text-xs font-normal items-stretch">
                 {spy && (
-                    <div className="flex justify-between items-center bg-voxel-canvas px-2.5 py-1.5 rounded-none border border-voxel-bevel-hi font-mono">
-                        <span className="text-voxel-muted font-sans">S&P 500 (SPY):</span>
-                        <span className="text-voxel-ink">
+                    <div className="flex justify-between items-center bg-ground px-2.5 py-1.5 rounded border border-rule font-mono">
+                        <span className="text-muted font-sans">S&P 500 (SPY):</span>
+                        <span className="text-ink">
                             {formatPrice(spy.start_price)} ➔ {formatPrice(spy.end_price)}{' '}
-                            <span
-                                className={
-                                    spy.return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                                }
-                            >
+                            <span className={spy.return_pct >= 0 ? 'text-pine' : 'text-terracotta'}>
                                 ({formatRet(spy.return_pct)})
                             </span>
                         </span>
@@ -324,16 +310,12 @@ export function DataAuditBlock({ auditData }: { auditData: EvaluationAuditData }
                 )}
 
                 {sector && (
-                    <div className="flex justify-between items-center bg-voxel-trough px-2.5 py-1.5 rounded-none border border-voxel-bevel-hi font-mono">
-                        <span className="text-voxel-muted font-sans">
-                            Best Sector ({sector.ticker}):
-                        </span>
-                        <span className="text-voxel-ink">
+                    <div className="flex justify-between items-center bg-stone px-2.5 py-1.5 rounded border border-rule font-mono">
+                        <span className="text-muted font-sans">Best Sector ({sector.ticker}):</span>
+                        <span className="text-ink">
                             {formatPrice(sector.start_price)} ➔ {formatPrice(sector.end_price)}{' '}
                             <span
-                                className={
-                                    sector.return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                                }
+                                className={sector.return_pct >= 0 ? 'text-pine' : 'text-terracotta'}
                             >
                                 ({formatRet(sector.return_pct)})
                             </span>
@@ -342,18 +324,18 @@ export function DataAuditBlock({ auditData }: { auditData: EvaluationAuditData }
                 )}
 
                 {auditData.worst_sector && (
-                    <div className="flex justify-between items-center bg-voxel-trough px-2.5 py-1.5 rounded-none border border-voxel-bevel-hi font-mono">
-                        <span className="text-rose-400 font-sans">
+                    <div className="flex justify-between items-center bg-stone px-2.5 py-1.5 rounded border border-rule font-mono">
+                        <span className="text-terracotta font-sans">
                             Worst Sector ({auditData.worst_sector.ticker}):
                         </span>
-                        <span className="text-voxel-ink">
+                        <span className="text-ink">
                             {formatPrice(auditData.worst_sector.start_price)} ➔{' '}
                             {formatPrice(auditData.worst_sector.end_price)}{' '}
                             <span
                                 className={
                                     auditData.worst_sector.return_pct <= 0
-                                        ? 'text-emerald-400'
-                                        : 'text-rose-400'
+                                        ? 'text-pine'
+                                        : 'text-terracotta'
                                 }
                             >
                                 ({formatRet(auditData.worst_sector.return_pct)})
@@ -365,17 +347,13 @@ export function DataAuditBlock({ auditData }: { auditData: EvaluationAuditData }
                 {pairs.map((item: EvaluationAuditItem) => (
                     <div
                         key={item.ticker}
-                        className="flex justify-between items-center bg-voxel-trough px-2.5 py-1.5 rounded-none border border-voxel-bevel-hi font-mono"
+                        className="flex justify-between items-center bg-stone px-2.5 py-1.5 rounded border border-rule font-mono"
                     >
-                        <span className="text-voxel-muted font-sans">
-                            Pair Asset ({item.ticker}):
-                        </span>
-                        <span className="text-voxel-ink">
+                        <span className="text-muted font-sans">Pair Asset ({item.ticker}):</span>
+                        <span className="text-ink">
                             {formatPrice(item.start_price)} ➔ {formatPrice(item.end_price)}{' '}
                             <span
-                                className={
-                                    item.return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                                }
+                                className={item.return_pct >= 0 ? 'text-pine' : 'text-terracotta'}
                             >
                                 ({formatRet(item.return_pct)})
                             </span>
@@ -398,18 +376,18 @@ export function PredictionFeedCard({ pred }: PredictionFeedCardProps) {
 
     return (
         <div
-            className={`border border-voxel-bevel-hi rounded-none p-5 flex flex-col gap-4 bg-voxel-surface transition-colors shadow-sm`}
+            className={`border border-rule rounded p-5 flex flex-col gap-4 bg-surface transition-colors shadow-sm`}
         >
             <div className="flex flex-wrap justify-between items-start gap-3">
                 <div className="flex items-center gap-3 flex-wrap">
                     <span
-                        className={`px-2.5 py-1 text-sm font-bold rounded-none ${getModelBadgeStyle(
+                        className={`px-2.5 py-1 text-sm font-bold rounded ${getModelBadgeStyle(
                             pred.model_name,
                         )}`}
                     >
                         {pred.model_name}
                     </span>
-                    <span className="text-voxel-muted text-xs font-normal">
+                    <span className="text-muted text-xs font-normal">
                         Target: {formatStableDate(pred.target_date)} ({pred.timeframe})
                     </span>
                 </div>
@@ -434,10 +412,10 @@ export function PredictionFeedCard({ pred }: PredictionFeedCardProps) {
             <ScoreConstituentsGrid pred={pred} isPending={isPending} />
 
             <div className="flex flex-col gap-1">
-                <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="text-sm font-bold text-muted uppercase tracking-wider">
                     AI Rationale
                 </div>
-                <p className="text-xs font-normal text-voxel-ink bg-voxel-trough p-3 rounded-none leading-relaxed border border-voxel-bevel-hi">
+                <p className="text-xs font-normal text-ink bg-stone p-3 rounded leading-relaxed border border-rule">
                     {pred.reasoning}
                 </p>
             </div>

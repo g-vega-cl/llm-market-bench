@@ -33,7 +33,7 @@ export function PredictorTrackTabs({
     }
 
     return (
-        <div className="flex items-center space-x-2 border-b border-slate-700/60 pb-3 overflow-x-auto">
+        <div className="flex items-center space-x-2 border-b border-rule pb-3 overflow-x-auto">
             {/* "All Models" Tab */}
             <Button
                 type="button"

@@ -82,16 +82,14 @@ function TradeReceiptCard({
 
     return (
         <li
-            className={`voxel-trough p-3 flex flex-col gap-2 min-w-0${animateEnter ? ' tape-enter' : ''}`}
+            className={`paper-slot p-3 flex flex-col gap-2 min-w-0${animateEnter ? ' tape-enter' : ''}`}
         >
             <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <Badge variant="soft" colorScheme={signalColor} size="xs">
                         {isRejected ? 'REJECTED' : trade.signal.toUpperCase()}
                     </Badge>
-                    <span className="font-mono text-sm font-bold text-voxel-ink">
-                        {trade.ticker}
-                    </span>
+                    <span className="font-mono text-sm font-bold text-ink">{trade.ticker}</span>
                     <span
                         className={`inline-block w-2 h-2 shrink-0 ${swatchClass}`}
                         aria-hidden="true"
@@ -104,16 +102,16 @@ function TradeReceiptCard({
                         {modelName}
                     </Link>
                 </div>
-                <span className="font-mono text-xs font-normal text-voxel-ink tabular-nums whitespace-nowrap">
+                <span className="font-mono text-xs font-normal text-ink tabular-nums whitespace-nowrap">
                     {trade.quantity} sh @ ${trade.price.toFixed(2)}
                 </span>
             </div>
 
-            <p className="text-xs font-normal text-voxel-muted line-clamp-2 min-w-0">
+            <p className="text-xs font-normal text-muted line-clamp-2 min-w-0">
                 {trade.reasoning_excerpt}
             </p>
 
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pt-2 border-t border-voxel-bevel-lo font-mono text-xs font-normal text-voxel-muted tabular-nums min-w-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pt-2 border-t border-rule font-mono text-xs font-normal text-muted tabular-nums min-w-0">
                 <span className="whitespace-nowrap">
                     {formatEasternShortDateWithYear(trade.executed_at)}{' '}
                     {formatEasternExactTime(trade.executed_at)}
@@ -180,15 +178,12 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     return (
         <section
             aria-labelledby="arena-receipts-heading"
-            className="voxel-card rounded-none p-4 flex flex-col gap-4 h-full min-w-0"
+            className="paper-card rounded p-4 flex flex-col gap-4 h-full min-w-0"
         >
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <div className="flex flex-col gap-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <h2
-                            id="arena-receipts-heading"
-                            className="text-sm font-bold text-voxel-ink"
-                        >
+                        <h2 id="arena-receipts-heading" className="text-sm font-bold text-ink">
                             Trade Receipts
                         </h2>
                         {selectedName ? (
@@ -206,13 +201,13 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     </div>
                     <p
                         data-testid="arena-tape-subtitle"
-                        className="text-xs font-normal font-mono text-voxel-muted tabular-nums"
+                        className="text-xs font-normal font-mono text-muted tabular-nums"
                     >
                         {subtitle}
                     </p>
                 </div>
 
-                <div className="voxel-trough flex items-center gap-1 p-1 shrink-0">
+                <div className="paper-slot flex items-center gap-1 p-1 shrink-0">
                     <Button
                         type="button"
                         size="sm"
@@ -237,7 +232,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
             </div>
 
             {frame.visibleTrades.length === 0 ? (
-                <div className="voxel-trough p-4 text-xs font-normal text-voxel-muted h-128 overflow-y-auto">
+                <div className="paper-slot p-4 text-xs font-normal text-muted h-128 overflow-y-auto">
                     No executed fills recorded for this Top 5 selection up to{' '}
                     {frame.currentDate || 'this session'}.
                 </div>
@@ -261,8 +256,8 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                 </ul>
             )}
 
-            <div className="mt-auto pt-2 border-t border-voxel-bevel-lo flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <span className="font-mono text-xs font-normal text-voxel-muted tabular-nums whitespace-nowrap">
+            <div className="mt-auto pt-2 border-t border-rule flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <span className="font-mono text-xs font-normal text-muted tabular-nums whitespace-nowrap">
                     {buyCount} buys · {sellCount} sells shown
                 </span>
                 <Link

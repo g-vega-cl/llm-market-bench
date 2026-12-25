@@ -114,16 +114,16 @@ describe('PositionsTable', () => {
             .closest('td') as HTMLElement;
 
         for (const cell of [gainUsd, gainPct]) {
-            expect(cell.className).toContain('text-success');
+            expect(cell.className).toContain('text-pine');
             expect(cell.className).toContain('font-normal');
-            expect(cell.className).not.toContain('text-voxel-ink');
-            expect(cell.className).not.toContain('text-danger');
+            expect(cell.className).not.toContain('text-ink');
+            expect(cell.className).not.toContain('text-terracotta');
         }
         for (const cell of [lossUsd, lossPct]) {
-            expect(cell.className).toContain('text-danger');
+            expect(cell.className).toContain('text-terracotta');
             expect(cell.className).toContain('font-normal');
-            expect(cell.className).not.toContain('text-voxel-ink');
-            expect(cell.className).not.toContain('text-success');
+            expect(cell.className).not.toContain('text-ink');
+            expect(cell.className).not.toContain('text-pine');
         }
     });
 
@@ -140,9 +140,9 @@ describe('PositionsTable', () => {
         const neutralCells = screen.getAllByText('—').map((el) => el.closest('td') as HTMLElement);
         expect(neutralCells).toHaveLength(2);
         for (const cell of neutralCells) {
-            expect(cell.className).toContain('text-voxel-ink');
-            expect(cell.className).not.toContain('text-success');
-            expect(cell.className).not.toContain('text-danger');
+            expect(cell.className).toContain('text-ink');
+            expect(cell.className).not.toContain('text-pine');
+            expect(cell.className).not.toContain('text-terracotta');
         }
     });
 

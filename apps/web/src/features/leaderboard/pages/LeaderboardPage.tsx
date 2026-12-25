@@ -5,12 +5,9 @@ import type {
     LeaderboardPagePayload,
     PortfolioTrustAudit,
 } from '@llm-market-bench/database';
-import { type AtmospherePhase, PageLayout, SceneStage } from '@llm-market-bench/ui-design-system';
+import { PageLayout } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
-import { CedarRidgeBackdrop } from '~/features/home/backdrop/CedarRidgeBackdrop';
-import { SceneHudControls } from '~/features/home/backdrop/SceneHudControls';
-import { useDioramaStage } from '~/features/home/backdrop/useDioramaStage';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
 import { ArenaChartPanel } from '../components/ArenaChartPanel';
 import { ArenaReceiptsTape } from '../components/ArenaReceiptsTape';
@@ -25,7 +22,6 @@ import {
 
 interface LeaderboardPageProps {
     initialData?: LeaderboardPagePayload;
-    initialAtmosphere?: AtmospherePhase;
     initialComparisonData?: ComparisonPayload;
     initialTrustAudits?: Record<string, PortfolioTrustAudit>;
     initialLatestSeal?: DailyLedgerSeal | null;
@@ -152,16 +148,12 @@ function computeSwapSessionIndices(payload: ArenaPayload): Set<number> {
 
 export function LeaderboardPage({
     initialData,
-    initialAtmosphere,
     initialComparisonData,
     initialTrustAudits = {},
     initialLatestSeal = null,
     initialArenaPayload,
     initialHeaderStats = [],
 }: LeaderboardPageProps) {
-    const { atmosphere, motion, cycleAtmosphere, toggleMotion } =
-        useDioramaStage(initialAtmosphere);
-
     const arenaPayload = React.useMemo<ArenaPayload>(() => {
         if (initialArenaPayload) return initialArenaPayload;
         return buildFallbackArenaPayload({
@@ -292,11 +284,11 @@ export function LeaderboardPage({
     }, []);
 
     return (
-        <div className="min-h-svh bg-voxel-canvas text-voxel-ink flex flex-col">
+        <div className="min-h-svh bg-ground text-ink flex flex-col">
             <PageLayout
                 maxWidth="xl"
                 withPadding={false}
-                className="relative z-10 flex flex-col gap-6 px-6 pt-4 pb-8"
+                className="flex flex-col gap-6 px-6 pt-6 pb-8"
             >
                 <HomepageHeaderBar stats={initialHeaderStats} />
 
@@ -334,29 +326,15 @@ export function LeaderboardPage({
                     portfoliosMeta={arenaPayload.portfolios}
                     leaderboardRows={initialData?.rows ?? []}
                 />
-            </PageLayout>
 
-            <SceneStage
-                variant="footer"
-                backdropMode="stage"
-                atmosphere={atmosphere}
-                motionRole="reactive"
-                backdrop={
-                    <CedarRidgeBackdrop
-                        atmosphere={atmosphere}
-                        motion={motion}
-                        className="h-full w-full"
-                    />
-                }
-            >
                 <section
                     aria-labelledby="summary-heading"
-                    className="scene-scrim flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-w-0 px-6 py-4"
+                    className="border-t border-rule pt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-w-0"
                 >
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
                         <h2
                             id="summary-heading"
-                            className="text-lg font-bold text-voxel-ink whitespace-nowrap"
+                            className="type-headline-md text-ink whitespace-nowrap"
                         >
                             Audited Ledger
                         </h2>
@@ -364,23 +342,15 @@ export function LeaderboardPage({
                             audits={initialTrustAudits}
                             latestSeal={initialLatestSeal}
                         />
-                        <Link
-                            to="/how-it-works"
-                            className="voxel-trough px-2 py-1 text-xs font-normal font-mono text-accent hover:underline whitespace-nowrap"
-                        >
-                            Methodology →
-                        </Link>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                        <SceneHudControls
-                            atmosphere={atmosphere}
-                            motion={motion}
-                            onCycleAtmosphere={cycleAtmosphere}
-                            onTogglePaused={toggleMotion}
-                        />
-                    </div>
+                    <Link
+                        to="/how-it-works"
+                        className="rounded border border-rule bg-surface px-3 py-1.5 type-label-sm text-ink hover:bg-parchment whitespace-nowrap"
+                    >
+                        Methodology ›
+                    </Link>
                 </section>
-            </SceneStage>
+            </PageLayout>
         </div>
     );
 }

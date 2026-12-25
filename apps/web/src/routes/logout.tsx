@@ -35,7 +35,7 @@ export function LogoutComponent({
     }, [posthog, router, logoutAction]);
 
     return (
-        <div className="flex items-center justify-center min-h-[50vh] text-zinc-400 text-sm font-mono">
+        <div className="flex items-center justify-center min-h-[50vh] text-muted text-sm font-mono">
             Logging out...
         </div>
     );

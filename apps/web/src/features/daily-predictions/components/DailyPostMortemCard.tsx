@@ -43,14 +43,14 @@ export function DailyPostMortemCard({ prediction }: DailyPostMortemCardProps) {
         prediction.postmortem_flawed_assumption?.trim().toLowerCase() !== 'none';
 
     return (
-        <div className="flex flex-col gap-3 p-4 rounded-none bg-zinc-900/60 border border-zinc-800">
+        <div className="flex flex-col gap-3 p-4 rounded bg-surface border border-rule">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold uppercase tracking-wider text-zinc-300">
+                    <span className="text-sm font-bold uppercase tracking-wider text-ink">
                         Post-Market Evaluation (GPT-6 Luna)
                     </span>
                     {prediction.postmortem_evaluated_at && (
-                        <span className="text-xs font-normal text-voxel-muted font-mono">
+                        <span className="text-xs font-normal text-muted font-mono">
                             {formatEasternTime(prediction.postmortem_evaluated_at)}
                         </span>
                     )}
@@ -80,10 +80,10 @@ export function DailyPostMortemCard({ prediction }: DailyPostMortemCardProps) {
             {/* Flawed Assumption (if any) */}
             {hasFlawedAssumption && (
                 <div className="flex flex-col gap-1">
-                    <div className="text-sm font-bold uppercase tracking-wider text-rose-400">
+                    <div className="text-sm font-bold uppercase tracking-wider text-terracotta">
                         Flawed Morning Assumption
                     </div>
-                    <p className="text-xs font-normal text-rose-300 leading-relaxed p-3 rounded-none bg-rose-950/30 border border-rose-900/40 m-0">
+                    <p className="text-xs font-normal text-terracotta leading-relaxed p-3 rounded bg-terracotta-tint border border-terracotta/30 m-0">
                         {prediction.postmortem_flawed_assumption}
                     </p>
                 </div>
@@ -92,10 +92,10 @@ export function DailyPostMortemCard({ prediction }: DailyPostMortemCardProps) {
             {/* Actionable Lesson Learned */}
             {prediction.postmortem_lesson && (
                 <div className="flex flex-col gap-1">
-                    <div className="text-sm font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                    <div className="text-sm font-bold uppercase tracking-wider text-pine flex items-center gap-1.5">
                         <span>Actionable Lesson Learned</span>
                     </div>
-                    <p className="text-xs text-emerald-200 leading-relaxed font-normal p-3 rounded-none bg-emerald-950/30 border border-emerald-900/40 m-0">
+                    <p className="text-xs text-pine leading-relaxed font-normal p-3 rounded bg-pine-tint border border-pine/30 m-0">
                         {prediction.postmortem_lesson}
                     </p>
                 </div>

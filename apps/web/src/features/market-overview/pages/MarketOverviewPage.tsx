@@ -5,7 +5,6 @@ import {
     Card,
     ConfidenceBar,
     EmptyState,
-    HeroBackground,
     PageLayout,
     SectionHeading,
 } from '@llm-market-bench/ui-design-system';
@@ -76,18 +75,18 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
     };
 
     return (
-        <div className="min-h-screen bg-voxel-canvas">
+        <div className="min-h-screen bg-ground">
             <MarketOverviewHero marketFeeling={data.marketFeeling} />
 
             <PageLayout className="px-6 md:px-12 pt-8 pb-24 space-y-16" withPadding={false}>
                 {/* Modern Premium Sub-Navigation Tabs */}
                 <div className="flex justify-center animate-slide-up">
-                    <div className="flex gap-1.5 p-1.5 bg-voxel-surface rounded-none border border-voxel-bevel-hi shadow-md">
+                    <div className="flex gap-1.5 p-1.5 bg-surface rounded border border-rule shadow-md">
                         <Button
                             variant={activeTab === 'current' ? 'solid' : 'outline'}
                             colorScheme={activeTab === 'current' ? 'accent' : 'neutral'}
                             onClick={() => setActiveTab('current')}
-                            className="px-6 py-2.5 rounded-none text-sm font-bold transition-all duration-200"
+                            className="px-6 py-2.5 rounded text-sm font-bold transition-all duration-200"
                         >
                             Current Regime
                         </Button>
@@ -95,7 +94,7 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
                             variant={activeTab === 'history' ? 'solid' : 'outline'}
                             colorScheme={activeTab === 'history' ? 'accent' : 'neutral'}
                             onClick={() => setActiveTab('history')}
-                            className="px-6 py-2.5 rounded-none text-sm font-bold transition-all duration-200"
+                            className="px-6 py-2.5 rounded text-sm font-bold transition-all duration-200"
                         >
                             Historical Progression
                         </Button>
@@ -107,21 +106,21 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
                         <div className="space-y-16 animate-slide-up">
                             {/* Timeframe Selector Button Group */}
                             <div className="flex flex-col items-center gap-4">
-                                <div className="flex gap-1 p-1 bg-voxel-surface rounded-none border border-voxel-bevel-hi shadow-sm">
+                                <div className="flex gap-1 p-1 bg-surface rounded border border-rule shadow-sm">
                                     {(['7d', '30d', '60d', '90d'] as const).map((tf) => (
                                         <Button
                                             key={tf}
                                             variant={timeframe === tf ? 'solid' : 'outline'}
                                             colorScheme={timeframe === tf ? 'accent' : 'neutral'}
                                             onClick={() => setTimeframe(tf)}
-                                            className="px-4 py-1.5 rounded-none text-sm font-bold transition-all duration-150"
+                                            className="px-4 py-1.5 rounded text-sm font-bold transition-all duration-150"
                                         >
                                             {tf.toUpperCase()}
                                         </Button>
                                     ))}
                                 </div>
                                 {timeframe === '7d' && (
-                                    <div className="max-w-3xl p-4 bg-amber-500/10 border border-amber-500/20 rounded-none flex items-start gap-3 text-accent animate-slide-up">
+                                    <div className="max-w-3xl p-4 bg-amber-tint border border-amber/20 rounded flex items-start gap-3 text-accent animate-slide-up">
                                         <div className="text-left text-xs leading-relaxed">
                                             <span className="font-bold block mb-0.5">
                                                 7-Day Correlation Disclaimer:
@@ -193,11 +192,11 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
     const getDirectionColor = (direction: string | null | undefined): string => {
         switch (direction?.toUpperCase()) {
             case 'BULLISH':
-                return 'text-neon-green-400';
+                return 'text-pine';
             case 'BEARISH':
-                return 'text-alert-red-400';
+                return 'text-terracotta';
             default:
-                return 'text-steel-400';
+                return 'text-muted';
         }
     };
 
@@ -220,11 +219,11 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
         : true;
 
     return (
-        <HeroBackground gradient="electric">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+        <section className="border-b border-rule bg-parchment px-6 py-10">
+            <div className="mx-auto max-w-7xl grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-8 items-center">
                 <div className="flex flex-col gap-6 animate-slide-up">
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4 flex-wrap">
-                        <h1 className="text-sm font-bold text-voxel-ink uppercase tracking-wider text-display drop-shadow-lg m-0">
+                        <h1 className="text-sm font-bold text-ink uppercase tracking-wider text-display drop-shadow-lg m-0">
                             MARKET OVERVIEW
                         </h1>
                         <Badge variant="soft" colorScheme="neutral">
@@ -238,7 +237,7 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                         </Badge>
                     </div>
 
-                    <p className="text-xs font-normal text-voxel-ink leading-relaxed max-w-2xl drop-shadow m-0">
+                    <p className="text-xs font-normal text-ink leading-relaxed max-w-2xl drop-shadow m-0">
                         Real-time correlation matrix, uncorrelated asset pairs, and macro sentiment
                         analysis. Updated weekly on Sundays.
                     </p>
@@ -250,15 +249,15 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                             className="gap-2"
                         >
                             <span
-                                className={`w-2 h-2 rounded-none ${
-                                    isMarketOpen ? 'bg-success' : 'bg-steel-400'
+                                className={`w-2 h-2 rounded ${
+                                    isMarketOpen ? 'bg-success' : 'bg-muted'
                                 }`}
                             />
                             {isMarketOpen ? 'MARKET OPEN' : 'MARKET CLOSED'}
                         </Badge>
                         <Link
                             to="/"
-                            className="text-sm font-bold text-voxel-muted hover:text-voxel-ink transition-colors underline underline-offset-2"
+                            className="text-sm font-bold text-muted hover:text-ink transition-colors underline underline-offset-2"
                         >
                             View AI Trading Activity →
                         </Link>
@@ -269,15 +268,15 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                     <Card
                         variant="default"
                         padding="md"
-                        className="rounded-none shadow-sm flex flex-col gap-3"
+                        className="rounded shadow-sm flex flex-col gap-3"
                     >
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                            <span className="text-sm font-bold text-muted uppercase tracking-wider">
                                 How I'm Feeling
                             </span>
                             <div className="flex items-center gap-2">
                                 {isStale && marketFeeling && (
-                                    <span className="text-sm px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded-none font-bold whitespace-nowrap">
+                                    <span className="text-sm px-2 py-0.5 bg-amber-tint text-amber rounded font-bold whitespace-nowrap">
                                         STALE
                                     </span>
                                 )}
@@ -321,30 +320,30 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                             )}
 
                         {marketFeeling?.why_explanation && (
-                            <p className="text-xs font-normal text-voxel-ink leading-relaxed italic m-0">
+                            <p className="text-xs font-normal text-ink leading-relaxed italic m-0">
                                 "{marketFeeling.why_explanation}"
                             </p>
                         )}
 
                         {marketFeeling?.primary_concern && (
                             <div className="flex flex-wrap gap-2 items-center">
-                                <span className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                                <span className="text-xs font-normal text-muted uppercase tracking-wider">
                                     Primary Concern:
                                 </span>
-                                <span className="text-xs px-2 py-1 bg-voxel-trough rounded-none text-voxel-ink border border-voxel-bevel-hi font-normal">
+                                <span className="text-xs px-2 py-1 bg-stone rounded text-ink border border-rule font-normal">
                                     {marketFeeling.primary_concern}
                                 </span>
                             </div>
                         )}
 
-                        <div className="flex items-center gap-2 pt-3 border-t border-voxel-bevel-hi">
-                            <span className="text-xs font-normal text-voxel-muted">
+                        <div className="flex items-center gap-2 pt-3 border-t border-rule">
+                            <span className="text-xs font-normal text-muted">
                                 {marketFeeling?.created_at
                                     ? `Last analyzed: ${formatEasternTime(marketFeeling.created_at)}`
                                     : 'Waiting for analysis...'}
                             </span>
                             {marketFeeling?.model_used && (
-                                <span className="text-xs font-normal text-voxel-muted">
+                                <span className="text-xs font-normal text-muted">
                                     • {marketFeeling.model_used}
                                 </span>
                             )}
@@ -352,7 +351,7 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                     </Card>
                 </div>
             </div>
-        </HeroBackground>
+        </section>
     );
 }
 
@@ -426,13 +425,13 @@ function SectorPerformanceGrid({
                         padding="md"
                         className="h-full flex flex-col justify-between"
                     >
-                        <h3 className="text-sm font-bold text-voxel-muted uppercase tracking-wider mb-3">
+                        <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-3">
                             {category}
                         </h3>
                         <div className="space-y-2 mt-auto">
                             {items.map(({ ticker, positive }) => (
                                 <div key={ticker} className="flex items-center justify-between">
-                                    <span className="font-mono text-sm font-normal text-voxel-ink">
+                                    <span className="font-mono text-sm font-normal text-ink">
                                         {ticker}
                                     </span>
                                     <span

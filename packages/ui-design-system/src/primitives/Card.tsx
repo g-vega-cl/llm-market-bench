@@ -4,8 +4,8 @@ import { cn } from '../lib/cn';
 /**
  * Card primitive.
  *
- * Composable: Card, CardHeader, CardBody, CardFooter.
  * Variant budget: exactly two variants (`default`, `outlined`).
+ * `default` = crisp white surface card; `outlined` = recessed stone slot.
  */
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -15,8 +15,8 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const cardVariants = {
-    default: 'voxel-card bg-voxel-surface text-voxel-ink',
-    outlined: 'voxel-trough bg-voxel-trough text-voxel-ink',
+    default: 'bg-surface border border-rule text-ink',
+    outlined: 'bg-stone border border-rule text-ink',
 };
 
 const paddingMap = {
@@ -37,9 +37,9 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
             <div
                 ref={ref}
                 className={cn(
-                    'group transition-colors duration-150 rounded-none',
+                    'group rounded transition-colors duration-150',
                     variantClasses,
-                    isHoverable && 'hover:bg-voxel-elevated',
+                    isHoverable && 'hover:bg-parchment',
                     paddingMap[padding],
                     className,
                 )}

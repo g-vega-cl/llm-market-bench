@@ -3,9 +3,6 @@ import { cn } from '../lib/cn';
 
 /**
  * SubHeading pattern.
- *
- * A secondary heading used for sections within a page.
- * Supports an optional divider line and a right-side element (e.g., Badge or count).
  */
 
 export interface SubHeadingProps {
@@ -27,13 +24,13 @@ export function SubHeading({
         <div className={cn('flex items-center gap-3', className)}>
             <h2
                 className={cn(
-                    'text-sm font-bold text-voxel-ink tracking-tight',
+                    'text-sm font-semibold text-ink',
                     uppercase && 'uppercase tracking-wider',
                 )}
             >
                 {children}
             </h2>
-            {withDivider && <div className="flex-1 border-t border-voxel-bevel-hi" />}
+            {withDivider && <div className="flex-1 border-t border-rule" />}
             {rightElement}
         </div>
     );

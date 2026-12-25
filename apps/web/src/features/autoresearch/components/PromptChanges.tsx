@@ -16,19 +16,19 @@ function getLineStyle(added?: boolean, removed?: boolean) {
     if (added) {
         return {
             prefix: '+ ',
-            classes: 'bg-emerald-500/10 text-emerald-400 border-l-2 border-emerald-500 px-2 py-0.5',
+            classes: 'bg-pine-tint text-pine border-l-2 border-pine px-2 py-0.5',
         };
     }
     if (removed) {
         return {
             prefix: '- ',
             classes:
-                'bg-rose-500/10 text-rose-400 border-l-2 border-rose-500 px-2 py-0.5 line-through decoration-rose-500/30',
+                'bg-terracotta-tint text-terracotta border-l-2 border-terracotta px-2 py-0.5 line-through decoration-rose-500/30',
         };
     }
     return {
-        prefix: '  ',
-        classes: 'text-voxel-muted px-2 py-0.5 opacity-60',
+        prefix: ' ',
+        classes: 'text-muted px-2 py-0.5 opacity-60',
     };
 }
 
@@ -61,12 +61,12 @@ export function PromptChanges({ experiment, parentExperiment }: PromptChangesPro
     if (!parentExperiment) {
         const isBaseline = experiment.experiment_type === 'baseline';
         return (
-            <Card className="p-8 border border-dashed border-voxel-bevel-hi bg-voxel-trough">
+            <Card className="p-8 border border-dashed border-rule bg-stone">
                 <div className="flex flex-col items-center justify-center text-center gap-2 py-4">
-                    <h3 className="text-sm font-bold text-voxel-ink">
+                    <h3 className="text-sm font-bold text-ink">
                         {isBaseline ? 'Initial baseline prompt' : 'No parent prompt'}
                     </h3>
-                    <p className="text-voxel-muted text-xs font-normal max-w-md">
+                    <p className="text-muted text-xs font-normal max-w-md">
                         {isBaseline
                             ? 'This is the starting point of the auto-research loop. No previous variant is available to compare.'
                             : 'This experiment does not have a registered parent variant to compare against.'}
@@ -81,17 +81,12 @@ export function PromptChanges({ experiment, parentExperiment }: PromptChangesPro
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
                     <SectionHeading>Prompt Changes</SectionHeading>
-                    <p className="text-xs text-voxel-muted">
+                    <p className="text-xs text-muted">
                         Comparing{' '}
-                        <span className="font-mono text-emerald-500">
-                            v{parentExperiment.variant_tag}
-                        </span>{' '}
+                        <span className="font-mono text-pine">v{parentExperiment.variant_tag}</span>{' '}
                         (old) →{' '}
-                        <span className="font-mono text-emerald-500">
-                            v{experiment.variant_tag}
-                        </span>{' '}
-                        (new) &mdash;{' '}
-                        <span className="italic">mutable strategies section only</span>
+                        <span className="font-mono text-pine">v{experiment.variant_tag}</span> (new)
+                        &mdash; <span className="italic">mutable strategies section only</span>
                     </p>
                 </div>
 
@@ -108,13 +103,13 @@ export function PromptChanges({ experiment, parentExperiment }: PromptChangesPro
             </div>
 
             <div className="relative group min-w-0">
-                <div className="relative font-mono text-xs font-normal leading-relaxed max-h-[400px] overflow-y-auto overflow-x-auto bg-voxel-canvas border border-voxel-bevel-hi rounded-none p-4 md:p-6 flex flex-col gap-[2px] min-w-0">
+                <div className="relative font-mono text-xs font-normal leading-relaxed max-h-[400px] overflow-y-auto overflow-x-auto bg-ground border border-rule rounded p-4 md:p-6 flex flex-col gap-[2px] min-w-0">
                     {!hasChanges ? (
-                        <div className="text-center text-voxel-muted py-8 text-sm">
+                        <div className="text-center text-muted py-8 text-sm">
                             No prompt text changes detected between these variants.
                         </div>
                     ) : showChangesOnly && filteredChanges.length === 0 ? (
-                        <div className="text-center text-voxel-muted py-8 text-sm">
+                        <div className="text-center text-muted py-8 text-sm">
                             No added or removed lines to show.
                         </div>
                     ) : (

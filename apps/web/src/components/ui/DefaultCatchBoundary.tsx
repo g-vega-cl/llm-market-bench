@@ -100,7 +100,7 @@ function ChunkRecoveryView({
 
     return (
         <div className="min-w-0 flex-1 p-8 flex flex-col items-center justify-center gap-4">
-            <div className="voxel-trough px-4 py-3 text-xs font-normal text-voxel-muted flex items-center gap-2">
+            <div className="paper-slot px-4 py-3 text-xs font-normal text-muted flex items-center gap-2">
                 <span className="font-mono">{statusMessage}</span>
             </div>
             <Button
@@ -198,14 +198,14 @@ export function DefaultCatchBoundary({ error }: ErrorComponentProps) {
                 {isRoot ? (
                     <Link
                         to="/"
-                        className="px-2.5 py-1 bg-voxel-surface hover:bg-voxel-elevated border border-voxel-bevel-hi rounded-none text-voxel-ink uppercase font-bold text-sm shadow-sm"
+                        className="px-2.5 py-1 bg-surface hover:bg-parchment border border-rule rounded text-ink uppercase font-bold text-sm shadow-sm"
                     >
                         Home
                     </Link>
                 ) : (
                     <Link
                         to="/"
-                        className="px-2.5 py-1 bg-voxel-surface hover:bg-voxel-elevated border border-voxel-bevel-hi rounded-none text-voxel-ink uppercase font-bold text-sm shadow-sm"
+                        className="px-2.5 py-1 bg-surface hover:bg-parchment border border-rule rounded text-ink uppercase font-bold text-sm shadow-sm"
                         onClick={(e) => {
                             e.preventDefault();
                             window.history.back();

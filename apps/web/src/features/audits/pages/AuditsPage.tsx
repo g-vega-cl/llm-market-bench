@@ -84,11 +84,11 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
     }
 
     return (
-        <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
+        <div className="min-h-screen bg-ground text-ink">
             <PageLayout className="flex flex-col gap-6">
                 <header className="flex flex-col gap-2">
                     <SectionHeading>System Audits</SectionHeading>
-                    <p className="text-voxel-muted text-xs font-normal leading-relaxed">
+                    <p className="text-muted text-xs font-normal leading-relaxed">
                         Database integrity checks, code error monitoring, and continuous improvement
                         suggestions. Updated weekly.
                     </p>
@@ -98,7 +98,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
                     <section className="flex flex-col gap-4">
                         <SubHeading
                             rightElement={
-                                <span className="text-xs font-normal text-voxel-muted">
+                                <span className="text-xs font-normal text-muted">
                                     ({dbAudits.length} findings)
                                 </span>
                             }
@@ -106,7 +106,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
                             Database Audits
                         </SubHeading>
                         {dbAudits.length === 0 ? (
-                            <p className="text-xs font-normal text-voxel-muted">
+                            <p className="text-xs font-normal text-muted">
                                 No database anomalies found.
                             </p>
                         ) : (
@@ -121,7 +121,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
                     <section className="flex flex-col gap-4">
                         <SubHeading
                             rightElement={
-                                <span className="text-xs font-normal text-voxel-muted">
+                                <span className="text-xs font-normal text-muted">
                                     ({logAudits.length} findings)
                                 </span>
                             }
@@ -129,7 +129,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
                             System Log Analysis
                         </SubHeading>
                         {logAudits.length === 0 ? (
-                            <p className="text-xs font-normal text-voxel-muted">
+                            <p className="text-xs font-normal text-muted">
                                 No system log issues found.
                             </p>
                         ) : (
@@ -157,7 +157,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
                     )}
 
                     {!hasNextPage && allAudits.length > 0 && (
-                        <div className="text-center py-4 text-voxel-muted text-xs font-normal uppercase tracking-widest">
+                        <div className="text-center py-4 text-muted text-xs font-normal uppercase tracking-widest">
                             • End of audit findings •
                         </div>
                     )}
@@ -167,7 +167,7 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
                     <section className="flex flex-col gap-6 min-w-0">
                         <SubHeading
                             rightElement={
-                                <span className="text-xs font-normal text-voxel-muted">
+                                <span className="text-xs font-normal text-muted">
                                     ({receipts.length} receipts)
                                 </span>
                             }

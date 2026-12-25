@@ -26,8 +26,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'accent',
         subtitle:
             'Autonomous thematic portfolio exploiting unpriced forces across geopolitics, government agendas, AI attack surfaces, and sleeper moats.',
-        borderColor: 'border-purple-500/20',
-        bgColor: 'bg-purple-950/10',
+        borderColor: 'border-rule',
+        bgColor: 'bg-stone',
         gridColsClass: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
         pillars: [
             {
@@ -58,8 +58,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'success',
         subtitle:
             'Overcoming the Russell 2000 reconstitution bleed via quality filtering and multi-bagger retention.',
-        borderColor: 'border-emerald-500/20',
-        bgColor: 'bg-emerald-950/10',
+        borderColor: 'border-pine/20',
+        bgColor: 'bg-pine-tint',
         gridColsClass: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
         pillars: [
             {
@@ -103,7 +103,7 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         subtitle:
             'Identifying pre-explosion technological gestations and accumulating small-cap pure plays before mainstream market mania.',
         borderColor: 'border-violet-500/20',
-        bgColor: 'bg-violet-950/10',
+        bgColor: 'bg-stone',
         gridColsClass: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
         pillars: [
             {
@@ -134,8 +134,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'info',
         subtitle:
             'Capturing structural 15 to 45 day institutional drift following top-decile earnings surprises.',
-        borderColor: 'border-cyan-500/20',
-        bgColor: 'bg-cyan-950/10',
+        borderColor: 'border-info/20',
+        bgColor: 'bg-info-tint',
         gridColsClass: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
         pillars: [
             {
@@ -166,8 +166,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'warning',
         subtitle:
             'Exploiting daily options dealer gamma hedging on SPY and QQQ into 4:00 PM expiration.',
-        borderColor: 'border-amber-500/20',
-        bgColor: 'bg-amber-950/10',
+        borderColor: 'border-amber/20',
+        bgColor: 'bg-amber-tint',
         gridColsClass: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
         pillars: [
             {
@@ -198,8 +198,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'warning',
         subtitle:
             'Fading retail crowd options volume panics on SPY and QQQ to capture oversold mean-reversion bounces.',
-        borderColor: 'border-amber-500/20',
-        bgColor: 'bg-amber-950/10',
+        borderColor: 'border-amber/20',
+        bgColor: 'bg-amber-tint',
         gridColsClass: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
         pillars: [
             {
@@ -230,8 +230,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'info',
         subtitle:
             'Mechanical sector rotation allocating 50% long to predicted best sectors and 50% short to predicted worst sectors.',
-        borderColor: 'border-blue-500/20',
-        bgColor: 'bg-blue-950/10',
+        borderColor: 'border-info/20',
+        bgColor: 'bg-info-tint',
         pillars: [
             {
                 title: 'Consensus Signal',
@@ -256,8 +256,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'info',
         subtitle:
             'Systematic multi-week sector allocation holding 50% long in consensus 30d top sectors and 50% short in 30d worst sectors.',
-        borderColor: 'border-cyan-500/20',
-        bgColor: 'bg-cyan-950/10',
+        borderColor: 'border-info/20',
+        bgColor: 'bg-info-tint',
         pillars: [
             {
                 title: '30-Day Multi-Model Consensus',
@@ -282,8 +282,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'accent',
         subtitle:
             'Quarterly macroeconomic sector dispersion strategy holding 50% long and 50% short across 90-day multi-model consensus predictions.',
-        borderColor: 'border-indigo-500/20',
-        bgColor: 'bg-indigo-950/10',
+        borderColor: 'border-info/20',
+        bgColor: 'bg-info-tint',
         pillars: [
             {
                 title: 'Quarterly Macro Consensus',
@@ -308,8 +308,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'success',
         subtitle:
             'Systematic weekly rotation selecting the top-performing pair of US sector ETFs with rolling 90-day correlation |ρ| < 0.30 and trailing 20-day returns.',
-        borderColor: 'border-emerald-500/20',
-        bgColor: 'bg-emerald-950/10',
+        borderColor: 'border-pine/20',
+        bgColor: 'bg-pine-tint',
         pillars: [
             {
                 title: 'Uncorrelated Filter',
@@ -335,7 +335,7 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         subtitle:
             'Weekly rebalance selecting the top uncorrelated sector ETF pair (|ρ| < 0.30) based on trailing 7-day returns.',
         borderColor: 'border-teal-500/20',
-        bgColor: 'bg-teal-950/10',
+        bgColor: 'bg-info-tint',
         pillars: [
             {
                 title: 'Weekly Pulse',
@@ -360,8 +360,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'accent',
         subtitle:
             'Benchmark control holding the top 2 highest-returning sectors over the past 20 days regardless of pairwise correlation.',
-        borderColor: 'border-purple-500/20',
-        bgColor: 'bg-purple-950/10',
+        borderColor: 'border-rule',
+        bgColor: 'bg-stone',
         pillars: [
             {
                 title: 'Maximum Beta Momentum',
@@ -386,8 +386,8 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
         badgeColorScheme: 'warning',
         subtitle:
             'Systematic contrarian strategy buying the bottom 2 worst-performing sector ETFs of the prior week to capture oversold mean-reversion bounces.',
-        borderColor: 'border-amber-500/20',
-        bgColor: 'bg-amber-950/10',
+        borderColor: 'border-amber/20',
+        bgColor: 'bg-amber-tint',
         pillars: [
             {
                 title: 'Oversold Rebound',
@@ -413,8 +413,8 @@ const DAILY_SPY_CONFIG: ExplainerConfig = {
     badgeColorScheme: 'warning',
     subtitle:
         'Systematic day trading on SPY executing at 9:30 AM ET open with profit target limit orders and 3:30 PM time exits.',
-    borderColor: 'border-amber-500/20',
-    bgColor: 'bg-amber-950/10',
+    borderColor: 'border-amber/20',
+    bgColor: 'bg-amber-tint',
     pillars: [
         {
             title: 'Profit Target Exit',
@@ -440,8 +440,8 @@ const DAILY_SPY_CLOSE_CONFIG: ExplainerConfig = {
     badgeColorScheme: 'warning',
     subtitle:
         'Systematic day trading on SPY executing at 9:30 AM ET open and holding until 3:50 PM ET close without intraday profit target exits.',
-    borderColor: 'border-amber-500/20',
-    bgColor: 'bg-amber-950/10',
+    borderColor: 'border-amber/20',
+    bgColor: 'bg-amber-tint',
     pillars: [
         {
             title: '3:50 PM Close Exit',
@@ -467,8 +467,8 @@ const DAILY_PICKS_CONFIG: ExplainerConfig = {
     badgeColorScheme: 'accent',
     subtitle:
         'One mechanical long/short portfolio per Daily Stock Picker track — DeepSeek Flash, MiniMax M3.1 Flash, GPT-6 Luna and the RRF consensus basket.',
-    borderColor: 'border-emerald-500/20',
-    bgColor: 'bg-emerald-950/10',
+    borderColor: 'border-pine/20',
+    bgColor: 'bg-pine-tint',
     pillars: [
         {
             title: 'Six-Leg Basket',
@@ -494,8 +494,8 @@ const DAILY_TLT_CLOSE_CONFIG: ExplainerConfig = {
     badgeColorScheme: 'info',
     subtitle:
         'Systematic duration day trading on TLT entering at 9:30 AM ET open and liquidating at 3:50 PM ET close based on tool-first macro predictions.',
-    borderColor: 'border-blue-500/20',
-    bgColor: 'bg-blue-950/10',
+    borderColor: 'border-info/20',
+    bgColor: 'bg-info-tint',
     pillars: [
         {
             title: '3:50 PM Close Exit',
@@ -520,34 +520,31 @@ function ExplainerCard({ config }: { config: ExplainerConfig }) {
         <Card
             variant="default"
             padding="md"
-            className={`border rounded-none shadow-sm ${config.borderColor}`}
+            className={`border rounded shadow-sm ${config.borderColor}`}
         >
             <div className="flex items-center gap-2.5">
                 <div>
-                    <h3 className="text-sm font-bold text-voxel-ink flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-ink flex items-center gap-2">
                         {config.title}
                         <Badge variant="soft" size="xs" colorScheme={config.badgeColorScheme}>
                             {config.badgeText}
                         </Badge>
                     </h3>
-                    <p className="text-xs font-normal text-voxel-muted">{config.subtitle}</p>
+                    <p className="text-xs font-normal text-muted">{config.subtitle}</p>
                 </div>
             </div>
 
             <div
-                className={`pt-4 border-t border-voxel-bevel-hi grid ${
+                className={`pt-4 border-t border-rule grid ${
                     config.gridColsClass ?? 'grid-cols-1 md:grid-cols-3'
                 } gap-4 text-xs font-normal`}
             >
                 {config.pillars.map((p) => (
-                    <div
-                        key={p.title}
-                        className="flex flex-col gap-1.5 p-3 rounded-none bg-voxel-trough"
-                    >
-                        <span className="font-bold text-voxel-ink flex items-center gap-1.5">
+                    <div key={p.title} className="flex flex-col gap-1.5 p-3 rounded bg-stone">
+                        <span className="font-bold text-ink flex items-center gap-1.5">
                             {p.title}
                         </span>
-                        <div className="text-voxel-muted leading-relaxed">{p.description}</div>
+                        <div className="text-muted leading-relaxed">{p.description}</div>
                     </div>
                 ))}
             </div>

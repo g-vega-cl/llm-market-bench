@@ -65,16 +65,16 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByText(/Accumulating Dips/i)).toBeInTheDocument();
     });
 
-    it('renders telemetry in a recessed voxel-trough and has zero voxel-badge elements', () => {
+    it('renders telemetry in a recessed paper-slot and has zero badge elements', () => {
         const { container } = render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
         );
         const trough = container.querySelector('[data-testid="console-telemetry-trough"]');
         expect(trough).toBeInTheDocument();
-        expect(trough?.className).toContain('voxel-trough');
+        expect(trough?.className).toContain('paper-slot');
         expect(screen.getByText('BIAS:')).toBeInTheDocument();
         expect(screen.getByText('ACT:')).toBeInTheDocument();
-        expect(trough?.querySelectorAll('.voxel-badge').length).toBe(0);
+        expect(trough?.querySelectorAll('[data-color-scheme]').length).toBe(0);
     });
 
     it('renders the thought trace title as a row above the turn meta row', () => {

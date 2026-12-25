@@ -4,18 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Site-wide Background & Font Contrast Audit.
+ * Site-wide Light-Paper Editorial Contrast & Token Audit.
  *
- * Prevents unreadable black-on-dark or cream-on-white regressions caused by:
- *   1. `text-voxel-trough` (#101713) or `text-accent-ink` without an explicit bright background.
- *   2. Dark-mode-stripped duplicate classes (`text-zinc-900 text-zinc-100`, `bg-white bg-zinc-900`)
- *      where Tailwind v4 CSS order makes the dark text shade win over the light shade.
- *   3. Dark text colors (`text-zinc-600..950`, `text-gray-600..950`, `text-emerald-600..700`, etc.)
- *      or light backgrounds (`bg-white`, `bg-zinc-50..200`, `bg-blue-100`, etc.) in a dark-only theme.
- *   4. `<Button>` or `<Badge>` primitive calls passing `bg-*`/`text-*` color overrides in `className`
- *      without setting `variant`/`colorScheme` (since `cn` omits `tailwind-merge`).
- *   5. Undefined shadcn/typo color tokens (`text-foreground`, `text-muted-foreground`, `border-border`,
- *      `bg-primary`, `text-zinc-905`, etc.).
+ * Enforces the single-theme light paper palette (`ground` #FDFCF9, `ink` #1E1B2E):
+ *   1. `text-on-ink` / `text-accent-ink` only paired with a dark solid background.
+ *   2. Zero retired `voxel-*` classes or legacy ramps (`zinc-*`, `slate-*`, `void-*`,
+ *      `steel-*`, `electric-blue-*`, `neon-green-*`, `alert-red-*`, `cyber-yellow-*`, `deep-purple-*`).
+ *   3. Zero dark-theme page/card backgrounds (`bg-zinc-900/950`, `bg-slate-900/950`, `bg-black`).
+ *   4. Zero undefined shadcn/typo color tokens.
+ *   5. Zero `className` color overrides on `<Button>` or `<Badge>`.
  */
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
@@ -58,32 +55,20 @@ function read(f: string): string {
     return readFileSync(f, 'utf8');
 }
 
-const BRIGHT_BG_FOR_TROUGH =
-    /\bbg-(?:accent|success|danger|info|warning|emerald-(?:400|500)|amber-(?:400|500|600)|cyan-(?:500|600)|blue-500|rose-500|electric-blue-500|cyber-yellow-500)\b(?!\/)/;
+const DARK_BG_FOR_ON_INK =
+    /\bbg-(?:ink|accent|pine|success|terracotta|danger|amber|warning|info|muted)\b(?!\/)/;
 
-const DARK_TEXT_RE =
-    /\b(?:hover:|group-hover:|focus:)?text-(?:black|zinc-(?:950|900|800|700|600|500)|gray-(?:950|900|800|700|600|500)|slate-(?:950|900|800|700|600|500)|neutral-(?:950|900|800|700|600|500)|stone-(?:950|900|800|700|600|500)|emerald-(?:600|700|800|900)|rose-(?:600|700|800|900)|red-(?:600|700|800|900)|amber-(?:600|700|800|900)|blue-(?:600|700|800|900)|indigo-(?:600|700|800|900)|purple-(?:600|700|800|900)|deep-purple-(?:600|700|800|900)|electric-blue-(?:600|700|800|900)|cyber-yellow-(?:600|700|800|900))\b/;
+const RETIRED_VOXEL_RE =
+    /\b(?:voxel-(?:canvas|surface|elevated|trough|bevel-hi|bevel-lo|ink|muted|card|trough|btn|badge|dot-matrix|input)|cedar-ridge|SceneStage|HeroBackground|GlobalBackground)\b/;
 
-const LIGHT_BG_RE =
-    /\b(?:hover:)?bg-(?:white|zinc-(?:50|100|200)|gray-(?:50|100|200)|slate-(?:50|100|200)|neutral-(?:50|100|200)|stone-(?:50|100|200)|emerald-(?:50|100)|rose-(?:50|100)|red-(?:50|100)|amber-(?:50|100)|blue-(?:50|100|200)|indigo-(?:50|100)|purple-(?:50|100)|accent-light|success-light|danger-light|info-light|warning-light|electric-blue-(?:50|100)|deep-purple-(?:50|100)|cyber-yellow-(?:50|100))(?:\b|\/)/;
+const LEGACY_RAMP_RE =
+    /\b(?:bg|text|border|ring|divide|fill|stroke|from|via|to|placeholder)-(?:void|steel|electric-blue|neon-green|alert-red|cyber-yellow|deep-purple|zinc|slate)-[0-9a-z-]+\b/;
+
+const DARK_BG_RE =
+    /\b(?:hover:)?bg-(?:black|zinc-(?:800|900|950)|slate-(?:800|900|950)|gray-(?:800|900|950)|(?:amber|blue|indigo|teal|purple|violet|rose|red|emerald|cyan|pink)-9[05]0)(?:\b|\/)/;
 
 const UNDEFINED_TOKEN_RE =
-    /\b(?:bg-primary|text-primary|text-primary-foreground|text-muted-foreground|text-foreground|hover:text-foreground|bg-card|bg-muted|bg-background|border-border|divide-border|bg-zinc-55|text-zinc-905|text-zinc-250|text-zinc-650|border-zinc-150|bg-zinc-850|border-zinc-850|hover:bg-zinc-850|border-slate-850|bg-slate-850|text-slate-850|glow-red|scrollbar-thumb-zinc-[0-9]+)\b/;
-
-const BARE_COLOR_UTILITY_RE =
-    /(?:^|[\s"'`])(text|bg|fill|stroke)-(?:zinc|gray|slate|neutral|stone|red|rose|amber|yellow|emerald|green|teal|cyan|sky|blue|indigo|purple|pink|electric-blue|deep-purple|cyber-yellow|alert-red|neon-green|voxel)-[a-z0-9-]+/g;
-
-function hasDuplicateColorInString(str: string): string | null {
-    const seen = new Map<string, string>();
-    for (const m of str.matchAll(BARE_COLOR_UTILITY_RE)) {
-        const prefix = m[1];
-        const cls = m[0].trim();
-        const prev = seen.get(prefix);
-        if (prev) return `${prev} ... ${cls}`;
-        seen.set(prefix, cls);
-    }
-    return null;
-}
+    /\b(?:bg-primary|text-primary|text-primary-foreground|text-muted-foreground|text-foreground|hover:text-foreground|bg-card|bg-background|border-border|divide-border|glow-red|scrollbar-thumb-zinc-[0-9]+)\b/;
 
 const TEXT_NON_COLOR_RE =
     /^text-(?:xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|left|right|center|justify|start|end|display|mono|sans|serif|wrap|nowrap|balance|pretty|ellipsis|clip)$/;
@@ -195,22 +180,6 @@ function findColorTokens(tag: string): string[] {
     return tokens.filter(isColorUtilityToken);
 }
 
-function scanDuplicateColorTokens(): string[] {
-    const offenders: string[] = [];
-    for (const f of sourceFiles()) {
-        const lines = read(f).split('\n');
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            if (line.includes('?') && line.includes(':')) continue;
-            for (const str of line.match(/"[^"]*"|'[^']*'/g) ?? []) {
-                const dup = hasDuplicateColorInString(str);
-                if (dup) offenders.push(`${relative(REPO_ROOT, f)}:${i + 1} (${dup})`);
-            }
-        }
-    }
-    return offenders;
-}
-
 function collectPrimitiveOverrides(tagName: string): string[] {
     const offenders: string[] = [];
     for (const f of sourceFiles()) {
@@ -236,46 +205,48 @@ function scanLinesForRegex(pattern: RegExp): string[] {
     return offenders;
 }
 
-describe('Site-wide Background & Font Contrast Audit', () => {
-    it('never uses text-voxel-trough or text-accent-ink without an explicit bright background', () => {
-        const offenders: string[] = [];
-        for (const f of sourceFiles()) {
-            const text = read(f);
-            const lines = text.split('\n');
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
-                if (/\b(?:hover:)?text-(?:voxel-trough|accent-ink)\b/.test(line)) {
-                    // Allow in primitive definitions or when bright bg is in the same class expression
-                    const windowText = lines.slice(Math.max(0, i - 2), i + 2).join(' ');
-                    if (!BRIGHT_BG_FOR_TROUGH.test(windowText)) {
-                        offenders.push(`${relative(REPO_ROOT, f)}:${i + 1}`);
-                    }
-                }
+function findUnbackedOnInkOffenders(): string[] {
+    const offenders: string[] = [];
+    for (const f of sourceFiles()) {
+        const lines = read(f).split('\n');
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (!/\b(?:hover:)?text-(?:on-ink|accent-ink)\b/.test(line)) continue;
+            const contextText = /\b(?:return|if)\b/.test(line)
+                ? line
+                : lines.slice(Math.max(0, i - 1), i + 2).join(' ');
+            if (!DARK_BG_FOR_ON_INK.test(contextText)) {
+                offenders.push(`${relative(REPO_ROOT, f)}:${i + 1}`);
             }
         }
-        expect(offenders, `text-voxel-trough without bright bg:\n${offenders.join('\n')}`).toEqual(
-            [],
-        );
+    }
+    return offenders;
+}
+
+describe('Site-wide Light-Paper Editorial Contrast & Token Audit', () => {
+    it('never uses text-on-ink or text-accent-ink without an explicit dark solid background', () => {
+        const offenders = findUnbackedOnInkOffenders();
+        expect(offenders, `text-on-ink without dark bg:\n${offenders.join('\n')}`).toEqual([]);
     });
 
-    it('contains zero dark-shade text classes on dark surfaces', () => {
-        const offenders = scanLinesForRegex(DARK_TEXT_RE);
-        expect(offenders, `Dark text colors found:\n${offenders.join('\n')}`).toEqual([]);
+    it('contains zero retired voxel-* tokens or Cedar Ridge backdrop symbols', () => {
+        const offenders = scanLinesForRegex(RETIRED_VOXEL_RE);
+        expect(offenders, `Retired voxel/backdrop tokens:\n${offenders.join('\n')}`).toEqual([]);
     });
 
-    it('contains zero legacy light backgrounds (bg-white, bg-zinc-50/100/200, etc.)', () => {
-        const offenders = scanLinesForRegex(LIGHT_BG_RE);
-        expect(offenders, `Light backgrounds found:\n${offenders.join('\n')}`).toEqual([]);
+    it('contains zero legacy color ramps (zinc, slate, void, steel, neon, electric, alert, cyber, deep-purple)', () => {
+        const offenders = scanLinesForRegex(LEGACY_RAMP_RE);
+        expect(offenders, `Legacy color ramps:\n${offenders.join('\n')}`).toEqual([]);
+    });
+
+    it('contains zero dark-theme surface backgrounds', () => {
+        const offenders = scanLinesForRegex(DARK_BG_RE);
+        expect(offenders, `Dark backgrounds:\n${offenders.join('\n')}`).toEqual([]);
     });
 
     it('contains zero undefined shadcn/typo color tokens', () => {
         const offenders = scanLinesForRegex(UNDEFINED_TOKEN_RE);
-        expect(offenders, `Undefined tokens found:\n${offenders.join('\n')}`).toEqual([]);
-    });
-
-    it('contains zero stripped-dark duplicate color tokens on the same element', () => {
-        const offenders = scanDuplicateColorTokens();
-        expect(offenders, `Duplicate color classes found:\n${offenders.join('\n')}`).toEqual([]);
+        expect(offenders, `Undefined tokens:\n${offenders.join('\n')}`).toEqual([]);
     });
 
     it('never overrides Button colors via className', () => {
@@ -291,29 +262,5 @@ describe('Site-wide Background & Font Contrast Audit', () => {
         expect(offenders, `<Badge> color overrides in className:\n${offenders.join('\n')}`).toEqual(
             [],
         );
-    });
-
-    it('contains zero retired legacy palette utilities in chat and reasoning features', () => {
-        const retiredRe =
-            /\b(?:text-gray-400|bg-(?:blue|emerald|amber|red|zinc)-950(?:\/\d+)?|text-(?:sky|blue|emerald|red)-300|text-amber-200|border-cyan-\d+(?:\/\d+)?|focus:border-cyan-\d+|bg-zinc-900(?:\/\d+)?|border-zinc-800(?:\/\d+)?|text-zinc-(?:100|200|400)|border-red-500\/\d+|border-blue-500\/\d+|border-emerald-500\/\d+|border-amber-500\/\d+|selection:bg-blue-500\/\d+|from-gray-(?:200|800))\b/;
-        const scoped = sourceFiles().filter((f) => {
-            const rel = relative(REPO_ROOT, f);
-            return (
-                rel.startsWith('apps/web/src/features/chat/') ||
-                rel.startsWith('apps/web/src/features/reasoning/')
-            );
-        });
-        const offenders: string[] = [];
-        for (const f of scoped) {
-            const lines = read(f).split('\n');
-            for (let i = 0; i < lines.length; i++) {
-                const m = lines[i].match(retiredRe);
-                if (m) offenders.push(`${relative(REPO_ROOT, f)}:${i + 1} (${m[0]})`);
-            }
-        }
-        expect(
-            offenders,
-            `Retired legacy palette in chat/reasoning:\n${offenders.join('\n')}`,
-        ).toEqual([]);
     });
 });

@@ -65,42 +65,42 @@ export function LeaderboardReceiptsStrip({
     return (
         <div
             data-testid="receipts-summary"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted min-w-0"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal font-mono text-muted min-w-0"
         >
             {receipts ? (
                 <>
-                    <span className="voxel-trough px-2 py-1 text-voxel-ink whitespace-nowrap">
+                    <span className="paper-slot px-2 py-1 text-ink whitespace-nowrap">
                         {receipts.auditedCount} audited
                     </span>
-                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                    <span className="paper-slot px-2 py-1 whitespace-nowrap">
                         {receipts.totalFills.toLocaleString('en-US')} fills
                     </span>
-                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                    <span className="paper-slot px-2 py-1 whitespace-nowrap">
                         independent ledger {receipts.ledgerMatchPct.toFixed(0)}%
                     </span>
-                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                    <span className="paper-slot px-2 py-1 whitespace-nowrap">
                         since Dec 14 · all-time {receipts.ledgerAllTimeMatchPct.toFixed(0)}%
                     </span>
-                    <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                    <span className="paper-slot px-2 py-1 whitespace-nowrap">
                         As of {receipts.latestDate}
                     </span>
                 </>
             ) : (
-                <span className="voxel-trough px-2 py-1 whitespace-nowrap">
+                <span className="paper-slot px-2 py-1 whitespace-nowrap">
                     Live SPY audit pending post-close run
                 </span>
             )}
             {chainLabel ? (
                 <Link
                     to="/audits"
-                    className="voxel-trough px-2 py-1 text-success hover:underline whitespace-nowrap"
+                    className="paper-slot px-2 py-1 text-success hover:underline whitespace-nowrap"
                 >
                     {chainLabel}
                 </Link>
             ) : null}
             <Link
                 to="/audits"
-                className="voxel-trough px-2 py-1 text-accent hover:underline whitespace-nowrap"
+                className="paper-slot px-2 py-1 text-accent hover:underline whitespace-nowrap"
                 aria-label="Open the full ledger of audit receipts"
             >
                 Ledger receipts →

@@ -28,7 +28,7 @@ export function CauseAndEffectPage({ initialData, fetchFn }: CauseAndEffectPageP
             <PageLayout>
                 <header className="mb-12">
                     <SectionHeading>Cause & Effect Library</SectionHeading>
-                    <p className="text-zinc-400 text-lg leading-relaxed mt-2">
+                    <p className="text-muted text-lg leading-relaxed mt-2">
                         A historical playbook of market reactions. Explore why the market moved
                         following specific global events and use it as a frame for the future.
                     </p>

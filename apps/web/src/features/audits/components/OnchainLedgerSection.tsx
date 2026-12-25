@@ -35,9 +35,9 @@ export function OnchainLedgerSection({ seals }: { seals: DailyLedgerSeal[] }) {
 
     return (
         <div className="flex flex-col gap-4 min-w-0">
-            <div className="voxel-trough flex flex-col gap-2 p-4 min-w-0">
+            <div className="paper-slot flex flex-col gap-2 p-4 min-w-0">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
-                    <span className="text-sm font-bold text-voxel-ink">
+                    <span className="text-sm font-bold text-ink">
                         On-Chain Ledger Anchors (Base + Bitcoin OTS)
                     </span>
                     <a
@@ -49,14 +49,14 @@ export function OnchainLedgerSection({ seals }: { seals: DailyLedgerSeal[] }) {
                         GitHub ledger branch →
                     </a>
                 </div>
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-muted min-w-0">
                     <span className="whitespace-nowrap">Chain: Base (8453) + Bitcoin OTS</span>
                     {anchorAddress ? (
                         <a
                             href={`https://basescan.org/address/${anchorAddress}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-voxel-ink hover:underline break-all"
+                            className="text-ink hover:underline break-all"
                         >
                             EOA {anchorAddress}
                         </a>
@@ -64,13 +64,13 @@ export function OnchainLedgerSection({ seals }: { seals: DailyLedgerSeal[] }) {
                         <span className="whitespace-nowrap">Genesis anchor pending deploy</span>
                     )}
                 </div>
-                <pre className="bg-voxel-canvas p-3 text-xs font-normal font-mono text-voxel-ink whitespace-pre-wrap break-words">
+                <pre className="bg-ground p-3 text-xs font-normal font-mono text-ink whitespace-pre-wrap break-words">
                     {`python3 verify_ledger.py --manifest ${sampleManifest} --ots ${sampleManifest}.ots --base-tx ${sampleTx} --anchor-address ${sampleAddress} --check-btc`}
                 </pre>
             </div>
 
             {seals.length === 0 ? (
-                <p className="text-xs font-normal text-voxel-muted">
+                <p className="text-xs font-normal text-muted">
                     No on-chain daily seals published yet.
                 </p>
             ) : (
@@ -81,10 +81,10 @@ export function OnchainLedgerSection({ seals }: { seals: DailyLedgerSeal[] }) {
                         return (
                             <li
                                 key={seal.id}
-                                className="voxel-trough flex flex-col gap-2 p-4 min-w-0"
+                                className="paper-slot flex flex-col gap-2 p-4 min-w-0"
                             >
                                 <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
-                                    <span className="text-sm font-bold font-mono text-voxel-ink whitespace-nowrap">
+                                    <span className="text-sm font-bold font-mono text-ink whitespace-nowrap">
                                         {seal.seal_kind === 'genesis'
                                             ? 'GENESIS SNAPSHOT'
                                             : seal.session_date}
@@ -95,7 +95,7 @@ export function OnchainLedgerSection({ seals }: { seals: DailyLedgerSeal[] }) {
                                         {status.label}
                                     </span>
                                 </div>
-                                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted min-w-0">
+                                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-muted min-w-0">
                                     <span className="whitespace-nowrap">
                                         {seal.trade_count} trades
                                     </span>
@@ -124,7 +124,7 @@ export function OnchainLedgerSection({ seals }: { seals: DailyLedgerSeal[] }) {
                                         href={`${GITHUB_RAW_LEDGER_URL}/${relPath}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="text-voxel-ink hover:underline whitespace-nowrap"
+                                        className="text-ink hover:underline whitespace-nowrap"
                                     >
                                         Manifest JSON
                                     </a>
@@ -132,7 +132,7 @@ export function OnchainLedgerSection({ seals }: { seals: DailyLedgerSeal[] }) {
                                         <a
                                             href={`data:application/octet-stream;base64,${seal.ots_proof_b64}`}
                                             download={`${seal.session_date}.json.ots`}
-                                            className="text-voxel-ink hover:underline whitespace-nowrap"
+                                            className="text-ink hover:underline whitespace-nowrap"
                                         >
                                             Download .ots
                                         </a>

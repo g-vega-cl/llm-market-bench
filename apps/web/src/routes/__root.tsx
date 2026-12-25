@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 
-import { cn, GlobalBackground } from '@llm-market-bench/ui-design-system';
 import { PostHogProvider, usePostHog } from '@posthog/react';
 import {
     createRootRoute,
@@ -302,8 +301,10 @@ export function LogoutIcon() {
 }
 
 export const navItems = [
-    { to: '/', label: 'B', ariaLabel: 'Home', exact: true },
-    { to: '/lab', label: <BeakerIcon />, ariaLabel: 'Lab' },
+    { to: '/', label: 'Portfolios', ariaLabel: 'Portfolios', exact: true },
+    { to: '/chat', label: 'Chat', ariaLabel: 'Chat' },
+    { to: '/lab', label: 'Lab', ariaLabel: 'Lab' },
+    { to: '/how-it-works', label: 'Methodology', ariaLabel: 'Methodology' },
 ];
 
 export function NavLink({
@@ -317,22 +318,18 @@ export function NavLink({
     ariaLabel: string;
     exact?: boolean;
 }) {
-    const isLogo = typeof label === 'string' && label === 'B';
     return (
         <Link
             to={to}
             aria-label={ariaLabel}
             activeProps={{
-                className: 'bg-accent text-voxel-trough',
+                className: 'text-ink border-b-2 border-ink',
             }}
             inactiveProps={{
-                className: 'bg-voxel-surface text-voxel-ink hover:bg-voxel-elevated',
+                className: 'text-muted border-b-2 border-transparent hover:text-ink',
             }}
             activeOptions={{ exact }}
-            className={cn(
-                'voxel-btn inline-flex items-center justify-center h-9 w-9 shrink-0',
-                isLogo && 'font-mono',
-            )}
+            className="inline-flex items-center px-1 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-100 ease-out"
         >
             {label}
         </Link>
@@ -416,46 +413,47 @@ export function RootDocument({ children }: { children: ReactNode }) {
     const appShell = (
         <>
             <nav
-                className={cn(
-                    'flex items-center gap-3 px-6 py-3',
-                    'bg-voxel-surface border-b-2 border-voxel-bevel-lo shadow-md',
-                    'sticky top-0 z-50',
-                    'text-sm font-bold uppercase tracking-widest',
-                )}
+                aria-label="Primary navigation"
+                className="sticky top-0 z-50 border-b border-rule bg-ground"
             >
-                <div className="flex items-center gap-2">
-                    {navItems.map((item) => (
-                        <NavLink
-                            key={item.to}
-                            to={item.to}
-                            label={item.label}
-                            ariaLabel={item.ariaLabel}
-                            exact={item.exact}
-                        />
-                    ))}
-                </div>
+                <div className="mx-auto flex max-w-7xl items-center gap-4 px-6 py-3 min-w-0">
+                    <Link to="/" className="type-headline-md text-ink whitespace-nowrap shrink-0">
+                        Benchify
+                    </Link>
 
-                <div className="ml-auto flex items-center shrink-0">
-                    {user ? (
-                        <Link
-                            to="/logout"
-                            aria-label="Logout"
-                            className="voxel-btn inline-flex items-center justify-center h-9 w-9 shrink-0 bg-voxel-trough text-danger hover:bg-danger/10"
-                        >
-                            <LogoutIcon />
-                        </Link>
-                    ) : (
-                        <Link
-                            to="/login"
-                            aria-label="Login"
-                            className="voxel-btn inline-flex items-center justify-center h-9 w-9 shrink-0 bg-accent text-voxel-trough hover:bg-accent-hover"
-                        >
-                            <LoginIcon />
-                        </Link>
-                    )}
+                    <div className="flex items-center gap-4 min-w-0 overflow-x-auto scrollbar-hide">
+                        {navItems.map((item) => (
+                            <NavLink
+                                key={item.to}
+                                to={item.to}
+                                label={item.label}
+                                ariaLabel={item.ariaLabel}
+                                exact={item.exact}
+                            />
+                        ))}
+                    </div>
+
+                    <div className="ml-auto flex items-center shrink-0">
+                        {user ? (
+                            <Link
+                                to="/logout"
+                                aria-label="Logout"
+                                className="inline-flex items-center rounded border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink whitespace-nowrap transition-colors duration-100 hover:bg-parchment"
+                            >
+                                Logout
+                            </Link>
+                        ) : (
+                            <Link
+                                to="/login"
+                                aria-label="Login"
+                                className="inline-flex items-center rounded bg-ink px-3 py-1.5 text-xs font-medium text-on-ink whitespace-nowrap transition-colors duration-100 hover:bg-accent-hover"
+                            >
+                                Login
+                            </Link>
+                        )}
+                    </div>
                 </div>
             </nav>
-            <GlobalBackground />
             <main id="main-content" className="flex-1 flex flex-col">
                 {children}
             </main>
@@ -475,7 +473,7 @@ export function RootDocument({ children }: { children: ReactNode }) {
                 <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
                 <link
                     rel="stylesheet"
-                    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+                    href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
                     media="print"
                     suppressHydrationWarning
                     onLoad={(e) => {
@@ -485,7 +483,7 @@ export function RootDocument({ children }: { children: ReactNode }) {
                 <noscript suppressHydrationWarning>
                     <link
                         rel="stylesheet"
-                        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+                        href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
                     />
                 </noscript>
             </head>

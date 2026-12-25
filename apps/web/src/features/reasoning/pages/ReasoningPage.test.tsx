@@ -125,7 +125,7 @@ describe('ReasoningPage Model Filter', () => {
         expect(nvdaCard).toHaveAttribute('aria-pressed', 'false');
         fireEvent.keyDown(nvdaCard, { key: 'Enter' });
         expect(nvdaCard).toHaveAttribute('aria-pressed', 'true');
-        expect(nvdaCard.className).toContain('bg-voxel-elevated');
+        expect(nvdaCard.className).toContain('bg-parchment');
         expect(nvdaCard.className).toContain('border-accent');
         expect(nvdaCard.className).not.toContain('voxel-btn');
     });

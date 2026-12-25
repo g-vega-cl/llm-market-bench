@@ -42,9 +42,9 @@ function AnsweredTurnView({
     const askedTime = formatTimestamp(latestAnswered.created_at);
 
     return (
-        <div className="border-t border-voxel-bevel-hi/60 pt-2 flex flex-col gap-2 text-xs">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-voxel-muted font-mono text-xs font-normal">
-                <span className="text-xs font-normal uppercase tracking-wider text-voxel-muted whitespace-nowrap">
+        <div className="border-t border-rule pt-2 flex flex-col gap-2 text-xs">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted font-mono text-xs font-normal">
+                <span className="text-xs font-normal uppercase tracking-wider text-muted whitespace-nowrap">
                     Question
                 </span>
                 <div className="flex flex-wrap items-baseline gap-x-2 min-w-0">
@@ -54,25 +54,25 @@ function AnsweredTurnView({
             </div>
             <div
                 data-testid="answered-question"
-                className="min-w-0 border-l-2 border-accent/40 pl-2.5 text-xs font-normal leading-relaxed text-voxel-ink whitespace-pre-wrap break-words"
+                className="min-w-0 border-l-2 border-accent/40 pl-2.5 text-xs font-normal leading-relaxed text-ink whitespace-pre-wrap break-words"
             >
                 <InlineMarkdown text={latestAnswered.message} />
             </div>
             {latestAnswered.agent_response &&
                 (isOutage ? (
-                    <div className="p-2.5 bg-voxel-surface border border-accent/40 flex flex-col gap-1 text-xs font-normal font-mono">
+                    <div className="p-2.5 bg-surface border border-accent/40 flex flex-col gap-1 text-xs font-normal font-mono">
                         <div className="flex items-center gap-1.5 text-sm font-bold text-accent">
-                            <span className="w-2 h-2 rounded-none bg-accent" />
+                            <span className="w-2 h-2 rounded bg-accent" />
                             <span>DESK NOTICE: HIGH SYSTEM VOLUME</span>
                         </div>
-                        <div className="text-voxel-ink leading-relaxed">
+                        <div className="text-ink leading-relaxed">
                             Quantitative commentary models experienced high demand during this
                             evaluation turn. The desk maintained a disciplined neutral stance, and
                             your inquiry has been recorded for the strategists on the next turn.
                         </div>
                     </div>
                 ) : (
-                    <div className="text-voxel-ink text-xs font-normal leading-relaxed break-words bg-voxel-canvas/60 p-2.5 border border-accent/20 font-mono min-w-0">
+                    <div className="text-ink text-xs font-normal leading-relaxed break-words bg-ground/80 p-2.5 border border-accent/20 font-mono min-w-0">
                         <MarkdownContent content={latestAnswered.agent_response} />
                     </div>
                 ))}
@@ -148,30 +148,30 @@ export function ConsoleQueueCard({
     };
 
     return (
-        <div className="voxel-trough p-3 flex flex-col gap-2.5 border border-accent/20">
+        <div className="paper-slot p-3 flex flex-col gap-2.5 border border-accent/20">
             <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-sm font-bold uppercase tracking-wider text-accent">
                     Audience Interactive Queue & Desk Explainer
                 </span>
-                <span className="text-xs font-normal font-mono text-voxel-muted">
+                <span className="text-xs font-normal font-mono text-muted">
                     {pendingCount > 0 ? `${pendingCount} in queue` : 'Queue open'}
                 </span>
             </div>
 
-            <p className="text-xs font-normal text-voxel-muted leading-normal">
+            <p className="text-xs font-normal text-muted leading-normal">
                 Ask the trader about past choices, current SPY positioning, or macroeconomic
                 hypotheses (e.g. &ldquo;What do you think will happen after midterms?&rdquo;).
             </p>
 
             {!user ? (
-                <div className="p-2.5 bg-voxel-elevated border border-voxel-bevel-hi flex flex-col gap-2">
-                    <span className="text-xs font-normal font-mono text-voxel-muted">
+                <div className="p-2.5 bg-parchment border border-rule flex flex-col gap-2">
+                    <span className="text-xs font-normal font-mono text-muted">
                         Sign in to submit hypotheses and questions for the live model.
                     </span>
                     <div>
                         <a
                             href="/login"
-                            className="voxel-btn inline-block bg-accent text-voxel-trough px-3 py-1.5 text-sm font-bold uppercase tracking-wider hover:opacity-90"
+                            className="inline-block rounded bg-ink px-3 py-1.5 text-sm font-medium text-on-ink transition-colors duration-100 hover:bg-accent-hover"
                         >
                             Sign In to Queue
                         </a>
@@ -202,7 +202,7 @@ export function ConsoleQueueCard({
                             maxLength={MAX_QUEUE_MESSAGE_LENGTH}
                             rows={2}
                             placeholder="Ask a question or thesis hypothesis (max 500 chars)..."
-                            className="voxel-input flex-1 min-w-48 px-3 py-1.5 text-xs font-normal bg-voxel-canvas text-voxel-ink border border-voxel-bevel-hi focus:outline-none focus:border-accent resize-none"
+                            className="rounded-sm flex-1 min-w-48 px-3 py-1.5 text-xs font-normal bg-ground text-ink border border-rule focus:outline-none focus:border-accent resize-none"
                         />
                         <Button
                             type="submit"
@@ -216,13 +216,13 @@ export function ConsoleQueueCard({
                         </Button>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs font-normal font-mono text-voxel-muted px-0.5">
+                    <div className="flex items-center justify-between text-xs font-normal font-mono text-muted px-0.5">
                         <span>Logged in as analyst</span>
                         <span
                             className={
                                 userQuestion.length >= 480
                                     ? 'text-danger font-normal'
-                                    : 'text-voxel-muted'
+                                    : 'text-muted'
                             }
                         >
                             {userQuestion.length}/{MAX_QUEUE_MESSAGE_LENGTH}

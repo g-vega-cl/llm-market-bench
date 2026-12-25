@@ -25,7 +25,7 @@ interface SystemPromptPageProps {
 export function SystemPromptPage({ entry }: SystemPromptPageProps) {
     if (!entry) {
         return (
-            <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
+            <div className="min-h-screen bg-ground text-ink">
                 <PageLayout maxWidth="xl" className="flex flex-col gap-6">
                     <ErrorCard
                         title="Prompt not found"
@@ -33,7 +33,7 @@ export function SystemPromptPage({ entry }: SystemPromptPageProps) {
                     />
                     <Link
                         to="/prompts"
-                        className="text-xs font-normal text-voxel-ink underline underline-offset-4 hover:text-accent"
+                        className="text-xs font-normal text-ink underline underline-offset-4 hover:text-accent"
                     >
                         Back to the prompt library
                     </Link>
@@ -43,9 +43,9 @@ export function SystemPromptPage({ entry }: SystemPromptPageProps) {
     }
 
     return (
-        <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
+        <div className="min-h-screen bg-ground text-ink">
             <PageLayout maxWidth="xl" className="flex flex-col gap-8">
-                <header className="flex flex-col gap-3 pb-4 border-b-2 border-voxel-bevel-hi">
+                <header className="flex flex-col gap-3 pb-4 border-b-2 border-rule">
                     <div className="flex flex-wrap items-center gap-2">
                         <Badge colorScheme="accent" variant="soft" size="xs">
                             {entry.domain}
@@ -58,11 +58,9 @@ export function SystemPromptPage({ entry }: SystemPromptPageProps) {
                         </Badge>
                     </div>
                     <SectionHeading className="text-sm">{entry.title}</SectionHeading>
-                    <p className="text-xs font-normal text-voxel-muted max-w-prose">
-                        {entry.summary}
-                    </p>
+                    <p className="text-xs font-normal text-muted max-w-prose">{entry.summary}</p>
                     {entry.runtimeNote && (
-                        <p className="text-xs font-normal text-voxel-muted max-w-prose">
+                        <p className="text-xs font-normal text-muted max-w-prose">
                             {entry.runtimeNote}
                         </p>
                     )}
@@ -73,7 +71,7 @@ export function SystemPromptPage({ entry }: SystemPromptPageProps) {
                         />
                         <Link
                             to="/prompts"
-                            className="text-xs font-normal text-voxel-ink underline underline-offset-4 hover:text-accent"
+                            className="text-xs font-normal text-ink underline underline-offset-4 hover:text-accent"
                         >
                             All prompts
                         </Link>
@@ -95,14 +93,14 @@ export function SystemPromptPage({ entry }: SystemPromptPageProps) {
                             />
                         </div>
                         <Card variant="outlined" padding="md">
-                            <pre className="text-xs font-normal font-mono text-voxel-ink whitespace-pre-wrap break-words">
+                            <pre className="text-xs font-normal font-mono text-ink whitespace-pre-wrap break-words">
                                 {section.text}
                             </pre>
                         </Card>
                     </section>
                 ))}
 
-                <p className="text-xs font-normal text-voxel-muted">
+                <p className="text-xs font-normal text-muted">
                     {`Source: ${entry.source}. Regenerated from the engine constants, never copied by hand.`}
                 </p>
             </PageLayout>

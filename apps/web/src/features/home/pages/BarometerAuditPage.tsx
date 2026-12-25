@@ -197,18 +197,18 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                 ◀ Back to Dashboard
                             </Button>
                         </Link>
-                        <h1 className="text-sm font-bold tracking-tight text-voxel-ink font-display uppercase">
+                        <h1 className="text-sm font-bold tracking-tight text-ink font-display uppercase">
                             Market Health Barometer Audit
                         </h1>
-                        <p className="text-voxel-muted text-xs font-normal">
+                        <p className="text-muted text-xs font-normal">
                             Auditing S&P 500 aggregate valuation and earnings health statistics
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-3 bg-voxel-surface border border-voxel-bevel-hi p-3 rounded-none shadow-sm">
+                    <div className="flex items-center gap-3 bg-surface border border-rule p-3 rounded shadow-sm">
                         <label
                             htmlFor="date-select"
-                            className="text-sm font-bold uppercase tracking-wider text-voxel-muted font-mono"
+                            className="text-sm font-bold uppercase tracking-wider text-muted font-mono"
                         >
                             Select Date:
                         </label>
@@ -223,7 +223,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                     }),
                                 });
                             }}
-                            className="bg-voxel-trough border border-voxel-bevel-hi text-voxel-ink px-3 py-1.5 rounded-none text-sm font-bold focus:outline-none focus:border-accent font-mono cursor-pointer"
+                            className="bg-stone border border-rule text-ink px-3 py-1.5 rounded text-sm font-bold focus:outline-none focus:border-accent font-mono cursor-pointer"
                         >
                             {dates.map((date) => (
                                 <option key={date} value={date}>
@@ -255,18 +255,16 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                 padding="md"
                                 className={`h-full flex flex-col justify-between gap-1 ${
                                     item.highlight
-                                        ? 'bg-voxel-elevated border-t-accent border-l-accent'
+                                        ? 'bg-parchment border-t-accent border-l-accent'
                                         : ''
                                 }`}
                             >
-                                <span className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                                <span className="text-xs font-normal text-muted uppercase tracking-wider">
                                     {item.label}
                                 </span>
                                 <span
                                     className={`text-sm font-bold font-mono tracking-tight mt-1 tabular-nums ${
-                                        item.colorScheme === 'success'
-                                            ? 'text-success'
-                                            : 'text-voxel-ink'
+                                        item.colorScheme === 'success' ? 'text-success' : 'text-ink'
                                     }`}
                                 >
                                     {formatValue(item.val)}
@@ -278,27 +276,27 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                 )}
 
                 {/* Methodology Card */}
-                <Card className="p-6 flex flex-col gap-4 bg-voxel-surface border-voxel-bevel-hi rounded-none shadow-sm">
-                    <h3 className="text-sm font-bold uppercase tracking-widest text-voxel-muted border-b border-voxel-bevel-hi pb-2 font-display">
+                <Card className="p-6 flex flex-col gap-4 bg-surface border-rule rounded shadow-sm">
+                    <h3 className="text-sm font-bold uppercase tracking-widest text-muted border-b border-rule pb-2 font-display">
                         Calculation Methodology
                     </h3>
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 text-xs font-normal text-voxel-muted">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 text-xs font-normal text-muted">
                         <div className="flex flex-col gap-3">
                             <div>
-                                <span className="text-sm font-bold text-voxel-ink block">
+                                <span className="text-sm font-bold text-ink block">
                                     Cap-Weighted Index Aggregates
                                 </span>
-                                <p className="text-xs font-normal leading-relaxed text-voxel-muted">
+                                <p className="text-xs font-normal leading-relaxed text-muted">
                                     All multiples are calculated using the index aggregate
                                     capitalization method rather than a simple arithmetic average.
                                     This aligns the metrics with true index weightings.
                                 </p>
                             </div>
                             <div>
-                                <span className="text-sm font-bold text-voxel-ink block font-mono">
+                                <span className="text-sm font-bold text-ink block font-mono">
                                     Trailing P/E = Sum(Mcap) / Sum(Net Income)
                                 </span>
-                                <p className="text-xs font-normal leading-relaxed text-voxel-muted">
+                                <p className="text-xs font-normal leading-relaxed text-muted">
                                     Determined by summing the total market cap of the constituents
                                     and dividing it by their aggregate net income (derived from
                                     `Market Cap / Trailing P/E`). Includes loss-making companies.
@@ -308,20 +306,20 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
 
                         <div className="flex flex-col gap-3">
                             <div>
-                                <span className="text-sm font-bold text-voxel-ink block font-mono">
+                                <span className="text-sm font-bold text-ink block font-mono">
                                     Forward P/E = Sum(Mcap) / Sum(Est. Net Income)
                                 </span>
-                                <p className="text-xs font-normal leading-relaxed text-voxel-muted">
+                                <p className="text-xs font-normal leading-relaxed text-muted">
                                     Uses the next fiscal year's consensus EPS estimate multiplied by
                                     shares outstanding (`Market Cap / Price`) to estimate forward
                                     aggregate income. Excludes negative/zero forward estimates.
                                 </p>
                             </div>
                             <div>
-                                <span className="text-sm font-bold text-voxel-ink block">
+                                <span className="text-sm font-bold text-ink block">
                                     P/B and P/S Ratios
                                 </span>
-                                <p className="text-sm font-normal leading-relaxed text-voxel-muted">
+                                <p className="text-sm font-normal leading-relaxed text-muted">
                                     Calculated as `Sum(Mcap) / Sum(Book Value)` and `Sum(Mcap) /
                                     Sum(Revenue)` respectively, capturing aggregate book value and
                                     total sales across top 100 S&P 500 constituents.
@@ -332,10 +330,10 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                 </Card>
 
                 {/* Audit Table and Controls */}
-                <Card className="p-6 flex flex-col gap-6 rounded-none shadow-sm">
-                    <div className="flex flex-col md:flex-row items-center justify-between gap-4 border-b border-voxel-bevel-hi pb-4">
+                <Card className="p-6 flex flex-col gap-6 rounded shadow-sm">
+                    <div className="flex flex-col md:flex-row items-center justify-between gap-4 border-b border-rule pb-4">
                         <div>
-                            <h3 className="text-sm font-bold text-voxel-ink font-display uppercase tracking-wider">
+                            <h3 className="text-sm font-bold text-ink font-display uppercase tracking-wider">
                                 Constituent Weights & Valuation (Top {constituents.length})
                             </h3>
                         </div>
@@ -347,7 +345,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                     placeholder="Search by Ticker/Name..."
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="w-full md:w-64 rounded-none text-sm font-normal"
+                                    className="w-full md:w-64 rounded text-sm font-normal"
                                 />
                             </div>
                             <select
@@ -356,7 +354,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                 onChange={(e) =>
                                     setBeatFilter(e.target.value as 'all' | 'beat' | 'miss' | 'na')
                                 }
-                                className="bg-voxel-trough border border-voxel-bevel-hi text-voxel-ink px-3 py-2.5 rounded-none text-sm font-bold focus:outline-none focus:border-accent font-mono cursor-pointer w-full md:w-auto"
+                                className="bg-stone border border-rule text-ink px-3 py-2.5 rounded text-sm font-bold focus:outline-none focus:border-accent font-mono cursor-pointer w-full md:w-auto"
                             >
                                 <option value="all">All Earnings Status</option>
                                 <option value="beat">Beats Only</option>
@@ -368,26 +366,26 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
 
                     {/* Check if we have constituents data */}
                     {constituents.length === 0 ? (
-                        <div className="py-12 text-center text-voxel-muted flex flex-col gap-2 border border-dashed border-voxel-bevel-hi rounded-none shadow-sm">
-                            <h4 className="text-sm font-bold text-voxel-ink">
+                        <div className="py-12 text-center text-muted flex flex-col gap-2 border border-dashed border-rule rounded shadow-sm">
+                            <h4 className="text-sm font-bold text-ink">
                                 No Constituent-Level Data Available
                             </h4>
-                            <p className="text-sm font-normal max-w-md mx-auto text-voxel-muted leading-relaxed px-4">
+                            <p className="text-sm font-normal max-w-md mx-auto text-muted leading-relaxed px-4">
                                 Individual stock weights and ratios are only captured for daily
                                 barometer runs completed after 2026-06-17. Prior records only
                                 contain index aggregate metrics.
                             </p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto rounded-none border border-voxel-bevel-hi bg-voxel-trough shadow-sm">
+                        <div className="overflow-x-auto rounded border border-rule bg-stone shadow-sm">
                             <Table>
                                 <TableHeader>
-                                    <TableRow className="border-b border-voxel-bevel-hi hover:bg-transparent">
+                                    <TableRow className="border-b border-rule hover:bg-transparent">
                                         {columns.map((col) => (
                                             <TableHead
                                                 key={col.label}
                                                 onClick={() => handleSort(col.field)}
-                                                className={`cursor-pointer hover:text-voxel-ink transition-colors py-3 px-4 text-sm font-bold text-voxel-muted uppercase tracking-wider select-none font-display ${
+                                                className={`cursor-pointer hover:text-ink transition-colors py-3 px-4 text-sm font-bold text-muted uppercase tracking-wider select-none font-display ${
                                                     ALIGN_CLASS[col.align]
                                                 }`}
                                             >
@@ -433,7 +431,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                             return (
                                                 <TableRow
                                                     key={c.symbol}
-                                                    className="border-b border-voxel-bevel-hi/40 transition-colors"
+                                                    className="border-b border-rule transition-colors"
                                                 >
                                                     <TableCell className="font-mono">
                                                         {c.symbol}
@@ -482,7 +480,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                                             </Badge>
                                                         )}
                                                         {c.beat === null && (
-                                                            <span className="text-voxel-muted text-xs font-mono">
+                                                            <span className="text-muted text-xs font-mono">
                                                                 —
                                                             </span>
                                                         )}
@@ -516,7 +514,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                                             </Badge>
                                                         )}
                                                         {c.revenue_beat === null && (
-                                                            <span className="text-voxel-muted text-xs font-mono">
+                                                            <span className="text-muted text-xs font-mono">
                                                                 —
                                                             </span>
                                                         )}

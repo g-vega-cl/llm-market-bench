@@ -476,7 +476,7 @@ describe('MemoryCard hydration safety', () => {
         expect(server).toContain('Dec 7, 2026, 03:39 PM ET');
     });
 
-    it('renders asset details in-flow inside a voxel-trough panel and closes on Escape', () => {
+    it('renders asset details in-flow inside a paper-slot panel and closes on Escape', () => {
         const memory = makeMemory({
             scenarios: [
                 {
@@ -501,7 +501,7 @@ describe('MemoryCard hydration safety', () => {
         fireEvent.click(assetTrigger);
 
         const panel = screen.getByTestId('memory-asset-detail-panel');
-        expect(panel).toHaveClass('voxel-trough');
+        expect(panel).toHaveClass('paper-slot');
         expect(document.querySelector('.fixed.inset-0')).toBeNull();
         expect(screen.getByText('Broad market ETF thesis')).toBeInTheDocument();
 

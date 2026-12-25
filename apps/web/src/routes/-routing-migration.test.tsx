@@ -3,10 +3,10 @@ import { navItems } from './__root';
 import { LAB_CATEGORIES } from './lab';
 
 describe('Routing Migration TDD Verification', () => {
-    it('should have B mapped to / and Lab to /lab in navItems (and no /recipes)', () => {
+    it('should have Portfolios mapped to / and Lab to /lab in navItems (and no /recipes)', () => {
         const homeItem = navItems.find((item) => item.to === '/');
         expect(homeItem).toBeDefined();
-        expect(homeItem?.ariaLabel).toBe('Home');
+        expect(homeItem?.ariaLabel).toBe('Portfolios');
 
         expect(navItems.find((item) => item.to === '/recipes')).toBeUndefined();
 

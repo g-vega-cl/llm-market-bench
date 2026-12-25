@@ -46,11 +46,11 @@ const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 function matchItem(line: string): FlatItem | null {
     const ul = line.match(UL);
     if (ul && !HR.test(line)) {
-        return { indent: ul[1].replace(/\t/g, '    ').length, ordered: false, text: ul[2] };
+        return { indent: ul[1].replace(/\t/g, ' ').length, ordered: false, text: ul[2] };
     }
     const ol = line.match(OL);
     if (ol) {
-        return { indent: ol[1].replace(/\t/g, '    ').length, ordered: true, text: ol[2] };
+        return { indent: ol[1].replace(/\t/g, ' ').length, ordered: true, text: ol[2] };
     }
     return null;
 }

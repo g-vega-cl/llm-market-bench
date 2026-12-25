@@ -183,7 +183,7 @@ function ToolTracesView({ traces }: { traces: ToolTrace[] }) {
         return { trace, key: `${base}#${count}` };
     });
     return (
-        <div className="flex w-full max-w-[90%] flex-col gap-2 rounded-none bg-voxel-trough p-3">
+        <div className="flex w-full max-w-[90%] flex-col gap-2 rounded bg-stone p-3">
             <span className="font-mono text-xs font-normal uppercase tracking-wider text-info">
                 {traces.length} tool {traces.length === 1 ? 'call' : 'calls'}
             </span>
@@ -191,12 +191,12 @@ function ToolTracesView({ traces }: { traces: ToolTrace[] }) {
                 {keyedTraces.map(({ trace, key }) => (
                     <div
                         key={key}
-                        className="flex flex-wrap items-baseline gap-2 border-t border-voxel-bevel-hi pt-1.5 first:border-t-0 first:pt-0"
+                        className="flex flex-wrap items-baseline gap-2 border-t border-rule pt-1.5 first:border-t-0 first:pt-0"
                     >
                         <Badge variant="soft" size="sm" colorScheme="accent">
                             {trace.tool_name}
                         </Badge>
-                        <span className="min-w-0 flex-1 text-xs font-normal text-voxel-muted">
+                        <span className="min-w-0 flex-1 text-xs font-normal text-muted">
                             {trace.summary}
                         </span>
                     </div>
@@ -218,7 +218,7 @@ function SuggestedQuestionsView({
 
     return (
         <div className="flex w-full max-w-[90%] flex-col gap-2">
-            <p className="text-xs font-normal text-voxel-muted">Next best questions</p>
+            <p className="text-xs font-normal text-muted">Next best questions</p>
             <div className="flex flex-col gap-2">
                 {questions.map((question) => (
                     <Button
@@ -260,10 +260,8 @@ function MessageBubble({
     return (
         <div className={`flex flex-col gap-2 ${isUser ? 'items-end' : 'items-start'}`}>
             <div
-                className={`max-w-[90%] rounded-none border px-4 py-3 text-xs font-normal leading-relaxed ${
-                    isUser
-                        ? 'border-accent bg-accent text-voxel-trough'
-                        : 'border-voxel-bevel-hi bg-voxel-trough text-voxel-ink'
+                className={`max-w-[90%] rounded border px-4 py-3 text-xs font-normal leading-relaxed ${
+                    isUser ? 'border-accent bg-accent text-on-ink' : 'border-rule bg-stone text-ink'
                 }`}
             >
                 {isUser ? (
@@ -316,7 +314,7 @@ function SuggestedInquiries({ onSelect }: { onSelect: (prompt: string) => void }
         <section aria-labelledby="suggested-heading" className="flex flex-col gap-4">
             <h2
                 id="suggested-heading"
-                className="text-sm font-bold uppercase tracking-wider text-voxel-muted"
+                className="text-sm font-bold uppercase tracking-wider text-muted"
             >
                 Suggested inquiries
             </h2>
@@ -555,10 +553,8 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
 
             <div className={chatFrameClass(isFullPage, hasConversation)} data-chat-card>
                 {!isFullPage && (
-                    <div className="flex items-center justify-between gap-2 border-b border-voxel-bevel-hi px-3 py-2">
-                        <h2 className="truncate text-sm font-bold text-voxel-ink">
-                            Benchify AI Gateway
-                        </h2>
+                    <div className="flex items-center justify-between gap-2 border-b border-rule px-3 py-2">
+                        <h2 className="truncate text-sm font-bold text-ink">Benchify AI Gateway</h2>
                         {onClose && (
                             <Button
                                 type="button"
@@ -588,7 +584,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
 
                 {hasConversation && (
                     <div
-                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-voxel-bevel-hi"
+                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-rule"
                         role="log"
                         aria-label="Conversation"
                         aria-live="polite"
@@ -653,8 +649,8 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                         })}
 
                         {isLoading && (
-                            <div className="flex items-center gap-2 rounded-none border border-voxel-bevel-hi bg-voxel-trough px-4 py-3 text-xs font-normal text-info">
-                                <span className="h-2 w-2 animate-pulse rounded-none bg-accent motion-reduce:animate-none" />
+                            <div className="flex items-center gap-2 rounded border border-rule bg-stone px-4 py-3 text-xs font-normal text-info">
+                                <span className="h-2 w-2 animate-pulse rounded bg-accent motion-reduce:animate-none" />
                                 <span>
                                     {isReconnecting
                                         ? 'Connection dropped — reconnecting to Benchify AI...'
@@ -669,7 +665,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                     <div className="p-4">
                         <div
                             role="alert"
-                            className="rounded-none border border-danger/40 bg-voxel-trough p-3 text-xs font-normal text-danger"
+                            className="rounded border border-danger/40 bg-stone p-3 text-xs font-normal text-danger"
                         >
                             {error}
                         </div>
@@ -679,7 +675,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                 <form
                     onSubmit={handleSubmit}
                     className={`flex flex-col gap-2 p-4 ${
-                        hasConversation ? 'border-t border-voxel-bevel-hi' : ''
+                        hasConversation ? 'border-t border-rule' : ''
                     }`}
                 >
                     <label htmlFor="chat-input" className="sr-only">
@@ -699,7 +695,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                     />
 
                     <div className="flex flex-col gap-2">
-                        <span className="text-xs font-normal uppercase text-voxel-muted">
+                        <span className="text-xs font-normal uppercase text-muted">
                             Attach DB context
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
@@ -721,12 +717,12 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs font-normal text-voxel-muted">
+                        <p className="text-xs font-normal text-muted">
                             Reads trades, memories, briefings, and execution logs. Ctrl + Enter
                             sends.
                         </p>
                         <div className="ml-auto flex flex-wrap items-center gap-2">
-                            <span className="whitespace-nowrap text-xs font-normal text-voxel-muted">
+                            <span className="whitespace-nowrap text-xs font-normal text-muted">
                                 Read-only SQL · Safe mode
                             </span>
                             <Button

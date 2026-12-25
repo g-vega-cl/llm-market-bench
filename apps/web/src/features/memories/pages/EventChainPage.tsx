@@ -90,7 +90,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
             <div className="min-h-screen">
                 <PageLayout maxWidth="md">
                     <div className="text-center py-12 flex flex-col items-center gap-4">
-                        <p className="text-voxel-muted text-xs font-normal">Event not found</p>
+                        <p className="text-muted text-xs font-normal">Event not found</p>
                         <Link to="/memories">
                             <Button variant="solid" colorScheme="neutral" size="sm">
                                 Back to Memories
@@ -112,7 +112,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
     return (
         <div className="min-h-screen">
             {/* Header */}
-            <div className="border-b border-voxel-bevel-hi bg-voxel-surface">
+            <div className="border-b border-rule bg-surface">
                 <PageLayout
                     maxWidth="md"
                     className="px-6 md:px-12 py-6 flex flex-col gap-4"
@@ -122,10 +122,10 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                         <Link
                             to="/memories"
                             aria-label="Back to Memories"
-                            className="p-1.5 rounded-none hover:bg-voxel-elevated transition-colors"
+                            className="p-1.5 rounded hover:bg-parchment transition-colors"
                         >
                             <svg
-                                className="w-4 h-4 text-voxel-muted"
+                                className="w-4 h-4 text-muted"
                                 fill="none"
                                 stroke="currentColor"
                                 viewBox="0 0 24 24"
@@ -142,15 +142,15 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                         <SectionHeading>Thought Journey & Event Chain</SectionHeading>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-voxel-muted text-xs font-normal m-0">
+                        <p className="text-muted text-xs font-normal m-0">
                             Tracing how this catalyst evolved through model reasoning, debate
                             stress-tests, and market resolutions.
                         </p>
                         {isFetching && (
-                            <span className="inline-flex items-center gap-1.5 text-sm text-accent font-bold bg-voxel-trough px-2 py-0.5 rounded-none border border-voxel-bevel-hi">
+                            <span className="inline-flex items-center gap-1.5 text-sm text-accent font-bold bg-stone px-2 py-0.5 rounded border border-rule">
                                 <span
                                     aria-hidden="true"
-                                    className="inline-block w-2 h-2 rounded-none bg-accent animate-pulse motion-reduce:animate-none"
+                                    className="inline-block w-2 h-2 rounded bg-accent animate-pulse motion-reduce:animate-none"
                                 />
                                 Loading chain...
                             </span>
@@ -183,11 +183,9 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                 {/* Directional Connector from Previous Step */}
                                 {index > 0 && (
                                     <div className="flex flex-col items-center py-3 relative">
-                                        <div className="w-px h-6 bg-voxel-bevel-hi" />
-                                        <div className="flex items-center gap-2 px-3 py-1 bg-voxel-trough border border-voxel-bevel-hi rounded-none shadow-sm z-10">
-                                            <span className="text-sm font-bold text-voxel-muted">
-                                                ↓
-                                            </span>
+                                        <div className="w-px h-6 bg-rule" />
+                                        <div className="flex items-center gap-2 px-3 py-1 bg-stone border border-rule rounded shadow-sm z-10">
+                                            <span className="text-sm font-bold text-muted">↓</span>
                                             <Badge
                                                 size="xs"
                                                 variant="solid"
@@ -197,27 +195,27 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                             >
                                                 {memory.relationship_type || 'UPDATE'}
                                             </Badge>
-                                            <span className="text-xs font-mono text-voxel-muted">
+                                            <span className="text-xs font-mono text-muted">
                                                 {memory.elapsedFromPreceding || '+later'}
                                             </span>
                                         </div>
-                                        <div className="w-px h-6 bg-voxel-bevel-hi" />
+                                        <div className="w-px h-6 bg-rule" />
                                     </div>
                                 )}
 
                                 {/* Step Card */}
                                 <div
                                     id={memory.id}
-                                    className={`relative border rounded-none p-5 transition-all shadow-sm ${
+                                    className={`relative border rounded p-5 transition-all shadow-sm ${
                                         isSelected
-                                            ? 'border-accent bg-voxel-elevated ring-1 ring-accent/30'
-                                            : 'border-voxel-bevel-hi bg-voxel-surface hover:border-voxel-muted'
+                                            ? 'border-accent bg-parchment ring-1 ring-accent/30'
+                                            : 'border-rule bg-surface hover:border-rule'
                                     }`}
                                 >
                                     {/* Top Metadata Header */}
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-voxel-bevel-lo">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-rule">
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="px-2 py-0.5 bg-accent text-voxel-trough text-sm font-bold font-mono uppercase">
+                                            <span className="px-2 py-0.5 bg-accent text-on-ink text-sm font-bold font-mono uppercase">
                                                 {isRoot
                                                     ? 'STEP 1 • CATALYST ORIGIN'
                                                     : isFinal
@@ -260,14 +258,14 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                             )}
 
                                             {memory.importance_score && (
-                                                <span className="text-sm font-mono font-bold text-amber-500">
+                                                <span className="text-sm font-mono font-bold text-amber">
                                                     ★ {memory.importance_score}/10
                                                 </span>
                                             )}
                                         </div>
 
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-xs text-voxel-muted font-mono">
+                                            <span className="text-xs text-muted font-mono">
                                                 {memory.formattedDate || 'Pending'}
                                             </span>
                                             {memory.elapsedFromRoot && !isRoot && (
@@ -280,23 +278,23 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
 
                                     {/* Selected Focus Banner */}
                                     {isSelected && (
-                                        <div className="mt-3 p-2 bg-emerald-500/10 border-l-2 border-emerald-500 text-sm font-bold text-success">
+                                        <div className="mt-3 p-2 bg-pine-tint border-l-2 border-pine text-sm font-bold text-success">
                                             ← You selected this event
                                         </div>
                                     )}
 
                                     {/* Memory Content Text */}
-                                    <p className="mt-4 text-xs font-normal text-voxel-ink leading-relaxed font-sans">
+                                    <p className="mt-4 text-xs font-normal text-ink leading-relaxed font-sans">
                                         {memory.content}
                                     </p>
 
                                     {/* The Model Process Section */}
                                     {(models.length > 0 || debate || scenarios.length > 0) && (
-                                        <div className="mt-4 pt-3 border-t border-voxel-bevel-lo flex flex-col gap-3">
+                                        <div className="mt-4 pt-3 border-t border-rule flex flex-col gap-3">
                                             {/* Models Involved */}
                                             {models.length > 0 && (
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="text-sm font-bold uppercase tracking-wider text-zinc-400">
+                                                    <span className="text-sm font-bold uppercase tracking-wider text-muted">
                                                         Models Involved:
                                                     </span>
                                                     {models.map((modName, mIdx) => (
@@ -314,19 +312,19 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
 
                                             {/* Debate Stress-Test */}
                                             {debate && (
-                                                <div className="p-3 bg-amber-500/5 border border-amber-500/20 rounded-none flex flex-col gap-2">
+                                                <div className="p-3 bg-amber-tint border border-amber/20 rounded flex flex-col gap-2">
                                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                                         <span className="text-sm font-bold text-accent uppercase tracking-wide">
                                                             Red-Team Stress-Test
                                                         </span>
                                                         {debate.adversary_model && (
-                                                            <span className="text-xs font-mono text-voxel-muted">
+                                                            <span className="text-xs font-mono text-muted">
                                                                 Challenger: {debate.adversary_model}
                                                             </span>
                                                         )}
                                                     </div>
                                                     {debate.counter_thesis && (
-                                                        <p className="text-xs font-normal text-voxel-ink leading-relaxed m-0">
+                                                        <p className="text-xs font-normal text-ink leading-relaxed m-0">
                                                             <b>Counter-Thesis:</b>{' '}
                                                             {debate.counter_thesis}
                                                         </p>
@@ -340,10 +338,10 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                                     {Array.isArray(debate.key_risks) &&
                                                         debate.key_risks.length > 0 && (
                                                             <div className="flex flex-col gap-0.5">
-                                                                <span className="text-sm font-bold text-voxel-muted uppercase">
+                                                                <span className="text-sm font-bold text-muted uppercase">
                                                                     Key Risks:
                                                                 </span>
-                                                                <ul className="list-disc list-inside text-xs font-normal text-voxel-muted">
+                                                                <ul className="list-disc list-inside text-xs font-normal text-muted">
                                                                     {debate.key_risks.map(
                                                                         (
                                                                             risk: string,
@@ -363,7 +361,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                             {/* Scenarios */}
                                             {scenarios.length > 0 && (
                                                 <div className="flex flex-col gap-2">
-                                                    <span className="text-sm font-bold uppercase tracking-wider text-zinc-400">
+                                                    <span className="text-sm font-bold uppercase tracking-wider text-muted">
                                                         Probability Scenarios:
                                                     </span>
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -371,10 +369,10 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                                             (sc: ChainScenario, sIdx: number) => (
                                                                 <div
                                                                     key={sIdx}
-                                                                    className="p-2.5 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex flex-col gap-1"
+                                                                    className="p-2.5 bg-stone border border-rule rounded flex flex-col gap-1"
                                                                 >
                                                                     <div className="flex items-center justify-between gap-2">
-                                                                        <span className="text-sm font-bold text-voxel-ink">
+                                                                        <span className="text-sm font-bold text-ink">
                                                                             {sc.header ||
                                                                                 sc.cleanHeader ||
                                                                                 `Scenario ${sIdx + 1}`}
@@ -390,7 +388,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                                                         )}
                                                                     </div>
                                                                     {sc.outcome && (
-                                                                        <p className="text-xs font-normal text-voxel-muted line-clamp-2 m-0">
+                                                                        <p className="text-xs font-normal text-muted line-clamp-2 m-0">
                                                                             {sc.outcome}
                                                                         </p>
                                                                     )}
@@ -415,14 +413,14 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                             aria-label="Loading other memories in this chain..."
                             className="flex flex-col items-center py-6 gap-2"
                         >
-                            <div className="w-px h-8 bg-voxel-bevel-hi" />
+                            <div className="w-px h-8 bg-rule" />
                             <Skeleton variant="card" lines={2} className="w-full" />
                         </div>
                     )}
                 </div>
 
                 {/* Bottom Action Footer */}
-                <div className="mt-4 pt-6 border-t border-zinc-200 border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="mt-4 pt-6 border-t border-rule border-rule flex flex-col sm:flex-row items-center justify-between gap-4">
                     <Link
                         to="/chat"
                         search={{

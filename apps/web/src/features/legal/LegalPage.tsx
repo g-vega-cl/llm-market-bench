@@ -8,19 +8,15 @@ export interface LegalPageProps {
 
 export function LegalPage({ document }: LegalPageProps) {
     return (
-        <div className="min-h-screen text-voxel-ink">
+        <div className="min-h-screen text-ink">
             <PageLayout maxWidth="sm" className="flex flex-col gap-10">
                 <header className="flex flex-col gap-3">
                     <p className="text-sm font-normal uppercase tracking-[0.28em] text-accent">
                         Benchify
                     </p>
-                    <h1 className="text-lg font-bold text-display text-voxel-ink">
-                        {document.title}
-                    </h1>
-                    <p className="text-sm font-normal text-voxel-muted">
-                        Updated {document.updated}
-                    </p>
-                    <p className="text-sm leading-relaxed text-voxel-muted">{document.intro}</p>
+                    <h1 className="text-lg font-bold text-display text-ink">{document.title}</h1>
+                    <p className="text-sm font-normal text-muted">Updated {document.updated}</p>
+                    <p className="text-sm leading-relaxed text-muted">{document.intro}</p>
                 </header>
 
                 <div className="flex flex-col gap-8">
@@ -28,15 +24,12 @@ export function LegalPage({ document }: LegalPageProps) {
                         <section key={section.heading} className="flex flex-col gap-3">
                             <SectionHeading>{section.heading}</SectionHeading>
                             {section.paragraphs?.map((paragraph) => (
-                                <p
-                                    key={paragraph}
-                                    className="text-sm leading-relaxed text-voxel-muted"
-                                >
+                                <p key={paragraph} className="text-sm leading-relaxed text-muted">
                                     {paragraph}
                                 </p>
                             ))}
                             {section.bullets ? (
-                                <ul className="list-disc pl-5 flex flex-col gap-2 text-sm leading-relaxed text-voxel-muted">
+                                <ul className="list-disc pl-5 flex flex-col gap-2 text-sm leading-relaxed text-muted">
                                     {section.bullets.map((bullet) => (
                                         <li key={bullet}>{bullet}</li>
                                     ))}
@@ -46,7 +39,7 @@ export function LegalPage({ document }: LegalPageProps) {
                     ))}
                 </div>
 
-                <footer className="border-t-2 border-voxel-bevel-lo pt-6 flex flex-wrap gap-4 text-sm font-normal">
+                <footer className="border-t-2 border-rule pt-6 flex flex-wrap gap-4 text-sm font-normal">
                     <Link to="/privacy" className="text-accent hover:underline">
                         Privacy
                     </Link>
@@ -56,7 +49,7 @@ export function LegalPage({ document }: LegalPageProps) {
                     <Link to="/disclaimer" className="text-accent hover:underline">
                         Disclaimer
                     </Link>
-                    <Link to="/" className="text-voxel-muted hover:text-voxel-ink">
+                    <Link to="/" className="text-muted hover:text-ink">
                         Back home
                     </Link>
                 </footer>

@@ -17,12 +17,12 @@ interface CompanyDossierPageProps {
 
 function getVerdictStyles(verdict: 'bullish' | 'bearish' | 'neutral') {
     if (verdict === 'bullish') {
-        return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+        return 'bg-pine-tint text-pine border-pine/30';
     }
     if (verdict === 'bearish') {
-        return 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+        return 'bg-terracotta-tint text-terracotta border-terracotta/30';
     }
-    return 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+    return 'bg-amber-tint text-amber border-amber/30';
 }
 
 function DossierHeader({
@@ -36,22 +36,22 @@ function DossierHeader({
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-4">
+            <div className="flex items-center justify-between gap-2 border-b border-rule pb-4">
                 <Link
                     to="/companies"
-                    className="text-xs font-normal text-electric-blue-500 hover:underline inline-flex items-center gap-1"
+                    className="text-xs font-normal text-info hover:underline inline-flex items-center gap-1"
                 >
                     ← Back to Companies Directory
                 </Link>
-                <span className="text-xs font-normal text-voxel-muted">
+                <span className="text-xs font-normal text-muted">
                     Featured in {mentionCount} briefing{mentionCount === 1 ? '' : 's'}
                 </span>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-zinc-100">{report.ticker}</span>
-                    <span className="text-sm font-bold text-zinc-400">{report.company_name}</span>
+                    <span className="text-sm font-bold text-ink">{report.ticker}</span>
+                    <span className="text-sm font-bold text-muted">{report.company_name}</span>
                     {report.is_sector_etf && (
                         <Badge variant="soft" size="sm">
                             Sector ETF
@@ -60,40 +60,39 @@ function DossierHeader({
                 </div>
                 <div className="flex items-center gap-3">
                     <span
-                        className={`px-3 py-1 text-sm font-bold uppercase border rounded-none ${verdictColor}`}
+                        className={`px-3 py-1 text-sm font-bold uppercase border rounded ${verdictColor}`}
                     >
                         {report.verdict} • {report.conviction_score}% Conviction
                     </span>
                 </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs font-normal text-zinc-400">
+            <div className="flex flex-wrap items-center gap-4 text-xs font-normal text-muted">
                 {report.sector && (
                     <span>
-                        Sector: <strong className="text-zinc-200">{report.sector}</strong>
+                        Sector: <strong className="text-ink">{report.sector}</strong>
                     </span>
                 )}
                 {report.spot_price_at_report !== null && (
                     <span>
                         Spot Price:{' '}
-                        <strong className="text-zinc-200">
+                        <strong className="text-ink">
                             ${report.spot_price_at_report.toFixed(2)}
                         </strong>
                     </span>
                 )}
                 <span>
-                    Target Horizon:{' '}
-                    <strong className="text-zinc-200">{report.target_horizon}</strong>
+                    Target Horizon: <strong className="text-ink">{report.target_horizon}</strong>
                 </span>
                 {report.risk_reward_score && (
                     <span>
                         Risk/Reward:{' '}
-                        <strong className="text-zinc-200">{report.risk_reward_score}:1</strong>
+                        <strong className="text-ink">{report.risk_reward_score}:1</strong>
                     </span>
                 )}
                 <span>
                     As of:{' '}
-                    <strong className="text-zinc-200">
+                    <strong className="text-ink">
                         {report.formatted_date} ({report.session.toUpperCase()})
                     </strong>
                 </span>
@@ -107,12 +106,12 @@ function MoatAndValuationGrid({ report }: { report: CompanyResearchReport }) {
 
     return (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
-            <Card variant="default" className="p-4 border border-zinc-800 flex flex-col gap-2">
-                <span className="text-sm font-bold uppercase text-zinc-400 tracking-wider">
+            <Card variant="default" className="p-4 border border-rule flex flex-col gap-2">
+                <span className="text-sm font-bold uppercase text-muted tracking-wider">
                     Economic Moat & Quality
                 </span>
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-zinc-200">
+                    <span className="text-sm font-bold text-ink">
                         Moat: {moat.moat_rating || 'Unrated'}
                     </span>
                     {moat.pricing_power && (
@@ -121,28 +120,28 @@ function MoatAndValuationGrid({ report }: { report: CompanyResearchReport }) {
                         </Badge>
                     )}
                 </div>
-                <p className="text-xs font-normal text-zinc-400">
+                <p className="text-xs font-normal text-muted">
                     {moat.rationale ||
                         moat.summary ||
                         'Economic moat evaluated via ROIC, durable competitive advantages, and pricing elasticity.'}
                 </p>
             </Card>
 
-            <Card variant="default" className="p-4 border border-zinc-800 flex flex-col gap-2">
-                <span className="text-sm font-bold uppercase text-zinc-400 tracking-wider">
+            <Card variant="default" className="p-4 border border-rule flex flex-col gap-2">
+                <span className="text-sm font-bold uppercase text-muted tracking-wider">
                     Valuation & Multiples
                 </span>
-                <p className="text-xs font-normal text-zinc-300">
+                <p className="text-xs font-normal text-ink">
                     {report.valuation_summary ||
                         'Valuation appraisal compiled from balance sheet and earnings multiples.'}
                 </p>
             </Card>
 
-            <Card variant="default" className="p-4 border border-zinc-800 flex flex-col gap-2">
-                <span className="text-sm font-bold uppercase text-zinc-400 tracking-wider">
+            <Card variant="default" className="p-4 border border-rule flex flex-col gap-2">
+                <span className="text-sm font-bold uppercase text-muted tracking-wider">
                     Options & Volatility Surface
                 </span>
-                <p className="text-xs font-normal text-zinc-300">
+                <p className="text-xs font-normal text-ink">
                     {report.options_sentiment_summary ||
                         'Options flow, skew, and IV regime metrics.'}
                 </p>
@@ -165,8 +164,8 @@ function HistoricalTimeline({
     if (pastReports.length === 0) return null;
 
     return (
-        <div className="flex flex-col gap-3 border-t border-zinc-800 pt-6">
-            <span className="text-sm font-bold text-zinc-200">Historical Research Timeline</span>
+        <div className="flex flex-col gap-3 border-t border-rule pt-6">
+            <span className="text-sm font-bold text-ink">Historical Research Timeline</span>
             <div className="flex flex-wrap gap-2">
                 <Button
                     type="button"
@@ -211,10 +210,7 @@ export function CompanyDossierPage({ initialData }: CompanyDossierPageProps) {
         return (
             <PageLayout maxWidth="xl">
                 <div className="flex flex-col gap-6">
-                    <Link
-                        to="/companies"
-                        className="text-xs font-normal text-electric-blue-500 hover:underline"
-                    >
+                    <Link to="/companies" className="text-xs font-normal text-info hover:underline">
                         ← Back to Companies
                     </Link>
                     <EmptyState
@@ -235,12 +231,12 @@ export function CompanyDossierPage({ initialData }: CompanyDossierPageProps) {
                 {activeReport.falsification_triggers?.length > 0 && (
                     <Card
                         variant="default"
-                        className="p-4 border border-amber-500/20 bg-amber-500/5 flex flex-col gap-2"
+                        className="p-4 border border-amber/20 bg-amber-tint flex flex-col gap-2"
                     >
-                        <span className="text-sm font-bold uppercase text-amber-400 tracking-wider">
+                        <span className="text-sm font-bold uppercase text-amber tracking-wider">
                             Thesis Falsification Criteria (What Breaks This Call)
                         </span>
-                        <ul className="flex flex-col gap-1 list-disc list-inside text-xs font-normal text-zinc-300">
+                        <ul className="flex flex-col gap-1 list-disc list-inside text-xs font-normal text-ink">
                             {activeReport.falsification_triggers.map((trigger) => (
                                 <li key={trigger}>{trigger}</li>
                             ))}
@@ -248,9 +244,9 @@ export function CompanyDossierPage({ initialData }: CompanyDossierPageProps) {
                     </Card>
                 )}
 
-                <Card variant="default" className="p-6 border border-zinc-800 flex flex-col gap-4">
+                <Card variant="default" className="p-6 border border-rule flex flex-col gap-4">
                     <SectionHeading>Institutional Research Dossier</SectionHeading>
-                    <div className="prose prose-invert max-w-none text-xs font-normal text-zinc-300">
+                    <div className="prose prose-invert max-w-none text-xs font-normal text-ink">
                         <MarkdownContent content={activeReport.full_report_markdown} />
                     </div>
                 </Card>

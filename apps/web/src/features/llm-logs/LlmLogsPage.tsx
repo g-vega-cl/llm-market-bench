@@ -58,8 +58,8 @@ function LogRowDetail({ entry }: { entry: LlmLogEntry }) {
     return (
         <TableRow>
             <TableCell colSpan={7}>
-                <div className="voxel-trough rounded-none p-3 flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-4 text-xs font-normal text-voxel-muted">
+                <div className="paper-slot rounded p-3 flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-4 text-xs font-normal text-muted">
                         {entry.purpose && (
                             <span className="whitespace-nowrap">purpose: {entry.purpose}</span>
                         )}
@@ -81,7 +81,7 @@ function LogRowDetail({ entry }: { entry: LlmLogEntry }) {
                         )}
                     </div>
                     {entry.prompt_preview && (
-                        <div className="text-xs font-normal text-voxel-ink font-mono whitespace-pre-wrap break-words">
+                        <div className="text-xs font-normal text-ink font-mono whitespace-pre-wrap break-words">
                             {entry.prompt_preview}
                         </div>
                     )}
@@ -117,7 +117,7 @@ function LlmLogsHeader({
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-lg font-bold text-voxel-ink uppercase tracking-wider">
+                        <h1 className="text-lg font-bold text-ink uppercase tracking-wider">
                             Free LLM Proxy Logs
                         </h1>
                         <Badge colorScheme="accent" variant="solid" size="xs">
@@ -134,7 +134,7 @@ function LlmLogsHeader({
                             </Badge>
                         )}
                     </div>
-                    <p className="text-xs font-normal text-voxel-muted font-mono">
+                    <p className="text-xs font-normal text-muted font-mono">
                         {data?.proxyUrl ?? 'https://llm.clvg.uk/v1'}
                         {data?.isFallbackRecentOnly ? ' (showing recent 10 from /v1/metrics)' : ''}
                     </p>
@@ -281,7 +281,7 @@ export function LlmLogsPage({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <SectionHeading>Call Audit Stream</SectionHeading>
                     {data && (
-                        <span className="text-xs font-normal text-voxel-muted font-mono tabular-nums">
+                        <span className="text-xs font-normal text-muted font-mono tabular-nums">
                             {data.logs.length} of {formatNumber(data.total)} calls
                         </span>
                     )}

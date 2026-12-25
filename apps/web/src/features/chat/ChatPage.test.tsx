@@ -624,7 +624,7 @@ describe('ChatPage Component', () => {
     it('pins the composer tokens its skeleton twin shares', () => {
         // The parity loop derives expectations from the constant itself, so the tokens that
         // carry meaning are named here, independently.
-        expect(CHAT_INPUT_BOX_CLASS).toContain('placeholder:text-voxel-muted');
+        expect(CHAT_INPUT_BOX_CLASS).toContain('placeholder:text-muted');
         expect(CHAT_INPUT_BOX_CLASS).toContain('focus:border-accent');
         expect(CHAT_INPUT_BOX_CLASS).toContain('disabled:opacity-50');
         expect(CHAT_INPUT_BOX_CLASS).toContain('h-24');

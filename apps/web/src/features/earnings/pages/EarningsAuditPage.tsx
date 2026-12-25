@@ -33,7 +33,7 @@ function PeadTableRow({ item }: { item: EarningsAlphaSnapshot }) {
     }, [item.sue_score]);
 
     return (
-        <TableRow className="border-zinc-800/50 hover:bg-zinc-800/30">
+        <TableRow className="border-rule hover:bg-parchment">
             <TableCell>{item.ticker}</TableCell>
             <TableCell>
                 <Badge variant="soft" colorScheme="neutral" size="xs">
@@ -78,7 +78,7 @@ function PeadTableRow({ item }: { item: EarningsAlphaSnapshot }) {
                         Top Decile
                     </Badge>
                 ) : (
-                    <span className="text-xs text-voxel-muted">Standard</span>
+                    <span className="text-xs text-muted">Standard</span>
                 )}
             </TableCell>
         </TableRow>
@@ -87,7 +87,7 @@ function PeadTableRow({ item }: { item: EarningsAlphaSnapshot }) {
 
 function BellwetherTableRow({ b }: { b: SectorBellwetherSignal }) {
     return (
-        <TableRow className="border-zinc-800/50 hover:bg-zinc-800/30">
+        <TableRow className="border-rule hover:bg-parchment">
             <TableCell>{b.sector}</TableCell>
             <TableCell className="font-mono">{b.ticker}</TableCell>
             <TableCell tone="muted">
@@ -96,7 +96,7 @@ function BellwetherTableRow({ b }: { b: SectorBellwetherSignal }) {
                         Early Bellwether
                     </Badge>
                 ) : (
-                    <span className="text-voxel-muted">Downstream Peer</span>
+                    <span className="text-muted">Downstream Peer</span>
                 )}
             </TableCell>
             <TableCell align="right" tone="muted">
@@ -120,7 +120,7 @@ function BellwetherTableRow({ b }: { b: SectorBellwetherSignal }) {
                         Active Signal (14d)
                     </Badge>
                 ) : (
-                    <span className="text-xs text-voxel-muted">-</span>
+                    <span className="text-xs text-muted">-</span>
                 )}
             </TableCell>
         </TableRow>
@@ -129,7 +129,7 @@ function BellwetherTableRow({ b }: { b: SectorBellwetherSignal }) {
 
 function RevisionTableRow({ item }: { item: EarningsAlphaSnapshot }) {
     return (
-        <TableRow className="border-zinc-800/50 hover:bg-zinc-800/30">
+        <TableRow className="border-rule hover:bg-parchment">
             <TableCell>{item.ticker}</TableCell>
             <TableCell tone="muted">{item.sector}</TableCell>
             <TableCell>{item.analyst_consensus || 'Unknown'}</TableCell>
@@ -139,7 +139,7 @@ function RevisionTableRow({ item }: { item: EarningsAlphaSnapshot }) {
                     className={
                         item.analyst_buy_ratio_pct && item.analyst_buy_ratio_pct >= 60
                             ? 'text-success'
-                            : 'text-voxel-ink'
+                            : 'text-ink'
                     }
                 >
                     {item.analyst_buy_ratio_pct !== null
@@ -253,10 +253,10 @@ export function EarningsAuditPage({
                 {/* Header */}
                 <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <div>
-                        <h1 className="text-sm font-bold uppercase tracking-wider text-voxel-ink">
+                        <h1 className="text-sm font-bold uppercase tracking-wider text-ink">
                             Earnings Alpha & PEAD Audit
                         </h1>
-                        <p className="text-xs font-normal text-voxel-muted">
+                        <p className="text-xs font-normal text-muted">
                             Empirical earnings surprise momentum, Standardized Unexpected Earnings
                             (SUE), Sloan accruals, and sector bellwether diffusion.
                         </p>
@@ -267,64 +267,58 @@ export function EarningsAuditPage({
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 items-stretch">
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded-none shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
                     >
-                        <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                        <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Total Analyzed
                         </div>
-                        <div className="text-sm font-bold text-voxel-ink font-mono tabular-nums">
+                        <div className="text-sm font-bold text-ink font-mono tabular-nums">
                             {snapshots.length}
                         </div>
-                        <div className="text-xs font-normal text-voxel-muted">
-                            S&P 500 Constituents
-                        </div>
+                        <div className="text-xs font-normal text-muted">S&P 500 Constituents</div>
                     </Card>
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded-none shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
                     >
-                        <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                        <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Top-Decile SUE (≥ +2.0)
                         </div>
                         <div className="text-sm font-bold text-success font-mono tabular-nums">
                             {topDecileCount}
                         </div>
-                        <div className="text-xs font-normal text-voxel-muted">
+                        <div className="text-xs font-normal text-muted">
                             Active Drift Candidates
                         </div>
                     </Card>
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded-none shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
                     >
-                        <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                        <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Cash-Quality Clean
                         </div>
                         <div className="text-sm font-bold text-info font-mono tabular-nums">
                             {shareOfUniverse(cleanAccrualCount, snapshots.length)}
                         </div>
-                        <div className="text-xs font-normal text-voxel-muted">
-                            Sloan Accrual Filter
-                        </div>
+                        <div className="text-xs font-normal text-muted">Sloan Accrual Filter</div>
                     </Card>
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded-none shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
                     >
-                        <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                        <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Active Bellwethers
                         </div>
                         <div className="text-sm font-bold text-accent font-mono tabular-nums">
                             {bellwethers.filter((b) => b.is_active_bellwether_signal).length}
                         </div>
-                        <div className="text-xs font-normal text-voxel-muted">
-                            14-Day Signal Window
-                        </div>
+                        <div className="text-xs font-normal text-muted">14-Day Signal Window</div>
                     </Card>
                 </div>
 
                 {/* Navigation Tabs */}
-                <div className="flex flex-wrap items-center gap-2 border-b border-voxel-bevel-hi pb-2">
+                <div className="flex flex-wrap items-center gap-2 border-b border-rule pb-2">
                     <SegmentedButton
                         active={activeTab === 'pead'}
                         activeColor="success"
@@ -384,31 +378,29 @@ export function EarningsAuditPage({
 
                 {/* Tab 1: PEAD Table */}
                 {activeTab === 'pead' && (
-                    <Card className="overflow-hidden bg-zinc-900/40 border-zinc-800 rounded-none shadow-sm">
+                    <Card className="overflow-hidden bg-stone/70 border-rule rounded shadow-sm">
                         <Table>
-                            <TableHeader className="bg-zinc-900/80">
-                                <TableRow className="border-zinc-800 hover:bg-transparent">
-                                    <TableHead className="text-zinc-400">Ticker</TableHead>
-                                    <TableHead className="text-zinc-400">Sector</TableHead>
-                                    <TableHead className="text-zinc-400">Report Date</TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                            <TableHeader className="bg-surface">
+                                <TableRow className="border-rule hover:bg-transparent">
+                                    <TableHead className="text-muted">Ticker</TableHead>
+                                    <TableHead className="text-muted">Sector</TableHead>
+                                    <TableHead className="text-muted">Report Date</TableHead>
+                                    <TableHead className="text-right text-muted">
                                         Actual EPS
                                     </TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                                    <TableHead className="text-right text-muted">
                                         Est. EPS
                                     </TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                                    <TableHead className="text-right text-muted">
                                         SUE Score
                                     </TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                                    <TableHead className="text-right text-muted">
                                         Rev Beat
                                     </TableHead>
-                                    <TableHead className="text-center text-zinc-400">
+                                    <TableHead className="text-center text-muted">
                                         Sloan Quality
                                     </TableHead>
-                                    <TableHead className="text-center text-zinc-400">
-                                        Status
-                                    </TableHead>
+                                    <TableHead className="text-center text-muted">Status</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -435,23 +427,19 @@ export function EarningsAuditPage({
 
                 {/* Tab 2: Bellwethers */}
                 {activeTab === 'bellwethers' && (
-                    <Card className="overflow-hidden bg-zinc-900/40 border-zinc-800">
+                    <Card className="overflow-hidden bg-stone/70 border-rule">
                         <Table>
-                            <TableHeader className="bg-zinc-900/80">
-                                <TableRow className="border-zinc-800 hover:bg-transparent">
-                                    <TableHead className="text-zinc-400">Sector</TableHead>
-                                    <TableHead className="text-zinc-400">Ticker</TableHead>
-                                    <TableHead className="text-zinc-400">Role</TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                            <TableHeader className="bg-surface">
+                                <TableRow className="border-rule hover:bg-transparent">
+                                    <TableHead className="text-muted">Sector</TableHead>
+                                    <TableHead className="text-muted">Ticker</TableHead>
+                                    <TableHead className="text-muted">Role</TableHead>
+                                    <TableHead className="text-right text-muted">
                                         Cap Rank
                                     </TableHead>
-                                    <TableHead className="text-zinc-400">Report Date</TableHead>
-                                    <TableHead className="text-center text-zinc-400">
-                                        Status
-                                    </TableHead>
-                                    <TableHead className="text-center text-zinc-400">
-                                        Signal
-                                    </TableHead>
+                                    <TableHead className="text-muted">Report Date</TableHead>
+                                    <TableHead className="text-center text-muted">Status</TableHead>
+                                    <TableHead className="text-center text-muted">Signal</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -478,23 +466,23 @@ export function EarningsAuditPage({
 
                 {/* Tab 3: Revisions */}
                 {activeTab === 'revisions' && (
-                    <Card className="overflow-hidden bg-zinc-900/40 border-zinc-800">
+                    <Card className="overflow-hidden bg-stone/70 border-rule">
                         <Table>
-                            <TableHeader className="bg-zinc-900/80">
-                                <TableRow className="border-zinc-800 hover:bg-transparent">
-                                    <TableHead className="text-zinc-400">Ticker</TableHead>
-                                    <TableHead className="text-zinc-400">Sector</TableHead>
-                                    <TableHead className="text-zinc-400">Consensus</TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                            <TableHeader className="bg-surface">
+                                <TableRow className="border-rule hover:bg-transparent">
+                                    <TableHead className="text-muted">Ticker</TableHead>
+                                    <TableHead className="text-muted">Sector</TableHead>
+                                    <TableHead className="text-muted">Consensus</TableHead>
+                                    <TableHead className="text-right text-muted">
                                         Coverage
                                     </TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                                    <TableHead className="text-right text-muted">
                                         Buy Ratio
                                     </TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                                    <TableHead className="text-right text-muted">
                                         Target Price
                                     </TableHead>
-                                    <TableHead className="text-right text-zinc-400">
+                                    <TableHead className="text-right text-muted">
                                         Implied Upside
                                     </TableHead>
                                 </TableRow>

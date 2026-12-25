@@ -114,17 +114,17 @@ function ModelScoreCard({
     return (
         <Card isHoverable padding="md" className="h-full flex flex-col justify-between gap-4">
             <div className="flex justify-between items-start gap-2">
-                <h2 className="text-sm font-bold text-voxel-ink">{title}</h2>
+                <h2 className="text-sm font-bold text-ink">{title}</h2>
                 <Badge colorScheme={badgeScheme} variant="soft" size="xs">
                     {metrics.evaluatedCount} Evaluated
                 </Badge>
             </div>
-            <div className="grid grid-cols-2 gap-4 mt-auto pt-2 border-t border-voxel-bevel-hi">
+            <div className="grid grid-cols-2 gap-4 mt-auto pt-2 border-t border-rule">
                 <div>
-                    <div className="text-sm font-bold font-mono text-voxel-ink tabular-nums">
+                    <div className="text-sm font-bold font-mono text-ink tabular-nums">
                         {metrics.avgScore}
                     </div>
-                    <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                    <div className="text-xs font-normal text-muted uppercase tracking-wider">
                         Avg Percentile
                     </div>
                 </div>
@@ -132,7 +132,7 @@ function ModelScoreCard({
                     <div className="text-sm font-bold font-mono text-success tabular-nums">
                         {metrics.topQuartileRate}
                     </div>
-                    <div className="text-xs font-normal text-voxel-muted uppercase tracking-wider">
+                    <div className="text-xs font-normal text-muted uppercase tracking-wider">
                         Top-Quartile
                     </div>
                 </div>
@@ -208,18 +208,18 @@ function ArenaTabContent({
             </div>
 
             {/* SECTION 2: Historical Accuracy Trend Chart */}
-            <div className="bg-slate-800/50 border border-slate-700 rounded-none p-6  shadow-sm">
+            <div className="bg-stone border border-rule rounded p-6 shadow-sm">
                 <div className="flex flex-wrap justify-between items-start gap-4">
                     <div>
-                        <h3 className="text-sm font-bold font-display uppercase tracking-wider text-voxel-ink">
+                        <h3 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
                             Historical Accuracy Trend
                         </h3>
-                        <p className="text-xs font-normal text-voxel-muted">
+                        <p className="text-xs font-normal text-muted">
                             Model percentile scores evaluated against benchmark market ETF returns
                             over time.
                         </p>
                     </div>
-                    <div className="flex bg-voxel-trough p-1 rounded-none border border-voxel-bevel-hi gap-1 shadow-sm">
+                    <div className="flex bg-stone p-1 rounded border border-rule gap-1 shadow-sm">
                         {(['7d', '30d', '60d', '90d', 'all'] as const).map((tf) => (
                             <FilterButton
                                 key={tf}
@@ -234,7 +234,7 @@ function ArenaTabContent({
                 {chartFilteredData.length > 0 ? (
                     <AIPredictionChart data={chartFilteredData} />
                 ) : (
-                    <div className="h-[300px] flex items-center justify-center text-voxel-muted text-xs font-normal">
+                    <div className="h-[300px] flex items-center justify-center text-muted text-xs font-normal">
                         No evaluated predictions available for this timeframe.
                     </div>
                 )}
@@ -242,10 +242,10 @@ function ArenaTabContent({
 
             {/* SECTION 3: Unified Predictions Table & Feed */}
             <div className="flex flex-col gap-6">
-                <div className="flex flex-wrap justify-between items-start gap-4 bg-voxel-trough p-4 rounded-none border border-voxel-bevel-hi">
+                <div className="flex flex-wrap justify-between items-start gap-4 bg-stone p-4 rounded border border-rule">
                     <div>
-                        <h3 className="text-sm font-bold text-voxel-ink">All Sector Predictions</h3>
-                        <p className="text-xs font-normal text-voxel-muted mt-0.5">
+                        <h3 className="text-sm font-bold text-ink">All Sector Predictions</h3>
+                        <p className="text-xs font-normal text-muted mt-0.5">
                             Interactive view for tracking prediction performance, Alpha vs S&P 500,
                             and target dates across all models.
                         </p>
@@ -253,7 +253,7 @@ function ArenaTabContent({
 
                     {/* View Switcher: Table vs Detailed Cards */}
                     <div className="flex items-center gap-3">
-                        <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1">
+                        <div className="flex bg-ground p-1 rounded border border-rule gap-1">
                             <FilterButton
                                 active={feedViewMode === 'table'}
                                 onClick={() => setFeedViewMode('table')}
@@ -276,9 +276,9 @@ function ArenaTabContent({
                     <AIPredictionsTable predictions={data} />
                 ) : (
                     <div className="flex flex-col gap-6">
-                        <div className="flex flex-wrap items-center gap-3 bg-voxel-trough p-3 rounded-none border border-voxel-bevel-hi">
+                        <div className="flex flex-wrap items-center gap-3 bg-stone p-3 rounded border border-rule">
                             {/* Status Segmented Filter */}
-                            <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1">
+                            <div className="flex bg-ground p-1 rounded border border-rule gap-1">
                                 <FilterButton
                                     active={statusFilter === 'all'}
                                     onClick={() => setStatusFilter('all')}
@@ -301,7 +301,7 @@ function ArenaTabContent({
                             </div>
 
                             {/* Timeframe Segmented Filter */}
-                            <div className="flex bg-voxel-canvas p-1 rounded-none border border-voxel-bevel-hi gap-1">
+                            <div className="flex bg-ground p-1 rounded border border-rule gap-1">
                                 {(['all', '7d', '30d', '60d', '90d'] as const).map((tf) => (
                                     <FilterButton
                                         key={tf}
@@ -321,7 +321,7 @@ function ArenaTabContent({
                                     <PredictionFeedCard key={pred.id} pred={pred} />
                                 ))
                             ) : (
-                                <div className="p-8 bg-slate-800/30 border border-dashed border-slate-700/60 rounded-none text-center text-slate-400 text-xs font-normal shadow-sm">
+                                <div className="p-8 bg-parchment border border-dashed border-rule rounded text-center text-muted text-xs font-normal shadow-sm">
                                     No predictions match the selected status and timeframe filters.
                                 </div>
                             )}
@@ -390,10 +390,10 @@ export function AIPredictionsPage({ initialData, experiments, refreshFn }: AIPre
         <div className="p-4 max-w-7xl mx-auto flex flex-col gap-6 animate-in fade-in duration-500">
             <div className="flex flex-wrap justify-between items-start gap-4">
                 <div className="flex flex-col gap-1">
-                    <h1 className="text-sm font-bold tracking-tight text-voxel-ink uppercase">
+                    <h1 className="text-sm font-bold tracking-tight text-ink uppercase">
                         AI Sector Predictions Arena
                     </h1>
-                    <p className="text-voxel-muted text-xs font-normal">
+                    <p className="text-muted text-xs font-normal">
                         Multi-Model Arena: DeepSeek, MiniMax-M3.1-Flash, Gemini 3.5 & OpenAI GPT-6
                         predicting top-performing sectors and uncorrelated pairs.
                     </p>
@@ -411,7 +411,7 @@ export function AIPredictionsPage({ initialData, experiments, refreshFn }: AIPre
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex border-b border-voxel-bevel-hi gap-2 pb-2">
+            <div className="flex border-b border-rule gap-2 pb-2">
                 <Button
                     type="button"
                     size="sm"

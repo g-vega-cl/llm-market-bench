@@ -49,16 +49,16 @@ function BasketMetricsOverview({ basket }: { basket: DailyStockBasket }) {
 
     return (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4 items-stretch">
-            <Card className="p-4 rounded-none border border-voxel-bevel-hi bg-voxel-trough flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-wider text-voxel-muted font-mono">
+            <Card className="p-4 rounded border border-rule bg-stone flex flex-col gap-1">
+                <span className="text-xs uppercase tracking-wider text-muted font-mono">
                     Directional Hit Rate
                 </span>
                 <div className="text-sm font-bold font-mono tabular-nums text-success">
                     {basket.directional_hit_rate != null ? `${basket.directional_hit_rate}%` : '—'}
                 </div>
             </Card>
-            <Card className="p-4 rounded-none border border-voxel-bevel-hi bg-voxel-trough flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-wider text-voxel-muted font-mono">
+            <Card className="p-4 rounded border border-rule bg-stone flex flex-col gap-1">
+                <span className="text-xs uppercase tracking-wider text-muted font-mono">
                     Net L/S Spread Alpha
                 </span>
                 <div
@@ -71,18 +71,18 @@ function BasketMetricsOverview({ basket }: { basket: DailyStockBasket }) {
                         : '—'}
                 </div>
             </Card>
-            <Card className="p-4 rounded-none border border-voxel-bevel-hi bg-voxel-trough flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-wider text-voxel-muted font-mono">
+            <Card className="p-4 rounded border border-rule bg-stone flex flex-col gap-1">
+                <span className="text-xs uppercase tracking-wider text-muted font-mono">
                     SPY Benchmark Move
                 </span>
-                <div className="text-sm font-bold font-mono tabular-nums text-voxel-ink">
+                <div className="text-sm font-bold font-mono tabular-nums text-ink">
                     {basket.benchmark_spy_return_pct != null
                         ? `${basket.benchmark_spy_return_pct > 0 ? '+' : ''}${basket.benchmark_spy_return_pct}%`
                         : '—'}
                 </div>
             </Card>
-            <Card className="p-4 rounded-none border border-voxel-bevel-hi bg-voxel-trough flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-wider text-voxel-muted font-mono">
+            <Card className="p-4 rounded border border-rule bg-stone flex flex-col gap-1">
+                <span className="text-xs uppercase tracking-wider text-muted font-mono">
                     Excess vs SPY Alpha
                 </span>
                 <div
@@ -110,9 +110,9 @@ function HistoricalBasketRow({ basket: b }: { basket: DailyStockBasket }) {
     const isAlphaPos = (b.ls_spread_alpha_pct || 0) >= 0;
 
     return (
-        <tr className="hover:bg-voxel-elevated/40 transition-colors">
+        <tr className="hover:bg-parchment transition-colors">
             <td className="p-3 font-bold">{b.target_date}</td>
-            <td className="p-3 text-voxel-muted">{b.model_name}</td>
+            <td className="p-3 text-muted">{b.model_name}</td>
             <td className="p-3">
                 <Badge variant="soft" colorScheme={statusScheme}>
                     {b.status}
@@ -134,7 +134,7 @@ function HistoricalBasketRow({ basket: b }: { basket: DailyStockBasket }) {
             >
                 {fmtPct(b.ls_spread_alpha_pct)}
             </td>
-            <td className="p-3 text-right tabular-nums text-voxel-muted">
+            <td className="p-3 text-right tabular-nums text-muted">
                 {fmtPct(b.benchmark_spy_return_pct)}
             </td>
         </tr>
@@ -158,13 +158,13 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
 
     return (
         <div className="flex flex-col gap-6 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-voxel-bevel-hi pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rule pb-4">
                 <ModelFilterButtons
                     selectedModel={selectedModel}
                     onSelectModel={setSelectedModel}
                 />
                 {latestBasket && (
-                    <div className="flex items-center gap-2 text-xs font-mono text-voxel-muted">
+                    <div className="flex items-center gap-2 text-xs font-mono text-muted">
                         <span>SESSION:</span>
                         <Badge variant="soft" colorScheme="neutral">
                             {latestBasket.target_date}
@@ -181,7 +181,7 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
                 )}
             </div>
 
-            <div className="inline-flex flex-wrap bg-voxel-trough p-1 rounded-none gap-1 border border-voxel-bevel-hi self-start">
+            <div className="inline-flex flex-wrap bg-stone p-1 rounded gap-1 border border-rule self-start">
                 <Button
                     type="button"
                     variant={viewMode === 'picks' ? 'solid' : 'outline'}
@@ -212,8 +212,8 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
 
                     {latestBasket ? (
                         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-6 items-stretch">
-                            <Card className="p-5 rounded-none border-t-4 border-t-emerald-600 border-x border-b border-voxel-bevel-hi bg-voxel-surface flex flex-col gap-4">
-                                <div className="flex items-center justify-between border-b border-voxel-bevel-hi pb-3">
+                            <Card className="p-5 rounded border-t-4 border-t-emerald-600 border-x border-b border-rule bg-surface flex flex-col gap-4">
+                                <div className="flex items-center justify-between border-b border-rule pb-3">
                                     <span className="font-bold text-sm uppercase tracking-wider text-success flex items-center gap-2">
                                         3 Stocks To Go UP (Long)
                                     </span>
@@ -228,8 +228,8 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
                                 </div>
                             </Card>
 
-                            <Card className="p-5 rounded-none border-t-4 border-t-rose-600 border-x border-b border-voxel-bevel-hi bg-voxel-surface flex flex-col gap-4">
-                                <div className="flex items-center justify-between border-b border-voxel-bevel-hi pb-3">
+                            <Card className="p-5 rounded border-t-4 border-t-rose-600 border-x border-b border-rule bg-surface flex flex-col gap-4">
+                                <div className="flex items-center justify-between border-b border-rule pb-3">
                                     <span className="font-bold text-sm uppercase tracking-wider text-danger flex items-center gap-2">
                                         3 Stocks To Go DOWN (Short)
                                     </span>
@@ -245,7 +245,7 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
                             </Card>
                         </div>
                     ) : (
-                        <Card className="p-8 text-center text-voxel-muted rounded-none border border-voxel-bevel-hi font-mono text-sm">
+                        <Card className="p-8 text-center text-muted rounded border border-rule font-mono text-sm">
                             No active stock picks found for selected model track.
                         </Card>
                     )}
@@ -255,10 +255,10 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
                             <SectionHeading>
                                 Historical Basket Performance & Alpha Log
                             </SectionHeading>
-                            <div className="overflow-x-auto border border-voxel-bevel-hi">
+                            <div className="overflow-x-auto border border-rule">
                                 <table className="w-full text-left text-sm border-collapse">
                                     <thead>
-                                        <tr className="border-b border-voxel-bevel-hi bg-voxel-trough text-voxel-muted font-mono text-xs uppercase">
+                                        <tr className="border-b border-rule bg-stone text-muted font-mono text-xs uppercase">
                                             <th className="p-3">Date</th>
                                             <th className="p-3">Model</th>
                                             <th className="p-3">Status</th>
@@ -269,7 +269,7 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
                                             <th className="p-3 text-right">SPY Move</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-voxel-bevel-lo font-mono text-xs">
+                                    <tbody className="divide-y divide-rule font-mono text-xs">
                                         {filteredBaskets.map((b) => (
                                             <HistoricalBasketRow key={b.id} basket={b} />
                                         ))}
@@ -286,13 +286,11 @@ export function DailyStockPicksTab({ baskets, stockExperiments = [] }: DailyStoc
 
 function PickCard({ pick }: { pick: DailyStockPick }) {
     return (
-        <div className="p-3.5 bg-voxel-trough border border-voxel-bevel-hi rounded-none flex flex-col gap-2">
+        <div className="p-3.5 bg-stone border border-rule rounded flex flex-col gap-2">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-voxel-muted">
-                        #{pick.rank}
-                    </span>
-                    <span className="font-mono font-bold text-sm tracking-tight text-voxel-ink">
+                    <span className="font-mono text-sm font-bold text-muted">#{pick.rank}</span>
+                    <span className="font-mono font-bold text-sm tracking-tight text-ink">
                         {pick.ticker}
                     </span>
                     <Badge variant="soft" colorScheme="neutral">
@@ -306,10 +304,10 @@ function PickCard({ pick }: { pick: DailyStockPick }) {
                 )}
             </div>
 
-            <p className="text-xs text-voxel-muted line-clamp-2">{pick.reasoning}</p>
+            <p className="text-xs text-muted line-clamp-2">{pick.reasoning}</p>
 
             {pick.status === 'evaluated' && pick.open_price != null && pick.close_price != null && (
-                <div className="flex flex-wrap items-center justify-between pt-2 border-t border-voxel-bevel-lo font-mono text-xs text-voxel-muted">
+                <div className="flex flex-wrap items-center justify-between pt-2 border-t border-rule font-mono text-xs text-muted">
                     <div>
                         <span>Open: ${pick.open_price.toFixed(2)}</span>
                         <span className="mx-1.5">→</span>
@@ -318,7 +316,7 @@ function PickCard({ pick }: { pick: DailyStockPick }) {
                     <div className="flex items-center gap-3">
                         <span>
                             Stock:{' '}
-                            <strong className="text-voxel-ink">
+                            <strong className="text-ink">
                                 {pick.stock_return_pct != null
                                     ? `${pick.stock_return_pct > 0 ? '+' : ''}${pick.stock_return_pct}%`
                                     : '—'}

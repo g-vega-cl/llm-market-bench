@@ -41,8 +41,8 @@ function walk(dir: string): string[] {
 
 /** Classes the primitive owns: colour, size, weight, alignment, decoration. */
 const BANNED = [
-    /\btext-(success|danger|accent|warning|info)(-\w+)?\b/,
-    /\btext-voxel-(ink|muted)\b/,
+    /\btext-(success|danger|accent|warning|info|pine|terracotta|amber)(-\w+)?\b/,
+    /\btext-(ink|muted|on-ink)\b/,
     /\btext-(white|black)\b/,
     /\btext-(zinc|slate|gray|grey|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/,
     /\btext-(xs|sm|base|lg|xl|2xl|3xl)\b/,
@@ -124,31 +124,31 @@ describe('TableCell tone', () => {
     it('keeps the ink default when no tone is given', () => {
         cell();
         const td = screen.getByRole('cell');
-        expect(td.className).toContain('text-voxel-ink');
+        expect(td.className).toContain('text-ink');
         expect(td.className).toContain('font-normal');
     });
 
-    it('gainer cells are green and never emit the ink base class', () => {
+    it('gainer cells are pine and never emit the ink base class', () => {
         cell({ tone: 'positive' });
         const td = screen.getByRole('cell');
-        expect(td.className).toContain('text-success');
-        expect(td.className).not.toContain('text-voxel-ink');
-        expect(td.className).not.toContain('text-danger');
+        expect(td.className).toContain('text-pine');
+        expect(td.className).not.toContain('text-ink');
+        expect(td.className).not.toContain('text-terracotta');
     });
 
-    it('loser cells are red and never emit the ink base class', () => {
+    it('loser cells are terracotta and never emit the ink base class', () => {
         cell({ tone: 'negative' });
         const td = screen.getByRole('cell');
-        expect(td.className).toContain('text-danger');
-        expect(td.className).not.toContain('text-voxel-ink');
-        expect(td.className).not.toContain('text-success');
+        expect(td.className).toContain('text-terracotta');
+        expect(td.className).not.toContain('text-ink');
+        expect(td.className).not.toContain('text-pine');
     });
 
     it('muted cells are muted and never emit the ink base class', () => {
         cell({ tone: 'muted' });
         const td = screen.getByRole('cell');
-        expect(td.className).toContain('text-voxel-muted');
-        expect(td.className).not.toContain('text-voxel-ink');
+        expect(td.className).toContain('text-muted');
+        expect(td.className).not.toContain('text-ink');
     });
 
     it('always renders Tier 3 normal weight — there is no bold cell variant', () => {

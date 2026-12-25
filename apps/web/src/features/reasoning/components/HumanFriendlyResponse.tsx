@@ -12,9 +12,9 @@ function copyToClipboard(text: string): void {
 function RawJsonBlock({ value, label }: { value: unknown; label: string }) {
     const serialized = JSON.stringify(value, null, 2);
     return (
-        <div className="flex min-w-0 flex-col gap-2 rounded-none bg-voxel-trough p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-voxel-bevel-hi pb-2">
-                <span className="font-mono text-xs font-normal uppercase tracking-wider text-voxel-muted">
+        <div className="flex min-w-0 flex-col gap-2 rounded bg-stone p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-2">
+                <span className="font-mono text-xs font-normal uppercase tracking-wider text-muted">
                     JSON payload
                 </span>
                 <Button
@@ -27,7 +27,7 @@ function RawJsonBlock({ value, label }: { value: unknown; label: string }) {
                     {label}
                 </Button>
             </div>
-            <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal leading-relaxed text-voxel-ink">
+            <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal leading-relaxed text-ink">
                 {serialized}
             </pre>
         </div>
@@ -41,10 +41,10 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
         return (
             <section className="flex min-w-0 flex-col gap-4">
                 <div className="flex items-center gap-3">
-                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-muted">
                         Output Schema
                     </h4>
-                    <div className="h-px flex-1 bg-voxel-bevel-hi" />
+                    <div className="h-px flex-1 bg-rule" />
                 </div>
                 <RawJsonBlock value={response} label="Copy" />
             </section>
@@ -59,12 +59,12 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
         <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-muted">
                         Output Schema
                     </h4>
-                    <div className="h-px flex-1 bg-voxel-bevel-hi" />
+                    <div className="h-px flex-1 bg-rule" />
                 </div>
-                <div className="flex gap-1 overflow-x-auto rounded-none bg-voxel-trough p-1">
+                <div className="flex gap-1 overflow-x-auto rounded bg-stone p-1">
                     {displayedKeys.map((key) => (
                         <Button
                             key={key}
@@ -99,7 +99,7 @@ function ResponseDataView({ value, label }: { value: unknown; label: string }) {
                     <DataCard key={i} item={item} />
                 ))}
                 {value.length === 0 && (
-                    <p className="text-xs font-normal text-voxel-muted">Empty list.</p>
+                    <p className="text-xs font-normal text-muted">Empty list.</p>
                 )}
             </div>
         );
@@ -113,18 +113,16 @@ function ResponseDataView({ value, label }: { value: unknown; label: string }) {
 
     return (
         <div
-            className={`flex flex-col gap-2 rounded-none bg-voxel-trough p-4 ${
+            className={`flex flex-col gap-2 rounded bg-stone p-4 ${
                 isLongText ? 'col-span-full' : ''
             }`}
         >
-            <h5 className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+            <h5 className="text-sm font-bold uppercase tracking-wider text-muted">
                 {label.replace(/_/g, ' ')}
             </h5>
             <div
                 className={`text-xs ${
-                    isLongText
-                        ? 'font-normal leading-relaxed text-voxel-ink'
-                        : 'font-bold text-voxel-ink'
+                    isLongText ? 'font-normal leading-relaxed text-ink' : 'font-bold text-ink'
                 }`}
             >
                 {String(value)}

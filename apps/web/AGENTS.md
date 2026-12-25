@@ -7,24 +7,24 @@ Loaded progressively when working inside `apps/web/` or `packages/ui-design-syst
 - `apps/web` is presentation-only: keep heavy portfolio aggregations, rolling Sharpe/drawdown math, and multi-table joins off the client so metrics stay fast and consistent across views.
 - Pre-calculate and materialize derived metrics in `apps/engine` background pipelines or PostgreSQL views/RPCs (`[[concepts/zero-frontend-compute]]`), and project explicit scalar columns to strip pgvector `embedding` egress (`[[concepts/vector-egress-stripping]]`).
 
-## Voxel Design System & Layout Invariants
+## Editorial Design System & Layout Invariants
 
-- **Primitives & Theme**: Consume `@llm-market-bench/ui-design-system` primitives (`Button`, `Card`, `Badge`, `SectionHeading`, `Table`, `Skeleton`) in the single **Matcha & Cedar / Cheddar Voxel** dark theme (`rounded-none`, 2px directional bevels, recessed `.voxel-trough` slots).
-- **Use X Instead of Y (Layout & Chrome Rules)**:
+- **Primitives & Theme**: Consume `@llm-market-bench/ui-design-system` primitives (`Button`, `Card`, `Badge`, `SectionHeading`, `Table`, `Skeleton`, `SegmentedControl`, `InteractiveRow`) in the single-theme **light editorial paper palette** (`ground` `#FDFCF9`, `parchment` `#FAF6EE`, `stone` `#F5F2EB`, `surface` `#FFFFFF`, `ink` `#1E1B2E`, `muted` `#5C586E`, `rule` `#E5E0D5`, `pine` `#166534`, `terracotta` `#B8371F`, `amber` `#92400E`).
+- **Use X Instead of Y**:
   | Use this | Instead of | Why |
   | :--- | :--- | :--- |
-  | Single dark theme tokens & Tailwind utilities | `dark:` toggles, arbitrary brackets (`w-[240px]`, `bg-[#123]`), inline `style` (except dynamic `%` bar widths) | Keeps the Voxel palette and token audit deterministic |
-  | `flex-wrap`, `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`, `basis-72`/`basis-96`, `min-w-0` | Viewport breakpoints (`sm:`, `md:`, `lg:`), `window.innerWidth`, `ResizeObserver` | Prevents CLS and holds up at 360px without JS layout thrash |
-  | Parent `gap-2`, `gap-4`, `gap-6` (`mt-auto`/`ml-auto` only on children) | Child exterior margins (`m-*`, `mt-*`, `mb-*`, `space-y-*`) | Keeps components composable inside any parent container |
-  | In-flow recessed `.voxel-trough` slots and single geometry-matched `Skeleton` | Floating tooltips, popovers, HTML `title`, SVG `<title>`, modals (never nested), accordions, `animate-spin`, pre-settlement empty flashes | Zero hidden chrome and zero layout shift on hover or load |
-  | Neutral row dividers, plain functional copy, full-row click targets with `>` chevron | Colored left accent stripes (`border-l-2`/`4`/`8`), intro blurbs/helper disclaimers, "View" links, clever marketing labels | Cuts visual noise while keeping `PRODUCT.md` receipts and 2-sided bevels |
-- **3-Tier Typography Budget**: Strictly `text-lg font-bold` (Tier 1), `text-sm font-bold` (Tier 2), and `text-xs font-normal` (Tier 3). Action routes (`/chat`) use a single `sr-only` `<h1>` and place the primary CTA above history/roadmaps.
-- **Data-Driven Tables & CLS Settlement**: Right-align numeric cells and matching `TableHead` headers (`align="right"` or `numeric`, `tabular-nums font-mono`), reserve `Badge` for exceptions and active directional signals (`HALTED`, `DELAYED`, `BUY`/`SELL`) with plain text for routine defaults (`ACTIVE`, `READY`, `CLOSED`, `HOLD`), make navigable rows full-row click targets (`>` chevron), mark halted/archived rows `isInactive`, reserve media/chart space before load, avoid optimistic `onMutate` writes, and gate volatile secondary controls/badges with `isQuerySettled(queries, isTransitionPending)` from `apps/web/src/lib/query-client.tsx`.
+  | Editorial light paper tokens (`ground`, `stone`, `ink`, `pine`, `terracotta`) | `voxel-*`, `zinc-*`, `slate-*`, `dark:` toggles, `backdrop-blur` | Single-theme light paper palette with deterministic contrast audits |
+  | `flex-wrap`, `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`, `basis-72`/`basis-96`, `min-w-0` | JS layout listeners, `window.innerWidth`, `ResizeObserver` for layout, `dvh` | Prevents CLS and holds up at 360px |
+  | Parent `gap-2`, `gap-4`, `gap-6` (`mt-auto`/`ml-auto` only on children) | Child exterior margins (`m-*`, `mt-*`, `mb-*`, `space-y-*`) | Keeps components composable |
+  | In-flow `bg-stone border border-rule rounded` slots and geometry-matched `Skeleton` | Floating tooltips, popovers, HTML `title`, SVG `<title>`, modals, accordions, `animate-spin` | Zero hidden chrome and zero layout shift |
+  | `SegmentedControl` and `InteractiveRow` primitives | Raw `<button>` tags or underlined "View" links | Consistent keyboard semantics and Apple-craft polish |
+- **5-Tier Editorial Typography**: `Instrument Serif` (400 display/headlines), `Inter` (400/500/600 UI and 15px/13px body), `JetBrains Mono` (400/500 `tabular-nums` numbers and hashes). Action routes (`/chat`) use one `sr-only` `<h1>` above the prompt input.
+- **Data-Driven Tables**: Right-align numeric cells and headers (`numeric`, `tabular-nums font-mono`), reserve `Badge` pills for exceptions/signals, mark halted/archived rows `isInactive`, and pass `tone="positive" | "negative" | "muted"` on `TableCell`.
 
 ## Web Verification
 
 Run all four checks before marking frontend changes ready:
 1. `pnpm biome check` (use `--write` to auto-fix)
-2. `pnpm --filter web typecheck` (Vitest and Biome strip types without checking them)
-3. `cd apps/web && pnpm test --maxWorkers=4` (including `page-surface-conventions`, `contrast-audit`, and `design-variant-budget`)
-4. `/qa` live browser verification with multimodal screenshot capture and visual inspection (`.scratch/qa/` at `360x800` mobile and `1280x900` desktop) when modifying visual layouts or user flows.
+2. `pnpm --filter web typecheck`
+3. `cd apps/web && pnpm test --maxWorkers=4` (including `page-surface-conventions`, `contrast-audit`, `design-variant-budget`, `table-cell-tone`)
+4. `/qa` live browser verification with screenshot capture (`.scratch/qa/` at `360x800` mobile and `1280x900` desktop) when modifying visual layouts or user flows.

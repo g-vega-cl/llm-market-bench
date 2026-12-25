@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
  * Retired experiment guard.
  *
  * `homepage-bg-experiment` (PostHog experiment 376759) shipped four WebGL
- * backgrounds on the homepage, then lost its reader on 2026-06-13 when
- * `GlobalBackground` replaced per-page backdrops. The PostHog record stayed
+ * backgrounds on the homepage, then lost its reader when the editorial light
+ * paper canvas replaced per-page backdrops. The PostHog record stayed
  * "running" with two lifetime exposures while `ShaderBackground.tsx` rotted as
  * an orphan. Deleting the code is therefore half the cleanup: this test keeps
  * the flag name and the component from creeping back without an owner.
@@ -42,7 +42,7 @@ describe('retired homepage background experiment', () => {
 
         expect(
             offenders,
-            'Homepage backdrop is GlobalBackground; the A/B experiment is retired.',
+            'Homepage uses the light editorial canvas; the A/B experiment is retired.',
         ).toEqual([]);
         expect(existsSync(join(WEB_SRC, 'components', 'ui', 'ShaderBackground.tsx'))).toBe(false);
     });

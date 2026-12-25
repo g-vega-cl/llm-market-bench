@@ -48,17 +48,17 @@ function PortfolioRow({ portfolio }: { portfolio: HomePageData['portfolios'][num
     };
 
     return (
-        <tr className="hover:bg-voxel-elevated transition-colors">
+        <tr className="hover:bg-parchment transition-colors">
             <td className="px-4 py-3">
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-bold text-voxel-ink tracking-tight">
+                    <span className="text-sm font-bold text-ink tracking-tight">
                         {portfolio.name}
                     </span>
-                    <div className="flex items-center gap-2 text-xs font-mono text-voxel-muted">
+                    <div className="flex items-center gap-2 text-xs font-mono text-muted">
                         <span className="flex items-center gap-1">
                             <span
-                                className={`h-2 w-2 rounded-none ${
-                                    portfolio.isActive ? 'bg-success' : 'bg-voxel-muted'
+                                className={`h-2 w-2 rounded ${
+                                    portfolio.isActive ? 'bg-success' : 'bg-muted'
                                 }`}
                             />
                             {portfolio.isActive ? 'Active' : 'Inactive'}
@@ -66,7 +66,7 @@ function PortfolioRow({ portfolio }: { portfolio: HomePageData['portfolios'][num
                         <span>•</span>
                         <span className="flex items-center gap-1">
                             <span
-                                className={`h-2 w-2 rounded-none ${
+                                className={`h-2 w-2 rounded ${
                                     portfolio.isAutoResearch ? 'bg-accent' : 'bg-info'
                                 }`}
                             />
@@ -75,7 +75,7 @@ function PortfolioRow({ portfolio }: { portfolio: HomePageData['portfolios'][num
                     </div>
                 </div>
             </td>
-            <td className="px-4 py-3 text-right font-mono text-sm font-bold text-voxel-ink align-middle">
+            <td className="px-4 py-3 text-right font-mono text-sm font-bold text-ink align-middle">
                 {formatMoney(portfolio.totalEquity)}
             </td>
             <td className="px-4 py-3 text-right font-mono text-sm align-middle">
@@ -107,13 +107,13 @@ function SPInlineRow({ benchmark }: { benchmark: HomePageData['benchmark'] }) {
     const spWeek = benchmark.weekPct;
 
     return (
-        <div className="voxel-trough flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs font-normal">
+        <div className="paper-slot flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs font-normal">
             <span className="font-bold text-accent tracking-wider uppercase">
                 S&P 500 Benchmark
             </span>
             <div className="flex items-center gap-4 font-mono">
                 <div className="flex items-center gap-1.5">
-                    <span className="text-voxel-muted">Today</span>
+                    <span className="text-muted">Today</span>
                     <span
                         className={
                             spToday >= 0 ? 'text-success font-bold' : 'text-danger font-bold'
@@ -123,9 +123,9 @@ function SPInlineRow({ benchmark }: { benchmark: HomePageData['benchmark'] }) {
                         {spToday}%
                     </span>
                 </div>
-                <span className="text-voxel-bevel-hi">|</span>
+                <span className="text-muted">|</span>
                 <div className="flex items-center gap-1.5">
-                    <span className="text-voxel-muted">Week</span>
+                    <span className="text-muted">Week</span>
                     <span
                         className={spWeek >= 0 ? 'text-success font-bold' : 'text-danger font-bold'}
                     >
@@ -156,11 +156,11 @@ function PortfoliosBlock({
             padding="md"
             className="flex-1 basis-96 min-w-0 flex flex-col gap-4"
         >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-voxel-bevel-hi">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-rule">
                 <SectionHeading className="text-lg">Active Agent Portfolios</SectionHeading>
                 <Link
                     to="/leaderboard"
-                    className="voxel-btn bg-voxel-elevated text-voxel-ink hover:text-accent px-3 py-1 text-sm font-bold uppercase tracking-wider"
+                    className="rounded border border-rule bg-stone px-3 py-1 text-sm font-medium text-ink hover:bg-parchment transition-colors duration-100"
                 >
                     Full Leaderboard →
                 </Link>
@@ -168,10 +168,10 @@ function PortfoliosBlock({
 
             <SPInlineRow benchmark={safeBenchmark} />
 
-            <div className="voxel-trough overflow-x-auto flex-1">
+            <div className="paper-slot overflow-x-auto flex-1">
                 <table className="w-full border-collapse text-left">
                     <thead>
-                        <tr className="border-b-2 border-voxel-bevel-hi bg-voxel-surface text-voxel-muted">
+                        <tr className="border-b-2 border-rule bg-surface text-muted">
                             <th className="px-4 py-2.5 text-sm font-bold uppercase tracking-wider">
                                 Model
                             </th>
@@ -183,7 +183,7 @@ function PortfoliosBlock({
                             </th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-voxel-bevel-hi/40">
+                    <tbody className="divide-y divide-rule">
                         {llmPortfolios.map((portfolio) => (
                             <PortfolioRow key={portfolio.name} portfolio={portfolio} />
                         ))}
@@ -218,14 +218,14 @@ export function HomePage({ data }: { data: HomePageData }) {
         data.isMarketOpen !== undefined ? data.isMarketOpen : isRegularMarketHours();
 
     return (
-        <div className="min-h-screen w-full bg-voxel-canvas text-voxel-ink overflow-x-hidden">
+        <div className="min-h-screen w-full bg-ground text-ink overflow-x-hidden">
             <PageLayout maxWidth="xl" className="flex flex-col gap-6">
-                <header className="pb-4 border-b-2 border-voxel-bevel-hi flex flex-wrap items-baseline justify-between gap-4">
+                <header className="pb-4 border-b-2 border-rule flex flex-wrap items-baseline justify-between gap-4">
                     <div className="flex flex-col gap-1">
-                        <h1 className="text-sm font-bold tracking-tight text-voxel-ink uppercase">
+                        <h1 className="text-sm font-bold tracking-tight text-ink uppercase">
                             Market Overview
                         </h1>
-                        <p className="text-xs font-normal text-voxel-muted">
+                        <p className="text-xs font-normal text-muted">
                             Autonomous SPY trader and active agent portfolios.
                         </p>
                     </div>

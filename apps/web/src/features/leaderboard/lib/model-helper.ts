@@ -19,32 +19,32 @@ export const modelDisplayConfig: Record<
 > = {
     'gpt-luna': {
         name: 'OpenAI (gpt-luna)',
-        color: 'text-emerald-400',
-        bgColor: 'bg-emerald-500',
+        color: 'text-pine',
+        bgColor: 'bg-pine',
         gradient: 'success',
     },
     'claude-haiku': {
         name: 'Claude (haiku)',
-        color: 'text-amber-500',
-        bgColor: 'bg-amber-500',
+        color: 'text-amber',
+        bgColor: 'bg-amber',
         gradient: 'catalyst',
     },
     'gemini-flash-lite': {
         name: 'Gemini (flash-lite)',
-        color: 'text-blue-400',
-        bgColor: 'bg-blue-500',
+        color: 'text-info',
+        bgColor: 'bg-info',
         gradient: 'electric',
     },
     'deepseek-flash': {
         name: 'DeepSeek (flash)',
-        color: 'text-purple-400',
-        bgColor: 'bg-purple-500',
+        color: 'text-muted',
+        bgColor: 'bg-muted',
         gradient: 'ai',
     },
     'minimax-flash': {
         name: 'MiniMax (flash)',
-        color: 'text-pink-400',
-        bgColor: 'bg-pink-500',
+        color: 'text-terracotta',
+        bgColor: 'bg-terracotta',
         gradient: 'catalyst',
     },
 };
@@ -73,8 +73,8 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
             entityType: 'llm',
             categoryLabel: 'LLM',
             badgeColor: 'neutral',
-            color: 'text-voxel-muted',
-            bgColor: 'bg-zinc-500',
+            color: 'text-muted',
+            bgColor: 'bg-muted',
             gradient: 'electric',
         };
     }
@@ -94,7 +94,7 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
             categoryLabel: 'System',
             badgeColor: 'warning',
             color: 'text-accent',
-            bgColor: 'bg-amber-500',
+            bgColor: 'bg-amber',
             gradient: 'catalyst',
         };
     }
@@ -107,8 +107,8 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
             entityType: 'llm',
             categoryLabel: 'LLM',
             badgeColor: 'accent',
-            color: 'text-zinc-400',
-            bgColor: 'bg-zinc-600',
+            color: 'text-muted',
+            bgColor: 'bg-muted',
             gradient: 'electric',
         };
     }
@@ -131,8 +131,8 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
         entityType: 'llm',
         categoryLabel: 'LLM',
         badgeColor: 'accent',
-        color: 'text-zinc-400',
-        bgColor: 'bg-zinc-600',
+        color: 'text-muted',
+        bgColor: 'bg-muted',
         gradient: 'electric',
     };
 }

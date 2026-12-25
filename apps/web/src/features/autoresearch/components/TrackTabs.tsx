@@ -37,7 +37,7 @@ export function TrackTabs({ experiments, activeTrack, onSelectTrack }: TrackTabs
     }, {});
 
     return (
-        <div className="flex items-center space-x-2 border-b border-voxel-bevel-hi pb-2 overflow-x-auto">
+        <div className="flex items-center space-x-2 border-b border-rule pb-2 overflow-x-auto">
             {availableTracks.map((tid) => {
                 const isActive = activeTrack === tid;
                 const count = counts[tid] || 0;
@@ -51,7 +51,7 @@ export function TrackTabs({ experiments, activeTrack, onSelectTrack }: TrackTabs
                         colorScheme={isActive ? 'accent' : 'neutral'}
                         size="sm"
                         onClick={() => onSelectTrack(tid)}
-                        className="voxel-btn inline-flex items-center gap-2 whitespace-nowrap"
+                        className="inline-flex items-center gap-2 whitespace-nowrap"
                     >
                         <span>{formatTrackLabel(tid)}</span>
                         {isCold && (

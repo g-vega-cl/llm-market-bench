@@ -119,7 +119,7 @@ describe('MemoriesList', () => {
 
         for (const btn of dsButtons) {
             expect(btn.className).toContain('inline-flex');
-            expect(btn.className).toContain('font-bold');
+            expect(btn.className).toContain('font-medium');
         }
     });
 

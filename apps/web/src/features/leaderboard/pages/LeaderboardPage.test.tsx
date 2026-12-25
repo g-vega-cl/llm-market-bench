@@ -215,7 +215,6 @@ describe('LeaderboardPage live Top-5 arena', () => {
 
         render(
             <LeaderboardPage
-                initialAtmosphere="dusk"
                 initialTrustAudits={audits}
                 initialLatestSeal={SEAL}
                 initialArenaPayload={ARENA_PAYLOAD}
@@ -443,7 +442,6 @@ describe('LeaderboardPage settled-first load and on-demand 16s RAF replay', () =
     const renderPlaybackPage = () =>
         render(
             <LeaderboardPage
-                initialAtmosphere="dusk"
                 initialTrustAudits={{
                     p1: makeTrustAudit({ portfolio_id: 'p1', excess_return_pct: 11.2 }),
                     p2: makeTrustAudit({ portfolio_id: 'p2', excess_return_pct: 4.2 }),

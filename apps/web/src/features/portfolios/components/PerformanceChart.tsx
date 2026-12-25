@@ -155,7 +155,7 @@ export function PerformanceChart({
         g.append('g')
             .attr('transform', `translate(0,${height})`)
             .call(d3.axisBottom(x).ticks(5))
-            .attr('color', '#94a3b8');
+            .attr('color', '#5c586e');
 
         g.append('g')
             .call(
@@ -167,7 +167,7 @@ export function PerformanceChart({
                             : `$${Number(d).toLocaleString('en-US')}`,
                     ),
             )
-            .attr('color', '#94a3b8');
+            .attr('color', '#5c586e');
 
         g.append('g')
             .attr('class', 'grid')
@@ -466,14 +466,14 @@ export function PerformanceChart({
     const displayData = tooltipData || getLatestWithBenchmark();
 
     return (
-        <div className="w-full bg-voxel-surface border border-voxel-bevel-hi rounded-none p-4 shadow-sm overflow-hidden flex flex-col gap-4">
+        <div className="w-full bg-surface border border-rule rounded p-4 shadow-sm overflow-hidden flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <h3 className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <h3 className="text-sm font-bold text-muted uppercase tracking-wider">
                     {showPercentage && hasBenchmark ? 'Performance vs Benchmark' : 'Equity Curve'}
                 </h3>
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                     {pendingBenchmark ? (
-                        <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
+                        <span className="text-xs font-normal text-muted whitespace-nowrap">
                             Loading {pendingBenchmark}...
                         </span>
                     ) : benchmarkError ? (
@@ -482,7 +482,7 @@ export function PerformanceChart({
                         </span>
                     ) : (
                         hasBenchmark && (
-                            <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
+                            <span className="text-xs font-normal text-muted whitespace-nowrap">
                                 Normalized to percentage returns
                             </span>
                         )
@@ -490,8 +490,8 @@ export function PerformanceChart({
                 </div>
             </div>
             {displayData && (
-                <div className="p-3 bg-voxel-trough rounded-none border border-voxel-bevel-hi flex flex-col gap-1">
-                    <div className="text-xs font-normal text-voxel-muted">{displayData.date}</div>
+                <div className="p-3 bg-stone rounded border border-rule flex flex-col gap-1">
+                    <div className="text-xs font-normal text-muted">{displayData.date}</div>
                     <div className="flex items-baseline gap-3">
                         <span className="text-sm font-bold font-mono text-info">
                             {showPercentage && hasBenchmark
@@ -503,7 +503,7 @@ export function PerformanceChart({
                         </span>
                     </div>
                     {displayData.benchmarkValue !== undefined && (
-                        <div className="pt-2 border-t border-voxel-bevel-hi">
+                        <div className="pt-2 border-t border-rule">
                             <div className="text-sm font-bold text-accent">
                                 {
                                     BENCHMARK_OPTIONS.find((b) => b.ticker === selectedBenchmark)

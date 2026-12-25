@@ -54,7 +54,7 @@ interface PortfolioDetailPageProps {
 function PortfolioLastUpdatedText({ timestamp }: { timestamp?: string | null }) {
     if (!timestamp) return null;
     return (
-        <p className="text-xs text-voxel-muted font-mono">
+        <p className="text-xs text-muted font-mono">
             Last updated: {formatEasternDateTime(timestamp)}
         </p>
     );
@@ -129,14 +129,14 @@ export function PortfolioDetailPage({
     }
 
     return (
-        <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
+        <div className="min-h-screen bg-ground text-ink">
             <PageLayout className="px-4 py-8 flex flex-col gap-8" withPadding={false}>
-                <header className="flex flex-wrap items-end justify-between gap-6 pb-4 border-b-2 border-voxel-bevel-hi">
+                <header className="flex flex-wrap items-end justify-between gap-6 pb-4 border-b-2 border-rule">
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-3">
                             <SectionHeading>{portfolio.owner_id.replace(/-/g, ' ')}</SectionHeading>
                         </div>
-                        <p className="text-voxel-muted text-xs font-normal">
+                        <p className="text-muted text-xs font-normal">
                             Portfolio analysis and performance timeline.
                             {modelEpoch && (
                                 <>
@@ -194,7 +194,7 @@ export function PortfolioDetailPage({
                             <Card
                                 variant="outlined"
                                 padding="md"
-                                className="text-center text-voxel-muted"
+                                className="text-center text-muted"
                             >
                                 No performance history available yet. Performance is recorded daily.
                             </Card>

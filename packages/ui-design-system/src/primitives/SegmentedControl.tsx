@@ -1,0 +1,62 @@
+import type * as React from 'react';
+import { cn } from '../lib/cn';
+
+/**
+ * Apple-style segmented control primitive.
+ *
+ * Stone track with crisp white active segment and subtle hairline border.
+ * Keeps raw <button> elements inside the design-system package.
+ */
+
+export interface SegmentedControlOption<T extends string = string> {
+    value: T;
+    label: React.ReactNode;
+}
+
+export interface SegmentedControlProps<T extends string = string> {
+    options: ReadonlyArray<SegmentedControlOption<T>>;
+    value: T;
+    onValueChange: (value: T) => void;
+    ariaLabel: string;
+    className?: string;
+}
+
+export function SegmentedControl<T extends string = string>({
+    options,
+    value,
+    onValueChange,
+    ariaLabel,
+    className,
+}: SegmentedControlProps<T>) {
+    return (
+        <div
+            role="tablist"
+            aria-label={ariaLabel}
+            className={cn(
+                'inline-flex flex-wrap items-center gap-1 rounded border border-rule bg-stone p-1',
+                className,
+            )}
+        >
+            {options.map((opt) => {
+                const isSelected = opt.value === value;
+                return (
+                    <button
+                        key={opt.value}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => onValueChange(opt.value)}
+                        className={cn(
+                            'rounded-sm px-3 py-1 text-xs font-medium transition-colors duration-100 ease-out whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30',
+                            isSelected
+                                ? 'bg-surface text-ink border border-rule'
+                                : 'border border-transparent text-muted hover:text-ink',
+                        )}
+                    >
+                        {opt.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}

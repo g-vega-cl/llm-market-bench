@@ -4,9 +4,6 @@ import { Skeleton } from '../primitives/Skeleton';
 
 /**
  * LoadingBoundary pattern.
- *
- * Wraps content and renders a layout-preserving Voxel skeleton placeholder
- * (or a caller-supplied layout-matched `fallback`) while `isLoading` is true.
  */
 
 export interface LoadingBoundaryProps {

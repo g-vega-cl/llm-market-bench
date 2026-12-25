@@ -242,7 +242,7 @@ describe('ArenaChartPanel', () => {
         expect(container.querySelector('clipPath')).toBeTruthy();
         const rects = Array.from(container.querySelectorAll('g[data-curve-status="active"] rect'));
         expect(rects.length).toBeGreaterThan(0);
-        const playheadLine = container.querySelector('line[stroke="#f0a830"]');
+        const playheadLine = container.querySelector('line[stroke="#1e1b2e"]');
         expect(playheadLine).toBeTruthy();
         const playheadX = Number(playheadLine?.getAttribute('x1'));
         const headCenterX = Number(rects[0]?.getAttribute('x')) + 3;
@@ -268,7 +268,7 @@ describe('ArenaChartPanel', () => {
         expect(container.querySelector('clipPath')).toBeTruthy();
         const rects = Array.from(container.querySelectorAll('g[data-curve-status="active"] rect'));
         expect(rects.length).toBeGreaterThan(0);
-        const playheadLine = container.querySelector('line[stroke="#f0a830"]');
+        const playheadLine = container.querySelector('line[stroke="#1e1b2e"]');
         const playheadX = Number(playheadLine?.getAttribute('x1'));
         const headCenterX = Number(rects[0]?.getAttribute('x')) + 3;
         expect(Math.abs(headCenterX - playheadX)).toBeLessThan(0.5);
@@ -300,7 +300,7 @@ describe('ArenaChartPanel', () => {
         expect(screen.getByTestId('arena-spy-readout')).not.toHaveTextContent('+5.0%');
         expect(spyStrip.querySelector('g[clip-path]')?.getAttribute('clip-path')).toBeTruthy();
         const clipRect = container.querySelector('clipPath rect');
-        const playheadLine = container.querySelector('line[stroke="#f0a830"]');
+        const playheadLine = container.querySelector('line[stroke="#1e1b2e"]');
         expect(Number(clipRect?.getAttribute('width'))).toBeCloseTo(
             Number(playheadLine?.getAttribute('x1')),
             1,

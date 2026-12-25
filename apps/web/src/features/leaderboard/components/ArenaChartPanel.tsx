@@ -86,12 +86,12 @@ function ArenaSignificanceBanner({
     const nextName = next ? (portfolios[next.portfolioId]?.name ?? next.portfolioId) : null;
 
     return (
-        <div className="voxel-trough px-3 py-2 flex flex-col gap-2 min-w-0 font-mono text-xs font-normal text-voxel-muted">
+        <div className="paper-slot px-3 py-2 flex flex-col gap-2 min-w-0 font-mono text-xs font-normal text-muted">
             <div
                 data-testid="arena-significance-bar"
                 className="flex flex-wrap items-baseline gap-x-4 gap-y-1 min-w-0"
             >
-                <span className="text-voxel-ink whitespace-nowrap">
+                <span className="text-ink whitespace-nowrap">
                     {sig.promotedCount}/{sig.auditedCount} PROMOTED
                 </span>
                 <span className="text-accent whitespace-nowrap">
@@ -112,9 +112,7 @@ function ArenaSignificanceBanner({
                     className="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0 tabular-nums"
                 >
                     <span className="flex flex-wrap items-baseline gap-x-1 min-w-0">
-                        <span className="text-voxel-ink">
-                            Next verdict {formatNextVerdictGap(next)}:
-                        </span>
+                        <span className="text-ink">Next verdict {formatNextVerdictGap(next)}:</span>
                         <span className="text-accent min-w-0 break-words">{nextName}</span>
                     </span>
                     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0">
@@ -290,18 +288,18 @@ export function ArenaChartPanel({
     return (
         <section
             aria-labelledby="arena-chart-heading"
-            className="voxel-card rounded-none p-4 flex flex-col gap-4 h-full min-w-0"
+            className="paper-card rounded p-4 flex flex-col gap-4 h-full min-w-0"
         >
             <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <h2 id="arena-chart-heading" className="text-sm font-bold text-voxel-ink">
+                    <h2 id="arena-chart-heading" className="text-sm font-bold text-ink">
                         180D Top 5 Trustworthy vs SPY
                     </h2>
                     <Badge variant="soft" colorScheme="neutral" size="xs">
                         {totalSessions > 0 ? `${totalSessions} live sessions` : 'Pending history'}
                     </Badge>
                 </div>
-                <span className="text-xs font-normal font-mono text-voxel-muted flex flex-wrap items-baseline gap-x-1 min-w-0">
+                <span className="text-xs font-normal font-mono text-muted flex flex-wrap items-baseline gap-x-1 min-w-0">
                     <span className="whitespace-nowrap">Active excess d_t = r_p - r_SPY</span>
                     <span className="whitespace-nowrap">(0.0% = SPY)</span>
                 </span>
@@ -309,11 +307,11 @@ export function ArenaChartPanel({
 
             <ArenaSignificanceBanner trustAudits={trustAudits} portfolios={payload.portfolios} />
 
-            <div ref={frameRef} className="voxel-trough p-2 min-w-0">
+            <div ref={frameRef} className="paper-slot p-2 min-w-0">
                 {!isMeasured ? (
                     <Skeleton variant="block" className="h-84" data-testid="arena-chart-skeleton" />
                 ) : totalSessions === 0 || activeCurves.length === 0 ? (
-                    <div className="h-84 flex items-center justify-center px-4 text-center text-xs font-normal text-voxel-muted">
+                    <div className="h-84 flex items-center justify-center px-4 text-center text-xs font-normal text-muted">
                         Awaiting portfolios clearing 60+ live sessions (~90 calendar days), 10+
                         trades, and 95%+ independent ledger match since Dec 14.
                     </div>
@@ -350,14 +348,14 @@ export function ArenaChartPanel({
                 <p
                     data-testid="arena-exit-status"
                     className={`text-xs font-normal font-mono truncate min-h-4 ${
-                        isSwapDwelling ? 'text-accent' : 'text-voxel-muted'
+                        isSwapDwelling ? 'text-accent' : 'text-muted'
                     }`}
                 >
                     {exitStatusText}
                 </p>
             </div>
 
-            <div className="voxel-trough px-3 py-2 flex flex-wrap items-center gap-2 mt-auto min-w-0">
+            <div className="paper-slot px-3 py-2 flex flex-wrap items-center gap-2 mt-auto min-w-0">
                 <Button
                     type="button"
                     size="sm"
@@ -372,7 +370,7 @@ export function ArenaChartPanel({
 
                 <span
                     data-testid="arena-session-readout"
-                    className="text-xs font-normal font-mono text-voxel-ink tabular-nums whitespace-nowrap"
+                    className="text-xs font-normal font-mono text-ink tabular-nums whitespace-nowrap"
                 >
                     Session {totalSessions > 0 ? frame.sessionIndex + 1 : 0} / {totalSessions}
                     {frame.currentDate ? ` · ${frame.currentDate}` : ''}

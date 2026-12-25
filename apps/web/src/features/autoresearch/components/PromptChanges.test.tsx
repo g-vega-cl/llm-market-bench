@@ -64,7 +64,7 @@ describe('PromptChanges', () => {
         // Line 2 is added
         const addedLine = screen.getByText('+ line 2');
         expect(addedLine).toBeInTheDocument();
-        expect(addedLine.className).toContain('text-emerald-400');
+        expect(addedLine.className).toContain('text-pine');
     });
 
     it('toggles visibility of unchanged lines when toggle button is clicked', () => {

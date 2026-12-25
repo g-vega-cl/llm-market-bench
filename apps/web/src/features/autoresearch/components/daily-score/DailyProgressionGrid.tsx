@@ -34,8 +34,8 @@ function CheckpointBody({ cp }: { cp: Checkpoint }) {
     if (cp.isFuture) {
         return (
             <>
-                <div className="text-sm font-bold font-mono mt-1 text-voxel-muted">N/A</div>
-                <div className="text-xs text-voxel-muted font-mono font-normal mt-0.5">P: N/A</div>
+                <div className="text-sm font-bold font-mono mt-1 text-muted">N/A</div>
+                <div className="text-xs text-muted font-mono font-normal mt-0.5">P: N/A</div>
             </>
         );
     }
@@ -43,21 +43,19 @@ function CheckpointBody({ cp }: { cp: Checkpoint }) {
         return (
             <>
                 <div className="text-sm font-bold font-mono mt-1 text-warning">Pending</div>
-                <div className="text-xs text-voxel-muted font-mono font-normal mt-0.5">
-                    In Progress
-                </div>
+                <div className="text-xs text-muted font-mono font-normal mt-0.5">In Progress</div>
             </>
         );
     }
     return (
         <>
             <div
-                className={`text-sm font-bold font-mono mt-1 ${cp.score >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}
+                className={`text-sm font-bold font-mono mt-1 ${cp.score >= 0 ? 'text-pine' : 'text-terracotta'}`}
             >
                 {cp.score >= 0 ? '+' : ''}
                 {cp.score.toFixed(3)}
             </div>
-            <div className="text-xs text-voxel-muted font-mono font-normal mt-0.5">
+            <div className="text-xs text-muted font-mono font-normal mt-0.5">
                 P: {cp.portfolio.toFixed(2)}%
             </div>
         </>
@@ -76,11 +74,11 @@ export function CheckpointCard({ cp, idx, isActive, isSelected, onSelect }: Chec
             className={`p-3 h-full w-full text-left flex flex-col justify-between ${extra}`}
         >
             <div className="flex items-center justify-between gap-1 w-full">
-                <div className="text-sm font-bold text-voxel-muted uppercase tracking-wider">
+                <div className="text-sm font-bold text-muted uppercase tracking-wider">
                     {cp.day.substring(0, 3)}
                 </div>
                 {cp.dateStr && (
-                    <div className="text-xs font-normal text-voxel-muted font-mono bg-voxel-trough px-1 py-0.5 rounded-none border border-voxel-bevel-hi">
+                    <div className="text-xs font-normal text-muted font-mono bg-stone px-1 py-0.5 rounded border border-rule">
                         {cp.dateStr}
                     </div>
                 )}

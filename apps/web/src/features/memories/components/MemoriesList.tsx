@@ -142,10 +142,10 @@ export function MemoriesList({
                     </div>
 
                     {/* Controls Sub-Bar: Date Presets, High Impact, Sort Select */}
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-2 border-t border-voxel-bevel-lo">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-2 border-t border-rule">
                         {/* Date Presets */}
                         <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-bold uppercase tracking-wider text-voxel-muted">
+                            <span className="text-sm font-bold uppercase tracking-wider text-muted">
                                 Date:
                             </span>
                             {DATE_PRESETS.map((dp) => (
@@ -216,9 +216,7 @@ export function MemoriesList({
                         </div>
                     ) : (
                         <div className="flex justify-center items-center py-12">
-                            <p className="text-voxel-muted text-sm">
-                                No memories found in this category
-                            </p>
+                            <p className="text-muted text-sm">No memories found in this category</p>
                         </div>
                     ))}
             </div>

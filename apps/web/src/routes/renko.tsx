@@ -189,20 +189,20 @@ export function RenkoAgentPageView({
             withPadding={false}
         >
             {/* Header Banner */}
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-800">
+            <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-rule">
                 <div className="flex flex-col gap-1">
-                    <h1 className="text-sm font-bold font-display uppercase tracking-wider text-blue-400">
+                    <h1 className="text-sm font-bold font-display uppercase tracking-wider text-info">
                         Linde plc (LIN) — Hyper-Focused Renko Agent
                     </h1>
-                    <p className="text-zinc-400 text-xs font-normal">
+                    <p className="text-muted text-xs font-normal">
                         Chemical Engineering & Industrial Gas Context | DeepSeek Flash Powered
                     </p>
                 </div>
                 <div className="flex flex-col md:items-end gap-1">
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-none text-sm font-bold bg-zinc-800 text-zinc-200 border border-zinc-700 shadow-sm w-fit">
+                    <span className="inline-flex items-center px-2.5 py-1 rounded text-sm font-bold bg-stone text-ink border border-rule shadow-sm w-fit">
                         SNAPSHOT ● {selectedModel}
                     </span>
-                    <p className="text-xs font-normal text-zinc-400">
+                    <p className="text-xs font-normal text-muted">
                         Calculated 14d ATR: $4.87 / brick
                     </p>
                 </div>
@@ -211,22 +211,22 @@ export function RenkoAgentPageView({
             {/* Grid Layout: Renko Visualizer + Live Metrics */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
                 {/* Visual Renko Bricks Stack */}
-                <div className="lg:col-span-2 bg-zinc-900/80 border border-zinc-800 p-6 rounded-none shadow-sm flex flex-col justify-between gap-4">
+                <div className="lg:col-span-2 bg-surface border border-rule p-6 rounded shadow-sm flex flex-col justify-between gap-4">
                     <div className="flex justify-between items-center">
-                        <h3 className="text-sm font-bold text-zinc-100">
+                        <h3 className="text-sm font-bold text-ink">
                             Historical Renko Snapshot (Jul–Aug 2026)
                         </h3>
-                        <span className="text-xs font-normal text-zinc-400">
+                        <span className="text-xs font-normal text-muted">
                             Static 19-brick sample | Y-Axis: $475 - $550
                         </span>
                     </div>
 
                     {/* True Price Coordinate Canvas */}
-                    <div className="flex gap-2 h-72 p-4 bg-zinc-950 rounded-none border border-zinc-800 relative overflow-x-auto shadow-sm">
+                    <div className="flex gap-2 h-72 p-4 bg-ground rounded border border-rule relative overflow-x-auto shadow-sm">
                         {/* Price Grid Lines */}
-                        <div className="absolute left-0 right-0 top-[20%] border-t border-dashed border-zinc-800 opacity-50" />
-                        <div className="absolute left-0 right-0 top-[50%] border-t border-dashed border-zinc-800 opacity-50" />
-                        <div className="absolute left-0 right-0 top-[80%] border-t border-dashed border-zinc-800 opacity-50" />
+                        <div className="absolute left-0 right-0 top-[20%] border-t border-dashed border-rule opacity-50" />
+                        <div className="absolute left-0 right-0 top-[50%] border-t border-dashed border-rule opacity-50" />
+                        <div className="absolute left-0 right-0 top-[80%] border-t border-dashed border-rule opacity-50" />
 
                         {REAL_HISTORICAL_LIN_BRICKS.map((brick) => {
                             const low = Math.min(brick.openPrice, brick.closePrice);
@@ -266,78 +266,78 @@ export function RenkoAgentPageView({
                     </div>
 
                     {selectedBrick && (
-                        <div className="voxel-trough flex flex-wrap items-baseline gap-2 p-3 rounded-none">
-                            <span className="text-xs font-normal uppercase tracking-wider text-voxel-ink whitespace-nowrap">
+                        <div className="paper-slot flex flex-wrap items-baseline gap-2 p-3 rounded">
+                            <span className="text-xs font-normal uppercase tracking-wider text-ink whitespace-nowrap">
                                 BRICK #{selectedBrick.id}
                             </span>
-                            <span className="text-xs font-normal text-voxel-muted whitespace-nowrap">
+                            <span className="text-xs font-normal text-muted whitespace-nowrap">
                                 {selectedBrick.timestamp}
                             </span>
-                            <span className="text-xs font-normal text-voxel-ink whitespace-nowrap">
+                            <span className="text-xs font-normal text-ink whitespace-nowrap">
                                 {selectedBrick.direction}
                             </span>
-                            <span className="text-xs font-normal font-mono text-voxel-ink whitespace-nowrap">
+                            <span className="text-xs font-normal font-mono text-ink whitespace-nowrap">
                                 ${selectedBrick.openPrice.toFixed(2)} → $
                                 {selectedBrick.closePrice.toFixed(2)}
                             </span>
                         </div>
                     )}
 
-                    <div className="text-xs font-normal text-amber-400 bg-amber-950/30 p-3 rounded-none border border-amber-800/60 shadow-sm">
+                    <div className="text-xs font-normal text-amber bg-amber-tint p-3 rounded border border-amber/30 shadow-sm">
                         <strong>2-Brick Reversal Trigger Threshold:</strong> $480.87 (Price must
                         drop below $480.87 to breach current Bullish reversal).
                     </div>
                 </div>
 
                 {/* Agent State Summary */}
-                <div className="bg-zinc-900/80 border border-zinc-800 p-6 rounded-none shadow-sm flex flex-col justify-between gap-4">
+                <div className="bg-surface border border-rule p-6 rounded shadow-sm flex flex-col justify-between gap-4">
                     <div className="flex flex-col gap-4">
-                        <h3 className="text-sm font-bold text-zinc-100">
+                        <h3 className="text-sm font-bold text-ink">
                             Snapshot Renko State (LIN, Aug 2026)
                         </h3>
                         <div className="flex flex-col gap-3 text-xs font-normal">
-                            <div className="flex justify-between pb-2 border-b border-zinc-800">
-                                <span className="text-zinc-400">Active Trend:</span>
-                                <span className="font-bold text-emerald-400">BULLISH REVERSAL</span>
+                            <div className="flex justify-between pb-2 border-b border-rule">
+                                <span className="text-muted">Active Trend:</span>
+                                <span className="font-bold text-pine">BULLISH REVERSAL</span>
                             </div>
-                            <div className="flex justify-between pb-2 border-b border-zinc-800">
-                                <span className="text-zinc-400">Consecutive Bricks:</span>
-                                <span className="font-bold text-zinc-100">2 UP Bricks</span>
+                            <div className="flex justify-between pb-2 border-b border-rule">
+                                <span className="text-muted">Consecutive Bricks:</span>
+                                <span className="font-bold text-ink">2 UP Bricks</span>
                             </div>
-                            <div className="flex justify-between pb-2 border-b border-zinc-800">
-                                <span className="text-zinc-400">Latest Brick Close:</span>
-                                <span className="font-bold text-zinc-100">$490.61</span>
+                            <div className="flex justify-between pb-2 border-b border-rule">
+                                <span className="text-muted">Latest Brick Close:</span>
+                                <span className="font-bold text-ink">$490.61</span>
                             </div>
-                            <div className="flex justify-between pb-2 border-b border-zinc-800">
-                                <span className="text-zinc-400">Reversal Threshold:</span>
-                                <span className="font-bold text-rose-400">$480.87</span>
+                            <div className="flex justify-between pb-2 border-b border-rule">
+                                <span className="text-muted">Reversal Threshold:</span>
+                                <span className="font-bold text-terracotta">$480.87</span>
                             </div>
                             <div className="flex justify-between">
-                                <span className="text-zinc-400">Target Position:</span>
-                                <span className="font-bold text-blue-400">
+                                <span className="text-muted">Target Position:</span>
+                                <span className="font-bold text-info">
                                     15% Portfolio Allocation
                                 </span>
                             </div>
                         </div>
                     </div>
-                    <div className="pt-4 border-t border-zinc-800 text-xs font-normal text-zinc-400">
-                        Signal: <span className="text-emerald-400 font-bold">BUY_LONG</span> |
-                        Model: DeepSeek Flash
+                    <div className="pt-4 border-t border-rule text-xs font-normal text-muted">
+                        Signal: <span className="text-pine font-bold">BUY_LONG</span> | Model:
+                        DeepSeek Flash
                     </div>
                 </div>
             </div>
 
             {/* Cognitive Audit & ChemEng Prompt Drawer */}
-            <div className="bg-zinc-900/80 border border-zinc-800 p-6 rounded-none shadow-sm flex flex-col gap-4">
-                <h3 className="text-sm font-bold text-zinc-100">
+            <div className="bg-surface border border-rule p-6 rounded shadow-sm flex flex-col gap-4">
+                <h3 className="text-sm font-bold text-ink">
                     DeepSeek Flash Prompt & Injected ChemEng Domain Context
                 </h3>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4 items-stretch">
-                    <div className="bg-zinc-950 p-4 rounded-none border border-zinc-800 shadow-sm flex flex-col gap-2">
-                        <h4 className="text-sm font-bold text-zinc-400 uppercase tracking-wider">
+                    <div className="bg-ground p-4 rounded border border-rule shadow-sm flex flex-col gap-2">
+                        <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
                             Injected Domain Signals
                         </h4>
-                        <ul className="text-xs font-normal text-zinc-300 flex flex-col gap-1.5 list-disc pl-4">
+                        <ul className="text-xs font-normal text-ink flex flex-col gap-1.5 list-disc pl-4">
                             <li>
                                 <strong>Semiconductor Fab Gas Demand:</strong> HIGH (Taiwan/US
                                 mega-fab expansions)
@@ -356,11 +356,11 @@ export function RenkoAgentPageView({
                             </li>
                         </ul>
                     </div>
-                    <div className="bg-zinc-950 p-4 rounded-none border border-zinc-800 shadow-sm flex flex-col gap-2">
-                        <h4 className="text-sm font-bold text-zinc-400 uppercase tracking-wider">
+                    <div className="bg-ground p-4 rounded border border-rule shadow-sm flex flex-col gap-2">
+                        <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
                             LLM Cognitive Synthesis (DeepSeek Flash)
                         </h4>
-                        <p className="text-xs font-normal text-zinc-300 leading-relaxed">
+                        <p className="text-xs font-normal text-ink leading-relaxed">
                             &quot;Renko state displays 2 consecutive UP green bricks following a
                             13-brick downward consolidation from $544.18 to $480.87. Reversal
                             threshold at $480.87 intact. Injected industrial gas backlogs ($4.2B)
@@ -373,7 +373,7 @@ export function RenkoAgentPageView({
 
             {/* Dedicated LIN Renko Portfolio & Performance Ledger */}
             <div className="flex flex-col gap-8">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-zinc-800">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-rule">
                     <div>
                         <div className="flex items-center gap-3">
                             <SectionHeading>LIN Renko Portfolio & Execution Ledger</SectionHeading>
@@ -381,7 +381,7 @@ export function RenkoAgentPageView({
                                 $10,000 Isolated Ledger
                             </Badge>
                         </div>
-                        <p className="text-zinc-400 text-xs font-normal">
+                        <p className="text-muted text-xs font-normal">
                             Live execution ledger strictly restricted to Linde plc ($LIN) equity and
                             cash allocations.
                         </p>
@@ -390,25 +390,25 @@ export function RenkoAgentPageView({
 
                 {/* Portfolio Metrics Grid */}
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 items-stretch">
-                    <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
+                    <Card padding="md" variant="default" className="h-full rounded shadow-sm">
                         <MetricTile
                             label="Total Equity"
                             value={`$${totalEquity.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         />
                     </Card>
-                    <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
+                    <Card padding="md" variant="default" className="h-full rounded shadow-sm">
                         <MetricTile
                             label="Cash Balance"
                             value={`$${cashBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         />
                     </Card>
-                    <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
+                    <Card padding="md" variant="default" className="h-full rounded shadow-sm">
                         <MetricTile
                             label="LIN Equity Value"
                             value={`$${positionsValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         />
                     </Card>
-                    <Card padding="md" variant="default" className="h-full rounded-none shadow-sm">
+                    <Card padding="md" variant="default" className="h-full rounded shadow-sm">
                         <MetricTile
                             label="Total Return"
                             value={`${totalReturnPct >= 0 ? '+' : ''}${totalReturnPct.toFixed(2)}%`}
@@ -419,7 +419,7 @@ export function RenkoAgentPageView({
                 {/* Performance Timeline & Benchmark Overlay */}
                 <section className="flex flex-col gap-4">
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-                        <h3 className="text-sm font-bold font-display uppercase tracking-wider text-zinc-100">
+                        <h3 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
                             Performance Timeline
                         </h3>
                         <BenchmarkSelector
@@ -439,7 +439,7 @@ export function RenkoAgentPageView({
                         <Card
                             variant="outlined"
                             padding="md"
-                            className="text-center text-zinc-400 text-xs font-normal rounded-none shadow-sm"
+                            className="text-center text-muted text-xs font-normal rounded shadow-sm"
                         >
                             No historical snapshots recorded yet. Equity curve is automatically
                             tracked on daily runs.

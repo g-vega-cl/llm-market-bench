@@ -36,15 +36,15 @@ function renderTokenNode(fullMatch: string, key: string): React.ReactNode {
     if (fullMatch.startsWith('***') || fullMatch.startsWith('___')) {
         const inner = fullMatch.slice(3, -3);
         return (
-            <strong key={key} className="font-bold text-voxel-ink">
-                <em className="italic text-zinc-300">{parseInlineMarkdown(inner)}</em>
+            <strong key={key} className="font-bold text-ink">
+                <em className="italic text-ink">{parseInlineMarkdown(inner)}</em>
             </strong>
         );
     }
     if (fullMatch.startsWith('**') || fullMatch.startsWith('__')) {
         const inner = fullMatch.slice(2, -2);
         return (
-            <strong key={key} className="font-bold text-voxel-ink">
+            <strong key={key} className="font-bold text-ink">
                 {parseInlineMarkdown(inner)}
             </strong>
         );
@@ -52,7 +52,7 @@ function renderTokenNode(fullMatch: string, key: string): React.ReactNode {
     if (fullMatch.startsWith('*') || fullMatch.startsWith('_')) {
         const inner = fullMatch.slice(1, -1);
         return (
-            <em key={key} className="italic text-zinc-300">
+            <em key={key} className="italic text-ink">
                 {parseInlineMarkdown(inner)}
             </em>
         );
@@ -62,7 +62,7 @@ function renderTokenNode(fullMatch: string, key: string): React.ReactNode {
         return (
             <code
                 key={key}
-                className="px-1.5 py-0.5 rounded-none bg-zinc-800 text-accent font-mono text-sm font-bold"
+                className="px-1.5 py-0.5 rounded bg-stone text-accent font-mono text-sm font-bold"
             >
                 {inner}
             </code>

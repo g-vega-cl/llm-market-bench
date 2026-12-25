@@ -7,7 +7,7 @@ export interface MarkdownContentProps {
     className?: string;
 }
 
-const TEXT = 'text-xs text-zinc-300 leading-relaxed font-normal';
+const TEXT = 'text-xs text-ink leading-relaxed font-normal';
 
 function renderList(list: ListBlock): React.ReactNode {
     const Tag = list.ordered ? 'ol' : 'ul';
@@ -30,7 +30,7 @@ function renderHeading(level: number, text: string, key: string): React.ReactNod
         return (
             <h1
                 key={key}
-                className="text-sm font-bold font-display uppercase tracking-wider text-voxel-ink"
+                className="text-sm font-bold font-display uppercase tracking-wider text-ink"
             >
                 {children}
             </h1>
@@ -40,7 +40,7 @@ function renderHeading(level: number, text: string, key: string): React.ReactNod
         return (
             <h2
                 key={key}
-                className="text-sm font-bold font-display uppercase tracking-wider text-voxel-ink border-b border-zinc-800 pb-1"
+                className="text-sm font-bold font-display uppercase tracking-wider text-ink border-b border-rule pb-1"
             >
                 {children}
             </h2>
@@ -48,13 +48,13 @@ function renderHeading(level: number, text: string, key: string): React.ReactNod
     }
     if (level === 3) {
         return (
-            <h3 key={key} className="text-sm font-bold text-voxel-ink tracking-tight">
+            <h3 key={key} className="text-sm font-bold text-ink tracking-tight">
                 {children}
             </h3>
         );
     }
     return (
-        <h4 key={key} className="text-sm font-bold text-zinc-300">
+        <h4 key={key} className="text-sm font-bold text-ink">
             {children}
         </h4>
     );
@@ -63,13 +63,13 @@ function renderHeading(level: number, text: string, key: string): React.ReactNod
 function renderTable(block: Extract<Block, { kind: 'table' }>): React.ReactNode {
     return (
         <div key={block.id} className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-zinc-800 text-xs font-normal text-left border border-zinc-800 rounded-none">
+            <table className="min-w-full divide-y divide-rule text-xs font-normal text-left border border-rule rounded">
                 <thead>
                     <tr>
                         {block.headers.map((h) => (
                             <th
                                 key={h.id}
-                                className="px-3 py-2 bg-zinc-800 font-bold text-sm text-voxel-ink"
+                                className="px-3 py-2 bg-stone font-bold text-sm text-ink"
                             >
                                 {parseInlineMarkdown(h.text)}
                             </th>
@@ -82,7 +82,7 @@ function renderTable(block: Extract<Block, { kind: 'table' }>): React.ReactNode 
                             {row.cells.map((cell) => (
                                 <td
                                     key={cell.id}
-                                    className="px-3 py-2 border-b border-zinc-800/60 text-xs font-normal text-zinc-300"
+                                    className="px-3 py-2 border-b border-rule text-xs font-normal text-ink"
                                 >
                                     {parseInlineMarkdown(cell.text)}
                                 </td>
@@ -115,12 +115,12 @@ function renderBlock(block: Block): React.ReactNode {
         case 'heading':
             return renderHeading(block.level, block.text, block.id);
         case 'hr':
-            return <hr key={block.id} className="border-0 border-t border-zinc-800" />;
+            return <hr key={block.id} className="border-0 border-t border-rule" />;
         case 'code':
             return (
                 <pre
                     key={block.id}
-                    className="bg-zinc-800 text-zinc-200 font-mono text-xs font-normal p-3 overflow-x-auto whitespace-pre-wrap break-words rounded-none"
+                    className="bg-stone text-ink font-mono text-xs font-normal p-3 overflow-x-auto whitespace-pre-wrap break-words rounded"
                 >
                     {block.text}
                 </pre>
@@ -129,7 +129,7 @@ function renderBlock(block: Block): React.ReactNode {
             return (
                 <blockquote
                     key={block.id}
-                    className="border-l-2 border-accent pl-4 py-2 bg-zinc-900/60 text-xs font-normal text-zinc-300 italic"
+                    className="border-l-2 border-accent pl-4 py-2 bg-surface text-xs font-normal text-ink italic"
                 >
                     {parseInlineMarkdown(block.text)}
                 </blockquote>

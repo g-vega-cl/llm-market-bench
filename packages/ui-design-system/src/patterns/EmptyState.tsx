@@ -4,8 +4,6 @@ import { Button } from '../primitives/Button';
 
 /**
  * EmptyState pattern.
- *
- * Used when a page or list has no data to display.
  */
 
 export interface EmptyStateProps {
@@ -30,19 +28,13 @@ export function EmptyState({ emoji, title, subtitle, actions, className }: Empty
             )}
         >
             {emoji && (
-                <div className="w-12 h-12 voxel-trough rounded-none flex items-center justify-center">
+                <div className="w-12 h-12 rounded border border-rule bg-stone flex items-center justify-center">
                     <span className="text-lg">{emoji}</span>
                 </div>
             )}
             <div className="flex flex-col items-center gap-1.5 max-w-md">
-                <h2 className="text-lg font-bold text-voxel-ink tracking-tight uppercase">
-                    {title}
-                </h2>
-                {subtitle && (
-                    <p className="text-xs font-normal text-voxel-muted leading-relaxed">
-                        {subtitle}
-                    </p>
-                )}
+                <h2 className="type-headline-md text-ink">{title}</h2>
+                {subtitle && <p className="type-body-sm text-muted">{subtitle}</p>}
             </div>
             {actions && actions.length > 0 && (
                 <div className="flex gap-4 flex-wrap justify-center pt-2">

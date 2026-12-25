@@ -19,14 +19,14 @@ export interface ArenaSeriesColor {
 }
 
 export const ARENA_COLOR_PALETTE: ArenaSeriesColor[] = [
-    { stroke: '#68d391', swatchClass: 'bg-success' },
-    { stroke: '#f0a830', swatchClass: 'bg-accent' },
-    { stroke: '#38bdf8', swatchClass: 'bg-sky-400' },
-    { stroke: '#c084fc', swatchClass: 'bg-purple-400' },
-    { stroke: '#fb7185', swatchClass: 'bg-rose-400' },
-    { stroke: '#2dd4bf', swatchClass: 'bg-teal-400' },
-    { stroke: '#facc15', swatchClass: 'bg-yellow-400' },
-    { stroke: '#818cf8', swatchClass: 'bg-indigo-400' },
+    { stroke: '#166534', swatchClass: 'bg-pine' },
+    { stroke: '#2b5b84', swatchClass: 'bg-info' },
+    { stroke: '#9b2c2c', swatchClass: 'bg-terracotta' },
+    { stroke: '#b45309', swatchClass: 'bg-amber' },
+    { stroke: '#6b3fa0', swatchClass: 'bg-ink' },
+    { stroke: '#3f6a58', swatchClass: 'bg-pine' },
+    { stroke: '#5c586e', swatchClass: 'bg-muted' },
+    { stroke: '#1e1b2e', swatchClass: 'bg-ink' },
 ];
 
 export interface ArenaCurveState {

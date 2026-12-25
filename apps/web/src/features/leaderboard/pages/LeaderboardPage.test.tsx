@@ -271,6 +271,10 @@ describe('LeaderboardPage live Top-5 arena', () => {
         expect(screen.getByText('since Dec 14 · all-time 74%')).toBeInTheDocument();
         expect(screen.queryByText('Live / Needed')).not.toBeInTheDocument();
         expect(screen.queryByText(/Alpaca/)).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: 'Featured standings' }),
+        ).not.toBeInTheDocument();
+        expect(screen.getByTestId('arena-top5-legend')).toBeInTheDocument();
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/2 PROMOTED');
         expect(screen.getByTestId('arena-session-readout')).toHaveTextContent(
             'Session 2 / 2 · 2026-12-12',

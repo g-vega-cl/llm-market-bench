@@ -5,7 +5,7 @@ import type {
     LeaderboardPagePayload,
     PortfolioTrustAudit,
 } from '@llm-market-bench/database';
-import { InteractiveRow, PageLayout } from '@llm-market-bench/ui-design-system';
+import { PageLayout } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
@@ -146,11 +146,6 @@ function computeSwapSessionIndices(payload: ArenaPayload): Set<number> {
     return indices;
 }
 
-function formatSignedPct(value: number | null): string {
-    if (value === null || !Number.isFinite(value)) return '—';
-    return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
-}
-
 export function LeaderboardPage({
     initialData,
     initialComparisonData,
@@ -285,8 +280,6 @@ export function LeaderboardPage({
         setSelectedPortfolioId(null);
     }, []);
 
-    const leadCards = React.useMemo(() => frame.curves.slice(0, 4), [frame.curves]);
-
     return (
         <div className="min-h-svh bg-ground text-ink flex flex-col">
             <PageLayout
@@ -295,52 +288,6 @@ export function LeaderboardPage({
                 className="flex flex-col gap-6 px-6 pt-6 pb-10"
             >
                 <HomepageHeaderBar stats={initialHeaderStats} />
-
-                {leadCards.length > 0 && (
-                    <section
-                        aria-label="Featured standings"
-                        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4 items-stretch min-w-0"
-                    >
-                        {leadCards.map((curve, idx) => {
-                            const isSelected = selectedPortfolioId === curve.portfolioId;
-                            const isPos = (curve.latestExcessPct ?? 0) >= 0;
-                            const rank = String(idx + 1).padStart(2, '0');
-                            return (
-                                <InteractiveRow
-                                    key={curve.portfolioId}
-                                    isSelected={isSelected}
-                                    hideChevron
-                                    onClick={() =>
-                                        handleSelectPortfolio(isSelected ? null : curve.portfolioId)
-                                    }
-                                    className={`h-full rounded border ${
-                                        isSelected ? 'border-ink' : 'border-rule'
-                                    } p-4 items-stretch`}
-                                >
-                                    <div className="flex h-full flex-col justify-between gap-3 min-w-0">
-                                        <div className="flex items-center justify-between gap-2 font-mono text-xs text-muted tabular-nums">
-                                            <span>{rank}</span>
-                                            <span aria-hidden="true">›</span>
-                                        </div>
-                                        <span className="type-headline-md text-ink truncate">
-                                            {curve.name}
-                                        </span>
-                                        <div className="flex items-baseline justify-between gap-2 border-t border-rule pt-2 font-mono tabular-nums">
-                                            <span
-                                                className={`text-sm font-medium ${
-                                                    isPos ? 'text-pine' : 'text-terracotta'
-                                                }`}
-                                            >
-                                                {formatSignedPct(curve.latestExcessPct)}
-                                            </span>
-                                            <span className="text-xs text-muted">vs SPY</span>
-                                        </div>
-                                    </div>
-                                </InteractiveRow>
-                            );
-                        })}
-                    </section>
-                )}
 
                 <div className="flex flex-wrap items-stretch gap-6 min-w-0 w-full">
                     <div className="w-full flex-[7] basis-96 min-w-0 flex flex-col">

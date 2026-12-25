@@ -1,5 +1,5 @@
 import type { Memory } from '@llm-market-bench/database';
-import { Button, Card, Select } from '@llm-market-bench/ui-design-system';
+import { Button, Card, Select, Skeleton } from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { MemoryCard } from './MemoryCard';
 import { MemoryFlow } from './MemoryFlow';
@@ -202,13 +202,25 @@ export function MemoriesList({
                     </div>
                 ))}
 
-                {memories.length === 0 && (
-                    <div className="flex justify-center items-center py-12">
-                        <p className="text-voxel-muted text-sm">
-                            {isLoading ? 'Loading memories…' : 'No memories found in this category'}
-                        </p>
-                    </div>
-                )}
+                {memories.length === 0 &&
+                    (isLoading ? (
+                        <div
+                            className="flex flex-col w-full min-w-0"
+                            role="status"
+                            aria-busy="true"
+                            aria-label="Loading memories"
+                        >
+                            <Skeleton variant="row" />
+                            <Skeleton variant="row" />
+                            <Skeleton variant="row" />
+                        </div>
+                    ) : (
+                        <div className="flex justify-center items-center py-12">
+                            <p className="text-voxel-muted text-sm">
+                                No memories found in this category
+                            </p>
+                        </div>
+                    ))}
             </div>
         </div>
     );

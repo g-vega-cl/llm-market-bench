@@ -338,9 +338,6 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                             <h3 className="text-sm font-bold text-voxel-ink font-display uppercase tracking-wider">
                                 Constituent Weights & Valuation (Top {constituents.length})
                             </h3>
-                            <p className="text-sm font-normal text-voxel-muted">
-                                Clicking table headers changes sorting order
-                            </p>
                         </div>
 
                         {/* Filters */}

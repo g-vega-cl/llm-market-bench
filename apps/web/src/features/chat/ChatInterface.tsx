@@ -183,7 +183,7 @@ function ToolTracesView({ traces }: { traces: ToolTrace[] }) {
         return { trace, key: `${base}#${count}` };
     });
     return (
-        <div className="flex w-full max-w-[90%] flex-col gap-2 rounded-none border-l-2 border-info bg-voxel-trough p-3">
+        <div className="flex w-full max-w-[90%] flex-col gap-2 rounded-none bg-voxel-trough p-3">
             <span className="font-mono text-xs font-normal uppercase tracking-wider text-info">
                 {traces.length} tool {traces.length === 1 ? 'call' : 'calls'}
             </span>

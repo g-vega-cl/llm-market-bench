@@ -70,7 +70,7 @@ export function DailyScoreDisplay({ experiment }: DailyScoreDisplayProps) {
             {actualsError ? (
                 <div
                     role="alert"
-                    className="relative z-10 voxel-trough p-3 border-l-2 border-l-danger flex flex-wrap items-center justify-between gap-3"
+                    className="relative z-10 voxel-trough p-3 flex flex-wrap items-center justify-between gap-3"
                 >
                     <div className="flex flex-col gap-0.5 min-w-0">
                         <span className="text-sm font-bold text-danger">

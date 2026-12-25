@@ -434,4 +434,41 @@ describe('PortfolioTrustAuditsTable', () => {
             expect(header).toHaveClass('w-full', 'h-22');
         }
     });
+
+    it('renders badges only for PROMOTED/DECAYING verdicts and supports Enter key row navigation', () => {
+        mockNavigate.mockClear();
+        const audits = {
+            pPromoted: makeAudit({ portfolio_id: 'pPromoted', verdict: 'PROMOTED' }),
+            pCollecting: makeAudit({ portfolio_id: 'pCollecting', verdict: 'COLLECTING DATA' }),
+            pNoEdge: makeAudit({ portfolio_id: 'pNoEdge', verdict: 'NO EDGE' }),
+            pDecaying: makeAudit({ portfolio_id: 'pDecaying', verdict: 'DECAYING' }),
+        };
+        const metas = {
+            pPromoted: { ...METAS.p1, portfolio_id: 'pPromoted', name: 'Promoted Bot' },
+            pCollecting: { ...METAS.p1, portfolio_id: 'pCollecting', name: 'Collecting Bot' },
+            pNoEdge: { ...METAS.p1, portfolio_id: 'pNoEdge', name: 'No Edge Bot' },
+            pDecaying: { ...METAS.p1, portfolio_id: 'pDecaying', name: 'Decaying Bot' },
+        };
+
+        const { container } = render(
+            <PortfolioTrustAuditsTable
+                trustAudits={audits}
+                portfoliosMeta={metas}
+                leaderboardRows={[]}
+            />,
+        );
+
+        const badgeTexts = Array.from(container.querySelectorAll('.voxel-badge')).map(
+            (el) => el.textContent,
+        );
+        expect(badgeTexts).toEqual(['PROMOTED', 'DECAYING']);
+
+        const row = screen.getByText('Collecting Bot').closest('tr');
+        if (!row) throw new Error('Expected row for Collecting Bot');
+        fireEvent.keyDown(row, { key: 'Enter' });
+        expect(mockNavigate).toHaveBeenCalledWith({
+            to: '/portfolios/$portfolioId',
+            params: { portfolioId: 'pCollecting' },
+        });
+    });
 });

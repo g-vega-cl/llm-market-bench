@@ -114,7 +114,7 @@ export function PromoteMemoryPanel({
     return (
         <section
             aria-label="Promote Insight to Private Memory"
-            className="flex w-full max-w-[90%] flex-col gap-4 rounded-none border-l-2 border-accent bg-voxel-trough p-4"
+            className="flex w-full max-w-[90%] flex-col gap-4 rounded-none bg-voxel-trough p-4"
         >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-voxel-bevel-hi pb-3">
                 <div className="flex min-w-0 flex-col gap-1">
@@ -139,7 +139,7 @@ export function PromoteMemoryPanel({
             {error && (
                 <div
                     role="alert"
-                    className="rounded-none border-l-2 border-danger bg-voxel-surface p-2.5 text-xs font-normal text-danger"
+                    className="rounded-none bg-voxel-surface p-2.5 text-xs font-normal text-danger"
                 >
                     {error}
                 </div>

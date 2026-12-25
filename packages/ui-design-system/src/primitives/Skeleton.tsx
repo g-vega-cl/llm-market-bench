@@ -10,8 +10,8 @@ import { cn } from '../lib/cn';
  */
 
 export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
-    /** Structural shape: single text line, rectangular block, or multi-line card slot. */
-    variant?: 'text' | 'block' | 'card';
+    /** Structural shape: single text line, rectangular block, list row, or multi-line card slot. */
+    variant?: 'text' | 'block' | 'card' | 'row';
     /** Number of placeholder lines to render when variant is 'card' or 'text'. */
     lines?: number;
 }
@@ -38,6 +38,36 @@ function renderSkeletonLines(lineCount: number) {
 
 export const Skeleton = React.forwardRef<HTMLDivElement, SkeletonProps>(
     ({ variant = 'block', lines = 3, className, ...props }, ref) => {
+        if (variant === 'row') {
+            return (
+                <div
+                    ref={ref}
+                    aria-hidden="true"
+                    data-slot="skeleton-row"
+                    className={cn(
+                        'flex items-center justify-between gap-4 border-b border-voxel-bevel-hi/40 bg-voxel-trough px-4 py-3 rounded-none',
+                        className,
+                    )}
+                    {...props}
+                >
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                        <div
+                            data-slot="skeleton-line"
+                            className="h-3 w-1/3 rounded-none bg-voxel-elevated animate-pulse motion-reduce:animate-none"
+                        />
+                        <div
+                            data-slot="skeleton-line"
+                            className="h-3 w-2/3 rounded-none bg-voxel-elevated animate-pulse motion-reduce:animate-none"
+                        />
+                    </div>
+                    <div
+                        data-slot="skeleton-line"
+                        className="h-3 w-16 shrink-0 rounded-none bg-voxel-elevated animate-pulse motion-reduce:animate-none"
+                    />
+                </div>
+            );
+        }
+
         if (variant === 'card') {
             const lineCount = Math.max(1, lines);
             return (

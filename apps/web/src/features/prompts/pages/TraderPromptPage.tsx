@@ -1,10 +1,4 @@
-import {
-    Badge,
-    Card,
-    ErrorCard,
-    PageLayout,
-    SectionHeading,
-} from '@llm-market-bench/ui-design-system';
+import { Card, ErrorCard, PageLayout, SectionHeading } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import type { TraderPromptLoadResult } from '../api';
 import { CopyPromptButton } from '../components/CopyPromptButton';
@@ -60,18 +54,12 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
         <div className="min-h-screen bg-voxel-canvas text-voxel-ink">
             <PageLayout maxWidth="xl" className="flex flex-col gap-8">
                 <header className="flex flex-col gap-3 pb-4 border-b-2 border-voxel-bevel-hi">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge colorScheme="accent" variant="soft" size="xs">
-                            AI trader
-                        </Badge>
-                        {week && (
-                            <Badge colorScheme="neutral" variant="soft" size="xs">
-                                {week}
-                            </Badge>
-                        )}
-                        <Badge colorScheme="neutral" variant="soft" size="xs">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-normal font-mono text-voxel-muted">
+                        <span className="text-accent whitespace-nowrap">AI trader</span>
+                        {week && <span className="whitespace-nowrap">{week}</span>}
+                        <span className="whitespace-nowrap tabular-nums">
                             {`${prompt.promptChars.toLocaleString('en-US')} chars`}
-                        </Badge>
+                        </span>
                     </div>
                     <SectionHeading className="text-sm">{prompt.title}</SectionHeading>
 

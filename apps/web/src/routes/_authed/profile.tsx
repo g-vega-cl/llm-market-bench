@@ -1,4 +1,4 @@
-import { Badge, Button } from '@llm-market-bench/ui-design-system';
+import { Button } from '@llm-market-bench/ui-design-system';
 import { createFileRoute, Link } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/_authed/profile')({
@@ -17,9 +17,6 @@ function ProfileComponent() {
                             <h1 className="text-sm font-bold font-display uppercase tracking-wider text-zinc-100">
                                 User Profile
                             </h1>
-                            <Badge variant="soft" colorScheme="success" size="sm">
-                                Authenticated
-                            </Badge>
                         </div>
                         <p className="text-zinc-400 text-xs font-normal">
                             Manage your account settings and preferences

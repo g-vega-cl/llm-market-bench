@@ -242,12 +242,13 @@ describe('MemoriesList', () => {
         expect(onHighImpactToggle).toHaveBeenCalledTimes(1);
     });
 
-    it('shows a loading hint instead of "No memories found" while the list is still loading', () => {
-        renderWithClient(
+    it('shows row skeletons instead of "No memories found" while the list is still loading', () => {
+        const { container } = renderWithClient(
             <MemoriesList memories={[]} filter="RESOLVED" onFilterChange={vi.fn()} isLoading />,
         );
         expect(screen.queryByText(/No memories found/i)).toBeNull();
-        expect(screen.getByText(/Loading memories/i)).toBeInTheDocument();
+        expect(screen.getByRole('status', { name: 'Loading memories' })).toBeInTheDocument();
+        expect(container.querySelectorAll('[data-slot="skeleton-row"]').length).toBe(3);
     });
 
     describe('Memory Category Classification', () => {

@@ -181,8 +181,7 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
 
                 {initialPredictions.length === 0 ? (
                     <div className="voxel-trough p-6 text-center text-xs font-normal text-voxel-muted">
-                        No backtest predictions found. Run `python apps/engine/main.py
-                        backtest-daily-autoresearch --weeks 1` to populate results.
+                        No backtest predictions found.
                     </div>
                 ) : (
                     <div className="overflow-x-auto min-w-0">
@@ -368,7 +367,7 @@ export function DailyPredictionsBacktestPage({ initialPredictions, experiments }
                                                                 </div>
                                                             )}
 
-                                                            <div className="p-4 voxel-card rounded-none flex flex-col gap-2 min-w-0 border-l-4 border-l-success">
+                                                            <div className="p-4 voxel-card rounded-none flex flex-col gap-2 min-w-0">
                                                                 <div className="flex items-center justify-between">
                                                                     <div className="text-sm font-bold text-success uppercase tracking-wider">
                                                                         Mutable Analytical

@@ -445,6 +445,17 @@ describe('Design Standardization: Typography & Box Sizing', () => {
             expect((bars[0] as HTMLElement).className).toContain('motion-reduce:animate-none');
         });
 
+        it('Skeleton variant="row" renders single list-row geometry without card padding', () => {
+            const { container } = render(<Skeleton variant="row" />);
+            const root = container.firstChild as HTMLElement;
+            expect(root).toBeTruthy();
+            expect(root.getAttribute('aria-hidden')).toBe('true');
+            expect(root.getAttribute('data-slot')).toBe('skeleton-row');
+            expect(root.className).toContain('rounded-none');
+            expect(root.querySelectorAll('[data-slot="skeleton-line"]').length).toBe(3);
+            expect(root.innerHTML).toContain('motion-reduce:animate-none');
+        });
+
         it('LoadingBoundary renders layout-preserving Voxel Skeleton fallback without any spinner SVG', () => {
             const { container } = render(
                 <LoadingBoundary isLoading={true} loadingText="Loading feed">

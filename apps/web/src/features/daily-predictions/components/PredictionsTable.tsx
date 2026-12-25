@@ -268,8 +268,7 @@ export function PredictionsTable({ predictions, experiments }: PredictionsTableP
                 {predictions.length === 0 && (
                     <TableRow>
                         <TableCell colSpan={11} align="center" tone="muted">
-                            No daily predictions logged yet. Run `python main.py --daily-predictor`
-                            to generate one.
+                            No daily predictions logged yet.
                         </TableCell>
                     </TableRow>
                 )}

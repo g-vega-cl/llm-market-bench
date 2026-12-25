@@ -60,7 +60,18 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
 
     if (isPending && allLogs.length === 0) {
         return (
-            <LoadingBoundary isLoading={true}>
+            <LoadingBoundary
+                isLoading={true}
+                loadingText="Loading reasoning logs"
+                fallback={
+                    <div className="flex flex-col w-full min-w-0">
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                    </div>
+                }
+            >
                 <div />
             </LoadingBoundary>
         );

@@ -62,7 +62,18 @@ export function AuditsPage({ fetchFn, fetchReceiptsFn, fetchSealsFn }: AuditsPag
 
     if (status === 'pending') {
         return (
-            <LoadingBoundary isLoading={true}>
+            <LoadingBoundary
+                isLoading={true}
+                loadingText="Loading audits"
+                fallback={
+                    <div className="flex flex-col w-full min-w-0">
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                    </div>
+                }
+            >
                 <div />
             </LoadingBoundary>
         );

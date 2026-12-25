@@ -114,20 +114,14 @@ export function ExperimentList({ experiments, onSelect, selectedId }: Experiment
                                 </div>
                             </TableCell>
 
-                            <TableCell>
-                                <Badge
-                                    variant={exp.experiment_type === 'baseline' ? 'solid' : 'soft'}
-                                >
-                                    {exp.experiment_type}
-                                </Badge>
-                            </TableCell>
+                            <TableCell tone="muted">{exp.experiment_type}</TableCell>
                             <TableCell tone={signToneOrMuted(score)}>{score}</TableCell>
                             <TableCell tone="muted">
                                 {formatStableDate(exp.week_start)} -{' '}
                                 {formatStableDate(exp.week_end)}
                             </TableCell>
                             <TableCell>
-                                <StatusBadge status={exp.status} />
+                                <StatusLabel status={exp.status} />
                             </TableCell>
                         </TableRow>
                     );
@@ -137,33 +131,17 @@ export function ExperimentList({ experiments, onSelect, selectedId }: Experiment
     );
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusLabel({ status }: { status: string }) {
     switch (status) {
         case 'active':
-            return (
-                <Badge colorScheme="success" variant="soft">
-                    Active
-                </Badge>
-            );
+            return <span className="text-xs font-normal text-success">Active</span>;
         case 'baseline':
-            return (
-                <Badge colorScheme="accent" variant="soft">
-                    Baseline
-                </Badge>
-            );
+            return <span className="text-xs font-normal text-accent">Baseline</span>;
         case 'saved':
         case 'kept':
-            return (
-                <Badge colorScheme="neutral" variant="soft">
-                    Saved
-                </Badge>
-            );
+            return <span className="text-xs font-normal text-voxel-muted">Saved</span>;
         case 'discarded':
-            return (
-                <Badge colorScheme="neutral" variant="soft">
-                    Discarded
-                </Badge>
-            );
+            return <span className="text-xs font-normal text-voxel-muted">Discarded</span>;
         case 'crashed':
             return (
                 <Badge colorScheme="danger" variant="soft">
@@ -171,6 +149,6 @@ function StatusBadge({ status }: { status: string }) {
                 </Badge>
             );
         default:
-            return <Badge>{status}</Badge>;
+            return <span className="text-xs font-normal text-voxel-muted">{status}</span>;
     }
 }

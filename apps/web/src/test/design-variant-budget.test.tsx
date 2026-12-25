@@ -281,19 +281,14 @@ describe('Design Variant Budget (max two variants per component)', () => {
             const legacyLeftAccentFiles = new Set([
                 'apps/web/src/components/ThoughtProcessFlow.tsx',
                 'apps/web/src/components/ui/markdown-blocks.tsx',
-                'apps/web/src/features/autoresearch/components/DailyScoreDisplay.tsx',
                 'apps/web/src/features/autoresearch/components/PromptChanges.tsx',
                 'apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx',
-                'apps/web/src/features/chat/ChatInterface.tsx',
-                'apps/web/src/features/chat/PromoteMemoryPanel.tsx',
                 'apps/web/src/features/daily-predictions/components/DailyScoreBreakdown.tsx',
-                'apps/web/src/features/daily-predictions/pages/DailyPredictionsBacktestPage.tsx',
                 'apps/web/src/features/home/components/ConsoleQueueCard.tsx',
                 'apps/web/src/features/memories/pages/EventChainPage.tsx',
                 'apps/web/src/features/reasoning/components/FormattedContent.tsx',
                 'apps/web/src/features/reasoning/components/HumanFriendlyPrompt.tsx',
                 'apps/web/src/features/reasoning/pages/ReasoningPage.tsx',
-                'apps/web/src/shared/auth/components/Auth.tsx',
             ]);
             const leftStripeOffenders = sourceFiles()
                 .filter((f) => /\bborder-l-(?:2|4|8)\b/.test(read(f)))

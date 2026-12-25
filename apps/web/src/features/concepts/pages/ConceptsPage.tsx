@@ -77,9 +77,7 @@ export function ConceptsPage({ initialData, fetchFn, fetchMemoriesFn }: Concepts
                             Timeline & Lifespan
                         </h3>
                         <p className="text-xs font-normal text-voxel-muted m-0 leading-relaxed">
-                            Click on any row to expand it inline. This reveals the first seen date,
-                            the last seen date, the lifespan duration of the narrative, and its
-                            original vector space coordinates.
+                            First seen date, last seen date, lifespan, and related memories.
                         </p>
                     </div>
                 </div>

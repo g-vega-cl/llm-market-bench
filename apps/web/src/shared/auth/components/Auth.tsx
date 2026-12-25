@@ -143,10 +143,7 @@ export function Auth({
                 </div>
 
                 {phase.kind === 'error' && (
-                    <div
-                        role="alert"
-                        className="voxel-trough p-4 border-l-2 border-l-danger flex flex-col gap-1"
-                    >
+                    <div role="alert" className="voxel-trough p-4 flex flex-col gap-1">
                         <span className="text-sm font-bold text-danger">
                             {isSignup ? 'Sign-up failed' : 'Sign-in failed'}
                         </span>

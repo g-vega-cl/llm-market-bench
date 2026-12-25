@@ -4,6 +4,7 @@ import {
     LoadingBoundary,
     PageLayout,
     SectionHeading,
+    Skeleton,
 } from '@llm-market-bench/ui-design-system';
 import { usePostHog } from '@posthog/react';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
@@ -345,7 +346,18 @@ export function MemoriesPage({
 
     if (isPending && memories.length === 0) {
         return (
-            <LoadingBoundary isLoading={true}>
+            <LoadingBoundary
+                isLoading={true}
+                loadingText="Loading memories"
+                fallback={
+                    <div className="flex flex-col w-full min-w-0">
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                        <Skeleton variant="row" />
+                    </div>
+                }
+            >
                 <div />
             </LoadingBoundary>
         );

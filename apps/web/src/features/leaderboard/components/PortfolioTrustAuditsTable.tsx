@@ -138,13 +138,12 @@ function buildEnrichedAuditRows(
     return rows;
 }
 
-function verdictBadgeColor(
-    verdict: StrategyTrustVerdict,
-): 'success' | 'danger' | 'info' | 'neutral' {
-    if (verdict === 'PROMOTED') return 'success';
-    if (verdict === 'DECAYING') return 'danger';
-    if (verdict === 'COLLECTING DATA') return 'info';
-    return 'neutral';
+function isExceptionVerdict(verdict: StrategyTrustVerdict): verdict is 'PROMOTED' | 'DECAYING' {
+    return verdict === 'PROMOTED' || verdict === 'DECAYING';
+}
+
+function verdictBadgeColor(verdict: 'PROMOTED' | 'DECAYING'): 'success' | 'danger' {
+    return verdict === 'PROMOTED' ? 'success' : 'danger';
 }
 
 function formatSignedPct(value: number): string {
@@ -162,10 +161,20 @@ function AuditTableRow({
     const { audit, name, categoryLabel } = item;
     const isPos = audit.excess_return_pct >= 0;
 
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLTableRowElement>) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpen(audit.portfolio_id);
+        }
+    };
+
     return (
         <TableRow
-            className="cursor-pointer active:bg-voxel-surface"
+            tabIndex={0}
+            className="cursor-pointer active:bg-voxel-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
             onClick={() => onOpen(audit.portfolio_id)}
+            onKeyDown={handleKeyDown}
         >
             <TableCell>
                 <div className="flex flex-col gap-1 min-w-0">
@@ -217,14 +226,25 @@ function AuditTableRow({
                 </div>
             </TableCell>
             <TableCell align="right">
-                <Badge
-                    variant="solid"
-                    colorScheme={verdictBadgeColor(audit.verdict)}
-                    size="xs"
-                    className="whitespace-nowrap"
-                >
-                    {audit.verdict}
-                </Badge>
+                <div className="flex items-center justify-end gap-2">
+                    {isExceptionVerdict(audit.verdict) ? (
+                        <Badge
+                            variant="solid"
+                            colorScheme={verdictBadgeColor(audit.verdict)}
+                            size="xs"
+                            className="whitespace-nowrap"
+                        >
+                            {audit.verdict}
+                        </Badge>
+                    ) : (
+                        <span className="text-xs font-normal uppercase tracking-wider text-voxel-muted whitespace-nowrap">
+                            {audit.verdict}
+                        </span>
+                    )}
+                    <span aria-hidden="true" className="text-voxel-muted font-mono">
+                        ›
+                    </span>
+                </div>
             </TableCell>
         </TableRow>
     );

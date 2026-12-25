@@ -5,6 +5,7 @@ import argparse
 from cli.etoro import register_etoro_args
 from cli.recap import COMMAND_DAILY_RECAP
 from core.config import (
+    COMMAND_ALLOCATION_BOOKS,
     COMMAND_AUDIT,
     COMMAND_AUDIT_ALPACA,
     COMMAND_AUDIT_PORTFOLIOS,
@@ -77,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_RESEARCH_COMPANY,
             COMMAND_LIN_RENKO,
             COMMAND_AUDIT_ALPACA,
+            COMMAND_ALLOCATION_BOOKS,
             COMMAND_FRONTIER_TECH,
             COMMAND_FUTURE_FORCES,
             COMMAND_SECTOR_TRADE,

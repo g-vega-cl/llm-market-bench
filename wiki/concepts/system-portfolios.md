@@ -143,6 +143,16 @@ Currently archived: the retired model ids (`gpt-5.6-luna`, `deepseek-v4-flash`, 
 - **Audit**: `audit/portfolio_auditor.py` flags `unliquidated_picks_legs`; it is read-only and unscheduled, so it is not the monitor.
 - **Marks**: `_collect_portfolios_and_tickers` in `apps/engine/scripts/update_prices.py` loads open `SHORT` trades for `sys-picks-` owners so intraday equity includes the short book.
 
+## Mechanical ETF Allocation Books
+
+Three long-only ETF books share `apps/engine/execution/allocation_books.py` and `apps/engine/tasks/allocation_books_task.py` (triggered inside 09:45-10:30 ET via `run_systematic_strategy_hooks`, or `main.py allocation-books [--dry-run] [--force]`):
+
+- **`sys-trend-tsm`**: Monthly cross-asset time-series momentum across `SPY, EFA, EEM, IEF, TLT, GLD, PDBC`; holds each asset only when its 252-day return beats `SGOV`, sized `(0.10 / 7) / vol63`, capped at 100% gross with remainder in `SGOV`.
+- **`sys-sector-mom-volscaled`**: Monthly top-3 sectors from `MECHANICAL_SECTOR_UNIVERSE` ranked on `t-252..t-21` return (skipping the 1-month reversal window), scaled `min(1, 0.12 / vol126)` with remainder in `SGOV`. Serves as an A/B control against `sys-sector-naive-momentum`.
+- **`sys-factor-core`**: Passive `VT 60 / AVGE 20 / IEF 20` Tier-1 control checked daily and rebalanced only outside 5/25 drift bands (5pp absolute or 25% relative).
+
+Monthly rebalances stamp deterministic `trades.decision_id = uuid5(owner:YYYY-MM)` so daemon retries never double-trade; factor-core uses a per-day UUID.
+
 ## LLM & Autoresearch Inspection Tool (`get_system_portfolios`)
 
 Mechanical system portfolios serve as objective control baselines for autonomous trading agents and prompt autoresearchers. The `get_system_portfolios` tool exposes current holdings, entry prices, unrealized PnL, trailing returns, and underlying quantitative regime signals:

@@ -54,6 +54,21 @@ STRATEGY_DESCRIPTIONS: dict[str, dict[str, str]] = {
         "category": "thematic",
         "signal": "Small-Cap Supercycles: Pure-play pre-explosion equities scored against a 5-point supercycle rubric.",
     },
+    "sys-trend-tsm": {
+        "name": "Cross-Asset Time-Series Momentum",
+        "category": "momentum",
+        "signal": "Monthly 12-month trend vs SGOV across SPY/EFA/EEM/IEF/TLT/GLD/PDBC, inverse-63d-vol weighted to 10% target vol.",
+    },
+    "sys-sector-mom-volscaled": {
+        "name": "12-1 Month Sector Momentum (Vol-Scaled)",
+        "category": "momentum",
+        "signal": "Monthly top-3 sector ETFs on t-252..t-21 return, scaled to 12% 126-day basket vol with remainder in SGOV.",
+    },
+    "sys-factor-core": {
+        "name": "Passive Factor Core Control",
+        "category": "allocation",
+        "signal": "VT 60 / AVGE 20 / IEF 20 buy-and-hold control rebalanced only outside 5/25 drift bands.",
+    },
 }
 
 

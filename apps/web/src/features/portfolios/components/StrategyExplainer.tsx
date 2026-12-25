@@ -405,6 +405,84 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
             },
         ],
     },
+    'sys-trend-tsm': {
+        title: 'Cross-Asset Time-Series Momentum',
+        badgeText: 'Monthly Vol-Scaled Trend',
+        badgeColorScheme: 'info',
+        subtitle:
+            'Long-or-cash trend across US/international/EM equities, Treasuries, gold, and commodities with inverse-volatility sizing.',
+        borderColor: 'border-rule',
+        bgColor: 'bg-stone',
+        pillars: [
+            {
+                title: 'Absolute Trend Filter',
+                description:
+                    'Holds each of SPY, EFA, EEM, IEF, TLT, GLD, and PDBC only when its 252-day return exceeds SGOV; otherwise allocates that sleeve to T-bills.',
+            },
+            {
+                title: 'Inverse-Vol Sizing',
+                description:
+                    'Weights active assets by (10% / 7) / 63-day realized volatility (Moskowitz, Ooi & Pedersen 2012; Kim, Tse & Wald 2016).',
+            },
+            {
+                title: 'Monthly Long-Only',
+                description:
+                    'Rebalances on the first US trading session each month with gross exposure capped at 100% and remainder parked in SGOV.',
+            },
+        ],
+    },
+    'sys-sector-mom-volscaled': {
+        title: '12-1 Month Sector Momentum (Vol-Scaled)',
+        badgeText: 'Monthly A/B Control',
+        badgeColorScheme: 'warning',
+        subtitle:
+            'Top-3 US sector ETFs ranked by 12-month return skipping the most recent month, scaled to a 12% volatility target.',
+        borderColor: 'border-rule',
+        bgColor: 'bg-stone',
+        pillars: [
+            {
+                title: 'Skip-Month Lookback',
+                description:
+                    'Ranks sectors on t-252 to t-21 returns to avoid 1-month short-term reversal (Jegadeesh & Titman 1993).',
+            },
+            {
+                title: 'Dynamic Vol Scaling',
+                description:
+                    'Scales the equal-weight top-3 basket by min(1, 12% / 126-day basket volatility) with the remainder in SGOV (Barroso & Santa-Clara 2015).',
+            },
+            {
+                title: 'A/B vs Naive Momentum',
+                description:
+                    'Tests whether monthly 12-1 momentum with crash scaling outperforms the shorter-horizon sys-sector-naive-momentum lane.',
+            },
+        ],
+    },
+    'sys-factor-core': {
+        title: 'Passive Factor Core Control',
+        badgeText: 'VT 60 / AVGE 20 / IEF 20',
+        badgeColorScheme: 'success',
+        subtitle:
+            'Low-turnover investable hurdle combining global equity beta, value/profitability tilts, and intermediate Treasuries.',
+        borderColor: 'border-rule',
+        bgColor: 'bg-stone',
+        pillars: [
+            {
+                title: 'Tier-1 Empirical Premia',
+                description:
+                    'Pairs VT (60% global equity beta), AVGE (20% multi-factor value/profitability tilt), and IEF (20% intermediate Treasuries).',
+            },
+            {
+                title: '5/25 Drift Bands',
+                description:
+                    'Checked daily and rebalanced only when a sleeve drifts more than 5 percentage points absolute or 25% relative from target.',
+            },
+            {
+                title: 'Honest Benchmark',
+                description:
+                    'Provides a passive, long-only hurdle that every active LLM and systematic lane must beat net of friction.',
+            },
+        ],
+    },
 };
 
 const DAILY_SPY_CONFIG: ExplainerConfig = {

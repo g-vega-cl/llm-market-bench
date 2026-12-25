@@ -144,6 +144,19 @@ describe('StrategyExplainer', () => {
         expect(screen.getByText(/Euphoria Exit/i)).toBeInTheDocument();
     });
 
+    it('renders explainers for the three mechanical allocation books', () => {
+        const cases: Array<[string, string]> = [
+            ['sys-trend-tsm', 'Cross-Asset Time-Series Momentum'],
+            ['sys-sector-mom-volscaled', '12-1 Month Sector Momentum (Vol-Scaled)'],
+            ['sys-factor-core', 'Passive Factor Core Control'],
+        ];
+        for (const [ownerId, heading] of cases) {
+            const { unmount } = render(<StrategyExplainer ownerId={ownerId} />);
+            expect(screen.getByText(heading)).toBeInTheDocument();
+            unmount();
+        }
+    });
+
     it('returns null for non-system portfolio', () => {
         const { container } = render(<StrategyExplainer ownerId="deepseek-v3" />);
         expect(container.firstChild).toBeNull();

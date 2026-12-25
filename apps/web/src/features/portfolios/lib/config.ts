@@ -215,6 +215,9 @@ const SYSTEM_PORTFOLIO_SUBTITLES: Record<string, string> = {
     'sys-sector-uncorr-7d': '7-Day Uncorrelated Sector Momentum (Weekly Rotation)',
     'sys-sector-naive-momentum': '20-Day Unconstrained Momentum (Top 2 Winners)',
     'sys-sector-mean-reversion': '7-Day Sector Mean Reversion (Oversold Bounce)',
+    'sys-trend-tsm': 'Cross-Asset Time-Series Momentum (Inverse-Vol, Cash Fallback)',
+    'sys-sector-mom-volscaled': '12-1 Month Sector Momentum (Top 3, Vol-Scaled)',
+    'sys-factor-core': 'Passive Factor Core Control (VT 60 / AVGE 20 / IEF 20)',
 };
 
 export function getSystemPortfolioSubtitle(ownerId: string): string | undefined {

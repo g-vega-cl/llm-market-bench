@@ -321,4 +321,16 @@ describe('Archived portfolio ids', () => {
         expect(configModule.isArchivedPortfolio('SYS-DAILY-TLT-CLOSE-GPT-5.6-LUNA')).toBe(true);
         expect(configModule.isArchivedPortfolio(null)).toBe(false);
     });
+
+    it('returns subtitles for the three mechanical allocation books', () => {
+        expect(configModule.getSystemPortfolioSubtitle('sys-trend-tsm')).toMatch(
+            /Time-Series Momentum/i,
+        );
+        expect(configModule.getSystemPortfolioSubtitle('sys-sector-mom-volscaled')).toMatch(
+            /12-1 Month Sector Momentum/i,
+        );
+        expect(configModule.getSystemPortfolioSubtitle('sys-factor-core')).toMatch(
+            /Passive Factor Core/i,
+        );
+    });
 });

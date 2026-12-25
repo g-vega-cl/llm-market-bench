@@ -332,11 +332,13 @@ class TestSystematicStrategyHooks:
             patch("tasks.max_pain_task.run_max_pain_task", new_callable=AsyncMock) as mock_max_pain,
             patch("tasks.pead_drift_task.run_pead_drift_task", new_callable=AsyncMock) as mock_pead,
             patch("tasks.sentiment_fader_task.run_sentiment_fader_task", new_callable=AsyncMock) as mock_fader,
+            patch("tasks.allocation_books_task.run_allocation_books_task", new_callable=AsyncMock) as mock_alloc,
         ):
             await run_systematic_strategy_hooks(morning_time)
             mock_max_pain.assert_awaited_with(action="entry", dry_run=False)
             mock_pead.assert_awaited_once_with(dry_run=False)
             mock_fader.assert_awaited_once_with(dry_run=False)
+            mock_alloc.assert_awaited_once_with(dry_run=False)
 
     @pytest.mark.asyncio
     async def test_hooks_max_pain_entry_before_1550_deadline(self):

@@ -114,3 +114,22 @@ def handle_future_forces(args: argparse.Namespace) -> None:
             target_weight=args.target_weight,
         )
     )
+
+
+def handle_allocation_books(args: argparse.Namespace) -> None:
+    """Run mechanical ETF allocation books (TSM, vol-scaled sector mom, factor core)."""
+    import json
+
+    from tasks.allocation_books_task import run_allocation_books_task
+
+    result = asyncio.run(run_allocation_books_task(dry_run=args.dry_run, force=args.force))
+    if getattr(args, "json", False):
+        print(json.dumps(result, indent=2, default=str))
+    else:
+        for owner_id, book in (result.get("books") or {}).items():
+            buys = len(book.get("buys") or [])
+            sales = len(book.get("sales") or [])
+            reason = book.get("reason") or ""
+            print(f"{owner_id}: {book.get('status')} (sales={sales}, buys={buys}) {reason}".strip())
+    if result.get("status") in ("error", "partial"):
+        raise SystemExit(f"allocation-books returned {result.get('status')}: {result}")

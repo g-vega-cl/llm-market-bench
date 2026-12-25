@@ -45,6 +45,7 @@ from cli.predictions import (
 )
 from cli.recap import COMMAND_DAILY_RECAP, handle_daily_recap
 from cli.trading import (
+    handle_allocation_books,
     handle_daily_trade,
     handle_frontier_tech,
     handle_future_forces,
@@ -52,6 +53,7 @@ from cli.trading import (
     handle_sector_trade,
 )
 from core.config import (
+    COMMAND_ALLOCATION_BOOKS,
     COMMAND_AUDIT,
     COMMAND_AUDIT_ALPACA,
     COMMAND_AUDIT_PORTFOLIOS,
@@ -118,6 +120,7 @@ DISPATCH_MAP: dict[str, Callable[[argparse.Namespace], None]] = {
     COMMAND_RESEARCH_COMPANY: handle_research_company,
     COMMAND_LIN_RENKO: handle_lin_renko,
     COMMAND_AUDIT_ALPACA: handle_audit_alpaca,
+    COMMAND_ALLOCATION_BOOKS: handle_allocation_books,
     COMMAND_FRONTIER_TECH: handle_frontier_tech,
     COMMAND_FUTURE_FORCES: handle_future_forces,
     COMMAND_SECTOR_TRADE: handle_sector_trade,

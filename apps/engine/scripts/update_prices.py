@@ -211,6 +211,16 @@ async def run_systematic_strategy_hooks(now_et: datetime, dry_run: bool = False)
     except Exception:
         logger.exception("Daily picks portfolio hook in update_prices failed")
 
+    # 6. Mechanical ETF Allocation Books (sys-trend-tsm, sys-sector-mom-volscaled, sys-factor-core)
+    try:
+        from tasks.allocation_books_task import allocation_rebalance_window_open, run_allocation_books_task
+
+        if allocation_rebalance_window_open(now_et):
+            logger.info("Morning rebalance window — Running allocation books evaluation...")
+            await run_allocation_books_task(dry_run=dry_run)
+    except Exception:
+        logger.exception("Allocation books hook in update_prices failed")
+
 
 def _is_active_portfolio_owner(owner: str | None) -> bool:
     """Archived and unapproved sys-daily-spy* books are never marked or captured."""

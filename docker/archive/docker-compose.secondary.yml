@@ -196,6 +196,28 @@ services:
         limits:
           memory: 512M
 
+  # Fallback GitHub Actions workflow dispatcher: wakes every 20s and dispatches a slot
+  # only inside [slot+2m, slot+12m) if Fedora primary did not already trigger a run.
+  workflow-dispatcher:
+    build:
+      context: ../..
+      dockerfile: docker/archive/Dockerfile.trader
+    container_name: market-bench-workflow-dispatcher
+    restart: unless-stopped
+    command: ["python3", "-m", "scripts.workflow_dispatcher", "--loop"]
+    env_file:
+      - ../../apps/engine/.env
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,sys,time; p='/tmp/workflow_dispatcher.heartbeat'; sys.exit(0 if os.path.exists(p) and (time.time() - os.path.getmtime(p)) <= 120 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
   web-app:
     build:
       context: ../..

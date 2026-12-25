@@ -52,6 +52,7 @@ MiniPC (`docker/archive/docker-compose.secondary.yml`):
 | `live-spy-trader` | Trader console with SSE tape, daily SPY/TLT session lanes, and systematic hooks |
 | `trade-broadcast` | Drains the trade feed to Telegram and Discord |
 | `mtm-loop` | 5-minute mark-to-market quote refresh for held portfolio tickers |
+| `workflow-dispatcher` | Fallback GitHub Actions workflow dispatcher (dispatches inside `[slot+2m, slot+12m)` if Fedora primary missed a slot) |
 | `web-app` | SSR app instance |
 | `web-proxy` | Edge proxy for the SSR app |
 

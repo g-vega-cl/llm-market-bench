@@ -1,98 +1,50 @@
 ---
-tags: [cron, dispatcher, edge, cloudflare, github-actions, multi-workflow]
+tags: [cron, dispatcher, systemd, docker, minipc, github-actions, multi-workflow]
 category: entity
 ---
 
 # Cron Dispatcher
 
-The **Cron Dispatcher** is a Cloudflare Worker that provides high-precision, edge-native scheduling for GitHub Actions workflows. It replaces GitHub's built-in scheduler (which suffers from queue delays and reliability issues) with on-demand `workflow_dispatch` API calls, ensuring sub-5-second dispatch latency.
+The **Cron Dispatcher** (`apps/engine/scripts/workflow_dispatcher.py`) schedules GitHub Actions workflows from local hosts using `workflow_dispatch`. It replaces the retired Cloudflare Worker dispatcher (apps/cron-dispatcher).
 
-## Multi-Workflow Routing
+## Architecture: Fedora Primary + MiniPC Fallback
 
-The dispatcher supports multiple workflows beyond `daily-predictor.yml`. It evaluates the scheduled timestamp against the **`America/New_York`** local timezone via `getNewYorkTime()` before routing targets. This prevents duplicate executions when `wrangler.jsonc` exposes dual UTC cron hours to cover both EDT (UTC-4) and EST (UTC-5) seasonal shifts.
+- **Fedora primary (`systemd --user` timers):** `scripts/install-cron-dispatcher-units.sh` installs 5 Mon-Fri `America/New_York` timers (`AccuracySec=10s`, `Persistent=false`) that invoke `python3 -m scripts.workflow_dispatcher --slot <name>`.
+- **MiniPC fallback (Docker loop):** The `workflow-dispatcher` service in `docker/archive/docker-compose.secondary.yml` runs the same module with `--loop`, waking every 20 seconds and updating `/tmp/workflow_dispatcher.heartbeat` for its healthcheck (`<= 120s`). It only dispatches inside `[slot + 2m, slot + 12m)` when no run already started in that slot window.
 
 ### Scheduled Time to Workflow Mapping
 
-| UTC Time | ET Time (EDT / EST) | Minute | Workflow File | Inputs | Downstream Chaining |
-|----------|----------------------|--------|---------------|--------|---------------------|
-| 13:17 / 14:17 | 9:17 AM ET | 17 | `generate-newsletter.yml` | `{"session": "open"}` | Triggers `daily-predictor.yml` (`daily-predictor`) on completion |
-| 13:35, 14:35, 15:35, 16:35 | 9:35, 11:35 AM ET | 35 | `ingest.yml` | none | None |
-| 19:30 / 20:30 | 3:30 PM ET | 30 | `ingest.yml` | none | None |
-| 21:00 / 22:00 | 5:00 PM ET | 0 | `generate-newsletter.yml` | `{"session": "close"}` | Triggers `daily-predictor.yml` (`evaluate-daily-predictions`) on completion |
+| Slot | ET Time (Mon-Fri) | Workflow File | Inputs | Fallback Window | Downstream Chaining |
+|---|---|---|---|---|---|
+| `newsletter-open` | 9:17 AM ET | `generate-newsletter.yml` | `{"session": "open"}` | 09:19 to 09:28 ET (refuses `>= 09:29`) | Triggers `daily-predictor.yml` (`daily-predictor`) on completion |
+| `ingest-open` | 9:35 AM ET | `ingest.yml` | none | 09:37 to 09:46 ET | None |
+| `ingest-midday` | 11:35 AM ET | `ingest.yml` | none | 11:37 to 11:46 ET | None |
+| `ingest-close` | 3:30 PM ET | `ingest.yml` | none | 15:32 to 15:41 ET | None |
+| `newsletter-close` | 5:00 PM ET | `generate-newsletter.yml` | `{"session": "close"}` | 17:02 to 17:11 ET | Triggers `daily-predictor.yml` (`evaluate-daily-predictions`) on completion |
 
 > [!NOTE]
-> All weekly and weekend auto-research tasks (Sunday `sector`, `daily-ar`, and `autoresearch` lanes) are `workflow_dispatch`-only in GitHub Actions and run via workstation `systemd --user` timers (`scripts/install-predictor-lane-units.sh`), decoupling background research jobs from Cloudflare edge triggers.
+> All weekly and weekend auto-research tasks (Sunday `sector`, `daily-ar`, and `autoresearch` lanes) remain `workflow_dispatch`-only in GitHub Actions and run via workstation `systemd --user` timers (`scripts/install-predictor-lane-units.sh`).
 
-## Cron Triggers (wrangler.jsonc)
+## Deduplication and Retries
 
-The Worker exposes 4 consolidated edge cron expressions (respecting Cloudflare Free plan's 5 cron trigger limit):
+- Before any dispatch, `has_existing_run_in_window()` queries `GET /repos/g-vega-cl/llm-market-bench/actions/workflows/{workflow_file}/runs` and skips dispatch if any run has `created_at` in `[slot - 2m, slot + 12m)`.
+- If the runs check fails (HTTP error), dispatch fails closed instead of risking a duplicate trigger.
+- In `--loop` mode, `(slot_name, ny_date)` is also tracked in memory.
+- Dispatch `POST` retries up to 3 times with linear backoff (`1s * attempt`).
 
-- `17 13,14 * * MON-FRI` — 9:17 AM ET (generate-newsletter open -> chains daily-predictor)
-- `35 13-16 * * MON-FRI` — 9:35, 11:35 AM ET (ingest)
-- `30 19,20 * * MON-FRI` — 3:30 PM ET (ingest)
-- `0 21,22 * * MON-FRI` — 5:00 PM ET (market close newsletter -> chains evaluate-daily-predictions)
+## Token Resolution
 
-## Dispatch Request Structure
+- Reads `GITHUB_PAT` from environment (or `apps/engine/.env`).
+- In `--slot` mode (Fedora), falls back to `gh auth token` if `GITHUB_PAT` is unset.
+- In `--loop` mode (MiniPC), logs a warning once and keeps updating its heartbeat without crash-looping if `GITHUB_PAT` is unset.
+- `docker/archive/deploy_secondary.sh` syncs `apps/engine/.env` to MiniPC with `0600` permissions.
 
-`dispatchWorkflow(target: DispatchTarget, env: Env)` constructs a `POST` to `https://api.github.com/repos/g-vega-cl/llm-market-bench/actions/workflows/{target.workflowFile}/dispatches` with a JSON body containing `ref: 'main'` and optional `inputs`.
+## Operations
 
-### Retry Resilience
-To prevent failures from transient network drops, rate-limiting, or temporary GitHub API downtime, `dispatchWorkflow` implements a retry loop:
-- **Max Attempts**: 3
-- **Backoff**: Exponential backoff with a base of 1 second (`1000ms * attempt` delay between retries)
-- **Silent Failures Prevention**: If all 3 attempts fail, the worker logs the errors and throws an unhandled exception, ensuring visibility in the Cloudflare Worker console.
-
-### Fetch Endpoint
-
-When accessed via HTTP, the Worker accepts query parameters:
-
-- `action` — maps to `inputs.action` for `daily-predictor.yml` (default `'daily-predictor'`)
-- `target` or `workflow` — if set to `'ingest'` or `'ingest.yml'`, dispatches `ingest.yml` directly with no inputs.
-- Returns JSON with dispatched workflow file name, inputs (if any), and status.
-
-- **Edge Reliability**: Cloudflare Workers run globally with minimal cold start.
-
-## Workflow Secrets & Environment Variables Protocol
-
-Every GitHub Actions workflow YAML targeted by the dispatcher (`.github/workflows/*.yml`) executing python commands must explicitly declare all required runtime environment variables and secrets in its step `env:` block. For example:
-- Financial & Macro Data: `FMP_API_KEY`, `FRED_API_KEY`
-- Database: `ARCHIVE_DB_URL`, `SUPABASE_SERVICE_ROLE_KEY`
-- LLM Providers: `DEEPSEEK_API_KEY`, `MINIMAX_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`
-
-Omitting API keys like `FMP_API_KEY` in workflow YAMLs causes live pre-market price quotes, gap analysis, and market data queries to fail silently on CI runners.
-
-## Deployment & Operational Protocol
-
-> [!IMPORTANT]
-> Modifying `apps/cron-dispatcher/` code (e.g., `src/index.ts` or `wrangler.jsonc`) in Git does **NOT** automatically deploy worker changes to Cloudflare. Whenever Cloudflare Worker code or cron schedules are updated, you MUST deploy the changes using `wrangler deploy`.
-
-### Deployment Command
-
-```bash
-cd apps/cron-dispatcher
-npx wrangler deploy
-```
-
-### Inspecting Active Deployments
-
-To list deployment history and verify the active version timestamp on Cloudflare:
-
-```bash
-cd apps/cron-dispatcher
-npx wrangler deployments list
-```
-
-## Cloudflare Account Topology
-
-The project's Cloudflare infrastructure currently spans two distinct accounts:
-
-| Component | Cloudflare Account | Purpose |
-|:---|:---|:---|
-| **Cron Dispatcher Worker** (`market-bench-cron-dispatcher`) | `*******l@gmail.com` | Deployed via `wrangler deploy` to host the edge serverless cron triggers that dispatch GitHub Actions workflows. |
-| **Zero Trust Tunnel & Ingress** (`fedora-home` / `clvg.uk`) | `**********r@gmail.com` | Manages the root DNS zone `clvg.uk` and Cloudflare Tunnel routing (`benchify-archive-db.clvg.uk` -> local Fedora PC). |
-
-> [!NOTE]
-> These systems operate independently without direct inter-service authentication. If desired, the worker can be migrated to the primary domain account in the future by running `npx wrangler login` with the primary account credentials followed by `npx wrangler deploy`.
+- Install Fedora timers: `./scripts/install-cron-dispatcher-units.sh` (pass `--no-enable` to render unit files without enabling).
+- Deploy MiniPC fallback: `./docker/archive/deploy_secondary.sh cv-minipc@minipc`.
+- Dry-run a single slot: `cd apps/engine && ./.venv/bin/python3 -m scripts.workflow_dispatcher --slot newsletter-open --dry-run`.
+- Legacy cleanup: delete the old `market-bench-cron-dispatcher` worker in the Cloudflare dashboard or via wrangler once local timers are active.
 
 ## Related
 

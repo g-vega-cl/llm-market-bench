@@ -235,42 +235,37 @@ def test_generate_newsletter_workflow_auto_session_and_safety():
     assert 'TZ="America/New_York"' in content
 
 
-def test_cron_dispatcher_917_schedule():
-    """Verify apps/cron-dispatcher/src/index.ts targets 9:17 AM ET for open newsletter synthesis and no longer has 9:20 or 5:15 branches."""
+def test_local_cron_dispatcher_slots_and_units():
+    """Verify Fedora systemd installer and shared dispatcher cover all 5 Mon-Fri ET slots."""
     root = Path(__file__).resolve().parent.parent.parent.parent
-    index_ts_path = root / "apps" / "cron-dispatcher" / "src" / "index.ts"
+    dispatcher_path = root / "apps" / "engine" / "scripts" / "workflow_dispatcher.py"
+    installer_path = root / "scripts" / "install-cron-dispatcher-units.sh"
+    compose_path = root / "docker" / "archive" / "docker-compose.secondary.yml"
 
-    assert index_ts_path.exists(), f"Could not find index.ts file at {index_ts_path}"
-
-    content = index_ts_path.read_text()
-    assert "nyHour === 9 && nyMinute === 17" in content, (
-        "Expected index.ts to check for nyHour === 9 && nyMinute === 17"
+    assert not (root / "apps" / "cron-dispatcher" / "wrangler.jsonc").exists(), (
+        "apps/cron-dispatcher should be retired after moving to local Fedora + MiniPC dispatch"
     )
-    assert "nyHour === 9 && nyMinute === 20" not in content, (
-        "Did not expect index.ts to have standalone 9:20 AM check (now chained from newsletter)"
+    assert not (root / "apps" / "cron-dispatcher" / "src" / "index.ts").exists(), (
+        "apps/cron-dispatcher/src/index.ts should be retired"
     )
-    assert "nyHour === 17 && nyMinute === 15" not in content, (
-        "Did not expect index.ts to have standalone 5:15 PM check (now chained from close newsletter)"
-    )
+    assert dispatcher_path.exists(), f"Could not find {dispatcher_path}"
+    assert installer_path.exists(), f"Could not find {installer_path}"
+    assert compose_path.exists(), f"Could not find {compose_path}"
 
+    installer_text = installer_path.read_text()
+    for schedule in (
+        "Mon..Fri *-*-* 09:17:00 America/New_York",
+        "Mon..Fri *-*-* 09:35:00 America/New_York",
+        "Mon..Fri *-*-* 11:35:00 America/New_York",
+        "Mon..Fri *-*-* 15:30:00 America/New_York",
+        "Mon..Fri *-*-* 17:00:00 America/New_York",
+    ):
+        assert schedule in installer_text, f"Missing timer schedule: {schedule}"
 
-def test_cron_dispatcher_wrangler_triggers():
-    """Verify apps/cron-dispatcher/wrangler.jsonc has <= 5 triggers including 9:17 AM ET (13:17 / 14:17 UTC)."""
-    root = Path(__file__).resolve().parent.parent.parent.parent
-    wrangler_path = root / "apps" / "cron-dispatcher" / "wrangler.jsonc"
-
-    assert wrangler_path.exists(), f"Could not find wrangler.jsonc at {wrangler_path}"
-
-    with open(wrangler_path) as f:
-        # wrangler.jsonc is JSON with comments/schema, but loads cleanly as yaml
-        config = yaml.safe_load(f)
-
-    crons = config.get("triggers", {}).get("crons", [])
-    assert len(crons) <= 5, f"Expected at most 5 cron triggers for Workers Free plan, found {len(crons)}: {crons}"
-    assert "17 13,14 * * MON-FRI" in crons, f"Expected '17 13,14 * * MON-FRI' in crons, found: {crons}"
-    assert "0 21,22 * * MON-FRI" in crons, f"Expected '0 21,22 * * MON-FRI' in crons, found: {crons}"
-    assert "35 13-16 * * MON-FRI" in crons, f"Expected '35 13-16 * * MON-FRI' in crons, found: {crons}"
-    assert "30 19,20 * * MON-FRI" in crons, f"Expected '30 19,20 * * MON-FRI' in crons, found: {crons}"
+    compose_text = compose_path.read_text()
+    assert "workflow-dispatcher:" in compose_text
+    assert "scripts.workflow_dispatcher" in compose_text
+    assert "/tmp/workflow_dispatcher.heartbeat" in compose_text
 
 
 def test_autoresearch_workflow_env_keys():

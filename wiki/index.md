@@ -81,7 +81,7 @@
 - [[entities/daily-score-breakdown]] — Interactive score calculation and breakdown component for daily ratchet score auditability
 - [[entities/lin-renko-agent]] — Single-stock Linde (`LIN`) quantitative agent pairing ATR-based Renko brick signals with industrial gas domain context
 - [[entities/generated-newsletters]] — Auto-generated daily market briefings with 6-minute read target (~1,200–1,500 words) and 5-section macro/sector/internals/trade/catalyst structure
-- [[entities/cron-dispatcher]] — Cloudflare Worker edge cron dispatcher for GitHub Actions workflows
+- [[entities/cron-dispatcher]] — Fedora systemd timers and MiniPC Docker fallback dispatcher for GitHub Actions workflows
 - [[entities/daily-predictor-backtest-arena]] — Web UI and engine backtest system for S&P 500 daily open-to-close predictions with prompt mutation
 - [[entities/backtest-arena]] — Web UI for browsing backtest prompt experiments and mutation history
 - [[entities/git-history]] — Automated Git history export to structured Markdown with QMD indexing

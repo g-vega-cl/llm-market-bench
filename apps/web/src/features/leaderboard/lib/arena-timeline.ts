@@ -29,6 +29,13 @@ export const ARENA_COLOR_PALETTE: ArenaSeriesColor[] = [
     { stroke: '#1e1b2e', swatchClass: 'bg-ink' },
 ];
 
+export const MUTED_SERIES_COLOR: ArenaSeriesColor = {
+    stroke: '#8a8698',
+    swatchClass: 'bg-muted',
+};
+
+export const SELECTED_MUTED_STROKE = '#1e1b2e';
+
 export interface ArenaCurveState {
     portfolioId: string;
     name: string;
@@ -83,6 +90,18 @@ export interface TrustRankComparable {
     excess_return_pct: number;
     alpaca_match_pct: number;
     live_days: number;
+}
+
+/** Profit-first comparator for the 180D chart: highest excess return vs SPY first. */
+export function compareExcessDesc(
+    a: { portfolio_id: string; excess_return_pct: number; p_seq: number },
+    b: { portfolio_id: string; excess_return_pct: number; p_seq: number },
+): number {
+    return (
+        compareNumbersDesc(a.excess_return_pct, b.excess_return_pct) ||
+        a.p_seq - b.p_seq ||
+        a.portfolio_id.localeCompare(b.portfolio_id)
+    );
 }
 
 /** Shared canonical rank comparator aligned with strategy_trust.rank_trust_cohort. */
@@ -205,9 +224,11 @@ export function buildExcessReturnSeries(
 export function assignArenaColors(payload: ArenaPayload): Record<string, ArenaSeriesColor> {
     const orderedIds: string[] = [];
     const seen = new Set<string>();
-    // Latest session Top 5 get the primary palette slots first so the settled frame looks crisp.
+    // Latest session Top 5 by excess return get primary palette slots; rank 6+ sit muted.
     for (let i = payload.sessions.length - 1; i >= 0; i--) {
-        const rows = payload.dailyTop5[payload.sessions[i]] ?? [];
+        const rows = [...(payload.dailyTop5[payload.sessions[i]] ?? [])].sort(
+            (a, b) => a.trust_rank - b.trust_rank,
+        );
         for (const row of rows) {
             if (!seen.has(row.portfolio_id)) {
                 seen.add(row.portfolio_id);
@@ -217,7 +238,7 @@ export function assignArenaColors(payload: ArenaPayload): Record<string, ArenaSe
     }
     const colors: Record<string, ArenaSeriesColor> = {};
     orderedIds.forEach((id, idx) => {
-        colors[id] = ARENA_COLOR_PALETTE[idx % ARENA_COLOR_PALETTE.length];
+        colors[id] = idx < 5 ? ARENA_COLOR_PALETTE[idx % 5] : MUTED_SERIES_COLOR;
     });
     return colors;
 }
@@ -389,25 +410,27 @@ export function buildFallbackArenaPayload({
         spySeries.map((pt) => pt.date.slice(0, 10)),
         ARENA_WINDOW_CALENDAR_DAYS,
     );
-    const ranked = rankTrustAudits(filterArenaEligibleAudits(trustAudits));
-    const top5 = ranked.slice(0, 5);
 
     const portfolios: Record<string, ArenaPortfolioMeta> = {};
-    const compById = new Map((comparison?.portfolios ?? []).map((p) => [p.portfolioId, p]));
+    const compById = new Map<string, ComparisonPayload['portfolios'][number]>();
     for (const p of comparison?.portfolios ?? []) {
         if (!p.portfolioId || !p.ownerId || isArchivedPortfolio(p.ownerId)) continue;
         portfolios[p.portfolioId] = getArenaPortfolioMeta(p.portfolioId, p.ownerId);
+        compById.set(p.portfolioId, p);
     }
+
+    const candidateIds = Array.from(new Set([...compById.keys(), ...Object.keys(trustAudits)]));
 
     const windowStart = sessions[0] ?? '';
     const excessSeries: Record<string, Array<{ date: string; excessPct: number }>> = {};
-    for (const audit of top5) {
-        const comp = compById.get(audit.portfolio_id);
+    for (const pid of candidateIds) {
+        const comp = compById.get(pid);
         if (!comp) continue;
         const windowedPerf = windowStart
             ? comp.performance.filter((pt) => pt.date.slice(0, 10) >= windowStart)
             : comp.performance;
-        excessSeries[audit.portfolio_id] = buildExcessReturnSeries(windowedPerf, spySeries);
+        const series = buildExcessReturnSeries(windowedPerf, spySeries);
+        if (series.length > 0) excessSeries[pid] = series;
     }
 
     const earliestCurveDate = Object.values(excessSeries)
@@ -421,26 +444,33 @@ export function buildFallbackArenaPayload({
     const dailyTop5: Record<string, PortfolioTrustHistoryRow[]> = {};
     for (const sessionDate of trimmedSessions) {
         const rowsForDay: PortfolioTrustHistoryRow[] = [];
-        top5.forEach((audit, idx) => {
-            const pts = excessSeries[audit.portfolio_id] ?? [];
+        for (const pid of candidateIds) {
+            const pts = excessSeries[pid] ?? [];
+            const audit = trustAudits[pid];
+            if (pts.length === 0 && !audit) continue;
             const firstDate = pts[0]?.date;
-            if (firstDate && firstDate > sessionDate) return;
+            if (firstDate && firstDate > sessionDate) continue;
+            if (pts.length === 0) continue;
             const latestPt = [...pts].reverse().find((pt) => pt.date <= sessionDate);
             rowsForDay.push({
                 session_date: sessionDate,
-                portfolio_id: audit.portfolio_id,
-                trust_rank: idx + 1,
-                verdict: audit.verdict,
-                live_days: audit.live_days,
-                days_needed: audit.days_needed,
-                total_trades: audit.total_trades,
-                excess_return_pct: latestPt?.excessPct ?? audit.excess_return_pct,
-                p_seq: audit.p_seq,
-                q_bh: audit.q_bh,
-                alpaca_match_pct: audit.alpaca_match_pct,
+                portfolio_id: pid,
+                trust_rank: 0,
+                verdict: audit?.verdict ?? 'COLLECTING DATA',
+                live_days: audit?.live_days ?? pts.length,
+                days_needed: audit?.days_needed ?? null,
+                total_trades: audit?.total_trades ?? 0,
+                excess_return_pct: latestPt?.excessPct ?? audit?.excess_return_pct ?? 0,
+                p_seq: audit?.p_seq ?? 1,
+                q_bh: audit?.q_bh ?? 1,
+                alpaca_match_pct: audit?.alpaca_match_pct ?? 0,
             });
-        });
-        dailyTop5[sessionDate] = rowsForDay;
+        }
+        rowsForDay.sort(compareExcessDesc);
+        dailyTop5[sessionDate] = rowsForDay.map((row, idx) => ({
+            ...row,
+            trust_rank: idx + 1,
+        }));
     }
 
     return {

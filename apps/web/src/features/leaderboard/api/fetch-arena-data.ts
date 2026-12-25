@@ -13,10 +13,8 @@ import {
     ARENA_WINDOW_CALENDAR_DAYS,
     buildExcessReturnSeries,
     buildFallbackArenaPayload,
-    compareTrustMetrics,
-    filterArenaEligibleAudits,
+    compareExcessDesc,
     filterSessionsToCalendarWindow,
-    rankTrustAudits,
 } from '../lib/arena-timeline';
 import { getArenaPortfolioMeta } from '../lib/model-helper';
 
@@ -75,24 +73,17 @@ function excerptReasoning(raw: string | null | undefined): string {
     return `${compact.slice(0, MAX_REASONING_CHARS - 1).trimEnd()}…`;
 }
 
-async function fetchTrustHistoryRows(
-    eligibleIds: string[],
-    hasAuditGate: boolean,
-): Promise<PortfolioTrustHistoryRow[]> {
+async function fetchTrustHistoryRows(): Promise<PortfolioTrustHistoryRow[]> {
     try {
         const db = getDbServerClient();
-        let query = db
+        const { data, error } = await db
             // biome-ignore lint/suspicious/noExplicitAny: Table lands with migration 20261214170000
             .from('portfolio_trust_audit_history' as any)
             .select(
                 'session_date, portfolio_id, trust_rank, verdict, live_days, days_needed, total_trades, excess_return_pct, p_seq, q_bh, alpaca_match_pct',
-            );
-
-        query = hasAuditGate ? query.in('portfolio_id', eligibleIds) : query.lte('trust_rank', 5);
-
-        const { data, error } = await query
+            )
             .order('session_date', { ascending: false })
-            .order('trust_rank', { ascending: true })
+            .order('excess_return_pct', { ascending: false })
             .limit(ARENA_HISTORY_QUERY_LIMIT);
 
         if (error || !Array.isArray(data)) {
@@ -110,9 +101,7 @@ async function fetchTrustHistoryRows(
             q_bh: Number(row.q_bh),
             alpaca_match_pct: Number(row.alpaca_match_pct),
         }));
-        if (hasAuditGate) return mapped;
 
-        // Degraded fallback (no trust audits): rank <= 5 rows may still include archived owners.
         // Fail closed when the owner lookup fails or cannot resolve a row's owner.
         const ids = Array.from(new Set(mapped.map((row) => row.portfolio_id).filter(Boolean)));
         const owners = await fetchAllPortfolioOwners(ids);
@@ -321,17 +310,13 @@ async function fetchArenaTradeReceipts(
     }
 }
 
-function groupDailyTop5(
-    historyRows: PortfolioTrustHistoryRow[],
-    eligibleSet: Set<string> | null,
-): {
+function groupDailyByExcess(historyRows: PortfolioTrustHistoryRow[]): {
     sessions: string[];
     dailyTop5: Record<string, PortfolioTrustHistoryRow[]>;
     unionIds: string[];
 } {
     const grouped: Record<string, PortfolioTrustHistoryRow[]> = {};
     for (const row of historyRows) {
-        if (eligibleSet && !eligibleSet.has(row.portfolio_id)) continue;
         const list = grouped[row.session_date] ?? [];
         list.push(row);
         grouped[row.session_date] = list;
@@ -344,13 +329,13 @@ function groupDailyTop5(
     const dailyTop5: Record<string, PortfolioTrustHistoryRow[]> = {};
     const unionSet = new Set<string>();
     for (const sessionDate of sessions) {
-        const sorted = [...(grouped[sessionDate] ?? [])].sort(compareTrustMetrics);
-        const top5 = sorted.slice(0, 5).map((row, idx) => ({
+        const sorted = [...(grouped[sessionDate] ?? [])].sort(compareExcessDesc);
+        const ranked = sorted.map((row, idx) => ({
             ...row,
             trust_rank: idx + 1,
         }));
-        dailyTop5[sessionDate] = top5;
-        for (const row of top5) unionSet.add(row.portfolio_id);
+        dailyTop5[sessionDate] = ranked;
+        for (const row of ranked) unionSet.add(row.portfolio_id);
     }
     return { sessions, dailyTop5, unionIds: Array.from(unionSet) };
 }
@@ -375,13 +360,17 @@ function buildPortfolioMeta(
     dbPortfolios: Array<{ id: string; owner_id: string }>,
 ): Record<string, ArenaPortfolioMeta> {
     const portfolios: Record<string, ArenaPortfolioMeta> = {};
+    const verifiedOwners = new Map<string, string>();
     for (const row of dbPortfolios) {
         if (!row.id || !row.owner_id || isArchivedPortfolio(row.owner_id)) continue;
+        verifiedOwners.set(row.id, row.owner_id);
         portfolios[row.id] = getArenaPortfolioMeta(row.id, row.owner_id);
     }
     for (const p of comparison?.portfolios ?? []) {
         if (!p.portfolioId || !p.ownerId || isArchivedPortfolio(p.ownerId)) continue;
-        portfolios[p.portfolioId] = getArenaPortfolioMeta(p.portfolioId, p.ownerId);
+        const dbOwner = verifiedOwners.get(p.portfolioId);
+        if (!dbOwner) continue;
+        portfolios[p.portfolioId] = getArenaPortfolioMeta(p.portfolioId, dbOwner);
     }
     return portfolios;
 }
@@ -457,61 +446,63 @@ export async function fetchArenaPayload({
     comparison: ComparisonPayload | undefined;
     trustAudits: Record<string, PortfolioTrustAudit>;
 }): Promise<ArenaPayload> {
-    const auditIds = Object.keys(trustAudits);
-    const hasAuditGate = auditIds.length > 0;
-    const dbPortfolios = await fetchAllPortfolioOwners(auditIds);
+    const allIds = Array.from(
+        new Set([
+            ...Object.keys(trustAudits),
+            ...(comparison?.portfolios ?? []).map((p) => p.portfolioId).filter(Boolean),
+        ]),
+    );
+    const dbPortfolios = await fetchAllPortfolioOwners(allIds);
     if (dbPortfolios === null) {
         // Fail closed: without owners we cannot prove which portfolios are archived.
         return { sessions: [], dailyTop5: {}, excessSeries: {}, trades: [], portfolios: {} };
     }
     const archivedIds = archivedPortfolioIds(dbPortfolios);
+    const ownerById = new Map(dbPortfolios.map((o) => [o.id, o.owner_id]));
     const activeAudits = dropArchivedAudits(trustAudits, archivedIds);
-    const eligibleAudits = filterArenaEligibleAudits(activeAudits);
-    const eligibleIds = eligibleAudits.map((a) => a.portfolio_id);
     const portfolios = buildPortfolioMeta(comparison, dbPortfolios);
 
-    if (hasAuditGate && eligibleIds.length === 0) {
-        const spySessions = filterSessionsToCalendarWindow(
-            (comparison?.benchmarkData?.SPY ?? []).map((p) => p.date),
-            ARENA_WINDOW_CALENDAR_DAYS,
+    // Primary path: plot ALL non-archived portfolios from `comparison` verified in `portfolios`.
+    // Fail closed if a portfolio id is missing from the DB owner lookup.
+    const spySeries = comparison?.benchmarkData?.SPY ?? [];
+    const activeComparisonPortfolios = (comparison?.portfolios ?? []).filter((p) => {
+        if (!p.portfolioId || !p.ownerId || p.performance.length === 0) return false;
+        const dbOwner = ownerById.get(p.portfolioId);
+        return (
+            Boolean(dbOwner) &&
+            !isArchivedPortfolio(dbOwner ?? null) &&
+            !isArchivedPortfolio(p.ownerId)
         );
-        return stripArchivedFromPayload(
-            {
-                sessions: spySessions,
-                dailyTop5: {},
-                excessSeries: {},
-                trades: [],
-                portfolios,
-            },
-            archivedIds,
-        );
-    }
-
-    const historyRows = await fetchTrustHistoryRows(eligibleIds, hasAuditGate);
-
-    if (historyRows.length === 0) {
-        const top5Ids = rankTrustAudits(eligibleAudits)
-            .slice(0, 5)
-            .map((a) => a.portfolio_id);
-        const spySessions = filterSessionsToCalendarWindow(
-            (comparison?.benchmarkData?.SPY ?? []).map((p) => p.date),
-            ARENA_WINDOW_CALENDAR_DAYS,
-        );
-        const sinceDate = spySessions[0] ?? '';
-        const trades = await fetchArenaTradeReceipts(top5Ids, sinceDate, portfolios);
-        const fallback = buildFallbackArenaPayload({
-            comparison,
+    });
+    if (comparison && spySeries.length > 0 && activeComparisonPortfolios.length > 0) {
+        const filteredComparison: ComparisonPayload = {
+            ...comparison,
+            portfolios: activeComparisonPortfolios,
+        };
+        const base = buildFallbackArenaPayload({
+            comparison: filteredComparison,
             trustAudits: activeAudits,
-            trades,
+            trades: [],
         });
+        const sinceDate = base.sessions[0] ?? '';
+        const tradePortfolioIds = Object.keys(base.excessSeries);
+        const trades = await fetchArenaTradeReceipts(tradePortfolioIds, sinceDate, portfolios);
         return stripArchivedFromPayload(
-            { ...fallback, portfolios: { ...portfolios, ...fallback.portfolios } },
+            { ...base, trades, portfolios: { ...portfolios, ...base.portfolios } },
             archivedIds,
         );
     }
 
-    const eligibleSet = hasAuditGate ? new Set(eligibleIds) : null;
-    const { sessions, dailyTop5, unionIds } = groupDailyTop5(historyRows, eligibleSet);
+    // Fallback when comparison series are unavailable: load trust history rows without trust gating.
+    const historyRows = await fetchTrustHistoryRows();
+    if (historyRows.length === 0) {
+        return stripArchivedFromPayload(
+            { sessions: [], dailyTop5: {}, excessSeries: {}, trades: [], portfolios },
+            archivedIds,
+        );
+    }
+
+    const { sessions, dailyTop5, unionIds } = groupDailyByExcess(historyRows);
     const excessSeries: Record<string, Array<{ date: string; excessPct: number }>> = {};
     for (const pid of unionIds) {
         excessSeries[pid] = buildSeriesForPortfolio(pid, comparison, sessions, dailyTop5);

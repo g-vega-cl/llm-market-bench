@@ -154,7 +154,15 @@ describe('fetchArenaPayload', () => {
     });
 
     it('falls back gracefully when trust history table is empty', async () => {
-        mockFrom.mockReturnValue(makeQueryChain({ data: [], error: null }));
+        mockFrom.mockImplementation((table: string) => {
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [{ id: 'p1', owner_id: 'sys-sector-uncorr-7d' }],
+                    error: null,
+                });
+            }
+            return makeQueryChain({ data: [], error: null });
+        });
 
         const payload = await fetchArenaPayload({
             comparison: {
@@ -251,7 +259,7 @@ describe('fetchArenaPayload', () => {
         expect(payload.dailyTop5['2026-10-02']?.map((r) => r.portfolio_id)).toEqual(['p1']);
     });
 
-    it('filters trust history rows to eligible portfolios and spans 180 calendar days', async () => {
+    it('includes all trust history rows regardless of Arena eligibility and ranks by excess return desc', async () => {
         const historyRows = Array.from({ length: 110 }, (_, idx) => {
             const d = new Date(Date.UTC(2026, 7, 1 + idx)).toISOString().slice(0, 10);
             return [
@@ -287,19 +295,23 @@ describe('fetchArenaPayload', () => {
         }).flat();
 
         let capturedLimit: number | undefined;
-        let capturedInValues: unknown[] | undefined;
         mockFrom.mockImplementation((table: string) => {
             if (table === 'portfolio_trust_audit_history') {
                 const chain = makeQueryChain({ data: historyRows, error: null });
-                chain.in = vi.fn((_col: string, vals: unknown[]) => {
-                    capturedInValues = vals;
-                    return chain;
-                });
                 chain.limit = vi.fn((n: number) => {
                     capturedLimit = n;
                     return chain;
                 });
                 return chain;
+            }
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [
+                        { id: 'p-short', owner_id: 'sys-short' },
+                        { id: 'p-mature', owner_id: 'sys-mature' },
+                    ],
+                    error: null,
+                });
             }
             return makeQueryChain({ data: [], error: null });
         });
@@ -354,11 +366,13 @@ describe('fetchArenaPayload', () => {
             },
         });
 
-        expect(capturedInValues).toEqual(['p-mature']);
         expect(capturedLimit).toBeGreaterThanOrEqual(1000);
         expect(payload.sessions).toHaveLength(110);
         expect(payload.dailyTop5['2026-11-18']?.map((r) => [r.portfolio_id, r.trust_rank])).toEqual(
-            [['p-mature', 1]],
+            [
+                ['p-short', 1],
+                ['p-mature', 2],
+            ],
         );
     });
 
@@ -448,7 +462,7 @@ describe('fetchArenaPayload', () => {
         expect(payload.trades[0]?.reasoning_excerpt).not.toContain('Unrelated model thesis');
     });
 
-    it('ranks eligible historical snapshots using canonical VERDICT_TIER without promoting DECAYING rows', async () => {
+    it('ranks historical snapshots by excess return descending when comparison series are absent', async () => {
         mockFrom.mockImplementation((table: string) => {
             if (table === 'portfolio_trust_audit_history') {
                 return makeQueryChain({
@@ -495,6 +509,16 @@ describe('fetchArenaPayload', () => {
                             alpaca_match_pct: 99,
                             alpaca_all_time_match_pct: 99,
                         },
+                    ],
+                    error: null,
+                });
+            }
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [
+                        { id: 'p-decay', owner_id: 'sys-decay' },
+                        { id: 'p-noedge', owner_id: 'sys-noedge' },
+                        { id: 'p-collect', owner_id: 'sys-collect' },
                     ],
                     error: null,
                 });
@@ -546,9 +570,9 @@ describe('fetchArenaPayload', () => {
 
         expect(payload.dailyTop5['2026-10-02']?.map((r) => [r.portfolio_id, r.trust_rank])).toEqual(
             [
-                ['p-collect', 1],
-                ['p-noedge', 2],
-                ['p-decay', 3],
+                ['p-decay', 1],
+                ['p-collect', 2],
+                ['p-noedge', 3],
             ],
         );
     });

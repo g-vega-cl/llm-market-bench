@@ -143,12 +143,12 @@ function buildExitStatusText(payload: ArenaPayload, frame: ArenaFrame): string {
         return `SWAP: OUT ${formatNames(frame.exitingIds)} -> IN ${formatNames(frame.enteringIds)}`;
     }
     if (frame.exitingIds.length > 0) {
-        return `Exited Top 5: ${formatNames(frame.exitingIds)}`;
+        return `Exited view: ${formatNames(frame.exitingIds)}`;
     }
     if (frame.enteringIds.length > 0) {
-        return `Entered Top 5: ${formatNames(frame.enteringIds)}`;
+        return `Entered view: ${formatNames(frame.enteringIds)}`;
     }
-    return 'Arena cohort requires >=60 live sessions (~90 cal days), >=10 trades, >=95% independent ledger match since Dec 14';
+    return 'Ranked vs SPY · Top 5 in color';
 }
 
 function excessToneClass(isSelected: boolean, excessPct: number | null): string {
@@ -301,7 +301,7 @@ export function ArenaChartPanel({
         >
             <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <h2 id="arena-chart-heading" className="text-sm font-bold text-ink">
-                    180D Top 5 Trustworthy vs SPY
+                    180D All Portfolios vs SPY
                 </h2>
                 <Badge variant="soft" colorScheme="neutral" size="xs">
                     {totalSessions > 0 ? `${totalSessions} live sessions` : 'Pending history'}
@@ -313,8 +313,7 @@ export function ArenaChartPanel({
                     <Skeleton variant="block" className="h-84" data-testid="arena-chart-skeleton" />
                 ) : totalSessions === 0 || activeCurves.length === 0 ? (
                     <div className="h-84 flex items-center justify-center px-4 text-center text-xs font-normal text-muted">
-                        Awaiting portfolios clearing 60+ live sessions (~90 calendar days), 10+
-                        trades, and 95%+ independent ledger match since Dec 14.
+                        Awaiting live portfolio performance history against SPY.
                     </div>
                 ) : (
                     <ArenaPlotCanvas

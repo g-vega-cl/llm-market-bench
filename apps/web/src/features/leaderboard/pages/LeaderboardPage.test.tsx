@@ -254,12 +254,13 @@ describe('LeaderboardPage live Top-5 arena', () => {
         );
 
         expect(
-            screen.getByRole('heading', { level: 1, name: 'Can AI outperform the market?' }),
-        ).toBeInTheDocument();
+            screen.queryByRole('heading', { level: 1, name: 'Can AI outperform the market?' }),
+        ).toBeNull();
+        expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only');
         const cohortPlot = screen.getByTestId('cohort-distribution-card');
         const chartHeading = screen.getByRole('heading', {
             level: 2,
-            name: '180D Top 5 Trustworthy vs SPY',
+            name: '180D All Portfolios vs SPY',
         });
         expect(
             cohortPlot.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING,

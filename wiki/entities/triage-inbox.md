@@ -132,6 +132,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `apps/web/src/features/leaderboard/components/ArenaChartSvg.tsx`:671 — `liveSpyPct` readout rect (`x=50`, `width=142`) extends past `svgWidth - PAD_RIGHT` at 320px (`svgWidth` ~220, plot edge 154) (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from lines 669-676).
 - [ ] `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx`:68 — uses `<fieldset>` + `<Button aria-pressed>` toggle instead of `SegmentedControl` per `design-spec.md` §6.3 (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from lines 68-75).
 - [ ] `apps/web/src/routes/__root.tsx`:306 — at 360px mobile viewport, the global topbar clips `Lab` to `L` before `Login` (noticed 2026-12-24 during `feat/cohort-distribution-dotplot`; observed in 360px live screenshot).
+- [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx`:188 — copy still reads `Pinned to newest Top 5 fills`, `Latest Top 5 fills up to ...`, and `All Top 5` though the chart payload now includes all active portfolios (noticed 2026-12-25 during `feat/all-portfolios-arena-header`; not yet reproduced).
+- [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx`:143 — `computeSwapSessionIndices` checks set differences across all plotted portfolios rather than top-5 rotation, so swap-dwell only fires on universe changes (noticed 2026-12-25 during `feat/all-portfolios-arena-header`; not yet reproduced).
 
 ## Related
 

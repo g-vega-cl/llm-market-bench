@@ -52,12 +52,12 @@ const EMPTY_1D_STATS: HomepageHeaderStat[] = [
 ];
 
 describe('HomepageHeaderBar', () => {
-    it('renders the question h1 and defaults to the 30D window', () => {
+    it('hides the hero title visually, uses an sr-only h1, and defaults to 30D', () => {
         render(<HomepageHeaderBar stats={STATS} />);
 
-        expect(
-            screen.getByRole('heading', { level: 1, name: 'Can AI outperform the market?' }),
-        ).toBeInTheDocument();
+        expect(screen.queryByText('Can AI outperform the market?')).toBeNull();
+        const heading = screen.getByRole('heading', { level: 1 });
+        expect(heading).toHaveClass('sr-only');
         expect(screen.queryByText(/Live Audit Edition/i)).toBeNull();
         expect(screen.queryByText(/Live autonomous portfolios/i)).toBeNull();
         expect(screen.queryByText(/^As of /i)).toBeNull();
@@ -65,7 +65,7 @@ describe('HomepageHeaderBar', () => {
         expect(screen.getByRole('button', { name: '1D' })).toHaveAttribute('aria-pressed', 'false');
 
         const bar = screen.getByTestId('homepage-header-bar');
-        expect(bar).toHaveTextContent("Arena-eligible cohort: 6 books' excess vs SPY:");
+        expect(bar).toHaveTextContent("Active portfolios: 6 books' excess vs SPY:");
         expect(bar).not.toHaveTextContent('books vs SPY');
         expect(bar).toHaveTextContent('Best +13.62%');
         expect(bar).toHaveTextContent('Avg +6.49%');
@@ -92,7 +92,7 @@ describe('HomepageHeaderBar', () => {
         );
 
         expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent(
-            "Arena-eligible cohort: 1 book's excess vs SPY:",
+            "Active portfolios: 1 book's excess vs SPY:",
         );
     });
 
@@ -107,7 +107,7 @@ describe('HomepageHeaderBar', () => {
             'false',
         );
         const bar = screen.getByTestId('homepage-header-bar');
-        expect(bar).toHaveTextContent("Arena-eligible cohort: 4 books' excess vs SPY:");
+        expect(bar).toHaveTextContent("Active portfolios: 4 books' excess vs SPY:");
         expect(bar).toHaveTextContent('Best -0.54%');
         expect(bar).toHaveTextContent('Avg -1.52%');
         expect(bar).toHaveTextContent('Med -1.50%');
@@ -121,7 +121,7 @@ describe('HomepageHeaderBar', () => {
         fireEvent.click(screen.getByRole('button', { name: '1D' }));
 
         const bar = screen.getByTestId('homepage-header-bar');
-        expect(bar).toHaveTextContent("Arena-eligible cohort: 0 books' excess vs SPY:");
+        expect(bar).toHaveTextContent("Active portfolios: 0 books' excess vs SPY:");
         expect(bar).toHaveTextContent('Best —');
         expect(bar).toHaveTextContent('Avg —');
         expect(bar).toHaveTextContent('Med —');
@@ -157,7 +157,7 @@ describe('HomepageHeaderBar', () => {
         )
             .map((el) => el.textContent)
             .join(' ');
-        expect(swappedText).toContain("Arena-eligible cohort: 4 books' excess vs SPY:");
+        expect(swappedText).toContain("Active portfolios: 4 books' excess vs SPY:");
         expect(swappedText).toContain('Best -0.54%');
 
         // Re-clicking the active window is a no-op: no remount, no re-fade.
@@ -165,12 +165,13 @@ describe('HomepageHeaderBar', () => {
         expect(screen.getByText('-0.54%').parentElement).toBe(bestSpan);
     });
 
-    it('links Inspect books to the audits table in-page', () => {
+    it('left-aligns Inspect books inline with the stats and links to #trust-audits', () => {
         render(<HomepageHeaderBar stats={STATS} />);
 
-        expect(screen.getByRole('link', { name: /inspect books/i })).toHaveAttribute(
-            'href',
-            '#trust-audits',
-        );
+        const bar = screen.getByTestId('homepage-header-bar');
+        expect(bar).not.toHaveClass('justify-between');
+        const link = screen.getByRole('link', { name: /inspect books/i });
+        expect(link).toHaveAttribute('href', '#trust-audits');
+        expect(link).not.toHaveClass('ml-auto');
     });
 });

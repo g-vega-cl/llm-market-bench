@@ -34,8 +34,8 @@ function findStat(
 }
 
 /**
- * NYT broadsheet double-ruled masthead for `/`.
- * Best/Avg/Med are excess-vs-SPY returns for the Arena-eligible ranked cohort.
+ * Compact homepage stats bar for `/`.
+ * Best/Avg/Med are excess-vs-SPY returns across all active ranked portfolios.
  * Switches client-side across the three precomputed windows without refetching.
  */
 export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
@@ -53,64 +53,55 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     ];
 
     return (
-        <header className="flex flex-col gap-3 min-w-0">
-            <div className="flex flex-col items-center text-center py-3 border-b-2 border-ink min-w-0">
-                <h1 className="type-display text-ink text-balance">
-                    Can AI outperform the market?
-                </h1>
-            </div>
+        <header className="flex flex-col min-w-0">
+            <h1 className="sr-only">Benchify Live Portfolio Arena</h1>
 
             <div
                 data-testid="homepage-header-bar"
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule pb-3 font-mono text-xs text-muted min-w-0"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule pb-3 font-mono text-xs text-muted min-w-0"
             >
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
-                    <fieldset
-                        aria-label="Time window"
-                        className="inline-flex items-center gap-1 rounded border border-rule bg-stone p-1 shrink-0 m-0 min-w-0"
-                    >
-                        {WINDOW_OPTIONS.map((option) => (
-                            <Button
-                                key={option.days}
-                                size="sm"
-                                variant={windowDays === option.days ? 'solid' : 'outline'}
-                                colorScheme={windowDays === option.days ? 'accent' : 'neutral'}
-                                aria-pressed={windowDays === option.days}
-                                onClick={() => {
-                                    if (option.days === windowDays) return;
-                                    setHasSwitched(true);
-                                    setWindowDays(option.days);
-                                }}
-                            >
-                                {option.label}
-                            </Button>
-                        ))}
-                    </fieldset>
-
-                    <span
-                        key={`cohort-${windowDays}`}
-                        className={`whitespace-nowrap${statSwapClass}`}
-                    >
-                        <span className="sr-only">Arena-eligible cohort: </span>
-                        {cohortLabel}
-                    </span>
-
-                    {metrics.map((metric) => (
-                        <span
-                            key={`${metric.label}-${windowDays}`}
-                            className={`whitespace-nowrap tabular-nums${statSwapClass}`}
+                <fieldset
+                    aria-label="Time window"
+                    className="inline-flex items-center gap-1 rounded border border-rule bg-stone p-1 shrink-0 m-0 min-w-0"
+                >
+                    {WINDOW_OPTIONS.map((option) => (
+                        <Button
+                            key={option.days}
+                            size="sm"
+                            variant={windowDays === option.days ? 'solid' : 'outline'}
+                            colorScheme={windowDays === option.days ? 'accent' : 'neutral'}
+                            aria-pressed={windowDays === option.days}
+                            onClick={() => {
+                                if (option.days === windowDays) return;
+                                setHasSwitched(true);
+                                setWindowDays(option.days);
+                            }}
                         >
-                            {metric.label}{' '}
-                            <span className={toneClass(metric.value)}>
-                                {formatSignedPct(metric.value)}
-                            </span>
-                        </span>
+                            {option.label}
+                        </Button>
                     ))}
-                </div>
+                </fieldset>
+
+                <span key={`cohort-${windowDays}`} className={`whitespace-nowrap${statSwapClass}`}>
+                    <span className="sr-only">Active portfolios: </span>
+                    {cohortLabel}
+                </span>
+
+                {metrics.map((metric) => (
+                    <span
+                        key={`${metric.label}-${windowDays}`}
+                        className={`whitespace-nowrap tabular-nums${statSwapClass}`}
+                    >
+                        {metric.label}{' '}
+                        <span className={toneClass(metric.value)}>
+                            {formatSignedPct(metric.value)}
+                        </span>
+                    </span>
+                ))}
 
                 <a
                     href="#trust-audits"
-                    className="ml-auto whitespace-nowrap text-ink font-medium hover:underline focus-visible:underline"
+                    className="whitespace-nowrap text-ink font-medium hover:underline focus-visible:underline"
                 >
                     Inspect books ›
                 </a>

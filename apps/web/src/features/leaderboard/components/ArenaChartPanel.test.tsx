@@ -177,7 +177,7 @@ describe('ArenaChartPanel', () => {
             />,
         );
 
-        expect(screen.getByText('180D Top 5 Trustworthy vs SPY')).toBeInTheDocument();
+        expect(screen.getByText('180D All Portfolios vs SPY')).toBeInTheDocument();
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/2 PROMOTED');
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent(
             '1/2 cleared Arena bar',
@@ -409,9 +409,8 @@ describe('ArenaChartPanel', () => {
                 onSelectPortfolio={vi.fn()}
             />,
         );
-        const emptyText = screen.getByText(/Awaiting portfolios clearing 60\+ live sessions/i);
+        const emptyText = screen.getByText(/Awaiting live portfolio performance history/i);
         expect(emptyText).toHaveClass('h-84');
-        expect(emptyText).toHaveTextContent('independent ledger');
     });
 
     it('captures the pointer while scrubbing so leaving the SVG does not break drag, and isolates a curve on mouse hover', () => {
@@ -624,5 +623,101 @@ describe('ArenaChartPanel', () => {
         expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(18);
         expect(pills[0]).toHaveTextContent('+5.0%');
         expect(pills[1]).toHaveTextContent('+5.0%');
+    });
+
+    it('renders rank 6+ curves muted without endpoint pills until selected', () => {
+        const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+        const manyPayload: ArenaPayload = {
+            sessions: ['2026-10-01', '2026-10-02'],
+            dailyTop5: {
+                '2026-10-01': ids.map((id, idx) => ({
+                    session_date: '2026-10-01',
+                    portfolio_id: id,
+                    trust_rank: idx + 1,
+                    verdict: 'COLLECTING DATA' as const,
+                    live_days: 20,
+                    days_needed: 160,
+                    total_trades: 10,
+                    excess_return_pct: 6 - idx,
+                    p_seq: 0.5,
+                    q_bh: 0.5,
+                    alpaca_match_pct: 90,
+                })),
+                '2026-10-02': ids.map((id, idx) => ({
+                    session_date: '2026-10-02',
+                    portfolio_id: id,
+                    trust_rank: idx + 1,
+                    verdict: 'COLLECTING DATA' as const,
+                    live_days: 21,
+                    days_needed: 160,
+                    total_trades: 10,
+                    excess_return_pct: 10 - idx * 2,
+                    p_seq: 0.5,
+                    q_bh: 0.5,
+                    alpaca_match_pct: 90,
+                })),
+            },
+            excessSeries: Object.fromEntries(
+                ids.map((id, idx) => [
+                    id,
+                    [
+                        { date: '2026-10-01', excessPct: 0 },
+                        { date: '2026-10-02', excessPct: 10 - idx * 2 },
+                    ],
+                ]),
+            ),
+            trades: [],
+            portfolios: Object.fromEntries(
+                ids.map((id, idx) => [
+                    id,
+                    {
+                        portfolio_id: id,
+                        owner_id: `sys-book-${idx + 1}`,
+                        name: `Book ${idx + 1}`,
+                        entity_type: 'system' as const,
+                        category_label: 'System' as const,
+                    },
+                ]),
+            ),
+        };
+        const frame = buildArenaFrame(manyPayload, 1, 'playhead', null);
+        const { rerender } = render(
+            <ArenaChartPanel
+                payload={manyPayload}
+                frame={frame}
+                trustAudits={{}}
+                isPlaying={false}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        expect(screen.getByTestId('arena-top5-legend')).toHaveTextContent('#6 Book 6');
+        const initialPills = Array.from(
+            screen.getByTestId('arena-endpoint-pills').querySelectorAll('[data-endpoint-pill]'),
+        ).map((el) => el.getAttribute('data-endpoint-pill'));
+        expect(initialPills).toHaveLength(5);
+        expect(initialPills).not.toContain('p6');
+
+        // Selecting rank 6 adds its endpoint pill so the focused line reads clearly.
+        rerender(
+            <ArenaChartPanel
+                payload={manyPayload}
+                frame={frame}
+                trustAudits={{}}
+                isPlaying={false}
+                selectedPortfolioId="p6"
+                onTogglePlay={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+        const selectedPills = Array.from(
+            screen.getByTestId('arena-endpoint-pills').querySelectorAll('[data-endpoint-pill]'),
+        ).map((el) => el.getAttribute('data-endpoint-pill'));
+        expect(selectedPills).toContain('p6');
+        expect(selectedPills).toHaveLength(6);
     });
 });

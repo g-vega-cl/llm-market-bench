@@ -1,12 +1,15 @@
 import type { ArenaPayload, PortfolioTrustAudit } from '@llm-market-bench/database';
 import { describe, expect, it } from 'vitest';
 import {
+    assignArenaColors,
     buildAlignedSpyReturnSeries,
     buildArenaFrame,
     buildExcessReturnSeries,
     buildFallbackArenaPayload,
+    compareExcessDesc,
     filterSessionsToCalendarWindow,
     isArenaEligible,
+    MUTED_SERIES_COLOR,
     rankTrustAudits,
 } from './arena-timeline';
 
@@ -394,5 +397,40 @@ describe('arena-timeline', () => {
             { date: '2026-10-01', price: 515, cumReturnPct: 3 },
             { date: '2026-12-14', price: 550, cumReturnPct: 10 },
         ]);
+    });
+
+    it('ranks chart series by excess return descending and mutes rank 6+ colors', () => {
+        const ordered = [
+            { portfolio_id: 'a', excess_return_pct: 2.0, p_seq: 0.1 },
+            { portfolio_id: 'b', excess_return_pct: 8.5, p_seq: 0.8 },
+            { portfolio_id: 'c', excess_return_pct: 8.5, p_seq: 0.2 },
+        ].sort(compareExcessDesc);
+        expect(ordered.map((r) => r.portfolio_id)).toEqual(['c', 'b', 'a']);
+
+        const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+        const colors = assignArenaColors({
+            sessions: ['2026-10-01'],
+            dailyTop5: {
+                '2026-10-01': ids.map((id, idx) => ({
+                    session_date: '2026-10-01',
+                    portfolio_id: id,
+                    trust_rank: idx + 1,
+                    verdict: 'COLLECTING DATA' as const,
+                    live_days: 10,
+                    days_needed: null,
+                    total_trades: 5,
+                    excess_return_pct: 10 - idx,
+                    p_seq: 0.5,
+                    q_bh: 0.5,
+                    alpaca_match_pct: 0,
+                })),
+            },
+            excessSeries: {},
+            trades: [],
+            portfolios: {},
+        });
+        expect(colors.p1.stroke).not.toBe(MUTED_SERIES_COLOR.stroke);
+        expect(colors.p5.stroke).not.toBe(MUTED_SERIES_COLOR.stroke);
+        expect(colors.p6).toEqual(MUTED_SERIES_COLOR);
     });
 });

@@ -367,4 +367,63 @@ describe('fetchArenaPayload archived filtering', () => {
             portfolios: {},
         });
     });
+
+    it('fails closed on the primary comparison path when DB owner is missing or archived', async () => {
+        mockFrom.mockImplementation((table: string) => {
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [
+                        { id: 'p-active', owner_id: 'sys-max-pain' },
+                        { id: 'p-stale-arch', owner_id: 'deepseek-v4-flash' },
+                    ],
+                    error: null,
+                });
+            }
+            return makeQueryChain({ data: [], error: null });
+        });
+
+        const payload = await fetchArenaPayload({
+            comparison: {
+                portfolios: [
+                    {
+                        portfolioId: 'p-active',
+                        ownerId: 'sys-max-pain',
+                        performance: [
+                            { date: '2026-10-01', value: 0, totalEquity: 10000 },
+                            { date: '2026-10-02', value: 2, totalEquity: 10200 },
+                        ],
+                    },
+                    {
+                        portfolioId: 'p-missing',
+                        ownerId: 'sys-ghost',
+                        performance: [
+                            { date: '2026-10-01', value: 0, totalEquity: 10000 },
+                            { date: '2026-10-02', value: 50, totalEquity: 15000 },
+                        ],
+                    },
+                    {
+                        portfolioId: 'p-stale-arch',
+                        ownerId: 'sys-spoofed-active',
+                        performance: [
+                            { date: '2026-10-01', value: 0, totalEquity: 10000 },
+                            { date: '2026-10-02', value: 80, totalEquity: 18000 },
+                        ],
+                    },
+                ],
+                startDate: '2026-10-01',
+                endDate: '2026-10-02',
+                benchmarkData: {
+                    SPY: [
+                        { date: '2026-10-01', price: 500 },
+                        { date: '2026-10-02', price: 500 },
+                    ],
+                },
+            },
+            trustAudits: {},
+        });
+
+        expect(payload.dailyTop5['2026-10-02']?.map((r) => r.portfolio_id)).toEqual(['p-active']);
+        expect(Object.keys(payload.excessSeries)).toEqual(['p-active']);
+        expect(Object.keys(payload.portfolios)).toEqual(['p-active']);
+    });
 });

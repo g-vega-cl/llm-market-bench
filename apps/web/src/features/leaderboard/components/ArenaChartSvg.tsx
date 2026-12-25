@@ -1,6 +1,12 @@
 import type { ArenaPayload } from '@llm-market-bench/database';
 import * as React from 'react';
-import type { ArenaCurveState, ArenaFrame, SpyBenchmarkPoint } from '../lib/arena-timeline';
+import {
+    type ArenaCurveState,
+    type ArenaFrame,
+    MUTED_SERIES_COLOR,
+    SELECTED_MUTED_STROKE,
+    type SpyBenchmarkPoint,
+} from '../lib/arena-timeline';
 
 export const CHART_HEIGHT = 336;
 export const PAD_LEFT = 46;
@@ -86,21 +92,28 @@ function resolveCurveAppearance(
     const isEntering = curve.status === 'entering';
     const isSelected = selectedPortfolioId === curve.portfolioId;
     const isDimmed = selectedPortfolioId !== null && !isSelected;
+    const isBackground = !isExiting && curve.trustRank !== null && curve.trustRank > 5;
 
     let groupOpacity = 1;
-    if (isDimmed) groupOpacity = 0.25;
+    if (isDimmed) groupOpacity = isBackground ? 0.12 : 0.25;
     else if (isExiting) groupOpacity = isSwapDwelling ? 0.7 : 0.3;
+    else if (isBackground) groupOpacity = isSelected ? 1 : 0.35;
 
     let strokeWidth = 2;
-    if (isSelected || (isEntering && isSwapDwelling)) strokeWidth = 3;
+    if (isSelected || (isEntering && isSwapDwelling)) strokeWidth = isBackground ? 2.5 : 3;
     else if (isExiting) strokeWidth = 1.5;
+    else if (isBackground) strokeWidth = 1.1;
+
+    const strokeColor = isBackground && isSelected ? SELECTED_MUTED_STROKE : curve.color.stroke;
 
     return {
         isExiting,
+        isBackground,
         groupOpacity,
         strokeWidth,
+        strokeColor,
         showExitPing: isExiting && isSwapDwelling,
-        headFill: isExiting && isSwapDwelling ? '#b8371f' : curve.color.stroke,
+        headFill: isExiting && isSwapDwelling ? '#b8371f' : strokeColor,
     };
 }
 
@@ -157,7 +170,7 @@ export function ArenaCurveSvg({
                 <path
                     d={dAttr}
                     fill="none"
-                    stroke={curve.color.stroke}
+                    stroke={style.strokeColor}
                     strokeWidth={style.strokeWidth}
                     strokeDasharray={style.isExiting ? '4 4' : undefined}
                     strokeLinecap="square"
@@ -188,15 +201,17 @@ export function ArenaCurveSvg({
                     </text>
                 </g>
             ) : null}
-            <rect
-                x={headCoord.x - 3}
-                y={headCoord.y - 3}
-                width={6}
-                height={6}
-                fill={style.headFill}
-                stroke="#ffffff"
-                strokeWidth={1.5}
-            />
+            {!style.isBackground || selectedPortfolioId === curve.portfolioId ? (
+                <rect
+                    x={headCoord.x - 3}
+                    y={headCoord.y - 3}
+                    width={6}
+                    height={6}
+                    fill={style.headFill}
+                    stroke="#ffffff"
+                    strokeWidth={1.5}
+                />
+            ) : null}
         </g>
     );
 }
@@ -374,6 +389,9 @@ function ArenaEndpointPillsSvg({
     const inputs: EndpointPillInput[] = [];
     for (const curve of frame.curves) {
         if (curve.status === 'exiting') continue;
+        const isTop5 = curve.trustRank === null || curve.trustRank <= 5;
+        const isSelected = selectedPortfolioId === curve.portfolioId;
+        if (!isTop5 && !isSelected) continue;
         const fullPoints = showSubSession ? payload.excessSeries[curve.portfolioId] : undefined;
         const shouldInterpolate = Boolean(fullPoints?.length);
         const pathSource = shouldInterpolate && fullPoints ? fullPoints : curve.points;
@@ -397,8 +415,11 @@ function ArenaEndpointPillsSvg({
             headX: headCoord.x,
             rawY: headCoord.y,
             excessPct: headCoord.value,
-            fill: curve.color.stroke,
-            isDimmed: selectedPortfolioId !== null && selectedPortfolioId !== curve.portfolioId,
+            fill:
+                curve.color.stroke === MUTED_SERIES_COLOR.stroke
+                    ? SELECTED_MUTED_STROKE
+                    : curve.color.stroke,
+            isDimmed: selectedPortfolioId !== null && !isSelected,
         });
     }
 
@@ -531,7 +552,7 @@ export function ArenaPlotCanvas({
             viewBox={`0 0 ${svgWidth} ${CHART_HEIGHT}`}
             className="w-full block select-none cursor-crosshair touch-none"
             role="img"
-            aria-label="180-day live Top 5 Trustworthy active excess return against SPY benchmark"
+            aria-label="180-day live portfolio excess return against SPY benchmark"
             onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 draggingRef.current = true;
@@ -606,23 +627,31 @@ export function ArenaPlotCanvas({
             ) : null}
 
             <g>
-                {frame.curves.map((curve) => (
-                    <ArenaCurveSvg
-                        key={curve.portfolioId}
-                        curve={curve}
-                        fullPoints={
-                            showSubSession ? payload.excessSeries[curve.portfolioId] : undefined
-                        }
-                        playheadProgress={effectiveProgress}
-                        clipPathId={clipActive ? clipId : undefined}
-                        dateToIndex={dateToIndex}
-                        xForIndex={xForIndex}
-                        yForValue={yForValue}
-                        selectedPortfolioId={selectedPortfolioId}
-                        isSwapDwelling={isSwapDwelling}
-                        svgWidth={svgWidth}
-                    />
-                ))}
+                {[...frame.curves]
+                    .sort((a, b) => {
+                        const selA = a.portfolioId === selectedPortfolioId ? 2 : 0;
+                        const selB = b.portfolioId === selectedPortfolioId ? 2 : 0;
+                        const topA = a.trustRank !== null && a.trustRank <= 5 ? 1 : 0;
+                        const topB = b.trustRank !== null && b.trustRank <= 5 ? 1 : 0;
+                        return topA + selA - (topB + selB);
+                    })
+                    .map((curve) => (
+                        <ArenaCurveSvg
+                            key={curve.portfolioId}
+                            curve={curve}
+                            fullPoints={
+                                showSubSession ? payload.excessSeries[curve.portfolioId] : undefined
+                            }
+                            playheadProgress={effectiveProgress}
+                            clipPathId={clipActive ? clipId : undefined}
+                            dateToIndex={dateToIndex}
+                            xForIndex={xForIndex}
+                            yForValue={yForValue}
+                            selectedPortfolioId={selectedPortfolioId}
+                            isSwapDwelling={isSwapDwelling}
+                            svgWidth={svgWidth}
+                        />
+                    ))}
             </g>
 
             <line

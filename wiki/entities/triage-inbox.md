@@ -131,6 +131,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `apps/web/src/features/leaderboard/lib/arena-timeline.ts`:26 — palette slot 5 (`#6b3fa0`) uses `swatchClass: 'bg-ink'` (`#1e1b2e`) instead of a matching swatch color (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from line 26).
 - [ ] `apps/web/src/features/leaderboard/components/ArenaChartSvg.tsx`:671 — `liveSpyPct` readout rect (`x=50`, `width=142`) extends past `svgWidth - PAD_RIGHT` at 320px (`svgWidth` ~220, plot edge 154) (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from lines 669-676).
 - [ ] `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx`:68 — uses `<fieldset>` + `<Button aria-pressed>` toggle instead of `SegmentedControl` per `design-spec.md` §6.3 (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from lines 68-75).
+- [ ] `apps/web/src/routes/__root.tsx`:306 — at 360px mobile viewport, the global topbar clips `Lab` to `L` before `Login` (noticed 2026-12-24 during `feat/cohort-distribution-dotplot`; observed in 360px live screenshot).
 
 ## Related
 

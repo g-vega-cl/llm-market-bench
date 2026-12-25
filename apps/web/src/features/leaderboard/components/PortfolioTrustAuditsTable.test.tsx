@@ -1,5 +1,5 @@
 import type { ArenaPortfolioMeta, PortfolioTrustAudit } from '@llm-market-bench/database';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type * as React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { PortfolioTrustAuditsTable } from './PortfolioTrustAuditsTable';
@@ -136,17 +136,18 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.queryByRole('button', { name: 'Trustworthy' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Excess Return' })).not.toBeInTheDocument();
 
+        const table = screen.getByRole('table');
         const gateSelect = screen.getByLabelText('Filter by verdict gate');
         fireEvent.change(gateSelect, { target: { value: 'NO EDGE' } });
-        expect(screen.queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
-        expect(screen.getByText('Sys Sector Uncorr 7d')).toBeInTheDocument();
+        expect(within(table).queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
+        expect(within(table).getByText('Sys Sector Uncorr 7d')).toBeInTheDocument();
 
         fireEvent.change(gateSelect, { target: { value: 'ALL' } });
         fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
-        expect(screen.getByText('Gemini (flash-lite)')).toBeInTheDocument();
-        expect(screen.queryByText('Sys Sector Uncorr 7d')).not.toBeInTheDocument();
+        expect(within(table).getByText('Gemini (flash-lite)')).toBeInTheDocument();
+        expect(within(table).queryByText('Sys Sector Uncorr 7d')).not.toBeInTheDocument();
 
-        fireEvent.click(screen.getByText('42 sessions'));
+        fireEvent.click(within(table).getByText('42 sessions'));
         expect(mockNavigate).toHaveBeenCalledWith({
             to: '/portfolios/$portfolioId',
             params: { portfolioId: 'p1' },
@@ -322,25 +323,26 @@ describe('PortfolioTrustAuditsTable', () => {
             />,
         );
 
+        const table = screen.getByRole('table');
         // 7 audits minus 1 archived = 6 rows (incl. the no-meta row).
         expect(screen.getByRole('option', { name: 'All verdicts (6)' })).toBeInTheDocument();
-        expect(screen.queryByText('Archived DeepSeek')).not.toBeInTheDocument();
-        expect(screen.queryByText('38f1d477')).not.toBeInTheDocument();
+        expect(within(table).queryByText('Archived DeepSeek')).not.toBeInTheDocument();
+        expect(within(table).queryByText('38f1d477')).not.toBeInTheDocument();
         // No-meta row keeps its full id, never an 8-char slice, and counts as System.
-        expect(screen.getByText('a1b2c3d4-0000-4000-8000-000000000009')).toBeInTheDocument();
+        expect(within(table).getByText('a1b2c3d4-0000-4000-8000-000000000009')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
-        expect(screen.getByText('Gemini (flash-lite)')).toBeInTheDocument();
-        expect(screen.queryByText('Live Spy Trader')).not.toBeInTheDocument();
-        expect(screen.queryByText('Lin Renko Agent Deepseek Flash')).not.toBeInTheDocument();
-        expect(screen.queryByText('Claude Haiku 4.5')).not.toBeInTheDocument();
+        expect(within(table).getByText('Gemini (flash-lite)')).toBeInTheDocument();
+        expect(within(table).queryByText('Live Spy Trader')).not.toBeInTheDocument();
+        expect(within(table).queryByText('Lin Renko Agent Deepseek Flash')).not.toBeInTheDocument();
+        expect(within(table).queryByText('Claude Haiku 4.5')).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'System' }));
-        expect(screen.queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
-        expect(screen.getByText('Live Spy Trader')).toBeInTheDocument();
-        expect(screen.getByText('Lin Renko Agent Deepseek Flash')).toBeInTheDocument();
-        expect(screen.getByText('Claude Haiku 4.5')).toBeInTheDocument();
-        expect(screen.getAllByText('System · 28 trades').length).toBe(5);
+        expect(within(table).queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
+        expect(within(table).getByText('Live Spy Trader')).toBeInTheDocument();
+        expect(within(table).getByText('Lin Renko Agent Deepseek Flash')).toBeInTheDocument();
+        expect(within(table).getByText('Claude Haiku 4.5')).toBeInTheDocument();
+        expect(within(table).getAllByText('System · 28 trades').length).toBe(5);
     });
 
     it('uses isArenaEligible for the Arena bar count and filter', () => {
@@ -402,13 +404,14 @@ describe('PortfolioTrustAuditsTable', () => {
             />,
         );
 
+        const table = screen.getByRole('table');
         expect(screen.getByRole('option', { name: 'Arena bar (1)' })).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText('Filter by verdict gate'), {
             target: { value: 'CLEARED' },
         });
-        expect(screen.getByText('Eligible Bot')).toBeInTheDocument();
-        expect(screen.queryByText('Low Match Bot')).not.toBeInTheDocument();
-        expect(screen.queryByText('Collecting Bot')).not.toBeInTheDocument();
+        expect(within(table).getByText('Eligible Bot')).toBeInTheDocument();
+        expect(within(table).queryByText('Low Match Bot')).not.toBeInTheDocument();
+        expect(within(table).queryByText('Collecting Bot')).not.toBeInTheDocument();
     });
 
     it('renders equal-width category chips and uniform-height sort headers', () => {
@@ -463,12 +466,74 @@ describe('PortfolioTrustAuditsTable', () => {
         );
         expect(badgeTexts).toEqual(['PROMOTED', 'DECAYING']);
 
-        const row = screen.getByText('Collecting Bot').closest('tr');
+        const table = screen.getByRole('table');
+        const row = within(table).getByText('Collecting Bot').closest('tr');
         if (!row) throw new Error('Expected row for Collecting Bot');
         fireEvent.keyDown(row, { key: 'Enter' });
         expect(mockNavigate).toHaveBeenCalledWith({
             to: '/portfolios/$portfolioId',
             params: { portfolioId: 'pCollecting' },
         });
+    });
+
+    it('syncs the cohort distribution dot plot with filters and highlights the selected table row', () => {
+        const audits = {
+            p1: makeAudit({
+                portfolio_id: 'p1',
+                verdict: 'PROMOTED',
+                live_days: 80,
+                total_trades: 30,
+                alpaca_match_pct: 99,
+                excess_return_pct: 14.2,
+            }),
+            p2: makeAudit({
+                portfolio_id: 'p2',
+                verdict: 'NO EDGE',
+                live_days: 75,
+                total_trades: 22,
+                alpaca_match_pct: 97,
+                excess_return_pct: -3.4,
+            }),
+        };
+
+        render(
+            <PortfolioTrustAuditsTable
+                trustAudits={audits}
+                portfoliosMeta={METAS}
+                leaderboardRows={[]}
+            />,
+        );
+
+        const table = screen.getByRole('table');
+        const plot = screen.getByTestId('cohort-distribution-svg');
+        // Plot sits above the table inside #trust-audits.
+        expect(plot.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        // Defaults to highest-excess portfolio (p1) and highlights its row.
+        expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Gemini (flash-lite)');
+        const p1Row = within(table).getByText('Gemini (flash-lite)').closest('tr');
+        const p2Row = within(table).getByText('Sys Sector Uncorr 7d').closest('tr');
+        expect(p1Row).toHaveAttribute('data-selected', 'true');
+        expect(p1Row).toHaveClass('bg-parchment');
+        expect(p2Row).not.toHaveAttribute('data-selected', 'true');
+
+        // Clicking dot p2 updates readout and moves table row highlight to p2.
+        fireEvent.click(screen.getByTestId('cohort-dot-p2'));
+        expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Sys Sector Uncorr 7d');
+        expect(p2Row).toHaveAttribute('data-selected', 'true');
+        expect(p1Row).not.toHaveAttribute('data-selected', 'true');
+
+        // Filtering to LLMs drops p2 and resets selection to remaining leader p1.
+        fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
+        expect(screen.queryByTestId('cohort-dot-p2')).not.toBeInTheDocument();
+        expect(screen.getByTestId('cohort-dot-p1')).toBeInTheDocument();
+        expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Gemini (flash-lite)');
+        expect(screen.getByText('1 of 1 beating SPY')).toBeInTheDocument();
+
+        // Empty filter hides the dot plot cleanly.
+        fireEvent.change(screen.getByLabelText('Filter by verdict gate'), {
+            target: { value: 'COLLECTING DATA' },
+        });
+        expect(screen.queryByTestId('cohort-distribution-svg')).not.toBeInTheDocument();
     });
 });

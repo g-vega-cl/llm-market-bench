@@ -22,6 +22,11 @@ import { isLlmOwnerId } from '~/config/models';
 import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
 import { isArenaEligible, rankTrustAudits, VERDICT_TIER } from '../lib/arena-timeline';
 import { getModelDisplayInfo } from '../lib/model-helper';
+import {
+    CohortDistributionPlot,
+    type CohortDotItem,
+    summarizeCohortDistribution,
+} from './CohortDistributionPlot';
 
 type AuditGateFilter = 'ALL' | 'CLEARED' | 'NO EDGE' | 'COLLECTING DATA' | 'PROMOTED';
 type CategoryFilter = 'all' | LeaderboardEntityType;
@@ -153,9 +158,11 @@ function formatSignedPct(value: number): string {
 
 function AuditTableRow({
     item,
+    isSelected,
     onOpen,
 }: {
     item: EnrichedAuditRow;
+    isSelected: boolean;
     onOpen: (portfolioId: string) => void;
 }) {
     const { audit, name, categoryLabel } = item;
@@ -172,7 +179,10 @@ function AuditTableRow({
     return (
         <TableRow
             tabIndex={0}
-            className="cursor-pointer active:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            data-selected={isSelected ? 'true' : undefined}
+            className={`cursor-pointer active:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent${
+                isSelected ? ' bg-parchment' : ''
+            }`}
             onClick={() => onOpen(audit.portfolio_id)}
             onKeyDown={handleKeyDown}
         >
@@ -258,6 +268,7 @@ export function PortfolioTrustAuditsTable({
     const navigate = useNavigate();
     const [gateFilter, setGateFilter] = React.useState<AuditGateFilter>('ALL');
     const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>('all');
+    const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
     const [sort, setSort] = React.useState<{
         key: AuditSortKey;
         direction: SortDirection;
@@ -315,6 +326,30 @@ export function PortfolioTrustAuditsTable({
             return directed || (canonicalRank.get(a) ?? 0) - (canonicalRank.get(b) ?? 0);
         });
     }, [enrichedRows, categoryFilter, gateFilter, sort]);
+
+    const cohortItems = React.useMemo<CohortDotItem[]>(
+        () =>
+            filteredRows.map((item) => ({
+                portfolioId: item.audit.portfolio_id,
+                name: item.name,
+                categoryLabel: item.categoryLabel,
+                excessReturnPct: item.audit.excess_return_pct,
+                liveDays: item.audit.live_days,
+                verdict: item.audit.verdict,
+                isEligible: isArenaEligible(item.audit),
+            })),
+        [filteredRows],
+    );
+
+    const activeSelectedId = React.useMemo(() => {
+        if (
+            selectedPortfolioId &&
+            cohortItems.some((item) => item.portfolioId === selectedPortfolioId)
+        ) {
+            return selectedPortfolioId;
+        }
+        return summarizeCohortDistribution(cohortItems).leaderId;
+    }, [cohortItems, selectedPortfolioId]);
 
     const gateOptions: Array<{ value: AuditGateFilter; label: string }> = [
         { value: 'ALL', label: `All verdicts (${counts.all})` },
@@ -381,6 +416,12 @@ export function PortfolioTrustAuditsTable({
                 </div>
             </div>
 
+            <CohortDistributionPlot
+                items={cohortItems}
+                selectedPortfolioId={activeSelectedId}
+                onSelectPortfolio={setSelectedPortfolioId}
+            />
+
             <div className="paper-card rounded overflow-x-auto min-w-0">
                 <Table>
                     <TableHeader>
@@ -430,6 +471,7 @@ export function PortfolioTrustAuditsTable({
                                 <AuditTableRow
                                     key={item.audit.portfolio_id}
                                     item={item}
+                                    isSelected={item.audit.portfolio_id === activeSelectedId}
                                     onOpen={(portfolioId) => {
                                         void navigate({
                                             to: '/portfolios/$portfolioId',

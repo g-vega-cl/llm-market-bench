@@ -12,9 +12,9 @@ import {
     Table,
     TableBody,
     TableCell,
-    TableHead,
     TableHeader,
     TableRow,
+    TableSortHead,
 } from '@llm-market-bench/ui-design-system';
 import { Link, useNavigate } from '@tanstack/react-router';
 import * as React from 'react';
@@ -22,11 +22,7 @@ import { isLlmOwnerId } from '~/config/models';
 import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
 import { isArenaEligible, rankTrustAudits, VERDICT_TIER } from '../lib/arena-timeline';
 import { getModelDisplayInfo } from '../lib/model-helper';
-import {
-    CohortDistributionPlot,
-    type CohortDotItem,
-    summarizeCohortDistribution,
-} from './CohortDistributionPlot';
+import { summarizeCohortDistribution } from './CohortDistributionPlot';
 
 type AuditGateFilter = 'ALL' | 'CLEARED' | 'NO EDGE' | 'COLLECTING DATA' | 'PROMOTED';
 type CategoryFilter = 'all' | LeaderboardEntityType;
@@ -36,19 +32,40 @@ type SortDirection = 'asc' | 'desc';
 interface AuditSortColumn {
     key: AuditSortKey;
     label: string;
+    sublabel?: string;
     align: 'left' | 'right';
     defaultDirection: SortDirection;
+    sticky?: boolean;
 }
 
 const AUDIT_SORT_COLUMNS: AuditSortColumn[] = [
-    { key: 'name', label: 'Portfolio / Model', align: 'left', defaultDirection: 'asc' },
+    {
+        key: 'name',
+        label: 'Portfolio / Model',
+        align: 'left',
+        defaultDirection: 'asc',
+        sticky: true,
+    },
     { key: 'live_days', label: 'Live sessions', align: 'right', defaultDirection: 'desc' },
     { key: 'excess', label: 'Excess vs SPY', align: 'right', defaultDirection: 'desc' },
-    { key: 'p_seq', label: "Chance it's luck (p_seq)", align: 'right', defaultDirection: 'desc' },
-    { key: 'q_bh', label: 'Adjusted chance (q_bh)', align: 'right', defaultDirection: 'desc' },
+    {
+        key: 'p_seq',
+        label: "Chance it's luck",
+        sublabel: 'p_seq',
+        align: 'right',
+        defaultDirection: 'desc',
+    },
+    {
+        key: 'q_bh',
+        label: 'Adjusted chance',
+        sublabel: 'q_bh',
+        align: 'right',
+        defaultDirection: 'desc',
+    },
     {
         key: 'match',
-        label: 'Independent ledger (since Dec 14)',
+        label: 'Independent ledger',
+        sublabel: 'since Dec 14',
         align: 'right',
         defaultDirection: 'desc',
     },
@@ -75,19 +92,14 @@ function auditSortValue(item: EnrichedAuditRow, key: AuditSortKey): number | str
     }
 }
 
-function sortGlyph(direction: SortDirection | null): string {
-    if (direction === 'asc') return '↑';
-    if (direction === 'desc') return '↓';
-    return '↕';
-}
-
 interface PortfolioTrustAuditsTableProps {
     trustAudits: Record<string, PortfolioTrustAudit>;
     portfoliosMeta: Record<string, ArenaPortfolioMeta>;
     leaderboardRows: LLMLeaderboardRow[];
+    selectedPortfolioId?: string | null;
 }
 
-interface EnrichedAuditRow {
+export interface EnrichedAuditRow {
     audit: PortfolioTrustAudit;
     name: string;
     entityType: LeaderboardEntityType;
@@ -101,7 +113,7 @@ function classifyOwner(ownerId: string): Pick<EnrichedAuditRow, 'entityType' | '
         : { entityType: 'system', categoryLabel: 'System' };
 }
 
-function buildEnrichedAuditRows(
+export function buildEnrichedAuditRows(
     trustAudits: Record<string, PortfolioTrustAudit>,
     portfoliosMeta: Record<string, ArenaPortfolioMeta>,
     leaderboardRows: LLMLeaderboardRow[],
@@ -186,13 +198,13 @@ function AuditTableRow({
             onClick={() => onOpen(audit.portfolio_id)}
             onKeyDown={handleKeyDown}
         >
-            <TableCell>
+            <TableCell sticky>
                 <div className="flex flex-col gap-1 min-w-0">
                     <Link
                         to="/portfolios/$portfolioId"
                         params={{ portfolioId: audit.portfolio_id }}
                         onClick={(e) => e.stopPropagation()}
-                        className="text-sm font-bold text-ink hover:text-accent hover:underline truncate"
+                        className="text-sm font-bold text-ink hover:text-accent hover:underline leading-5"
                     >
                         {name}
                     </Link>
@@ -264,11 +276,11 @@ export function PortfolioTrustAuditsTable({
     trustAudits,
     portfoliosMeta,
     leaderboardRows,
+    selectedPortfolioId = null,
 }: PortfolioTrustAuditsTableProps) {
     const navigate = useNavigate();
     const [gateFilter, setGateFilter] = React.useState<AuditGateFilter>('ALL');
     const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>('all');
-    const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
     const [sort, setSort] = React.useState<{
         key: AuditSortKey;
         direction: SortDirection;
@@ -327,8 +339,14 @@ export function PortfolioTrustAuditsTable({
         });
     }, [enrichedRows, categoryFilter, gateFilter, sort]);
 
-    const cohortItems = React.useMemo<CohortDotItem[]>(
-        () =>
+    const activeSelectedId = React.useMemo(() => {
+        if (
+            selectedPortfolioId &&
+            filteredRows.some((item) => item.audit.portfolio_id === selectedPortfolioId)
+        ) {
+            return selectedPortfolioId;
+        }
+        return summarizeCohortDistribution(
             filteredRows.map((item) => ({
                 portfolioId: item.audit.portfolio_id,
                 name: item.name,
@@ -338,18 +356,8 @@ export function PortfolioTrustAuditsTable({
                 verdict: item.audit.verdict,
                 isEligible: isArenaEligible(item.audit),
             })),
-        [filteredRows],
-    );
-
-    const activeSelectedId = React.useMemo(() => {
-        if (
-            selectedPortfolioId &&
-            cohortItems.some((item) => item.portfolioId === selectedPortfolioId)
-        ) {
-            return selectedPortfolioId;
-        }
-        return summarizeCohortDistribution(cohortItems).leaderId;
-    }, [cohortItems, selectedPortfolioId]);
+        ).leaderId;
+    }, [filteredRows, selectedPortfolioId]);
 
     const gateOptions: Array<{ value: AuditGateFilter; label: string }> = [
         { value: 'ALL', label: `All verdicts (${counts.all})` },
@@ -416,74 +424,50 @@ export function PortfolioTrustAuditsTable({
                 </div>
             </div>
 
-            <CohortDistributionPlot
-                items={cohortItems}
-                selectedPortfolioId={activeSelectedId}
-                onSelectPortfolio={setSelectedPortfolioId}
-            />
-
-            <div className="paper-card rounded overflow-x-auto min-w-0">
-                <Table>
-                    <TableHeader>
-                        <TableRow isHoverable={false}>
-                            {AUDIT_SORT_COLUMNS.map((column) => {
-                                const activeDirection =
-                                    sort?.key === column.key ? sort.direction : null;
-                                return (
-                                    <TableHead
-                                        key={column.key}
-                                        align={column.align}
-                                        aria-sort={
-                                            activeDirection === null
-                                                ? 'none'
-                                                : activeDirection === 'asc'
-                                                  ? 'ascending'
-                                                  : 'descending'
-                                        }
-                                    >
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            colorScheme="neutral"
-                                            onClick={() => handleSort(column)}
-                                            className="select-none w-full h-22"
-                                        >
-                                            <span className="leading-tight">{column.label}</span>
-                                            <span aria-hidden="true">
-                                                {sortGlyph(activeDirection)}
-                                            </span>
-                                        </Button>
-                                    </TableHead>
-                                );
-                            })}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {filteredRows.length === 0 ? (
-                            <TableRow isHoverable={false}>
-                                <TableCell colSpan={7} align="center" tone="muted">
-                                    No audited portfolios match this filter.
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredRows.map((item) => (
-                                <AuditTableRow
-                                    key={item.audit.portfolio_id}
-                                    item={item}
-                                    isSelected={item.audit.portfolio_id === activeSelectedId}
-                                    onOpen={(portfolioId) => {
-                                        void navigate({
-                                            to: '/portfolios/$portfolioId',
-                                            params: { portfolioId },
-                                        });
-                                    }}
+            <Table>
+                <TableHeader>
+                    <TableRow isHoverable={false}>
+                        {AUDIT_SORT_COLUMNS.map((column) => {
+                            const activeDirection =
+                                sort?.key === column.key ? sort.direction : null;
+                            return (
+                                <TableSortHead
+                                    key={column.key}
+                                    align={column.align}
+                                    label={column.label}
+                                    sublabel={column.sublabel}
+                                    sortDirection={activeDirection}
+                                    sticky={column.sticky}
+                                    onSort={() => handleSort(column)}
                                 />
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+                            );
+                        })}
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {filteredRows.length === 0 ? (
+                        <TableRow isHoverable={false}>
+                            <TableCell colSpan={7} align="center" tone="muted">
+                                No audited portfolios match this filter.
+                            </TableCell>
+                        </TableRow>
+                    ) : (
+                        filteredRows.map((item) => (
+                            <AuditTableRow
+                                key={item.audit.portfolio_id}
+                                item={item}
+                                isSelected={item.audit.portfolio_id === activeSelectedId}
+                                onOpen={(portfolioId) => {
+                                    void navigate({
+                                        to: '/portfolios/$portfolioId',
+                                        params: { portfolioId },
+                                    });
+                                }}
+                            />
+                        ))
+                    )}
+                </TableBody>
+            </Table>
         </section>
     );
 }

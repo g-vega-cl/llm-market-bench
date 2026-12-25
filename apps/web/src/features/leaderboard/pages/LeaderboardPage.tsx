@@ -11,13 +11,22 @@ import * as React from 'react';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
 import { ArenaChartPanel } from '../components/ArenaChartPanel';
 import { ArenaReceiptsTape } from '../components/ArenaReceiptsTape';
+import {
+    CohortDistributionPlot,
+    type CohortDotItem,
+    summarizeCohortDistribution,
+} from '../components/CohortDistributionPlot';
 import { HomepageHeaderBar } from '../components/HomepageHeaderBar';
 import { LeaderboardReceiptsStrip } from '../components/LeaderboardReceiptsStrip';
-import { PortfolioTrustAuditsTable } from '../components/PortfolioTrustAuditsTable';
+import {
+    buildEnrichedAuditRows,
+    PortfolioTrustAuditsTable,
+} from '../components/PortfolioTrustAuditsTable';
 import {
     buildAlignedSpyReturnSeries,
     buildArenaFrame,
     buildFallbackArenaPayload,
+    isArenaEligible,
 } from '../lib/arena-timeline';
 
 interface LeaderboardPageProps {
@@ -185,6 +194,37 @@ export function LeaderboardPage({
     const [isSwapDwelling, setIsSwapDwelling] = React.useState<boolean>(false);
     const [tapeMode, setTapeMode] = React.useState<'playhead' | 'latest'>('playhead');
     const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
+    const [selectedAuditPortfolioId, setSelectedAuditPortfolioId] = React.useState<string | null>(
+        null,
+    );
+
+    const cohortItems = React.useMemo<CohortDotItem[]>(
+        () =>
+            buildEnrichedAuditRows(
+                initialTrustAudits,
+                arenaPayload.portfolios,
+                initialData?.rows ?? [],
+            ).map((item) => ({
+                portfolioId: item.audit.portfolio_id,
+                name: item.name,
+                categoryLabel: item.categoryLabel,
+                excessReturnPct: item.audit.excess_return_pct,
+                liveDays: item.audit.live_days,
+                verdict: item.audit.verdict,
+                isEligible: isArenaEligible(item.audit),
+            })),
+        [initialTrustAudits, arenaPayload.portfolios, initialData?.rows],
+    );
+
+    const activeAuditPortfolioId = React.useMemo(() => {
+        if (
+            selectedAuditPortfolioId &&
+            cohortItems.some((item) => item.portfolioId === selectedAuditPortfolioId)
+        ) {
+            return selectedAuditPortfolioId;
+        }
+        return summarizeCohortDistribution(cohortItems).leaderId;
+    }, [cohortItems, selectedAuditPortfolioId]);
 
     const progressRef = React.useRef<number>(finalIndex);
     const phaseRef = React.useRef<PlaybackPhase>({ kind: 'sweep' });
@@ -289,6 +329,12 @@ export function LeaderboardPage({
             >
                 <HomepageHeaderBar stats={initialHeaderStats} />
 
+                <CohortDistributionPlot
+                    items={cohortItems}
+                    selectedPortfolioId={activeAuditPortfolioId}
+                    onSelectPortfolio={setSelectedAuditPortfolioId}
+                />
+
                 <div className="flex flex-wrap items-stretch gap-6 min-w-0 w-full">
                     <div className="w-full flex-[7] basis-96 min-w-0 flex flex-col">
                         <ArenaChartPanel
@@ -322,6 +368,7 @@ export function LeaderboardPage({
                     trustAudits={initialTrustAudits}
                     portfoliosMeta={arenaPayload.portfolios}
                     leaderboardRows={initialData?.rows ?? []}
+                    selectedPortfolioId={activeAuditPortfolioId}
                 />
 
                 <section

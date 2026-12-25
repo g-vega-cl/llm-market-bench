@@ -126,9 +126,12 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(screen.getByText('42 sessions')).toBeInTheDocument();
         expect(screen.queryByText('42 / 163d')).not.toBeInTheDocument();
         expect(screen.queryByText('Live / Needed')).not.toBeInTheDocument();
-        expect(screen.getByText("Chance it's luck (p_seq)")).toBeInTheDocument();
-        expect(screen.getByText('Adjusted chance (q_bh)')).toBeInTheDocument();
-        expect(screen.getByText('Independent ledger (since Dec 14)')).toBeInTheDocument();
+        expect(screen.getByText("Chance it's luck")).toBeInTheDocument();
+        expect(screen.getByText('p_seq')).toBeInTheDocument();
+        expect(screen.getByText('Adjusted chance')).toBeInTheDocument();
+        expect(screen.getByText('q_bh')).toBeInTheDocument();
+        expect(screen.getByText('Independent ledger')).toBeInTheDocument();
+        expect(screen.getByText('since Dec 14')).toBeInTheDocument();
         expect(screen.getAllByText('74% matched')).toHaveLength(2);
         expect(screen.getAllByText('all-time 74%')).toHaveLength(2);
         expect(screen.queryByText(/Alpaca/)).not.toBeInTheDocument();
@@ -241,13 +244,13 @@ describe('PortfolioTrustAuditsTable', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Live sessions' }));
         expect(renderedRowNames()).toEqual(['Delta', 'Beta', 'Alpha', 'Gamma']);
 
-        fireEvent.click(screen.getByRole('button', { name: "Chance it's luck (p_seq)" }));
+        fireEvent.click(screen.getByRole('button', { name: "Chance it's luck p_seq" }));
         expect(renderedRowNames()).toEqual(['Gamma', 'Delta', 'Beta', 'Alpha']);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Adjusted chance (q_bh)' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Adjusted chance q_bh' }));
         expect(renderedRowNames()).toEqual(['Delta', 'Gamma', 'Beta', 'Alpha']);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Independent ledger (since Dec 14)' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Independent ledger since Dec 14' }));
         expect(renderedRowNames()).toEqual(['Alpha', 'Gamma', 'Beta', 'Delta']);
     });
 
@@ -414,7 +417,7 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(within(table).queryByText('Collecting Bot')).not.toBeInTheDocument();
     });
 
-    it('renders equal-width category chips and uniform-height sort headers', () => {
+    it('renders equal-width category chips and flush sticky sort headers', () => {
         render(
             <PortfolioTrustAuditsTable
                 trustAudits={{ p1: makeAudit({}) }}
@@ -434,8 +437,11 @@ describe('PortfolioTrustAuditsTable', () => {
             .filter((button) => button.closest('thead') !== null);
         expect(headers).toHaveLength(7);
         for (const header of headers) {
-            expect(header).toHaveClass('w-full', 'h-22');
+            expect(header).toHaveClass('w-full', 'min-h-14', 'whitespace-nowrap');
+            expect(header.className).not.toContain('h-22');
+            expect(header.className).not.toContain('border-rule');
         }
+        expect(headers[0].closest('th')).toHaveClass('sticky', 'left-0', 'border-r');
     });
 
     it('renders badges only for PROMOTED/DECAYING verdicts and supports Enter key row navigation', () => {
@@ -476,7 +482,7 @@ describe('PortfolioTrustAuditsTable', () => {
         });
     });
 
-    it('syncs the cohort distribution dot plot with filters and highlights the selected table row', () => {
+    it('highlights the selectedPortfolioId row and falls back to the filtered leader', () => {
         const audits = {
             p1: makeAudit({
                 portfolio_id: 'p1',
@@ -501,39 +507,24 @@ describe('PortfolioTrustAuditsTable', () => {
                 trustAudits={audits}
                 portfoliosMeta={METAS}
                 leaderboardRows={[]}
+                selectedPortfolioId="p2"
             />,
         );
 
         const table = screen.getByRole('table');
-        const plot = screen.getByTestId('cohort-distribution-svg');
-        // Plot sits above the table inside #trust-audits.
-        expect(plot.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByTestId('cohort-distribution-svg')).not.toBeInTheDocument();
 
-        // Defaults to highest-excess portfolio (p1) and highlights its row.
-        expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Gemini (flash-lite)');
         const p1Row = within(table).getByText('Gemini (flash-lite)').closest('tr');
         const p2Row = within(table).getByText('Sys Sector Uncorr 7d').closest('tr');
-        expect(p1Row).toHaveAttribute('data-selected', 'true');
-        expect(p1Row).toHaveClass('bg-parchment');
-        expect(p2Row).not.toHaveAttribute('data-selected', 'true');
-
-        // Clicking dot p2 updates readout and moves table row highlight to p2.
-        fireEvent.click(screen.getByTestId('cohort-dot-p2'));
-        expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Sys Sector Uncorr 7d');
         expect(p2Row).toHaveAttribute('data-selected', 'true');
+        expect(p2Row).toHaveClass('bg-parchment');
         expect(p1Row).not.toHaveAttribute('data-selected', 'true');
 
-        // Filtering to LLMs drops p2 and resets selection to remaining leader p1.
+        // Filtering to LLMs drops p2 and falls back to remaining leader p1.
         fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
-        expect(screen.queryByTestId('cohort-dot-p2')).not.toBeInTheDocument();
-        expect(screen.getByTestId('cohort-dot-p1')).toBeInTheDocument();
-        expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Gemini (flash-lite)');
-        expect(screen.getByText('1 of 1 beating SPY')).toBeInTheDocument();
-
-        // Empty filter hides the dot plot cleanly.
-        fireEvent.change(screen.getByLabelText('Filter by verdict gate'), {
-            target: { value: 'COLLECTING DATA' },
-        });
-        expect(screen.queryByTestId('cohort-distribution-svg')).not.toBeInTheDocument();
+        expect(within(table).getByText('Gemini (flash-lite)').closest('tr')).toHaveAttribute(
+            'data-selected',
+            'true',
+        );
     });
 });

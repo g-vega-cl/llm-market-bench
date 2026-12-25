@@ -256,6 +256,15 @@ describe('LeaderboardPage live Top-5 arena', () => {
         expect(
             screen.getByRole('heading', { level: 1, name: 'Can AI outperform the market?' }),
         ).toBeInTheDocument();
+        const cohortPlot = screen.getByTestId('cohort-distribution-card');
+        const chartHeading = screen.getByRole('heading', {
+            level: 2,
+            name: '180D Top 5 Trustworthy vs SPY',
+        });
+        expect(
+            cohortPlot.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Gemini 3.5 Flash Lite');
         expect(screen.queryByText(/Alpaca paper accounts vs SPY/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/real capital/i)).not.toBeInTheDocument();
         expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('Best +13.62%');

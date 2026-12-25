@@ -19,6 +19,7 @@ import {
     TableHead,
     TableHeader,
     TableRow,
+    TableSortHead,
 } from '@llm-market-bench/ui-design-system';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -170,6 +171,46 @@ describe('Editorial Design Standardization', () => {
         expect(screen.getByRole('cell', { name: '+12.4%' }).className).toContain('text-pine');
         expect(screen.getByRole('cell', { name: '-4.2%' }).className).toContain('text-terracotta');
         expect(screen.getByTestId('inactive-row')).toHaveAttribute('data-inactive', 'true');
+    });
+
+    it('TableSortHead renders flush stone header with aria-sort, sublabel, and active underline', () => {
+        const onSort = vi.fn();
+        render(
+            <Table>
+                <TableHeader>
+                    <TableRow isHoverable={false}>
+                        <TableSortHead
+                            label="Portfolio / Model"
+                            sticky
+                            sortDirection={null}
+                            onSort={onSort}
+                        />
+                        <TableSortHead
+                            align="right"
+                            label="Chance it's luck"
+                            sublabel="p_seq"
+                            sortDirection="asc"
+                            onSort={onSort}
+                        />
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    <TableRow>
+                        <TableCell sticky>Alpha</TableCell>
+                        <TableCell numeric>0.042</TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>,
+        );
+        const nameTh = screen.getByText('Portfolio / Model').closest('th');
+        const luckTh = screen.getByText("Chance it's luck").closest('th');
+        expect(nameTh).toHaveAttribute('aria-sort', 'none');
+        expect(nameTh).toHaveClass('sticky', 'left-0', 'border-r');
+        expect(luckTh).toHaveAttribute('aria-sort', 'ascending');
+        expect(luckTh).toHaveClass('bg-parchment', 'border-b-2', 'border-ink');
+        expect(screen.getByText('p_seq')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: "Chance it's luck p_seq" }));
+        expect(onSort).toHaveBeenCalledTimes(1);
     });
 
     it('SubHeading renders hairline divider with rule token', () => {

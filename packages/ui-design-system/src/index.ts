@@ -61,6 +61,8 @@ export type {
     TableHeadProps,
     TableProps,
     TableRowProps,
+    TableSortDirection,
+    TableSortHeadProps,
 } from './primitives/Table';
 export {
     TABLE_CELL_TONES,
@@ -70,4 +72,5 @@ export {
     TableHead,
     TableHeader,
     TableRow,
+    TableSortHead,
 } from './primitives/Table';

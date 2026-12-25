@@ -136,6 +136,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx`:143 — `computeSwapSessionIndices` checks set differences across all plotted portfolios rather than top-5 rotation, so swap-dwell only fires on universe changes (noticed 2026-12-25 during `feat/all-portfolios-arena-header`; not yet reproduced).
 - [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/components/PortfolioTrustAuditsTable.tsx`:367-375 — the verdict filter has no `DECAYING` option even though rows can render the `DECAYING` badge (noticed 2026-12-25 during `feat/rename-unproven`; read from the code, not yet reproduced).
 - [ ] [UNVERIFIED] `apps/engine/execution/market_cache.py`:173 — `get_history(ticker, days)` requires `len >= days * 0.7`, which always misses for US trading days (`~252/365 = 0.6904`) on multi-month fetches such as `420`/`820` calendar days (noticed 2026-12-25 during `feat/allocation-books`; cold review finding, not modified).
+- [ ] [UNVERIFIED] `wiki/entities/leaderboard.md`:34 — the Header micro-bar entry still names `Can AI outperform the market?` as the h1 while `HomepageHeaderBar` renders the sr-only h1 `Benchify Live Portfolio Arena`, and still calls the cohort label's sr-only prefix `Arena-eligible cohort: ` while the component uses `Active portfolios: ` (noticed 2026-12-25 during `feat/homepage-header-layout`; read from the wiki line and component, not reproduced).
 
 ## Related
 

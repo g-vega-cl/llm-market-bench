@@ -173,12 +173,15 @@ describe('CohortDistributionPlot component', () => {
         expect(collectCircle).toHaveAttribute('stroke', '#166534');
         expect(lossCircle).toHaveAttribute('fill', '#b8371f');
 
-        // In-flow readout bar displays selected portfolio with dossier link.
+        // In-flow readout bar displays selected portfolio with a left-aligned dossier link.
         const readout = screen.getByTestId('cohort-dot-readout');
         expect(readout).toHaveTextContent('Gemini Pro');
         expect(readout).toHaveTextContent('+12.40% vs SPY');
         expect(readout).toHaveTextContent('84 sessions');
-        expect(readout.querySelector('a')).toHaveAttribute('href', '/portfolios/p-win');
+        expect(readout).not.toHaveClass('justify-between');
+        const dossierLink = readout.querySelector('a');
+        expect(dossierLink).toHaveAttribute('href', '/portfolios/p-win');
+        expect(dossierLink).not.toHaveClass('ml-auto');
         expect(screen.getByTestId('cohort-dot-p-loss')).toHaveAttribute(
             'aria-label',
             'Llama Scout, -5.30% vs SPY, UNPROVEN',

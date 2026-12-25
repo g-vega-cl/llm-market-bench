@@ -87,17 +87,23 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                     {cohortLabel}
                 </span>
 
-                {metrics.map((metric) => (
-                    <span
-                        key={`${metric.label}-${windowDays}`}
-                        className={`whitespace-nowrap tabular-nums${statSwapClass}`}
-                    >
-                        {metric.label}{' '}
-                        <span className={toneClass(metric.value)}>
-                            {formatSignedPct(metric.value)}
+                {/* One flex item so wrapped rows keep Best/Avg/Med together instead of splitting them around the basis label. */}
+                <span
+                    data-testid="homepage-header-metrics"
+                    className="inline-flex items-center gap-x-4"
+                >
+                    {metrics.map((metric) => (
+                        <span
+                            key={`${metric.label}-${windowDays}`}
+                            className={`whitespace-nowrap tabular-nums${statSwapClass}`}
+                        >
+                            {metric.label}{' '}
+                            <span className={toneClass(metric.value)}>
+                                {formatSignedPct(metric.value)}
+                            </span>
                         </span>
-                    </span>
-                ))}
+                    ))}
+                </span>
 
                 <a
                     href="#trust-audits"

@@ -248,7 +248,7 @@ function CohortReadoutBar({ item }: { item: CohortDotItem }) {
     return (
         <div
             data-testid="cohort-dot-readout"
-            className="paper-slot px-3 py-2 min-h-11 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 min-w-0 font-mono text-xs font-normal"
+            className="paper-slot px-3 py-2 min-h-11 flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0 font-mono text-xs font-normal"
         >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
                 <span className="font-sans text-sm font-bold text-ink truncate">{item.name}</span>
@@ -267,7 +267,7 @@ function CohortReadoutBar({ item }: { item: CohortDotItem }) {
             <Link
                 to="/portfolios/$portfolioId"
                 params={{ portfolioId: item.portfolioId }}
-                className="ml-auto text-xs font-normal text-ink hover:text-accent hover:underline whitespace-nowrap"
+                className="text-xs font-normal text-ink hover:text-accent hover:underline whitespace-nowrap"
             >
                 Open dossier ›
             </Link>

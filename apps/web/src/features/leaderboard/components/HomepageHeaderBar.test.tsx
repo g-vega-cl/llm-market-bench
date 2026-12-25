@@ -174,4 +174,22 @@ describe('HomepageHeaderBar', () => {
         expect(link).toHaveAttribute('href', '#trust-audits');
         expect(link).not.toHaveClass('ml-auto');
     });
+
+    it('keeps Best/Avg/Med in one non-wrapping group outside the basis label', () => {
+        render(<HomepageHeaderBar stats={STATS} />);
+
+        const bar = screen.getByTestId('homepage-header-bar');
+        const group = screen.getByTestId('homepage-header-metrics');
+        expect(group).toHaveClass('inline-flex');
+        expect(group).not.toHaveClass('flex-wrap');
+        expect(group).toHaveTextContent('Best +13.62%');
+        expect(group).toHaveTextContent('Avg +6.49%');
+        expect(group).toHaveTextContent('Med +6.60%');
+        expect(group).not.toHaveTextContent('excess vs SPY');
+        const cohortLabel = Array.from(bar.children).find((child) =>
+            child.textContent?.includes("6 books' excess vs SPY:"),
+        );
+        expect(cohortLabel).toBeDefined();
+        expect(group.contains(cohortLabel as Node)).toBe(false);
+    });
 });

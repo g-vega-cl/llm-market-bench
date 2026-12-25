@@ -175,18 +175,8 @@ export function LabDirectoryView() {
     return (
         <div className="min-h-screen bg-ground text-ink">
             <PageLayout maxWidth="xl" className="flex flex-col gap-8">
-                <header className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule pb-2 font-mono text-xs text-muted tabular-nums">
-                        <span>benchify.dev · Lab Index</span>
-                        <span>3 Sections · 20 Modules</span>
-                    </div>
-                    <div className="flex flex-col gap-2 border-b-2 border-ink pb-4">
-                        <h1 className="type-display text-ink">Lab & Experimental Directory</h1>
-                        <p className="type-body-sm text-muted max-w-2xl">
-                            Direct access to research modules, telemetry inspectors, audits, and
-                            archived models alongside the core benchmark.
-                        </p>
-                    </div>
+                <header className="border-b-2 border-ink pb-4">
+                    <h1 className="type-display text-ink">Lab & Experimental Directory</h1>
                 </header>
 
                 <div

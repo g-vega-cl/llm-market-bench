@@ -58,6 +58,9 @@ describe('HomepageHeaderBar', () => {
         expect(
             screen.getByRole('heading', { level: 1, name: 'Can AI outperform the market?' }),
         ).toBeInTheDocument();
+        expect(screen.queryByText(/Live Audit Edition/i)).toBeNull();
+        expect(screen.queryByText(/Live autonomous portfolios/i)).toBeNull();
+        expect(screen.queryByText(/^As of /i)).toBeNull();
         expect(screen.getByRole('button', { name: '30D' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByRole('button', { name: '1D' })).toHaveAttribute('aria-pressed', 'false');
 

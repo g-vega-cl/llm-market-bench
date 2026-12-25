@@ -42,6 +42,8 @@ describe('LabDirectoryView (/lab)', () => {
         render(<LabDirectoryView />);
 
         expect(screen.getByText('Research & Prediction Engines')).toBeInTheDocument();
+        expect(screen.queryByText(/Lab Index/i)).toBeNull();
+        expect(screen.queryByText(/Direct access to research modules/i)).toBeNull();
         expect(screen.getByText('Cognition & Market Telemetry')).toBeInTheDocument();
         expect(screen.getByText('Audits, Benchmarks & Retired Archives')).toBeInTheDocument();
         expect(screen.getByText('Auto-Research')).toBeInTheDocument();

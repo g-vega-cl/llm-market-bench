@@ -222,7 +222,7 @@ describe('PortfolioDetailPage Daily Move', () => {
         );
 
         expect(screen.getByText('claude-haiku-5-5 · since 2026-10-26')).toBeDefined();
-        expect(screen.getByText(/Portfolio analysis and performance timeline./)).toBeDefined();
+        expect(screen.queryByText(/Portfolio analysis and performance timeline./)).toBeNull();
     });
 
     it('renders the provider revision alongside the model id when present', () => {
@@ -282,7 +282,7 @@ describe('PortfolioDetailPage Daily Move', () => {
         expect(screen.queryByText(/since 2026-11-18/)).toBeNull();
     });
 
-    it('keeps the plain subtitle when the portfolio has no epoch', () => {
+    it('omits the epoch line when the portfolio has no epoch', () => {
         const initialData = {
             portfolio: mockPortfolio,
             positions: [],
@@ -301,6 +301,7 @@ describe('PortfolioDetailPage Daily Move', () => {
             </QueryClientProvider>,
         );
 
-        expect(screen.getByText('Portfolio analysis and performance timeline.')).toBeDefined();
+        expect(screen.queryByTestId('portfolio-model-epoch')).toBeNull();
+        expect(screen.queryByText('Portfolio analysis and performance timeline.')).toBeNull();
     });
 });

@@ -54,21 +54,10 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
 
     return (
         <header className="flex flex-col gap-3 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule pb-2 font-mono text-xs text-muted tabular-nums">
-                <span className="whitespace-nowrap">benchify.dev · Live Audit Edition</span>
-                <span className="whitespace-nowrap">
-                    {stat?.asOf ? `As of ${stat.asOf}` : 'Sequential SPRT Audit'}
-                </span>
-            </div>
-
-            <div className="flex flex-col items-center text-center gap-2 py-4 border-b-2 border-ink min-w-0">
+            <div className="flex flex-col items-center text-center py-3 border-b-2 border-ink min-w-0">
                 <h1 className="type-display text-ink text-balance">
                     Can AI outperform the market?
                 </h1>
-                <p className="type-body-sm text-muted max-w-2xl">
-                    Live autonomous portfolios and frontier models scored against SPY with
-                    independent venue receipts and sequential significance bounds.
-                </p>
             </div>
 
             <div

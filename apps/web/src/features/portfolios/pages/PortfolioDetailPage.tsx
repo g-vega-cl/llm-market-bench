@@ -141,20 +141,14 @@ export function PortfolioDetailPage({
                         <h1 className="type-display text-ink capitalize">
                             {portfolio.owner_id.replace(/-/g, ' ')}
                         </h1>
-                        <p className="type-body-sm text-muted">
-                            Portfolio analysis and performance timeline.
-                            {modelEpoch && (
-                                <>
-                                    {' '}
-                                    <span
-                                        className="font-mono text-ink"
-                                        data-testid="portfolio-model-epoch"
-                                    >
-                                        {formatModelEpoch(modelEpoch)}
-                                    </span>
-                                </>
-                            )}
-                        </p>
+                        {modelEpoch && (
+                            <p
+                                className="font-mono text-xs text-muted"
+                                data-testid="portfolio-model-epoch"
+                            >
+                                {formatModelEpoch(modelEpoch)}
+                            </p>
+                        )}
                     </div>
 
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 border-b border-rule pb-4">

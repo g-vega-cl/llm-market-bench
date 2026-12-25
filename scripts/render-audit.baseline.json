@@ -1,3 +1,10 @@
 {
-  "allow": []
+  "allow": [
+    {
+      "route": "/",
+      "metric": "gutterPx",
+      "limit": 72,
+      "reason": "Reserved right gutter for collision-avoided print-ink % endpoint pills"
+    }
+  ]
 }

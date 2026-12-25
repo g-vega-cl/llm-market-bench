@@ -151,6 +151,11 @@ function buildExitStatusText(payload: ArenaPayload, frame: ArenaFrame): string {
     return 'Arena cohort requires >=60 live sessions (~90 cal days), >=10 trades, >=95% independent ledger match since Dec 14';
 }
 
+function excessToneClass(isSelected: boolean, excessPct: number | null): string {
+    if (isSelected) return '';
+    return (excessPct ?? 0) >= 0 ? 'text-success' : 'text-danger';
+}
+
 function ArenaLegendGrid({
     activeCurves,
     selectedPortfolioId,
@@ -165,51 +170,55 @@ function ArenaLegendGrid({
     onHoverPortfolio: (portfolioId: string | null) => void;
 }) {
     return (
-        <div
-            data-testid="arena-top5-legend"
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2 content-start min-w-0"
-        >
-            {activeCurves.map((curve) => {
-                const isSelected = selectedPortfolioId === curve.portfolioId;
-                const highlightIn = curve.status === 'entering' && isSwapDwelling;
-                const colorScheme = isSelected ? 'accent' : highlightIn ? 'success' : 'neutral';
-                return (
-                    <Button
-                        key={curve.portfolioId}
-                        type="button"
-                        size="sm"
-                        variant={isSelected ? 'solid' : 'outline'}
-                        colorScheme={colorScheme}
-                        aria-pressed={isSelected}
-                        onClick={() => onSelectPortfolio(isSelected ? null : curve.portfolioId)}
-                        onPointerEnter={(e) => {
-                            if (e.pointerType === 'mouse') onHoverPortfolio(curve.portfolioId);
-                        }}
-                        onPointerLeave={(e) => {
-                            if (e.pointerType === 'mouse') onHoverPortfolio(null);
-                        }}
-                        className="font-mono w-full min-h-14 !justify-between items-center text-left gap-2"
-                    >
-                        <span className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
+            <div
+                data-testid="arena-top5-legend"
+                className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-hide h-10 min-w-0 flex-1"
+            >
+                {activeCurves.map((curve) => {
+                    const isSelected = selectedPortfolioId === curve.portfolioId;
+                    const highlightIn = curve.status === 'entering' && isSwapDwelling;
+                    const colorScheme = isSelected ? 'accent' : highlightIn ? 'success' : 'neutral';
+                    const valueToneClass = excessToneClass(isSelected, curve.latestExcessPct);
+                    return (
+                        <Button
+                            key={curve.portfolioId}
+                            type="button"
+                            size="sm"
+                            variant={isSelected ? 'solid' : 'outline'}
+                            colorScheme={colorScheme}
+                            aria-pressed={isSelected}
+                            onClick={() => onSelectPortfolio(isSelected ? null : curve.portfolioId)}
+                            onPointerEnter={(e) => {
+                                if (e.pointerType === 'mouse') onHoverPortfolio(curve.portfolioId);
+                            }}
+                            onPointerLeave={(e) => {
+                                if (e.pointerType === 'mouse') onHoverPortfolio(null);
+                            }}
+                            className="font-mono shrink-0 whitespace-nowrap items-center gap-2"
+                        >
                             <span
                                 className={`inline-block w-2 h-2 shrink-0 ${curve.color.swatchClass}`}
                                 aria-hidden="true"
                             />
-                            <span className="break-words text-left">
+                            <span>
                                 #{curve.trustRank} {curve.name}
                             </span>
-                        </span>
-                        <span
-                            className={`shrink-0 whitespace-nowrap tabular-nums ${
-                                (curve.latestExcessPct ?? 0) >= 0 ? 'text-success' : 'text-danger'
-                            }`}
-                        >
-                            {formatSignedPct(curve.latestExcessPct)}
-                            {curve.status === 'entering' ? ' [IN]' : ''}
-                        </span>
-                    </Button>
-                );
-            })}
+                            <span
+                                className={`shrink-0 whitespace-nowrap tabular-nums ${valueToneClass}`}
+                            >
+                                {formatSignedPct(curve.latestExcessPct)}
+                                {curve.status === 'entering' ? ' [IN]' : ''}
+                            </span>
+                        </Button>
+                    );
+                })}
+            </div>
+            {activeCurves.length > 0 ? (
+                <span aria-hidden="true" className="text-muted font-mono shrink-0 px-1">
+                    ›
+                </span>
+            ) : null}
         </div>
     );
 }
@@ -290,22 +299,14 @@ export function ArenaChartPanel({
             aria-labelledby="arena-chart-heading"
             className="paper-card rounded p-4 flex flex-col gap-4 h-full min-w-0"
         >
-            <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <h2 id="arena-chart-heading" className="text-sm font-bold text-ink">
-                        180D Top 5 Trustworthy vs SPY
-                    </h2>
-                    <Badge variant="soft" colorScheme="neutral" size="xs">
-                        {totalSessions > 0 ? `${totalSessions} live sessions` : 'Pending history'}
-                    </Badge>
-                </div>
-                <span className="text-xs font-normal font-mono text-muted flex flex-wrap items-baseline gap-x-1 min-w-0">
-                    <span className="whitespace-nowrap">Active excess d_t = r_p - r_SPY</span>
-                    <span className="whitespace-nowrap">(0.0% = SPY)</span>
-                </span>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h2 id="arena-chart-heading" className="text-sm font-bold text-ink">
+                    180D Top 5 Trustworthy vs SPY
+                </h2>
+                <Badge variant="soft" colorScheme="neutral" size="xs">
+                    {totalSessions > 0 ? `${totalSessions} live sessions` : 'Pending history'}
+                </Badge>
             </div>
-
-            <ArenaSignificanceBanner trustAudits={trustAudits} portfolios={payload.portfolios} />
 
             <div ref={frameRef} className="paper-slot p-2 min-w-0">
                 {!isMeasured ? (
@@ -393,6 +394,8 @@ export function ArenaChartPanel({
                     />
                 </div>
             </div>
+
+            <ArenaSignificanceBanner trustAudits={trustAudits} portfolios={payload.portfolios} />
         </section>
     );
 }

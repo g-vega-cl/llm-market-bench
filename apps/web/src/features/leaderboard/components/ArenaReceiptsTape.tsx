@@ -82,7 +82,7 @@ function TradeReceiptCard({
 
     return (
         <li
-            className={`paper-slot p-3 flex flex-col gap-2 min-w-0${animateEnter ? ' tape-enter' : ''}`}
+            className={`paper-slot p-2.5 flex flex-col gap-1.5 min-w-0${animateEnter ? ' tape-enter' : ''}`}
         >
             <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -111,7 +111,7 @@ function TradeReceiptCard({
                 {trade.reasoning_excerpt}
             </p>
 
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pt-2 border-t border-rule font-mono text-xs font-normal text-muted tabular-nums min-w-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pt-1.5 border-t border-rule font-mono text-xs font-normal text-muted tabular-nums min-w-0">
                 <span className="whitespace-nowrap">
                     {formatEasternShortDateWithYear(trade.executed_at)}{' '}
                     {formatEasternExactTime(trade.executed_at)}
@@ -146,6 +146,51 @@ function useEnteringReceiptIds(receiptIds: string[]): ReadonlySet<string> {
     return entering;
 }
 
+const SIDE_FILTER_OPTIONS = [
+    { id: 'ALL', label: 'All' },
+    { id: 'BUY', label: 'Buy' },
+    { id: 'SELL', label: 'Sell' },
+] as const;
+
+type SideFilter = (typeof SIDE_FILTER_OPTIONS)[number]['id'];
+
+function SideFilterToggle({
+    value,
+    onChange,
+}: {
+    value: SideFilter;
+    onChange: (next: SideFilter) => void;
+}) {
+    return (
+        <fieldset
+            aria-label="Filter fills by side"
+            className="paper-slot flex items-center gap-1 p-1 shrink-0 m-0 min-w-0"
+        >
+            {SIDE_FILTER_OPTIONS.map((option) => (
+                <Button
+                    key={option.id}
+                    type="button"
+                    size="sm"
+                    variant={value === option.id ? 'solid' : 'outline'}
+                    colorScheme={value === option.id ? 'accent' : 'neutral'}
+                    aria-pressed={value === option.id}
+                    onClick={() => onChange(option.id)}
+                >
+                    {option.label}
+                </Button>
+            ))}
+        </fieldset>
+    );
+}
+
+function tapeSubtitleText(tapeMode: 'playhead' | 'latest', frame: ArenaFrame): string {
+    if (tapeMode === 'latest') return 'Pinned to newest Top 5 fills';
+    if (!frame.currentDate) return 'Awaiting fills';
+    return frame.hasExactSessionFills
+        ? `Session ${frame.sessionIndex + 1} · ${frame.currentDate}`
+        : `Latest Top 5 fills up to ${frame.currentDate}`;
+}
+
 export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     payload,
     frame,
@@ -155,25 +200,25 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     onTapeModeChange,
     onClearModelFilter,
 }: ArenaReceiptsTapeProps) {
+    const [sideFilter, setSideFilter] = React.useState<SideFilter>('ALL');
     const colors = assignArenaColors(payload);
+    const filteredTrades = React.useMemo(
+        () =>
+            sideFilter === 'ALL'
+                ? frame.visibleTrades
+                : frame.visibleTrades.filter((t) => t.signal.toUpperCase() === sideFilter),
+        [frame.visibleTrades, sideFilter],
+    );
     // Only ids absent from the previous committed list fade in; computing this
     // during render lands the class in the same commit the card mounts.
-    const enteringReceiptIds = useEnteringReceiptIds(frame.visibleTrades.map((trade) => trade.id));
+    const enteringReceiptIds = useEnteringReceiptIds(filteredTrades.map((trade) => trade.id));
     const selectedName = selectedPortfolioId
         ? (payload.portfolios[selectedPortfolioId]?.name ?? selectedPortfolioId)
         : null;
 
-    const subtitle =
-        tapeMode === 'latest'
-            ? 'Pinned to newest Top 5 fills'
-            : frame.currentDate
-              ? frame.hasExactSessionFills
-                  ? `Session ${frame.sessionIndex + 1} · ${frame.currentDate}`
-                  : `Latest Top 5 fills up to ${frame.currentDate}`
-              : 'Awaiting fills';
-
-    const buyCount = frame.visibleTrades.filter((t) => t.signal.toUpperCase() === 'BUY').length;
-    const sellCount = frame.visibleTrades.length - buyCount;
+    const subtitle = tapeSubtitleText(tapeMode, frame);
+    const buyCount = filteredTrades.filter((t) => t.signal.toUpperCase() === 'BUY').length;
+    const sellCount = filteredTrades.length - buyCount;
 
     return (
         <section
@@ -207,41 +252,46 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     </p>
                 </div>
 
-                <div className="paper-slot flex items-center gap-1 p-1 shrink-0">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={tapeMode === 'playhead' ? 'solid' : 'outline'}
-                        colorScheme={tapeMode === 'playhead' ? 'accent' : 'neutral'}
-                        aria-pressed={tapeMode === 'playhead'}
-                        onClick={() => onTapeModeChange('playhead')}
-                    >
-                        Playhead
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={tapeMode === 'latest' ? 'solid' : 'outline'}
-                        colorScheme={tapeMode === 'latest' ? 'accent' : 'neutral'}
-                        aria-pressed={tapeMode === 'latest'}
-                        onClick={() => onTapeModeChange('latest')}
-                    >
-                        Latest
-                    </Button>
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <SideFilterToggle value={sideFilter} onChange={setSideFilter} />
+
+                    <div className="paper-slot flex items-center gap-1 p-1 shrink-0">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={tapeMode === 'playhead' ? 'solid' : 'outline'}
+                            colorScheme={tapeMode === 'playhead' ? 'accent' : 'neutral'}
+                            aria-pressed={tapeMode === 'playhead'}
+                            onClick={() => onTapeModeChange('playhead')}
+                        >
+                            Playhead
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={tapeMode === 'latest' ? 'solid' : 'outline'}
+                            colorScheme={tapeMode === 'latest' ? 'accent' : 'neutral'}
+                            aria-pressed={tapeMode === 'latest'}
+                            onClick={() => onTapeModeChange('latest')}
+                        >
+                            Latest
+                        </Button>
+                    </div>
                 </div>
             </div>
 
-            {frame.visibleTrades.length === 0 ? (
+            {filteredTrades.length === 0 ? (
                 <div className="paper-slot p-4 text-xs font-normal text-muted h-128 overflow-y-auto">
-                    No executed fills recorded for this Top 5 selection up to{' '}
-                    {frame.currentDate || 'this session'}.
+                    {sideFilter === 'ALL'
+                        ? `No executed fills recorded for this Top 5 selection up to ${frame.currentDate || 'this session'}.`
+                        : `No ${sideFilter} fills recorded for this Top 5 selection up to ${frame.currentDate || 'this session'}.`}
                 </div>
             ) : (
                 <ul
                     data-testid="arena-receipts-list"
-                    className="flex flex-col gap-3 h-128 overflow-y-auto min-w-0"
+                    className="flex flex-col gap-2 h-128 overflow-y-auto min-w-0"
                 >
-                    {frame.visibleTrades.map((trade) => (
+                    {filteredTrades.map((trade) => (
                         <TradeReceiptCard
                             key={trade.id}
                             trade={trade}

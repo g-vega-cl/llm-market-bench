@@ -205,4 +205,52 @@ describe('ArenaReceiptsTape', () => {
         fireEvent.click(clearBtn);
         expect(onClearModelFilter).toHaveBeenCalledTimes(1);
     });
+
+    it('filters receipts by side (All / Buy / Sell) without adding a section child', () => {
+        const payload: ArenaPayload = {
+            ...PAYLOAD,
+            trades: [
+                PAYLOAD.trades[0],
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-sell',
+                    ticker: 'QQQ',
+                    signal: 'SELL',
+                    executed_at: '2026-10-02T15:59:00-04:00',
+                    reasoning_excerpt: 'Trim QQQ on momentum reversal.',
+                },
+            ],
+        };
+        const frame = buildArenaFrame(payload, 1, 'playhead', null);
+        render(
+            <ArenaReceiptsTape
+                payload={payload}
+                frame={frame}
+                tapeMode="playhead"
+                selectedPortfolioId={null}
+                onTapeModeChange={vi.fn()}
+                onClearModelFilter={vi.fn()}
+            />,
+        );
+
+        const list = screen.getByTestId('arena-receipts-list');
+        expect(list.closest('section')?.children).toHaveLength(3);
+        expect(screen.getByText('SPY')).toBeInTheDocument();
+        expect(screen.getByText('QQQ')).toBeInTheDocument();
+        expect(screen.getByText('1 buys · 1 sells shown')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+        expect(screen.getByText('SPY')).toBeInTheDocument();
+        expect(screen.queryByText('QQQ')).not.toBeInTheDocument();
+        expect(screen.getByText('1 buys · 0 sells shown')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+        expect(screen.queryByText('SPY')).not.toBeInTheDocument();
+        expect(screen.getByText('QQQ')).toBeInTheDocument();
+        expect(screen.getByText('0 buys · 1 sells shown')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'All' }));
+        expect(screen.getByText('SPY')).toBeInTheDocument();
+        expect(screen.getByText('QQQ')).toBeInTheDocument();
+    });
 });

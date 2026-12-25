@@ -187,13 +187,30 @@ describe('ArenaChartPanel', () => {
         );
         expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('72/163');
         expect(screen.getByTestId('arena-significance-bar')).not.toHaveTextContent('p_seq');
-        expect(screen.getByText('SPY = 0.0% BENCHMARK')).toBeInTheDocument();
+        expect(screen.queryByText('SPY = 0.0% BENCHMARK')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Active excess d_t = r_p - r_SPY/)).not.toBeInTheDocument();
         expect(screen.getByTestId('arena-spy-strip')).toBeInTheDocument();
         expect(screen.getByTestId('arena-spy-readout')).toHaveTextContent('SPY ACTUAL +5.0%');
         expect(screen.queryByRole('button', { name: /^[125]x$/ })).not.toBeInTheDocument();
 
+        const chartSvg = screen.getByTestId('portfolio-comparison-svg');
+        const sessionReadout = screen.getByTestId('arena-session-readout');
+        const sigBar = screen.getByTestId('arena-significance-bar');
+        expect(
+            Boolean(chartSvg.compareDocumentPosition(sigBar) & Node.DOCUMENT_POSITION_FOLLOWING),
+        ).toBe(true);
+        expect(
+            Boolean(
+                sessionReadout.compareDocumentPosition(sigBar) & Node.DOCUMENT_POSITION_FOLLOWING,
+            ),
+        ).toBe(true);
+
         const legend = screen.getByTestId('arena-top5-legend');
-        expect(legend.className).toContain('grid');
+        expect(legend.className).toContain('flex-nowrap');
+        expect(legend.className).toContain('overflow-x-auto');
+        expect(legend.className).toContain('scrollbar-hide');
+        expect(legend.className).toContain('h-10');
+        expect(legend.className).not.toContain('grid');
         expect(legend.className).not.toContain('min-h-48');
         expect(legend.innerHTML).not.toContain('max-w-64');
         expect(
@@ -553,5 +570,59 @@ describe('ArenaChartPanel', () => {
         );
 
         expect(screen.queryByTestId('arena-next-verdict')).not.toBeInTheDocument();
+    });
+
+    it('renders collision-avoided right-edge endpoint pills for active curves only', () => {
+        const clusteredPayload: ArenaPayload = {
+            ...PAYLOAD,
+            dailyTop5: {
+                '2026-10-01': [
+                    { ...PAYLOAD.dailyTop5['2026-10-01'][0], portfolio_id: 'p1', trust_rank: 1 },
+                    { ...PAYLOAD.dailyTop5['2026-10-01'][1], portfolio_id: 'p2', trust_rank: 2 },
+                ],
+                '2026-10-02': [
+                    { ...PAYLOAD.dailyTop5['2026-10-02'][0], portfolio_id: 'p1', trust_rank: 1 },
+                    { ...PAYLOAD.dailyTop5['2026-10-02'][1], portfolio_id: 'p3', trust_rank: 2 },
+                ],
+            },
+            excessSeries: {
+                p1: [
+                    { date: '2026-10-01', excessPct: 0 },
+                    { date: '2026-10-02', excessPct: 5.0 },
+                ],
+                p2: [
+                    { date: '2026-10-01', excessPct: 0 },
+                    { date: '2026-10-02', excessPct: -2.0 },
+                ],
+                p3: [
+                    { date: '2026-10-01', excessPct: 0 },
+                    { date: '2026-10-02', excessPct: 5.0 },
+                ],
+            },
+        };
+        const frame = buildArenaFrame(clusteredPayload, 1, 'playhead', null);
+        render(
+            <ArenaChartPanel
+                payload={clusteredPayload}
+                frame={frame}
+                trustAudits={AUDITS}
+                isPlaying={false}
+                selectedPortfolioId={null}
+                onTogglePlay={vi.fn()}
+                onScrub={vi.fn()}
+                onSelectPortfolio={vi.fn()}
+            />,
+        );
+
+        const pillContainer = screen.getByTestId('arena-endpoint-pills');
+        const pills = Array.from(pillContainer.querySelectorAll('[data-endpoint-pill]'));
+        expect(pills.map((el) => el.getAttribute('data-endpoint-pill')).sort()).toEqual([
+            'p1',
+            'p3',
+        ]);
+        const ys = pills.map((el) => Number(el.getAttribute('data-pill-y'))).sort((a, b) => a - b);
+        expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(18);
+        expect(pills[0]).toHaveTextContent('+5.0%');
+        expect(pills[1]).toHaveTextContent('+5.0%');
     });
 });

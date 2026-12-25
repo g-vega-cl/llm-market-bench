@@ -128,6 +128,9 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/features/autoresearch/components/ExperimentList.tsx`:98-112 — pre-existing routine accent badges remain on `formatTrackLabel(exp.track_id)` and `Pull` (noticed 2026-12-24 during `feat/unslop-ui-audit-fixes`; cold review finding, not modified).
 - [ ] [UNVERIFIED] `apps/web/src/features/daily-predictions/pages/DailyPredictionsBacktestPage.tsx`:370 — pre-existing nested `.voxel-card` inside an outer `<Card>` violates flat Voxel containment (noticed 2026-12-24 during `feat/unslop-ui-audit-fixes`; cold review finding, not modified).
 - [ ] [UNVERIFIED] `apps/web/src/features/daily-predictions/components/MarketContextViewer.tsx`:82 — `text-xs` mixes with `Button`'s `font-bold` and `py-1.5` overrides `p-3` vertically due to plain `clsx` cascade (noticed 2026-12-24 during `feat/unslop-ui-audit-fixes`; cold review finding, not modified).
+- [ ] `apps/web/src/features/leaderboard/lib/arena-timeline.ts`:26 — palette slot 5 (`#6b3fa0`) uses `swatchClass: 'bg-ink'` (`#1e1b2e`) instead of a matching swatch color (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from line 26).
+- [ ] `apps/web/src/features/leaderboard/components/ArenaChartSvg.tsx`:671 — `liveSpyPct` readout rect (`x=50`, `width=142`) extends past `svgWidth - PAD_RIGHT` at 320px (`svgWidth` ~220, plot edge 154) (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from lines 669-676).
+- [ ] `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx`:68 — uses `<fieldset>` + `<Button aria-pressed>` toggle instead of `SegmentedControl` per `design-spec.md` §6.3 (noticed 2026-12-24 during `feat/arena-editorial-polish`; read from lines 68-75).
 
 ## Related
 

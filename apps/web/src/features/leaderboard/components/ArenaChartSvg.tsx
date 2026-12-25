@@ -4,12 +4,15 @@ import type { ArenaCurveState, ArenaFrame, SpyBenchmarkPoint } from '../lib/aren
 
 export const CHART_HEIGHT = 336;
 export const PAD_LEFT = 46;
-export const PAD_RIGHT = 14;
+export const PAD_RIGHT = 66;
 export const PAD_TOP = 16;
 export const EXCESS_BOTTOM = 216;
 export const SPY_STRIP_TOP = 242;
 export const SPY_STRIP_BOTTOM = 304;
 export const X_AXIS_Y = 326;
+export const ENDPOINT_PILL_WIDTH = 56;
+export const ENDPOINT_PILL_HEIGHT = 16;
+export const ENDPOINT_PILL_MIN_GAP = 18;
 
 interface PlotCoord {
     idx: number;
@@ -302,6 +305,154 @@ export function ArenaSpySubStripSvg({
     );
 }
 
+export interface EndpointPillInput {
+    portfolioId: string;
+    headX: number;
+    rawY: number;
+    excessPct: number;
+    fill: string;
+    isDimmed: boolean;
+}
+
+export interface EndpointPillLayout extends EndpointPillInput {
+    y: number;
+}
+
+export function layoutEndpointPills(
+    items: EndpointPillInput[],
+    minY: number = PAD_TOP + ENDPOINT_PILL_HEIGHT / 2,
+    maxY: number = EXCESS_BOTTOM - ENDPOINT_PILL_HEIGHT / 2,
+    minGap: number = ENDPOINT_PILL_MIN_GAP,
+): EndpointPillLayout[] {
+    if (items.length === 0) return [];
+    const sorted = [...items]
+        .sort((a, b) => a.rawY - b.rawY || a.portfolioId.localeCompare(b.portfolioId))
+        .map((item) => ({ ...item, y: item.rawY }));
+
+    for (let i = 0; i < sorted.length; i++) {
+        const floor = i === 0 ? minY : sorted[i - 1].y + minGap;
+        if (sorted[i].y < floor) sorted[i].y = floor;
+    }
+
+    const lastIdx = sorted.length - 1;
+    if (sorted[lastIdx].y > maxY) {
+        sorted[lastIdx].y = maxY;
+        for (let i = lastIdx - 1; i >= 0; i--) {
+            const ceil = sorted[i + 1].y - minGap;
+            if (sorted[i].y > ceil) sorted[i].y = ceil;
+        }
+    }
+
+    for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i].y < minY) sorted[i].y = minY;
+    }
+
+    return sorted;
+}
+
+function ArenaEndpointPillsSvg({
+    payload,
+    frame,
+    showSubSession,
+    effectiveProgress,
+    dateToIndex,
+    xForIndex,
+    yForValue,
+    selectedPortfolioId,
+    svgWidth,
+}: {
+    payload: ArenaPayload;
+    frame: ArenaFrame;
+    showSubSession: boolean;
+    effectiveProgress: number;
+    dateToIndex: Map<string, number>;
+    xForIndex: (idx: number) => number;
+    yForValue: (val: number) => number;
+    selectedPortfolioId: string | null;
+    svgWidth: number;
+}) {
+    const inputs: EndpointPillInput[] = [];
+    for (const curve of frame.curves) {
+        if (curve.status === 'exiting') continue;
+        const fullPoints = showSubSession ? payload.excessSeries[curve.portfolioId] : undefined;
+        const shouldInterpolate = Boolean(fullPoints?.length);
+        const pathSource = shouldInterpolate && fullPoints ? fullPoints : curve.points;
+        if (pathSource.length === 0 || curve.points.length === 0) continue;
+
+        const coords = buildCurveCoords(
+            pathSource,
+            (pt) => pt.excessPct,
+            dateToIndex,
+            xForIndex,
+            yForValue,
+        );
+        if (coords.length === 0) continue;
+        const headCoord = resolveInterpolatedHeadCoord(
+            coords,
+            effectiveProgress,
+            shouldInterpolate,
+        );
+        inputs.push({
+            portfolioId: curve.portfolioId,
+            headX: headCoord.x,
+            rawY: headCoord.y,
+            excessPct: headCoord.value,
+            fill: curve.color.stroke,
+            isDimmed: selectedPortfolioId !== null && selectedPortfolioId !== curve.portfolioId,
+        });
+    }
+
+    const pills = layoutEndpointPills(inputs);
+    if (pills.length === 0) return null;
+
+    const pillX = svgWidth - ENDPOINT_PILL_WIDTH - 2;
+    const halfH = ENDPOINT_PILL_HEIGHT / 2;
+
+    return (
+        <g data-testid="arena-endpoint-pills">
+            {pills.map((pill) => (
+                <g
+                    key={pill.portfolioId}
+                    data-endpoint-pill={pill.portfolioId}
+                    data-pill-y={pill.y.toFixed(1)}
+                    opacity={pill.isDimmed ? 0.25 : 1}
+                    className="arena-curve-fade"
+                >
+                    {Math.abs(pill.y - pill.rawY) > 2 ? (
+                        <line
+                            x1={pill.headX + 4}
+                            y1={pill.rawY}
+                            x2={pillX - 2}
+                            y2={pill.y}
+                            stroke={pill.fill}
+                            strokeWidth={1}
+                            strokeOpacity={0.55}
+                        />
+                    ) : null}
+                    <rect
+                        x={pillX}
+                        y={pill.y - halfH}
+                        width={ENDPOINT_PILL_WIDTH}
+                        height={ENDPOINT_PILL_HEIGHT}
+                        rx={3}
+                        fill={pill.fill}
+                    />
+                    <text
+                        x={pillX + ENDPOINT_PILL_WIDTH / 2}
+                        y={pill.y + 4}
+                        fill="#fdfcf9"
+                        fontSize={12}
+                        fontFamily="JetBrains Mono, monospace"
+                        textAnchor="middle"
+                    >
+                        {formatSignedPct(pill.excessPct)}
+                    </text>
+                </g>
+            ))}
+        </g>
+    );
+}
+
 export function ArenaPlotCanvas({
     svgWidth,
     plotW,
@@ -503,24 +654,17 @@ export function ArenaPlotCanvas({
                 strokeOpacity={0.85}
             />
 
-            <rect
-                x={Math.max(PAD_LEFT + 4, svgWidth - PAD_RIGHT - 156)}
-                y={zeroY - 18}
-                width={152}
-                height={15}
-                fill="#ffffff"
-                fillOpacity={0.94}
+            <ArenaEndpointPillsSvg
+                payload={payload}
+                frame={frame}
+                showSubSession={showSubSession}
+                effectiveProgress={effectiveProgress}
+                dateToIndex={dateToIndex}
+                xForIndex={xForIndex}
+                yForValue={yForValue}
+                selectedPortfolioId={selectedPortfolioId}
+                svgWidth={svgWidth}
             />
-            <text
-                x={svgWidth - PAD_RIGHT - 6}
-                y={zeroY - 6}
-                fill="#1e1b2e"
-                fontSize={12}
-                fontFamily="JetBrains Mono, monospace"
-                textAnchor="end"
-            >
-                SPY = 0.0% BENCHMARK
-            </text>
 
             {liveSpyPct !== null ? (
                 <g data-testid="arena-spy-readout">

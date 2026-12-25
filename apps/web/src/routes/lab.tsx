@@ -1,4 +1,4 @@
-import { Badge, Card, PageLayout, SectionHeading } from '@llm-market-bench/ui-design-system';
+import { Card, PageLayout, SectionHeading } from '@llm-market-bench/ui-design-system';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { seo } from '~/lib/seo';
 
@@ -175,22 +175,20 @@ export function LabDirectoryView() {
     return (
         <div className="min-h-screen bg-ground text-ink">
             <PageLayout maxWidth="xl" className="flex flex-col gap-8">
-                <header className="pb-4 border-b-2 border-rule flex flex-wrap items-baseline justify-between gap-4">
-                    <div className="flex flex-col gap-1">
-                        <h1 className="text-sm font-bold text-ink uppercase tracking-tight">
-                            Lab & Experimental Directory
-                        </h1>
-                        <p className="text-xs font-normal text-muted">
+                <header className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule pb-2 font-mono text-xs text-muted tabular-nums">
+                        <span>benchify.dev · Lab Index</span>
+                        <span>3 Sections · 20 Modules</span>
+                    </div>
+                    <div className="flex flex-col gap-2 border-b-2 border-ink pb-4">
+                        <h1 className="type-display text-ink">Lab & Experimental Directory</h1>
+                        <p className="type-body-sm text-muted max-w-2xl">
                             Direct access to research modules, telemetry inspectors, audits, and
-                            archived models while we focus on the core benchmark.
+                            archived models alongside the core benchmark.
                         </p>
                     </div>
-                    <Badge colorScheme="accent" variant="solid" size="sm">
-                        3-Block Index
-                    </Badge>
                 </header>
 
-                {/* Strictly 3 Category Blocks using equal-height grid */}
                 <div
                     data-testid="lab-category-grid"
                     className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-6 items-stretch"
@@ -198,36 +196,40 @@ export function LabDirectoryView() {
                     {LAB_CATEGORIES.map((category) => (
                         <Card
                             key={category.id}
-                            padding="md"
-                            className="h-full min-w-0 flex flex-col gap-4"
+                            padding="none"
+                            className="h-full min-w-0 flex flex-col overflow-hidden"
                         >
-                            <div className="pb-3 border-b-2 border-rule flex flex-col gap-1">
-                                <SectionHeading className="text-lg">
-                                    {category.title}
-                                </SectionHeading>
-                                <p className="text-xs font-normal text-muted">
-                                    {category.subtitle}
-                                </p>
+                            <div className="bg-stone border-b border-rule px-5 py-4 flex flex-col gap-1">
+                                <SectionHeading>{category.title}</SectionHeading>
+                                <p className="type-body-sm text-muted">{category.subtitle}</p>
                             </div>
 
-                            <div className="flex flex-col gap-2.5">
+                            <div className="flex flex-col divide-y divide-rule flex-1">
                                 {category.items.map((item) => (
                                     <Link
                                         key={item.to}
                                         to={item.to}
-                                        className="paper-slot p-3 flex flex-col gap-1 hover:bg-parchment transition-colors group"
+                                        className="flex items-start justify-between gap-3 px-5 py-3.5 bg-surface hover:bg-parchment transition-colors duration-100 group"
                                     >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-bold text-sm text-ink group-hover:text-accent transition-colors">
-                                                {item.label}
-                                            </span>
-                                            <span className="font-mono text-xs font-normal text-accent">
-                                                {item.to}
-                                            </span>
+                                        <div className="flex flex-col gap-0.5 min-w-0">
+                                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                                <span className="text-sm font-semibold text-ink group-hover:underline">
+                                                    {item.label}
+                                                </span>
+                                                <span className="font-mono text-xs text-muted">
+                                                    {item.to}
+                                                </span>
+                                            </div>
+                                            <p className="type-body-sm text-muted">
+                                                {item.description}
+                                            </p>
                                         </div>
-                                        <p className="text-xs font-normal text-muted leading-relaxed">
-                                            {item.description}
-                                        </p>
+                                        <span
+                                            aria-hidden="true"
+                                            className="font-mono text-xs text-muted shrink-0 pt-0.5"
+                                        >
+                                            ›
+                                        </span>
                                     </Link>
                                 ))}
                             </div>

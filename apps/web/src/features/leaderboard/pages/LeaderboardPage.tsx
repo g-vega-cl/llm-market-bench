@@ -5,7 +5,7 @@ import type {
     LeaderboardPagePayload,
     PortfolioTrustAudit,
 } from '@llm-market-bench/database';
-import { PageLayout } from '@llm-market-bench/ui-design-system';
+import { InteractiveRow, PageLayout } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
@@ -146,6 +146,11 @@ function computeSwapSessionIndices(payload: ArenaPayload): Set<number> {
     return indices;
 }
 
+function formatSignedPct(value: number | null): string {
+    if (value === null || !Number.isFinite(value)) return '—';
+    return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+}
+
 export function LeaderboardPage({
     initialData,
     initialComparisonData,
@@ -194,9 +199,6 @@ export function LeaderboardPage({
 
     const sessionIndex = Math.min(finalIndex, Math.max(0, Math.floor(playheadProgress + 1e-6)));
 
-    // Drive the on-demand 16s sweep and its 900ms swap dwells via one RAF clock;
-    // first load opens settled on today's live session, and playback settles on
-    // the final session instead of looping back to Session 1.
     React.useEffect(() => {
         if (!isPlaying || totalSessions <= 1) return;
 
@@ -283,14 +285,62 @@ export function LeaderboardPage({
         setSelectedPortfolioId(null);
     }, []);
 
+    const leadCards = React.useMemo(() => frame.curves.slice(0, 4), [frame.curves]);
+
     return (
         <div className="min-h-svh bg-ground text-ink flex flex-col">
             <PageLayout
                 maxWidth="xl"
                 withPadding={false}
-                className="flex flex-col gap-6 px-6 pt-6 pb-8"
+                className="flex flex-col gap-6 px-6 pt-6 pb-10"
             >
                 <HomepageHeaderBar stats={initialHeaderStats} />
+
+                {leadCards.length > 0 && (
+                    <section
+                        aria-label="Featured standings"
+                        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4 items-stretch min-w-0"
+                    >
+                        {leadCards.map((curve, idx) => {
+                            const isSelected = selectedPortfolioId === curve.portfolioId;
+                            const isPos = (curve.latestExcessPct ?? 0) >= 0;
+                            const rank = String(idx + 1).padStart(2, '0');
+                            return (
+                                <InteractiveRow
+                                    key={curve.portfolioId}
+                                    isSelected={isSelected}
+                                    hideChevron
+                                    onClick={() =>
+                                        handleSelectPortfolio(isSelected ? null : curve.portfolioId)
+                                    }
+                                    className={`h-full rounded border ${
+                                        isSelected ? 'border-ink' : 'border-rule'
+                                    } p-4 items-stretch`}
+                                >
+                                    <div className="flex h-full flex-col justify-between gap-3 min-w-0">
+                                        <div className="flex items-center justify-between gap-2 font-mono text-xs text-muted tabular-nums">
+                                            <span>{rank}</span>
+                                            <span aria-hidden="true">›</span>
+                                        </div>
+                                        <span className="type-headline-md text-ink truncate">
+                                            {curve.name}
+                                        </span>
+                                        <div className="flex items-baseline justify-between gap-2 border-t border-rule pt-2 font-mono tabular-nums">
+                                            <span
+                                                className={`text-sm font-medium ${
+                                                    isPos ? 'text-pine' : 'text-terracotta'
+                                                }`}
+                                            >
+                                                {formatSignedPct(curve.latestExcessPct)}
+                                            </span>
+                                            <span className="text-xs text-muted">vs SPY</span>
+                                        </div>
+                                    </div>
+                                </InteractiveRow>
+                            );
+                        })}
+                    </section>
+                )}
 
                 <div className="flex flex-wrap items-stretch gap-6 min-w-0 w-full">
                     <div className="w-full flex-[7] basis-96 min-w-0 flex flex-col">
@@ -329,7 +379,7 @@ export function LeaderboardPage({
 
                 <section
                     aria-labelledby="summary-heading"
-                    className="border-t border-rule pt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-w-0"
+                    className="border-t border-rule pt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 min-w-0"
                 >
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
                         <h2
@@ -345,9 +395,9 @@ export function LeaderboardPage({
                     </div>
                     <Link
                         to="/how-it-works"
-                        className="rounded border border-rule bg-surface px-3 py-1.5 type-label-sm text-ink hover:bg-parchment whitespace-nowrap"
+                        className="rounded border border-rule bg-surface px-4 py-2 type-label-sm text-ink hover:bg-parchment whitespace-nowrap transition-colors duration-100"
                     >
-                        Methodology ›
+                        Inspect Methodology ›
                     </Link>
                 </section>
             </PageLayout>

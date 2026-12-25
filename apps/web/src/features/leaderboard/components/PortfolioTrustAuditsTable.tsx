@@ -334,7 +334,7 @@ export function PortfolioTrustAuditsTable({
         >
             <div className="flex flex-wrap items-baseline justify-between gap-4 min-w-0">
                 <div className="flex flex-col gap-1 min-w-0">
-                    <h2 id="trust-audits-heading" className="text-sm font-bold text-ink">
+                    <h2 id="trust-audits-heading" className="type-headline-md text-ink">
                         Portfolio Trust Audits
                     </h2>
                     <p className="text-xs font-normal text-muted">

@@ -34,19 +34,14 @@ function findStat(
 }
 
 /**
- * The `/` header: the question h1 and the V16 stacked micro-bar. Best/Avg/Med
- * are excess-vs-SPY returns for the Arena-eligible ranked cohort (the same
- * gate as the 180D Trustworthy chart); the cohort label owns that basis
- * (`6 books' excess vs SPY:`), and the toggle reads from the three precomputed
- * windows and never refetches. The benchmark's own absolute return is not
- * rendered beside the excess figures.
+ * NYT broadsheet double-ruled masthead for `/`.
+ * Best/Avg/Med are excess-vs-SPY returns for the Arena-eligible ranked cohort.
+ * Switches client-side across the three precomputed windows without refetching.
  */
 export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     const [windowDays, setWindowDays] = React.useState<HeaderWindowDays>(DEFAULT_WINDOW_DAYS);
     const [hasSwitched, setHasSwitched] = React.useState(false);
     const stat = findStat(stats, windowDays);
-    // Only after a visitor switches the window do the values fade in; the
-    // first paint keeps the numbers at full opacity (no above-the-fold reveal).
     const statSwapClass = hasSwitched ? ' header-stat-swap' : '';
     const cohortSize = stat?.cohortSize ?? 0;
     const cohortLabel =
@@ -58,56 +53,77 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
     ];
 
     return (
-        <header className="flex flex-wrap items-center gap-x-4 gap-y-3 min-w-0">
-            <h1 className="text-lg font-bold text-ink min-w-0">Can AI outperform the market?</h1>
+        <header className="flex flex-col gap-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule pb-2 font-mono text-xs text-muted tabular-nums">
+                <span className="whitespace-nowrap">benchify.dev · Live Audit Edition</span>
+                <span className="whitespace-nowrap">
+                    {stat?.asOf ? `As of ${stat.asOf}` : 'Sequential SPRT Audit'}
+                </span>
+            </div>
+
+            <div className="flex flex-col items-center text-center gap-2 py-4 border-b-2 border-ink min-w-0">
+                <h1 className="type-display text-ink text-balance">
+                    Can AI outperform the market?
+                </h1>
+                <p className="type-body-sm text-muted max-w-2xl">
+                    Live autonomous portfolios and frontier models scored against SPY with
+                    independent venue receipts and sequential significance bounds.
+                </p>
+            </div>
+
             <div
                 data-testid="homepage-header-bar"
-                className="paper-slot flex flex-1 basis-72 flex-wrap items-center gap-x-4 gap-y-2 min-w-0 px-3 py-2 text-xs font-normal font-mono text-muted"
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule pb-3 font-mono text-xs text-muted min-w-0"
             >
-                <fieldset
-                    aria-label="Time window"
-                    className="flex items-center gap-1 shrink-0 m-0 p-0 border-0 min-w-0"
-                >
-                    {WINDOW_OPTIONS.map((option) => (
-                        <Button
-                            key={option.days}
-                            size="sm"
-                            variant={windowDays === option.days ? 'solid' : 'outline'}
-                            colorScheme={windowDays === option.days ? 'accent' : 'neutral'}
-                            aria-pressed={windowDays === option.days}
-                            onClick={() => {
-                                if (option.days === windowDays) return;
-                                setHasSwitched(true);
-                                setWindowDays(option.days);
-                            }}
-                        >
-                            {option.label}
-                        </Button>
-                    ))}
-                </fieldset>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
+                    <fieldset
+                        aria-label="Time window"
+                        className="inline-flex items-center gap-1 rounded border border-rule bg-stone p-1 shrink-0 m-0 min-w-0"
+                    >
+                        {WINDOW_OPTIONS.map((option) => (
+                            <Button
+                                key={option.days}
+                                size="sm"
+                                variant={windowDays === option.days ? 'solid' : 'outline'}
+                                colorScheme={windowDays === option.days ? 'accent' : 'neutral'}
+                                aria-pressed={windowDays === option.days}
+                                onClick={() => {
+                                    if (option.days === windowDays) return;
+                                    setHasSwitched(true);
+                                    setWindowDays(option.days);
+                                }}
+                            >
+                                {option.label}
+                            </Button>
+                        ))}
+                    </fieldset>
 
-                <span key={`cohort-${windowDays}`} className={`whitespace-nowrap${statSwapClass}`}>
-                    <span className="sr-only">Arena-eligible cohort: </span>
-                    {cohortLabel}
-                </span>
-
-                {metrics.map((metric) => (
                     <span
-                        key={`${metric.label}-${windowDays}`}
+                        key={`cohort-${windowDays}`}
                         className={`whitespace-nowrap${statSwapClass}`}
                     >
-                        {metric.label}{' '}
-                        <span className={toneClass(metric.value)}>
-                            {formatSignedPct(metric.value)}
-                        </span>
+                        <span className="sr-only">Arena-eligible cohort: </span>
+                        {cohortLabel}
                     </span>
-                ))}
+
+                    {metrics.map((metric) => (
+                        <span
+                            key={`${metric.label}-${windowDays}`}
+                            className={`whitespace-nowrap tabular-nums${statSwapClass}`}
+                        >
+                            {metric.label}{' '}
+                            <span className={toneClass(metric.value)}>
+                                {formatSignedPct(metric.value)}
+                            </span>
+                        </span>
+                    ))}
+                </div>
 
                 <a
                     href="#trust-audits"
-                    className="ml-auto whitespace-nowrap text-accent hover:underline focus-visible:underline"
+                    className="ml-auto whitespace-nowrap text-ink font-medium hover:underline focus-visible:underline"
                 >
-                    Inspect books →
+                    Inspect books ›
                 </a>
             </div>
         </header>

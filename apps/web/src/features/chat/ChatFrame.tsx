@@ -94,20 +94,20 @@ export function SendIcon() {
  */
 export function ChatStatusRow({ children }: { children?: React.ReactNode }) {
     return (
-        <div className="flex flex-col gap-2 rounded border border-rule bg-surface px-4 py-3">
+        <div className="flex flex-col gap-2 rounded border border-rule bg-stone px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-3">
                     <span
                         aria-hidden="true"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-rule bg-parchment font-mono text-sm font-bold text-accent"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-rule bg-surface font-mono text-xs font-medium text-ink"
                     >
                         AI
                     </span>
-                    <h2 className="truncate text-sm font-bold text-ink">Benchify AI Gateway</h2>
+                    <h2 className="truncate type-headline-md text-ink">Benchify AI Gateway</h2>
                 </div>
                 {children}
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono">
                 {CHAT_META_SEGMENTS.map((segment, index) => (
                     <span
                         key={segment}

@@ -81,17 +81,90 @@ export function mergeIncomingBar(
     return [...currentBars];
 }
 
+function observedFixedHoliday(year: number, month: number, day: number): string {
+    const dt = new Date(Date.UTC(year, month - 1, day));
+    const dow = dt.getUTCDay();
+    if (dow === 6) dt.setUTCDate(dt.getUTCDate() - 1);
+    else if (dow === 0) dt.setUTCDate(dt.getUTCDate() + 1);
+    return dt.toISOString().slice(0, 10);
+}
+
+function nthWeekdayOfMonth(year: number, month: number, weekday: number, n: number): string {
+    const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+    const offset = (weekday - firstDow + 7) % 7;
+    const day = 1 + offset + (n - 1) * 7;
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function lastWeekdayOfMonth(year: number, month: number, weekday: number): string {
+    const lastDay = new Date(Date.UTC(year, month, 0));
+    const offset = (lastDay.getUTCDay() - weekday + 7) % 7;
+    const day = lastDay.getUTCDate() - offset;
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function goodFridayDate(year: number): string {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    const easter = new Date(Date.UTC(year, month - 1, day));
+    easter.setUTCDate(easter.getUTCDate() - 2);
+    return easter.toISOString().slice(0, 10);
+}
+
+export function isNyseHoliday(dateKey: string): boolean {
+    const year = Number(dateKey.slice(0, 4));
+    const holidays = new Set([
+        observedFixedHoliday(year, 1, 1),
+        observedFixedHoliday(year + 1, 1, 1),
+        nthWeekdayOfMonth(year, 1, 1, 3),
+        nthWeekdayOfMonth(year, 2, 1, 3),
+        goodFridayDate(year),
+        lastWeekdayOfMonth(year, 5, 1),
+        observedFixedHoliday(year, 6, 19),
+        observedFixedHoliday(year, 7, 4),
+        nthWeekdayOfMonth(year, 9, 1, 1),
+        nthWeekdayOfMonth(year, 11, 4, 4),
+        observedFixedHoliday(year, 12, 25),
+    ]);
+    return holidays.has(dateKey);
+}
+
 export function isRegularMarketHours(date = new Date()): boolean {
-    const utcHours = date.getUTCHours();
-    const utcMinutes = date.getUTCMinutes();
-    const day = date.getUTCDay();
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        weekday: 'short',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    }).formatToParts(date);
 
-    // Weekend check (0 is Sunday, 6 is Saturday)
-    if (day === 0 || day === 6) return false;
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+    const weekday = get('weekday');
+    if (weekday === 'Sat' || weekday === 'Sun') return false;
 
-    // US regular market hours: 14:30 UTC to 21:00 UTC (9:30 AM to 4:00 PM ET)
-    const totalMinutes = utcHours * 60 + utcMinutes;
-    return totalMinutes >= 870 && totalMinutes < 1260;
+    const dateKey = `${get('year')}-${get('month')}-${get('day')}`;
+    if (isNyseHoliday(dateKey)) return false;
+
+    const hour = Number(get('hour')) % 24;
+    const minute = Number(get('minute'));
+    const totalMinutes = hour * 60 + minute;
+    // US regular market hours: 9:30 AM (570) to 4:00 PM (960) ET
+    return totalMinutes >= 570 && totalMinutes < 960;
 }
 
 export function buildAgentState(

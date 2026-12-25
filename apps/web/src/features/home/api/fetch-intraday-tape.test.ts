@@ -3,6 +3,7 @@ import type { CandlestickBar } from '../components/SPYCandlestickChart';
 import {
     buildAgentState,
     filterLastBars,
+    isNyseHoliday,
     isRegularMarketHours,
     mergeIncomingBar,
 } from './fetch-intraday-tape';
@@ -41,6 +42,21 @@ describe('fetch-intraday-tape utilities', () => {
         // Wednesday 02:00 UTC -> closed
         const nightTime = new Date('2026-10-28T02:00:00Z');
         expect(isRegularMarketHours(nightTime)).toBe(false);
+
+        // EST regular hours: Thursday 2026-12-24 11:00 AM EST (16:00 UTC) -> open
+        expect(isRegularMarketHours(new Date('2026-12-24T16:00:00Z'))).toBe(true);
+        // EST before open: Thursday 2026-12-24 09:00 AM EST (14:00 UTC) -> closed
+        expect(isRegularMarketHours(new Date('2026-12-24T14:00:00Z'))).toBe(false);
+        // EST after 4:00 PM close: Tuesday 2026-12-22 4:05 PM EST (21:05 UTC) -> closed
+        expect(isRegularMarketHours(new Date('2026-12-22T21:05:00Z'))).toBe(false);
+
+        // NYSE holidays -> closed
+        expect(isRegularMarketHours(new Date('2026-12-25T16:39:00Z'))).toBe(false);
+        expect(isNyseHoliday('2026-01-01')).toBe(true);
+        expect(isNyseHoliday('2026-04-03')).toBe(true);
+        expect(isNyseHoliday('2026-11-26')).toBe(true);
+        expect(isNyseHoliday('2026-12-25')).toBe(true);
+        expect(isNyseHoliday('2026-12-24')).toBe(false);
     });
 
     it('builds live agent state from feeling and trades payload', () => {

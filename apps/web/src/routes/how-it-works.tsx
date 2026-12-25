@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { InlineMarkdown } from '~/components/ui/MarkdownContent';
 import _howItWorksData from '~/config/how-it-works.json';
 import { MODELS } from '~/config/models';
 
@@ -174,7 +175,7 @@ function HowItWorks() {
                         </span>
                     </div>
                     <p className="text-xs font-normal text-muted">
-                        Tripled trigger multiple times daily during US market hours
+                        Triggered three times daily during US market hours
                     </p>
                 </div>
 
@@ -231,7 +232,7 @@ function HowItWorks() {
                                                                     >
                                                                         {heading}
                                                                     </strong>
-                                                                    :{rest}
+                                                                    :<InlineMarkdown text={rest} />
                                                                 </li>
                                                             );
                                                         }
@@ -249,11 +250,18 @@ function HowItWorks() {
                                                                 <strong className={theme.textBadge}>
                                                                     {parts[0]}
                                                                 </strong>
-                                                                :{parts.slice(1).join(':')}
+                                                                :
+                                                                <InlineMarkdown
+                                                                    text={parts.slice(1).join(':')}
+                                                                />
                                                             </li>
                                                         );
                                                     }
-                                                    return <li key={bullet}>{bullet}</li>;
+                                                    return (
+                                                        <li key={bullet}>
+                                                            <InlineMarkdown text={bullet} />
+                                                        </li>
+                                                    );
                                                 })}
                                             </ul>
                                         )}

@@ -154,4 +154,23 @@ describe('GeneratedNewslettersPage', () => {
         expect(screen.getByText('AI data center GPU demand accelerating')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /View Full Dossier/i })).toBeInTheDocument();
     });
+
+    it('strips decorative emojis from DB-generated newsletter content while keeping arrows', () => {
+        const emojiNewsletter: FormattedGeneratedNewsletter[] = [
+            {
+                ...mockNewsletters[0],
+                id: 'gn-emoji',
+                title: '\u{1F3DB}\uFE0F Morning Pulse',
+                summary: '\u{26A0}\uFE0F Yields 5.0% \u2192 curve steepened.',
+                content: '\u{1F4C9} Bonds fell \u{26A1} sharply.',
+                bullet_points: ['\u{1F504} Net short index'],
+            },
+        ];
+
+        render(<GeneratedNewslettersPage initialNewsletters={emojiNewsletter} />);
+        expect(screen.getAllByText('Morning Pulse')[0]).toBeInTheDocument();
+        expect(screen.getAllByText('Yields 5.0% → curve steepened.')[0]).toBeInTheDocument();
+        expect(screen.getByText('Bonds fell sharply.')).toBeInTheDocument();
+        expect(screen.getByText('Net short index')).toBeInTheDocument();
+    });
 });

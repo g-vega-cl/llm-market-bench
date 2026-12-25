@@ -34,6 +34,16 @@ function pickActiveNewsletter(
     return newsletters.find((newsletter) => newsletter.id === selectedId) ?? newsletters[0];
 }
 
+const DECORATIVE_EMOJI_RE =
+    /(?![\u2197\u25B6\u25BC\u25B2\u25C0\u2195\u2192\u2190\u2194\u00A9\u00AE\u2122])\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\u20E3|\uFE0F/gu;
+
+export function stripDecorativeEmojis(text: string): string {
+    return text
+        .replace(DECORATIVE_EMOJI_RE, '')
+        .replace(/(\S) {2,}(?=\S)/g, '$1 ')
+        .trim();
+}
+
 function bulletsOf(newsletter: FormattedGeneratedNewsletter | null): string[] {
     if (!Array.isArray(newsletter?.bullet_points)) return [];
     return newsletter.bullet_points as string[];
@@ -204,11 +214,15 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                         </div>
 
                                         <h4 className="text-sm font-bold text-ink line-clamp-2 leading-snug">
-                                            <InlineMarkdown text={newsletter.title} />
+                                            <InlineMarkdown
+                                                text={stripDecorativeEmojis(newsletter.title)}
+                                            />
                                         </h4>
 
                                         <p className="text-sm text-muted line-clamp-2 font-normal">
-                                            <InlineMarkdown text={newsletter.summary} />
+                                            <InlineMarkdown
+                                                text={stripDecorativeEmojis(newsletter.summary)}
+                                            />
                                         </p>
 
                                         <div className="flex items-center justify-between text-xs font-normal text-muted pt-1 border-t border-rule">
@@ -269,7 +283,9 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                 {/* Newsletter Title */}
                                 <div>
                                     <h1 className="text-sm font-bold text-ink tracking-tight leading-tight">
-                                        <InlineMarkdown text={activeNewsletter.title} />
+                                        <InlineMarkdown
+                                            text={stripDecorativeEmojis(activeNewsletter.title)}
+                                        />
                                     </h1>
                                 </div>
 
@@ -281,7 +297,9 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                         </span>
                                     </div>
                                     <p className="text-xs font-normal text-ink leading-relaxed">
-                                        <InlineMarkdown text={activeNewsletter.summary} />
+                                        <InlineMarkdown
+                                            text={stripDecorativeEmojis(activeNewsletter.summary)}
+                                        />
                                     </p>
                                 </div>
 
@@ -302,7 +320,9 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                                     </span>
                                                     <span className="flex-1">
                                                         <InlineMarkdown
-                                                            text={bullet.replace(/^[-*•]\s+/, '')}
+                                                            text={stripDecorativeEmojis(
+                                                                bullet.replace(/^[-*•]\s+/, ''),
+                                                            )}
                                                         />
                                                     </span>
                                                 </li>
@@ -424,7 +444,9 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
 
                                 {/* Main Newsletter Body Content */}
                                 <div className="pt-4 border-t border-rule">
-                                    <MarkdownContent content={activeNewsletter.content} />
+                                    <MarkdownContent
+                                        content={stripDecorativeEmojis(activeNewsletter.content)}
+                                    />
                                 </div>
 
                                 {/* Footer metadata */}

@@ -30,7 +30,10 @@ vi.mock('~/config/how-it-works.json', () => ({
             title: 'Mocked Ingestion Phase',
             badge: 'Mocked Ingestion Badge',
             description: 'This is the mocked description for Ingestion.',
-            bullets: ['Mocked Ingestion Bullet 1', 'Mocked Ingestion Bullet 2'],
+            bullets: [
+                'Mocked Ingestion Bullet 1 with `--dry-run` mode',
+                'Mocked Ingestion Bullet 2',
+            ],
             tags: ['Mock Tag 1', 'Mock Tag 2'],
             icon: '01',
         },
@@ -61,7 +64,11 @@ describe('HowItWorks Component dynamic rendering', () => {
         expect(
             screen.getByText('This is the mocked description for Ingestion.'),
         ).toBeInTheDocument();
-        expect(screen.getByText('Mocked Ingestion Bullet 1')).toBeInTheDocument();
+        expect(screen.getByText(/Mocked Ingestion Bullet 1/)).toBeInTheDocument();
+        expect(screen.getByText('--dry-run').tagName).toBe('CODE');
+        expect(
+            screen.getByText('Triggered three times daily during US market hours'),
+        ).toBeInTheDocument();
         expect(screen.getByText('Mock Tag 1')).toBeInTheDocument();
 
         expect(screen.getByText('Mocked Pre-Analysis Phase')).toBeInTheDocument();

@@ -20,7 +20,7 @@ function StatusBadges({ isActive, isPending }: { isActive: boolean; isPending: b
 
     return (
         <>
-            <Badge variant="soft" colorScheme="success" showDot>
+            <Badge variant="soft" colorScheme="success">
                 LIVE TRACKING
             </Badge>
             {isPending ? (
@@ -58,9 +58,7 @@ function RunningScoreDisplay({
     }
 
     const isPositive = dailyScore >= 0;
-    const scoreColor = isPositive
-        ? 'text-pine drop-shadow-[0_0_10px_rgba(52,211,153,0.15)]'
-        : 'text-terracotta';
+    const scoreColor = isPositive ? 'text-pine' : 'text-terracotta';
 
     return (
         <div className={`text-sm font-bold font-mono tracking-tight ${scoreColor}`}>

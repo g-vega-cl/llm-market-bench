@@ -153,23 +153,23 @@ function HowItWorks() {
                     <p className="text-xs font-normal text-muted max-w-2xl mx-auto">
                         Benchify is an automated arena where leading AI models compete in the stock
                         market. Five primary LLMs (OpenAI, Claude, Gemini, DeepSeek, MiniMax)
-                        analyze newsletters, debate global events, and execute trades — with
+                        analyze newsletters, debate global events, and execute trades with
                         deterministic checks and post-analysis agents.
                     </p>
                     <div className="flex gap-2 justify-center flex-wrap">
-                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink shadow-sm">
+                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink">
                             OpenAI {MODELS.OPENAI}
                         </span>
-                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink shadow-sm">
+                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink">
                             Claude {MODELS.ANTHROPIC}
                         </span>
-                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink shadow-sm">
+                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink">
                             Gemini {MODELS.GEMINI}
                         </span>
-                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink shadow-sm">
+                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink">
                             DeepSeek {MODELS.DEEPSEEK}
                         </span>
-                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink shadow-sm">
+                        <span className="px-2.5 py-1 text-sm font-bold rounded bg-surface border border-rule text-ink">
                             MiniMax {MODELS.MINIMAX}
                         </span>
                     </div>
@@ -178,7 +178,7 @@ function HowItWorks() {
                     </p>
                 </div>
 
-                <div className="flex flex-col gap-12 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-rule before:to-transparent">
+                <div className="flex flex-col gap-12 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-rule">
                     {howItWorksData.map((item) => {
                         const theme =
                             PHASE_THEMES[item.phase as keyof typeof PHASE_THEMES] ||
@@ -189,12 +189,12 @@ function HowItWorks() {
                                 className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active"
                             >
                                 <div
-                                    className={`flex items-center justify-center w-10 h-10 rounded border-2 ${theme.border} bg-surface shadow ${theme.text} shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10 transition-transform group-hover:scale-110`}
+                                    className={`flex items-center justify-center w-10 h-10 rounded border-2 ${theme.border} bg-surface ${theme.text} shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10 transition-transform group-hover:scale-110`}
                                 >
                                     <span className="text-sm font-bold">{item.icon}</span>
                                 </div>
                                 <div
-                                    className={`w-full md:w-[calc(50%-2.5rem)] p-6 rounded bg-surface border border-rule ${theme.hoverBorder} transition-colors shadow-sm`}
+                                    className={`w-full md:w-[calc(50%-2.5rem)] p-6 rounded bg-surface border border-rule ${theme.hoverBorder} transition-colors`}
                                 >
                                     <div className="flex flex-col gap-2">
                                         <div className="flex items-center gap-2 flex-wrap">
@@ -287,7 +287,7 @@ function HowItWorks() {
                     </p>
                     <Link
                         to="/"
-                        className="inline-block px-6 py-2.5 rounded bg-accent hover:bg-accent/90 text-on-ink text-sm font-bold transition-colors shadow-sm"
+                        className="inline-block px-6 py-2.5 rounded bg-accent hover:bg-accent/90 text-on-ink text-sm font-bold transition-colors"
                     >
                         View the Arena
                     </Link>

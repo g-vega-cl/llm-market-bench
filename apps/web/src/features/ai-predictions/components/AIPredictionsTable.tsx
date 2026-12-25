@@ -507,7 +507,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
     return (
         <div className="space-y-4">
             {/* Top Toolbar Controls */}
-            <div className="flex flex-wrap justify-between items-start gap-4 bg-surface p-4 rounded border border-rule shadow-sm">
+            <div className="flex flex-wrap justify-between items-start gap-4 bg-surface p-4 rounded border border-rule">
                 <div className="flex flex-wrap items-center gap-3 w-full">
                     {/* Search Input */}
                     <div className="relative min-w-56 flex-1">
@@ -516,7 +516,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                             placeholder="Search tickers, models, reasoning..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full px-3 py-1.5 text-xs bg-stone border border-rule rounded text-ink placeholder:text-muted focus:outline-none focus:border-accent transition-colors shadow-sm font-normal"
+                            className="w-full px-3 py-1.5 text-xs bg-stone border border-rule rounded text-ink placeholder:text-muted focus:outline-none focus:border-accent transition-colors font-normal"
                         />
                         {searchQuery && (
                             <Button
@@ -546,7 +546,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                     | 'openai',
                             )
                         }
-                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info shadow-sm font-bold"
+                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info font-bold"
                     >
                         <option value="all">All Models</option>
                         <option value="deepseek">DeepSeek Models</option>
@@ -562,7 +562,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                         onChange={(e) =>
                             setStatusFilter(e.target.value as 'all' | 'active' | 'past')
                         }
-                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info shadow-sm font-bold"
+                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info font-bold"
                     >
                         <option value="all">All Statuses</option>
                         <option value="active">Active Forecasts</option>
@@ -578,7 +578,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                 e.target.value as 'all' | '7d' | '30d' | '60d' | '90d',
                             )
                         }
-                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info shadow-sm font-bold"
+                        className="px-3 py-1.5 text-sm bg-ground border border-rule rounded text-ink focus:outline-none focus:border-info font-bold"
                     >
                         <option value="all">All Horizons</option>
                         <option value="7d">7 Days</option>
@@ -621,7 +621,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
             </div>
 
             {/* Predictions Data Table */}
-            <div className="bg-stone border border-rule rounded overflow-hidden overflow-x-auto shadow-xl">
+            <div className="bg-stone border border-rule rounded overflow-hidden overflow-x-auto">
                 <Table>
                     <TableHeader className="bg-surface border-b border-rule">
                         <TableRow className="border-rule hover:bg-transparent">

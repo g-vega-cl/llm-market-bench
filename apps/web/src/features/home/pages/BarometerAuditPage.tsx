@@ -205,7 +205,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-3 bg-surface border border-rule p-3 rounded shadow-sm">
+                    <div className="flex items-center gap-3 bg-surface border border-rule p-3 rounded">
                         <label
                             htmlFor="date-select"
                             className="text-sm font-bold uppercase tracking-wider text-muted font-mono"
@@ -276,7 +276,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                 )}
 
                 {/* Methodology Card */}
-                <Card className="p-6 flex flex-col gap-4 bg-surface border-rule rounded shadow-sm">
+                <Card className="p-6 flex flex-col gap-4 bg-surface border-rule rounded">
                     <h3 className="text-sm font-bold uppercase tracking-widest text-muted border-b border-rule pb-2 font-display">
                         Calculation Methodology
                     </h3>
@@ -330,7 +330,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                 </Card>
 
                 {/* Audit Table and Controls */}
-                <Card className="p-6 flex flex-col gap-6 rounded shadow-sm">
+                <Card className="p-6 flex flex-col gap-6 rounded">
                     <div className="flex flex-col md:flex-row items-center justify-between gap-4 border-b border-rule pb-4">
                         <div>
                             <h3 className="text-sm font-bold text-ink font-display uppercase tracking-wider">
@@ -366,7 +366,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
 
                     {/* Check if we have constituents data */}
                     {constituents.length === 0 ? (
-                        <div className="py-12 text-center text-muted flex flex-col gap-2 border border-dashed border-rule rounded shadow-sm">
+                        <div className="py-12 text-center text-muted flex flex-col gap-2 border border-dashed border-rule rounded">
                             <h4 className="text-sm font-bold text-ink">
                                 No Constituent-Level Data Available
                             </h4>
@@ -377,7 +377,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                             </p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto rounded border border-rule bg-stone shadow-sm">
+                        <div className="overflow-x-auto rounded border border-rule bg-stone">
                             <Table>
                                 <TableHeader>
                                     <TableRow className="border-b border-rule hover:bg-transparent">

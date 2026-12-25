@@ -198,14 +198,14 @@ export function DefaultCatchBoundary({ error }: ErrorComponentProps) {
                 {isRoot ? (
                     <Link
                         to="/"
-                        className="px-2.5 py-1 bg-surface hover:bg-parchment border border-rule rounded text-ink uppercase font-bold text-sm shadow-sm"
+                        className="px-2.5 py-1 bg-surface hover:bg-parchment border border-rule rounded text-ink uppercase font-bold text-sm"
                     >
                         Home
                     </Link>
                 ) : (
                     <Link
                         to="/"
-                        className="px-2.5 py-1 bg-surface hover:bg-parchment border border-rule rounded text-ink uppercase font-bold text-sm shadow-sm"
+                        className="px-2.5 py-1 bg-surface hover:bg-parchment border border-rule rounded text-ink uppercase font-bold text-sm"
                         onClick={(e) => {
                             e.preventDefault();
                             window.history.back();

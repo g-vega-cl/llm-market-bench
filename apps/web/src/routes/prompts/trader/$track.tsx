@@ -20,7 +20,7 @@ export const Route = createFileRoute('/prompts/trader/$track')({
                 : 'AI trader prompt | Benchify',
             description:
                 prompt?.changeDescription ||
-                'The tuned prompt one of the benchmark’s own model traders runs right now, with its 30-day return.',
+                "The tuned prompt one of the benchmark's own model traders runs right now, with its 30-day return.",
         });
         if (prompt) return { meta: metas };
         // Unknown and unavailable tracks both render a 200 state, so neither may

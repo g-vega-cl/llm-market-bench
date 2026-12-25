@@ -30,7 +30,7 @@ const STORAGE_KEY = 'benchify_chat_messages_v2';
 export const CHAT_NETWORK_RETRY_DELAYS_MS = [700, 1500, 3000] as const;
 
 export const CHAT_NETWORK_LOST_MESSAGE =
-    'Connection lost while the assistant was working. Your question is saved below — press Send to pick the answer back up.';
+    'Connection lost while the assistant was working. Your question is saved below. Press Send to pick the answer back up.';
 
 let messageSequence = 0;
 let turnSequence = 0;
@@ -584,7 +584,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
 
                 {hasConversation && (
                     <div
-                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-rule"
+                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
                         role="log"
                         aria-label="Conversation"
                         aria-live="polite"
@@ -653,7 +653,7 @@ export function ChatInterface({ initialPrompt, isFullPage = false, onClose }: Ch
                                 <span className="h-2 w-2 animate-pulse rounded bg-accent motion-reduce:animate-none" />
                                 <span>
                                     {isReconnecting
-                                        ? 'Connection dropped — reconnecting to Benchify AI...'
+                                        ? 'Connection dropped. Reconnecting to Benchify AI...'
                                         : 'Benchify AI is querying database & analyzing memories...'}
                                 </span>
                             </div>

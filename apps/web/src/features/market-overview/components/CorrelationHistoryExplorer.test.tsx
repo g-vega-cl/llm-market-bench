@@ -40,8 +40,8 @@ describe('CorrelationHistoryExplorer', () => {
         render(<CorrelationHistoryExplorer tickers={mockTickers} initialPair={null} />);
 
         // Verify select dropdowns contain the descriptions
-        const optionBTC = screen.getAllByRole('option', { name: /BTCUSD — Bitcoin to USD/i });
-        const optionSPY = screen.getAllByRole('option', { name: /SPY — SPDR S&P 500 ETF Trust/i });
+        const optionBTC = screen.getAllByRole('option', { name: /BTCUSD - Bitcoin to USD/i });
+        const optionSPY = screen.getAllByRole('option', { name: /SPY - SPDR S&P 500 ETF Trust/i });
 
         expect(optionBTC.length).toBe(2); // One for select A, one for select B
         expect(optionSPY.length).toBe(2);

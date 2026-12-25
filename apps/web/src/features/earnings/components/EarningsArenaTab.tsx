@@ -137,7 +137,7 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
                 {modelStats.map((stat) => (
                     <Card
                         key={stat.modelId}
-                        className="p-4 bg-surface border-rule rounded shadow-sm flex flex-col justify-between gap-3"
+                        className="p-4 bg-surface border-rule rounded flex flex-col justify-between gap-3"
                     >
                         <div className="flex items-center justify-between">
                             <span className="text-sm font-bold text-ink">{stat.displayName}</span>
@@ -168,7 +168,7 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
             </div>
 
             {/* Filters Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded bg-stone/70 p-3 border border-rule shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded bg-stone/70 p-3 border border-rule">
                 <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-bold text-muted">Model:</span>
                     <Button
@@ -244,7 +244,7 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
             </div>
 
             {/* Predictions Table */}
-            <div className="rounded border border-rule bg-parchment overflow-hidden shadow-sm">
+            <div className="rounded border border-rule bg-parchment overflow-hidden">
                 <Table>
                     <TableHeader className="bg-surface">
                         <TableRow className="border-rule">

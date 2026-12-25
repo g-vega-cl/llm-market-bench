@@ -215,7 +215,7 @@ export function ConceptMap({
             {/* Controls Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 {/* Tabs - Scrollable on mobile */}
-                <div className="w-full sm:w-auto overflow-x-auto max-w-full whitespace-nowrap scrollbar-none pb-1 sm:pb-0">
+                <div className="w-full sm:w-auto overflow-x-auto max-w-full whitespace-nowrap scrollbar-hide pb-1 sm:pb-0">
                     <div className="inline-flex gap-2 bg-stone p-1.5 rounded border border-rule">
                         <Button
                             variant={activeTab === 'trending' ? 'solid' : 'outline'}
@@ -285,7 +285,7 @@ export function ConceptMap({
                     return (
                         <div
                             key={concept.id}
-                            className="bg-surface border border-rule rounded p-4 shadow-sm flex flex-col gap-3 min-w-0 max-w-full"
+                            className="bg-surface border border-rule rounded p-4 flex flex-col gap-3 min-w-0 max-w-full"
                             data-testid={`mobile-concept-card-${concept.id}`}
                         >
                             <Button
@@ -531,7 +531,7 @@ function ConceptDetails({
     });
 
     return (
-        <div className="flex flex-col gap-6 bg-surface border border-rule rounded p-4 shadow-sm animate-fade-in min-w-0 max-w-full overflow-hidden">
+        <div className="flex flex-col gap-6 bg-surface border border-rule rounded p-4 animate-fade-in min-w-0 max-w-full overflow-hidden">
             {/* Catalyst Radar Box if linked catalyst exists */}
             {concept.catalyst && (
                 <div className="p-3.5 bg-amber-tint border border-amber/30 rounded flex flex-col gap-2">

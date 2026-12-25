@@ -226,10 +226,7 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                     {/* Right Spotlight: Selected Newsletter Full View */}
                     {activeNewsletter && (
                         <div className="lg:col-span-8 flex flex-col gap-6">
-                            <Card className="p-6 md:p-8 flex flex-col gap-6 rounded shadow-sm relative overflow-hidden border-rule">
-                                {/* Side Accent Line */}
-                                <div className="absolute top-0 left-0 w-1.5 h-full bg-gradient-to-b from-ink via-muted to-info" />
-
+                            <Card className="p-6 md:p-8 flex flex-col gap-6 rounded relative overflow-hidden border-rule">
                                 {/* Header badges & Meta */}
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-4">
                                     <div className="flex items-center gap-2 flex-wrap">
@@ -259,7 +256,7 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                             search={{
                                                 q: `Analyze market newsletter briefing "${activeNewsletter.title}": ${activeNewsletter.summary.slice(0, 150)}...`,
                                             }}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm font-bold bg-accent hover:bg-accent/90 text-on-ink shadow-sm transition-all"
+                                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm font-bold bg-accent hover:bg-accent/90 text-on-ink transition-all"
                                         >
                                             <span>Discuss in AI Chat</span>
                                         </Link>

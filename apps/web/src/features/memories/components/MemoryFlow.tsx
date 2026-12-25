@@ -225,7 +225,7 @@ export function MemoryFlow({ memories, onSelect }: MemoryFlowProps) {
 
             {/* Hover Tooltip */}
             {hoveredNode && (
-                <div className="absolute top-4 right-4 p-4 bg-parchment shadow-lg rounded border border-rule max-w-sm pointer-events-none z-10 flex flex-col gap-2">
+                <div className="absolute top-4 right-4 p-4 bg-parchment rounded border border-rule max-w-sm pointer-events-none z-10 flex flex-col gap-2">
                     <div className="text-sm font-bold text-muted uppercase tracking-wider">
                         {hoveredNode.metadata?.type?.replace('_', ' ')}
                     </div>

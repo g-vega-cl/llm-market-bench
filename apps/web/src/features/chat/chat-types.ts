@@ -59,7 +59,7 @@ export interface SaveChatMemoryRequest {
 
 export const SUGGESTED_RESEARCH_PROMPTS = [
     'Should I invest in NVO based on current memories and trades?',
-    'What is the current market feeling and today’s morning briefing?',
+    "What is the current market feeling and today's morning briefing?",
     'Show me the recent trades and theses for NVDA.',
     'Which portfolios and models currently have the highest win rate?',
 ];

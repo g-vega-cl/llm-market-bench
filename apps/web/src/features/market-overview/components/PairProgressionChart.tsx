@@ -170,48 +170,34 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
             .y((d) => yRight(d.returnB ?? 0))
             .curve(d3.curveMonotoneX);
 
-        // 4. Draw Lines with premium gradients and filters
+        // 4. Draw Lines with print-ink strokes
         // Pearson Line
         g.append('path')
             .datum(chartData)
             .attr('fill', 'none')
-            .attr('stroke', 'url(#correlation-grad)')
-            .attr('stroke-width', 3)
+            .attr('stroke', '#2b5b84')
+            .attr('stroke-width', 2.5)
             .attr('d', pearsonLine);
 
         // Ticker A Returns Line (Dashed)
         g.append('path')
             .datum(chartData)
             .attr('fill', 'none')
-            .attr('stroke', '#10b981')
+            .attr('stroke', '#166534')
             .attr('stroke-width', 1.5)
             .attr('stroke-dasharray', '4,2')
-            .attr('opacity', 0.75)
+            .attr('opacity', 0.85)
             .attr('d', returnALine);
 
         // Ticker B Returns Line (Dashed)
         g.append('path')
             .datum(chartData)
             .attr('fill', 'none')
-            .attr('stroke', '#f59e0b')
+            .attr('stroke', '#b45309')
             .attr('stroke-width', 1.5)
             .attr('stroke-dasharray', '4,2')
-            .attr('opacity', 0.75)
+            .attr('opacity', 0.85)
             .attr('d', returnBLine);
-
-        // Define premium HSL gradients
-        const defs = svg.append('defs');
-        const linearGradient = defs
-            .append('linearGradient')
-            .attr('id', 'correlation-grad')
-            .attr('x1', '0%')
-            .attr('y1', '0%')
-            .attr('x2', '100%')
-            .attr('y2', '0%');
-
-        linearGradient.append('stop').attr('offset', '0%').attr('stop-color', '#3b82f6'); // bright sky blue
-
-        linearGradient.append('stop').attr('offset', '100%').attr('stop-color', '#a855f7'); // deep purple
 
         // 5. Interactive Guideline Overlay
         const trackingLine = g
@@ -272,7 +258,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
     return (
         <div
             ref={containerRef}
-            className="relative w-full overflow-hidden bg-surface border border-rule rounded p-6 shadow-sm flex flex-col gap-6"
+            className="relative w-full overflow-hidden bg-surface border border-rule rounded p-6 flex flex-col gap-6"
         >
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex flex-col gap-1">
@@ -288,7 +274,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
                 {/* Custom styled legend */}
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-bold">
                     <div className="flex items-center gap-2">
-                        <span className="w-4 h-1 rounded bg-gradient-to-r from-blue-500 to-purple-500" />
+                        <span className="w-4 h-1 rounded bg-info" />
                         <span className="text-ink">Correlation</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -304,7 +290,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
 
             {/* Premium Cursor Metrics Status Board (Defaults to latest week in timeline) */}
             {displayPoint && (
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4 p-4 bg-stone border border-rule rounded shadow-inner font-sans animate-scale-in items-stretch">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4 p-4 bg-stone border border-rule rounded font-sans animate-scale-in items-stretch">
                     {/* Run Date */}
                     <div className="flex flex-col gap-1">
                         <span className="text-sm font-bold uppercase tracking-wider text-muted">

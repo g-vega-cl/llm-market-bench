@@ -54,10 +54,7 @@ export function DailyScoreDisplay({ experiment }: DailyScoreDisplayProps) {
     const multiplier = selectedDayName ? DAY_MULTIPLIERS[selectedDayName] || 1.0 : 1.0;
 
     return (
-        <Card className="p-8 space-y-6 bg-gradient-to-br from-stone to-black border-rule text-ink shadow-xl overflow-hidden relative">
-            {/* Cyberpunk Grid Background */}
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,#e5e0d5_1px,transparent_1px),linear-gradient(to_bottom,#e5e0d5_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-20 pointer-events-none" />
-
+        <Card className="p-8 space-y-6 bg-surface border-rule text-ink overflow-hidden relative">
             <DailyScoreOverview
                 isActive={isActive}
                 isPending={isPending}

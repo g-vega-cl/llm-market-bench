@@ -208,7 +208,8 @@ export function PerformanceChart({
         g.append('path')
             .datum(allLines)
             .attr('clip-path', `url(#${clipId})`)
-            .attr('fill', 'url(#line-gradient)')
+            .attr('fill', '#2b5b84')
+            .attr('fill-opacity', 0.06)
             .attr('d', area);
 
         if (benchmarkLines.length > 0) {
@@ -220,50 +221,6 @@ export function PerformanceChart({
                 .attr('stroke-width', 2)
                 .attr('stroke-dasharray', '6,3')
                 .attr('d', line);
-        }
-
-        const gradient = svg
-            .append('defs')
-            .append('linearGradient')
-            .attr('id', 'line-gradient')
-            .attr('x1', '0%')
-            .attr('y1', '0%')
-            .attr('x2', '0%')
-            .attr('y2', '100%');
-
-        gradient
-            .append('stop')
-            .attr('offset', '0%')
-            .attr('stop-color', '#0ea5e9')
-            .attr('stop-opacity', 0.2);
-
-        gradient
-            .append('stop')
-            .attr('offset', '100%')
-            .attr('stop-color', '#0ea5e9')
-            .attr('stop-opacity', 0);
-
-        if (benchmarkLines.length > 0) {
-            const legendGradient = svg
-                .append('defs')
-                .append('linearGradient')
-                .attr('id', 'benchmark-gradient')
-                .attr('x1', '0%')
-                .attr('y1', '0%')
-                .attr('x2', '0%')
-                .attr('y2', '100%');
-
-            legendGradient
-                .append('stop')
-                .attr('offset', '0%')
-                .attr('stop-color', '#f59e0b')
-                .attr('stop-opacity', 0.15);
-
-            legendGradient
-                .append('stop')
-                .attr('offset', '100%')
-                .attr('stop-color', '#f59e0b')
-                .attr('stop-opacity', 0);
         }
 
         const bisector = d3.bisector<ChartLine, Date>((d) => d.date).left;
@@ -466,7 +423,7 @@ export function PerformanceChart({
     const displayData = tooltipData || getLatestWithBenchmark();
 
     return (
-        <div className="w-full bg-surface border border-rule rounded p-4 shadow-sm overflow-hidden flex flex-col gap-4">
+        <div className="w-full bg-surface border border-rule rounded p-4 overflow-hidden flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <h3 className="text-sm font-bold text-muted uppercase tracking-wider">
                     {showPercentage && hasBenchmark ? 'Performance vs Benchmark' : 'Equity Curve'}

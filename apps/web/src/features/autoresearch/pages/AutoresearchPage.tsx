@@ -72,9 +72,9 @@ export function AutoresearchPage({ initialData, fetchFn }: AutoresearchPageProps
                     onSelectTrack={handleSelectTrack}
                 />
 
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 min-w-0">
                     {/* Sidebar: List of Experiments */}
-                    <div className="xl:col-span-4 space-y-6">
+                    <div className="xl:col-span-4 space-y-6 min-w-0">
                         <div className="flex items-center justify-between px-2">
                             <SectionHeading>History</SectionHeading>
                             <span className="text-xs font-normal text-muted uppercase tracking-wider">
@@ -89,7 +89,7 @@ export function AutoresearchPage({ initialData, fetchFn }: AutoresearchPageProps
                     </div>
 
                     {/* Main: Details */}
-                    <div className="xl:col-span-8 space-y-6">
+                    <div className="xl:col-span-8 space-y-6 min-w-0">
                         {selectedExperiment ? (
                             <div className="space-y-6">
                                 <div className="flex items-center space-x-4 px-2">

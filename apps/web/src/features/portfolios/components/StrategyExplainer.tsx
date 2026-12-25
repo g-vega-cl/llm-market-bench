@@ -48,7 +48,7 @@ const STRATEGY_CONFIGS: Record<string, ExplainerConfig> = {
             {
                 title: 'Live Market Hours & Alpaca Attestation',
                 description:
-                    'No out-of-market fills and no reconstructed trades. Every ledger trade carries an Alpaca paper order attempt — one share per trade, so the size stays in our ledger and the venue attests that the order was really sent; a short is a sell order at the venue. A rejected order is recorded and you are alerted; a missed leg is never backfilled.',
+                    'No out-of-market fills and no reconstructed trades. Every ledger trade carries an Alpaca paper order attempt. One share per trade keeps the size in our ledger and the venue attests that the order was really sent; a short is a sell order at the venue. A rejected order is recorded and you are alerted; a missed leg is never backfilled.',
             },
         ],
     },
@@ -544,7 +544,7 @@ const DAILY_PICKS_CONFIG: ExplainerConfig = {
     badgeText: 'Model Baskets · Long/Short',
     badgeColorScheme: 'accent',
     subtitle:
-        'One mechanical long/short portfolio per Daily Stock Picker track — DeepSeek Flash, MiniMax M3.1 Flash, GPT-6 Luna and the RRF consensus basket.',
+        'One mechanical long/short portfolio per Daily Stock Picker track: DeepSeek Flash, MiniMax M3.1 Flash, GPT-6 Luna and the RRF consensus basket.',
     borderColor: 'border-pine/20',
     bgColor: 'bg-pine-tint',
     pillars: [
@@ -595,11 +595,7 @@ const DAILY_TLT_CLOSE_CONFIG: ExplainerConfig = {
 
 function ExplainerCard({ config }: { config: ExplainerConfig }) {
     return (
-        <Card
-            variant="default"
-            padding="md"
-            className={`border rounded shadow-sm ${config.borderColor}`}
-        >
+        <Card variant="default" padding="md" className={`border rounded ${config.borderColor}`}>
             <div className="flex items-center gap-2.5">
                 <div>
                     <h3 className="text-sm font-bold text-ink flex items-center gap-2">

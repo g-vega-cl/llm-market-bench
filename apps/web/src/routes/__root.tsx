@@ -155,7 +155,7 @@ export const Route = createRootRoute({
                 content: 'width=device-width, initial-scale=1',
             },
             ...seo({
-                title: 'Benchify — Audited live trading strategies',
+                title: 'Benchify: Audited live trading strategies',
                 description:
                     'Live AI and systematic trading portfolios benchmarked against SPY with full trade ledgers, independent ledger receipts, and postmortem audits.',
                 keywords:
@@ -329,7 +329,7 @@ export function NavLink({
                 className: 'text-muted border-b-2 border-transparent hover:text-ink',
             }}
             activeOptions={{ exact }}
-            className="inline-flex items-center px-1 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-100 ease-out"
+            className="inline-flex items-center px-0.5 sm:px-1 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-100 ease-out"
         >
             {label}
         </Link>
@@ -416,12 +416,12 @@ export function RootDocument({ children }: { children: ReactNode }) {
                 aria-label="Primary navigation"
                 className="sticky top-0 z-50 border-b border-rule bg-ground"
             >
-                <div className="mx-auto flex max-w-7xl items-center gap-4 px-6 py-3 min-w-0">
+                <div className="mx-auto flex max-w-7xl items-center gap-1.5 sm:gap-4 px-2 sm:px-6 py-3 min-w-0">
                     <Link to="/" className="type-headline-md text-ink whitespace-nowrap shrink-0">
                         Benchify
                     </Link>
 
-                    <div className="flex items-center gap-4 min-w-0 overflow-x-auto scrollbar-hide">
+                    <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 overflow-x-auto scrollbar-hide">
                         {navItems.map((item) => (
                             <NavLink
                                 key={item.to}
@@ -438,7 +438,7 @@ export function RootDocument({ children }: { children: ReactNode }) {
                             <Link
                                 to="/logout"
                                 aria-label="Logout"
-                                className="inline-flex items-center rounded border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink whitespace-nowrap transition-colors duration-100 hover:bg-parchment"
+                                className="inline-flex items-center rounded border border-rule bg-surface px-2 sm:px-3 py-1.5 text-xs font-medium text-ink whitespace-nowrap transition-colors duration-100 hover:bg-parchment"
                             >
                                 Logout
                             </Link>
@@ -446,7 +446,7 @@ export function RootDocument({ children }: { children: ReactNode }) {
                             <Link
                                 to="/login"
                                 aria-label="Login"
-                                className="inline-flex items-center rounded bg-ink px-3 py-1.5 text-xs font-medium text-on-ink whitespace-nowrap transition-colors duration-100 hover:bg-accent-hover"
+                                className="inline-flex items-center rounded bg-ink px-2 sm:px-3 py-1.5 text-xs font-medium text-on-ink whitespace-nowrap transition-colors duration-100 hover:bg-accent-hover"
                             >
                                 Login
                             </Link>

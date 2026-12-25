@@ -280,7 +280,7 @@ function Step1CompositeReturn({
                 <div className="flex items-center justify-between">
                     <span className="flex flex-col">
                         <span className="font-sans font-bold text-ink">
-                            Excess vs S&P 500 (SPY) — 40% Weight
+                            Excess vs S&P 500 (SPY) (40% Weight)
                         </span>
                         <span>Formula: 0.4 × (Portfolio - SPY)</span>
                     </span>
@@ -296,7 +296,7 @@ function Step1CompositeReturn({
                 <div className="flex items-center justify-between pt-2 border-t border-dashed border-rule">
                     <span className="flex flex-col">
                         <span className="font-sans font-bold text-ink">
-                            Excess vs Do-Nothing Portfolio — 40% Weight
+                            Excess vs Do-Nothing Portfolio (40% Weight)
                         </span>
                         <span>Formula: 0.4 × (Portfolio - Do-Nothing)</span>
                         {settlementDate && (
@@ -317,7 +317,7 @@ function Step1CompositeReturn({
                 <div className="flex items-center justify-between pt-2 border-t border-dashed border-rule">
                     <span className="flex flex-col">
                         <span className="font-sans font-bold text-ink">
-                            Risk-Free Excess (vs 10Y Bond) — 20% Weight
+                            Risk-Free Excess vs 10Y Bond (20% Weight)
                         </span>
                         <span>Formula: 0.2 × (Portfolio - 10Y Bond)</span>
                     </span>

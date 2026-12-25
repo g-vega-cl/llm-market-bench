@@ -184,7 +184,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                 {index > 0 && (
                                     <div className="flex flex-col items-center py-3 relative">
                                         <div className="w-px h-6 bg-rule" />
-                                        <div className="flex items-center gap-2 px-3 py-1 bg-stone border border-rule rounded shadow-sm z-10">
+                                        <div className="flex items-center gap-2 px-3 py-1 bg-stone border border-rule rounded z-10">
                                             <span className="text-sm font-bold text-muted">↓</span>
                                             <Badge
                                                 size="xs"
@@ -206,7 +206,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
                                 {/* Step Card */}
                                 <div
                                     id={memory.id}
-                                    className={`relative border rounded p-5 transition-all shadow-sm ${
+                                    className={`relative border rounded p-5 transition-all ${
                                         isSelected
                                             ? 'border-accent bg-parchment ring-1 ring-accent/30'
                                             : 'border-rule bg-surface hover:border-rule'

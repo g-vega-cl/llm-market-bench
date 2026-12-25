@@ -35,7 +35,7 @@ export function TraderPromptPage({ result }: TraderPromptPageProps) {
                         message={
                             isUnavailable
                                 ? 'The prompt read failed on the way to the database. Reload to try again.'
-                                : 'This is not one of the benchmark’s model traders.'
+                                : "This is not one of the benchmark's model traders."
                         }
                     />
                     <Link to="/prompts" className={BACK_LINK_CLASS}>

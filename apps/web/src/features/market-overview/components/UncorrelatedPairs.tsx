@@ -80,7 +80,7 @@ export function UncorrelatedPairs({
                 <SectionHeading>Uncorrelated Pairs with Positive Momentum</SectionHeading>
             </div>
 
-            <Card variant="default" padding="none" className="overflow-hidden rounded shadow-sm">
+            <Card variant="default" padding="none" className="overflow-hidden rounded">
                 <div className="p-6 border-b border-rule">
                     <div className="flex flex-wrap items-center gap-6">
                         <div className="flex items-center gap-3">
@@ -181,7 +181,7 @@ export function UncorrelatedPairs({
                         </p>
                     </div>
                 ) : (
-                    <Table containerClassName="border-none shadow-none rounded">
+                    <Table containerClassName="border-none rounded">
                         <TableHeader>
                             <TableRow isHoverable={false}>
                                 <TableHead>Pair</TableHead>

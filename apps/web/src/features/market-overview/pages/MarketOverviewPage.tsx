@@ -81,7 +81,7 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
             <PageLayout className="px-6 md:px-12 pt-8 pb-24 space-y-16" withPadding={false}>
                 {/* Modern Premium Sub-Navigation Tabs */}
                 <div className="flex justify-center animate-slide-up">
-                    <div className="flex gap-1.5 p-1.5 bg-surface rounded border border-rule shadow-md">
+                    <div className="flex gap-1.5 p-1.5 bg-surface rounded border border-rule">
                         <Button
                             variant={activeTab === 'current' ? 'solid' : 'outline'}
                             colorScheme={activeTab === 'current' ? 'accent' : 'neutral'}
@@ -106,7 +106,7 @@ export function MarketOverviewPage({ initialData, fetchFn }: MarketOverviewPageP
                         <div className="space-y-16 animate-slide-up">
                             {/* Timeframe Selector Button Group */}
                             <div className="flex flex-col items-center gap-4">
-                                <div className="flex gap-1 p-1 bg-surface rounded border border-rule shadow-sm">
+                                <div className="flex gap-1 p-1 bg-surface rounded border border-rule">
                                     {(['7d', '30d', '60d', '90d'] as const).map((tf) => (
                                         <Button
                                             key={tf}
@@ -223,7 +223,7 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
             <div className="mx-auto max-w-7xl grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-8 items-center">
                 <div className="flex flex-col gap-6 animate-slide-up">
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4 flex-wrap">
-                        <h1 className="text-sm font-bold text-ink uppercase tracking-wider text-display drop-shadow-lg m-0">
+                        <h1 className="text-sm font-bold text-ink uppercase tracking-wider text-display m-0">
                             MARKET OVERVIEW
                         </h1>
                         <Badge variant="soft" colorScheme="neutral">
@@ -237,12 +237,12 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                         </Badge>
                     </div>
 
-                    <p className="text-xs font-normal text-ink leading-relaxed max-w-2xl drop-shadow m-0">
+                    <p className="text-xs font-normal text-ink leading-relaxed max-w-2xl m-0">
                         Real-time correlation matrix, uncorrelated asset pairs, and macro sentiment
                         analysis. Updated weekly on Sundays.
                     </p>
 
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-4">
                         <Badge
                             variant="soft"
                             colorScheme={isMarketOpen ? 'success' : 'neutral'}
@@ -257,7 +257,7 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                         </Badge>
                         <Link
                             to="/"
-                            className="text-sm font-bold text-muted hover:text-ink transition-colors underline underline-offset-2"
+                            className="text-sm font-bold text-muted hover:text-ink transition-colors underline underline-offset-2 whitespace-nowrap"
                         >
                             View AI Trading Activity →
                         </Link>
@@ -265,11 +265,7 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                 </div>
 
                 <div className="flex flex-col gap-6 animate-slide-up animate-stagger-2">
-                    <Card
-                        variant="default"
-                        padding="md"
-                        className="rounded shadow-sm flex flex-col gap-3"
-                    >
+                    <Card variant="default" padding="md" className="rounded flex flex-col gap-3">
                         <div className="flex items-center justify-between">
                             <span className="text-sm font-bold text-muted uppercase tracking-wider">
                                 How I'm Feeling
@@ -284,7 +280,7 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
                         </div>
 
                         <div
-                            className={`text-sm font-bold font-mono text-display drop-shadow ${getDirectionColor(marketFeeling?.market_direction)}`}
+                            className={`text-sm font-bold font-mono text-display ${getDirectionColor(marketFeeling?.market_direction)}`}
                         >
                             {marketFeeling?.sentiment_label || 'Analyzing...'}
                         </div>

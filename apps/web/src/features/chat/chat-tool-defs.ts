@@ -152,14 +152,14 @@ export const GET_MY_SAVED_THESES_TOOL: ChatToolDefinition = {
     function: {
         name: 'get_my_saved_theses',
         description:
-            'Retrieve the user’s personal saved research theses and private market notes from their chat_memories. Use this when the user asks about their own saved notes, past theses, or personal insights.',
+            "Retrieve the user's personal saved research theses and private market notes from their chat_memories. Use this when the user asks about their own saved notes, past theses, or personal insights.",
         parameters: {
             type: 'object',
             properties: {
                 ticker: {
                     type: 'string',
                     description:
-                        'Optional stock ticker (e.g. NVO, NVDA, AAPL) to filter the user’s private theses.',
+                        "Optional stock ticker (e.g. NVO, NVDA, AAPL) to filter the user's private theses.",
                 },
                 limit: {
                     type: 'number',

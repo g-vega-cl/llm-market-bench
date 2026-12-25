@@ -212,10 +212,10 @@ function PredictorPromptInspector({
 
     if (!isSplit) {
         return (
-            <Card className="p-6 bg-parchment border-rule flex flex-col gap-4 rounded shadow-sm">
+            <Card className="p-6 bg-parchment border-rule flex flex-col gap-4 rounded">
                 <SectionHeading className="text-ink">The Predictor Prompt</SectionHeading>
                 <div className="relative group">
-                    <pre className="p-4 bg-ground text-ink rounded overflow-x-auto text-xs font-mono leading-relaxed border border-rule max-h-96 overflow-y-auto shadow-sm whitespace-pre-wrap break-words">
+                    <pre className="p-4 bg-ground text-ink rounded overflow-x-auto text-xs font-mono leading-relaxed border border-rule max-h-96 overflow-y-auto whitespace-pre-wrap break-words">
                         {promptContent}
                     </pre>
                 </div>
@@ -277,7 +277,7 @@ function PredictorExperimentDetailsPane({
 }) {
     if (!selectedExperiment) {
         return (
-            <div className="h-full flex items-center justify-center p-12 border-2 border-dashed border-rule rounded text-muted text-xs font-normal shadow-sm">
+            <div className="h-full flex items-center justify-center p-12 border-2 border-dashed border-rule rounded text-muted text-xs font-normal">
                 Select an experiment to view details
             </div>
         );

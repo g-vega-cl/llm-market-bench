@@ -17,7 +17,7 @@ export function HeroPredictionCard({ prediction }: HeroPredictionCardProps) {
     const directionText = isHold ? '◆ HOLD' : isUp ? '▲ UP' : '▼ DOWN';
 
     return (
-        <Card className="p-6 bg-surface text-ink rounded border border-rule flex flex-col gap-4 shadow-xl">
+        <Card className="p-6 bg-surface text-ink rounded border border-rule flex flex-col gap-4">
             <div className="flex justify-between items-center">
                 <span className="text-sm font-bold uppercase tracking-wider text-muted">
                     Latest Prediction • {prediction.target_date} ({prediction.ticker})

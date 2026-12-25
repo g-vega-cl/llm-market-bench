@@ -408,7 +408,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                                             <span className="w-1.5 h-1.5 rounded bg-accent" />
                                             Thinking Process
                                         </h4>
-                                        <div className="bg-surface border border-rule rounded p-4 sm:p-6 shadow-sm">
+                                        <div className="bg-surface border border-rule rounded p-4 sm:p-6">
                                             <p className="text-muted leading-relaxed whitespace-pre-wrap text-xs font-normal">
                                                 {trade.reasoning}
                                             </p>

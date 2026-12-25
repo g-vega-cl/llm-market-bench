@@ -19,7 +19,7 @@ export function NotFound({ children }: { children?: React.ReactNode }) {
                 </Button>
                 <Link
                     to="/"
-                    className="bg-accent text-on-ink px-2.5 py-1 rounded uppercase font-bold text-sm shadow-sm"
+                    className="bg-accent text-on-ink px-2.5 py-1 rounded uppercase font-bold text-sm"
                 >
                     Start Over
                 </Link>

@@ -35,7 +35,7 @@ export const Route = createFileRoute('/')({
     head: () => ({
         meta: [
             ...seo({
-                title: 'Benchify — Live LLM Market Benchmarking',
+                title: 'Benchify: Live LLM Market Benchmarking',
                 description:
                     'Watch frontier LLMs and systematic portfolios compete vs SPY with independent third-party ledger receipts, Base and Bitcoin OTS seals, and sequential significance audits.',
             }),

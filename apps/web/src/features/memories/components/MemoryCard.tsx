@@ -290,7 +290,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                     ? memory.metadata.ticker
                                     : undefined,
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-sm font-bold bg-stone hover:bg-parchment text-ink border border-rule transition-colors shadow-xs"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-sm font-bold bg-stone hover:bg-parchment text-ink border border-rule transition-colors"
                     >
                         <span>Discuss in Chat</span>
                     </Link>
@@ -699,7 +699,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                                     key={i}
                                                     className={`p-3.5 rounded transition-all ${
                                                         isWinning
-                                                            ? 'bg-pine-tint border-2 border-pine/40 shadow-md ring-1 ring-pine/20'
+                                                            ? 'bg-pine-tint border-2 border-pine/40 ring-1 ring-pine/20'
                                                             : isResolved
                                                               ? 'bg-surface/80 border border-rule opacity-60'
                                                               : 'bg-surface border border-rule'
@@ -990,7 +990,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                         <Link
                             to="/chat"
                             search={{ ticker: selectedAsset.ticker }}
-                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-on-ink text-sm font-bold rounded transition-colors shadow-sm whitespace-nowrap"
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-on-ink text-sm font-bold rounded transition-colors whitespace-nowrap"
                         >
                             Ask AI Gateway (${selectedAsset.ticker}) →
                         </Link>

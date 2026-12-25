@@ -4,7 +4,7 @@ export function CauseAndEffectCard({ entry }: { entry: CauseAndEffectEntry }) {
     const { event, analysis, market_outcome, confidence, tags, created_at } = entry;
 
     return (
-        <div className="bg-surface border border-rule rounded p-6 shadow-sm hover:border-info/40 transition-all group">
+        <div className="bg-surface border border-rule rounded p-6 hover:border-info/40 transition-all group">
             <div className="flex flex-col md:flex-row md:items-start gap-6">
                 <div className="flex-1 flex flex-col gap-4">
                     <div className="flex items-center gap-4 text-sm uppercase tracking-wider font-bold text-muted">

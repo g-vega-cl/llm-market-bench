@@ -39,7 +39,7 @@ Loaded fonts: `Instrument Serif` (400), `Inter` (400, 500, 600), `JetBrains Mono
 | **Body** | `.type-body`, `.type-body-sm` | `Inter` `15px/24px` · `13px/20px` / `400` | Prose, descriptions, methodology |
 | **Mono** | `.type-mono-lg`, `.type-mono`, `.type-mono-sm` | `JetBrains Mono` `18px/500` · `13px/400` · `12px/400` (`tabular-nums`) | Returns, metrics, timestamps, hashes |
 
-Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`..`text-7xl`.
+Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`..`text-7xl`. Prefer `.type-*` editorial utilities over ad-hoc Tailwind size classes so pages stay on the 5-tier scale.
 
 ### 4a. Page titles
 
@@ -52,10 +52,11 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
    - Ground `#FDFCF9` (`bg-ground`), Parchment `#FAF6EE` (`bg-parchment`), Stone `#F5F2EB` (`bg-stone`), Surface `#FFFFFF` (`bg-surface`)
    - Ink `#1E1B2E` (`text-ink`, `bg-ink` primary CTAs), On-Ink `#FDFCF9` (`text-on-ink`), Muted `#5C586E` (`text-muted`), Rule `#E5E0D5` (`border-rule`)
    - Pine `#166534` / `#ECFDF5` (`pine` / `pine-tint`), Terracotta `#B8371F` / `#FEF2F2` (`terracotta` / `terracotta-tint`), Amber `#92400E` / `#FFFBEB` (`amber` / `amber-tint`), Info `#2B5B84` / `#EFF6FF` (`info` / `info-tint`)
-2. **Flat paper depth**: 1px `border-rule` hairlines, quiet tonal shifts (`surface` / `parchment` / `stone`), zero drop shadows, zero `backdrop-blur`, zero `voxel-*` bevels, zero Cedar Ridge backdrops.
+2. **Flat paper depth**: 1px `border-rule` hairlines, quiet tonal shifts (`surface` / `parchment` / `stone`), zero drop shadows (`shadow-*`, `drop-shadow*`), zero glows, zero gradients (`bg-gradient-*`, `linear-gradient`, `radial-gradient`), zero `backdrop-blur`, zero `voxel-*` bevels, zero Cedar Ridge backdrops.
 3. **Radii**: `rounded-sm` (`4px` inputs/segments), `rounded` (`6px` cards/buttons), `rounded-md` (`8px` large panels), `rounded-full` (exception badges and rank circles).
 4. **Motion**: `100-150ms` `cubic-bezier(0.23, 1, 0.32, 1)` transitions and `active:scale-[0.98]` button feedback, disabled under `prefers-reduced-motion`.
 5. **No colored left borders**: Ban new `border-l-2`/`4`/`8` stripes (`design-variant-budget.test.tsx`).
+6. **Hairline scrollbars**: Never show wide classic scrollbar tracks with arrow buttons. Scrollable panes inherit the thin `rule`-colored scrollbar in `app.css`; horizontal chip/tab strips use `.scrollbar-hide`. Do not use undefined classes like `scrollbar-thin` or `scrollbar-none`.
 
 ## 6. Global chrome and layout budgets
 
@@ -78,4 +79,6 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
 
 1. Right-align numbers (`align="right"` / `numeric`, `tabular-nums font-mono`). Left-align text.
 2. Reserve `Badge` for exceptions/alerts and directional signals (`HALTED`, `DECAYING`, `BUY`/`SELL`). Routine defaults render plain text.
-3. Ban decorative emojis, fake pulsing telemetry (`animate-ping`, `.live-dot`), and startup marketing buzzwords.
+3. Ban decorative emojis, decorative eyebrow labels (pill eyebrows, `// 01` monospace tags, or uppercase tracking-wider labels above self-explanatory headings), fake pulsing telemetry (`animate-ping`, `.live-dot`, dots on static statuses like `LIVE TRACKING`), and startup marketing buzzwords.
+4. **Action labels & punctuation**: Buttons name the concrete verb-noun action (never `Submit`, `OK`, `Confirm`, or `Click here`). Use straight quotes/apostrophes (`"`/`'`) and avoid pilcrows (`¶`) and em dashes (`—`) in prose and titles; reserve `—` strictly for empty table cells.
+5. **No invented numbers**: Never use ticking counters, placeholder vanity stats, or fabricated metrics. Every number must trace to backend data, receipts, or disclosed formulas (`PRODUCT.md`).

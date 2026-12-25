@@ -319,7 +319,7 @@ export function SectorScoreBreakdown({
 
             {/* Sample Warning if low N */}
             {metrics.predictionsEvaluated > 0 && metrics.predictionsEvaluated < 5 && (
-                <div className="p-3 bg-amber-tint border border-amber/30 rounded text-amber text-xs font-normal shadow-sm flex items-center gap-2">
+                <div className="p-3 bg-amber-tint border border-amber/30 rounded text-amber text-xs font-normal flex items-center gap-2">
                     <span>
                         Low sample window ({metrics.predictionsEvaluated} predictions evaluated).
                         Scores stabilize with $N \ge 5$.

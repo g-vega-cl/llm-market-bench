@@ -134,7 +134,7 @@ export function ChainMemorySwitcher({ currentMemoryId, searchFn }: ChainMemorySw
 
             {/* Dropdown Results Box */}
             {isOpen && results.length > 0 && (
-                <div className="absolute top-full right-0 left-0 sm:left-auto sm:w-96 z-50 mt-1 bg-surface border border-rule shadow-xl max-h-72 overflow-y-auto">
+                <div className="absolute top-full right-0 left-0 sm:left-auto sm:w-96 z-50 mt-1 bg-surface border border-rule max-h-72 overflow-y-auto">
                     <div className="p-2 border-b border-rule text-sm font-bold text-muted uppercase tracking-wider">
                         Available Memory Chains ({results.length})
                     </div>

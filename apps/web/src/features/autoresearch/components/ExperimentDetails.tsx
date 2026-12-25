@@ -40,7 +40,7 @@ export function ExperimentDetails({ experiment, parentExperiment }: ExperimentDe
     return (
         <div className="flex flex-col gap-6 animate-slide-up">
             <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded paper-slot border border-rule">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="text-sm font-bold uppercase tracking-wider text-muted">
                         Optimization Track:
                     </span>
@@ -54,7 +54,7 @@ export function ExperimentDetails({ experiment, parentExperiment }: ExperimentDe
                     )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="text-sm font-bold uppercase tracking-wider text-muted">
                         Experiment Type:
                     </span>

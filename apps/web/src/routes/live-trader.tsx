@@ -195,7 +195,7 @@ export const Route = createFileRoute('/live-trader')({
     head: () => ({
         meta: [
             ...seo({
-                title: 'Live Trader Desk — agent tape, portfolios, and S&P benchmark | Benchify',
+                title: 'Live Trader Desk: agent tape, portfolios, and S&P benchmark | Benchify',
                 description:
                     'The 24/7 autonomous SPY trader tape, active agent portfolios, and the S&P 500 benchmark this site is measured against.',
             }),

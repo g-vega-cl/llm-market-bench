@@ -43,7 +43,7 @@ export function formatStableDate(dateStr: string): string {
 export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
     if (pred.status === 'pending') {
         return (
-            <span className="px-3 py-1 text-sm font-bold rounded bg-info-tint text-info border border-info/30 shadow-sm flex items-center gap-1">
+            <span className="px-3 py-1 text-sm font-bold rounded bg-info-tint text-info border border-info/30 flex items-center gap-1">
                 Active Forecast (Pending)
             </span>
         );
@@ -52,7 +52,7 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
     const sectorScore = pred.sector_percentile_score ?? 0;
     if (sectorScore >= 75) {
         return (
-            <span className="px-3 py-1 text-sm font-bold rounded bg-pine-tint text-pine border border-pine/30 shadow-sm">
+            <span className="px-3 py-1 text-sm font-bold rounded bg-pine-tint text-pine border border-pine/30">
                 Top-Quartile Call ({sectorScore.toFixed(0)}th percentile)
             </span>
         );
@@ -60,14 +60,14 @@ export function PredictionOutcomeBadge({ pred }: { pred: SectorPrediction }) {
 
     if (sectorScore >= 50) {
         return (
-            <span className="px-3 py-1 text-sm font-bold rounded bg-info-tint text-info border border-info/30 shadow-sm">
+            <span className="px-3 py-1 text-sm font-bold rounded bg-info-tint text-info border border-info/30">
                 Above Benchmark ({sectorScore.toFixed(0)}th percentile)
             </span>
         );
     }
 
     return (
-        <span className="px-3 py-1 text-sm font-bold rounded bg-terracotta-tint text-terracotta border border-terracotta/30 shadow-sm">
+        <span className="px-3 py-1 text-sm font-bold rounded bg-terracotta-tint text-terracotta border border-terracotta/30">
             Below Benchmark ({sectorScore.toFixed(0)}th percentile)
         </span>
     );
@@ -376,7 +376,7 @@ export function PredictionFeedCard({ pred }: PredictionFeedCardProps) {
 
     return (
         <div
-            className={`border border-rule rounded p-5 flex flex-col gap-4 bg-surface transition-colors shadow-sm`}
+            className={`border border-rule rounded p-5 flex flex-col gap-4 bg-surface transition-colors`}
         >
             <div className="flex flex-wrap justify-between items-start gap-3">
                 <div className="flex items-center gap-3 flex-wrap">

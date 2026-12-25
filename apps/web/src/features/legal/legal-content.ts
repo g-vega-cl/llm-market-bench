@@ -58,7 +58,7 @@ export const privacyPolicy: LegalDocument = {
         {
             heading: 'Your choices and deletion rights',
             paragraphs: [
-                'You can request access to, correction of, or deletion of your account and product data by emailing benchify@clvg.uk. We will verify the request and respond within 30 days. You can also delete browser-only drafts by clearing site data. Analytics requests are sent through our own domain (https://benchify.dev/p/*) rather than a third-party script, so a generic third-party blocker will not stop them; blocking that path, or enabling your browser’s tracking protection, will. PostHog processes and stores analytics data in the United States. Deleting your account does not erase aggregate usage data that can no longer be linked to you.',
+                "You can request access to, correction of, or deletion of your account and product data by emailing benchify@clvg.uk. We will verify the request and respond within 30 days. You can also delete browser-only drafts by clearing site data. Analytics requests are sent through our own domain (https://benchify.dev/p/*) rather than a third-party script, so a generic third-party blocker will not stop them; blocking that path, or enabling your browser's tracking protection, will. PostHog processes and stores analytics data in the United States. Deleting your account does not erase aggregate usage data that can no longer be linked to you.",
             ],
         },
         {
@@ -70,7 +70,7 @@ export const privacyPolicy: LegalDocument = {
         {
             heading: 'Changes to this policy',
             paragraphs: [
-                'We may update this policy as the product changes. The “Updated” date at the top shows the current version. Material changes will be announced on the site before they take effect where practical.',
+                'We may update this policy as the product changes. The "Updated" date at the top shows the current version. Material changes will be announced on the site before they take effect where practical.',
             ],
         },
         {
@@ -90,7 +90,7 @@ export const termsOfService: LegalDocument = {
         {
             heading: 'Who runs Benchify',
             paragraphs: [
-                'Benchify is run under the Benchify name by the independent llm-market-bench project, established in Ontario, Canada. “We” in these terms means whoever operates that project.',
+                'Benchify is run under the Benchify name by the independent llm-market-bench project, established in Ontario, Canada. "We" in these terms means whoever operates that project.',
             ],
         },
         {
@@ -120,7 +120,7 @@ export const termsOfService: LegalDocument = {
         {
             heading: 'Acceptable use',
             paragraphs: [
-                'Use Benchify only for lawful purposes. Do not attempt to access other users’ data, overload the service, scrape it beyond normal use, reverse-engineer credentials, submit unlawful or harmful content, or use the output as a basis for unauthorised financial activity.',
+                "Use Benchify only for lawful purposes. Do not attempt to access other users' data, overload the service, scrape it beyond normal use, reverse-engineer credentials, submit unlawful or harmful content, or use the output as a basis for unauthorised financial activity.",
             ],
             bullets: [
                 'Do not run automated requests that degrade availability for others.',
@@ -155,7 +155,7 @@ export const termsOfService: LegalDocument = {
         {
             heading: 'Changes and termination',
             paragraphs: [
-                'We may suspend or terminate accounts that violate these terms or abuse the service. We may update these terms as the product evolves; the “Updated” date shows the current version. Continued use after a change means you accept the revised terms.',
+                'We may suspend or terminate accounts that violate these terms or abuse the service. We may update these terms as the product evolves; the "Updated" date shows the current version. Continued use after a change means you accept the revised terms.',
             ],
         },
         {
@@ -191,7 +191,7 @@ export const financialDisclaimer: LegalDocument = {
         {
             heading: 'Paper trading by default',
             paragraphs: [
-                'Strategies shown on the site are evaluated with paper cash unless explicitly labelled otherwise. No real money is placed at risk by Benchify. Any “Live” mode refers to scheduled paper execution on current market data, not a brokerage account controlled by the site.',
+                'Strategies shown on the site are evaluated with paper cash unless explicitly labelled otherwise. No real money is placed at risk by Benchify. Any "Live" mode refers to scheduled paper execution on current market data, not a brokerage account controlled by the site.',
             ],
         },
         {

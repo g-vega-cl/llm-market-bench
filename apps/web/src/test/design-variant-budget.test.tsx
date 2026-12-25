@@ -114,6 +114,18 @@ describe('Editorial Design Variant Budget (max two variants per component)', () 
             { label: 'font-light/extrabold/black', re: /\bfont-(light|extrabold|black)\b/ },
             { label: 'arbitrary tiny text-[9px]/[10px]', re: /\btext-\[(?:9|10)px\]/ },
             { label: 'oversized text-5xl..7xl', re: /\btext-(?:5xl|6xl|7xl)\b/ },
+            {
+                label: 'CSS/Tailwind gradients',
+                re: /\bbg-(?:gradient|linear|radial)-|(?:linear|radial)-gradient\(/,
+            },
+            {
+                label: 'drop-shadow or shadow-* utilities',
+                re: /\bdrop-shadow\b|\bshadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|none|\[)/,
+            },
+            {
+                label: 'undefined scrollbar classes (use app.css default or .scrollbar-hide)',
+                re: /\bscrollbar-(?:thin|none)\b/,
+            },
         ];
 
         for (const { label, re } of banned) {
@@ -211,6 +223,35 @@ describe('Editorial Design Variant Budget (max two variants per component)', () 
             expect(
                 leftStripeOffenders,
                 `new border-l-2/4/8 left accent stripes found in: ${leftStripeOffenders.join(', ')}`,
+            ).toEqual([]);
+        });
+
+        it('bans curly quotes, pilcrows, generic button labels, and // 01 eyebrows', () => {
+            const stripComments = (source: string) =>
+                source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+            const unusualCharOffenders = sourceFiles()
+                .filter((f) => /[“”’¶]/.test(stripComments(read(f))))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(
+                unusualCharOffenders,
+                `curly quotes or pilcrows found in: ${unusualCharOffenders.join(', ')}`,
+            ).toEqual([]);
+
+            const genericButtonOffenders = sourceFiles()
+                .filter((f) => />\s*(?:Submit|OK|Confirm|Click here)\s*</i.test(read(f)))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(
+                genericButtonOffenders,
+                `generic button label found in: ${genericButtonOffenders.join(', ')}`,
+            ).toEqual([]);
+
+            const eyebrowOffenders = sourceFiles()
+                .filter((f) => /\/\/\s*0[1-9]\b/.test(stripComments(read(f))))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(
+                eyebrowOffenders,
+                `decorative // 01 eyebrow found in: ${eyebrowOffenders.join(', ')}`,
             ).toEqual([]);
         });
     });

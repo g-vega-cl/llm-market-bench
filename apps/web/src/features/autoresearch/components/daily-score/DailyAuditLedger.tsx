@@ -146,7 +146,7 @@ function PortfolioReturnSection({
                 </div>
             ) : isPending ? (
                 <div className="pl-3 border-l-2 border-amber/30 text-xs font-normal text-amber italic">
-                    Trading session in progress — returns will accumulate upon daily market closing
+                    Trading session in progress. Returns will accumulate upon daily market closing
                     settlement (4:00 PM ET).
                 </div>
             ) : (
@@ -280,7 +280,7 @@ export function DailyAuditLedger({
                             ✓
                         </span>
                         <span>
-                            Score Constituents — {selectedDayName}{' '}
+                            Score Constituents: {selectedDayName}{' '}
                             {selectedCp.dateStr ? `(${selectedCp.dateStr})` : ''}
                         </span>
                     </h4>

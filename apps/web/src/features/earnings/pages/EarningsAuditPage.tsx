@@ -267,7 +267,7 @@ export function EarningsAuditPage({
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4 items-stretch">
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded"
                     >
                         <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Total Analyzed
@@ -279,7 +279,7 @@ export function EarningsAuditPage({
                     </Card>
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded"
                     >
                         <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Top-Decile SUE (≥ +2.0)
@@ -293,7 +293,7 @@ export function EarningsAuditPage({
                     </Card>
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded"
                     >
                         <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Cash-Quality Clean
@@ -305,7 +305,7 @@ export function EarningsAuditPage({
                     </Card>
                     <Card
                         padding="md"
-                        className="h-full flex flex-col justify-between gap-1 rounded shadow-sm"
+                        className="h-full flex flex-col justify-between gap-1 rounded"
                     >
                         <div className="text-xs font-normal text-muted uppercase tracking-wider">
                             Active Bellwethers
@@ -378,7 +378,7 @@ export function EarningsAuditPage({
 
                 {/* Tab 1: PEAD Table */}
                 {activeTab === 'pead' && (
-                    <Card className="overflow-hidden bg-stone/70 border-rule rounded shadow-sm">
+                    <Card className="overflow-hidden bg-stone/70 border-rule rounded">
                         <Table>
                             <TableHeader className="bg-surface">
                                 <TableRow className="border-rule hover:bg-transparent">

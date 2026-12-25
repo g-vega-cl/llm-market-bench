@@ -208,7 +208,7 @@ function ArenaTabContent({
             </div>
 
             {/* SECTION 2: Historical Accuracy Trend Chart */}
-            <div className="bg-stone border border-rule rounded p-6 shadow-sm">
+            <div className="bg-stone border border-rule rounded p-6">
                 <div className="flex flex-wrap justify-between items-start gap-4">
                     <div>
                         <h3 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
@@ -219,7 +219,7 @@ function ArenaTabContent({
                             over time.
                         </p>
                     </div>
-                    <div className="flex bg-stone p-1 rounded border border-rule gap-1 shadow-sm">
+                    <div className="flex bg-stone p-1 rounded border border-rule gap-1">
                         {(['7d', '30d', '60d', '90d', 'all'] as const).map((tf) => (
                             <FilterButton
                                 key={tf}
@@ -321,7 +321,7 @@ function ArenaTabContent({
                                     <PredictionFeedCard key={pred.id} pred={pred} />
                                 ))
                             ) : (
-                                <div className="p-8 bg-parchment border border-dashed border-rule rounded text-center text-muted text-xs font-normal shadow-sm">
+                                <div className="p-8 bg-parchment border border-dashed border-rule rounded text-center text-muted text-xs font-normal">
                                     No predictions match the selected status and timeframe filters.
                                 </div>
                             )}

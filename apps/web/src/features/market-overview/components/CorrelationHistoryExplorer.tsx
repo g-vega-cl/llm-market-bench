@@ -168,7 +168,7 @@ export function CorrelationHistoryExplorer({
             <Card
                 variant="default"
                 padding="lg"
-                className="rounded shadow-sm border border-rule flex flex-col gap-6"
+                className="rounded border border-rule flex flex-col gap-6"
             >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <h3 className="text-sm font-bold text-ink uppercase tracking-tight">
@@ -209,7 +209,7 @@ export function CorrelationHistoryExplorer({
                             {sortedTickers.map((ticker) => (
                                 <option key={ticker} value={ticker} disabled={ticker === tickerB}>
                                     {ticker}
-                                    {etfDescriptions[ticker] ? ` — ${etfDescriptions[ticker]}` : ''}
+                                    {etfDescriptions[ticker] ? ` - ${etfDescriptions[ticker]}` : ''}
                                 </option>
                             ))}
                         </select>
@@ -233,7 +233,7 @@ export function CorrelationHistoryExplorer({
                             {sortedTickers.map((ticker) => (
                                 <option key={ticker} value={ticker} disabled={ticker === tickerA}>
                                     {ticker}
-                                    {etfDescriptions[ticker] ? ` — ${etfDescriptions[ticker]}` : ''}
+                                    {etfDescriptions[ticker] ? ` - ${etfDescriptions[ticker]}` : ''}
                                 </option>
                             ))}
                         </select>
@@ -321,7 +321,7 @@ export function CorrelationHistoryExplorer({
                         <div className="flex flex-col gap-6">
                             <Card
                                 padding="md"
-                                className="rounded shadow-sm border border-rule flex flex-col gap-4"
+                                className="rounded border border-rule flex flex-col gap-4"
                             >
                                 <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
                                     Historical Statistics

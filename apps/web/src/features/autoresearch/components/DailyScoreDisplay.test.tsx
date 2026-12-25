@@ -213,7 +213,7 @@ describe('DailyScoreDisplay', () => {
         }
 
         // Wednesday is selected. It should render details panel showing constituents.
-        expect(screen.getByText(/Score Constituents — Wednesday/)).toBeInTheDocument();
+        expect(screen.getByText(/Score Constituents: Wednesday/)).toBeInTheDocument();
         expect(screen.getByText(/Excess Return \(Scaled\)/)).toBeInTheDocument();
         expect(screen.getByText(/Risk-Free Excess \(Scaled\)/)).toBeInTheDocument();
         expect(screen.getByText(/Risk Penalty \(Scaled\)/)).toBeInTheDocument();

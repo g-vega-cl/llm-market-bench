@@ -31,7 +31,7 @@ export function ExecutionTraceView({ trace }: ExecutionTraceViewProps) {
     return (
         <div className="flex flex-col gap-3 pt-2">
             <div className="flex items-center gap-2">
-                <div className="w-1.5 h-1.5 bg-pine rounded shadow-sm" />
+                <div className="w-1.5 h-1.5 bg-pine rounded" />
                 <span className="text-sm font-bold text-muted uppercase tracking-wider">
                     Execution Provenance & Grounding
                 </span>

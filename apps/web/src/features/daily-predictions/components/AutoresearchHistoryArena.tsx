@@ -108,7 +108,7 @@ export function AutoresearchHistoryArena({
     }
 
     return (
-        <div className="p-5 min-w-0 w-full overflow-hidden bg-surface rounded border border-rule shadow-sm flex flex-col gap-4">
+        <div className="p-5 min-w-0 w-full overflow-hidden bg-surface rounded border border-rule flex flex-col gap-4">
             <div className="flex flex-wrap justify-between items-center gap-3">
                 <h2 className="text-sm font-bold text-ink m-0">
                     Autoresearch Prompt Lineage & Benchmarks

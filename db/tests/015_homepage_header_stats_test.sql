@@ -1,15 +1,19 @@
 -- Contract tests for the homepage header stats read model.
 --
--- Fixture (relative to CURRENT_DATE = D). The cohort includes ALL active
--- ranked portfolios from `get_llm_leaderboard_metrics(30)` regardless of
--- trust-audit status (no Arena gate); archived owners stay excluded.
+-- Fixture (relative to CURRENT_DATE = D). The cohort mirrors the cohort dot
+-- plot: every active (non-archived) portfolio with at least one trade and
+-- per-window portfolio_performance marks, including books that
+-- get_llm_leaderboard_metrics excludes (live-spy-trader, lin-renko-agent-*).
 --
 --   A (claude-haiku, PROMOTED):           D-100 10000, 30D +5.00%, 7D +0.96%, 1D open 10200 -> close 10500
 --   B (sys-header-b, NO EDGE):            D-100 10000, 30D -2.00%, 7D -1.01%, 1D open 9900  -> close 9800
 --   C (sys-header-c, COLLECTING DATA):    D-100 10000, 30D +1.00%, 7D  0.00%, 1D open 10000 -> close 10100
 --   U (sys-header-unaudited, no audit):   D-100 10000, 30D +20.00%, 7D +9.09%, 1D open 11000 -> close 12000
 --   K (sys-header-young, D-10 first mark): excluded from 30D/90D; D-10 12900, 7D +0.78%, 1D open 12900 -> close 13000
---   X (deepseek-v4-flash, archived):      huge +200% return; must stay excluded from 1D/7D/30D/90D/All
+--   L (live-spy-trader):                  D-100 10000, 30D +2.50%, 7D +2.50%, 1D open 10200 -> close 10250
+--   R (lin-renko-agent-deepseek-flash):   D-100 10000, 30D +3.00%, 7D +1.98%, 1D open 10250 -> close 10300
+--   X (deepseek-v4-flash, archived):      huge +200% return; trade + marks present, must stay excluded
+--   Z (sys-header-notrade):               marks present but zero trades; must stay excluded
 --   SPY closes: D-100 395, D-30 500, D-7 420, D-1 405, D 410 (open 400).
 
 \set ON_ERROR_STOP on
@@ -37,7 +41,10 @@ INSERT INTO public.portfolios (id, owner_id, total_equity) VALUES
     ('c0000000-0000-4000-8000-000000000003', 'sys-header-c', 10100.00),
     ('c0000000-0000-4000-8000-000000000004', 'sys-header-young', 13000.00),
     ('c0000000-0000-4000-8000-000000000005', 'sys-header-unaudited', 12000.00),
-    ('c0000000-0000-4000-8000-000000000006', 'deepseek-v4-flash', 30000.00);
+    ('c0000000-0000-4000-8000-000000000006', 'deepseek-v4-flash', 30000.00),
+    ('c0000000-0000-4000-8000-000000000007', 'live-spy-trader', 10250.00),
+    ('c0000000-0000-4000-8000-000000000008', 'lin-renko-agent-deepseek-flash', 10300.00),
+    ('c0000000-0000-4000-8000-000000000009', 'sys-header-notrade', 15000.00);
 
 INSERT INTO public.portfolio_performance (portfolio_id, date, total_equity, open_equity) VALUES
     ('c0000000-0000-4000-8000-000000000001', CURRENT_DATE - 100, 10000.00, NULL),
@@ -58,13 +65,39 @@ INSERT INTO public.portfolio_performance (portfolio_id, date, total_equity, open
     ('c0000000-0000-4000-8000-000000000006', CURRENT_DATE - 7, 10000.00, NULL),
     -- Young book: first mark D-10 (has 7D/All anchors, no 30D/90D anchor).
     ('c0000000-0000-4000-8000-000000000004', CURRENT_DATE - 10, 12900.00, NULL),
+    -- Non-leaderboard active books that the header cohort must keep.
+    ('c0000000-0000-4000-8000-000000000007', CURRENT_DATE - 100, 10000.00, NULL),
+    ('c0000000-0000-4000-8000-000000000007', CURRENT_DATE - 40, 10000.00, NULL),
+    ('c0000000-0000-4000-8000-000000000007', CURRENT_DATE - 7, 10000.00, NULL),
+    ('c0000000-0000-4000-8000-000000000008', CURRENT_DATE - 100, 10000.00, NULL),
+    ('c0000000-0000-4000-8000-000000000008', CURRENT_DATE - 40, 10000.00, NULL),
+    ('c0000000-0000-4000-8000-000000000008', CURRENT_DATE - 7, 10100.00, NULL),
+    -- Active marks but zero trades: must stay excluded from every window.
+    ('c0000000-0000-4000-8000-000000000009', CURRENT_DATE - 100, 10000.00, NULL),
+    ('c0000000-0000-4000-8000-000000000009', CURRENT_DATE - 40, 10000.00, NULL),
+    ('c0000000-0000-4000-8000-000000000009', CURRENT_DATE - 7, 11000.00, NULL),
     -- Latest session: close equals portfolios.total_equity; open_equity is session open.
     ('c0000000-0000-4000-8000-000000000001', CURRENT_DATE, 10500.00, 10200.00),
     ('c0000000-0000-4000-8000-000000000002', CURRENT_DATE, 9800.00, 9900.00),
     ('c0000000-0000-4000-8000-000000000003', CURRENT_DATE, 10100.00, 10000.00),
     ('c0000000-0000-4000-8000-000000000004', CURRENT_DATE, 13000.00, 12900.00),
     ('c0000000-0000-4000-8000-000000000005', CURRENT_DATE, 12000.00, 11000.00),
-    ('c0000000-0000-4000-8000-000000000006', CURRENT_DATE, 30000.00, 10000.00);
+    ('c0000000-0000-4000-8000-000000000006', CURRENT_DATE, 30000.00, 10000.00),
+    ('c0000000-0000-4000-8000-000000000007', CURRENT_DATE, 10250.00, 10200.00),
+    ('c0000000-0000-4000-8000-000000000008', CURRENT_DATE, 10300.00, 10250.00),
+    ('c0000000-0000-4000-8000-000000000009', CURRENT_DATE, 15000.00, 11000.00);
+
+-- Every active book except Z has traded; archived X also has trades so its
+-- exclusion is proven to come from the archived-owner list.
+INSERT INTO public.trades (portfolio_id, ticker, signal, executed_at) VALUES
+    ('c0000000-0000-4000-8000-000000000001', 'SPY', 'BUY', CURRENT_DATE - 1),
+    ('c0000000-0000-4000-8000-000000000002', 'SPY', 'BUY', CURRENT_DATE - 1),
+    ('c0000000-0000-4000-8000-000000000003', 'SPY', 'BUY', CURRENT_DATE - 1),
+    ('c0000000-0000-4000-8000-000000000004', 'SPY', 'BUY', CURRENT_DATE - 1),
+    ('c0000000-0000-4000-8000-000000000005', 'SPY', 'BUY', CURRENT_DATE - 1),
+    ('c0000000-0000-4000-8000-000000000006', 'SPY', 'BUY', CURRENT_DATE - 1),
+    ('c0000000-0000-4000-8000-000000000007', 'SPY', 'BUY', CURRENT_DATE - 1),
+    ('c0000000-0000-4000-8000-000000000008', 'SPY', 'BUY', CURRENT_DATE - 1);
 
 INSERT INTO public.portfolio_trust_audits
     (portfolio_id, verdict, live_days, total_trades, alpaca_match_pct, auditor_passed) VALUES
@@ -97,40 +130,39 @@ BEGIN
         RAISE EXCEPTION '1D must be unknown without a same-session SPY bar: %', row_to_json(r);
     END IF;
 
-    -- 7D: A/B/C/U/K (archived X excluded) against SPY -3.5714 (latest close 405).
-    -- Per-book rounded return_pct: 0.96, -1.01, 0.00, 0.78, 9.09 (avg 1.964 -> excess 5.5354 -> 5.54).
+    -- 7D: A/B/C/U/K/L/R (archived X and zero-trade Z excluded) against SPY -3.5714.
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 7;
     IF r.anchor_date <> CURRENT_DATE - 7 OR r.as_of <> CURRENT_DATE - 1
-       OR r.cohort_size <> 5
-       OR r.best_excess_pct <> 12.66 OR r.avg_excess_pct <> 5.54
-       OR r.med_excess_pct <> 4.35 OR r.spy_pct <> -3.57 THEN
+       OR r.cohort_size <> 7
+       OR r.best_excess_pct <> 12.66 OR r.avg_excess_pct <> 5.61
+       OR r.med_excess_pct <> 4.53 OR r.spy_pct <> -3.57 THEN
         RAISE EXCEPTION '7D mismatch before D bar: %', row_to_json(r);
     END IF;
 
-    -- 30D: K has no mark <= D-30, X is archived; A/B/C/U count against SPY -19.00.
+    -- 30D: K has no mark <= D-30, X/Z excluded; 6 books against SPY -19.00.
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 30;
     IF r.anchor_date <> CURRENT_DATE - 30 OR r.as_of <> CURRENT_DATE - 1
-       OR r.cohort_size <> 4
-       OR r.best_excess_pct <> 39.00 OR r.avg_excess_pct <> 25.00
-       OR r.med_excess_pct <> 22.00 OR r.spy_pct <> -19.00 THEN
+       OR r.cohort_size <> 6
+       OR r.best_excess_pct <> 39.00 OR r.avg_excess_pct <> 23.92
+       OR r.med_excess_pct <> 21.75 OR r.spy_pct <> -19.00 THEN
         RAISE EXCEPTION '30D mismatch before D bar: %', row_to_json(r);
     END IF;
 
-    -- 90D: A/B/C/U have D-100 marks, K still lacks a D-90 mark; SPY D-100 395 -> D-1 405 (+2.53%).
+    -- 90D: 6 books have D-100 marks; SPY D-100 395 -> D-1 405 (+2.53%).
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 90;
     IF r.anchor_date <> CURRENT_DATE - 90 OR r.as_of <> CURRENT_DATE - 1
-       OR r.cohort_size <> 4
-       OR r.best_excess_pct <> 17.47 OR r.avg_excess_pct <> 3.47
-       OR r.med_excess_pct <> 0.47 OR r.spy_pct <> 2.53 THEN
+       OR r.cohort_size <> 6
+       OR r.best_excess_pct <> 17.47 OR r.avg_excess_pct <> 2.39
+       OR r.med_excess_pct <> 0.22 OR r.spy_pct <> 2.53 THEN
         RAISE EXCEPTION '90D mismatch before D bar: %', row_to_json(r);
     END IF;
 
-    -- All: per-book inception. A/B/C/U from D-100 10000; K from D-10 12900 with SPY base D-30 500.
+    -- All: per-book inception. 10000 books from D-100; K from D-10 12900 with SPY base D-30 500.
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 0;
     IF r.anchor_date IS NOT NULL OR r.as_of <> CURRENT_DATE - 1
-       OR r.cohort_size <> 5
-       OR r.best_excess_pct <> 19.78 OR r.avg_excess_pct <> 6.73
-       OR r.med_excess_pct <> 2.47 OR r.spy_pct IS NOT NULL THEN
+       OR r.cohort_size <> 7
+       OR r.best_excess_pct <> 19.78 OR r.avg_excess_pct <> 4.87
+       OR r.med_excess_pct <> 0.47 OR r.spy_pct IS NOT NULL THEN
         RAISE EXCEPTION 'All mismatch before D bar: %', row_to_json(r);
     END IF;
 END $$;
@@ -148,46 +180,46 @@ BEGIN
         RAISE EXCEPTION 'window rows must be ordered 1, 7, 30, 90, 0';
     END IF;
 
-    -- 1D: all 5 active books participate (A/B/C/U/K); archived X excluded.
+    -- 1D: 7 cohort books participate (A/B/C/U/K/L/R); X/Z excluded.
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 1;
     IF r.anchor_date <> CURRENT_DATE OR r.as_of <> CURRENT_DATE
-       OR r.cohort_size <> 5
-       OR r.best_excess_pct <> 6.59 OR r.avg_excess_pct <> 0.06
-       OR r.med_excess_pct <> -1.50 OR r.spy_pct <> 2.50 THEN
+       OR r.cohort_size <> 7
+       OR r.best_excess_pct <> 6.59 OR r.avg_excess_pct <> -0.53
+       OR r.med_excess_pct <> -1.72 OR r.spy_pct <> 2.50 THEN
         RAISE EXCEPTION '1D mismatch: %', row_to_json(r);
     END IF;
 
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 7;
     IF r.anchor_date <> CURRENT_DATE - 7 OR r.as_of <> CURRENT_DATE
-       OR r.cohort_size <> 5
-       OR r.best_excess_pct <> 11.47 OR r.avg_excess_pct <> 4.34
-       OR r.med_excess_pct <> 3.16 OR r.spy_pct <> -2.38 THEN
+       OR r.cohort_size <> 7
+       OR r.best_excess_pct <> 11.47 OR r.avg_excess_pct <> 4.42
+       OR r.med_excess_pct <> 3.34 OR r.spy_pct <> -2.38 THEN
         RAISE EXCEPTION '7D mismatch: %', row_to_json(r);
     END IF;
 
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 30;
     IF r.anchor_date <> CURRENT_DATE - 30 OR r.as_of <> CURRENT_DATE
-       OR r.cohort_size <> 4
-       OR r.best_excess_pct <> 38.00 OR r.avg_excess_pct <> 24.00
-       OR r.med_excess_pct <> 21.00 OR r.spy_pct <> -18.00 THEN
+       OR r.cohort_size <> 6
+       OR r.best_excess_pct <> 38.00 OR r.avg_excess_pct <> 22.92
+       OR r.med_excess_pct <> 20.75 OR r.spy_pct <> -18.00 THEN
         RAISE EXCEPTION '30D mismatch: %', row_to_json(r);
     END IF;
 
     -- 90D: SPY D-100 395 -> D 410 (+3.80%).
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 90;
     IF r.anchor_date <> CURRENT_DATE - 90 OR r.as_of <> CURRENT_DATE
-       OR r.cohort_size <> 4
-       OR r.best_excess_pct <> 16.20 OR r.avg_excess_pct <> 2.20
-       OR r.med_excess_pct <> -0.80 OR r.spy_pct <> 3.80 THEN
+       OR r.cohort_size <> 6
+       OR r.best_excess_pct <> 16.20 OR r.avg_excess_pct <> 1.12
+       OR r.med_excess_pct <> -1.05 OR r.spy_pct <> 3.80 THEN
         RAISE EXCEPTION '90D mismatch: %', row_to_json(r);
     END IF;
 
     -- All: SPY latest close 410; each book keeps its own inception anchor.
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 0;
     IF r.anchor_date IS NOT NULL OR r.as_of <> CURRENT_DATE
-       OR r.cohort_size <> 5
-       OR r.best_excess_pct <> 18.78 OR r.avg_excess_pct <> 5.52
-       OR r.med_excess_pct <> 1.20 OR r.spy_pct IS NOT NULL THEN
+       OR r.cohort_size <> 7
+       OR r.best_excess_pct <> 18.78 OR r.avg_excess_pct <> 3.64
+       OR r.med_excess_pct <> -0.80 OR r.spy_pct IS NOT NULL THEN
         RAISE EXCEPTION 'All mismatch: %', row_to_json(r);
     END IF;
 END $$;
@@ -200,9 +232,9 @@ DECLARE
     r RECORD;
 BEGIN
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 30;
-    IF r.cohort_size <> 4
-       OR r.best_excess_pct <> 38.00 OR r.avg_excess_pct <> 24.00
-       OR r.med_excess_pct <> 21.00 THEN
+    IF r.cohort_size <> 6
+       OR r.best_excess_pct <> 38.00 OR r.avg_excess_pct <> 22.92
+       OR r.med_excess_pct <> 20.75 THEN
         RAISE EXCEPTION 'cohort must not depend on trust audits: %', row_to_json(r);
     END IF;
 END $$;
@@ -217,9 +249,9 @@ DECLARE
 BEGIN
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 1;
     IF r.anchor_date <> CURRENT_DATE OR r.as_of <> CURRENT_DATE
-       OR r.cohort_size <> 5
-       OR r.best_excess_pct <> 6.59 OR r.avg_excess_pct <> 0.06
-       OR r.med_excess_pct <> -1.50 OR r.spy_pct <> 2.50 THEN
+       OR r.cohort_size <> 7
+       OR r.best_excess_pct <> 6.59 OR r.avg_excess_pct <> -0.53
+       OR r.med_excess_pct <> -1.72 OR r.spy_pct <> 2.50 THEN
         RAISE EXCEPTION 'newer row without open_equity moved 1D: %', row_to_json(r);
     END IF;
 
@@ -229,7 +261,7 @@ BEGIN
       AND date = CURRENT_DATE + 1;
 
     SELECT * INTO r FROM public.get_homepage_header_stats() s WHERE s.window_days = 1;
-    IF r.anchor_date <> CURRENT_DATE OR r.cohort_size <> 5
+    IF r.anchor_date <> CURRENT_DATE OR r.cohort_size <> 7
        OR r.best_excess_pct <> 6.59 THEN
         RAISE EXCEPTION 'newer row without SPY bar moved 1D: %', row_to_json(r);
     END IF;

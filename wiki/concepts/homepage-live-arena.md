@@ -7,9 +7,9 @@ category: concept
 
 The homepage (`/`) renders an evidence-first live benchmark arena orchestrated by `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx`. It pairs a compact header stats bar, a 180-day excess-vs-SPY comparison chart, a live trade receipts tape, and the trust audits table inside the light editorial paper layout (the former `SceneStage` and `CedarRidgeBackdrop` footer stage were retired in Phase 1 of `specs/editorial-design-system/SPEC.md`).
 
-## 1. Eligibility Parity Across All Four Surfaces
+## 1. Cohorts Across the Arena Surfaces
 
-All four homepage components share one cohort gate defined in `apps/web/src/features/leaderboard/lib/arena-timeline.ts` (`isArenaEligible` and `filterArenaEligibleAudits`, aligned with `apps/engine/audit/strategy_trust.py`):
+The Arena chart, receipts tape, and trust table share one cohort gate defined in `apps/web/src/features/leaderboard/lib/arena-timeline.ts` (`isArenaEligible` and `filterArenaEligibleAudits`, aligned with `apps/engine/audit/strategy_trust.py`); the header metric-rows table instead covers the wider active non-archived traded cohort (no Arena gate):
 
 - `live_days >= 60` (`ARENA_MIN_LIVE_DAYS`)
 - `total_trades >= 10` (`ARENA_MIN_TRADES`)
@@ -21,7 +21,7 @@ Archived portfolios are stripped via `isArchivedPortfolio` (`apps/web/src/featur
 
 | Surface | Component | Role |
 |---|---|---|
-| Header bar | `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx` | Static Best / Avg / Median excess-vs-SPY metric-rows table headed `vs SPY` across `1D` / `7D` / `30D` / `90D` / `All` for all active ranked portfolios. No toggle, no refetch. |
+| Header bar | `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx` | Static Best / Avg / Median excess-vs-SPY metric-rows table headed `vs SPY` across `1D` / `7D` / `30D` / `90D` / `All` for the 32-book active non-archived traded cohort (same cohort as the cohort dot plot; no Arena gate). No toggle, no refetch. |
 | Arena chart | `apps/web/src/features/leaderboard/components/ArenaChartPanel.tsx` | `180D Top 5 Trustworthy vs SPY` curves ranked with `compareTrustMetrics` and gated by `filterArenaEligibleAudits`. |
 | Receipts tape | `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx` | Verified fills aligned to playhead or latest session, with Base anchor links and Alpaca receipt badges. |
 | Trust table | `apps/web/src/features/leaderboard/components/PortfolioTrustAuditsTable.tsx` | Full ranked trust audit ledger with category and gate filters. Labels rows without owner metadata as `System` instead of slicing raw IDs. |

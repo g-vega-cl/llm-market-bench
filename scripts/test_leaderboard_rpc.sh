@@ -16,6 +16,7 @@ MIGRATIONS=(
     "$ROOT/db/migrations/20261217131000_homepage_header_stats_arena_cohort.sql"
     "$ROOT/db/migrations/20261225003000_homepage_header_stats_all_portfolios.sql"
     "$ROOT/db/migrations/20261226010000_homepage_header_stats_metric_rows.sql"
+    "$ROOT/db/migrations/20261226020000_homepage_header_stats_32_cohort.sql"
 )
 STUB="$ROOT/db/tests/010_leaderboard_stub_schema.sql"
 CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"

@@ -58,7 +58,7 @@ JEV_BTC_DEFAULT_CRITERIA: dict[str, str] = {
     "BUY": (
         "BTC/USD shows constructive intraday trend (price holding above VWAP and EMA-20 with "
         "non-overbought RSI) or a fresh bullish crypto/macro catalyst, and current portfolio "
-        "exposure is below the 20% target."
+        "exposure is below the 25% target."
     ),
     "SELL": (
         "BTC/USD breaks down below VWAP and EMA-20 with bearish momentum or faces an acute "

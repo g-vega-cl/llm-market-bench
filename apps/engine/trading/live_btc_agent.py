@@ -58,7 +58,7 @@ JEV_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 JEV_BTC_QUESTION_KEY = "action"
 JEV_BTC_INSTRUCTIONS = (
     "Choose the immediate 5-minute intraday action (BUY, SELL, or HOLD) for a 24/7 spot BTC/USD "
-    "paper portfolio (20% target equity on BUY, 100% exit on SELL) given live tape technicals, "
+    "paper portfolio (25% target equity on BUY, 100% exit on SELL) given live tape technicals, "
     "crypto/macro news, and current exposure."
 )
 
@@ -171,7 +171,7 @@ def _portfolio_prompt_block(sb: Any, owner_id: str, ticker: str, last_close: flo
             f"### CURRENT LIVE PORTFOLIO STATE ({ticker} — {owner_id}):\n"
             f"- Total Equity: ${total_eq:,.2f} | Cash: ${cash_balance:,.2f}\n"
             f"- Current Position: {held_qty:.6f} BTC @ ${cost_basis:,.2f} (${pos_val:,.2f}, {alloc_pct:.1f}% exposure)\n"
-            "- Target Strategy: 24/7 Spot BTC. BUY targets 20% equity cap (fractional BTC); SELL liquidates 100%; HOLD maintains."
+            "- Target Strategy: 24/7 Spot BTC. BUY targets 25% equity cap (fractional BTC); SELL liquidates 100%; HOLD maintains."
         )
         return block, {
             "total_equity": total_eq,
@@ -183,7 +183,7 @@ def _portfolio_prompt_block(sb: Any, owner_id: str, ticker: str, last_close: flo
     except Exception:
         logger.exception("Failed to query live BTC portfolio %s for prompt grounding", owner_id)
         return (
-            "- Target Strategy: 24/7 Spot BTC. BUY targets 20% equity cap; SELL liquidates 100%; HOLD maintains.",
+            "- Target Strategy: 24/7 Spot BTC. BUY targets 25% equity cap; SELL liquidates 100%; HOLD maintains.",
             {"total_equity": 10000.0, "cash_balance": 10000.0, "held_qty": 0.0, "cost_basis": 0.0, "alloc_pct": 0.0},
         )
 

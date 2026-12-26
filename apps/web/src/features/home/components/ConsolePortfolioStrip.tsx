@@ -74,7 +74,7 @@ export function ConsolePortfolioStrip({
                 <span className="text-sm font-bold uppercase tracking-wider text-accent">
                     {label}
                 </span>
-                <span className="text-muted">Target: 20% {unitSymbol} Cap</span>
+                <span className="text-muted">Target: 25% {unitSymbol} Cap</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

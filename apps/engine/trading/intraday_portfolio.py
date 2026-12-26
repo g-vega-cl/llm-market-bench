@@ -1,9 +1,10 @@
 """Intraday portfolio management, position sizing, and trade execution island.
 
 Manages the persistent paper portfolio for the live intraday homepage trader:
-- Target exposure: 20% of total portfolio equity in SPY on BUY.
+- Target exposure: 25% of total portfolio equity in SPY on BUY.
 - Sell: 100% liquidation of SPY position back to cash.
 - Hold: no position modification.
+- Slippage: fixed $0.03/unit adverse to the reference price on BUY and SELL fills.
 - Session gating: real executions occur strictly during regular market hours.
 - Dual execution: records into Supabase ledger and mirrors to Alpaca paper account.
 """
@@ -12,6 +13,7 @@ import asyncio
 import math
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from core.config import logger
@@ -21,7 +23,8 @@ LIVE_TRADER_OWNER_ID = "live-spy-trader"
 LIVE_BTC_TRADER_OWNER_ID = "live-btc-trader"
 LIVE_BTC_JEV_OWNER_ID = "live-btc-jev"
 INITIAL_PORTFOLIO_CASH = 10000.0
-TARGET_ALLOCATION_PCT = 0.20
+TARGET_ALLOCATION_PCT = 0.25
+LIVE_TRADER_SLIPPAGE_PER_UNIT = 0.03
 MIN_FRACTIONAL_ORDER_USD = 1.0
 FRACTIONAL_QTY_SCALE = 10**8
 
@@ -29,6 +32,17 @@ FRACTIONAL_QTY_SCALE = 10**8
 def is_crypto_ticker(ticker: str) -> bool:
     """Return True for spot crypto pair symbols like BTC/USD."""
     return "/" in (ticker or "")
+
+
+def apply_execution_slippage(reference_price: float, signal: str) -> float:
+    """Apply fixed adverse per-unit slippage to BUY/SELL execution prices."""
+    signal_clean = (signal or "").strip().upper()
+    if signal_clean not in ("BUY", "SELL") or reference_price <= 0:
+        return reference_price
+    slippage = Decimal(str(LIVE_TRADER_SLIPPAGE_PER_UNIT))
+    reference = Decimal(str(reference_price))
+    adjusted = reference + slippage if signal_clean == "BUY" else reference - slippage
+    return float(max(adjusted, Decimal("0")))
 
 
 def compute_intraday_trade_sizing(
@@ -39,7 +53,7 @@ def compute_intraday_trade_sizing(
     target_pct: float = TARGET_ALLOCATION_PCT,
     fractional: bool = False,
 ) -> dict[str, Any]:
-    """Calculate target trade quantity based on 20% portfolio equity cap."""
+    """Calculate target trade quantity based on 25% portfolio equity cap."""
     action_clean = (action or "HOLD").strip().upper()
 
     if current_price <= 0:
@@ -89,7 +103,7 @@ def compute_intraday_trade_sizing(
                     "target_equity": total_equity,
                     "target_allocation_dollars": target_allocation_dollars,
                     "current_position_value": current_val,
-                    "reason": f"Sizing up to 20% target equity ({shares_to_buy} shares @ ${current_price:.2f})",
+                    "reason": f"Sizing up to {int(target_pct * 100)}% target equity ({shares_to_buy} shares @ ${current_price:.2f})",
                 }
             return {
                 "signal": "HOLD",
@@ -97,7 +111,7 @@ def compute_intraday_trade_sizing(
                 "target_equity": total_equity,
                 "target_allocation_dollars": target_allocation_dollars,
                 "current_position_value": current_val,
-                "reason": "Target 20% allocation reached or insufficient cash for 1 share",
+                "reason": "Target 25% allocation reached or insufficient cash for 1 share",
             }
         return {
             "signal": "HOLD",
@@ -105,7 +119,7 @@ def compute_intraday_trade_sizing(
             "target_equity": total_equity,
             "target_allocation_dollars": target_allocation_dollars,
             "current_position_value": current_val,
-            "reason": f"Holding value (${current_val:.2f}) is already at or above 20% target (${target_allocation_dollars:.2f})",
+            "reason": f"Holding value (${current_val:.2f}) is already at or above {int(target_pct * 100)}% target (${target_allocation_dollars:.2f})",
         }
 
     if action_clean == "SELL":
@@ -308,7 +322,7 @@ async def execute_intraday_portfolio_turn(
     target_pct: float = TARGET_ALLOCATION_PCT,
     fractional: bool | None = None,
 ) -> dict[str, Any]:
-    """Execute intraday portfolio turn with 20% target allocation rules."""
+    """Execute intraday portfolio turn with 25% target allocation rules."""
     use_fractional = is_crypto_ticker(ticker) if fractional is None else fractional
     portfolio = get_or_create_live_trader_portfolio(sb_client, owner_id=owner_id)
     portfolio_id = str(portfolio.get("id", "live-trader-portfolio-id"))
@@ -396,6 +410,7 @@ async def execute_intraday_portfolio_turn(
 
     trade_signal = sizing["signal"]
     shares = sizing["shares"]
+    execution_price = current_price
     trade_id = None
     order_id = None
     alpaca_status: str | None = None
@@ -405,6 +420,7 @@ async def execute_intraday_portfolio_turn(
 
     # 4. Handle BUY / SELL atomically via execute_portfolio_trade RPC
     if trade_signal in ("BUY", "SELL") and shares > 0:
+        execution_price = apply_execution_slippage(current_price, trade_signal)
         idem_key = str(
             uuid.uuid5(
                 uuid.NAMESPACE_URL,
@@ -418,7 +434,7 @@ async def execute_intraday_portfolio_turn(
                 "p_ticker": ticker,
                 "p_signal": trade_signal,
                 "p_quantity": shares,
-                "p_price": current_price,
+                "p_price": execution_price,
                 "p_reason": thought,
                 "p_reasoning_trace": reasoning_trace,
                 "p_reasoning_source": "live_intraday",
@@ -489,7 +505,7 @@ async def execute_intraday_portfolio_turn(
         "portfolio_id": portfolio_id,
         "signal": trade_signal,
         "shares": shares,
-        "price": current_price,
+        "price": execution_price,
         "cash_balance": cash_balance,
         "total_equity": total_equity,
         "position_shares": current_shares,

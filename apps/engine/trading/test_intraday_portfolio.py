@@ -6,6 +6,7 @@ import pytest
 
 from trading.intraday_portfolio import (
     LIVE_TRADER_OWNER_ID,
+    apply_execution_slippage,
     compute_intraday_trade_sizing,
     execute_intraday_portfolio_turn,
 )
@@ -106,6 +107,28 @@ def test_compute_trade_sizing_invalid_price():
     )
     assert result["signal"] == "HOLD"
     assert result["shares"] == 0
+
+
+def test_apply_execution_slippage_is_adverse_three_cents():
+    """BUY pays 3 cents more per unit and SELL receives 3 cents less."""
+    assert apply_execution_slippage(500.0, "BUY") == 500.03
+    assert apply_execution_slippage(500.0, "SELL") == 499.97
+    assert apply_execution_slippage(49382.203, "BUY") == 49382.233
+    assert apply_execution_slippage(49382.203, "SELL") == 49382.173
+    assert apply_execution_slippage(500.0, "HOLD") == 500.0
+
+
+def test_compute_trade_sizing_defaults_to_25_pct_target():
+    """Default sizing targets 25% of equity, not 20%."""
+    result = compute_intraday_trade_sizing(
+        cash_balance=10000.0,
+        current_shares=0,
+        current_price=500.0,
+        action="BUY",
+    )
+    assert result["signal"] == "BUY"
+    assert result["target_allocation_dollars"] == 2500.0
+    assert result["shares"] == 5
 
 
 # ---------------------------------------------------------------------------
@@ -213,20 +236,23 @@ async def test_execute_intraday_portfolio_turn_buy_success():
 
     assert summary["status"] == "EXECUTED"
     assert summary["signal"] == "BUY"
-    assert summary["shares"] == 4
-    assert summary["cash_balance"] == 8000.0
-    assert summary["total_equity"] == 10000.0
+    assert summary["shares"] == 5
+    assert summary["price"] == 500.03
+    assert summary["cash_balance"] == 7499.85
+    assert summary["total_equity"] == 9999.85
     assert summary["order_id"] == "alpaca-buy-999"
     assert summary["alpaca_status"] == "SUBMITTED"
     assert mock_sb.rpc.called
     rpc_fn, rpc_params = mock_sb.rpc.call_args[0]
     assert rpc_fn == "execute_portfolio_trade"
+    assert rpc_params["p_price"] == 500.03
+    assert rpc_params["p_mark_prices"] == {"SPY": 500.0}
     assert rpc_params["p_reasoning_trace"] == ""
     assert rpc_params["p_idempotency_key"]
 
     kwargs = broker.submit_market_order.await_args.kwargs
     assert kwargs["signal"] == "BUY"
-    assert kwargs["quantity"] == 4
+    assert kwargs["quantity"] == 5
     assert kwargs["ticker"] == "SPY"
     assert kwargs["agent_id"] == LIVE_TRADER_OWNER_ID
     assert kwargs["guard_sells"] is False
@@ -247,7 +273,7 @@ async def test_buy_mirror_error_keeps_ledger_trade():
     )
 
     assert summary["status"] == "EXECUTED"
-    assert summary["cash_balance"] == 8000.0
+    assert summary["cash_balance"] == 7499.85
     assert summary["order_id"] is None
     assert summary["alpaca_status"] == "ERROR"
 
@@ -269,7 +295,13 @@ async def test_sell_is_attempted_without_broker_position_guard():
     assert summary["status"] == "EXECUTED"
     assert summary["signal"] == "SELL"
     assert summary["shares"] == 2
+    assert summary["price"] == 499.97
+    assert summary["cash_balance"] == 8999.94
+    assert summary["realized_pnl"] == pytest.approx(-0.06, abs=1e-9)
     assert summary["alpaca_status"] == "SUBMITTED"
+    rpc_params = mock_sb.rpc.call_args[0][1]
+    assert rpc_params["p_price"] == 499.97
+    assert rpc_params["p_mark_prices"] == {"SPY": 500.0}
 
     kwargs = broker.submit_market_order.await_args.kwargs
     assert kwargs["signal"] == "SELL"
@@ -426,9 +458,13 @@ async def test_execute_intraday_portfolio_turn_fractional_btc():
     )
 
     assert summary["status"] == "EXECUTED"
-    assert summary["shares"] == pytest.approx(0.04, rel=1e-6)
-    assert summary["position_shares"] == pytest.approx(0.04, rel=1e-6)
+    assert summary["shares"] == pytest.approx(0.05, rel=1e-6)
+    assert summary["price"] == pytest.approx(50000.03, rel=1e-9)
+    assert summary["cash_balance"] == pytest.approx(7499.9985, rel=1e-9)
+    assert summary["position_shares"] == pytest.approx(0.05, rel=1e-6)
     rpc_args = mocks["rpc"].call_args[0][1]
     assert rpc_args["p_ticker"] == "BTC/USD"
-    assert rpc_args["p_quantity"] == pytest.approx(0.04, rel=1e-6)
+    assert rpc_args["p_price"] == pytest.approx(50000.03, rel=1e-9)
+    assert rpc_args["p_mark_prices"] == {"BTC/USD": 50000.0}
+    assert rpc_args["p_quantity"] == pytest.approx(0.05, rel=1e-6)
     broker.submit_market_order.assert_awaited_once()

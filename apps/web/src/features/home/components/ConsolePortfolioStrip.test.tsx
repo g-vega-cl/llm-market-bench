@@ -67,7 +67,7 @@ describe('ConsolePortfolioStrip', () => {
         );
 
         expect(screen.getByText('Jev BTC Portfolio')).toBeInTheDocument();
-        expect(screen.getByText('Target: 20% BTC Cap')).toBeInTheDocument();
+        expect(screen.getByText('Target: 25% BTC Cap')).toBeInTheDocument();
         expect(screen.getByText('0.0404 BTC (20.3% alloc)')).toBeInTheDocument();
     });
 });

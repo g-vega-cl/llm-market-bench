@@ -16,7 +16,7 @@
 - [[entities/daily-stock-picker]] — Daily multi-model 3-up / 3-down equity selection arena (`apps/engine/tasks/stock_picker.py`) with close spread scoring and weekly autoresearch
 - [[entities/company-research-reports]] — Institutional stock & sector research dossiers extracted from daily briefings, with `/companies` explorer, CLI command, and TTL deduplication
 - [[entities/sentiment-fader]] — `sys-sentiment-fader` contrarian SPY/QQQ strategy fading extreme options Put/Call volume ratios during regular trading hours
-- [[entities/intraday-portfolio]] - Intraday portfolio management system with 20% equity cap and dual-layer execution
+- [[entities/intraday-portfolio]] - Intraday portfolio management system with 25% equity cap and dual-layer execution
 - [[entities/government-ingestion]] — Six-stage fiscal, procurement, 13D/13G whale, STOCK Act, and insider trading ingestion pipeline (`apps/engine/ingest/government.py`)
 - [[entities/performance-chart]] — single-portfolio D3 performance chart with clipped, date-bounded benchmark overlay
 - [[entities/conversational-explainer]] — decoupled audience Q&A worker that answers community questions in Markdown prose, isolated from the live trader's decision loop

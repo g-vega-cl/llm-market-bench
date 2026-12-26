@@ -185,11 +185,11 @@ async def execute_intraday_agent_step(
             f"### CURRENT LIVE PORTFOLIO STATE ({ticker}):\n"
             f"- Total Equity: ${total_eq:,.2f} | Cash: ${cash_balance:,.2f}\n"
             f"- Current Position: {current_shares} shares @ ${cost_basis:.2f} (${pos_val:,.2f}, {alloc_pct:.1f}% exposure)\n"
-            "- Target Strategy: BUY targets 20% equity cap; SELL liquidates 100%; HOLD maintains."
+            "- Target Strategy: BUY targets 25% equity cap; SELL liquidates 100%; HOLD maintains."
         )
     except Exception:
         logger.exception("Failed to query live portfolio for prompt grounding")
-        portfolio_context = "- Target Strategy: BUY targets 20% equity cap; SELL liquidates 100%; HOLD maintains."
+        portfolio_context = "- Target Strategy: BUY targets 25% equity cap; SELL liquidates 100%; HOLD maintains."
     _mark("portfolio_ms", started)
 
     news_bullets = (

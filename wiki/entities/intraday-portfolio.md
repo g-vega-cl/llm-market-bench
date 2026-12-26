@@ -6,13 +6,14 @@ category: entity
 
 The intraday portfolio management system (`apps/engine/trading/intraday_portfolio.py`) handles persistent paper portfolio for the live intraday homepage trader. Key features include:
 
-- **Target exposure**: 20% of total portfolio equity in SPY on BUY orders
+- **Target exposure**: 25% of total portfolio equity in SPY on BUY orders
 - **Sell**: 100% liquidation of SPY position back to cash
 - **Hold**: no position modification
+- **Slippage**: fixed $0.03/unit adverse to the reference price on BUY and SELL fills (`apply_execution_slippage`); mark-to-market still uses the reference price
 - **Session gating**: real executions occur strictly during regular market hours (09:30 AM - 04:00 PM ET)
 - **Dual execution**: records into Supabase ledger and mirrors to Alpaca paper account
 
-The system enforces a strict 20% portfolio equity cap via `compute_intraday_trade_sizing()`, where BUY orders calculate the dollar deficit to reach 20% equity, and SELL orders liquidate 100% of currently held shares. Session gating ensures no trading occurs outside market hours.
+The system enforces a strict 25% portfolio equity cap via `compute_intraday_trade_sizing()`, where BUY orders calculate the dollar deficit to reach 25% equity, and SELL orders liquidate 100% of currently held shares. Session gating ensures no trading occurs outside market hours. `execute_intraday_portfolio_turn` passes the slipped price as `p_price` (BUY reference + $0.03, SELL reference − $0.03) while `p_mark_prices` keeps the reference price, so `trades.price`, ledger labels, and realized P&L reflect slippage.
 
 ## Alpaca Mirror (`_mirror_to_alpaca`)
 

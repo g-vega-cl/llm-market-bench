@@ -3,7 +3,9 @@ import { Card, PageLayout, SectionHeading } from '@llm-market-bench/ui-design-sy
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
 import { isRegularMarketHours, type LiveTraderAsset } from '../api/fetch-intraday-tape';
+import type { LiveTraderLedgerPageResult } from '../api/fetch-live-trader-ledger';
 import { LiveAgentConsole, type LiveAgentState } from '../components/LiveAgentConsole';
+import { LiveTraderLedger } from '../components/LiveTraderLedger';
 import type { CandlestickBar, ChartTradeMarker } from '../components/SPYCandlestickChart';
 
 export interface LiveAssetDeckData {
@@ -45,6 +47,7 @@ export interface HomePageData {
         sellCount?: number;
     };
     barometer?: MarketBarometer | null;
+    ledger?: LiveTraderLedgerPageResult | null;
 }
 
 function PortfolioRow({ portfolio }: { portfolio: HomePageData['portfolios'][number] }) {
@@ -229,9 +232,11 @@ function buildDefaultBtcAgentState(data: HomePageData): LiveAgentState {
 export function HomePage({
     data,
     onTickerChange,
+    onLedgerPageChange,
 }: {
     data: HomePageData;
     onTickerChange?: (ticker: LiveTraderAsset) => void;
+    onLedgerPageChange?: (page: number) => void;
 }) {
     const [localTicker, setLocalTicker] = React.useState<LiveTraderAsset>(
         data.activeTicker ?? 'SPY',
@@ -286,6 +291,14 @@ export function HomePage({
                     </div>
                     <PortfoliosBlock portfolios={data.portfolios} benchmark={data.benchmark} />
                 </div>
+
+                {data.ledger ? (
+                    <LiveTraderLedger
+                        asset={activeTicker}
+                        ledger={data.ledger}
+                        onPageChange={onLedgerPageChange}
+                    />
+                ) : null}
             </PageLayout>
         </div>
     );

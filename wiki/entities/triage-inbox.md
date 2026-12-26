@@ -146,6 +146,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `db/migrations/20260416000001_create_market_feeling.sql`:49-54 — `cleanup_old_market_feelings()` uses a 30-day retention cutoff, matching the monthly live-trader autoresearch window edge (noticed 2026-12-25 during `feat/live-trader-autoresearch`; dormant with no scheduled caller).
 - [ ] [UNVERIFIED] `apps/web/src/features/home/components/SPYCandlestickChart.tsx`:316 — the empty-state text is hardcoded `Awaiting live SPY market tape...` even when the chart ticker is BTC/USD (noticed 2026-12-26 during `fix/live-trader-visible-scale`; cold review finding, not modified).
 - [ ] [UNVERIFIED] `apps/web/src/features/home/components/spy-candlestick-d3.ts`:64 — volume bars use pale `#bbf7d0`/`#fecaca` at opacity 0.6, giving low contrast on the cream chart background (noticed 2026-12-26 during `fix/live-trader-visible-scale`; cold review finding, not modified).
+- [ ] [UNVERIFIED] `db/migrations/20261219140000_trade_reasoning_snapshot.sql`:9,72 — header comment names `p_reasoning` while the function signature uses `p_reason`; the RPC inserts `p_reason` into `reasoning` correctly (noticed 2026-12-26 during `feat/live-trader-ledger`; cold review finding, pre-existing, not reproduced).
+- [ ] [UNVERIFIED] `apps/web/src/features/portfolios/components/TradesTable.tsx`:256-265 — routine P&L percentage Badge conflicts with `.agents/rules/design-spec.md` line 83 (Badge reserved for exceptions/signals) (noticed 2026-12-26 during `feat/live-trader-ledger`; cold review finding, pre-existing, not modified).
 
 ## Related
 

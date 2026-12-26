@@ -15,6 +15,8 @@ import {
     type LiveTraderAsset,
     type MarketFeelingRecord,
 } from '~/features/home/api/fetch-intraday-tape';
+import { fetchLiveTraderLedgerPage } from '~/features/home/api/fetch-live-trader-ledger';
+import { normalizeLedgerPage } from '~/features/home/api/ledger-page';
 import { useWindowFocusRefresh } from '~/features/home/hooks/useWindowFocusRefresh';
 import type { HomePageData } from '~/features/home/pages/HomePage';
 import { HomePage } from '~/features/home/pages/HomePage';
@@ -139,8 +141,36 @@ function buildFeelingSummary(feeling: MarketFeelingRecord | null, payload: Intra
     };
 }
 
-const getLiveTraderData = createServerFn({ method: 'GET' }).handler(
-    async (): Promise<HomePageData> => {
+interface LiveTraderLoaderInput {
+    asset?: 'spy' | 'btc';
+    page?: number;
+}
+
+export interface LiveTraderSearch {
+    asset?: 'spy' | 'btc';
+    page?: number;
+}
+
+export function validateLiveTraderSearch(search: Record<string, unknown>): LiveTraderSearch {
+    const raw = typeof search.asset === 'string' ? search.asset.toLowerCase() : undefined;
+    const page = normalizeLedgerPage(search.page);
+    return {
+        ...(raw === 'btc'
+            ? { asset: 'btc' as const }
+            : raw === 'spy'
+              ? { asset: 'spy' as const }
+              : {}),
+        ...(page > 1 ? { page } : {}),
+    };
+}
+
+const getLiveTraderData = createServerFn({ method: 'GET' })
+    .validator((input: LiveTraderLoaderInput | undefined) => ({
+        asset: input?.asset === 'btc' ? ('btc' as const) : ('spy' as const),
+        page: normalizeLedgerPage(input?.page),
+    }))
+    .handler(async ({ data }): Promise<HomePageData> => {
+        const ledgerPromise = fetchLiveTraderLedgerPage(data.asset, data.page);
         const [marketFeeling, btcFeeling, portfoliosData, barometer] = await Promise.all([
             fetchLatestMarketFeeling('SPY', 'live-spy-trader'),
             fetchLatestMarketFeeling('BTC/USD', 'live-btc-trader'),
@@ -156,9 +186,10 @@ const getLiveTraderData = createServerFn({ method: 'GET' }).handler(
             fetchLatestIntradayBars(btcFeeling, 'BTC/USD'),
             fetchBenchmarkHistory(['SPY'], portfoliosData.startDate, portfoliosData.endDate),
         ]);
-        const [trades, btcTrades] = await Promise.all([
+        const [trades, btcTrades, ledger] = await Promise.all([
             fetchTodayLiveTraderTrades('live-spy-trader', deriveTradeWindow(bars) ?? undefined),
             fetchTodayLiveTraderTrades('live-btc-trader', deriveTradeWindow(btcBars) ?? undefined),
+            ledgerPromise,
         ]);
         const benchmarkData = benchmarkRecord.SPY || [];
 
@@ -200,16 +231,17 @@ const getLiveTraderData = createServerFn({ method: 'GET' }).handler(
             isMarketOpen,
             feeling: buildFeelingSummary(marketFeeling, tradesPayload),
             barometer,
+            ledger,
         };
-    },
-);
+    });
 
 export const Route = createFileRoute('/live-trader')({
-    validateSearch: (search: Record<string, unknown>): { asset?: 'spy' | 'btc' } => {
-        const raw = typeof search.asset === 'string' ? search.asset.toLowerCase() : undefined;
-        return raw === 'btc' ? { asset: 'btc' } : raw === 'spy' ? { asset: 'spy' } : {};
-    },
-    loader: async () => await getLiveTraderData(),
+    validateSearch: validateLiveTraderSearch,
+    loaderDeps: ({ search: { asset, page } }) => ({
+        asset: asset ?? 'spy',
+        page: page ?? 1,
+    }),
+    loader: async ({ deps }) => await getLiveTraderData({ data: deps }),
     head: () => ({
         meta: [
             ...seo({
@@ -234,8 +266,18 @@ export function RouteComponent() {
 
     const handleTickerChange = (next: LiveTraderAsset) => {
         navigate({
-            search: (prev) => ({ ...prev, asset: next === 'BTC/USD' ? 'btc' : 'spy' }),
+            search: (prev) => ({
+                ...prev,
+                asset: next === 'BTC/USD' ? 'btc' : 'spy',
+                page: undefined,
+            }),
             replace: true,
+        });
+    };
+
+    const handleLedgerPageChange = (page: number) => {
+        navigate({
+            search: (prev) => ({ ...prev, page: page > 1 ? page : undefined }),
         });
     };
 
@@ -254,6 +296,7 @@ export function RouteComponent() {
                 currentUser: context?.user ?? null,
             }}
             onTickerChange={handleTickerChange}
+            onLedgerPageChange={handleLedgerPageChange}
         />
     );
 }

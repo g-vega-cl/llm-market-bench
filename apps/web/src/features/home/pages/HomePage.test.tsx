@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { LiveTraderLedgerPageResult } from '../api/fetch-live-trader-ledger';
 import type { HomePageData } from './HomePage';
 import { HomePage } from './HomePage';
 
@@ -160,5 +161,59 @@ describe('HomePage deploy-skew tolerance', () => {
         );
 
         expect(screen.getByTestId('home-block-portfolios')).toBeInTheDocument();
+    });
+});
+
+describe('HomePage trade ledger', () => {
+    const ledger: LiveTraderLedgerPageResult = {
+        asset: 'spy',
+        page: 1,
+        pageSize: 10,
+        totalTrades: 93,
+        totalPages: 10,
+        unavailable: false,
+        trades: [
+            {
+                id: 'trade-1',
+                executedAt: '2026-12-22T20:48:54.373705+00:00',
+                side: 'SELL',
+                agent: 'auto-go',
+                quantity: 2,
+                price: 727.09,
+                realizedPnl: 1.78,
+                realizedPnlPct: 0.12,
+                rationale: 'Below VWAP; liquidate into weakness.',
+            },
+        ],
+    };
+
+    it('renders the ledger below the dashboard and forwards page changes', () => {
+        const onPageChange = vi.fn();
+        render(<HomePage data={{ ...baseData, ledger }} onLedgerPageChange={onPageChange} />);
+
+        const heading = screen.getByRole('heading', { name: 'Trade Ledger' });
+        const dashboard = screen.getByTestId('dashboard');
+        expect(
+            dashboard.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(screen.getByText('Showing 1–10 of 93 trades')).toBeInTheDocument();
+
+        screen.getByRole('button', { name: 'Next' }).click();
+        expect(onPageChange).toHaveBeenCalledWith(2);
+    });
+
+    it('renders the BTC ledger with the Jev agent when BTC is active', () => {
+        render(
+            <HomePage
+                data={{
+                    ...baseData,
+                    activeTicker: 'BTC/USD',
+                    ledger: { ...ledger, asset: 'btc', totalTrades: 12, totalPages: 2 },
+                }}
+            />,
+        );
+
+        expect(screen.getByText('BTC/USD · auto-go + Jev · 12 trades')).toBeInTheDocument();
+        expect(screen.getByText('Agent')).toBeInTheDocument();
     });
 });

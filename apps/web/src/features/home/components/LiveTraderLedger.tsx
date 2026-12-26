@@ -20,6 +20,7 @@ export interface LiveTraderLedgerProps {
     asset: 'SPY' | 'BTC/USD';
     ledger?: LiveTraderLedgerPageResult | null;
     onPageChange?: (page: number) => void;
+    embedded?: boolean;
 }
 
 function formatQuantity(quantity: number): string {
@@ -196,7 +197,12 @@ function formatLedgerMeta(
     return `${assetLabel} · ${agentLabel} · ${totalTrades} ${totalTrades === 1 ? 'trade' : 'trades'}`;
 }
 
-export function LiveTraderLedger({ asset, ledger, onPageChange }: LiveTraderLedgerProps) {
+export function LiveTraderLedger({
+    asset,
+    ledger,
+    onPageChange,
+    embedded = false,
+}: LiveTraderLedgerProps) {
     const isBtc = asset === 'BTC/USD';
     const assetKey = isBtc ? 'btc' : 'spy';
     const assetLabel = isBtc ? 'BTC/USD' : 'SPY';
@@ -211,8 +217,8 @@ export function LiveTraderLedger({ asset, ledger, onPageChange }: LiveTraderLedg
     const hasData = Boolean(ledger) && ledger?.asset === assetKey && !ledger.unavailable;
     const metaLabel = formatLedgerMeta(assetLabel, agentLabel, hasData, totalTrades);
 
-    return (
-        <Card data-testid="trade-ledger" padding="md" className="flex flex-col gap-4">
+    const content = (
+        <>
             <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <div className="flex flex-col gap-1">
                     <SectionHeading>Trade Ledger</SectionHeading>
@@ -240,6 +246,23 @@ export function LiveTraderLedger({ asset, ledger, onPageChange }: LiveTraderLedg
                     />
                 </>
             )}
+        </>
+    );
+
+    if (embedded) {
+        return (
+            <div
+                data-testid="trade-ledger"
+                className="flex min-w-0 flex-col gap-4 rounded border border-rule bg-stone p-4"
+            >
+                {content}
+            </div>
+        );
+    }
+
+    return (
+        <Card data-testid="trade-ledger" padding="md" className="flex flex-col gap-4">
+            {content}
         </Card>
     );
 }

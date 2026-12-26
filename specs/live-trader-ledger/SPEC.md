@@ -1,10 +1,10 @@
 # Live Trader Trade Ledger
 
 ## Objective
-Add a paginated all-time trade ledger with realized P&L and stored rationale below the dashboard on `/live-trader`, following the selected SPY/BTC asset.
+Add a paginated all-time trade ledger with realized P&L and stored rationale directly under the Intraday Thought Trace in the `/live-trader` console as a table, following the selected SPY/BTC asset.
 
 ## Metric
-- `cd apps/web && pnpm exec vitest run src/features/home/api/fetch-live-trader-ledger.test.ts src/features/home/components/LiveTraderLedger.test.tsx src/features/home/pages/HomePage.test.tsx src/routes/-live-trader.test.tsx` passes.
+- `cd apps/web && pnpm exec vitest run src/features/home/api/fetch-live-trader-ledger.test.ts src/features/home/components/LiveTraderLedger.test.tsx src/features/home/components/LiveAgentConsole.test.tsx src/features/home/pages/HomePage.test.tsx src/routes/-live-trader.test.tsx` passes.
 - `./.agents/skills/verify/scripts/verify.sh --web` passes.
 - `/qa` frames at 1280x900 and 360x800 show the approved static layout with no horizontal page overflow.
 
@@ -17,14 +17,14 @@ Add a paginated all-time trade ledger with realized P&L and stored rationale bel
 - BTC ledger includes both `live-btc-trader` (`auto-go`) and `live-btc-jev` (`Jev`); SPY includes `live-spy-trader` (`auto-go`).
 
 ## Simplest Acceptable Version
-A server-side Supabase page query keyed by asset/page (owners -> portfolios -> trades with count), rendered by one presentational `LiveTraderLedger` card with DS `Table`/`Badge`/`Button` primitives; route loader deps fetch the selected page.
+A server-side Supabase page query keyed by asset/page (owners -> portfolios -> trades with count), rendered by one presentational `LiveTraderLedger` table with DS `Table`/`Badge`/`Button` primitives inside the console's `afterThoughtTrace` slot (`embedded` mode uses a flat `bg-stone` slot so no `Card` nests inside the console `Card`; the table scrolls horizontally within its card when the console column is narrower than the table); route loader deps fetch the selected page.
 
 ## Non-goals
 - No manual trade edits, export, search/filter controls, recomputed FIFO P&L, or new API endpoints/migrations.
-- No Agent column on the SPY ledger; Agent appears only when BTC includes two agents.
+- No Agent column on the SPY ledger; the Agent column appears only when BTC includes two agents.
 
 ## Acceptance Criteria
-- WHEN `/live-trader?asset=spy`, THE SYSTEM SHALL show 10 newest SPY trades per page with Executed, Side, Quantity, Price, Realized P&L, Rationale and `Showing 1–10 of 93 trades` on page 1.
+- WHEN `/live-trader?asset=spy`, THE SYSTEM SHALL show 10 newest SPY trades per page as a table directly under the Intraday Thought Trace with Executed, Side, Quantity, Price, Realized P&L, full Rationale and `Showing 1–10 of 93 trades` on page 1, with no horizontal page overflow at 1280x900 or 360x800.
 - WHEN `/live-trader?asset=btc`, THE SYSTEM SHALL include both BTC owners' trades newest first with an Agent column and `BTC/USD · auto-go + Jev` metadata.
 - WHEN a trade is a BUY, THE SYSTEM SHALL render `—` in Realized P&L; WHEN a SELL has P&L, THE SYSTEM SHALL render signed `$` and `%` values.
 - WHEN page changes, THE SYSTEM SHALL update `page` in the URL and fetch that page; Page controls disable at first/last page.
@@ -37,6 +37,8 @@ A server-side Supabase page query keyed by asset/page (owners -> portfolios -> t
 - `apps/web/src/features/home/api/ledger-page.ts`
 - `apps/web/src/features/home/components/LiveTraderLedger.tsx`
 - `apps/web/src/features/home/components/LiveTraderLedger.test.tsx`
+- `apps/web/src/features/home/components/LiveAgentConsole.tsx`
+- `apps/web/src/features/home/components/LiveAgentConsole.test.tsx`
 - `apps/web/src/features/home/pages/HomePage.tsx`
 - `apps/web/src/features/home/pages/HomePage.test.tsx`
 - `apps/web/src/routes/live-trader.tsx`
@@ -49,6 +51,6 @@ A server-side Supabase page query keyed by asset/page (owners -> portfolios -> t
 - `db/migrations/*`, `.github/workflows/*`, `apps/engine/autoresearch/evaluator.py`
 
 ## Verification Commands
-- `cd apps/web && pnpm exec vitest run src/features/home/api/fetch-live-trader-ledger.test.ts src/features/home/components/LiveTraderLedger.test.tsx src/features/home/pages/HomePage.test.tsx src/routes/-live-trader.test.tsx`
+- `cd apps/web && pnpm exec vitest run src/features/home/api/fetch-live-trader-ledger.test.ts src/features/home/components/LiveTraderLedger.test.tsx src/features/home/components/LiveAgentConsole.test.tsx src/features/home/pages/HomePage.test.tsx src/routes/-live-trader.test.tsx`
 - `cd apps/web && pnpm run typecheck && pnpm run build`
 - `./.agents/skills/verify/scripts/verify.sh --web`

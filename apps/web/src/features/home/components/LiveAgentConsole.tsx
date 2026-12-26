@@ -50,6 +50,7 @@ export interface LiveAgentConsoleProps {
     isMarketOpen?: boolean;
     currentUser?: { id: string; email?: string } | null;
     onRefreshTape?: () => void;
+    afterThoughtTrace?: React.ReactNode;
 }
 
 function formatCountdown(totalSec: number) {
@@ -231,6 +232,7 @@ export function LiveAgentConsole({
     isMarketOpen = true,
     currentUser,
     onRefreshTape,
+    afterThoughtTrace,
 }: LiveAgentConsoleProps) {
     const effectiveMarketOpen = ticker === 'BTC/USD' ? true : isMarketOpen;
     const {
@@ -371,6 +373,8 @@ export function LiveAgentConsole({
                     &quot;{currentAgentState.thought}&quot;
                 </div>
             </div>
+
+            {afterThoughtTrace}
 
             <ConsoleQueueCard
                 user={currentUser}

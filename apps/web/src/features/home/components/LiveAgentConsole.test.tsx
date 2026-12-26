@@ -95,6 +95,24 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByText(/SPY bounced cleanly off the 15m VWAP/i)).toBeInTheDocument();
     });
 
+    it('renders the afterThoughtTrace slot between the thought trace and audience queue', () => {
+        render(
+            <LiveAgentConsole
+                bars={mockBars}
+                agentState={mockAgentState}
+                isMarketOpen={true}
+                afterThoughtTrace={<div data-testid="after-thought-slot">Compact ledger</div>}
+            />,
+        );
+        const slot = screen.getByTestId('after-thought-slot');
+        const thought = screen.getByText(/SPY bounced cleanly off the 15m VWAP/i);
+        const queue = screen.getByText(/Audience Interactive Queue/i);
+        expect(
+            thought.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(slot.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('does not render VWAP or RSI technical badges', () => {
         render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,

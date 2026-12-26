@@ -187,14 +187,16 @@ describe('HomePage trade ledger', () => {
         ],
     };
 
-    it('renders the ledger below the dashboard and forwards page changes', () => {
+    it('renders the ledger inside the console under the thought trace and forwards page changes', () => {
         const onPageChange = vi.fn();
         render(<HomePage data={{ ...baseData, ledger }} onLedgerPageChange={onPageChange} />);
 
         const heading = screen.getByRole('heading', { name: 'Trade Ledger' });
-        const dashboard = screen.getByTestId('dashboard');
+        const consoleCard = screen.getByTestId('live-agent-console');
+        expect(within(consoleCard).getByTestId('trade-ledger')).toBeInTheDocument();
+        const thoughtTrace = within(consoleCard).getByText('Intraday Thought Trace');
         expect(
-            dashboard.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+            thoughtTrace.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
         expect(screen.getByText('Showing 1–10 of 93 trades')).toBeInTheDocument();
 

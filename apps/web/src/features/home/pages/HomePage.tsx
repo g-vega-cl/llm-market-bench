@@ -287,18 +287,20 @@ export function HomePage({
                             agentState={agentState}
                             isMarketOpen={isMarketOpen}
                             currentUser={data.currentUser}
+                            afterThoughtTrace={
+                                data.ledger ? (
+                                    <LiveTraderLedger
+                                        asset={activeTicker}
+                                        ledger={data.ledger}
+                                        onPageChange={onLedgerPageChange}
+                                        embedded
+                                    />
+                                ) : null
+                            }
                         />
                     </div>
                     <PortfoliosBlock portfolios={data.portfolios} benchmark={data.benchmark} />
                 </div>
-
-                {data.ledger ? (
-                    <LiveTraderLedger
-                        asset={activeTicker}
-                        ledger={data.ledger}
-                        onPageChange={onLedgerPageChange}
-                    />
-                ) : null}
             </PageLayout>
         </div>
     );

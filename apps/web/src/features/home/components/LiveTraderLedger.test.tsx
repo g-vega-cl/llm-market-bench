@@ -59,6 +59,15 @@ describe('LiveTraderLedger', () => {
         expect(screen.queryByRole('navigation', { name: 'Trade ledger pagination' })).toBeNull();
     });
 
+    it('renders embedded mode as a flat slot instead of a nested Card', () => {
+        render(<LiveTraderLedger asset="SPY" ledger={page()} embedded />);
+
+        const ledger = screen.getByTestId('trade-ledger');
+        expect(ledger.className).toContain('bg-stone');
+        expect(ledger.className).not.toContain('bg-surface');
+        expect(screen.getByRole('heading', { name: 'Trade Ledger' })).toBeInTheDocument();
+    });
+
     it('renders both BTC agents, fractional quantities, and losing P&L styling', () => {
         render(
             <LiveTraderLedger

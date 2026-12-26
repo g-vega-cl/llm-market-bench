@@ -144,6 +144,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `packages/config/models.json`:42-54 — archived-owner list omits `claude-haiku-4-5` while the SQL archive lists in `get_llm_leaderboard_metrics` and `get_homepage_header_stats()` include it; no live portfolio uses that owner (noticed 2026-12-26 during `header-32-cohort`; cold review finding, not modified).
 - [ ] [UNVERIFIED] `packages/database/database-types.ts` — `scripts/check_types_drift.sh` reports 132 changed lines (e.g. missing `etoro_orders`) unrelated to the unchanged RPC signature; pre-existing baseline drift left untouched to keep the branch scoped (noticed 2026-12-26 during `header-32-cohort`; check_types_drift output, not reproduced on clean main).
 - [ ] [UNVERIFIED] `db/migrations/20260416000001_create_market_feeling.sql`:49-54 — `cleanup_old_market_feelings()` uses a 30-day retention cutoff, matching the monthly live-trader autoresearch window edge (noticed 2026-12-25 during `feat/live-trader-autoresearch`; dormant with no scheduled caller).
+- [ ] [UNVERIFIED] `apps/web/src/features/home/components/SPYCandlestickChart.tsx`:316 — the empty-state text is hardcoded `Awaiting live SPY market tape...` even when the chart ticker is BTC/USD (noticed 2026-12-26 during `fix/live-trader-visible-scale`; cold review finding, not modified).
+- [ ] [UNVERIFIED] `apps/web/src/features/home/components/spy-candlestick-d3.ts`:64 — volume bars use pale `#bbf7d0`/`#fecaca` at opacity 0.6, giving low contrast on the cream chart background (noticed 2026-12-26 during `fix/live-trader-visible-scale`; cold review finding, not modified).
 
 ## Related
 

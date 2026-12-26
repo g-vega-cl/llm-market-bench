@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { SPYCandlestickChart } from './SPYCandlestickChart';
+import { getVisibleBarRange, SPYCandlestickChart } from './SPYCandlestickChart';
 
 const mockBars = [
     {
@@ -105,8 +105,8 @@ describe('SPYCandlestickChart', () => {
         expect(transform1).not.toBe(transform2);
     });
 
-    it('renders all bars beyond the old 60-bar cap inside a horizontally scrollable pane', () => {
-        const longBars = Array.from({ length: 90 }, (_, i) => ({
+    it('renders a virtualized window inside a horizontally scrollable pane beyond 60 bars', () => {
+        const longBars = Array.from({ length: 300 }, (_, i) => ({
             time: `2026-10-29T${String(15 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00Z`,
             open: 580 + i * 0.05,
             high: 581 + i * 0.05,
@@ -125,13 +125,76 @@ describe('SPYCandlestickChart', () => {
         ];
         const { container } = render(<SPYCandlestickChart bars={longBars} trades={oldTrade} />);
 
-        expect(container.querySelectorAll('.candlestick-body')).toHaveLength(90);
-        expect(container.querySelectorAll('.trade-marker')).toHaveLength(1);
+        const initialCandles = container.querySelectorAll('.candlestick-body').length;
+        expect(initialCandles).toBeGreaterThan(40);
+        expect(initialCandles).toBeLessThan(300);
+        expect(container.querySelectorAll('.trade-marker')).toHaveLength(0);
+
         const scrollPane = screen.getByTestId('candle-scroll');
         expect(scrollPane.className).toContain('overflow-x-auto');
+        scrollPane.scrollLeft = 0;
+        fireEvent.scroll(scrollPane);
+
+        expect(container.querySelectorAll('.trade-marker')).toHaveLength(1);
         const svgs = container.querySelectorAll('svg');
         expect(svgs).toHaveLength(2);
         expect(svgs[1].getAttribute('aria-hidden')).toBe('true');
+
+        const marker = container.querySelector('.trade-marker');
+        expect(marker).not.toBeNull();
+        if (marker) fireEvent.click(marker);
+        expect(container.querySelectorAll('.trade-marker.is-selected')).toHaveLength(1);
+        expect(screen.getByTestId('selected-trade-slot')).toBeInTheDocument();
+
+        // Panning redraws the visible slice; the open trade's highlight must survive.
+        scrollPane.scrollLeft = 40;
+        fireEvent.scroll(scrollPane);
+        const selectedAfterPan = container.querySelectorAll('.trade-marker.is-selected');
+        expect(selectedAfterPan).toHaveLength(1);
+        expect(selectedAfterPan[0]?.querySelector('path')?.getAttribute('stroke')).toBe('#92400e');
+        expect(screen.getByTestId('selected-trade-slot')).toBeInTheDocument();
+    });
+
+    it('scales the price axis to visible bars instead of distant history extremes', () => {
+        const bars = Array.from({ length: 300 }, (_, i) => {
+            const isOldSpike = i < 90;
+            const base = isOldSpike ? 400 : 580 + (i % 10) * 0.4;
+            return {
+                time: `2026-10-29T${String(15 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00Z`,
+                open: base,
+                high: Math.max(base + 0.5, isOldSpike ? 900 : base + 0.8),
+                low: Math.min(base - 0.5, isOldSpike ? 300 : base - 0.8),
+                close: base,
+                volume: 1000 + i,
+            };
+        });
+        const { container } = render(<SPYCandlestickChart bars={bars} />);
+        const getAxisTicks = () =>
+            [...container.querySelectorAll('svg')[1].querySelectorAll('text')]
+                .map((node) => Number(node.textContent))
+                .filter((value) => Number.isFinite(value));
+
+        const rightEdgeTicks = getAxisTicks();
+        expect(rightEdgeTicks.length).toBeGreaterThan(0);
+        expect(Math.min(...rightEdgeTicks)).toBeGreaterThan(570);
+        expect(Math.max(...rightEdgeTicks)).toBeLessThan(600);
+
+        const scrollPane = screen.getByTestId('candle-scroll');
+        scrollPane.scrollLeft = 0;
+        fireEvent.scroll(scrollPane);
+
+        const leftEdgeTicks = getAxisTicks();
+        expect(Math.min(...leftEdgeTicks)).toBeLessThan(500);
+        expect(Math.max(...leftEdgeTicks)).toBeGreaterThan(750);
+    });
+
+    it('computes visible bar ranges at the edges and for short histories', () => {
+        expect(getVisibleBarRange(0, 0, 540, 528)).toEqual({ start: 0, end: 0 });
+        expect(getVisibleBarRange(3, 0, 540, 528)).toEqual({ start: 0, end: 3 });
+        const rightEdge = getVisibleBarRange(1440, 12485, 487, 12960);
+        expect(rightEdge.end).toBe(1440);
+        expect(rightEdge.start).toBeGreaterThan(1380);
+        expect(rightEdge.start).toBeLessThan(1440);
     });
 
     it('opens and dismisses trade description slot on marker click with full telemetry and active highlight', () => {

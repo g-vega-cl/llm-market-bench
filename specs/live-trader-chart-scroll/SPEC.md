@@ -5,7 +5,7 @@ Make `/live-trader?asset=spy|btc` candlesticks horizontally scrollable with real
 
 ## Metric
 - `cd apps/web && pnpm test --maxWorkers=4` and `cd apps/engine && ./.venv/bin/python3 -m pytest trading/test_live_trader_bars.py trading/test_runner.py tests/test_migration_grants.py`
-- Chart renders 60+ bars in a horizontal scroll container with pinned right price axis; live page shows BUY/SELL markers for SPY and BTC windows.
+- Chart renders 60+ bars in a horizontal scroll container with pinned right price axis; live page shows BUY/SELL markers for SPY and BTC windows. The price and volume scales fit only the visible bar window (plus 2 bars of edge padding), so offscreen history moves no longer shrink current candles; scrolling rescales the axis and only paints the visible candle/marker slice.
 
 ## Invariants
 - Agent LLM prompts, VWAP/RSI/EMA windows, and decision logic stay unchanged.
@@ -14,7 +14,7 @@ Make `/live-trader?asset=spy|btc` candlesticks horizontally scrollable with real
 - Existing `/api/tape/stream` SSE snapshot and `market_feeling.trades_summary.bars` fallback stay intact.
 
 ## Simplest Acceptable Version
-Engine tape polls upsert 1m bars into a new `live_trader_bars` table with a 5-day SPY / 24h BTC startup backfill; web loads last 1200 SPY / 1440 BTC bars for the chart and queries trades by visible bar range; chart uses a fixed 9px candle step inside a native horizontal scroll with a pinned price axis and right-edge default scroll.
+Engine tape polls upsert 1m bars into a new `live_trader_bars` table with a 5-day SPY / 24h BTC startup backfill; web loads last 1200 SPY / 1440 BTC bars for the chart and queries trades by visible bar range; chart uses a fixed 9px candle step inside a native horizontal scroll with a pinned price axis and right-edge default scroll. Candles, volume, and trade markers are virtualized to the visible window (2-bar padding), and the d3 y-domain is derived from that slice so the axis rescales as the user pans instead of spanning all loaded history.
 
 ## Non-goals
 - New chart library, other timeframes, or history older than the 5-day Windows / 24h crypto backfill.

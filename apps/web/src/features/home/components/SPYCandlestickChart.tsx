@@ -14,6 +14,42 @@ import {
 const PRICE_AXIS_WIDTH = 60;
 const MIN_BAR_STEP = 9;
 const CHART_MARGIN = { top: 16, right: 0, bottom: 24, left: 12 };
+const VISIBLE_BAR_PADDING = 2;
+
+export interface VisibleBarRange {
+    start: number;
+    end: number;
+}
+
+export function getVisibleBarRange(
+    barCount: number,
+    scrollLeft: number,
+    viewportWidth: number,
+    plotWidth: number,
+): VisibleBarRange {
+    if (barCount <= 0 || plotWidth <= 0) return { start: 0, end: 0 };
+
+    const leftPx = Math.max(0, scrollLeft - CHART_MARGIN.left);
+    const rightPx = Math.min(
+        plotWidth,
+        Math.max(0, scrollLeft + viewportWidth - CHART_MARGIN.left),
+    );
+    const start = Math.max(0, Math.floor((leftPx / plotWidth) * barCount) - VISIBLE_BAR_PADDING);
+    const end = Math.min(
+        barCount,
+        Math.ceil((rightPx / plotWidth) * barCount) + VISIBLE_BAR_PADDING,
+    );
+
+    if (end <= start) {
+        const fallbackStart = Math.min(
+            barCount - 1,
+            Math.max(0, Math.floor((leftPx / plotWidth) * barCount)),
+        );
+        return { start: fallbackStart, end: fallbackStart + 1 };
+    }
+
+    return { start, end };
+}
 
 export interface CandlestickBar {
     time: string;
@@ -140,12 +176,30 @@ export function SPYCandlestickChart({
     const containerRef = React.useRef<HTMLDivElement>(null);
     const shouldFollowLatestRef = React.useRef(true);
     const prevTickerRef = React.useRef(ticker);
+    const selectedTradeRef = React.useRef<ChartTradeMarker | null>(null);
     const [containerWidth, setContainerWidth] = React.useState(600);
     const [hoveredBar, setHoveredBar] = React.useState<CandlestickBar | null>(null);
     const [selectedTrade, setSelectedTrade] = React.useState<ChartTradeMarker | null>(null);
     const viewportWidth = Math.max(containerWidth - PRICE_AXIS_WIDTH, 240);
     const plotWidth = Math.max(viewportWidth - CHART_MARGIN.left, bars.length * MIN_BAR_STEP);
     const svgWidth = CHART_MARGIN.left + plotWidth;
+    const [visibleRange, setVisibleRange] = React.useState<VisibleBarRange>(() =>
+        getVisibleBarRange(
+            bars.length,
+            Math.max(0, svgWidth - viewportWidth),
+            viewportWidth,
+            plotWidth,
+        ),
+    );
+    const updateVisibleRange = React.useCallback(
+        (scrollLeft: number) => {
+            const next = getVisibleBarRange(bars.length, scrollLeft, viewportWidth, plotWidth);
+            setVisibleRange((prev) =>
+                prev.start === next.start && prev.end === next.end ? prev : next,
+            );
+        },
+        [bars.length, plotWidth, viewportWidth],
+    );
 
     React.useEffect(() => {
         if (prevTickerRef.current === ticker) return;
@@ -154,21 +208,39 @@ export function SPYCandlestickChart({
         setHoveredBar(null);
         setSelectedTrade(null);
         const el = scrollRef.current;
-        if (el) el.scrollLeft = el.scrollWidth - el.clientWidth;
-    }, [ticker]);
+        const paneWidth = el && el.clientWidth > 0 ? el.clientWidth : viewportWidth;
+        const maxScroll = Math.max(0, svgWidth - paneWidth);
+        if (el) el.scrollLeft = maxScroll;
+        updateVisibleRange(maxScroll);
+    }, [ticker, svgWidth, viewportWidth, updateVisibleRange]);
 
     React.useEffect(() => {
         const el = scrollRef.current;
         if (!el) return;
         if (shouldFollowLatestRef.current) {
-            el.scrollLeft = Math.max(0, svgWidth - el.clientWidth);
+            const paneWidth = el.clientWidth > 0 ? el.clientWidth : viewportWidth;
+            const maxScroll = Math.max(0, svgWidth - paneWidth);
+            el.scrollLeft = maxScroll;
+            updateVisibleRange(maxScroll);
+        } else {
+            updateVisibleRange(el.scrollLeft);
         }
-    }, [svgWidth]);
+    }, [svgWidth, viewportWidth, updateVisibleRange]);
 
-    const handleScroll = React.useCallback((event: React.UIEvent<HTMLDivElement>) => {
-        const el = event.currentTarget;
-        shouldFollowLatestRef.current = el.scrollWidth - el.clientWidth - el.scrollLeft <= 24;
-    }, []);
+    React.useEffect(() => {
+        if (visibleRange.end > visibleRange.start) {
+            setHoveredBar(null);
+        }
+    }, [visibleRange]);
+
+    const handleScroll = React.useCallback(
+        (event: React.UIEvent<HTMLDivElement>) => {
+            const el = event.currentTarget;
+            shouldFollowLatestRef.current = el.scrollWidth - el.clientWidth - el.scrollLeft <= 24;
+            updateVisibleRange(el.scrollLeft);
+        },
+        [updateVisibleRange],
+    );
 
     const handleToggleTrade = React.useCallback((trade: ChartTradeMarker) => {
         setSelectedTrade((prev) => {
@@ -204,6 +276,10 @@ export function SPYCandlestickChart({
         lastBar && firstBar && firstBar.open > 0
             ? Number(((priceChange / firstBar.open) * 100).toFixed(2))
             : 0;
+
+    React.useEffect(() => {
+        selectedTradeRef.current = selectedTrade;
+    }, [selectedTrade]);
 
     // Primary chart rendering effect (isolated from selection state to prevent canvas teardown)
     React.useEffect(() => {
@@ -247,8 +323,11 @@ export function SPYCandlestickChart({
             .range([0, plotWidth])
             .padding(0.25);
 
-        const minLow = d3.min(bars, (b) => b.low) ?? 760;
-        const maxHigh = d3.max(bars, (b) => b.high) ?? 770;
+        const visibleBars = bars.slice(visibleRange.start, visibleRange.end);
+        const scaleBars = visibleBars.length > 0 ? visibleBars : bars;
+
+        const minLow = d3.min(scaleBars, (b) => b.low) ?? 760;
+        const maxHigh = d3.max(scaleBars, (b) => b.high) ?? 770;
         const pricePadding = (maxHigh - minLow) * 0.12 || 0.8;
 
         const yScale = d3
@@ -256,7 +335,7 @@ export function SPYCandlestickChart({
             .domain([minLow - pricePadding, maxHigh + pricePadding])
             .range([candleHeight, 0]);
 
-        const maxVolume = d3.max(bars, (b) => b.volume) ?? 1;
+        const maxVolume = d3.max(scaleBars, (b) => b.volume) ?? 1;
         const yVolScale = d3
             .scaleLinear()
             .domain([0, maxVolume])
@@ -264,19 +343,30 @@ export function SPYCandlestickChart({
 
         drawGridAndAxes(g, yScale, plotWidth, false);
         drawPriceAxis(axisG, yScale);
-        drawVolumeBars(g, bars, xScale, yVolScale, plotHeight);
-        drawCandlesticks(g, bars, xScale, yScale, setHoveredBar);
+        drawVolumeBars(g, scaleBars, xScale, yVolScale, plotHeight);
+        drawCandlesticks(g, scaleBars, xScale, yScale, setHoveredBar);
         drawTradeMarkers(
             g,
             trades,
-            bars,
+            scaleBars,
             xScale,
             yScale,
             plotHeight,
             volumeHeight,
             handleToggleTrade,
         );
-    }, [bars, trades, plotWidth, height, handleToggleTrade]);
+
+        const selectedMarkerTrade = selectedTradeRef.current;
+        if (selectedMarkerTrade) {
+            svg.selectAll<SVGGElement, unknown>('.trade-marker').each(function () {
+                const el = d3.select(this);
+                const markerTrade = el.datum() as ChartTradeMarker | undefined;
+                if (markerTrade) {
+                    updateMarkerSelection(el, markerTrade, selectedMarkerTrade);
+                }
+            });
+        }
+    }, [bars, trades, plotWidth, height, handleToggleTrade, visibleRange]);
 
     // Fast selection-state toggle effect (preserves SVG DOM without redrawing grid/axes/candles)
     React.useEffect(() => {

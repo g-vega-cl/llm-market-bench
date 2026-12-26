@@ -346,4 +346,47 @@ describe('SPYCandlestickChart', () => {
         }
         expect(screen.queryByTestId('selected-trade-slot')).not.toBeInTheDocument();
     });
+
+    it('renders dotted open-position lines and labels for open positions', () => {
+        const openPositions = [
+            { agent: 'auto-go' as const, price: 581.25 },
+            { agent: 'Jev' as const, price: 580.5 },
+        ];
+        const { container } = render(
+            <SPYCandlestickChart ticker="BTC/USD" bars={mockBars} openPositions={openPositions} />,
+        );
+
+        const lines = [...container.querySelectorAll('.open-position-line')];
+        expect(lines).toHaveLength(2);
+        expect(container.querySelector('.open-position-line--auto-go')).not.toBeNull();
+        expect(container.querySelector('.open-position-line--jev')).not.toBeNull();
+        for (const line of lines) {
+            expect(line.getAttribute('stroke-dasharray')).toBeTruthy();
+            expect(line.getAttribute('x1')).toBe('0');
+        }
+
+        const legend = screen.getByTestId('open-position-legend');
+        expect(legend).toHaveTextContent('OPEN auto-go');
+        expect(legend).toHaveTextContent('$581.25');
+        expect(legend).toHaveTextContent('OPEN Jev');
+        expect(legend).toHaveTextContent('$580.50');
+        expect(container.querySelectorAll('.open-position-line title')).toHaveLength(0);
+    });
+
+    it('keeps an open-position line inside the price scale even when the entry is far from visible candles', () => {
+        const { container } = render(
+            <SPYCandlestickChart
+                bars={mockBars}
+                openPositions={[{ agent: 'auto-go' as const, price: 900 }]}
+            />,
+        );
+
+        const line = container.querySelector('.open-position-line');
+        expect(line).not.toBeNull();
+        const y1 = Number(line?.getAttribute('y1'));
+        expect(Number.isFinite(y1)).toBe(true);
+        expect(y1).toBeGreaterThanOrEqual(0);
+        expect(y1).toBeLessThanOrEqual(300);
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$900.00');
+    });
 });

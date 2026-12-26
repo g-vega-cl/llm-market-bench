@@ -1,5 +1,10 @@
 import * as d3 from 'd3';
-import type { CandlestickBar, ChartTradeAgent, ChartTradeMarker } from './SPYCandlestickChart';
+import type {
+    CandlestickBar,
+    ChartOpenPosition,
+    ChartTradeAgent,
+    ChartTradeMarker,
+} from './SPYCandlestickChart';
 
 const TRADE_LABEL_FONT_SIZE = 10;
 const TRADE_LABEL_LINE_HEIGHT = 16;
@@ -134,6 +139,33 @@ export function drawGridAndAxes(
 
     if (drawAxis) {
         drawPriceAxis(g.append('g').attr('transform', `translate(${width}, 0)`), yScale);
+    }
+}
+
+export function openPositionColor(agent: ChartTradeAgent): string {
+    return agent === 'Jev' ? '#6B3FA0' : '#92400E';
+}
+
+export function drawOpenPositionLines(
+    g: d3.Selection<SVGGElement, unknown, null, undefined>,
+    openPositions: ChartOpenPosition[],
+    yScale: d3.ScaleLinear<number, number>,
+    plotWidth: number,
+) {
+    for (const position of openPositions) {
+        if (!Number.isFinite(position.price) || position.price <= 0) continue;
+        const agentClass = position.agent === 'Jev' ? 'jev' : 'auto-go';
+        g.append('line')
+            .attr('class', `open-position-line open-position-line--${agentClass}`)
+            .attr('data-agent', position.agent)
+            .attr('x1', 0)
+            .attr('x2', plotWidth)
+            .attr('y1', yScale(position.price))
+            .attr('y2', yScale(position.price))
+            .attr('stroke', openPositionColor(position.agent))
+            .attr('stroke-width', 2)
+            .attr('stroke-dasharray', '3 4')
+            .attr('pointer-events', 'none');
     }
 }
 

@@ -5,9 +5,11 @@ import { formatEasternExactTime } from '~/utils/date';
 import {
     drawCandlesticks,
     drawGridAndAxes,
+    drawOpenPositionLines,
     drawPriceAxis,
     drawTradeMarkers,
     drawVolumeBars,
+    openPositionColor,
     updateMarkerSelection,
 } from './spy-candlestick-d3';
 
@@ -71,12 +73,31 @@ export interface ChartTradeMarker {
     agent?: ChartTradeAgent;
 }
 
+export interface ChartOpenPosition {
+    agent: ChartTradeAgent;
+    price: number;
+}
+
 export interface SPYCandlestickChartProps {
     ticker?: string;
     bars: CandlestickBar[];
     trades?: ChartTradeMarker[];
+    openPositions?: ChartOpenPosition[];
     height?: number;
     className?: string;
+}
+
+const EMPTY_OPEN_POSITIONS: ChartOpenPosition[] = [];
+
+function getOpenPositionRange(positions: ChartOpenPosition[]): [number, number] {
+    let low = Number.POSITIVE_INFINITY;
+    let high = Number.NEGATIVE_INFINITY;
+    for (const position of positions) {
+        if (!Number.isFinite(position.price) || position.price <= 0) continue;
+        low = Math.min(low, position.price);
+        high = Math.max(high, position.price);
+    }
+    return [low, high];
 }
 
 interface ChartHeaderHUDProps {
@@ -163,6 +184,49 @@ function ChartHeaderHUD({
     );
 }
 
+function OpenPositionLegend({ positions }: { positions: ChartOpenPosition[] }) {
+    const visiblePositions = positions.filter(
+        (position) => Number.isFinite(position.price) && position.price > 0,
+    );
+    if (visiblePositions.length === 0) return null;
+    return (
+        <div
+            data-testid="open-position-legend"
+            className="flex flex-wrap items-center gap-3 px-1 text-xs font-mono"
+        >
+            {visiblePositions.map((position) => (
+                <span key={position.agent} className="flex items-center gap-1.5">
+                    <svg
+                        width="22"
+                        height="8"
+                        viewBox="0 0 22 8"
+                        aria-hidden="true"
+                        className="shrink-0"
+                    >
+                        <line
+                            x1="0"
+                            y1="4"
+                            x2="22"
+                            y2="4"
+                            stroke={openPositionColor(position.agent)}
+                            strokeWidth="2"
+                            strokeDasharray="3 4"
+                        />
+                    </svg>
+                    <span className="font-bold text-ink">OPEN {position.agent}</span>
+                    <span className="text-muted">
+                        $
+                        {position.price.toLocaleString('en-US', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                        })}
+                    </span>
+                </span>
+            ))}
+        </div>
+    );
+}
+
 function TradeMarkerLegend({ agents }: { agents: ChartTradeAgent[] }) {
     if (agents.length === 0) return null;
     return (
@@ -196,6 +260,7 @@ export function SPYCandlestickChart({
     ticker = 'SPY',
     bars: inputBars,
     trades = [],
+    openPositions = EMPTY_OPEN_POSITIONS,
     height = 380,
     className = '',
 }: SPYCandlestickChartProps) {
@@ -357,9 +422,12 @@ export function SPYCandlestickChart({
 
         const visibleBars = bars.slice(visibleRange.start, visibleRange.end);
         const scaleBars = visibleBars.length > 0 ? visibleBars : bars;
+        const [openMinPrice, openMaxPrice] = getOpenPositionRange(openPositions);
 
-        const minLow = d3.min(scaleBars, (b) => b.low) ?? 760;
-        const maxHigh = d3.max(scaleBars, (b) => b.high) ?? 770;
+        const barMinLow = d3.min(scaleBars, (b) => b.low) ?? 760;
+        const barMaxHigh = d3.max(scaleBars, (b) => b.high) ?? 770;
+        const minLow = Math.min(barMinLow, openMinPrice);
+        const maxHigh = Math.max(barMaxHigh, openMaxPrice);
         const pricePadding = (maxHigh - minLow) * 0.12 || 0.8;
 
         const yScale = d3
@@ -377,6 +445,7 @@ export function SPYCandlestickChart({
         drawPriceAxis(axisG, yScale);
         drawVolumeBars(g, scaleBars, xScale, yVolScale, plotHeight);
         drawCandlesticks(g, scaleBars, xScale, yScale, setHoveredBar);
+        drawOpenPositionLines(g, openPositions, yScale, plotWidth);
         drawTradeMarkers(
             g,
             trades,
@@ -399,7 +468,7 @@ export function SPYCandlestickChart({
                 }
             });
         }
-    }, [bars, trades, plotWidth, height, handleToggleTrade, visibleRange]);
+    }, [bars, trades, openPositions, plotWidth, height, handleToggleTrade, visibleRange]);
 
     // Fast selection-state toggle effect (preserves SVG DOM without redrawing grid/axes/candles)
     React.useEffect(() => {
@@ -439,6 +508,7 @@ export function SPYCandlestickChart({
                 pctChange={pctChange}
             />
             <TradeMarkerLegend agents={legendAgents} />
+            <OpenPositionLegend positions={openPositions} />
             <div className="paper-slot w-full relative flex overflow-hidden">
                 <div
                     ref={scrollRef}

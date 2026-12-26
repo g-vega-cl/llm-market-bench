@@ -18,6 +18,7 @@ import { ConsolePortfolioStrip } from './ConsolePortfolioStrip';
 import { ConsoleQueueCard } from './ConsoleQueueCard';
 import {
     type CandlestickBar,
+    type ChartOpenPosition,
     type ChartTradeMarker,
     SPYCandlestickChart,
 } from './SPYCandlestickChart';
@@ -252,6 +253,28 @@ export function LiveAgentConsole({
     });
 
     const currentAgentState = streamedAgentState ?? agentState;
+    const openPositions = React.useMemo<ChartOpenPosition[]>(() => {
+        const positions: ChartOpenPosition[] = [];
+        const autoPortfolio = currentAgentState.portfolio;
+        if (
+            autoPortfolio &&
+            autoPortfolio.position_shares > 0 &&
+            autoPortfolio.position_cost_basis > 0
+        ) {
+            positions.push({ agent: 'auto-go', price: autoPortfolio.position_cost_basis });
+        }
+        if (ticker === 'BTC/USD') {
+            const jevPortfolio = currentAgentState.jevStance?.portfolio;
+            if (
+                jevPortfolio &&
+                jevPortfolio.position_shares > 0 &&
+                jevPortfolio.position_cost_basis > 0
+            ) {
+                positions.push({ agent: 'Jev', price: jevPortfolio.position_cost_basis });
+            }
+        }
+        return positions;
+    }, [currentAgentState.portfolio, currentAgentState.jevStance?.portfolio, ticker]);
     const rawTurnTimestamp =
         currentAgentState.lastUpdated ??
         (currentAgentState.timestamp ? formatEasternTime(currentAgentState.timestamp) : null);
@@ -351,6 +374,7 @@ export function LiveAgentConsole({
                 ticker={ticker}
                 bars={currentBars}
                 trades={currentTrades ?? trades}
+                openPositions={openPositions}
                 height={320}
             />
 

@@ -235,7 +235,7 @@ describe('LiveAgentConsole', () => {
                 realized_pnl: 0,
             },
         };
-        render(
+        const { container } = render(
             <LiveAgentConsole
                 bars={mockBars}
                 agentState={stateWithPortfolio}
@@ -245,6 +245,76 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByTestId('console-portfolio-strip')).toBeInTheDocument();
         expect(screen.getByText('Live Desk Portfolio')).toBeInTheDocument();
         expect(screen.getByText('$10,200.00')).toBeInTheDocument();
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('OPEN auto-go');
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$510.00');
+        expect(container.querySelectorAll('.open-position-line--auto-go')).toHaveLength(1);
+    });
+
+    it('renders both auto-go and Jev open-position lines on the BTC chart', () => {
+        const stateWithOpenPositions = {
+            ...mockAgentState,
+            portfolio: {
+                total_equity: 10000,
+                cash_balance: 8000,
+                position_shares: 0.04,
+                position_cost_basis: 49382.203,
+                position_market_value: 2000,
+                unrealized_pnl: 0,
+                realized_pnl: 0,
+            },
+            jevStance: {
+                owner_id: 'live-btc-jev',
+                model_used: '~typesafe/jev-latest',
+                action: 'HOLD' as const,
+                conviction: 62,
+                probabilities: { BUY: 0.3, HOLD: 0.62, SELL: 0.08 },
+                thought: 'Jev BTC/USD classification: HOLD.',
+                portfolio: {
+                    total_equity: 10000,
+                    cash_balance: 8000,
+                    position_shares: 0.02,
+                    position_cost_basis: 49500.5,
+                    position_market_value: 2000,
+                    unrealized_pnl: 0,
+                    realized_pnl: 0,
+                },
+            },
+        };
+        const { container } = render(
+            <LiveAgentConsole
+                ticker="BTC/USD"
+                bars={mockBars}
+                agentState={stateWithOpenPositions}
+                isMarketOpen={true}
+            />,
+        );
+        const legend = screen.getByTestId('open-position-legend');
+        expect(legend).toHaveTextContent('OPEN auto-go');
+        expect(legend).toHaveTextContent('$49,382.20');
+        expect(legend).toHaveTextContent('OPEN Jev');
+        expect(legend).toHaveTextContent('$49,500.50');
+        expect(container.querySelectorAll('.open-position-line--auto-go')).toHaveLength(1);
+        expect(container.querySelectorAll('.open-position-line--jev')).toHaveLength(1);
+    });
+
+    it('renders no open-position line or legend when the portfolio is flat', () => {
+        const flatState = {
+            ...mockAgentState,
+            portfolio: {
+                total_equity: 10000,
+                cash_balance: 10000,
+                position_shares: 0,
+                position_cost_basis: 0,
+                position_market_value: 0,
+                unrealized_pnl: 0,
+                realized_pnl: 0,
+            },
+        };
+        const { container } = render(
+            <LiveAgentConsole bars={mockBars} agentState={flatState} isMarketOpen={true} />,
+        );
+        expect(container.querySelectorAll('.open-position-line')).toHaveLength(0);
+        expect(screen.queryByTestId('open-position-legend')).not.toBeInTheDocument();
     });
 
     it('renders BTC 24/7 mode with SPY|BTC switcher and Jev classifier panel', () => {

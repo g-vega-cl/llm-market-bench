@@ -36,16 +36,10 @@ pass over the PNG routinely reports a measured-uniform grid as ragged.
 
 ## 3. Two design-system traps, each worth one rebuild
 
-- **`ring-*` and `shadow-*` utilities never paint on a `Button`.** `.voxel-btn` in `app.css`
-  sets its own `box-shadow`, which overrides the utility, so an accent "glow" renders nothing
-  while `getComputedStyle(el).boxShadow` still reads the bevel `2px 2px 0`. Use `outline-*`
-  when a halo is genuinely wanted: structural, unaffected by the button rule, and excluded
-  from the border budget.
-- **`text-xs` passed to `Button` loses to the primitive.** `sizeMap` applies `text-sm`, and
-  equal-specificity utilities resolve by stylesheet order, not class order. Put the smaller
-  size on the label `<span>` inside the button. Never write `text-xs font-bold` in one string
-  to compensate — that is a third typography combo for `design-variant-budget.test.tsx`.
-  A bare `text-*` adds no combo, and `font-bold` is inherited from the button.
+- **`Button` color/shadow overrides conflict with primitive classes.** Do not override `Button` colors or rings via `className`; use `variant`/`colorScheme` (`contrast-audit.test.tsx`). Focus states use the primitive's built-in `focus-visible:ring-2 focus-visible:ring-ink/30`.
+- **`text-xs` passed to `Button` loses to the primitive.** `sizeMap` applies `text-sm` on `md`
+  buttons, and equal-specificity utilities resolve by stylesheet order, not class order. Use
+  `size="sm"` or put the smaller size on an inner `<span>`.
 
 # Marking one item in a set without spending layout
 

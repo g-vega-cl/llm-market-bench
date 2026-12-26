@@ -28,9 +28,9 @@ Mechanics that bite:
   subject. On `/personality/t/<CODE>` a retake keeps the URL, so derive from the
   live result when one exists and fall back to the prop:
   `session.phase === 'result' && session.mode === 'quiz_match' ? liveResult.id : initialArchetype`.
-- Deleting the block usually deletes a wrapper too: `/chat`'s `HeroBackground`
-  existed only to hold the title copy, and an empty gradient band is worse than
-  no band. Remove the wrapper and say so in the report.
+- Deleting the block usually deletes a wrapper too: an empty decorative banner
+  (like the retired `HeroBackground` wrapper on `/chat`) is worse than no band.
+  Remove the wrapper and say so in the report.
 
 ## 2. Vertical rhythm: opt out, never override
 

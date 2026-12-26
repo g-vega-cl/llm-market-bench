@@ -2,11 +2,12 @@
 """Count a designer mock's violations against .agents/rules/design-spec.md.
 
 Usage:
-    python3 scripts/mock-audit.py <mock.html> [--contrast FG:BG ...]
+    python3 .agents/skills/qa/scripts/mock-audit.py <mock.html> [--contrast FG:BG ...]
 
 Prints the counts an audit must quote, the type scale and fonts the mock uses,
-the hexes that are not voxel tokens, the table headers it assumes, the fixture's
-row/type counts, and any requested contrast ratio against the AAA threshold.
+the hexes that are not editorial warm-newsprint tokens, the table headers it
+assumes, the fixture's row/type counts, and any requested contrast ratio
+against WCAG AA (4.5:1) and AAA (7:1) thresholds.
 No dependencies; safe to re-run on any prototype the user sends.
 """
 
@@ -14,30 +15,40 @@ import re
 import sys
 
 TOKENS = {
-    "canvas": "#141c18",
-    "surface": "#1d2822",
-    "elevated": "#26362e",
-    "trough": "#101713",
-    "ink": "#f2ead3",
-    "muted": "#9eb0a3",
-    "accent": "#f0a830",
-    "success": "#68d391",
-    "danger": "#e56b55",
-    "info": "#7ab89e",
+    "ground": "#fdfcf9",
+    "parchment": "#faf6ee",
+    "stone": "#f5f2eb",
+    "surface": "#ffffff",
+    "ink": "#1e1b2e",
+    "muted": "#5c586e",
+    "rule": "#e5e0d5",
+    "pine": "#166534",
+    "pine-tint": "#ecfdf5",
+    "terracotta": "#b8371f",
+    "terracotta-tint": "#fef2f2",
+    "amber": "#92400e",
+    "amber-tint": "#fffbeb",
+    "info": "#2b5b84",
+    "info-tint": "#eff6ff",
 }
 
 CHECKS = [
     ("viewport breakpoints", r"\b(?:sm|md|lg|xl|2xl):"),
-    ("rounded-none", r"rounded-none"),
-    ("any rounded-*", r"rounded(?!-none)"),
-    ("voxel- token classes", r"(?:bg|text|border)-voxel"),
+    ("dark: variants", r"\bdark:"),
+    ("gradients", r"\bbg-(?:gradient|linear|radial)(?:-|\b)|(?:linear|radial)-gradient\("),
+    (
+        "shadows / blur",
+        r"\b(?:drop-shadow|backdrop-blur|shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|none|\[))\b|\bshadow\b",
+    ),
+    ("retired voxel-* tokens", r"\bvoxel-[a-z-]+"),
     ("min-h-[px]", r"min-h-\[\d"),
     ("fixed px widths", r"\b(?:min-)?w-\[\d|\bw-(?:14|32|64)\b"),
     ("dvh / 100vh", r"\b(?:dvh|100vh)\b"),
     ("material-symbols", r"material-symbols"),
     ("inline style=", r'style="'),
     ("cdn <script src>", r'<script src="https?://'),
-    ("font-medium / semibold", r"font-(?:medium|semibold)"),
+    ("banned font weights", r"\bfont-(?:light|extrabold|black)\b"),
+    ("oversized text-5xl..7xl", r"\btext-(?:5xl|6xl|7xl)\b"),
     ("hover-state utilities", r"hover:"),
 ]
 
@@ -74,7 +85,7 @@ def main(argv):
     sizes = sorted(
         {int(n) for n in re.findall(r"'[a-z-]+(?:-lg|-md|-sm)?': \['(\d+)px'", body)}
     )
-    print(f"  {'type scale sizes':24} {sizes}  (spec allows 18/14/12 only)")
+    print(f"  {'type scale sizes':24} {sizes}  (spec 5-tier: 12/13/15/16/18/22/28/30-44)")
 
     fams = sorted(
         {
@@ -84,14 +95,14 @@ def main(argv):
             )
         }
     )
-    print(f"  {'fonts':24} {fams}  (repo: Space Grotesk / system-ui / JetBrains Mono)")
+    print(f"  {'fonts':24} {fams}  (repo: Instrument Serif / Inter / JetBrains Mono)")
 
     headers = [
         h.strip()
         for h in re.findall(r"<th[^>]*>(?:\s|<span[^>]*>)*([A-Za-z][^<]{0,30})<", body)
     ]
     print(f"  {'table headers':24} {headers}")
-    print(f"  {'numeric columns':24} {len(headers)}  (spec allows 3 stats per row)")
+    print(f"  {'numeric columns':24} {len(headers)}")
 
     ranks = re.findall(r"rank:\s*(\d+)", body)
     types = re.findall(r"type:\s*'([A-Za-z_]+)'", body)
@@ -107,7 +118,7 @@ def main(argv):
     print(f"  non-token hexes: {len(non_tokens)} distinct; most used {top}")
 
     if pairs:
-        print("== contrast (AAA >= 7:1) ==")
+        print("== contrast (AA >= 4.5:1, AAA >= 7:1) ==")
         for pair in pairs:
             fg, _, bg = pair.partition(":")
             try:
@@ -115,7 +126,8 @@ def main(argv):
             except (ValueError, IndexError):
                 print(f"  {pair:28} unparseable")
                 continue
-            print(f"  {fg} on {bg}   {value:5.2f}  {'PASS' if value >= 7 else 'FAIL'}")
+            verdict = "AAA" if value >= 7 else ("AA" if value >= 4.5 else "FAIL")
+            print(f"  {fg} on {bg}   {value:5.2f}  {verdict}")
 
     return 0
 

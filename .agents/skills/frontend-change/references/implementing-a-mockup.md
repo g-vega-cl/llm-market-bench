@@ -63,11 +63,11 @@ source on the frontier in the grill.
 
 Measure the mock's own palette before promising to match it: run the WCAG
 relative-luminance formula on its muted label against its surface. Mock muted tones
-routinely land around 4.3–4.5:1 — legible on a bright monitor, below the repo's
-WCAG AAA 7:1 gate (`contrast-audit` checks class pairs, not the hexes a mock hands
-you). Quote the measured ratio and recommend the house `text-voxel-muted` on
-`bg-voxel-trough` pair (~8:1) instead of quietly re-skinning or silently accepting
-the mock's text colour.
+routinely land around 4.3-4.5:1 — check them against WCAG AA (4.5:1) and the repo's
+token-pairing gate (`contrast-audit.test.tsx`, which checks class pairs rather than raw
+hexes). Quote the measured ratio and recommend the house `text-muted` (`#5C586E`, 6.11:1
+on `bg-stone` `#F5F2EB` and 6.65:1 on `bg-ground` `#FDFCF9`) instead of quietly
+re-skinning or silently accepting the mock's text colour.
 
 ## 4. Prove it shipped, including against React's own markup
 
@@ -90,9 +90,8 @@ fixture seeds the top of the slice.
 
 - A mock's header bar does not have to stay at the top of the real page. Once the
   ranking is the point, the block that names the page and recites the counts reads
-  better as a closing band: `SceneStage variant="footer"` (renders a `<footer>`,
-  `border-t-2`, `min-h-44`) directly above `SiteFooter`, with the scene HUD travelling
-  with its scene instead of floating over a backdrop that is now only page-deep.
+  better as a closing band: a bordered `bg-stone border-t border-rule` section directly
+  above `SiteFooter` (replacing the retired `SceneStage variant="footer"` pattern).
   Moving it is two edits — the block and the `<PageLayout>` that follows — and the trio
   gains the whole header's height.
 - Split identity from evidence before deciding to keep a block. The counts
@@ -106,22 +105,12 @@ fixture seeds the top of the slice.
   cost and offer the alternative (an `sr-only` `h1` at the top, visible title in the
   band) rather than silently shipping either.
 - **If the block does move to a band, ship the `sr-only` `h1` at the top and make the
-  band title an `h2` inside a named `section`.** Three separate traps, all silent in a
-  green suite: (a) an `h1` after the content inverts the outline and the skip-link
-  target lands on a filter row with no heading in reach; (b) `SceneStage` renders
-  `<footer>` for `variant="footer"`, and a `<footer>` inside `<main>` is a generic
-  role, so an `aria-label` on the stage is discarded — wrap the band contents in
-  `<section aria-labelledby="…">` and point it at the visible title; (c) the visible
-  `h2` repeats the `sr-only` `h1`'s words, which is expected — the `h1` carries the
-  document outline, the `h2` labels the region.
-- **Leaving the scrim card costs contrast protection — re-measure before believing the
-  band.** The old bar was a `Card` with `scene-scrim` (rgba(20,28,24,0.88)); the footer
-  variant supplies padding and a border only, so the muted text sits on the fixed
-  page-mode backdrop. Measured on the built page at 1440×1600 that is **3.49:1** — a
-  WCAG failure that no test in the repo covers (`contrast-audit` checks class pairs, not
-  text over a painted backdrop). Put `scene-scrim` on the band's own section and verify
-  `getComputedStyle(band).backgroundColor` rather than assuming the stage protects the
-  text.
+  band title an `h2` inside a named `section`.** Wrap the band contents in
+  `<section aria-labelledby="…">` and point it at the visible title; the `h1` carries
+  the document outline, the `h2` labels the region.
+- **Check contrast on the band's actual surface.** Verify `getComputedStyle(band).backgroundColor`
+  pairs cleanly with `text-muted` (`#5C586E` on `#F5F2EB` `bg-stone` or `#FDFCF9` `bg-ground`)
+  rather than relying on class-name checks alone.
 - Filters are not identity. When the identity block moves, the cohort/window controls
   stay above everything they key — the trio, the chart, the table. Pushing them down to
   the table leaves a block higher on the page changing under a control the reader cannot

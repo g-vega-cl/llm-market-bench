@@ -10,7 +10,6 @@ export interface SubHeadingProps {
     className?: string;
     rightElement?: React.ReactNode;
     withDivider?: boolean;
-    uppercase?: boolean;
 }
 
 export function SubHeading({
@@ -18,18 +17,10 @@ export function SubHeading({
     className,
     rightElement,
     withDivider = false,
-    uppercase = false,
 }: SubHeadingProps) {
     return (
         <div className={cn('flex items-center gap-3', className)}>
-            <h2
-                className={cn(
-                    'text-sm font-semibold text-ink',
-                    uppercase && 'uppercase tracking-wider',
-                )}
-            >
-                {children}
-            </h2>
+            <h2 className="text-sm font-semibold text-ink">{children}</h2>
             {withDivider && <div className="flex-1 border-t border-rule" />}
             {rightElement}
         </div>

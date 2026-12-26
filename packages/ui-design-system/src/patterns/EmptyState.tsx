@@ -7,7 +7,6 @@ import { Button } from '../primitives/Button';
  */
 
 export interface EmptyStateProps {
-    emoji?: string;
     title: string;
     subtitle?: string;
     actions?: Array<{
@@ -19,7 +18,7 @@ export interface EmptyStateProps {
     className?: string;
 }
 
-export function EmptyState({ emoji, title, subtitle, actions, className }: EmptyStateProps) {
+export function EmptyState({ title, subtitle, actions, className }: EmptyStateProps) {
     return (
         <div
             className={cn(
@@ -27,11 +26,6 @@ export function EmptyState({ emoji, title, subtitle, actions, className }: Empty
                 className,
             )}
         >
-            {emoji && (
-                <div className="w-12 h-12 rounded border border-rule bg-stone flex items-center justify-center">
-                    <span className="text-lg">{emoji}</span>
-                </div>
-            )}
             <div className="flex flex-col items-center gap-1.5 max-w-md">
                 <h2 className="type-headline-md text-ink">{title}</h2>
                 {subtitle && <p className="type-body-sm text-muted">{subtitle}</p>}

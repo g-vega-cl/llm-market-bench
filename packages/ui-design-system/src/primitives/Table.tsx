@@ -190,7 +190,7 @@ export const TableSortHead = React.forwardRef<HTMLTableCellElement, TableSortHea
                     sticky && 'sticky left-0 z-10 min-w-44 max-w-48 border-r border-rule',
                     isActive
                         ? 'bg-parchment border-b-2 border-ink'
-                        : 'bg-stone border-b border-rule',
+                        : 'bg-stone border-b-2 border-rule',
                     className,
                 )}
                 {...props}

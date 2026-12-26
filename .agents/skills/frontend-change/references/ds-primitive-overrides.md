@@ -6,9 +6,11 @@ recolor or reweight it from `className`.
 
 ## The mechanism in one paragraph
 
+> Note: Byte offsets below are from an earlier Tailwind build (when tokens were named `text-voxel-ink`/`text-success`/`text-danger`). The mechanism is identical for the current editorial tokens (`text-ink`, `text-muted`, `text-pine`, `text-terracotta`, `text-amber`). Re-measure offsets before citing exact bytes.
+
 `cn()` (`packages/ui-design-system/src/lib/cn.ts`) is plain `clsx`. It concatenates; it does not
-resolve conflicts the way `tailwind-merge` would. So a caller passing `text-success` to a cell whose
-base string already carries `text-voxel-ink` produces an element with **both** classes, and CSS
+resolve conflicts the way `tailwind-merge` would. So a caller passing `text-pine` to a cell whose
+base string already carries `text-ink` produces an element with **both** classes, and CSS
 declaration order inside the emitted stylesheet decides which one paints. Tailwind emits utilities of
 the same property in its own sorted order, not in argument order, so the base class regularly wins —
 even though it appears first in the string.
@@ -181,18 +183,14 @@ arbitrary escapes (`max-w-[…]`), and viewport prefixes (`sm:`/`md:`/`lg:`). Al
 
 ## The same trap one layer down: a plain-CSS class in `app.css`
 
-`.voxel-card` (`apps/web/src/styles/app.css`) sets `background-color` itself, and a utility
-of equal specificity layered beside it loses — the hand-written class is emitted after
-`@layer utilities`. So
-`className={`voxel-card bg-voxel-surface … ${isOn ? 'bg-voxel-elevated' : ''}`}` never shows
-the highlight: the class list reads correct, the card never changes colour, and nothing
-catches it unless a test asserts the conditional class is *absent*. Make the two
+`.paper-card` (`apps/web/src/styles/app.css`) sets `background-color` itself, and a utility
+of equal specificity layered beside it can lose if emitted earlier. Make conditional
 backgrounds exclusive in the ternary, then assert both halves:
 
 ```tsx
-className={`voxel-card rounded-none p-3 … ${isOn ? 'bg-voxel-elevated' : 'bg-voxel-surface'}`}
-// expect(card.className).toContain('bg-voxel-elevated')
-// expect(card.className).not.toContain('bg-voxel-surface')
+className={`paper-card rounded p-3 … ${isOn ? 'bg-stone' : 'bg-surface'}`}
+// expect(card.className).toContain('bg-stone')
+// expect(card.className).not.toContain('bg-surface')
 ```
 
 The general test before trusting any conditional styling on a hand-written class: grep
@@ -212,7 +210,7 @@ than a formatted `$0.00`: an em dash reads as missing data, a zero reads as a fl
 
 ## Surface map (what is affected)
 
-- `primitives/Table.tsx` — `TableCell` bakes color + weight; `TableHead` bakes `text-voxel-muted` and
+- `primitives/Table.tsx` — `TableCell` bakes `tone` color + `font-normal`; `TableHead` bakes `text-muted` and
   is why per-column header tints do not take either.
 - `primitives/Button.tsx`, `primitives/Badge.tsx` — already the reason `contrast-audit.test.tsx`
   rule 4 exists: overrides in `className` instead of `variant`/`colorScheme` fail that audit.

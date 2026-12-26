@@ -72,7 +72,7 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 
 ### Tier 5. Architecture, UI/UX, and design system (`apps/web/AGENTS.md`, `.agents/rules/design-spec.md`)
 1. **Zero frontend compute**: Materialize joins/aggregations in engine pipelines or SQL views; strip `embedding` columns (`[[concepts/vector-egress-stripping]]`).
-2. **Voxel design system & CWV**: Use `@llm-market-bench/ui-design-system` primitives, zero arbitrary square-bracket escapes (`w-[240px]`), single dark theme, container-fluid layout (no `sm:`/`md:`/`lg:`), in-flow `.voxel-trough` slots (no floating tooltips/modals/accordions), and p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` (`[[concepts/core-web-vitals]]`). Visual UI diffs require `/qa` multimodal screenshot inspection (`.scratch/qa/` at `360x800` and `1280x900`).
+2. **Editorial design system & CWV**: Use `@llm-market-bench/ui-design-system` primitives in the single light warm newsprint theme (`ground`, `stone`, `surface`, `ink`, `muted`, `rule`), zero `voxel-*`/`dark:`/gradients/shadows/`backdrop-blur`, fluid CSS layout (no `dvh` or JS resize math), in-flow `bg-stone border border-rule rounded` slots (no floating tooltips/modals/accordions), and p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` (`[[concepts/core-web-vitals]]`). Visual UI diffs require `/qa` multimodal screenshot inspection (`.scratch/qa/` at `360x800` and `1280x900`).
 3. **Tool-first LLM prompts**: Expose callable tools in `tools.json` instead of data dumps or hardcoded trading heuristics.
 
 ### Tier 6. Observability

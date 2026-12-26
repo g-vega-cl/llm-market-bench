@@ -11,14 +11,16 @@ Follow these rules on every change under `apps/web/` or `packages/ui-design-syst
 
 1. **QMD first**: Search `wiki/` via `qmd-wiki` before editing any UI file.
 2. **Verify against the real build**: Confirm `dist/` matches the running server before trusting layout measurements; stale builds render unstyled shells.
-3. **Topbar 3-item budget**: Global nav keeps exactly 3 items (`B`, `Recipes`, `Lab`). Any swap updates `-__root.test.tsx`, `-profile-navigation.test.tsx`, and `-routing-migration.test.tsx` in the same edit.
-4. **Zero decorative emojis & banned UI patterns**: Use inline SVGs (`w-4 h-4`, `viewBox="0 0 24 24"`, `stroke="currentColor"`, `strokeWidth="2"`, `shrink-0`) with `aria-hidden="true"` and no `<title>` on decorative icons (reserve `<title>` for icon-only controls). No floating tooltips, popovers, modals, or accordions.
-5. **DS primitives & budgets** (`apps/web/src/test/design-variant-budget.test.tsx`, `contrast-audit.test.tsx`):
-   - Always use DS `Button` (`solid | outline`, `sm | md`), never raw `<button>`; use `<Link>` for page navigation CTAs.
-   - Use DS `Select` or in-flow `.voxel-trough` chip grids — no native `<select>` popups where Voxel styling applies.
-   - No arbitrary square-bracket escapes (`w-[240px]`), no `sm:`/`md:`/`lg:` breakpoints (container-fluid layout), no legacy light tokens (`bg-white`, `zinc-*`, `sky-*`, `bg-accent-light`).
-   - Typography budget: max 2 `text-*` + `font-*` combos per file (`text-sm font-bold` + `text-xs font-normal` for standard pages); route `lg/bold` headings through `SectionHeading`.
-6. **Zero frontend compute**: Materialize aggregations/joins in engine pipelines or SQL views; strip `embedding` columns.
+3. **Topbar chrome**: Keep the sticky `bg-ground border-b border-rule` bar with `Benchify` wordmark (`/`), plain text links (`Portfolios`, `Chat`, `Lab`, `Methodology`), and `Login`/`Logout`. Any nav change updates `-__root.test.tsx`, `-profile-navigation.test.tsx`, and `-routing-migration.test.tsx` in the same edit.
+4. **Zero decorative emojis & banned UI patterns**: Use inline SVGs (`w-4 h-4`, `viewBox="0 0 24 24"`, `stroke="currentColor"`, `strokeWidth="2"`, `shrink-0`) with `aria-hidden="true"` and no `<title>` (`no-native-tooltips.test.ts`); label icon-only controls with `aria-label`. No floating tooltips, popovers, HTML `title`, SVG `<title>`, nested modals, accordions, or spinners.
+5. **DS primitives & budgets** (`design-variant-budget.test.tsx`, `contrast-audit.test.tsx`, `table-cell-tone.test.tsx`):
+   - Always use DS `Button` (`solid | outline`, `sm | md`), `SegmentedControl`, and `InteractiveRow`, never raw `<button>`. Use `<Link>` for page navigation CTAs.
+   - Use DS `Select` (body font `Inter`) or `SegmentedControl` in recessed `bg-stone border border-rule rounded` slots.
+   - Single-theme light warm newsprint palette (`ground`, `parchment`, `stone`, `surface`, `ink`, `on-ink`, `muted`, `rule`, `pine`, `terracotta`, `amber`, `info`). Zero `voxel-*`, `zinc-*`, `slate-*`, `dark:`, gradients, shadows, or `backdrop-blur`.
+   - Use fluid CSS (`flex-wrap`, `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`, `min-h-svh`), zero JS resize math, and zero `dvh`.
+   - Use the 5-tier editorial typography scale (`Instrument Serif` 400, `Inter` 400/500/600, `JetBrains Mono` 400/500 `tabular-nums`) via `.type-*` utilities; ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`..`text-7xl`.
+   - Avoid nested `Card` inside `Card`, keep at most one solid primary CTA per view where possible, and disable submitting buttons via `isLoading`.
+6. **URL state & zero frontend compute**: Persist browse/audit tabs, filters, sorting, and pagination in route `validateSearch`/`useSearch`. Materialize aggregations/joins in engine pipelines or SQL views; strip `embedding` columns.
 7. **TanStack Router parent/child routes**: Parent routes with children MUST render `<Outlet />` (detect child match via `useMatches()` checking `m.routeId`). Never use `parent_.child.tsx` on a leaf parent; use layout `parent.tsx` + `parent.index.tsx` + `parent.child.tsx`.
 8. **Soft-delete user-owned rows**: Hide via nullable `archived_at` instead of hard `DELETE`; cancel schedules/enqueues and only clear `archived_at` on explicit restore intent.
 9. **Route splits & CWV**: Keep p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` with 3-tier JS loading and `Skeleton` states. When splitting hub + detail routes, preserve confirmation/alert renderers alongside moved handlers (`references/route-page-splits.md`).
@@ -37,7 +39,7 @@ Follow these rules on every change under `apps/web/` or `packages/ui-design-syst
 - `references/component-gates.md` — DS primitive gates and layout constraints.
 - `references/page-surface-conventions.md` — page openings, vertical rhythm, stat-bar basis labels, and guard tests.
 - `references/ds-primitive-overrides.md` — compiled CSS specificity traps and `tone` props.
-- `references/interactive-controls.md` — non-flashing fetches, Voxel controls, status surfaces.
+- `references/interactive-controls.md` — non-flashing fetches, editorial controls, status surfaces.
 - `references/data-backed-public-pages.md` — SQL read models, SSR loaders, SVG charts, fold measurements.
 - `references/gated-routes-auth-redirects.md` — `/_authed` guard, redirects, `routeTree.gen.ts`.
 - `references/hydration-mismatch-triage.md` — SSR/client mismatch diagnosis.

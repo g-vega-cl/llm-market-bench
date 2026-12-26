@@ -1,8 +1,8 @@
-# Interactive Controls: Non-Flashing Fetches, Pending Links & Voxel Primitives
+# Interactive Controls: Non-Flashing Fetches, Pending Links & Editorial Primitives
 
 Three rules govern any page control whose selection drives data or navigation: the
 fetch must not remount the page, a navigating control must look and behave pending
-(§4), and the control chrome must be Voxel, never OS-drawn (§5).
+(§4), and the control chrome must use editorial DS primitives, never raw OS-styled controls (§5).
 
 ## 1. Why a selection change can blank the whole page
 
@@ -81,10 +81,10 @@ let CSS carry the motion:
   aria-disabled={isActionDisabled || undefined}
   aria-label={`${item.name} (open recipe workspace)`}
   onClick={guardDuplicateClick}
-  className="group/open inline-flex min-w-0 items-center gap-1.5 text-sm font-bold text-voxel-ink hover:text-accent hover:underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+  className="group/open inline-flex min-w-0 items-center gap-1.5 text-sm font-medium text-ink hover:underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
   <span className="min-w-0 break-words">{item.name}</span>
   <svg aria-hidden="true" /* decorative: no <title>, per SKILL rule 4 */
-    className="w-4 h-4 shrink-0 text-voxel-muted transition-transform group-hover/open:translate-x-0.5 group-hover/open:text-accent">
+    className="w-4 h-4 shrink-0 text-muted transition-transform group-hover/open:translate-x-0.5 group-hover/open:text-ink">
     <polyline points="9 6 15 12 9 18" />
   </svg>
 </Link>
@@ -162,8 +162,8 @@ contains the `role="status"` line — ARIA lets AT withhold a busy subtree's upd
 ancestor `aria-busy` can suppress the exact announcement it was meant to accompany.
 **Both** links disabled (`href` gone) so neither destination can be re-fired; name muted;
 chevron swapped for the `Button` pending
-dot (`data-slot="button-pending-dot"`, `inline-block w-2 h-2 rounded-none bg-current animate-pulse motion-reduce:animate-none` — reuse the primitive's classes, never a spinner)
-inside a fixed `w-4 h-4` slot, otherwise the 16 px → 8 px swap reflows the name;
+dot (`data-slot="button-pending-dot"`, `inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse motion-reduce:animate-none` — reuse the primitive's classes, never a spinner)
+inside a fixed `w-4 h-4` slot, otherwise the 16 px → 6 px swap reflows the name;
 one Tier-3 line naming the destination (`Opening bot…` / `Opening live view…`) carrying
 `role="status"` on its own node — `role="status"` already implies the polite live region,
 so a duplicate `aria-live="polite"` is noise and `aria-busy` on a plain `div` is not
@@ -237,23 +237,22 @@ exposes the chevron (`getByTestId('bot-open-chevron')`) — it does not exist be
 change, so that is the RED state; do not settle for asserting the `<a href>` that
 already worked.
 
-## 5. Voxel control primitives
+## 5. Editorial control primitives
 
 | Control | Use when | Notes |
 | :--- | :--- | :--- |
-| DS `Select` | many options, low visual weight, popup acceptable | Import from `@llm-market-bench/ui-design-system`; wrapper already applies `.voxel-trough`, `rounded-none`, focus ring. The option list itself is still OS-drawn — only the trigger is themed. |
-| In-flow chip / toggle grid | selection is a primary interaction or must be fully themed | `.voxel-trough` slot containing equal-width chips (`grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2`), `aria-pressed` on each, active = solid accent / rest ghost. Matches the 7D/30D/90D/ALL row and the comparison-agent chips. Zero popovers, so it also satisfies the no-floating-popover rule. |
-| Native `<select>` with custom classes | never | `bg-white`/`border-zinc-*`/`focus:ring-sky-*` are pre-design-system leftovers; the popup stays OS-white no matter what the trigger looks like. |
+| DS `Select` | many options, low visual weight, popup acceptable | Import from `@llm-market-bench/ui-design-system`; wrapper applies `rounded-sm border-rule bg-surface`, body font `Inter`, focus ring. |
+| `SegmentedControl` / in-flow chip grid | selection is a primary interaction or must be fully themed | Stone track (`bg-stone border border-rule rounded`) with white active segment or equal-width chips (`grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2`), `aria-pressed`/`aria-selected`. Zero popovers, satisfying the no-floating-popover rule. |
+| Native `<select>` with custom classes | never | `bg-white`/`border-zinc-*`/`focus:ring-sky-*` are pre-design-system leftovers. |
 
 Chips need an explicit clear affordance (a leading `None` chip) when the underlying
 state is a nullable single selection — a radio-like grid with no unselect path traps
 the user.
 
-Theming checklist while in the component: boxel tokens only (`boxel-canvas`,
-`boxel-surface`, `boxel-trough`, `boxel-bevel-hi/lo`, `boxel-ink`, `boxel-muted`),
-zero `sm:`/`md:`/`lg:` breakpoints (use `flex-wrap` + `auto-fit` + `min-w-0`),
-zero inline `style` objects, no `mb-*`/`m-*` (parent owns `gap-2`/`gap-4`), and
-Tier 2 typography (`text-sm font-bold`) for control labels.
+Theming checklist while in the component: editorial warm-newsprint tokens only (`ground`,
+`parchment`, `stone`, `surface`, `ink`, `muted`, `rule`), fluid `flex-wrap`/`auto-fit` layout
+with `min-w-0`, zero inline `style` objects, no `mb-*`/`m-*` (parent owns `gap-2`/`gap-4`), and
+`Inter` label/body typography (`.type-label` / `.type-body-sm`).
 
 ## 6. Status surfaces: one axis per block
 

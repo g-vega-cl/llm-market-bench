@@ -38,7 +38,7 @@ Rules that keep small multiples honest:
 - Put identity in **text**, not colour: a rank number and a name per row beats five
   strokes distinguished by hue (WCAG 1.4.1, and it survives colour-blindness and
   printing). If a legend is unavoidable, number it and number the line ends.
-- Give the benchmark its own row with `stroke-voxel-muted`, and show its return in the
+- Give the benchmark its own row with `stroke-muted` (or dashed `#1E1B2E` on editorial overlay charts), and show its return in the
   same column as everyone else's — a `—` in the number column looks like missing data.
 - Annotate the caption with the shared-scale fact: "30 days from each portfolio's
   window open · one shared scale · the dashed line is zero".

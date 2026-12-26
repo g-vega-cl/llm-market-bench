@@ -87,7 +87,7 @@ The auth card's prose is not inline JSX — it comes from two pure resolvers at 
 
 - `resolveAuthSubtitle(isSignup, isRecipesGate)` — one sentence, four variants: signup vs login, each
   narrowed to backtests/live paper sessions when the return path is `/recipes*`.
-- `resolveGateCallout(returnPath)` — title + body for the recessed `.voxel-trough` panel, keyed on
+- `resolveGateCallout(returnPath)` — title + body for the recessed `bg-stone border border-rule rounded` panel, keyed on
   `/recipes*`, `/build?starter=`, plain `/build`, and `null` for everything else.
 
 One card therefore renders up to six different sentences. Change only the variant the user asked for,

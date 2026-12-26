@@ -22,16 +22,16 @@ Map each count to the rule it breaks and quote the number in the audit ("39 `rou
 
 | Count | Rule | Rebuild as |
 | :-- | :-- | :-- |
-| `rounded-*` | §5.1 `rounded-none` only | `.voxel-card` / `.voxel-trough` / `.voxel-btn` 2px bevels + `4px 4px 0` shadow |
-| `sm:`/`md:`/`lg:`, `min-w-[…px]`, `min-h-[…px]`, `dvh` | §2 no viewport breakpoints, no pixel locks | `flex-wrap`, `repeat(auto-fit,minmax(min(100%,18rem),1fr))`, `items-stretch` |
-| 8–10 type scales | §4 three tiers | 18px bold / 14px bold / 12px normal, `font-mono tabular-nums` for numbers |
-| Material/Stitch palette | §5.2 tokens | canvas `#141c18`, surface `#1d2822`, elevated `#26362e`, trough `#101713`, ink `#f2ead3`, muted `#9eb0a3`, accent `#f0a830`, success `#68d391`, danger `#e56b55`, info `#7ab89e` |
-| extra nav items, status pill | §6.1 three-item topbar, §13.2 state-only badges | drop them; entry points stay B / Recipes / Lab |
-| 4+ major sections | §6.2 three-block page | fold the methodology into one 12px line + a link |
-| 4+ numeric columns per row | §6.3 three-stat row | decide which three survive; derived figures (equity = capital × (1 + return)) go to the detail page |
-| bordered box inside a card | §6.4 no nested cards | `.voxel-trough` slots |
+| `shadow-*` / `drop-shadow` / `bg-gradient-*` / `backdrop-blur` | §5.2 flat paper depth | 1px `border-rule` hairlines on `surface` / `parchment` / `stone`, zero shadows or gradients |
+| `sm:`/`md:`/`lg:`, `min-w-[…px]`, `min-h-[…px]`, `dvh` | §2 fluid layout, no pixel locks | `flex-wrap`, `repeat(auto-fit,minmax(min(100%,18rem),1fr))`, `items-stretch`, `min-h-svh` |
+| 8–10 type scales | §4 5-tier editorial scale | `Instrument Serif` (display/headline), `Inter` (title/label/body), `JetBrains Mono` (`tabular-nums`) |
+| Arbitrary dark/Material palette | §5.1 warm newsprint tokens | ground `#FDFCF9`, parchment `#FAF6EE`, stone `#F5F2EB`, surface `#FFFFFF`, ink `#1E1B2E`, muted `#5C586E`, rule `#E5E0D5`, pine `#166534`, terracotta `#B8371F`, amber `#92400E`, info `#2B5B84` |
+| extra nav items, status pill | §6.1 topbar, §9.2 exception-only badges | `Benchify` wordmark + `Portfolios`, `Chat`, `Lab`, `Methodology` + `Login`/`Logout` |
+| 4+ major sections | §6 layout budget | fold methodology into one compact line + a link |
+| 4+ numeric columns per row | §9 data-driven tables | keep only decision-bearing columns; derived figures go to the detail page |
+| bordered `Card` inside a `Card` | §6 no nested cards | `bg-stone border border-rule rounded` in-flow slots |
 | `style="…"` on swatches | §1.2 inline style only for runtime percentages | token classes |
-| hover-to-inspect copy | §10 no floating tooltips | in-flow readout bar, click + `Esc` to reset |
+| hover-to-inspect copy | §8 no floating tooltips | in-flow readout bar, click + `Esc` to reset |
 
 A designer's series palette (5 line colours) maps onto existing tokens rather than new ones: success / accent / info / danger / ink, with the benchmark drawn dashed so it is not confused with the accent series.
 

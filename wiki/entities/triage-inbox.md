@@ -137,6 +137,9 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/engine/execution/market_cache.py`:173 — `get_history(ticker, days)` requires `len >= days * 0.7`, which always misses for US trading days (`~252/365 = 0.6904`) on multi-month fetches such as `420`/`820` calendar days (noticed 2026-12-25 during `feat/allocation-books`; cold review finding, not modified).
 - [ ] [UNVERIFIED] `specs/homepage-header-stats/SPEC.md`:33 — historical spec still describes the removed three-row toggle micro-bar (noticed 2026-12-26 during `feat/homepage-header-metric-table`; cold review finding, left untouched).
 - [ ] [UNVERIFIED] `specs/cohort-distribution-dotplot/SPEC.md`:25 — historical spec still references `1D/7D/30D` window syncing with `HomepageHeaderBar` (noticed 2026-12-26 during `feat/homepage-header-metric-table`; cold review finding, left untouched).
+- [ ] `apps/web/src/features/autoresearch/components/daily-score/DailyProgressionGrid.tsx`:106 — still passes `className="uppercase tracking-wider"` to `<SubHeading>` (noticed 2026-12-25 during `chore/design-system-tighten`; read directly at line 106).
+- [ ] `apps/web/src/routes/__root.tsx`:417 — pre-existing `sm:` classes (`sm:gap-4`, `sm:px-6`, `sm:px-3`) conflict with `.agents/rules/design-spec.md` §2.1 (noticed 2026-12-25 during `chore/design-system-tighten`; read directly at lines 417-420).
+- [ ] `apps/web/src/test/table-cell-tone.test.tsx`:18 — stale JSDoc comment still mentions `text-danger` / `text-voxel-ink` (noticed 2026-12-25 during `chore/design-system-tighten`; read directly at line 18).
 
 ## Related
 

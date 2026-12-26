@@ -104,6 +104,11 @@ describe('Editorial Design Variant Budget (max two variants per component)', () 
             expect(text).not.toMatch(/radius\?:/);
             expect(text).not.toMatch(/severity\?:/);
         });
+
+        it('EmptyState and SubHeading no longer expose emoji or uppercase props', () => {
+            expect(read(join(UIDS, 'patterns', 'EmptyState.tsx'))).not.toMatch(/emoji\?:/);
+            expect(read(join(UIDS, 'patterns', 'SubHeading.tsx'))).not.toMatch(/uppercase\?:/);
+        });
     });
 
     describe('Zero legacy theme residue in source', () => {

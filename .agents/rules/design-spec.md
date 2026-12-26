@@ -19,7 +19,7 @@ Canonical UI rules for `apps/web` and `packages/ui-design-system`. Single-theme 
 1. **No viewport breakpoints for layout switches**: Use `flex-wrap` and `repeat(auto-fit, minmax(min(100%, Xrem), 1fr))`.
 2. **Equal-height grids**: Pair `items-stretch` on grid parents with `h-full flex flex-col justify-between` on child `Card`s.
 3. **Master-detail**: Wrap `flex flex-wrap gap-6 items-start min-w-0 w-full` around `flex-1 basis-72 min-w-0` + `flex-[3] basis-96 min-w-0 flex flex-col gap-4`.
-4. **No pixel widths or `dvh`**: Ban `dvh`/`dvb`/`dvi`/`dvmin`/`dvmax`. Use `rem` tokens (`basis-72`, `basis-96`) and intrinsic height (`min-h-svh`).
+4. **No pixel widths or `dvh`**: Ban `dvh`/`dvb`/`dvi`/`dvmin`/`dvmax`. Use `rem` tokens (`basis-72`, `basis-96`) and intrinsic height (`min-h-svh`). Verify fluid reflow across `360px`/`390px` through `1440px` (default `/qa` captures: `360x800` and `1280x900`).
 
 ## 3. Parent-owns-spacing
 
@@ -63,6 +63,8 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
 1. **Topbar**: Sticky `bg-ground border-b border-rule` with `Benchify` serif wordmark (`/`), plain text links (`Portfolios`, `Chat`, `Lab`, `Methodology`), and `Login`/`Logout`.
 2. **Max-2 variants**: `Button` (`solid | outline`), `Badge` (`solid | soft`), `Card` (`default | outlined`).
 3. **Segmented controls & interactive rows**: Use `SegmentedControl` (stone track + white active segment) and `InteractiveRow` (full-row clickable/keyboard target with trailing `›` chevron) instead of raw `<button>` tags.
+4. **Anti-clutter & action discipline**: Do not nest `Card` inside `Card` (use flat `bg-stone border border-rule rounded` slots inside a `Card`). Keep at most one solid primary CTA per view where possible, distinguish destructive actions with `colorScheme="danger"`, and prevent duplicate submissions via `Button[isLoading]`/disabled state.
+5. **URL state**: Persist browse/audit tabs, filters, sorting, and pagination in route `validateSearch`/`useSearch` so refreshes and shared links restore the same view.
 
 ## 7. Loading states, CLS prevention & zero spinners
 
@@ -73,7 +75,7 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
 ## 8. Zero floating tooltips & print-ink charts
 
 1. Ban floating tooltips, popovers, HTML `title`, SVG `<title>`, nested modals, and accordions. Inspect points in-flow inside `bg-stone border border-rule rounded` slots.
-2. Charts use the editorial print-ink palette: dashed `#1E1B2E` SPY baseline, `#166534` leader, `#2B5B84` / `#9B2C2C` / `#B45309` / `#6B3FA0` series inks on `#E5E0D5` hairlines.
+2. Charts use the editorial print-ink palette: dashed `#1E1B2E` SPY baseline, `#166534` leader, `#2B5B84` / `#9B2C2C` / `#B45309` / `#6B3FA0` series inks on `#E5E0D5` hairlines. Prefer straight line segments and square markers where discrete points matter, and always render isolated single-value points instead of dropping 1-point series.
 
 ## 9. Data-driven tables & anti-slop microcopy
 
@@ -82,3 +84,4 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
 3. Ban decorative emojis, decorative eyebrow labels (pill eyebrows, `// 01` monospace tags, or uppercase tracking-wider labels above self-explanatory headings), fake pulsing telemetry (`animate-ping`, `.live-dot`, dots on static statuses like `LIVE TRACKING`), and startup marketing buzzwords.
 4. **Action labels & punctuation**: Buttons name the concrete verb-noun action (never `Submit`, `OK`, `Confirm`, or `Click here`). Use straight quotes/apostrophes (`"`/`'`) and avoid pilcrows (`¶`) and em dashes (`—`) in prose and titles; reserve `—` strictly for empty table cells.
 5. **No invented numbers**: Never use ticking counters, placeholder vanity stats, or fabricated metrics. Every number must trace to backend data, receipts, or disclosed formulas (`PRODUCT.md`).
+6. **Consistent terms & icon names**: Use one term per concept across sibling routes, avoid unnecessary `uppercase` styling on prose/headings, and keep accessible names on brand logos and icon-only controls (`aria-label`).

@@ -205,7 +205,7 @@ describe('Editorial Design Standardization', () => {
         const nameTh = screen.getByText('Portfolio / Model').closest('th');
         const luckTh = screen.getByText("Chance it's luck").closest('th');
         expect(nameTh).toHaveAttribute('aria-sort', 'none');
-        expect(nameTh).toHaveClass('sticky', 'left-0', 'border-r');
+        expect(nameTh).toHaveClass('sticky', 'left-0', 'border-r', 'border-b-2', 'border-rule');
         expect(luckTh).toHaveAttribute('aria-sort', 'ascending');
         expect(luckTh).toHaveClass('bg-parchment', 'border-b-2', 'border-ink');
         expect(screen.getByText('p_seq')).toBeInTheDocument();

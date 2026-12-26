@@ -1,8 +1,8 @@
 # Homepage header: static metric-rows table
 
 ## Goal
-Replace the `/` homepage header toggle bar with a static one-table header headed
-`{cohort_size} portfolios vs SPY`: columns `1D / 7D / 30D / 90D / All`, rows
+Replace the `/` homepage header toggle bar with a static one-table header whose
+first column header is `vs SPY`: columns `1D / 7D / 30D / 90D / All`, rows
 `Best / Avg / Median` excess vs SPY for all active ranked portfolios.
 
 ## Done when
@@ -19,8 +19,8 @@ Replace the `/` homepage header toggle bar with a static one-table header headed
   minus SPY close-to-close from the last close on/before that mark to the latest close.
 - 7D/30D/90D exclude books with no `portfolio_performance` mark at/before the anchor.
 - `spy_pct` stays in the RPC payload but is not rendered in the header table.
-- `>= 640px`: the title is the table's first header cell; below that it sits above the
-  table so all five numeric columns remain legible.
+- `vs SPY` is the table's first column-header cell at every width, with no separate
+  heading row above the table.
 
 ## Not doing
 - No historical equity backfill, no new trust-audit filtering, no changes to the arena

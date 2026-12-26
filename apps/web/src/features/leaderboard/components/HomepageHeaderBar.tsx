@@ -43,14 +43,12 @@ function findStat(
 }
 
 /**
- * Homepage metric-rows table for `/`: a static `{cohort} portfolios vs SPY`
- * table with Best / Avg / Median excess-vs-SPY rows across all active ranked
- * portfolios over 1D, 7D, 30D, 90D, and All (per-book since inception). Every
- * window is precomputed by `get_homepage_header_stats()`.
+ * Homepage metric-rows table for `/`: a static `vs SPY` header with Best / Avg
+ * / Median excess-vs-SPY rows across all active ranked portfolios over 1D, 7D,
+ * 30D, 90D, and All (per-book since inception). Every window is precomputed by
+ * `get_homepage_header_stats()`.
  */
 export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
-    const bookCount = stats.reduce((max, stat) => Math.max(max, stat.cohortSize), 0);
-
     return (
         <header className="flex flex-col min-w-0 border-b border-rule">
             <h1 className="sr-only">Benchify Live Portfolio Arena</h1>
@@ -58,7 +56,7 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
             <section
                 data-testid="homepage-header-bar"
                 aria-labelledby="portfolio-vs-spy-heading"
-                className="relative flex flex-col min-w-0 pt-8 sm:pt-0"
+                className="flex flex-col min-w-0"
             >
                 <table
                     className="w-full table-fixed border-collapse"
@@ -68,14 +66,13 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                         <tr>
                             <th
                                 scope="col"
-                                className="w-11 pb-1.5 text-left align-baseline border-b border-rule sm:w-48"
+                                className="w-16 pb-1.5 text-left align-baseline border-b border-rule sm:w-48"
                             >
                                 <span
                                     id="portfolio-vs-spy-heading"
-                                    className="type-title text-ink absolute left-0 top-0 sm:static"
+                                    className="type-title text-ink whitespace-nowrap"
                                 >
-                                    {bookCount} {bookCount === 1 ? 'portfolio' : 'portfolios'} vs
-                                    SPY
+                                    vs SPY
                                 </span>
                             </th>
                             {COLUMNS.map((column) => (

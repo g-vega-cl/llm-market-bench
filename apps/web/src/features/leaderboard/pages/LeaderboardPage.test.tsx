@@ -288,10 +288,8 @@ describe('LeaderboardPage live Top-5 arena', () => {
         expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Gemini 3.5 Flash Lite');
         expect(screen.queryByText(/Alpaca paper accounts vs SPY/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/real capital/i)).not.toBeInTheDocument();
-        expect(
-            screen.getByRole('columnheader', { name: '24 portfolios vs SPY' }),
-        ).toBeInTheDocument();
-        expect(screen.getByRole('table', { name: '24 portfolios vs SPY' })).toHaveTextContent(
+        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
+        expect(screen.getByRole('table', { name: 'vs SPY' })).toHaveTextContent(
             'Best—+7.3%+13.6%+18.4%+31.3%',
         );
         expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('+13.6%');

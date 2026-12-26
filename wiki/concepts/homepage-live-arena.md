@@ -21,7 +21,7 @@ Archived portfolios are stripped via `isArchivedPortfolio` (`apps/web/src/featur
 
 | Surface | Component | Role |
 |---|---|---|
-| Header bar | `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx` | Static Best / Avg / Median excess-vs-SPY metric-rows table headed `{cohort_size} portfolios vs SPY` across `1D` / `7D` / `30D` / `90D` / `All` for all active ranked portfolios. No toggle, no refetch. |
+| Header bar | `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx` | Static Best / Avg / Median excess-vs-SPY metric-rows table headed `vs SPY` across `1D` / `7D` / `30D` / `90D` / `All` for all active ranked portfolios. No toggle, no refetch. |
 | Arena chart | `apps/web/src/features/leaderboard/components/ArenaChartPanel.tsx` | `180D Top 5 Trustworthy vs SPY` curves ranked with `compareTrustMetrics` and gated by `filterArenaEligibleAudits`. |
 | Receipts tape | `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx` | Verified fills aligned to playhead or latest session, with Base anchor links and Alpaca receipt badges. |
 | Trust table | `apps/web/src/features/leaderboard/components/PortfolioTrustAuditsTable.tsx` | Full ranked trust audit ledger with category and gate filters. Labels rows without owner metadata as `System` instead of slicing raw IDs. |

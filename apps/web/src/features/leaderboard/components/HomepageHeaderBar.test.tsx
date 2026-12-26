@@ -81,25 +81,24 @@ describe('HomepageHeaderBar', () => {
         expect(heading).toHaveClass('sr-only');
         expect(heading).toHaveTextContent('Benchify Live Portfolio Arena');
 
-        const title = screen.getByText('6 portfolios vs SPY');
+        const title = screen.getByText('vs SPY');
         expect(title).toHaveClass('type-title');
-        expect(
-            screen.getByRole('columnheader', { name: '6 portfolios vs SPY' }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
 
         expect(screen.queryByRole('button')).toBeNull();
         expect(screen.queryByRole('link')).toBeNull();
         expect(screen.queryByRole('group', { name: 'Time window' })).toBeNull();
         expect(screen.queryByText(/books/i)).toBeNull();
+        expect(screen.queryByText(/portfolios/i)).toBeNull();
         expect(screen.queryByText('Excess vs SPY')).toBeNull();
         expect(screen.queryByText(/Inspect books/i)).toBeNull();
 
-        const table = screen.getByRole('table', { name: '6 portfolios vs SPY' });
+        const table = screen.getByRole('table', { name: 'vs SPY' });
         expect(
             within(table)
                 .getAllByRole('columnheader')
                 .map((header) => header.textContent),
-        ).toEqual(['6 portfolios vs SPY', '1D', '7D', '30D', '90D', 'All']);
+        ).toEqual(['vs SPY', '1D', '7D', '30D', '90D', 'All']);
         expect(
             within(table)
                 .getAllByRole('rowheader')
@@ -115,12 +114,14 @@ describe('HomepageHeaderBar', () => {
         expect(screen.getAllByText('0.0%')[0]).toHaveClass('text-muted');
     });
 
-    it('renders the cohort count as the table header and keeps vs SPY unbranded', () => {
+    it('uses a single unbranded vs SPY header column', () => {
         render(<HomepageHeaderBar stats={STATS} />);
 
         const text = screen.getByTestId('homepage-header-bar').textContent ?? '';
+        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
         expect(text.match(/vs SPY/gi)).toHaveLength(1);
         expect(text).not.toContain('Benchmark');
+        expect(text).not.toContain('portfolios');
         expect(text).not.toContain('books');
         expect(text).not.toContain('SPY: ');
         expect(text).not.toContain('-5.86%');
@@ -129,16 +130,14 @@ describe('HomepageHeaderBar', () => {
     it('renders em dashes (never 0.0%) for missing windows and empty stats', () => {
         render(<HomepageHeaderBar stats={[]} />);
 
-        expect(
-            screen.getByRole('columnheader', { name: '0 portfolios vs SPY' }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
         expect(screen.queryByRole('link')).toBeNull();
-        const table = screen.getByRole('table', { name: '0 portfolios vs SPY' });
+        const table = screen.getByRole('table', { name: 'vs SPY' });
         expect(
             within(table)
                 .getAllByRole('columnheader')
                 .map((header) => header.textContent),
-        ).toEqual(['0 portfolios vs SPY', '1D', '7D', '30D', '90D', 'All']);
+        ).toEqual(['vs SPY', '1D', '7D', '30D', '90D', 'All']);
         expect(rowCells('Best')).toEqual(['—', '—', '—', '—', '—']);
         expect(rowCells('Avg')).toEqual(['—', '—', '—', '—', '—']);
         expect(rowCells('Median')).toEqual(['—', '—', '—', '—', '—']);
@@ -148,25 +147,20 @@ describe('HomepageHeaderBar', () => {
     it('renders a partial payload with missing 90D/All rows as em dashes', () => {
         render(<HomepageHeaderBar stats={STATS.slice(0, 3)} />);
 
-        expect(
-            screen.getByRole('columnheader', { name: '6 portfolios vs SPY' }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
         expect(rowCells('Best')).toEqual(['-0.5%', '+7.3%', '+13.6%', '—', '—']);
         expect(rowCells('Avg')).toEqual(['-1.5%', '+4.0%', '+6.5%', '—', '—']);
         expect(rowCells('Median')).toEqual(['-1.5%', '+3.9%', '+6.6%', '—', '—']);
     });
 
-    it('uses singular portfolio copy and the total cohort size across windows', () => {
+    it('keeps the shared vs SPY header across sparse and full payloads', () => {
         const { rerender } = render(
             <HomepageHeaderBar stats={[makeStat({ windowDays: 30, cohortSize: 1 })]} />,
         );
-        expect(
-            screen.getByRole('columnheader', { name: '1 portfolio vs SPY' }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
 
         rerender(<HomepageHeaderBar stats={STATS} />);
-        expect(
-            screen.getByRole('columnheader', { name: '6 portfolios vs SPY' }),
-        ).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
+        expect(screen.getByTestId('homepage-header-bar')).not.toHaveTextContent('portfolios');
     });
 });

@@ -25,7 +25,7 @@ async def run_cleanup():
     This function coordinates the following 6 database maintenance stages:
       1. Ingestion Logs: Prunes metadata log records older than 7 days.
       2. System Audits: Deletes closed/resolved/ignored logs older than 30 days.
-      3. Market Feelings: Discards outdated classification metrics older than 30 days.
+      3. Market Feelings: Discards outdated classification metrics older than 45 days.
       4. Superseded Memories: Purges older iterations of consolidated vector memories (> 180 days).
       5. Memory Decay: Triggers the tiered decay protocol for non-strategic memory elements.
       6. Memory Consolidation: Performs the DeepSeek-powered dfs consolidation ("sleep" cycle).
@@ -51,9 +51,10 @@ async def run_cleanup():
             "created_at", threshold_30d
         ).execute()
 
-        # 3. Cleanup market feeling records (> 30 days)
-        logger.info("Cleaning market_feeling records older than 30 days...")
-        sb.table("market_feeling").delete().lt("created_at", threshold_30d).execute()
+        # 3. Cleanup market feeling records (> 45 days; 30d monthly live-trader autoresearch needs buffer)
+        logger.info("Cleaning market_feeling records older than 45 days...")
+        threshold_45d = (now - timedelta(days=45)).isoformat()
+        sb.table("market_feeling").delete().lt("created_at", threshold_45d).execute()
 
         # 4. Cleanup superseded memories (> 180 days)
         logger.info("Cleaning SUPERSEDED memories older than 180 days...")

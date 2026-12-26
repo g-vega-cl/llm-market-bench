@@ -355,7 +355,7 @@ def _ensure_baseline_variant(
     if not dry_run:
         sb.table("prompt_experiments").insert(seed_row).execute()
         clear_live_prompt_cache()
-    return seed_row, [seed_row]
+    return seed_row, [*variants, seed_row]
 
 
 def _apply_weekly_rollback(
@@ -371,19 +371,25 @@ def _apply_weekly_rollback(
     save_memory: Callable[..., None],
 ) -> dict[str, Any]:
     if not dry_run:
-        (
-            sb.table("prompt_experiments")
-            .update({"status": rb_status, "metrics": w_metrics})
-            .eq("variant_tag", active["variant_tag"])
-            .eq("track_id", config.owner_id)
-            .execute()
-        )
+        # Activate restored baseline FIRST so a partial write never leaves zero active rows.
+        is_baseline_row = str(best_baseline.get("status") or "").lower() == "baseline"
         # Stamp activated_at in research_output without mutating week_start (preserves monthly dedupe semantics).
-        restored_ro = {**_parse_json_dict(best_baseline.get("research_output")), "activated_at": today.isoformat()}
+        restored_ro = {
+            **_parse_json_dict(best_baseline.get("research_output")),
+            "activated_at": today.isoformat(),
+            **({"is_restored_baseline": True} if is_baseline_row else {}),
+        }
         (
             sb.table("prompt_experiments")
             .update({"status": "active", "research_output": restored_ro})
             .eq("variant_tag", best_baseline["variant_tag"])
+            .eq("track_id", config.owner_id)
+            .execute()
+        )
+        (
+            sb.table("prompt_experiments")
+            .update({"status": rb_status, "metrics": w_metrics})
+            .eq("variant_tag", active["variant_tag"])
             .eq("track_id", config.owner_id)
             .execute()
         )
@@ -708,6 +714,8 @@ async def run_all_live_trader_autoresearch(
     sb_client: Any = None,
 ) -> dict[str, dict[str, Any]]:
     """Run monthly autoresearch / weekly rollback across selected live intraday trader tracks."""
+    if mode not in {"auto", "weekly", "monthly"}:
+        raise ValueError(f"Invalid mode '{mode}' for live-trader-autoresearch. Valid options: auto, weekly, monthly")
     if track_id == "all":
         selected = list(LIVE_TRADER_TRACKS.values())
     elif track_id in LIVE_TRADER_TRACKS:

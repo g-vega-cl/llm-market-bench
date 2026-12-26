@@ -625,14 +625,19 @@ async def analyze_market_feeling(weekend_mode: bool = False) -> dict[str, Any] |
         return None
 
 
-async def get_latest_market_feeling() -> dict[str, Any] | None:
-    """Fetch the most recent market feeling from the database.
+async def get_latest_market_feeling(
+    ticker: str = "SPY",
+    owner_id: str | None = "live-spy-trader",
+) -> dict[str, Any] | None:
+    """Fetch the most recent market feeling scoped by ticker (and optional owner_id).
 
-    Returns:
-        The latest market_feeling record, or None if not found.
+    Defaults to SPY / ``live-spy-trader`` so 24/7 BTC turns never hijack SPY readers.
     """
     sb_client = get_db_client()
-    res = sb_client.table("market_feeling").select("*").order("created_at", desc=True).limit(1).execute()
+    query = sb_client.table("market_feeling").select("*").eq("ticker", ticker)
+    if owner_id:
+        query = query.eq("owner_id", owner_id)
+    res = query.order("created_at", desc=True).limit(1).execute()
 
     return res.data[0] if res.data else None
 

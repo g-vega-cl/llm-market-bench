@@ -121,6 +121,8 @@ async def run_single_audit_turn(
         latest = (
             sb_client.table("market_feeling")
             .select("id, created_at, market_direction, sentiment_label, model_used")
+            .eq("ticker", ticker)
+            .eq("owner_id", "live-spy-trader")
             .order("created_at", desc=True)
             .limit(1)
             .execute()

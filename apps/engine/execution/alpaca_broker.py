@@ -25,6 +25,7 @@ from core.config import (
     SECONDARY_ACCOUNT_ENABLED,
 )
 from core.db import get_db_client
+from execution.crypto_receipt import resolve_attest_qty
 from execution.receipt_book import RECEIPT_UNKNOWN, SUBMITTING, claim_receipt, existing_receipt
 from execution.receipt_book import write_row as _write_receipt_row
 from execution.shortability import not_shortable
@@ -211,9 +212,11 @@ class AlpacaBroker:
 
         total = 0.0
         answered = False
+        # Alpaca's /v2/positions/{symbol} path is unencoded, so spot crypto pairs must omit '/'.
+        lookup_symbol = str(ticker).upper().replace("/", "") if "/" in str(ticker) else ticker
         for label, client in self._clients.items():
             try:
-                position = client.get_open_position(ticker)
+                position = client.get_open_position(lookup_symbol)
             except APIError as exc:
                 if getattr(exc, "status_code", None) == 404:
                     answered = True
@@ -343,7 +346,14 @@ class AlpacaBroker:
         venue_account = self.account_for_label(account)
         book = self._receipt_book()
         # Receipt book: 1 share for equities, 0.0002 (~$10) fractional receipt for 24/7 crypto.
-        attest_qty: int | float = 0.0002 if is_crypto else 1
+        # Crypto buys charge fees in base asset (e.g. 0.0002 -> 0.0001995 available), so cap SELL
+        # receipts to available balance to prevent HTTP 403 insufficient balance rejections.
+        attest_qty: int | float = await resolve_attest_qty(
+            client=self._clients.get(account),
+            ticker=ticker,
+            is_crypto=is_crypto,
+            is_sell=(side == OrderSide.SELL),
+        )
 
         if not self._clients:
             if trade_id:

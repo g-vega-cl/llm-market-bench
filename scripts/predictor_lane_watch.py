@@ -6,7 +6,7 @@ Checks, in order of what actually costs money:
 2. nothing is stuck pending past the last Sunday evaluation's window,
 3. every lane timer is enabled and its last receipt says every step exited 0,
 4. the FRED series cache is fresh enough for the keyless macro path,
-5. the order-status sync ran within the last 90 minutes while the session is open.
+5. the order-status sync ran within the last 90 minutes (24/7 BTC orders).
 
 Receipt freshness is judged against each lane's own weekly slot, not a fixed
 hour age: a healthy Sunday run must stay quiet all week, while a missed Sunday
@@ -363,8 +363,6 @@ def check_receipts(now: datetime | None = None) -> list[str]:
 SYNC_UNIT = "llm-bench-sync-alpaca.service"
 SYNC_TIMER = "llm-bench-sync-alpaca.timer"
 SYNC_MAX_AGE_MINUTES = 90
-_SESSION_OPEN = (9, 30)
-_SESSION_CLOSE = (16, 0)
 
 
 def _systemctl(*args: str) -> subprocess.CompletedProcess:
@@ -382,24 +380,18 @@ def _monotonic_seconds() -> float:
     return time.clock_gettime(time.CLOCK_MONOTONIC)
 
 
-def check_sync(now: datetime | None = None) -> list[str]:
-    """The order-status sync runs every 15 minutes while the session is open.
+def check_sync() -> list[str]:
+    """The order-status sync runs every 15 minutes, 24/7.
 
     A gap there is what left eleven fills reading SUBMITTED on 2026-12-14: GitHub's
-    cron fired zero times that day. Outside the session the rule stays silent.
+    cron fired zero times that day. The live BTC traders submit Alpaca GTC crypto
+    orders around the clock, so the check covers weekends and overnight too.
     """
     # The timer is the enabled/active unit; the oneshot service has no [Install] and answers
     # `static`, so enabling and active state are checked on the timer.
     timer_problem = _timer_health_problem(SYNC_TIMER, run_fn=_systemctl)
     if timer_problem:
         return [timer_problem]
-
-    now = now or datetime.now(_ET)
-    in_session = (
-        now.weekday() < 5 and _SESSION_OPEN <= (now.hour, now.minute) <= _SESSION_CLOSE
-    )
-    if not in_session:
-        return []
 
     shown = _systemctl(
         "show",

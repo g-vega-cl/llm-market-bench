@@ -148,6 +148,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/engine/trading/tape_stream.py`:422 — `TapeHttpServer.handle_client` calls `reader.readline()` with no `asyncio.wait_for` timeout, allowing an idle socket to pin a task indefinitely (noticed 2026-12-25 during `feat/live-btc-trader`; not yet reproduced).
 - [ ] [UNVERIFIED] `apps/engine/autoresearch/live_trader_autoresearch.py`:289-294 — `_ensure_baseline_variant` returns a fallback row in memory without repairing `status='active'` in DB if all existing rows are non-active (noticed 2026-12-25 during `feat/live-trader-autoresearch`; not yet reproduced).
 - [ ] [UNVERIFIED] `db/migrations/20260416000001_create_market_feeling.sql`:49-54 — `cleanup_old_market_feelings()` uses a 30-day retention cutoff, matching the monthly live-trader autoresearch window edge (noticed 2026-12-25 during `feat/live-trader-autoresearch`; not yet reproduced).
+- [ ] [UNVERIFIED] `apps/engine/execution/alpaca_broker.py`:346 — crypto SELL receipts ask for the fixed `attest_qty` 0.0002 BTC, but after the 0.0002 BUY fill the Alpaca account reports only 0.0001995 available (0.25% crypto fee), so the SELL receipt for trade `86c622f0-910a-4bab-8eeb-8020a3087c55` was rejected HTTP 403 `insufficient balance` (observed live 2026-12-26 during `fix/sync-alpaca-247`; sell qty should be fee-aware/available-balance sized).
 
 ## Related
 

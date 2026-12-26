@@ -263,12 +263,12 @@ def test_sync_repairs_trade_missing_its_order_id():
 
 
 def test_sync_workflow_runs_intraday():
-    """The sync must still run during the session, not once after the close.
+    """The sync runs every 15 minutes, 24/7, for the live BTC traders.
 
     The cadence moved from GitHub's ``*/15 13-21 * * 1-5`` cron to the workstation's
     ``llm-bench-sync-alpaca.timer``: GitHub fired it zero times on 2026-12-14 while
-    the session was open. Intraday coverage is now the timer's property, so the
-    workflow must be dispatch-only and the timer must still name the session window.
+    the session was open. The timer must cover all days and hours, not just the
+    equity session, so a BTC receipt filled on a weekend does not stay SUBMITTED.
     """
     from pathlib import Path
 
@@ -278,7 +278,7 @@ def test_sync_workflow_runs_intraday():
     assert cron_lines == [], f"sync-alpaca.yml must not keep a cron; found {cron_lines}"
 
     installer = (root / "scripts" / "install-sync-alpaca-units.sh").read_text()
-    assert "OnCalendar=Mon..Fri *-*-* 09..16:00/15 America/New_York" in installer
+    assert "OnCalendar=*-*-* *:00/15:00 America/New_York" in installer
     assert "sync_alpaca_orders.py" in installer
 
 

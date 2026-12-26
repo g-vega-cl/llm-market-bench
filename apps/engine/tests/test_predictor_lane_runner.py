@@ -506,12 +506,11 @@ def _sync_systemctl(
     return fake
 
 
-def test_sync_check_reports_a_stale_run_inside_the_session(monkeypatch):
+def test_sync_check_reports_a_stale_run(monkeypatch):
     monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(90_000_000_000))
     monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
-    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
 
-    problems = watch.check_sync(noon_et)
+    problems = watch.check_sync()
 
     assert any("last ran" in problem for problem in problems)
 
@@ -522,7 +521,7 @@ def test_sync_check_asks_the_timer_not_the_oneshot_service(monkeypatch):
     monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(99_600_000_000, seen=seen))
     monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
 
-    watch.check_sync(datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET))
+    watch.check_sync()
 
     queried = [call for call in seen if call[0] == "is-enabled"]
     assert queried == [("is-enabled", watch.SYNC_TIMER)]
@@ -532,30 +531,20 @@ def test_sync_check_is_silent_while_a_run_is_in_flight(monkeypatch):
     monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(0, active="activating"))
     monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
 
-    assert watch.check_sync(datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)) == []
+    assert watch.check_sync() == []
 
 
 def test_sync_check_is_silent_for_a_recent_run(monkeypatch):
     monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(99_600_000_000))
     monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
-    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
 
-    assert watch.check_sync(noon_et) == []
-
-
-def test_sync_check_is_silent_outside_the_session(monkeypatch):
-    monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(90_000_000_000))
-    monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
-    saturday = datetime(2026, 12, 19, 12, 30, tzinfo=watch._ET)
-
-    assert watch.check_sync(saturday) == []
+    assert watch.check_sync() == []
 
 
 def test_sync_check_reports_a_disabled_timer(monkeypatch):
     monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(0, enabled="disabled"))
-    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
 
-    problems = watch.check_sync(noon_et)
+    problems = watch.check_sync()
 
     assert any("timer is disabled" in problem for problem in problems)
 
@@ -563,9 +552,8 @@ def test_sync_check_reports_a_disabled_timer(monkeypatch):
 def test_sync_check_reports_a_failed_last_run(monkeypatch):
     monkeypatch.setattr(watch, "_systemctl", _sync_systemctl(99_600_000_000, status="1"))
     monkeypatch.setattr(watch, "_monotonic_seconds", lambda: 100_000.0)
-    noon_et = datetime(2026, 12, 14, 12, 30, tzinfo=watch._ET)
 
-    problems = watch.check_sync(noon_et)
+    problems = watch.check_sync()
 
     assert any("exited 1" in problem for problem in problems)
 

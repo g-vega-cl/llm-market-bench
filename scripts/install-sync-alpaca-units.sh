@@ -5,14 +5,15 @@
 # That cron ran zero times on 2026-12-14 while the session was open, so the eleven
 # sector fills read SUBMITTED on the site until a manual dispatch repaired them.
 #
-#   Mon-Fri 09:00-16:45 ET, every 15 min   sync_alpaca_orders.py
+#   Every 15 min, 24/7 (America/New_York)   sync_alpaca_orders.py
 #
-# 09:00-16:45 ET covers the regular 09:30-16:00 session in both DST regimes. The UTC
-# cron it replaces (*/15 13-21) meant 08:00-16:45 ET in winter and 09:00-17:45 ET in
-# summer; nothing orders outside the regular session, so the difference is only edge
-# slots. Persistent=true re-runs a slot missed while the host was asleep, and the
-# script already sweeps 96 h of orders, so a catch-up run is a no-op. flock serialises
-# local runs only: a GitHub dispatch runs on another host and cannot take this lock.
+# 24/7 coverage is required by the dual live Bitcoin traders, which submit Alpaca
+# GTC crypto orders around the clock and on weekends. The timer previously ran only
+# Mon-Fri 09:00-16:45 ET for equities; a Friday-evening BTC receipt stayed SUBMITTED
+# in order_attestations until Monday's first sync. Persistent=true re-runs a slot
+# missed while the host was asleep, and the script already sweeps 96 h of orders, so
+# a catch-up run is a no-op. flock serialises local runs only: a GitHub dispatch runs
+# on another host and cannot take this lock.
 set -euo pipefail
 
 SCRIPT_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,10 +61,10 @@ EOF
 
 cat > "$UNIT_DIR/llm-bench-sync-alpaca.timer" <<EOF
 [Unit]
-Description=Alpaca order-status sync, Mon-Fri 09:00-16:45 ET every 15 min
+Description=Alpaca order-status sync, every 15 min, 24/7
 
 [Timer]
-OnCalendar=Mon..Fri *-*-* 09..16:00/15 America/New_York
+OnCalendar=*-*-* *:00/15:00 America/New_York
 AccuracySec=30s
 Persistent=true
 Unit=llm-bench-sync-alpaca.service

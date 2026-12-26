@@ -11,7 +11,6 @@ import re
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[3]
 MODULE_PATH = ROOT / "scripts" / "predictor_lane_watch.py"
@@ -21,8 +20,6 @@ _spec = importlib.util.spec_from_file_location("predictor_lane_watch", MODULE_PA
 assert _spec and _spec.loader
 plw = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(plw)
-
-ET = ZoneInfo("America/New_York")
 
 
 def _completed(stdout: str = "", stderr: str = "", returncode: int = 0) -> subprocess.CompletedProcess[str]:
@@ -79,7 +76,7 @@ def test_check_sync_requires_active_timer(monkeypatch):
         raise AssertionError(args)
 
     monkeypatch.setattr(plw, "_systemctl", fake_systemctl)
-    problems = plw.check_sync(now=datetime(2026, 12, 18, 11, 0, tzinfo=ET))
+    problems = plw.check_sync()
     assert len(problems) == 1
     assert "inactive" in problems[0]
 
@@ -95,15 +92,14 @@ def test_check_sync_handles_post_reboot_empty_status_and_boot_grace(monkeypatch)
         raise AssertionError(args)
 
     monkeypatch.setattr(plw, "_systemctl", fake_systemctl)
-    session_now = datetime(2026, 12, 18, 11, 0, tzinfo=ET)  # Friday 11:00 ET
 
     # Within boot grace window (< 90m uptime): no false alert.
     monkeypatch.setattr(plw, "_monotonic_seconds", lambda: 15 * 60.0)
-    assert plw.check_sync(now=session_now) == []
+    assert plw.check_sync() == []
 
     # Past boot grace window: clearly reports never finished a run (not empty ExecMainStatus).
     monkeypatch.setattr(plw, "_monotonic_seconds", lambda: 180 * 60.0)
-    problems = plw.check_sync(now=session_now)
+    problems = plw.check_sync()
     assert problems == [f"{plw.SYNC_UNIT} has never finished a run"]
 
 
@@ -123,4 +119,4 @@ def test_check_sync_ignores_empty_exec_main_status_after_recent_exit(monkeypatch
 
     monkeypatch.setattr(plw, "_systemctl", fake_systemctl)
     monkeypatch.setattr(plw, "_monotonic_seconds", lambda: 1300.0)  # 5m ago
-    assert plw.check_sync(now=datetime(2026, 12, 18, 11, 0, tzinfo=ET)) == []
+    assert plw.check_sync() == []

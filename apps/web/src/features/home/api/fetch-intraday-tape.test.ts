@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { CandlestickBar } from '../components/SPYCandlestickChart';
 import {
     buildAgentState,
+    deriveTradeWindow,
     filterLastBars,
     isNyseHoliday,
     isRegularMarketHours,
+    LIVE_TRADER_HISTORY_LIMITS,
+    mergeBarSnapshot,
     mergeIncomingBar,
 } from './fetch-intraday-tape';
 
@@ -183,6 +186,94 @@ describe('fetch-intraday-tape utilities', () => {
             };
             const result = mergeIncomingBar([baseBar], staleBar);
             expect(result).toEqual([baseBar]);
+        });
+    });
+
+    describe('mergeBarSnapshot', () => {
+        const historyBars: CandlestickBar[] = Array.from({ length: 120 }, (_, i) => ({
+            time: `2026-12-24T${String(14 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00Z`,
+            open: 580 + i * 0.01,
+            high: 581 + i * 0.01,
+            low: 579 + i * 0.01,
+            close: 580.5 + i * 0.01,
+            volume: 1000 + i,
+        }));
+
+        it('keeps older history and overlays fresh snapshot bars', () => {
+            const latest = historyBars[historyBars.length - 1];
+            const updatedLatest: CandlestickBar = {
+                ...latest,
+                high: latest.high + 1,
+                close: latest.close + 0.5,
+            };
+            const merged = mergeBarSnapshot(historyBars, [updatedLatest], 1440);
+
+            expect(merged).toHaveLength(120);
+            expect(merged[0]).toEqual(historyBars[0]);
+            expect(merged[merged.length - 1].close).toBe(updatedLatest.close);
+            expect(merged[merged.length - 1].high).toBe(updatedLatest.high);
+        });
+
+        it('truncates to maxBars after merging and keeps snapshot-only bars', () => {
+            const freshBars: CandlestickBar[] = Array.from({ length: 5 }, (_, i) => ({
+                time: `2026-12-26T04:${String(40 + i).padStart(2, '0')}:00Z`,
+                open: 100,
+                high: 101,
+                low: 99,
+                close: 100.5,
+                volume: 10,
+            }));
+            const merged = mergeBarSnapshot(historyBars, freshBars, 60);
+
+            expect(merged).toHaveLength(60);
+            expect(merged[merged.length - 1].time).toBe('2026-12-26T04:44:00Z');
+        });
+
+        it('returns filtered current bars when snapshot is empty', () => {
+            expect(mergeBarSnapshot(historyBars, [], 30)).toHaveLength(30);
+            expect(mergeBarSnapshot(null, null, 30)).toEqual([]);
+        });
+    });
+
+    describe('deriveTradeWindow', () => {
+        it('spans from earliest bar through the last bar minute', () => {
+            const bars: CandlestickBar[] = [
+                {
+                    time: '2026-12-24T14:30:00+00:00',
+                    open: 1,
+                    high: 1,
+                    low: 1,
+                    close: 1,
+                    volume: 1,
+                },
+                {
+                    time: '2026-12-24T20:59:00+00:00',
+                    open: 1,
+                    high: 1,
+                    low: 1,
+                    close: 1,
+                    volume: 1,
+                },
+            ];
+            const window = deriveTradeWindow(bars);
+
+            expect(window).toEqual({
+                startIso: '2026-12-24T14:30:00.000Z',
+                endIso: '2026-12-24T20:59:59.999Z',
+            });
+        });
+
+        it('returns null without usable bars', () => {
+            expect(deriveTradeWindow([])).toBeNull();
+            expect(deriveTradeWindow(null)).toBeNull();
+            expect(
+                deriveTradeWindow([{ time: 'bad', open: 0, high: 0, low: 0, close: 0, volume: 0 }]),
+            ).toBeNull();
+        });
+
+        it('exposes chart history caps for both assets', () => {
+            expect(LIVE_TRADER_HISTORY_LIMITS.SPY).toBe(1200);
+            expect(LIVE_TRADER_HISTORY_LIMITS['BTC/USD']).toBe(1440);
         });
     });
 });

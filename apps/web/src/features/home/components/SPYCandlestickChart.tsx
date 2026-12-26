@@ -5,10 +5,15 @@ import { formatEasternExactTime } from '~/utils/date';
 import {
     drawCandlesticks,
     drawGridAndAxes,
+    drawPriceAxis,
     drawTradeMarkers,
     drawVolumeBars,
     updateMarkerSelection,
 } from './spy-candlestick-d3';
+
+const PRICE_AXIS_WIDTH = 60;
+const MIN_BAR_STEP = 9;
+const CHART_MARGIN = { top: 16, right: 0, bottom: 24, left: 12 };
 
 export interface CandlestickBar {
     time: string;
@@ -128,12 +133,42 @@ export function SPYCandlestickChart({
 }: SPYCandlestickChartProps) {
     const isCrypto = ticker.includes('/');
     const tickerLabel = isCrypto ? ticker.split('/')[0] : ticker;
-    const bars = React.useMemo(() => (inputBars ? inputBars.slice(-60) : []), [inputBars]);
+    const bars = React.useMemo(() => (inputBars ? inputBars : []), [inputBars]);
     const svgRef = React.useRef<SVGSVGElement>(null);
+    const axisRef = React.useRef<SVGSVGElement>(null);
+    const scrollRef = React.useRef<HTMLDivElement>(null);
     const containerRef = React.useRef<HTMLDivElement>(null);
+    const shouldFollowLatestRef = React.useRef(true);
+    const prevTickerRef = React.useRef(ticker);
     const [containerWidth, setContainerWidth] = React.useState(600);
     const [hoveredBar, setHoveredBar] = React.useState<CandlestickBar | null>(null);
     const [selectedTrade, setSelectedTrade] = React.useState<ChartTradeMarker | null>(null);
+    const viewportWidth = Math.max(containerWidth - PRICE_AXIS_WIDTH, 240);
+    const plotWidth = Math.max(viewportWidth - CHART_MARGIN.left, bars.length * MIN_BAR_STEP);
+    const svgWidth = CHART_MARGIN.left + plotWidth;
+
+    React.useEffect(() => {
+        if (prevTickerRef.current === ticker) return;
+        prevTickerRef.current = ticker;
+        shouldFollowLatestRef.current = true;
+        setHoveredBar(null);
+        setSelectedTrade(null);
+        const el = scrollRef.current;
+        if (el) el.scrollLeft = el.scrollWidth - el.clientWidth;
+    }, [ticker]);
+
+    React.useEffect(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        if (shouldFollowLatestRef.current) {
+            el.scrollLeft = Math.max(0, svgWidth - el.clientWidth);
+        }
+    }, [svgWidth]);
+
+    const handleScroll = React.useCallback((event: React.UIEvent<HTMLDivElement>) => {
+        const el = event.currentTarget;
+        shouldFollowLatestRef.current = el.scrollWidth - el.clientWidth - el.scrollLeft <= 24;
+    }, []);
 
     const handleToggleTrade = React.useCallback((trade: ChartTradeMarker) => {
         setSelectedTrade((prev) => {
@@ -172,11 +207,9 @@ export function SPYCandlestickChart({
 
     // Primary chart rendering effect (isolated from selection state to prevent canvas teardown)
     React.useEffect(() => {
-        if (!svgRef.current) return;
+        if (!svgRef.current || !axisRef.current) return;
 
-        const margin = { top: 16, right: 60, bottom: 24, left: 12 };
-        const width = Math.max(containerWidth, 240) - margin.left - margin.right;
-        const plotHeight = height - margin.top - margin.bottom;
+        const plotHeight = height - CHART_MARGIN.top - CHART_MARGIN.bottom;
         const volumeHeight = Math.floor(plotHeight * 0.2);
         const candleHeight = plotHeight - volumeHeight - 10;
 
@@ -184,14 +217,21 @@ export function SPYCandlestickChart({
         svg.selectAll('*').remove();
         svg.on('click', () => setSelectedTrade(null));
 
-        const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+        const axisSvg = d3.select(axisRef.current);
+        axisSvg.selectAll('*').remove();
+
+        const g = svg
+            .append('g')
+            .attr('transform', `translate(${CHART_MARGIN.left},${CHART_MARGIN.top})`);
+        const axisG = axisSvg.append('g').attr('transform', `translate(0,${CHART_MARGIN.top})`);
 
         if (bars.length === 0) {
             const emptyYScale = d3.scaleLinear().domain([580, 585]).range([candleHeight, 0]);
-            drawGridAndAxes(g, emptyYScale, width);
+            drawGridAndAxes(g, emptyYScale, plotWidth, false);
+            drawPriceAxis(axisG, emptyYScale);
             g.append('text')
                 .attr('class', 'chart-empty-message')
-                .attr('x', width / 2)
+                .attr('x', plotWidth / 2)
                 .attr('y', candleHeight / 2)
                 .attr('text-anchor', 'middle')
                 .attr('fill', '#5c586e')
@@ -204,7 +244,7 @@ export function SPYCandlestickChart({
         const xScale = d3
             .scaleBand<string>()
             .domain(bars.map((b) => b.time))
-            .range([0, width])
+            .range([0, plotWidth])
             .padding(0.25);
 
         const minLow = d3.min(bars, (b) => b.low) ?? 760;
@@ -222,7 +262,8 @@ export function SPYCandlestickChart({
             .domain([0, maxVolume])
             .range([plotHeight, plotHeight - volumeHeight]);
 
-        drawGridAndAxes(g, yScale, width);
+        drawGridAndAxes(g, yScale, plotWidth, false);
+        drawPriceAxis(axisG, yScale);
         drawVolumeBars(g, bars, xScale, yVolScale, plotHeight);
         drawCandlesticks(g, bars, xScale, yScale, setHoveredBar);
         drawTradeMarkers(
@@ -235,7 +276,7 @@ export function SPYCandlestickChart({
             volumeHeight,
             handleToggleTrade,
         );
-    }, [bars, trades, containerWidth, height, handleToggleTrade]);
+    }, [bars, trades, plotWidth, height, handleToggleTrade]);
 
     // Fast selection-state toggle effect (preserves SVG DOM without redrawing grid/axes/candles)
     React.useEffect(() => {
@@ -264,8 +305,27 @@ export function SPYCandlestickChart({
                 priceChange={priceChange}
                 pctChange={pctChange}
             />
-            <div className="paper-slot overflow-hidden w-full relative">
-                <svg ref={svgRef} width={containerWidth} height={height} className="block w-full" />
+            <div className="paper-slot w-full relative flex overflow-hidden">
+                <div
+                    ref={scrollRef}
+                    data-testid="candle-scroll"
+                    onScroll={handleScroll}
+                    className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+                >
+                    <svg
+                        ref={svgRef}
+                        width={svgWidth}
+                        height={height}
+                        className="block max-w-none"
+                    />
+                </div>
+                <svg
+                    ref={axisRef}
+                    width={PRICE_AXIS_WIDTH}
+                    height={height}
+                    className="block shrink-0 border-l border-rule"
+                    aria-hidden="true"
+                />
             </div>
             {selectedTrade && (
                 <div

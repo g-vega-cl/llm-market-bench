@@ -45,6 +45,11 @@ from trading.live_intraday_agent import (
     query_multi_tier_llm,
     set_latest_news_synthesis,
 )
+from trading.live_trader_bars import (
+    BTC_HISTORY_BACKFILL_BARS,
+    SPY_HISTORY_BACKFILL_BARS,
+    upsert_live_trader_bars,
+)
 from trading.market_calendar import configure_market_calendar, get_market_calendar
 from trading.news_synthesis import (
     run_news_synthesis_worker_loop_impl,
@@ -144,6 +149,15 @@ async def run_btc_tape_poller_loop(
             await seed_broadcaster_from_db(sb_client, broadcaster, ticker=ticker, owner_id=LIVE_BTC_TRADER_OWNER_ID)
         except Exception:
             logger.debug("Initial BTC tape broadcaster DB seed failed", exc_info=True)
+    if crypto_data_client and sb_client:
+        try:
+            history_bars = await fetch_crypto_intraday_bars(
+                crypto_data_client, ticker=ticker, window_minutes=BTC_HISTORY_BACKFILL_BARS
+            )
+            if history_bars:
+                await upsert_live_trader_bars(sb_client, ticker, history_bars)
+        except Exception:
+            logger.exception("Initial BTC live_trader_bars backfill failed")
 
     while True:
         try:
@@ -152,6 +166,7 @@ async def run_btc_tape_poller_loop(
                 if bars:
                     broadcaster.publish_bars(bars, ticker=ticker)
                     await update_latest_tape_in_db(sb_client, bars, ticker=ticker, owner_id=LIVE_BTC_TRADER_OWNER_ID)
+                    await upsert_live_trader_bars(sb_client, ticker, bars)
             elif not broadcaster.get_latest_bars(ticker) and sb_client:
                 await seed_broadcaster_from_db(sb_client, broadcaster, ticker=ticker, owner_id=LIVE_BTC_TRADER_OWNER_ID)
             broadcaster.record_loop_ok("btc_tape", tape_interval_seconds)
@@ -229,6 +244,15 @@ async def run_tape_poller_loop(
             await seed_broadcaster_from_db(sb_client, broadcaster)
         except Exception:
             logger.debug("Initial tape broadcaster DB seed failed", exc_info=True)
+    if alpaca_data_client and sb_client:
+        try:
+            history_bars = await _live_agent.fetch_intraday_bars(
+                alpaca_data_client, ticker=ticker, window_minutes=SPY_HISTORY_BACKFILL_BARS
+            )
+            if history_bars:
+                await upsert_live_trader_bars(sb_client, ticker, history_bars)
+        except Exception:
+            logger.exception("Initial live_trader_bars backfill failed")
 
     while True:
         try:
@@ -237,6 +261,7 @@ async def run_tape_poller_loop(
                 if bars:
                     broadcaster.publish_bars(bars)
                     await update_latest_tape_in_db(sb_client, bars)
+                    await upsert_live_trader_bars(sb_client, ticker, bars)
             elif not broadcaster.latest_bars and sb_client:
                 await seed_broadcaster_from_db(sb_client, broadcaster)
             broadcaster.record_loop_ok("tape", tape_interval_seconds)

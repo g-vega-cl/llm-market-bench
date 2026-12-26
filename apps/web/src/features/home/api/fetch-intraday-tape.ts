@@ -33,6 +33,51 @@ export interface MarketFeelingRecord {
 
 export type LiveTraderAsset = 'SPY' | 'BTC/USD';
 
+export const LIVE_TRADER_HISTORY_LIMITS: Record<LiveTraderAsset, number> = {
+    SPY: 1200,
+    'BTC/USD': 1440,
+};
+
+export interface TraderTradeWindow {
+    startIso: string;
+    endIso: string;
+}
+
+export function mergeBarSnapshot(
+    currentBars: CandlestickBar[] | null | undefined,
+    snapshotBars: CandlestickBar[] | null | undefined,
+    maxBars = 60,
+): CandlestickBar[] {
+    if (!snapshotBars || snapshotBars.length === 0) {
+        return filterLastBars(currentBars, maxBars);
+    }
+    const byTime = new Map<string, CandlestickBar>();
+    for (const bar of currentBars ?? []) {
+        byTime.set(bar.time, bar);
+    }
+    for (const bar of snapshotBars) {
+        byTime.set(bar.time, bar);
+    }
+    const merged = [...byTime.values()].sort((a, b) => a.time.localeCompare(b.time));
+    return merged.slice(-maxBars);
+}
+
+export function deriveTradeWindow(
+    bars: CandlestickBar[] | null | undefined,
+): TraderTradeWindow | null {
+    if (!bars || bars.length === 0) return null;
+    const times = bars
+        .map((bar) => new Date(bar.time).getTime())
+        .filter((time) => Number.isFinite(time));
+    if (times.length === 0) return null;
+    const startMs = Math.min(...times);
+    const endMs = Math.max(...times) + 59_999;
+    return {
+        startIso: new Date(startMs).toISOString(),
+        endIso: new Date(endMs).toISOString(),
+    };
+}
+
 export interface JevStanceSnapshot {
     owner_id?: string;
     model_used?: string;
@@ -208,12 +253,48 @@ export function buildAgentState(
     };
 }
 
+export async function fetchLiveTraderBarHistory(
+    ticker: LiveTraderAsset,
+    limit = LIVE_TRADER_HISTORY_LIMITS[ticker],
+): Promise<CandlestickBar[]> {
+    try {
+        const { getDbServerClient } = await import('~/lib/db');
+        const db = getDbServerClient();
+        const { data, error } = await db
+            .from('live_trader_bars')
+            .select('bar_time, open, high, low, close, volume')
+            .eq('ticker', ticker)
+            .order('bar_time', { ascending: false })
+            .limit(limit);
+
+        if (error || !data) return [];
+
+        return data
+            .map((row) => ({
+                time: String(row.bar_time),
+                open: Number(row.open),
+                high: Number(row.high),
+                low: Number(row.low),
+                close: Number(row.close),
+                volume: Number(row.volume),
+            }))
+            .filter((bar) => Number.isFinite(bar.open) && Number.isFinite(bar.close))
+            .reverse();
+    } catch {
+        return [];
+    }
+}
+
 export async function fetchLatestIntradayBars(
     marketFeeling: MarketFeelingRecord | null,
     ticker: LiveTraderAsset = 'SPY',
 ): Promise<CandlestickBar[]> {
+    const historyLimit = LIVE_TRADER_HISTORY_LIMITS[ticker];
+    const historyBars = await fetchLiveTraderBarHistory(ticker, historyLimit);
+    if (historyBars.length > 0) return historyBars;
+
     const directPayload = (marketFeeling?.trades_summary as IntradayPayload | null) ?? null;
-    const directBars = filterLastBars(directPayload?.bars, 60);
+    const directBars = filterLastBars(directPayload?.bars, historyLimit);
     if (directBars.length > 0) return directBars;
 
     try {
@@ -228,7 +309,7 @@ export async function fetchLatestIntradayBars(
             .limit(1);
 
         const fallbackPayload = data?.[0]?.trades_summary as IntradayPayload | null;
-        return filterLastBars(fallbackPayload?.bars, 60);
+        return filterLastBars(fallbackPayload?.bars, historyLimit);
     } catch {
         return [];
     }
@@ -271,12 +352,17 @@ export const fetchLiveIntradayTape = createServerFn({ method: 'GET' })
 
             const feeling = (data?.[0] as MarketFeelingRecord | undefined) ?? null;
             const payload = (feeling?.trades_summary as IntradayPayload | null) ?? null;
-            const bars = filterLastBars(payload?.bars, 60);
+            const historyBars = await fetchLiveTraderBarHistory(ticker);
+            const bars =
+                historyBars.length > 0
+                    ? historyBars
+                    : filterLastBars(payload?.bars, LIVE_TRADER_HISTORY_LIMITS[ticker]);
             const agentState = feeling ? buildAgentState(feeling, payload) : null;
 
-            const sessionDate =
-                bars.length > 0 ? getEasternDate(bars[bars.length - 1].time) : getEasternDate();
-            const trades = await fetchTodayLiveTraderTrades(ownerId, sessionDate);
+            const trades = await fetchTodayLiveTraderTrades(
+                ownerId,
+                deriveTradeWindow(bars) ?? undefined,
+            );
 
             return {
                 ticker,
@@ -298,12 +384,11 @@ export const fetchLiveIntradayTape = createServerFn({ method: 'GET' })
 
 export async function fetchTodayLiveTraderTrades(
     ownerId = 'live-spy-trader',
-    sessionDate?: string,
+    sessionDateOrWindow?: string | TraderTradeWindow,
 ): Promise<ChartTradeMarker[]> {
     try {
         const { getDbServerClient } = await import('~/lib/db');
         const db = getDbServerClient();
-        const targetDate = sessionDate || getEasternDate();
 
         let portfolioId = cachedLiveSpyTraderPortfolioId;
         if (!portfolioId || ownerId !== 'live-spy-trader') {
@@ -320,12 +405,22 @@ export async function fetchTodayLiveTraderTrades(
 
         if (!portfolioId) return [];
 
-        const { data: tradesData, error } = await db
+        const baseQuery = db
             .from('trades')
             .select('id, executed_at, signal, price, quantity')
-            .eq('portfolio_id', portfolioId)
-            .gte('executed_at', `${targetDate}T00:00:00-05:00`)
-            .order('executed_at', { ascending: true });
+            .eq('portfolio_id', portfolioId);
+        const scopedQuery =
+            typeof sessionDateOrWindow === 'object'
+                ? baseQuery
+                      .gte('executed_at', sessionDateOrWindow.startIso)
+                      .lte('executed_at', sessionDateOrWindow.endIso)
+                : baseQuery.gte(
+                      'executed_at',
+                      `${sessionDateOrWindow || getEasternDate()}T00:00:00-05:00`,
+                  );
+        const { data: tradesData, error } = await scopedQuery.order('executed_at', {
+            ascending: true,
+        });
 
         if (error || !tradesData) return [];
 

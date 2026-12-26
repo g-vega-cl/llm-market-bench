@@ -105,6 +105,35 @@ describe('SPYCandlestickChart', () => {
         expect(transform1).not.toBe(transform2);
     });
 
+    it('renders all bars beyond the old 60-bar cap inside a horizontally scrollable pane', () => {
+        const longBars = Array.from({ length: 90 }, (_, i) => ({
+            time: `2026-10-29T${String(15 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00Z`,
+            open: 580 + i * 0.05,
+            high: 581 + i * 0.05,
+            low: 579 + i * 0.05,
+            close: 580.5 + i * 0.05,
+            volume: 1000 + i * 10,
+        }));
+        const oldTrade = [
+            {
+                id: 'old-trade',
+                time: longBars[5].time,
+                action: 'BUY' as const,
+                price: 580.5,
+                shares: 10,
+            },
+        ];
+        const { container } = render(<SPYCandlestickChart bars={longBars} trades={oldTrade} />);
+
+        expect(container.querySelectorAll('.candlestick-body')).toHaveLength(90);
+        expect(container.querySelectorAll('.trade-marker')).toHaveLength(1);
+        const scrollPane = screen.getByTestId('candle-scroll');
+        expect(scrollPane.className).toContain('overflow-x-auto');
+        const svgs = container.querySelectorAll('svg');
+        expect(svgs).toHaveLength(2);
+        expect(svgs[1].getAttribute('aria-hidden')).toBe('true');
+    });
+
     it('opens and dismisses trade description slot on marker click with full telemetry and active highlight', () => {
         const testTrades = [
             {

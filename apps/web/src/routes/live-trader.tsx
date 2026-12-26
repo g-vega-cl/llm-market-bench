@@ -7,6 +7,7 @@ import {
 } from '~/features/home/api/fetch-barometer';
 import {
     buildAgentState,
+    deriveTradeWindow,
     fetchLatestIntradayBars,
     fetchTodayLiveTraderTrades,
     type IntradayPayload,
@@ -150,12 +151,14 @@ const getLiveTraderData = createServerFn({ method: 'GET' }).handler(
         const isMarketOpen = isRegularMarketHours();
         const tradesPayload = (marketFeeling?.trades_summary as IntradayPayload | null) ?? null;
         const btcPayload = (btcFeeling?.trades_summary as IntradayPayload | null) ?? null;
-        const [bars, trades, btcBars, btcTrades, benchmarkRecord] = await Promise.all([
+        const [bars, btcBars, benchmarkRecord] = await Promise.all([
             fetchLatestIntradayBars(marketFeeling, 'SPY'),
-            fetchTodayLiveTraderTrades('live-spy-trader'),
             fetchLatestIntradayBars(btcFeeling, 'BTC/USD'),
-            fetchTodayLiveTraderTrades('live-btc-trader'),
             fetchBenchmarkHistory(['SPY'], portfoliosData.startDate, portfoliosData.endDate),
+        ]);
+        const [trades, btcTrades] = await Promise.all([
+            fetchTodayLiveTraderTrades('live-spy-trader', deriveTradeWindow(bars) ?? undefined),
+            fetchTodayLiveTraderTrades('live-btc-trader', deriveTradeWindow(btcBars) ?? undefined),
         ]);
         const benchmarkData = benchmarkRecord.SPY || [];
 

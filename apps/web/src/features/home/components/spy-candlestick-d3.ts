@@ -1,10 +1,29 @@
 import * as d3 from 'd3';
 import type { CandlestickBar, ChartTradeMarker } from './SPYCandlestickChart';
 
+export function drawPriceAxis(
+    g: d3.Selection<SVGGElement, unknown, null, undefined>,
+    yScale: d3.ScaleLinear<number, number>,
+) {
+    const yTicks = yScale.ticks(5);
+    const yAxis = d3
+        .axisRight(yScale)
+        .tickValues(yTicks)
+        .tickFormat((d) => Number(d).toFixed(2));
+
+    g.call(yAxis)
+        .call((sel) => sel.select('.domain').remove())
+        .selectAll('text')
+        .attr('fill', '#5c586e')
+        .attr('font-size', '10px')
+        .attr('font-family', 'ui-monospace, monospace');
+}
+
 export function drawGridAndAxes(
     g: d3.Selection<SVGGElement, unknown, null, undefined>,
     yScale: d3.ScaleLinear<number, number>,
     width: number,
+    drawAxis = true,
 ) {
     const yTicks = yScale.ticks(5);
     g.append('g')
@@ -21,19 +40,9 @@ export function drawGridAndAxes(
         .attr('stroke-dasharray', '2,2')
         .attr('stroke-width', 1);
 
-    const yAxis = d3
-        .axisRight(yScale)
-        .tickValues(yTicks)
-        .tickFormat((d) => Number(d).toFixed(2));
-
-    g.append('g')
-        .attr('transform', `translate(${width}, 0)`)
-        .call(yAxis)
-        .call((sel) => sel.select('.domain').remove())
-        .selectAll('text')
-        .attr('fill', '#5c586e')
-        .attr('font-size', '10px')
-        .attr('font-family', 'ui-monospace, monospace');
+    if (drawAxis) {
+        drawPriceAxis(g.append('g').attr('transform', `translate(${width}, 0)`), yScale);
+    }
 }
 
 export function drawVolumeBars(

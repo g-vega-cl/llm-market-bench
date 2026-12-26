@@ -1,7 +1,9 @@
 import * as React from 'react';
 import {
     fetchLiveIntradayTape,
+    LIVE_TRADER_HISTORY_LIMITS,
     type LiveTraderAsset,
+    mergeBarSnapshot,
     mergeIncomingBar,
 } from '../api/fetch-intraday-tape';
 import type { LiveAgentState } from '../components/LiveAgentConsole';
@@ -190,7 +192,13 @@ export function useLiveTapeStream({
                     onError: () => setIsStreaming(false),
                     onSnapshot: (data) => {
                         if (Array.isArray(data.bars) && data.bars.length > 0) {
-                            setBars(data.bars);
+                            setBars((prev) =>
+                                mergeBarSnapshot(
+                                    prev,
+                                    data.bars,
+                                    LIVE_TRADER_HISTORY_LIMITS[ticker],
+                                ),
+                            );
                         }
                         if (data.technicals) {
                             setAgentState((prev) =>
@@ -207,7 +215,13 @@ export function useLiveTapeStream({
                     },
                     onBar: (data) => {
                         if (data.bar) {
-                            setBars((prev) => mergeIncomingBar(prev, data.bar));
+                            setBars((prev) =>
+                                mergeIncomingBar(
+                                    prev,
+                                    data.bar,
+                                    LIVE_TRADER_HISTORY_LIMITS[ticker],
+                                ),
+                            );
                         }
                         if (data.technicals) {
                             setAgentState((prev) =>
@@ -250,7 +264,7 @@ export function useLiveTapeStream({
             disconnect();
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
-    }, [isMarketOpen, resolvedStreamUrl]);
+    }, [isMarketOpen, resolvedStreamUrl, ticker]);
 
     return {
         bars,

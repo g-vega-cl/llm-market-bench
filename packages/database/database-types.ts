@@ -1977,6 +1977,40 @@ export type Database = {
                 };
                 Relationships: [];
             };
+            live_trader_bars: {
+                Row: {
+                    bar_time: string;
+                    close: number;
+                    created_at: string;
+                    high: number;
+                    low: number;
+                    open: number;
+                    ticker: string;
+                    volume: number;
+                };
+                ComputedFields: never;
+                Insert: {
+                    bar_time: string;
+                    close: number;
+                    created_at?: string;
+                    high: number;
+                    low: number;
+                    open: number;
+                    ticker: string;
+                    volume?: number;
+                };
+                Update: {
+                    bar_time?: string;
+                    close?: number;
+                    created_at?: string;
+                    high?: number;
+                    low?: number;
+                    open?: number;
+                    ticker?: string;
+                    volume?: number;
+                };
+                Relationships: [];
+            };
             market_barometer_history: {
                 Row: {
                     constituents_data: Json | null;

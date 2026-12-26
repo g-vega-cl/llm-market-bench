@@ -250,10 +250,7 @@ export function HomePage({
 
     const isBtc = activeTicker === 'BTC/USD';
     const rawBars = isBtc ? data.btc?.bars : data.bars;
-    const bars = React.useMemo(
-        () => (rawBars && rawBars.length > 0 ? rawBars.slice(-60) : []),
-        [rawBars],
-    );
+    const bars = React.useMemo(() => (rawBars && rawBars.length > 0 ? rawBars : []), [rawBars]);
     const trades = isBtc ? data.btc?.trades : data.trades;
     const agentState = isBtc ? buildDefaultBtcAgentState(data) : buildDefaultSpyAgentState(data);
     const isMarketOpen = isBtc ? true : (data.isMarketOpen ?? isRegularMarketHours());

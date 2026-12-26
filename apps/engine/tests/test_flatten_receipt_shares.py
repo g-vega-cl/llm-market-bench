@@ -318,6 +318,8 @@ async def test_nonzero_positions_skips_spot_crypto():
         SimpleNamespace(symbol="BTCUSD", qty="0.04"),
         SimpleNamespace(symbol="BTC/USD", qty="0.01"),
         SimpleNamespace(symbol="BTC-USD", qty="0.01"),
+        SimpleNamespace(symbol="ETHUSD", qty="0.5"),
+        SimpleNamespace(symbol="SOL-USD", qty="1.5"),
         SimpleNamespace(symbol="ETHUSD", qty="0.5", asset_class="crypto"),
         SimpleNamespace(symbol="XBI", qty="1", asset_class="us_equity"),
     ]

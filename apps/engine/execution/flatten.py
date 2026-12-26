@@ -221,9 +221,12 @@ async def _claim_and_submit_flatten(
     return {**result, "ticker": ticker, "qty": qty, "client_order_id": cid, "venue_account": account_number}
 
 
+_KNOWN_SLASHLESS_CRYPTO = frozenset({"BTCUSD", "BTC-USD", "ETHUSD", "ETH-USD", "SOLUSD", "SOL-USD"})
+
+
 def _is_crypto_ticker(symbol: str) -> bool:
     """Return True for spot crypto symbols that equity DAY flatten/top-up must never touch."""
-    return "/" in symbol or symbol in {"BTCUSD", "BTC-USD"}
+    return "/" in symbol or symbol in _KNOWN_SLASHLESS_CRYPTO
 
 
 def _is_crypto_position(pos: Any, symbol: str) -> bool:

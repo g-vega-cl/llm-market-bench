@@ -25,7 +25,7 @@ from core.config import (
     SECONDARY_ACCOUNT_ENABLED,
 )
 from core.db import get_db_client
-from execution.crypto_receipt import resolve_attest_qty
+from execution.crypto_receipt import DEFAULT_CRYPTO_ATTEST_QTY, resolve_attest_qty
 from execution.receipt_book import RECEIPT_UNKNOWN, SUBMITTING, claim_receipt, existing_receipt
 from execution.receipt_book import write_row as _write_receipt_row
 from execution.shortability import not_shortable
@@ -346,14 +346,8 @@ class AlpacaBroker:
         venue_account = self.account_for_label(account)
         book = self._receipt_book()
         # Receipt book: 1 share for equities, 0.0002 (~$10) fractional receipt for 24/7 crypto.
-        # Crypto buys charge fees in base asset (e.g. 0.0002 -> 0.0001995 available), so cap SELL
-        # receipts to available balance to prevent HTTP 403 insufficient balance rejections.
-        attest_qty: int | float = await resolve_attest_qty(
-            client=self._clients.get(account),
-            ticker=ticker,
-            is_crypto=is_crypto,
-            is_sell=(side == OrderSide.SELL),
-        )
+        # Refine crypto SELL balance after _check_prior_receipt to avoid wasted venue calls on retries.
+        attest_qty: int | float = DEFAULT_CRYPTO_ATTEST_QTY if is_crypto else 1
 
         if not self._clients:
             if trade_id:
@@ -443,6 +437,13 @@ class AlpacaBroker:
                 attest_qty=attest_qty,
             )
             return {"status": "REJECTED", "order_id": None, "persisted": persisted, "venue_account": venue_account}
+
+        attest_qty = await resolve_attest_qty(
+            client=client,
+            ticker=ticker,
+            is_crypto=is_crypto,
+            is_sell=(side == OrderSide.SELL),
+        )
 
         # Claim before the order. `client_order_id` is UNIQUE and is the lock: the
         # unattested sweep reads this row 60 s later and must find evidence, not a gap.

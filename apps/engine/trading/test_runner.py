@@ -403,9 +403,9 @@ async def test_synthesize_recent_news_updates_market_feeling():
     mock_news_table.select.return_value.eq.side_effect = _news_eq
 
     mock_feeling_table = MagicMock()
-    mock_feeling_table.select.return_value.order.return_value.limit.return_value.execute.return_value = MagicMock(
-        data=[{"id": "feeling_001"}]
-    )
+    mf_chain = mock_feeling_table.select.return_value
+    mf_chain.eq.return_value = mf_chain
+    mf_chain.order.return_value.limit.return_value.execute.return_value = MagicMock(data=[{"id": "feeling_001"}])
     mock_update_chain = MagicMock()
     mock_feeling_table.update.return_value.eq.return_value = mock_update_chain
 

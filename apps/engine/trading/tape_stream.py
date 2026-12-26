@@ -414,6 +414,7 @@ class TapeHttpServer:
         await writer.wait_closed()
 
     HEADER_READ_TIMEOUT_SECONDS = 10.0
+    MAX_HEADER_LINES = 64
 
     async def handle_client(
         self,
@@ -421,8 +422,13 @@ class TapeHttpServer:
         writer: asyncio.StreamWriter,
     ) -> None:
         try:
+            deadline = asyncio.get_running_loop().time() + self.HEADER_READ_TIMEOUT_SECONDS
+
+            def _remaining() -> float:
+                return deadline - asyncio.get_running_loop().time()
+
             try:
-                request_line = await asyncio.wait_for(reader.readline(), timeout=self.HEADER_READ_TIMEOUT_SECONDS)
+                request_line = await asyncio.wait_for(reader.readline(), timeout=max(0.0, _remaining()))
             except TimeoutError:
                 writer.close()
                 await writer.wait_closed()
@@ -441,15 +447,22 @@ class TapeHttpServer:
 
             method, path = parts[0].upper(), parts[1]
 
+            header_lines = 0
             while True:
+                remaining = _remaining()
+                if remaining <= 0 or header_lines > self.MAX_HEADER_LINES:
+                    writer.close()
+                    await writer.wait_closed()
+                    return
                 try:
-                    h = await asyncio.wait_for(reader.readline(), timeout=self.HEADER_READ_TIMEOUT_SECONDS)
+                    h = await asyncio.wait_for(reader.readline(), timeout=remaining)
                 except TimeoutError:
                     writer.close()
                     await writer.wait_closed()
                     return
                 if not h or h in (b"\r\n", b"\n"):
                     break
+                header_lines += 1
 
             if method == "OPTIONS":
                 cors_response = (

@@ -227,7 +227,7 @@ def _fetch_benchmark_return_pct(
             .gte("created_at", start_date.isoformat())
             .lt("created_at", end_exclusive_iso)
             .order("created_at", desc=False)
-            .limit(1)
+            .limit(5)
             .execute()
         )
         last_res = (
@@ -238,16 +238,21 @@ def _fetch_benchmark_return_pct(
             .gte("created_at", start_date.isoformat())
             .lt("created_at", end_exclusive_iso)
             .order("created_at", desc=True)
-            .limit(1)
+            .limit(5)
             .execute()
         )
         first_rows = first_res.data if isinstance(getattr(first_res, "data", None), list) else []
         last_rows = last_res.data if isinstance(getattr(last_res, "data", None), list) else []
-        if first_rows and last_rows and first_rows[0].get("created_at") != last_rows[0].get("created_at"):
-            start_price = _extract_last_close_scalar(first_rows[0])
-            end_price = _extract_last_close_scalar(last_rows[0])
-            if start_price and end_price:
-                return ((end_price - start_price) / start_price) * 100.0
+        start_pair = next(
+            ((r.get("created_at"), p) for r in first_rows if (p := _extract_last_close_scalar(r)) is not None),
+            None,
+        )
+        end_pair = next(
+            ((r.get("created_at"), p) for r in last_rows if (p := _extract_last_close_scalar(r)) is not None),
+            None,
+        )
+        if start_pair and end_pair and start_pair[0] != end_pair[0]:
+            return ((end_pair[1] - start_pair[1]) / start_pair[1]) * 100.0
     except Exception:
         logger.exception("Failed to query market_feeling scalar benchmark fallback for %s", config.owner_id)
     return None
@@ -328,7 +333,10 @@ def _ensure_baseline_variant(
                     config.owner_id,
                     repaired["variant_tag"],
                 )
-            return repaired, variants
+            updated_variants = [
+                repaired if v.get("variant_tag") == repaired.get("variant_tag") else v for v in variants
+            ]
+            return repaired, updated_variants
         logger.warning(
             "All existing prompt_experiments rows for %s are discarded/crashed; seeding fresh default baseline",
             config.owner_id,
@@ -386,13 +394,30 @@ def _apply_weekly_rollback(
             .eq("track_id", config.owner_id)
             .execute()
         )
-        (
-            sb.table("prompt_experiments")
-            .update({"status": rb_status, "metrics": w_metrics})
-            .eq("variant_tag", active["variant_tag"])
-            .eq("track_id", config.owner_id)
-            .execute()
-        )
+        for attempt in range(2):
+            try:
+                (
+                    sb.table("prompt_experiments")
+                    .update({"status": rb_status, "metrics": w_metrics})
+                    .eq("variant_tag", active["variant_tag"])
+                    .eq("track_id", config.owner_id)
+                    .execute()
+                )
+                break
+            except Exception:
+                if attempt == 1:
+                    clear_live_prompt_cache()
+                    logger.exception(
+                        "Failed to demote rolled-back variant %s for %s after retry",
+                        active["variant_tag"],
+                        config.owner_id,
+                    )
+                    raise
+                logger.warning(
+                    "Retrying demote of rolled-back variant %s for %s after transient error",
+                    active["variant_tag"],
+                    config.owner_id,
+                )
         clear_live_prompt_cache()
         save_memory(
             content=(

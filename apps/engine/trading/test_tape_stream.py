@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -293,3 +293,76 @@ async def test_tape_http_server_times_out_idle_request():
     await asyncio.wait_for(handler.handle_client(_HangingReader(), writer), timeout=0.5)
     writer.close.assert_called_once()
     writer.wait_closed.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_tape_http_server_enforces_header_line_cap_and_header_loop_timeout():
+    from trading.tape_stream import TapeHttpServer
+
+    # 1. Timeout inside the header loop after receiving the request line
+    handler = TapeHttpServer(TapeBroadcaster())
+    handler.HEADER_READ_TIMEOUT_SECONDS = 0.05
+
+    class _HeaderHangReader:
+        def __init__(self):
+            self._calls = 0
+
+        async def readline(self):
+            self._calls += 1
+            if self._calls == 1:
+                return b"GET /api/tape/health HTTP/1.1\r\n"
+            await asyncio.Event().wait()
+
+    w1 = MagicMock()
+    w1.wait_closed = AsyncMock()
+    await asyncio.wait_for(handler.handle_client(_HeaderHangReader(), w1), timeout=0.5)
+    w1.close.assert_called_once()
+
+    # 2. Exceeding MAX_HEADER_LINES closes connection cleanly
+    handler2 = TapeHttpServer(TapeBroadcaster())
+    handler2.MAX_HEADER_LINES = 2
+
+    class _ManyHeadersReader:
+        def __init__(self):
+            self._lines = [
+                b"GET /api/tape/health HTTP/1.1\r\n",
+                b"X-A: 1\r\n",
+                b"X-B: 2\r\n",
+                b"X-C: 3\r\n",
+                b"\r\n",
+            ]
+
+        async def readline(self):
+            return self._lines.pop(0) if self._lines else b""
+
+    w2 = MagicMock()
+    w2.wait_closed = AsyncMock()
+    await asyncio.wait_for(handler2.handle_client(_ManyHeadersReader(), w2), timeout=0.5)
+    w2.close.assert_called_once()
+
+    # 3. Multi-line slow-drip sharing one total deadline closes promptly instead of resetting per line
+    handler3 = TapeHttpServer(TapeBroadcaster())
+    handler3.HEADER_READ_TIMEOUT_SECONDS = 10.0
+
+    fake_clock = {"t": 100.0}
+
+    class _FakeLoop:
+        def time(self):
+            return fake_clock["t"]
+
+    class _SlowDripReader:
+        def __init__(self):
+            self._idx = 0
+
+        async def readline(self):
+            self._idx += 1
+            if self._idx == 1:
+                return b"GET /api/tape/health HTTP/1.1\r\n"
+            fake_clock["t"] += 6.0
+            return f"X-H{self._idx}: ok\r\n".encode()
+
+    w3 = MagicMock()
+    w3.wait_closed = AsyncMock()
+    with patch("trading.tape_stream.asyncio.get_running_loop", return_value=_FakeLoop()):
+        await asyncio.wait_for(handler3.handle_client(_SlowDripReader(), w3), timeout=0.5)
+    w3.close.assert_called_once()

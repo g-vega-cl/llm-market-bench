@@ -413,13 +413,20 @@ class TapeHttpServer:
         writer.close()
         await writer.wait_closed()
 
+    HEADER_READ_TIMEOUT_SECONDS = 10.0
+
     async def handle_client(
         self,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
     ) -> None:
         try:
-            request_line = await reader.readline()
+            try:
+                request_line = await asyncio.wait_for(reader.readline(), timeout=self.HEADER_READ_TIMEOUT_SECONDS)
+            except TimeoutError:
+                writer.close()
+                await writer.wait_closed()
+                return
             if not request_line:
                 writer.close()
                 await writer.wait_closed()
@@ -435,7 +442,12 @@ class TapeHttpServer:
             method, path = parts[0].upper(), parts[1]
 
             while True:
-                h = await reader.readline()
+                try:
+                    h = await asyncio.wait_for(reader.readline(), timeout=self.HEADER_READ_TIMEOUT_SECONDS)
+                except TimeoutError:
+                    writer.close()
+                    await writer.wait_closed()
+                    return
                 if not h or h in (b"\r\n", b"\n"):
                     break
 

@@ -15,6 +15,7 @@ from core.config import logger
 from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from ingest.firecrawl_bodies import EXCERPT_CHARS, fetch_body_excerpts
 from ingest.monid_news import run_monid_stage
+from trading.intraday_portfolio import LIVE_TRADER_OWNER_ID
 from trading.live_intraday_agent import DEFAULT_CHEAP_PROXY_URL, DEFAULT_STRATA_URL
 from trading.tape_stream import TapeBroadcaster
 
@@ -133,7 +134,15 @@ async def synthesize_recent_news_impl(
     set_synthesis_fn(clean_summary)
 
     try:
-        latest_feeling = sb.table("market_feeling").select("id").order("created_at", desc=True).limit(1).execute()
+        latest_feeling = (
+            sb.table("market_feeling")
+            .select("id")
+            .eq("ticker", "SPY")
+            .eq("owner_id", LIVE_TRADER_OWNER_ID)
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
         if latest_feeling.data:
             fid = latest_feeling.data[0]["id"]
             sb.table("market_feeling").update({"news_summary": clean_summary}).eq("id", fid).execute()

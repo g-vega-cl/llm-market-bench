@@ -22,9 +22,9 @@ def _mock_sb(news_rows, claim_rows=()):
     news_table.select.return_value.eq.side_effect = _news_eq
 
     feeling = MagicMock()
-    feeling.select.return_value.order.return_value.limit.return_value.execute.return_value = MagicMock(
-        data=[{"id": "feeling-1"}]
-    )
+    f_chain = feeling.select.return_value
+    f_chain.eq.return_value = f_chain
+    f_chain.order.return_value.limit.return_value.execute.return_value = MagicMock(data=[{"id": "feeling-1"}])
 
     mock_sb.table.side_effect = lambda name: news_table if name == "intraday_market_news" else feeling
     return mock_sb, news_table
@@ -159,3 +159,6 @@ async def test_synthesis_skips_body_fetch_when_no_rows_carry_urls():
 
     assert out == "Brief."
     mock_fetch.assert_not_awaited()
+    feeling_tbl = mock_sb.table("market_feeling")
+    eq_args = [c.args for c in feeling_tbl.select.return_value.eq.call_args_list]
+    assert eq_args == [("ticker", "SPY"), ("owner_id", "live-spy-trader")]

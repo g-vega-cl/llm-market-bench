@@ -221,15 +221,30 @@ async def _claim_and_submit_flatten(
     return {**result, "ticker": ticker, "qty": qty, "client_order_id": cid, "venue_account": account_number}
 
 
+def _is_crypto_ticker(symbol: str) -> bool:
+    """Return True for spot crypto symbols that equity DAY flatten/top-up must never touch."""
+    return "/" in symbol or symbol in {"BTCUSD", "BTC-USD"}
+
+
+def _is_crypto_position(pos: Any, symbol: str) -> bool:
+    """Return True for spot crypto positions that the equity DAY flatten must never touch."""
+    asset_class = str(getattr(pos, "asset_class", "") or "").lower()
+    if "crypto" in asset_class:
+        return True
+    return _is_crypto_ticker(symbol)
+
+
 def _nonzero_positions(positions: list[Any]) -> dict[str, None]:
     listed: dict[str, None] = {}
     for pos in positions:
         symbol = str(getattr(pos, "symbol", "") or "").upper()
+        if not symbol or _is_crypto_position(pos, symbol):
+            continue
         try:
             held_qty = float(getattr(pos, "qty", 0) or 0)
         except (TypeError, ValueError):
             continue
-        if symbol and held_qty != 0:
+        if held_qty != 0:
             listed[symbol] = None
     return listed
 
@@ -640,7 +655,7 @@ def keep_targets(sb: Any, client: Any) -> dict[str, int] | None:
     counts: Counter[str] = Counter()
     for row in positions:
         ticker = str(row.get("ticker") or "").upper()
-        if not ticker or str(row.get("portfolio_id") or "") not in active:
+        if not ticker or _is_crypto_ticker(ticker) or str(row.get("portfolio_id") or "") not in active:
             continue
         try:
             quantity = float(row.get("quantity") or 0)

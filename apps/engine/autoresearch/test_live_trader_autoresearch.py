@@ -553,15 +553,52 @@ async def test_weekly_rollback_clamps_window_to_variant_activation_and_protects_
     assert res_holiday["reason"] == "insufficient_variant_age:2d<7d"
     assert tables["prompt_experiments"][1]["status"] == "active"
 
-    # Promoted champion (status='baseline', non-null parent_tag) must NEVER be rolled back
+    # Promoted champion (status='baseline', non-null parent_tag) repaired to active keeps baseline protection
     tables["prompt_experiments"] = [tables["prompt_experiments"][0]]
     sb_base_only = _in_memory_sb(tables)
     res_base = await run_live_trader_autoresearch_for_track(
         cfg, mode="weekly", today=date(2026, 12, 25), sb_client=sb_base_only, record_memory_fn=MagicMock()
     )
     assert res_base["action"] == "kept"
-    assert res_base["reason"] == "baseline_active"
-    assert tables["prompt_experiments"][0]["status"] == "baseline"
+    assert tables["prompt_experiments"][0]["status"] == "active"
+    assert tables["prompt_experiments"][0]["research_output"]["is_restored_baseline"] is True
+    assert tables["prompt_experiments"][0]["research_output"]["activated_at"] == "2026-12-25"
+    res_base_later = await run_live_trader_autoresearch_for_track(
+        cfg, mode="weekly", today=date(2027, 1, 5), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
+    )
+    assert res_base_later["action"] == "kept"
+    assert res_base_later["reason"] == "baseline_active"
+
+    # When ALL rows are discarded/crashed, never resurrect them — seed a fresh default baseline instead
+    all_dead = {
+        "portfolios": [{"id": "p-spy", "owner_id": "live-spy-trader"}],
+        "portfolio_performance": [],
+        "trades": [],
+        "market_feeling": [],
+        "price_history": [],
+        "prompt_experiments": [
+            {
+                "variant_tag": "spy-dead-1",
+                "prompt_name": cfg.prompt_name,
+                "track_id": cfg.owner_id,
+                "prompt_content": "bad",
+                "status": "crashed",
+                "experiment_type": "incremental",
+                "parent_tag": "seed-0",
+                "is_backtest": False,
+                "metrics": {},
+                "created_at": "2026-12-20T00:00:00+00:00",
+            }
+        ],
+    }
+    res_dead = await run_live_trader_autoresearch_for_track(
+        cfg, mode="weekly", today=date(2027, 1, 5), sb_client=_in_memory_sb(all_dead), record_memory_fn=MagicMock()
+    )
+    assert res_dead["action"] == "kept"
+    by_tag = {r["variant_tag"]: r for r in all_dead["prompt_experiments"]}
+    assert by_tag["spy-dead-1"]["status"] == "crashed"
+    active_tags = [tag for tag, r in by_tag.items() if r["status"] == "active"]
+    assert len(active_tags) == 1 and active_tags[0].startswith("seed-live-spy-trader-")
 
 
 @pytest.mark.asyncio

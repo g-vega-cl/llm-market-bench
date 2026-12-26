@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -274,3 +274,22 @@ async def test_tape_health_reports_loop_status():
     finally:
         server.close()
         await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_tape_http_server_times_out_idle_request():
+    from trading.tape_stream import TapeHttpServer
+
+    handler = TapeHttpServer(TapeBroadcaster())
+    handler.HEADER_READ_TIMEOUT_SECONDS = 0.05
+
+    class _HangingReader:
+        async def readline(self):
+            await asyncio.Event().wait()
+
+    writer = MagicMock()
+    writer.wait_closed = AsyncMock()
+
+    await asyncio.wait_for(handler.handle_client(_HangingReader(), writer), timeout=0.5)
+    writer.close.assert_called_once()
+    writer.wait_closed.assert_awaited_once()

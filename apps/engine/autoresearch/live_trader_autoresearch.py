@@ -67,6 +67,8 @@ def _parse_json_dict(val: Any) -> dict[str, Any]:
 def _is_mutated_variant(variant: dict[str, Any] | None) -> bool:
     if not variant or str(variant.get("status") or "").lower() != "active":
         return False
+    if _parse_json_dict(variant.get("research_output")).get("is_restored_baseline"):
+        return False
     return bool(variant.get("parent_tag")) and str(variant.get("experiment_type") or "").lower() != "baseline"
 
 
@@ -303,10 +305,40 @@ def _ensure_baseline_variant(
     if active:
         return active, variants
     if variants:
-        return (_select_best_baseline(variants) or variants[0]), variants
+        repaired = _select_best_baseline(variants)
+        if repaired is not None:
+            if not dry_run and repaired.get("variant_tag"):
+                is_baseline_row = str(repaired.get("status") or "").lower() == "baseline"
+                restored_ro = {
+                    **_parse_json_dict(repaired.get("research_output")),
+                    "activated_at": today.isoformat(),
+                    **({"is_restored_baseline": True} if is_baseline_row else {}),
+                }
+                (
+                    sb.table("prompt_experiments")
+                    .update({"status": "active", "research_output": restored_ro})
+                    .eq("variant_tag", repaired["variant_tag"])
+                    .eq("track_id", config.owner_id)
+                    .execute()
+                )
+                repaired = {**repaired, "status": "active", "research_output": restored_ro}
+                clear_live_prompt_cache()
+                logger.warning(
+                    "Repaired zero-active prompt_experiments state for %s by reactivating %s",
+                    config.owner_id,
+                    repaired["variant_tag"],
+                )
+            return repaired, variants
+        logger.warning(
+            "All existing prompt_experiments rows for %s are discarded/crashed; seeding fresh default baseline",
+            config.owner_id,
+        )
 
+    seed_tag = f"seed-{config.owner_id}-{today.strftime('%Y%m%d')}"
+    if any(v.get("variant_tag") == seed_tag for v in variants):
+        seed_tag = f"{seed_tag}-{uuid.uuid4().hex[:6]}"
     seed_row = {
-        "variant_tag": f"seed-{config.owner_id}-{today.strftime('%Y%m%d')}",
+        "variant_tag": seed_tag,
         "prompt_name": config.prompt_name,
         "prompt_content": _default_prompt_content(config),
         "track_id": config.owner_id,

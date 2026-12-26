@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from core.config import logger
+from trading.intraday_portfolio import LIVE_TRADER_OWNER_ID
 from trading.live_intraday_agent import (
     DEFAULT_CHEAP_PROXY_URL,
     DEFAULT_STRATA_URL,
@@ -173,6 +174,8 @@ def _fetch_desk_decisions_and_trades(sb_client: Any, results: dict[str, Any]) ->
         mf_res = (
             sb_client.table("market_feeling")
             .select("id, sentiment_label, confidence_score, why_explanation, trades_summary, news_summary, created_at")
+            .eq("ticker", "SPY")
+            .eq("owner_id", LIVE_TRADER_OWNER_ID)
             .order("created_at", desc=True)
             .limit(3)
             .execute()

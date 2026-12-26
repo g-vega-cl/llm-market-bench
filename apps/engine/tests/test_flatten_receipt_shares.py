@@ -310,3 +310,22 @@ async def test_inactive_asset_is_not_kept():
 
     assert [(r["ticker"], r["qty"]) for r in results] == [("QRVO", 1)]
     assert _sides(primary) == {"sell"}, "an inactive asset cannot fill a top-up buy; do not hold a share"
+
+
+async def test_nonzero_positions_skips_spot_crypto():
+    positions = [
+        SimpleNamespace(symbol="SPY", qty="2"),
+        SimpleNamespace(symbol="BTCUSD", qty="0.04"),
+        SimpleNamespace(symbol="BTC/USD", qty="0.01"),
+        SimpleNamespace(symbol="BTC-USD", qty="0.01"),
+        SimpleNamespace(symbol="ETHUSD", qty="0.5", asset_class="crypto"),
+        SimpleNamespace(symbol="XBI", qty="1", asset_class="us_equity"),
+    ]
+    assert list(fl._nonzero_positions(positions)) == ["SPY", "XBI"]
+
+
+async def test_keep_targets_skips_spot_crypto_positions():
+    primary = FakeClient(account="PA3PRIMARY", shortable=False)
+    sb = _sb([_leg("BTC/USD", 0.04), _leg("XBI", 1)])
+    targets = fl.keep_targets(sb=sb, client=primary)
+    assert targets == {"XBI": 1}

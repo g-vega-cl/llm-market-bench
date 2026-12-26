@@ -27,7 +27,9 @@ async def test_retrieve_qa_grounding_queries_memories_and_trader_state():
 
     # Mock market_feeling select
     mf_mock = MagicMock()
-    mf_mock.select.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+    mf_chain = mf_mock.select.return_value
+    mf_chain.eq.return_value = mf_chain
+    mf_chain.order.return_value.limit.return_value.execute.return_value.data = [
         {
             "id": "mf-1",
             "sentiment_label": "Accumulating Dips",
@@ -61,6 +63,10 @@ async def test_retrieve_qa_grounding_queries_memories_and_trader_state():
 
     assert "memories" in grounding
     assert len(grounding["memories"]) >= 1
+    assert [c.args for c in mf_chain.eq.call_args_list] == [
+        ("ticker", "SPY"),
+        ("owner_id", "live-spy-trader"),
+    ]
 
 
 def test_format_qa_context():

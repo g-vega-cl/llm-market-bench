@@ -1,7 +1,7 @@
 import type { HomepageHeaderStat } from '@llm-market-bench/database';
 import { getDbServerClient } from '~/lib/db';
 
-const HEADER_WINDOWS = [1, 7, 30] as const;
+const HEADER_WINDOWS = [1, 7, 30, 90, 0] as const;
 type HeaderWindow = (typeof HEADER_WINDOWS)[number];
 
 function toNumberOrNull(value: unknown): number | null {
@@ -34,7 +34,7 @@ function emptyStat(windowDays: HeaderWindow): HomepageHeaderStat {
 /**
  * Normalise the `get_homepage_header_stats` reply at the route boundary: a
  * cached bundle may meet a newer/older payload, so every field is coerced and
- * the three windows are always returned in order (empty windows → nulls).
+ * the five windows are always returned in order (empty windows → nulls).
  */
 export function normalizeHomepageHeaderStats(value: unknown): HomepageHeaderStat[] {
     const rows = Array.isArray(value) ? value : [];
@@ -43,7 +43,9 @@ export function normalizeHomepageHeaderStats(value: unknown): HomepageHeaderStat
         if (!row || typeof row !== 'object') continue;
         const record = row as Record<string, unknown>;
         const days = toNumberOrNull(record.window_days);
-        if (days === 1 || days === 7 || days === 30) byWindow.set(days, record);
+        if (days === 1 || days === 7 || days === 30 || days === 90 || days === 0) {
+            byWindow.set(days, record);
+        }
     }
 
     return HEADER_WINDOWS.map((windowDays) => {

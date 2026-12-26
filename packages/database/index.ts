@@ -200,7 +200,7 @@ export interface LeaderboardPagePayload {
 
 /** One window of the homepage micro-bar (`get_homepage_header_stats`). */
 export interface HomepageHeaderStat {
-    windowDays: 1 | 7 | 30;
+    windowDays: 1 | 7 | 30 | 90 | 0;
     anchorDate: string | null;
     asOf: string | null;
     cohortSize: number;

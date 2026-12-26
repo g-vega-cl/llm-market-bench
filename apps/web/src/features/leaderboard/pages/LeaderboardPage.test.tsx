@@ -249,6 +249,26 @@ describe('LeaderboardPage live Top-5 arena', () => {
                         medExcessPct: 6.6,
                         spyPct: -5.86,
                     },
+                    {
+                        windowDays: 90,
+                        anchorDate: '2026-09-17',
+                        asOf: '2026-12-16',
+                        cohortSize: 11,
+                        bestExcessPct: 18.4,
+                        avgExcessPct: 1.3,
+                        medExcessPct: 0.4,
+                        spyPct: 3.8,
+                    },
+                    {
+                        windowDays: 0,
+                        anchorDate: null,
+                        asOf: '2026-12-16',
+                        cohortSize: 24,
+                        bestExcessPct: 31.3,
+                        avgExcessPct: 4.2,
+                        medExcessPct: 1.9,
+                        spyPct: null,
+                    },
                 ]}
             />,
         );
@@ -268,8 +288,16 @@ describe('LeaderboardPage live Top-5 arena', () => {
         expect(screen.getByTestId('cohort-dot-readout')).toHaveTextContent('Gemini 3.5 Flash Lite');
         expect(screen.queryByText(/Alpaca paper accounts vs SPY/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/real capital/i)).not.toBeInTheDocument();
-        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('Best +13.62%');
+        expect(
+            screen.getByRole('columnheader', { name: '24 portfolios vs SPY' }),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('table', { name: '24 portfolios vs SPY' })).toHaveTextContent(
+            'Best—+7.3%+13.6%+18.4%+31.3%',
+        );
+        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('+13.6%');
+        expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('+31.3%');
         expect(screen.getByTestId('homepage-header-bar')).toHaveTextContent('vs SPY');
+        expect(screen.queryByRole('link', { name: /books/i })).not.toBeInTheDocument();
         expect(screen.getByTestId('homepage-header-bar')).not.toHaveTextContent(
             "24 books' excess vs SPY:",
         );

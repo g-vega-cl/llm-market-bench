@@ -268,7 +268,6 @@
     }
   }
 
-  .header-stat-swap,
   .tape-enter {
     animation: state-fade-in var(--dur-fade) var(--ease-out) both;
   }
@@ -282,7 +281,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .header-stat-swap,
     .tape-enter,
     .arena-exit-ping {
       animation: none;

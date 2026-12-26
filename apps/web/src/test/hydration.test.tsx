@@ -125,18 +125,6 @@ const mockMarketOverview = {
 };
 
 const mockHomeData: HomePageData = {
-    portfolios: [
-        {
-            name: 'Sys Sector Uncorr 7d',
-            todayPct: -0.69,
-            weekPct: 2.72,
-            totalEquity: 10582.61,
-            isActive: true,
-            isAutoResearch: false,
-            isSystem: true,
-        },
-    ],
-    benchmark: { todayPct: 0.55, weekPct: 2.16 },
     feeling: {
         sentiment: 'NEUTRAL',
         summary: 'Defensive market positioning with cautious macro overlay.',

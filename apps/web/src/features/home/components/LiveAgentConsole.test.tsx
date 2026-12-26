@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api/fetch-intraday-tape', async (importOriginal) => {
@@ -9,17 +9,6 @@ vi.mock('../api/fetch-intraday-tape', async (importOriginal) => {
             bars: [],
             agentState: null,
             isMarketOpen: true,
-        }),
-    };
-});
-
-vi.mock('../api/fetch-agent-queue', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../api/fetch-agent-queue')>();
-    return {
-        ...actual,
-        fetchAgentQueueStatus: vi.fn().mockResolvedValue({
-            pendingCount: 0,
-            latestAnswered: null,
         }),
     };
 });
@@ -38,6 +27,18 @@ const mockBars = [
     },
 ];
 
+const mockBarsWithPrior = [
+    {
+        time: '2026-10-29T13:59:00Z',
+        open: 578.0,
+        high: 579.8,
+        low: 577.8,
+        close: 579.0,
+        volume: 9000,
+    },
+    ...mockBars,
+];
+
 const mockAgentState = {
     action: 'BUY' as const,
     conviction: 82,
@@ -52,6 +53,39 @@ const mockAgentState = {
         trend: 'BULLISH',
     },
     memoriesConsulted: ['Morning Dip Absorption #82'],
+};
+
+const btcState = {
+    ...mockAgentState,
+    action: 'BUY' as const,
+    conviction: 76,
+    thought: 'BTC holding above VWAP on steady inflows.',
+    portfolio: {
+        total_equity: 10000,
+        cash_balance: 8000,
+        position_shares: 0.04,
+        position_cost_basis: 49382.203,
+        position_market_value: 2000,
+        unrealized_pnl: 0,
+        realized_pnl: 0,
+    },
+    jevStance: {
+        owner_id: 'live-btc-jev',
+        model_used: '~typesafe/jev-latest',
+        action: 'HOLD' as const,
+        conviction: 62,
+        probabilities: { BUY: 0.3, HOLD: 0.62, SELL: 0.08 },
+        thought: 'Jev BTC/USD classification: HOLD (62% HOLD / 30% BUY / 8% SELL).',
+        portfolio: {
+            total_equity: 10000,
+            cash_balance: 8000,
+            position_shares: 0.02,
+            position_cost_basis: 49500.5,
+            position_market_value: 2000,
+            unrealized_pnl: 0,
+            realized_pnl: 0,
+        },
+    },
 };
 
 describe('LiveAgentConsole', () => {
@@ -77,6 +111,49 @@ describe('LiveAgentConsole', () => {
         expect(trough?.querySelectorAll('[data-color-scheme]').length).toBe(0);
     });
 
+    it('renders a price header with newest OHLC, ET time, and no change for one bar', () => {
+        render(
+            <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
+        );
+        const header = screen.getByTestId('live-price-header');
+        expect(header).toBeInTheDocument();
+        expect(screen.getByTestId('live-price-last')).toHaveTextContent('$580.50');
+        expect(screen.getByTestId('live-price-time')).toHaveTextContent(/10:00 AM ET/);
+        const ohlc = screen.getByTestId('live-price-ohlc');
+        expect(ohlc).toHaveTextContent('O $580.00');
+        expect(ohlc).toHaveTextContent('H $581.00');
+        expect(ohlc).toHaveTextContent('L $579.50');
+        expect(ohlc).toHaveTextContent('C $580.50');
+        expect(screen.queryByTestId('live-price-change')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Audience Interactive Queue/i)).not.toBeInTheDocument();
+    });
+
+    it('shows change versus the prior one-minute bar when a prior bar exists', () => {
+        render(
+            <LiveAgentConsole
+                bars={mockBarsWithPrior}
+                agentState={mockAgentState}
+                isMarketOpen={true}
+            />,
+        );
+        expect(screen.getByTestId('live-price-change')).toHaveTextContent('+$1.50 (+0.26%)');
+    });
+
+    it('renders the chart left and the stance + thought trace right rail in order', () => {
+        render(
+            <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
+        );
+        const layout = screen.getByTestId('live-trader-layout');
+        const chart = within(layout).getByTestId('live-chart-card');
+        const rail = within(layout).getByTestId('live-trader-rail');
+        const stance = within(rail).getByTestId('active-agent-stance');
+        const thought = within(rail).getByTestId('thought-trace');
+        expect(chart.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(
+            stance.compareDocumentPosition(thought) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    });
+
     it('renders the thought trace title as a row above the turn meta row', () => {
         render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
@@ -95,24 +172,6 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByText(/SPY bounced cleanly off the 15m VWAP/i)).toBeInTheDocument();
     });
 
-    it('renders the afterThoughtTrace slot between the thought trace and audience queue', () => {
-        render(
-            <LiveAgentConsole
-                bars={mockBars}
-                agentState={mockAgentState}
-                isMarketOpen={true}
-                afterThoughtTrace={<div data-testid="after-thought-slot">Compact ledger</div>}
-            />,
-        );
-        const slot = screen.getByTestId('after-thought-slot');
-        const thought = screen.getByText(/SPY bounced cleanly off the 15m VWAP/i);
-        const queue = screen.getByText(/Audience Interactive Queue/i);
-        expect(
-            thought.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-        expect(slot.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
     it('does not render VWAP or RSI technical badges', () => {
         render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
@@ -126,36 +185,6 @@ describe('LiveAgentConsole', () => {
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
         );
         expect(screen.getAllByText(/14:25 ET/)).toHaveLength(1);
-    });
-
-    it('renders chat queue with sign in CTA when user is not authenticated', () => {
-        render(
-            <LiveAgentConsole
-                bars={mockBars}
-                agentState={mockAgentState}
-                isMarketOpen={true}
-                currentUser={null}
-            />,
-        );
-        expect(screen.getByText(/Audience Interactive Queue/i)).toBeInTheDocument();
-        expect(screen.getByText(/Sign In to Queue/i)).toBeInTheDocument();
-    });
-
-    it('renders chat queue input and 500-char limit when user is authenticated', () => {
-        render(
-            <LiveAgentConsole
-                bars={mockBars}
-                agentState={mockAgentState}
-                isMarketOpen={true}
-                currentUser={{ id: 'usr-1', email: 'trader@example.com' }}
-            />,
-        );
-        expect(screen.getByText(/Audience Interactive Queue/i)).toBeInTheDocument();
-        expect(
-            screen.getByPlaceholderText(/Ask a question or thesis hypothesis \(max 500 chars\)/i),
-        ).toBeInTheDocument();
-        expect(screen.getByText(/0\/500/i)).toBeInTheDocument();
-        expect(screen.getByText(/Logged in as analyst/i)).toBeInTheDocument();
     });
 
     it('displays closed banner when market is closed', () => {
@@ -176,7 +205,6 @@ describe('LiveAgentConsole', () => {
 
         expect(mockFetch).not.toHaveBeenCalled();
 
-        // Advance 60 seconds (what would have been 3 intervals under 20s polling)
         act(() => {
             vi.advanceTimersByTime(60000);
         });
@@ -222,7 +250,7 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByRole('link', { name: /Lab/i })).toHaveAttribute('href', '/lab');
     });
 
-    it('renders the live desk portfolio strip when portfolio telemetry is present', () => {
+    it('renders stance metrics and the live desk portfolio strip', () => {
         const stateWithPortfolio = {
             ...mockAgentState,
             portfolio: {
@@ -242,9 +270,12 @@ describe('LiveAgentConsole', () => {
                 isMarketOpen={true}
             />,
         );
-        expect(screen.getByTestId('console-portfolio-strip')).toBeInTheDocument();
-        expect(screen.getByText('Live Desk Portfolio')).toBeInTheDocument();
-        expect(screen.getByText('$10,200.00')).toBeInTheDocument();
+        const stance = screen.getByTestId('active-agent-stance');
+        expect(within(stance).getByTestId('console-portfolio-strip')).toBeInTheDocument();
+        expect(within(stance).getByText('Live Desk Portfolio')).toBeInTheDocument();
+        expect(within(stance).getByText('$10,200.00')).toBeInTheDocument();
+        expect(within(stance).getByText('Model: Strata Orca')).toBeInTheDocument();
+        expect(within(stance).getByText('BUY')).toBeInTheDocument();
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('OPEN auto-go');
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$510.00');
         expect(container.querySelectorAll('.open-position-line--auto-go')).toHaveLength(1);
@@ -262,23 +293,7 @@ describe('LiveAgentConsole', () => {
                 unrealized_pnl: 0,
                 realized_pnl: 0,
             },
-            jevStance: {
-                owner_id: 'live-btc-jev',
-                model_used: '~typesafe/jev-latest',
-                action: 'HOLD' as const,
-                conviction: 62,
-                probabilities: { BUY: 0.3, HOLD: 0.62, SELL: 0.08 },
-                thought: 'Jev BTC/USD classification: HOLD.',
-                portfolio: {
-                    total_equity: 10000,
-                    cash_balance: 8000,
-                    position_shares: 0.02,
-                    position_cost_basis: 49500.5,
-                    position_market_value: 2000,
-                    unrealized_pnl: 0,
-                    realized_pnl: 0,
-                },
-            },
+            jevStance: btcState.jevStance,
         };
         const { container } = render(
             <LiveAgentConsole
@@ -317,31 +332,8 @@ describe('LiveAgentConsole', () => {
         expect(screen.queryByTestId('open-position-legend')).not.toBeInTheDocument();
     });
 
-    it('renders BTC 24/7 mode with SPY|BTC switcher and Jev classifier panel', () => {
+    it('renders BTC 24/7 mode with asset switcher and auto-go/Jev stance tabs', () => {
         const onTickerChange = vi.fn();
-        const btcState = {
-            ...mockAgentState,
-            action: 'BUY' as const,
-            conviction: 76,
-            thought: 'BTC holding above VWAP on steady inflows.',
-            jevStance: {
-                owner_id: 'live-btc-jev',
-                model_used: '~typesafe/jev-latest',
-                action: 'HOLD' as const,
-                conviction: 62,
-                probabilities: { BUY: 0.3, HOLD: 0.62, SELL: 0.08 },
-                thought: 'Jev BTC/USD classification: HOLD (62% HOLD / 30% BUY / 8% SELL).',
-                portfolio: {
-                    total_equity: 10000,
-                    cash_balance: 10000,
-                    position_shares: 0,
-                    position_cost_basis: 0,
-                    position_market_value: 0,
-                    unrealized_pnl: 0,
-                    realized_pnl: 0,
-                },
-            },
-        };
         render(
             <LiveAgentConsole
                 ticker="BTC/USD"
@@ -352,11 +344,50 @@ describe('LiveAgentConsole', () => {
             />,
         );
         expect(screen.getByText(/24\/7 Autonomous BTC Trader/i)).toBeInTheDocument();
-        expect(screen.getByTestId('jev-stance-panel')).toBeInTheDocument();
-        expect(screen.getByText(/Jev BTC\/USD classification: HOLD/i)).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'SPY' })).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'BTC' })).toBeInTheDocument();
+
+        const stance = screen.getByTestId('active-agent-stance');
+        expect(within(stance).getByText('Live Desk Portfolio')).toBeInTheDocument();
+        expect(screen.getByTestId('thought-trace')).toHaveTextContent(
+            /BTC holding above VWAP on steady inflows/,
+        );
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Jev Classifier' }));
+        expect(within(stance).getByText('Jev BTC Portfolio')).toBeInTheDocument();
+        const probabilities = within(stance).getByTestId('stance-probabilities');
+        expect(probabilities).toHaveTextContent('BUY 30%');
+        expect(probabilities).toHaveTextContent('HOLD 62%');
+        expect(probabilities).toHaveTextContent('SELL 8%');
+        expect(within(stance).getByText('HOLD')).toBeInTheDocument();
+        expect(screen.getByTestId('thought-trace')).toHaveTextContent(
+            /Jev BTC\/USD classification: HOLD/,
+        );
+        const meta = screen.getByTestId('thought-trace-meta');
+        expect(meta).toHaveTextContent('~typesafe/jev-latest');
+        expect(meta).toHaveTextContent('HOLD DECISION');
+
+        fireEvent.click(screen.getByRole('tab', { name: 'auto-go' }));
+        expect(screen.getByTestId('thought-trace')).toHaveTextContent(
+            /BTC holding above VWAP on steady inflows/,
+        );
+        expect(screen.queryByTestId('stance-probabilities')).not.toBeInTheDocument();
+
         fireEvent.click(screen.getByRole('tab', { name: 'SPY' }));
         expect(onTickerChange).toHaveBeenCalledWith('SPY');
+    });
+
+    it('shows only auto-go on SPY even when a Jev stance snapshot is present', () => {
+        render(
+            <LiveAgentConsole
+                ticker="SPY"
+                bars={mockBars}
+                agentState={btcState}
+                isMarketOpen={true}
+            />,
+        );
+        expect(screen.queryByRole('tab', { name: 'Jev Classifier' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('stance-probabilities')).not.toBeInTheDocument();
+        expect(screen.getByTestId('active-agent-stance')).toHaveTextContent('Live Desk Portfolio');
     });
 });

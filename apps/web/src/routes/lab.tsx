@@ -114,7 +114,7 @@ export const LAB_CATEGORIES: LabCategory[] = [
                 to: '/live-trader',
                 label: 'Live Trader',
                 description:
-                    '24/7 autonomous SPY tape, active agent portfolios, and the S&P 500 benchmark.',
+                    '24/7 autonomous SPY and BTC intraday tape, agent stance, thought trace, and trade ledger.',
             },
             {
                 to: '/',

@@ -22,6 +22,7 @@ import {
     buildEnrichedAuditRows,
     PortfolioTrustAuditsTable,
 } from '../components/PortfolioTrustAuditsTable';
+import { SpBenchmarkStrip } from '../components/SpBenchmarkStrip';
 import {
     buildAlignedSpyReturnSeries,
     buildArenaFrame,
@@ -36,6 +37,10 @@ interface LeaderboardPageProps {
     initialLatestSeal?: DailyLedgerSeal | null;
     initialArenaPayload?: ArenaPayload;
     initialHeaderStats?: HomepageHeaderStat[];
+    initialBenchmark?: {
+        todayPct: number;
+        weekPct: number;
+    };
 }
 
 const SWEEP_DURATION_MS = 16_000;
@@ -162,6 +167,7 @@ export function LeaderboardPage({
     initialLatestSeal = null,
     initialArenaPayload,
     initialHeaderStats = [],
+    initialBenchmark,
 }: LeaderboardPageProps) {
     const arenaPayload = React.useMemo<ArenaPayload>(() => {
         if (initialArenaPayload) return initialArenaPayload;
@@ -328,6 +334,8 @@ export function LeaderboardPage({
                 className="flex flex-col gap-6 px-6 pt-6 pb-10"
             >
                 <HomepageHeaderBar stats={initialHeaderStats} />
+
+                {initialBenchmark ? <SpBenchmarkStrip benchmark={initialBenchmark} /> : null}
 
                 <CohortDistributionPlot
                     items={cohortItems}

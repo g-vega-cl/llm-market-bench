@@ -88,7 +88,7 @@ One worker iteration:
 
 ## Frontend
 
-`apps/web/src/features/home/components/ConsoleQueueCard.tsx` labels the card **Audience Interactive Queue & Desk Explainer**, prompts visitors to ask about past choices / positioning / macro hypotheses, and renders the latest answered turn's Markdown response in a `whitespace-pre-wrap` block. The answered-turn view (`AnsweredTurnView`) consolidates the question header into a single clean meta row: the `Question` label sits on the left, while the author handle (`@{display_name}`) and short Eastern Date & Time (`formatEasternDateTime` on `created_at`, e.g. `Nov 3 • 10:42 AM ET`) sit on the right, eliminating redundant turn timestamps and clearly indicating the month, day, and time when the question was submitted. When the stored `agent_response` is itself an outage fallback (detected client-side via `isOutageFallbackResponse`), the card renders a styled **DESK NOTICE: HIGH SYSTEM VOLUME** panel instead of the raw text and reports the outage to PostHog Error Tracking (see [[entities/live-agent-trader]] and [[concepts/posthog-stealth-proxy]]).
+The former **Audience Interactive Queue & Desk Explainer** card was removed from `/live-trader` in December 2026. The queue worker and server functions remain backend-only, and `/chat` (`apps/web/src/features/chat/ChatInterface.tsx`) is the retained chat surface. The removed card had rendered the latest answered turn's Markdown response, rendered outage fallbacks as a **DESK NOTICE: HIGH SYSTEM VOLUME** panel, and reported those outages to PostHog Error Tracking (see [[entities/live-agent-trader]] and [[concepts/posthog-stealth-proxy]]).
 
 ## Related
 

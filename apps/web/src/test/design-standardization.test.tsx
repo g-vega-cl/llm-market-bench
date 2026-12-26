@@ -112,7 +112,7 @@ describe('Editorial Design Standardization', () => {
         const slot = container.querySelector('[data-testid="console-telemetry-trough"]');
         expect(slot).toBeTruthy();
         expect(screen.getByText('NEUTRAL')).toBeInTheDocument();
-        expect(screen.getByText('HOLD')).toBeInTheDocument();
+        expect(screen.getAllByText('HOLD').length).toBeGreaterThanOrEqual(1);
     });
 
     it('ErrorCard uses terracotta tint and DS Button retry', () => {

@@ -5,7 +5,7 @@ category: concept
 
 # Homepage Live Arena
 
-The homepage (`/`) renders an evidence-first live benchmark arena orchestrated by `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx`. It pairs a compact header stats bar, a 180-day excess-vs-SPY comparison chart, a live trade receipts tape, and the trust audits table inside the light editorial paper layout (the former `SceneStage` and `CedarRidgeBackdrop` footer stage were retired in Phase 1 of `specs/editorial-design-system/SPEC.md`).
+The homepage (`/`) renders an evidence-first live benchmark arena orchestrated by `apps/web/src/features/leaderboard/pages/LeaderboardPage.tsx`. It pairs a compact header stats bar, the compact `S&P 500 Benchmark` Today/Week strip (`apps/web/src/features/leaderboard/components/SpBenchmarkStrip.tsx`, computed by the `/` loader from cached SPY history plus the latest benchmark quote and rendered directly below the `vs SPY` header), a 180-day excess-vs-SPY comparison chart, a live trade receipts tape, and the trust audits table inside the light editorial paper layout (the former `SceneStage` and `CedarRidgeBackdrop` footer stage were retired in Phase 1 of `specs/editorial-design-system/SPEC.md`).
 
 ## 1. Cohorts Across the Arena Surfaces
 

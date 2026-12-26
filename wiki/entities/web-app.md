@@ -18,7 +18,7 @@ The right cluster (`ml-auto shrink-0`) holds only the square Login/Logout button
 
 ## Key routes
 
-- **Live Trader** (`/live-trader`): Hosts `HomePage` (`LiveAgentConsole`), streaming the 1-minute `SPY` candlestick tape via SSE (`/api/tape/stream`), live trade markers, model reasoning traces, and the decoupled audience Q&A card (`[[entities/live-agent-trader]]`).
+- **Live Trader** (`/live-trader`): Hosts `HomePage` (`LiveAgentConsole`), streaming the 1-minute SPY/BTC candlestick tape via SSE (`/api/tape/stream`), live trade markers, a tabbed auto-go/Jev stance card with thought trace, and a full-width trade ledger; the former active agent portfolios block, S&P benchmark strip, and audience queue card were removed and the benchmark strip moved to the homepage (`[[entities/live-agent-trader]]`).
 - **Audits** (`/audits`): Displays pre-materialized `daily_predictions` IC / Rank-IC reconciliation receipts from `ledger_reconciliation_receipts` (`[[concepts/zero-frontend-compute]]`), strictly computed offline by `apps/engine/scripts/publish_ledger_receipts.py`.
 - **Portfolio Detail Pages** (`/portfolios/$portfolioId` and `/renko`): Real-time portfolio equity charts, cash, open long and `[SHORT]` positions, and trade/reasoning audit trails in Eastern Time (`ET`). On `/portfolios/$portfolioId`, model-driven portfolios show their latest `portfolio_model_epochs` row in the header subtitle — raw `model_id`, optional `provider_revision`, and start date (`since YYYY-MM-DD`; closed epochs show a start → end range).
 - **Retired Agents** (`/retired-agents`): Archive listing frozen portfolios (`!p.is_active` via `ARCHIVED_PORTFOLIO_OWNER_IDS`).

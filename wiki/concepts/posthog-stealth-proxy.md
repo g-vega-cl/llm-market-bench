@@ -69,7 +69,7 @@ To ensure application errors and backend service interruptions are visible in Po
 - **Dedicated Error Tracking ($exception)**: Call `posthog.captureException(err, extraProperties)`. PostHog automatically serializes the error as an official `$exception` event with stack trace, error name, and `$exception_handled: true`.
 - **Automatic Grouping & Triage**: Exceptions are grouped by fingerprint and stack trace in PostHog Error Tracking, allowing engineers to assign, resolve, and monitor regression rates across releases.
 - **Custom Event Contrast**: Using `posthog.capture('custom_error_name', ...)` alone is insufficient for error reporting because it only increments analytics event counts and does not appear in PostHog Error Tracking.
-- **Dual-Capture Pattern**: When monitoring user-facing feature disruptions (such as LLM endpoint outages in `ConsoleQueueCard.tsx`), pair `posthog.captureException(err, properties)` for issue tracking with an optional `posthog.capture('agent_chat_endpoint_error', properties)` for dashboard trend graphs.
+- **Dual-Capture Pattern**: When monitoring user-facing feature disruptions (such as LLM endpoint outages on audience Q&A surfaces), pair `posthog.captureException(err, properties)` for issue tracking with an optional `posthog.capture('agent_chat_endpoint_error', properties)` for dashboard trend graphs.
 
 ```typescript
 const err = new Error(`Agent Q&A LLM Outage: All endpoints unavailable for question "${latestAnswered.message}"`);

@@ -561,4 +561,22 @@ describe('LeaderboardPage settled-first load and on-demand 16s RAF replay', () =
         });
         expect(readSessionNumber()).toBe(frozenSession);
     });
+
+    it('renders the S&P 500 benchmark strip directly below the vs SPY header', () => {
+        render(
+            <LeaderboardPage
+                initialHeaderStats={[]}
+                initialBenchmark={{ todayPct: 2.37, weekPct: -0.22 }}
+            />,
+        );
+
+        const header = screen.getByTestId('homepage-header-bar');
+        const strip = screen.getByTestId('sp-benchmark-strip');
+        expect(
+            header.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(strip).toHaveTextContent('S&P 500 Benchmark');
+        expect(strip).toHaveTextContent('+2.37%');
+        expect(strip).toHaveTextContent('-0.22%');
+    });
 });

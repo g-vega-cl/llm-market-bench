@@ -110,7 +110,7 @@ export function PromptBlocksCard({
             {/* Block Delta */}
             {hasDelta && (
                 <div className="p-4 bg-ground rounded border border-rule flex flex-col gap-3">
-                    <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
+                    <h4 className="text-sm font-bold text-muted">
                         Discipline Evolution (Pivot Delta)
                     </h4>
                     <div className="flex flex-wrap gap-2">

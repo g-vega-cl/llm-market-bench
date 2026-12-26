@@ -14,8 +14,8 @@ import { describe, expect, it } from 'vitest';
 /**
  * TableCell tone contract.
  *
- * `cn()` is plain clsx (no tailwind-merge), so a caller-supplied `text-success`
- * / `text-danger` class loses to the cell's own `text-voxel-ink` in the emitted
+ * `cn()` is plain clsx (no tailwind-merge), so a caller-supplied `text-pine`
+ * / `text-terracotta` class loses to the cell's own `text-ink` in the emitted
  * stylesheet order. Semantic cell colours therefore must come from the bounded
  * `tone` prop, never from `className`. Weight is fixed at Tier 3 `font-normal`:
  * there is no bold-cell variant.

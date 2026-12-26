@@ -197,7 +197,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                                 ◀ Back to Dashboard
                             </Button>
                         </Link>
-                        <h1 className="text-sm font-bold tracking-tight text-ink font-display uppercase">
+                        <h1 className="text-sm font-bold tracking-tight text-ink font-display">
                             Market Health Barometer Audit
                         </h1>
                         <p className="text-muted text-xs font-normal">
@@ -277,7 +277,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
 
                 {/* Methodology Card */}
                 <Card className="p-6 flex flex-col gap-4 bg-surface border-rule rounded">
-                    <h3 className="text-sm font-bold uppercase tracking-widest text-muted border-b border-rule pb-2 font-display">
+                    <h3 className="text-sm font-bold text-muted border-b border-rule pb-2 font-display">
                         Calculation Methodology
                     </h3>
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 text-xs font-normal text-muted">
@@ -333,7 +333,7 @@ export function BarometerAuditPage({ dates, selectedDate, barometer }: Barometer
                 <Card className="p-6 flex flex-col gap-6 rounded">
                     <div className="flex flex-col md:flex-row items-center justify-between gap-4 border-b border-rule pb-4">
                         <div>
-                            <h3 className="text-sm font-bold text-ink font-display uppercase tracking-wider">
+                            <h3 className="text-sm font-bold text-ink font-display">
                                 Constituent Weights & Valuation (Top {constituents.length})
                             </h3>
                         </div>

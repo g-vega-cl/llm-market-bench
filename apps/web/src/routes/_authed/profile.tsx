@@ -14,7 +14,7 @@ function ProfileComponent() {
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 pb-8 border-b border-rule">
                     <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-3">
-                            <h1 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
+                            <h1 className="text-sm font-bold font-display text-ink">
                                 User Profile
                             </h1>
                         </div>
@@ -31,16 +31,12 @@ function ProfileComponent() {
 
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-6 items-stretch">
                     <div className="p-5 rounded bg-stone border border-rule flex flex-col justify-between gap-2">
-                        <h2 className="text-sm font-bold uppercase tracking-wider text-muted">
-                            Email Address
-                        </h2>
+                        <h2 className="text-sm font-bold text-muted">Email Address</h2>
                         <p className="text-sm font-bold text-ink font-mono">{user?.email}</p>
                     </div>
 
                     <div className="p-5 rounded bg-stone border border-rule flex flex-col justify-between gap-2">
-                        <h2 className="text-sm font-bold uppercase tracking-wider text-muted">
-                            Account Status
-                        </h2>
+                        <h2 className="text-sm font-bold text-muted">Account Status</h2>
                         <p className="text-sm font-bold text-pine">Active &amp; Verified</p>
                     </div>
                 </div>

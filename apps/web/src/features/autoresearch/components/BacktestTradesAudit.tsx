@@ -166,7 +166,7 @@ export function BacktestTradesAudit({ experiment }: BacktestTradesAuditProps) {
             ) : (
                 <div className="overflow-x-auto border border-rule rounded bg-stone">
                     <table className="w-full text-left text-xs font-mono font-normal">
-                        <thead className="bg-surface border-b border-rule text-muted text-sm font-bold uppercase tracking-wider font-sans">
+                        <thead className="bg-surface border-b border-rule text-muted text-sm font-bold font-sans">
                             <tr>
                                 <th className="py-3 px-4">Executed At</th>
                                 <th className="py-3 px-4">Agent Model</th>

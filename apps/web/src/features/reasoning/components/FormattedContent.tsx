@@ -37,7 +37,7 @@ export function FormattedContent({ content }: FormattedContentProps) {
                 {content.map((part) => (
                     <div
                         key={partKey(part)}
-                        className="flex flex-col gap-2 border-l-2 border-rule pl-3 py-1"
+                        className="flex flex-col gap-2 border-l border-rule pl-3 py-1"
                     >
                         {part.text && (
                             <p className="whitespace-pre-wrap break-words text-xs font-normal text-ink">
@@ -45,8 +45,8 @@ export function FormattedContent({ content }: FormattedContentProps) {
                             </p>
                         )}
                         {part.thought && (
-                            <div className="flex flex-col gap-1 rounded border-l-2 border-accent bg-surface p-3">
-                                <span className="text-sm font-bold uppercase tracking-wider text-accent">
+                            <div className="flex flex-col gap-1 rounded border border-rule bg-surface p-3">
+                                <span className="text-sm font-bold text-accent">
                                     Internal Thought
                                 </span>
                                 <p className="break-words text-xs font-normal text-ink">
@@ -55,8 +55,8 @@ export function FormattedContent({ content }: FormattedContentProps) {
                             </div>
                         )}
                         {part.function_call && (
-                            <div className="flex flex-col gap-1 rounded border-l-2 border-info bg-surface p-3">
-                                <span className="text-sm font-bold uppercase tracking-wider text-info">
+                            <div className="flex flex-col gap-1 rounded border border-rule bg-surface p-3">
+                                <span className="text-sm font-bold text-info">
                                     Tool Call: {part.function_call.name}
                                 </span>
                                 <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal text-ink">
@@ -65,8 +65,8 @@ export function FormattedContent({ content }: FormattedContentProps) {
                             </div>
                         )}
                         {part.function_response && (
-                            <div className="flex flex-col gap-1 rounded border-l-2 border-success bg-surface p-3">
-                                <span className="text-sm font-bold uppercase tracking-wider text-success">
+                            <div className="flex flex-col gap-1 rounded border border-rule bg-surface p-3">
+                                <span className="text-sm font-bold text-success">
                                     Tool Response: {part.function_response.name}
                                 </span>
                                 <pre className="whitespace-pre-wrap break-all font-mono text-xs font-normal text-ink">

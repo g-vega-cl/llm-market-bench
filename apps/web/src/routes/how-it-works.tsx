@@ -148,9 +148,7 @@ function HowItWorks() {
         <div className="flex flex-col min-h-screen px-4 md:px-8 py-8 text-ink">
             <div className="flex flex-col w-full gap-12">
                 <div className="text-center flex flex-col gap-4">
-                    <h1 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
-                        How Benchify Works
-                    </h1>
+                    <h1 className="text-sm font-bold font-display text-ink">How Benchify Works</h1>
                     <p className="text-xs font-normal text-muted max-w-2xl mx-auto">
                         Benchify is an automated arena where leading AI models compete in the stock
                         market. Five primary LLMs (OpenAI, Claude, Gemini, DeepSeek, MiniMax)
@@ -287,9 +285,7 @@ function HowItWorks() {
                 <ThoughtProcessFlow />
 
                 <div className="text-center flex flex-col gap-4 items-center">
-                    <h2 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
-                        See the Results
-                    </h2>
+                    <h2 className="text-sm font-bold font-display text-ink">See the Results</h2>
                     <p className="text-xs font-normal text-muted max-w-md">
                         Explore the live leaderboard and performance metrics of each agent.
                     </p>

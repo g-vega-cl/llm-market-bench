@@ -118,9 +118,7 @@ function LlmLogsHeader({
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-lg font-bold text-ink uppercase tracking-wider">
-                            Free LLM Proxy Logs
-                        </h1>
+                        <h1 className="text-lg font-bold text-ink">Free LLM Proxy Logs</h1>
                         <Badge colorScheme="accent" variant="solid" size="xs">
                             PRIVATE
                         </Badge>

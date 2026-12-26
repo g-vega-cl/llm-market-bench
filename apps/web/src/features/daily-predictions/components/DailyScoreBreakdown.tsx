@@ -575,8 +575,7 @@ export function DailyScoreBreakdown({ experiment, predictions }: DailyScoreBreak
 
             {/* Participation Factor Hurdle Penalty Notice */}
             {metrics.participationFactor < 1.0 && (
-                <div className="paper-slot rounded p-3 text-xs font-normal text-amber flex items-start gap-2 border-l-2 border-l-amber-400">
-                    <span className="w-2 h-2 bg-amber mt-1 shrink-0 inline-block" />
+                <div className="bg-amber-tint border border-amber/30 rounded p-3 text-xs font-normal text-amber flex items-start gap-2">
                     <div>
                         <strong className="text-ink">Participation Hurdle Penalty:</strong> Track
                         traded only {metrics.tradedCount} of {metrics.predictionsEvaluated} sessions
@@ -588,8 +587,7 @@ export function DailyScoreBreakdown({ experiment, predictions }: DailyScoreBreak
 
             {/* Low Sample Size Notice */}
             {isLowSample && (
-                <div className="paper-slot rounded p-3 text-xs font-normal text-accent flex items-start gap-2 border-l-2 border-l-accent">
-                    <span className="w-2 h-2 bg-accent mt-1 shrink-0 inline-block" />
+                <div className="paper-slot rounded p-3 text-xs font-normal text-muted flex items-start gap-2">
                     <div>
                         <strong className="text-ink">
                             Low Sample Window Notice (N = {metrics.predictionsEvaluated}):

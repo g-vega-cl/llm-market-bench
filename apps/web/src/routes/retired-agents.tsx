@@ -34,7 +34,7 @@ export function RetiredAgentsView({ retiredPortfolios }: { retiredPortfolios: Po
             <PageLayout maxWidth="xl" className="flex flex-col gap-6">
                 <header className="pb-4 border-b-2 border-rule flex flex-wrap items-baseline justify-between gap-4">
                     <div className="flex flex-col gap-1">
-                        <h1 className="text-sm font-bold text-ink uppercase tracking-tight">
+                        <h1 className="text-sm font-bold text-ink tracking-tight">
                             Retired Agents
                         </h1>
                         <p className="text-xs font-normal text-muted">

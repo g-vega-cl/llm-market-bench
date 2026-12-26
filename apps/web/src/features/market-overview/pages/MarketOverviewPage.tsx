@@ -216,7 +216,7 @@ function MarketOverviewHero({ marketFeeling }: { marketFeeling: MarketFeeling | 
             <div className="mx-auto max-w-7xl grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-8 items-center">
                 <div className="flex flex-col gap-6 animate-slide-up">
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4 flex-wrap">
-                        <h1 className="text-sm font-bold text-ink uppercase tracking-wider text-display m-0">
+                        <h1 className="text-sm font-bold text-ink text-display m-0">
                             MARKET OVERVIEW
                         </h1>
                         <Badge variant="soft" colorScheme="neutral">
@@ -414,9 +414,7 @@ function SectorPerformanceGrid({
                         padding="md"
                         className="h-full flex flex-col justify-between"
                     >
-                        <h3 className="text-sm font-bold text-muted uppercase tracking-wider mb-3">
-                            {category}
-                        </h3>
+                        <h3 className="text-sm font-bold text-muted mb-3">{category}</h3>
                         <div className="space-y-2 mt-auto">
                             {items.map(({ ticker, positive }) => (
                                 <div key={ticker} className="flex items-center justify-between">

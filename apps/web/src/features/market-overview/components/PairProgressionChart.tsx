@@ -262,7 +262,7 @@ export function PairProgressionChart({ data, tickerA, tickerB }: PairProgression
         >
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex flex-col gap-1">
-                    <h4 className="text-sm font-bold tracking-tight text-ink uppercase">
+                    <h4 className="text-sm font-bold tracking-tight text-ink">
                         Weekly Correlation & Returns Timeline
                     </h4>
                     <p className="text-xs font-normal text-muted">

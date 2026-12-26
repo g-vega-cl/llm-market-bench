@@ -327,7 +327,7 @@ export function PositionsTable({ positions, themes, trades }: PositionsTableProp
                                                     </div>
                                                 );
                                             })()}
-                                            <h4 className="flex items-center gap-2 text-sm font-bold text-ink uppercase tracking-tight">
+                                            <h4 className="flex items-center gap-2 text-sm font-bold text-ink tracking-tight">
                                                 <span className="w-1.5 h-1.5 rounded bg-accent" />
                                                 Thinking Process
                                             </h4>

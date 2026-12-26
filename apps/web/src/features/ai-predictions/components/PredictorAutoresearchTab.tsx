@@ -162,7 +162,7 @@ function PredictorTrackHeaderCards({
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-6 items-stretch">
             <div className="bg-surface border border-rule rounded p-6 flex flex-col justify-between h-full">
                 <div className="flex justify-between items-start">
-                    <h2 className="text-sm font-bold text-muted uppercase tracking-wider">
+                    <h2 className="text-sm font-bold text-muted">
                         {trackConfig?.label ?? 'Model'} All-Time Baseline Score
                     </h2>
                     <Badge
@@ -181,7 +181,7 @@ function PredictorTrackHeaderCards({
 
             <div className="bg-surface border border-rule rounded p-6 flex flex-col justify-between h-full">
                 <div className="flex justify-between items-start">
-                    <h2 className="text-sm font-bold text-muted uppercase tracking-wider">
+                    <h2 className="text-sm font-bold text-muted">
                         {trackConfig?.label ?? 'Model'} Active Prompt
                     </h2>
                     <Badge

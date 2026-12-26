@@ -44,7 +44,7 @@ export function AutoresearchPage({ initialData, fetchFn }: AutoresearchPageProps
                 <PageLayout>
                     <div className="flex flex-col gap-2">
                         <div className="flex flex-wrap items-center justify-between gap-4">
-                            <h1 className="text-sm font-bold text-ink tracking-tight uppercase">
+                            <h1 className="text-sm font-bold text-ink tracking-tight">
                                 Auto-Research <span className="text-accent">Arena</span>
                             </h1>
                             <Link

@@ -54,7 +54,7 @@ function AnsweredTurnView({
             </div>
             <div
                 data-testid="answered-question"
-                className="min-w-0 border-l-2 border-accent/40 pl-2.5 text-xs font-normal leading-relaxed text-ink whitespace-pre-wrap break-words"
+                className="min-w-0 border-l border-rule pl-2.5 text-xs font-normal leading-relaxed text-ink whitespace-pre-wrap break-words"
             >
                 <InlineMarkdown text={latestAnswered.message} />
             </div>

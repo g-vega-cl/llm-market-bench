@@ -171,7 +171,7 @@ export function CorrelationHistoryExplorer({
                 className="rounded border border-rule flex flex-col gap-6"
             >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <h3 className="text-sm font-bold text-ink uppercase tracking-tight">
+                    <h3 className="text-sm font-bold text-ink tracking-tight">
                         Historical Progression Explorer
                     </h3>
                     <div className="flex gap-1 p-1 bg-stone rounded border border-rule">
@@ -281,7 +281,7 @@ export function CorrelationHistoryExplorer({
 
             {!tickerA || !tickerB ? (
                 <div className="p-12 border border-dashed border-rule rounded text-center flex flex-col gap-2">
-                    <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
+                    <h4 className="text-sm font-bold text-muted">
                         Select an asset pair to view historical progression
                     </h4>
                     <p className="text-xs font-normal text-muted">
@@ -323,7 +323,7 @@ export function CorrelationHistoryExplorer({
                                 padding="md"
                                 className="rounded border border-rule flex flex-col gap-4"
                             >
-                                <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
+                                <h4 className="text-sm font-bold text-muted">
                                     Historical Statistics
                                 </h4>
 

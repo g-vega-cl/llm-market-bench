@@ -253,9 +253,7 @@ export function EarningsAuditPage({
                 {/* Header */}
                 <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                     <div>
-                        <h1 className="text-sm font-bold uppercase tracking-wider text-ink">
-                            Earnings Alpha & PEAD Audit
-                        </h1>
+                        <h1 className="text-sm font-bold text-ink">Earnings Alpha & PEAD Audit</h1>
                         <p className="text-xs font-normal text-muted">
                             Empirical earnings surprise momentum, Standardized Unexpected Earnings
                             (SUE), Sloan accruals, and sector bellwether diffusion.

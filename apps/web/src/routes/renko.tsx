@@ -191,7 +191,7 @@ export function RenkoAgentPageView({
             {/* Header Banner */}
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-rule">
                 <div className="flex flex-col gap-1">
-                    <h1 className="text-sm font-bold font-display uppercase tracking-wider text-info">
+                    <h1 className="text-sm font-bold font-display text-info">
                         Linde plc (LIN): Hyper-Focused Renko Agent
                     </h1>
                     <p className="text-muted text-xs font-normal">
@@ -334,9 +334,7 @@ export function RenkoAgentPageView({
                 </h3>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4 items-stretch">
                     <div className="bg-ground p-4 rounded border border-rule flex flex-col gap-2">
-                        <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
-                            Injected Domain Signals
-                        </h4>
+                        <h4 className="text-sm font-bold text-muted">Injected Domain Signals</h4>
                         <ul className="text-xs font-normal text-ink flex flex-col gap-1.5 list-disc pl-4">
                             <li>
                                 <strong>Semiconductor Fab Gas Demand:</strong> HIGH (Taiwan/US
@@ -357,7 +355,7 @@ export function RenkoAgentPageView({
                         </ul>
                     </div>
                     <div className="bg-ground p-4 rounded border border-rule flex flex-col gap-2">
-                        <h4 className="text-sm font-bold text-muted uppercase tracking-wider">
+                        <h4 className="text-sm font-bold text-muted">
                             LLM Cognitive Synthesis (DeepSeek Flash)
                         </h4>
                         <p className="text-xs font-normal text-ink leading-relaxed">
@@ -419,7 +417,7 @@ export function RenkoAgentPageView({
                 {/* Performance Timeline & Benchmark Overlay */}
                 <section className="flex flex-col gap-4">
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-                        <h3 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
+                        <h3 className="text-sm font-bold font-display text-ink">
                             Performance Timeline
                         </h3>
                         <BenchmarkSelector

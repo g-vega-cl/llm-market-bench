@@ -28,10 +28,7 @@ function renderHeading(level: number, text: string, key: string): React.ReactNod
     const children = parseInlineMarkdown(text);
     if (level === 1) {
         return (
-            <h1
-                key={key}
-                className="text-sm font-bold font-display uppercase tracking-wider text-ink"
-            >
+            <h1 key={key} className="text-sm font-bold font-display text-ink">
                 {children}
             </h1>
         );
@@ -40,7 +37,7 @@ function renderHeading(level: number, text: string, key: string): React.ReactNod
         return (
             <h2
                 key={key}
-                className="text-sm font-bold font-display uppercase tracking-wider text-ink border-b border-rule pb-1"
+                className="text-sm font-bold font-display text-ink border-b border-rule pb-1"
             >
                 {children}
             </h2>
@@ -129,7 +126,7 @@ function renderBlock(block: Block): React.ReactNode {
             return (
                 <blockquote
                     key={block.id}
-                    className="border-l-2 border-accent pl-4 py-2 bg-surface text-xs font-normal text-ink italic"
+                    className="border-l border-rule pl-4 py-2 bg-stone text-xs font-normal text-ink italic"
                 >
                     {parseInlineMarkdown(block.text)}
                 </blockquote>

@@ -306,7 +306,7 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                 {/* Key Bullet Highlights */}
                                 {parsedBullets.length > 0 && (
                                     <div className="flex flex-col gap-3 p-4 rounded bg-stone border border-rule">
-                                        <h3 className="text-sm font-bold uppercase tracking-wider text-muted flex items-center gap-2">
+                                        <h3 className="text-sm font-bold text-muted flex items-center gap-2">
                                             Key Takeaways
                                         </h3>
                                         <ul className="flex flex-col gap-2">
@@ -335,7 +335,7 @@ export function GeneratedNewslettersPage({ initialNewsletters }: GeneratedNewsle
                                 {spotlightCompanies.length > 0 && (
                                     <div className="flex flex-col gap-3 p-4 rounded bg-stone border border-rule">
                                         <div className="flex items-center justify-between gap-2 border-b border-rule pb-2">
-                                            <h3 className="text-sm font-bold uppercase tracking-wider text-ink flex items-center gap-2">
+                                            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
                                                 <span>Spotlighted Company & Sector Research</span>
                                                 <span className="text-muted font-mono font-normal">
                                                     ({spotlightCompanies.length})

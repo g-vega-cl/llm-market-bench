@@ -278,7 +278,7 @@ export function EventChainPage({ memoryId, initialData, fetchFn }: EventChainPag
 
                                     {/* Selected Focus Banner */}
                                     {isSelected && (
-                                        <div className="mt-3 p-2 bg-pine-tint border-l-2 border-pine text-sm font-bold text-success">
+                                        <div className="mt-3 p-2 rounded bg-pine-tint border border-pine/30 text-sm font-bold text-success">
                                             ← You selected this event
                                         </div>
                                     )}

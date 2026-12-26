@@ -30,7 +30,7 @@ export function HumanFriendlyPrompt({
         <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-muted">
+                    <h4 className="whitespace-nowrap text-sm font-bold text-muted">
                         Cognitive Flow
                     </h4>
                     <div className="h-px flex-1 bg-rule" />
@@ -64,12 +64,12 @@ export function HumanFriendlyPrompt({
                         );
 
                     const toneClass = isAssistant
-                        ? 'border-l-2 border-accent bg-stone'
+                        ? 'border border-rule bg-stone'
                         : isTool
-                          ? 'border-l-2 border-success bg-stone'
+                          ? 'border border-rule bg-stone'
                           : isSystem
-                            ? 'border-l-2 border-rule bg-stone'
-                            : 'border-l-2 border-info bg-parchment';
+                            ? 'border border-rule bg-stone'
+                            : 'border border-rule bg-parchment';
 
                     return (
                         <div

@@ -16,14 +16,14 @@ function getLineStyle(added?: boolean, removed?: boolean) {
     if (added) {
         return {
             prefix: '+ ',
-            classes: 'bg-pine-tint text-pine border-l-2 border-pine px-2 py-0.5',
+            classes: 'bg-pine-tint text-pine px-2 py-0.5',
         };
     }
     if (removed) {
         return {
             prefix: '- ',
             classes:
-                'bg-terracotta-tint text-terracotta border-l-2 border-terracotta px-2 py-0.5 line-through decoration-rose-500/30',
+                'bg-terracotta-tint text-terracotta px-2 py-0.5 line-through decoration-rose-500/30',
         };
     }
     return {

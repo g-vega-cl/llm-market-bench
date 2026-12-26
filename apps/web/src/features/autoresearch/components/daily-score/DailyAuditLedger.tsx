@@ -120,15 +120,15 @@ function PortfolioReturnSection({
                 </span>
             </div>
             {isLoadingActuals ? (
-                <div className="pl-3 border-l-2 border-rule text-xs font-normal text-muted animate-pulse">
+                <div className="pl-3 border-l border-rule text-xs font-normal text-muted animate-pulse">
                     Loading individual actual portfolio returns...
                 </div>
             ) : actualsError ? (
-                <div className="pl-3 border-l-2 border-danger text-xs font-normal text-danger">
+                <div className="pl-3 border-l border-danger text-xs font-normal text-danger">
                     Failed to load constituent portfolio returns ({actualsError}).
                 </div>
             ) : actualReturns && Object.keys(actualReturns).length > 0 ? (
-                <div className="pl-3 border-l-2 border-rule text-xs font-normal text-muted flex flex-col gap-1">
+                <div className="pl-3 border-l border-rule text-xs font-normal text-muted flex flex-col gap-1">
                     <div className="text-sm font-bold uppercase tracking-wider text-ink">
                         Constituent Portfolios (Actual Returns for the Week):
                     </div>
@@ -145,12 +145,12 @@ function PortfolioReturnSection({
                     ))}
                 </div>
             ) : isPending ? (
-                <div className="pl-3 border-l-2 border-amber/30 text-xs font-normal text-amber italic">
+                <div className="pl-3 border-l border-amber/30 text-xs font-normal text-amber italic">
                     Trading session in progress. Returns will accumulate upon daily market closing
                     settlement (4:00 PM ET).
                 </div>
             ) : (
-                <div className="pl-3 border-l-2 border-rule text-xs font-normal text-muted italic">
+                <div className="pl-3 border-l border-rule text-xs font-normal text-muted italic">
                     No constituent portfolio actuals available (live/simulated).
                 </div>
             )}
@@ -212,14 +212,14 @@ function DoNothingSection({
                         </p>
                     </div>
                 ) : (
-                    <div className="pl-3 border-l-2 border-rule text-xs font-normal text-muted italic">
+                    <div className="pl-3 border-l border-rule text-xs font-normal text-muted italic">
                         {isPending
                             ? 'Active variant: starting positions will be audited at the close of the trading period.'
                             : 'No constituent do-nothing details available (live/simulated).'}
                     </div>
                 )
             ) : (
-                <div className="pl-3 border-l-2 border-rule text-xs font-normal text-muted flex flex-col gap-1.5">
+                <div className="pl-3 border-l border-rule text-xs font-normal text-muted flex flex-col gap-1.5">
                     <div className="text-sm font-bold uppercase tracking-wider text-ink">
                         Base Calculation:
                     </div>
@@ -332,7 +332,7 @@ export function DailyAuditLedger({
                         Formula: 0.4 × (Portfolio - SPY) + 0.4 × (Portfolio - Do-Nothing) + 0.2 ×
                         (Portfolio - 10Y Bond)
                     </div>
-                    <div className="pl-3 border-l-2 border-rule text-xs font-normal flex flex-col gap-1">
+                    <div className="pl-3 border-l border-rule text-xs font-normal flex flex-col gap-1">
                         <div className="text-sm font-bold text-ink">
                             Base Composite Excess Return Calculation:
                         </div>
@@ -402,7 +402,7 @@ export function DailyAuditLedger({
                             </span>
                         </span>
                     </div>
-                    <div className="pl-3 border-l-2 border-rule text-xs font-normal text-muted flex flex-col gap-1">
+                    <div className="pl-3 border-l border-rule text-xs font-normal text-muted flex flex-col gap-1">
                         <div className="text-ink">
                             Base: {maxDrawdown.toFixed(4)}% * 0.3 ={' '}
                             {dailyDrawdownPenalty.toFixed(4)}%
@@ -420,7 +420,7 @@ export function DailyAuditLedger({
                     <div className="text-xs font-normal text-muted">
                         Formula: score = Composite Excess Return - Risk Penalty
                     </div>
-                    <div className="pl-3 border-l-2 border-rule text-xs font-normal flex flex-col gap-1">
+                    <div className="pl-3 border-l border-rule text-xs font-normal flex flex-col gap-1">
                         <div className="text-pine font-bold">Base Score Calculation:</div>
                         <div className="text-ink">
                             score = {dailyExcessReturn.toFixed(4)}% -{' '}

@@ -123,7 +123,7 @@ export function EarningsArenaTab({ predictions }: EarningsArenaTabProps) {
         <div className="flex flex-col gap-6">
             {/* Header info */}
             <div>
-                <h2 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
+                <h2 className="text-sm font-bold font-display text-ink">
                     Day-1 Earnings Movement Arena
                 </h2>
                 <p className="text-xs font-normal text-muted">

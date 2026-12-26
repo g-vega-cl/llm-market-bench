@@ -170,8 +170,8 @@ export function ReasoningPage({ initialData, fetchFn }: ReasoningPageProps) {
                                     }}
                                     className={`flex w-full cursor-pointer flex-col gap-2 rounded p-4 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40 ${
                                         isSelected
-                                            ? 'border-l-2 border-accent bg-parchment'
-                                            : 'border-l-2 border-transparent bg-surface hover:bg-parchment'
+                                            ? 'border border-accent bg-parchment'
+                                            : 'border border-rule bg-surface hover:bg-parchment'
                                     }`}
                                 >
                                     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">

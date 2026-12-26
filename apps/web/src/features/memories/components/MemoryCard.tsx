@@ -395,7 +395,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                             {(isResolved || childResolution || activeCe || winningScenario) && (
                                 <div className="mb-6 p-4 bg-pine-tint border border-pine/20 rounded flex flex-col gap-4">
                                     <div className="flex items-center gap-2">
-                                        <h4 className="text-sm font-bold text-ink uppercase tracking-wider">
+                                        <h4 className="text-sm font-bold text-ink">
                                             Resolution & Market Performance
                                         </h4>
                                     </div>
@@ -493,7 +493,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                 <div className="mb-6 p-4 bg-amber-tint border border-amber/20 rounded flex flex-col gap-3">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                         <div className="flex items-center gap-2">
-                                            <h4 className="text-sm font-bold text-ink uppercase tracking-wider">
+                                            <h4 className="text-sm font-bold text-ink">
                                                 Adversarial Red-Team Stress-Test
                                             </h4>
                                         </div>
@@ -556,7 +556,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                                 <div className="mb-6 p-4 bg-info-tint border border-info/20 rounded flex flex-col gap-3">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <h4 className="text-sm font-bold text-ink uppercase tracking-wider flex items-center gap-2 flex-wrap">
+                                            <h4 className="text-sm font-bold text-ink flex items-center gap-2 flex-wrap">
                                                 <span>Historical Precedent:</span>
                                                 {typeof memory.metadata.historical_parallel ===
                                                     'object' &&
@@ -681,7 +681,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                             {scenarios.length > 0 && (
                                 <>
                                     <div className="flex items-center gap-2 mb-3">
-                                        <h4 className="text-sm font-bold text-ink uppercase tracking-wide">
+                                        <h4 className="text-sm font-bold text-ink">
                                             Scenario Analysis
                                         </h4>
                                     </div>
@@ -817,7 +817,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                             {remainingAssets.length > 0 && (
                                 <div className="mt-4 pt-4 border-t border-rule">
                                     <div className="flex items-center gap-2 mb-3">
-                                        <h5 className="text-sm font-bold text-ink uppercase tracking-wide">
+                                        <h5 className="text-sm font-bold text-ink">
                                             Other Investable Assets
                                         </h5>
                                     </div>
@@ -860,7 +860,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                             {sourceIds.length > 0 && (
                                 <div className="mt-4 pt-4 border-t border-rule">
                                     <div className="flex items-center gap-2 mb-3">
-                                        <h5 className="text-sm font-bold text-ink uppercase tracking-wide">
+                                        <h5 className="text-sm font-bold text-ink">
                                             Source Citations
                                         </h5>
                                         <Badge variant="soft" colorScheme="neutral" size="sm">
@@ -978,9 +978,7 @@ export function MemoryCard({ memory }: MemoryCardProps) {
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <h4 className="text-sm font-bold text-ink uppercase tracking-wide">
-                            Investment Thesis
-                        </h4>
+                        <h4 className="text-sm font-bold text-ink">Investment Thesis</h4>
                         <div className="text-xs font-normal text-ink leading-relaxed whitespace-pre-wrap">
                             {selectedAsset.reason}
                         </div>

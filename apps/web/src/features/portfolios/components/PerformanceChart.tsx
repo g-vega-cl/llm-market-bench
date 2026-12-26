@@ -425,7 +425,7 @@ export function PerformanceChart({
     return (
         <div className="w-full bg-surface border border-rule rounded p-4 overflow-hidden flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <h3 className="text-sm font-bold text-muted uppercase tracking-wider">
+                <h3 className="text-sm font-bold text-muted">
                     {showPercentage && hasBenchmark ? 'Performance vs Benchmark' : 'Equity Curve'}
                 </h3>
                 <div className="flex flex-wrap items-center gap-2 min-w-0">

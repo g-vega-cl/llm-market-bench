@@ -136,9 +136,7 @@ export function Auth({
         <div className="flex-1 flex items-center justify-center px-6 py-8">
             <Card variant="default" padding="lg" className="w-full max-w-md flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
-                    <h1 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
-                        {headingText}
-                    </h1>
+                    <h1 className="text-sm font-bold font-display text-ink">{headingText}</h1>
                     <p className="text-xs font-normal leading-relaxed text-muted">
                         {resolveAuthSubtitle(isSignup)}
                     </p>

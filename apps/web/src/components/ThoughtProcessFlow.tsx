@@ -52,11 +52,11 @@ export function ThoughtProcessFlow() {
                     <span className="text-xs font-normal text-info">
                         Top pgvector Matches (Similarity {'>'} 0.85)
                     </span>
-                    <div className="p-3 rounded bg-stone border-l-2 border-info text-xs font-normal text-ink">
+                    <div className="p-3 rounded bg-stone border border-rule text-xs font-normal text-ink">
                         <span className="text-info font-bold">[MARKET EVENT]</span> Oct 2024: TSLA
                         Q3 earnings beat led to 12% price surge over 5 days.
                     </div>
-                    <div className="p-3 rounded bg-stone border-l-2 border-info text-xs font-normal text-ink">
+                    <div className="p-3 rounded bg-stone border border-rule text-xs font-normal text-ink">
                         <span className="text-info font-bold">[LESSON LEARNED]</span> "Avoid TSLA
                         during trade war rhetoric even with delivery beats." (Manager Agent, Dec
                         2024)
@@ -164,7 +164,7 @@ export function ThoughtProcessFlow() {
         <section className="py-8 px-6 rounded bg-surface border border-rule">
             <div className="max-w-4xl mx-auto flex flex-col gap-8">
                 <div className="text-center flex flex-col gap-2">
-                    <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
+                    <h2 className="text-sm font-bold text-ink">
                         Deep Dive: Follow a Single Thought
                     </h2>
                     <p className="text-muted text-xs font-normal">

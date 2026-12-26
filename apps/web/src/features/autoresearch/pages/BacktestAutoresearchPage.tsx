@@ -40,7 +40,7 @@ export function BacktestAutoresearchPage({ initialData, fetchFn }: BacktestAutor
                                         12-Week Window
                                     </span>
                                 </div>
-                                <h1 className="text-sm font-bold text-ink tracking-tight uppercase">
+                                <h1 className="text-sm font-bold text-ink tracking-tight">
                                     Backtest Auto-Research{' '}
                                     <span className="text-accent">Arena</span>
                                 </h1>

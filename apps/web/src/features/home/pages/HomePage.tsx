@@ -172,15 +172,9 @@ function PortfoliosBlock({
                 <table className="w-full border-collapse text-left">
                     <thead>
                         <tr className="border-b-2 border-rule bg-surface text-muted">
-                            <th className="px-4 py-2.5 text-sm font-bold uppercase tracking-wider">
-                                Model
-                            </th>
-                            <th className="px-4 py-2.5 text-right text-sm font-bold uppercase tracking-wider">
-                                Equity
-                            </th>
-                            <th className="px-4 py-2.5 text-right text-sm font-bold uppercase tracking-wider">
-                                Today / Wk
-                            </th>
+                            <th className="px-4 py-2.5 text-sm font-bold">Model</th>
+                            <th className="px-4 py-2.5 text-right text-sm font-bold">Equity</th>
+                            <th className="px-4 py-2.5 text-right text-sm font-bold">Today / Wk</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
@@ -222,7 +216,7 @@ export function HomePage({ data }: { data: HomePageData }) {
             <PageLayout maxWidth="xl" className="flex flex-col gap-6">
                 <header className="pb-4 border-b-2 border-rule flex flex-wrap items-baseline justify-between gap-4">
                     <div className="flex flex-col gap-1">
-                        <h1 className="text-sm font-bold tracking-tight text-ink uppercase">
+                        <h1 className="text-sm font-bold tracking-tight text-ink">
                             Market Overview
                         </h1>
                         <p className="text-xs font-normal text-muted">

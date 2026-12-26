@@ -211,7 +211,7 @@ function ArenaTabContent({
             <div className="bg-stone border border-rule rounded p-6">
                 <div className="flex flex-wrap justify-between items-start gap-4">
                     <div>
-                        <h3 className="text-sm font-bold font-display uppercase tracking-wider text-ink">
+                        <h3 className="text-sm font-bold font-display text-ink">
                             Historical Accuracy Trend
                         </h3>
                         <p className="text-xs font-normal text-muted">
@@ -390,7 +390,7 @@ export function AIPredictionsPage({ initialData, experiments, refreshFn }: AIPre
         <div className="p-4 max-w-7xl mx-auto flex flex-col gap-6 animate-in fade-in duration-500">
             <div className="flex flex-wrap justify-between items-start gap-4">
                 <div className="flex flex-col gap-1">
-                    <h1 className="text-sm font-bold tracking-tight text-ink uppercase">
+                    <h1 className="text-sm font-bold tracking-tight text-ink">
                         AI Sector Predictions Arena
                     </h1>
                     <p className="text-muted text-xs font-normal">

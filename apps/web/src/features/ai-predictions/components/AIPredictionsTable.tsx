@@ -246,9 +246,7 @@ function EvaluationAuditDrawer({
             <TableCell colSpan={7} className="flex flex-col gap-3">
                 <div className="flex flex-wrap justify-between items-start gap-4">
                     <div className="flex flex-col gap-1 max-w-3xl">
-                        <h4 className="text-sm font-bold uppercase tracking-wider text-accent">
-                            Reasoning & Market Audit
-                        </h4>
+                        <h4 className="text-sm font-bold text-accent">Reasoning & Market Audit</h4>
                         <p className="text-xs font-normal text-muted leading-relaxed italic">
                             "{reasoning}"
                         </p>
@@ -626,33 +624,33 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                     <TableHeader className="bg-surface border-b border-rule">
                         <TableRow className="border-rule hover:bg-transparent">
                             <TableHead
-                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
+                                className="text-muted font-bold text-sm cursor-pointer select-none py-3"
                                 onClick={() => handleSort('model_name')}
                             >
                                 Model & Prompt {renderSortArrow('model_name')}
                             </TableHead>
                             <TableHead
-                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
+                                className="text-muted font-bold text-sm cursor-pointer select-none py-3"
                                 onClick={() => handleSort('prediction_date')}
                             >
                                 Prediction Date {renderSortArrow('prediction_date')}
                             </TableHead>
                             <TableHead
-                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3"
+                                className="text-muted font-bold text-sm cursor-pointer select-none py-3"
                                 onClick={() => handleSort('target_date')}
                             >
                                 Target Date {renderSortArrow('target_date')}
                             </TableHead>
-                            <TableHead className="text-muted font-bold text-sm uppercase tracking-wider py-3">
+                            <TableHead className="text-muted font-bold text-sm py-3">
                                 {viewMode === 'dual' && 'Predictions (Sector / Pair)'}
                                 {viewMode === 'sector' && 'Sector Pick'}
                                 {viewMode === 'pair' && 'Pair Combination'}
                             </TableHead>
-                            <TableHead className="text-muted font-bold text-sm uppercase tracking-wider py-3 text-center">
+                            <TableHead className="text-muted font-bold text-sm py-3 text-center">
                                 Confidence
                             </TableHead>
                             <TableHead
-                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-right"
+                                className="text-muted font-bold text-sm cursor-pointer select-none py-3 text-right"
                                 onClick={() =>
                                     handleSort(
                                         viewMode === 'pair' ? 'pair_return' : 'sector_return',
@@ -665,7 +663,7 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                 )}
                             </TableHead>
                             <TableHead
-                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-right"
+                                className="text-muted font-bold text-sm cursor-pointer select-none py-3 text-right"
                                 onClick={() =>
                                     handleSort(viewMode === 'pair' ? 'pair_alpha' : 'sector_alpha')
                                 }
@@ -676,12 +674,12 @@ export function AIPredictionsTable({ predictions }: AIPredictionsTableProps) {
                                 )}
                             </TableHead>
                             <TableHead
-                                className="text-muted font-bold text-sm uppercase tracking-wider cursor-pointer select-none py-3 text-center"
+                                className="text-muted font-bold text-sm cursor-pointer select-none py-3 text-center"
                                 onClick={() => handleSort('score')}
                             >
                                 Percentile {renderSortArrow('score')}
                             </TableHead>
-                            <TableHead className="text-muted font-bold text-sm uppercase tracking-wider py-3 text-center">
+                            <TableHead className="text-muted font-bold text-sm py-3 text-center">
                                 Brier Score
                             </TableHead>
                         </TableRow>

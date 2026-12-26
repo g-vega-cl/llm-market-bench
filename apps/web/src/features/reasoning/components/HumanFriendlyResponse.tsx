@@ -41,7 +41,7 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
         return (
             <section className="flex min-w-0 flex-col gap-4">
                 <div className="flex items-center gap-3">
-                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-muted">
+                    <h4 className="whitespace-nowrap text-sm font-bold text-muted">
                         Output Schema
                     </h4>
                     <div className="h-px flex-1 bg-rule" />
@@ -59,7 +59,7 @@ export function HumanFriendlyResponse({ response }: { response: unknown }) {
         <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <h4 className="whitespace-nowrap text-sm font-bold uppercase tracking-wider text-muted">
+                    <h4 className="whitespace-nowrap text-sm font-bold text-muted">
                         Output Schema
                     </h4>
                     <div className="h-px flex-1 bg-rule" />
@@ -117,9 +117,7 @@ function ResponseDataView({ value, label }: { value: unknown; label: string }) {
                 isLongText ? 'col-span-full' : ''
             }`}
         >
-            <h5 className="text-sm font-bold uppercase tracking-wider text-muted">
-                {label.replace(/_/g, ' ')}
-            </h5>
+            <h5 className="text-sm font-bold text-muted">{label.replace(/_/g, ' ')}</h5>
             <div
                 className={`text-xs ${
                     isLongText ? 'font-normal leading-relaxed text-ink' : 'font-bold text-ink'

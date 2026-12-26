@@ -323,10 +323,7 @@ function MessageBubble({
 function SuggestedInquiries({ onSelect }: { onSelect: (prompt: string) => void }) {
     return (
         <section aria-labelledby="suggested-heading" className="flex flex-col gap-4">
-            <h2
-                id="suggested-heading"
-                className="text-sm font-bold uppercase tracking-wider text-muted"
-            >
+            <h2 id="suggested-heading" className="text-sm font-bold text-muted">
                 Suggested inquiries
             </h2>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-stretch gap-4">

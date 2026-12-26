@@ -208,26 +208,13 @@ describe('Editorial Design Variant Budget (max two variants per component)', () 
             expect(offenders, `marketing buzzwords found in: ${offenders.join(', ')}`).toEqual([]);
         });
 
-        it('bans new thick left accent stripes (border-l-2/4/8) outside legacy allowlist', () => {
-            const legacyLeftAccentFiles = new Set([
-                'apps/web/src/components/ThoughtProcessFlow.tsx',
-                'apps/web/src/components/ui/markdown-blocks.tsx',
-                'apps/web/src/features/autoresearch/components/PromptChanges.tsx',
-                'apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx',
-                'apps/web/src/features/daily-predictions/components/DailyScoreBreakdown.tsx',
-                'apps/web/src/features/home/components/ConsoleQueueCard.tsx',
-                'apps/web/src/features/memories/pages/EventChainPage.tsx',
-                'apps/web/src/features/reasoning/components/FormattedContent.tsx',
-                'apps/web/src/features/reasoning/components/HumanFriendlyPrompt.tsx',
-                'apps/web/src/features/reasoning/pages/ReasoningPage.tsx',
-            ]);
+        it('bans thick left accent stripes (border-l-2/4/8) across all source files', () => {
             const leftStripeOffenders = sourceFiles()
                 .filter((f) => /\bborder-l-(?:2|4|8)\b/.test(read(f)))
-                .map((f) => relative(REPO_ROOT, f))
-                .filter((rel) => !legacyLeftAccentFiles.has(rel));
+                .map((f) => relative(REPO_ROOT, f));
             expect(
                 leftStripeOffenders,
-                `new border-l-2/4/8 left accent stripes found in: ${leftStripeOffenders.join(', ')}`,
+                `border-l-2/4/8 left accent stripes found in: ${leftStripeOffenders.join(', ')}`,
             ).toEqual([]);
         });
 

@@ -103,9 +103,7 @@ export function DailyProgressionGrid({
 }: DailyProgressionGridProps) {
     return (
         <div className="flex flex-col gap-3 relative z-10 pt-2">
-            <SubHeading className="uppercase tracking-wider">
-                Day-by-Day Score Progression
-            </SubHeading>
+            <SubHeading>Day-by-Day Score Progression</SubHeading>
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2 items-stretch">
                 {checkpoints.map((cp, idx) => (

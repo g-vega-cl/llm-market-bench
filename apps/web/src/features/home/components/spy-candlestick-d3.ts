@@ -1,5 +1,97 @@
 import * as d3 from 'd3';
-import type { CandlestickBar, ChartTradeMarker } from './SPYCandlestickChart';
+import type { CandlestickBar, ChartTradeAgent, ChartTradeMarker } from './SPYCandlestickChart';
+
+const TRADE_LABEL_FONT_SIZE = 10;
+const TRADE_LABEL_LINE_HEIGHT = 16;
+const TRADE_LABEL_HEIGHT = 14;
+
+function markerAgent(trade: ChartTradeMarker): ChartTradeAgent {
+    return trade.agent === 'Jev' ? 'Jev' : 'auto-go';
+}
+
+function markerShapePath(trade: ChartTradeMarker, isSelected: boolean): string {
+    if (markerAgent(trade) === 'Jev') {
+        return isSelected ? 'M 0,-8 L 8,0 L 0,8 L -8,0 Z' : 'M 0,-6 L 6,0 L 0,6 L -6,0 Z';
+    }
+
+    const isBuy = trade.action === 'BUY';
+    return isBuy
+        ? isSelected
+            ? 'M -7,10 L 7,10 L 0,-2 Z'
+            : 'M -5,8 L 5,8 L 0,-1 Z'
+        : isSelected
+          ? 'M -7,-10 L 7,-10 L 0,2 Z'
+          : 'M -5,-8 L 5,-8 L 0,1 Z';
+}
+
+function formatMarkerPrice(price: number): string {
+    return `$${price.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
+interface MarkerLabel {
+    text: string;
+    x: number;
+    y: number;
+}
+
+interface LabelBox {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+}
+
+function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function placeMarkerLabel(
+    trade: ChartTradeMarker,
+    candleX: number,
+    candleY: number,
+    plotWidth: number,
+    plotHeight: number,
+    placedLabels: LabelBox[],
+): MarkerLabel {
+    const labelMinY = 8;
+    const labelMaxY = Math.max(labelMinY, plotHeight - 6);
+    const labelText = formatMarkerPrice(trade.price);
+    const labelHalfWidth = (labelText.length * TRADE_LABEL_FONT_SIZE * 0.62 + 4) / 2;
+    const labelCenterX = Math.max(
+        labelHalfWidth + 2,
+        Math.min(plotWidth - labelHalfWidth - 2, candleX),
+    );
+    const isBuy = trade.action === 'BUY';
+    const baseLabelY = isBuy ? candleY + 22 : candleY - 16;
+    const labelDirection = isBuy ? 1 : -1;
+    let labelY = Math.max(labelMinY, Math.min(labelMaxY, baseLabelY));
+    for (let row = 0; row < 4; row++) {
+        const candidateY = Math.max(
+            labelMinY,
+            Math.min(labelMaxY, baseLabelY + labelDirection * row * TRADE_LABEL_LINE_HEIGHT),
+        );
+        const box: LabelBox = {
+            left: labelCenterX - labelHalfWidth,
+            right: labelCenterX + labelHalfWidth,
+            top: candidateY - TRADE_LABEL_HEIGHT / 2,
+            bottom: candidateY + TRADE_LABEL_HEIGHT / 2,
+        };
+        if (!placedLabels.some((placed) => boxesOverlap(placed, box))) {
+            labelY = candidateY;
+            break;
+        }
+    }
+    placedLabels.push({
+        left: labelCenterX - labelHalfWidth,
+        right: labelCenterX + labelHalfWidth,
+        top: labelY - TRADE_LABEL_HEIGHT / 2,
+        bottom: labelY + TRADE_LABEL_HEIGHT / 2,
+    });
+    return { text: labelText, x: labelCenterX - candleX, y: labelY - candleY };
+}
 
 export function drawPriceAxis(
     g: d3.Selection<SVGGElement, unknown, null, undefined>,
@@ -159,25 +251,32 @@ export function matchTradesToBars(
     return map;
 }
 
-function renderMarkerTriangle(
+function renderMarker(
     g: d3.Selection<SVGGElement, unknown, null, undefined>,
     trade: ChartTradeMarker,
     candleX: number,
     candleY: number,
     isSelected: boolean,
+    label: MarkerLabel,
     onToggleTrade: (trade: ChartTradeMarker) => void,
 ) {
     const isBuy = trade.action === 'BUY';
+    const agent = markerAgent(trade);
+    const agentClass = agent === 'Jev' ? 'jev' : 'auto-go';
     const markerGroup = g
         .append('g')
         .datum(trade)
-        .attr('class', `trade-marker${isSelected ? ' is-selected' : ''}`)
+        .attr(
+            'class',
+            `trade-marker trade-marker--${agentClass}${isSelected ? ' is-selected' : ''}`,
+        )
+        .attr('data-agent', agent)
         .attr('transform', `translate(${candleX}, ${candleY})`)
         .attr('role', 'button')
         .attr('tabindex', 0)
         .attr(
             'aria-label',
-            `${trade.action} trade at $${trade.price.toFixed(2)}${trade.shares ? ` for ${trade.shares} shares` : ''}`,
+            `${agent} ${trade.action} trade at $${trade.price.toFixed(2)}${trade.shares ? ` for ${trade.shares} shares` : ''}`,
         )
         .style('cursor', 'pointer')
         .on('click', (event) => {
@@ -201,20 +300,24 @@ function renderMarkerTriangle(
         .attr('height', 24)
         .attr('fill', 'transparent');
 
-    const trianglePath = isBuy
-        ? isSelected
-            ? 'M -7,10 L 7,10 L 0,-2 Z'
-            : 'M -5,8 L 5,8 L 0,-1 Z'
-        : isSelected
-          ? 'M -7,-10 L 7,-10 L 0,2 Z'
-          : 'M -5,-8 L 5,-8 L 0,1 Z';
-
     markerGroup
         .append('path')
-        .attr('d', trianglePath)
+        .attr('d', markerShapePath(trade, isSelected))
         .attr('fill', isBuy ? '#166534' : '#b8371f')
         .attr('stroke', isSelected ? '#92400e' : '#ffffff')
         .attr('stroke-width', isSelected ? 2.5 : 1.5);
+
+    markerGroup
+        .append('text')
+        .attr('class', 'trade-marker-price')
+        .attr('x', label.x)
+        .attr('y', label.y)
+        .attr('text-anchor', 'middle')
+        .attr('dominant-baseline', 'middle')
+        .attr('font-family', 'ui-monospace, monospace')
+        .attr('font-size', `${TRADE_LABEL_FONT_SIZE}px`)
+        .attr('fill', '#5c586e')
+        .text(label.text);
 }
 
 export function updateMarkerSelection(
@@ -231,17 +334,8 @@ export function updateMarkerSelection(
               selectedTrade.price === markerTrade.price);
 
     el.classed('is-selected', isSelected);
-    const isBuy = markerTrade.action === 'BUY';
-    const trianglePath = isBuy
-        ? isSelected
-            ? 'M -7,10 L 7,10 L 0,-2 Z'
-            : 'M -5,8 L 5,8 L 0,-1 Z'
-        : isSelected
-          ? 'M -7,-10 L 7,-10 L 0,2 Z'
-          : 'M -5,-8 L 5,-8 L 0,1 Z';
-
     el.select('path')
-        .attr('d', trianglePath)
+        .attr('d', markerShapePath(markerTrade, isSelected))
         .attr('stroke', isSelected ? '#92400e' : '#ffffff')
         .attr('stroke-width', isSelected ? 2.5 : 1.5);
 }
@@ -254,11 +348,13 @@ export function drawTradeMarkers(
     yScale: d3.ScaleLinear<number, number>,
     plotHeight: number,
     volumeHeight: number,
+    plotWidth: number,
     onToggleTrade: (trade: ChartTradeMarker) => void,
 ) {
     const tradesByBar = matchTradesToBars(trades, bars);
     const minY = 14;
     const maxY = Math.max(minY, plotHeight - volumeHeight - 14);
+    const placedLabels: LabelBox[] = [];
 
     for (const [barTime, barTrades] of tradesByBar.entries()) {
         const xPos = xScale(barTime);
@@ -273,8 +369,8 @@ export function drawTradeMarkers(
         barTrades.forEach((trade, index) => {
             let candleX = candleCenterX;
             if (count > 1) {
-                const maxSpread = Math.min(xScale.bandwidth() * 0.7, (count - 1) * 12);
-                const step = maxSpread / (count - 1);
+                const step = Math.max(14, Math.min(18, xScale.bandwidth() * 0.7));
+                const maxSpread = (count - 1) * step;
                 candleX = candleCenterX - maxSpread / 2 + index * step;
             }
 
@@ -282,7 +378,15 @@ export function drawTradeMarkers(
             const rawCandleY = isBuy ? yScale(matchingBar.low) + 12 : yScale(matchingBar.high) - 12;
             const candleY = Math.max(minY, Math.min(maxY, rawCandleY));
 
-            renderMarkerTriangle(g, trade, candleX, candleY, false, onToggleTrade);
+            const label = placeMarkerLabel(
+                trade,
+                candleX,
+                candleY,
+                plotWidth,
+                plotHeight,
+                placedLabels,
+            );
+            renderMarker(g, trade, candleX, candleY, false, label, onToggleTrade);
         });
     }
 }

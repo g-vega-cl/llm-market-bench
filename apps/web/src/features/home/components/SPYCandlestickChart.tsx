@@ -60,12 +60,15 @@ export interface CandlestickBar {
     volume: number;
 }
 
+export type ChartTradeAgent = 'auto-go' | 'Jev';
+
 export interface ChartTradeMarker {
     id?: string;
     time: string;
     action: 'BUY' | 'SELL';
     price: number;
     shares?: number;
+    agent?: ChartTradeAgent;
 }
 
 export interface SPYCandlestickChartProps {
@@ -156,6 +159,35 @@ function ChartHeaderHUD({
                     )}
                 </div>
             )}
+        </div>
+    );
+}
+
+function TradeMarkerLegend({ agents }: { agents: ChartTradeAgent[] }) {
+    if (agents.length === 0) return null;
+    return (
+        <div
+            data-testid="trade-marker-legend"
+            className="flex flex-wrap items-center gap-3 px-1 text-xs font-mono text-muted"
+        >
+            {agents.map((agent) => (
+                <span key={agent} className="flex items-center gap-1">
+                    <svg
+                        width="12"
+                        height="12"
+                        viewBox="-6 -6 12 12"
+                        aria-hidden="true"
+                        className="shrink-0"
+                    >
+                        {agent === 'Jev' ? (
+                            <path d="M 0,-5 L 5,0 L 0,5 L -5,0 Z" fill="currentColor" />
+                        ) : (
+                            <path d="M -4,4 L 4,4 L 0,-4 Z" fill="currentColor" />
+                        )}
+                    </svg>
+                    {agent}
+                </span>
+            ))}
         </div>
     );
 }
@@ -353,6 +385,7 @@ export function SPYCandlestickChart({
             yScale,
             plotHeight,
             volumeHeight,
+            plotWidth,
             handleToggleTrade,
         );
 
@@ -382,6 +415,16 @@ export function SPYCandlestickChart({
     }, [selectedTrade]);
 
     const activeDisplay = hoveredBar || lastBar;
+    const legendAgents = React.useMemo(() => {
+        const seen = new Set<ChartTradeAgent>();
+        for (const trade of trades) {
+            seen.add(trade.agent === 'Jev' ? 'Jev' : 'auto-go');
+        }
+        const ordered: ChartTradeAgent[] = [];
+        if (seen.has('auto-go')) ordered.push('auto-go');
+        if (seen.has('Jev')) ordered.push('Jev');
+        return ordered;
+    }, [trades]);
     const selectedTradeTimeET = React.useMemo(
         () => (selectedTrade?.time ? formatEasternExactTime(selectedTrade.time) : null),
         [selectedTrade?.time],
@@ -395,6 +438,7 @@ export function SPYCandlestickChart({
                 priceChange={priceChange}
                 pctChange={pctChange}
             />
+            <TradeMarkerLegend agents={legendAgents} />
             <div className="paper-slot w-full relative flex overflow-hidden">
                 <div
                     ref={scrollRef}
@@ -431,6 +475,10 @@ export function SPYCandlestickChart({
                             }`}
                         >
                             {selectedTrade.action}
+                        </span>
+                        <span className="text-ink whitespace-nowrap">
+                            <strong className="text-muted font-bold">AGENT:</strong>{' '}
+                            {selectedTrade.agent === 'Jev' ? 'Jev' : 'auto-go'}
                         </span>
                         {selectedTrade.shares !== undefined && (
                             <span className="text-ink whitespace-nowrap">

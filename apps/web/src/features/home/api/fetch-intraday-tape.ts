@@ -1,7 +1,11 @@
 import { createServerFn } from '@tanstack/react-start';
 import { formatEasternTime, getEasternDate } from '~/utils/date';
 import type { LiveAgentState } from '../components/LiveAgentConsole';
-import type { CandlestickBar, ChartTradeMarker } from '../components/SPYCandlestickChart';
+import type {
+    CandlestickBar,
+    ChartTradeAgent,
+    ChartTradeMarker,
+} from '../components/SPYCandlestickChart';
 
 export interface LiveTraderPortfolioSummary {
     owner_id?: string;
@@ -41,6 +45,28 @@ export const LIVE_TRADER_HISTORY_LIMITS: Record<LiveTraderAsset, number> = {
 export interface TraderTradeWindow {
     startIso: string;
     endIso: string;
+}
+
+export const LIVE_TRADER_AGENTS: Record<
+    LiveTraderAsset,
+    readonly { ownerId: string; agent: ChartTradeAgent }[]
+> = {
+    SPY: [{ ownerId: 'live-spy-trader', agent: 'auto-go' }],
+    'BTC/USD': [
+        { ownerId: 'live-btc-trader', agent: 'auto-go' },
+        { ownerId: 'live-btc-jev', agent: 'Jev' },
+    ],
+};
+
+export async function fetchLiveTraderChartTrades(
+    asset: LiveTraderAsset,
+    tradeWindow?: TraderTradeWindow,
+): Promise<ChartTradeMarker[]> {
+    const trades: ChartTradeMarker[] = [];
+    for (const { ownerId, agent } of LIVE_TRADER_AGENTS[asset]) {
+        trades.push(...(await fetchTodayLiveTraderTrades(ownerId, tradeWindow, agent)));
+    }
+    return trades.sort((a, b) => a.time.localeCompare(b.time));
 }
 
 export function mergeBarSnapshot(
@@ -359,8 +385,8 @@ export const fetchLiveIntradayTape = createServerFn({ method: 'GET' })
                     : filterLastBars(payload?.bars, LIVE_TRADER_HISTORY_LIMITS[ticker]);
             const agentState = feeling ? buildAgentState(feeling, payload) : null;
 
-            const trades = await fetchTodayLiveTraderTrades(
-                ownerId,
+            const trades = await fetchLiveTraderChartTrades(
+                ticker,
                 deriveTradeWindow(bars) ?? undefined,
             );
 
@@ -385,6 +411,7 @@ export const fetchLiveIntradayTape = createServerFn({ method: 'GET' })
 export async function fetchTodayLiveTraderTrades(
     ownerId = 'live-spy-trader',
     sessionDateOrWindow?: string | TraderTradeWindow,
+    agent?: ChartTradeAgent,
 ): Promise<ChartTradeMarker[]> {
     try {
         const { getDbServerClient } = await import('~/lib/db');
@@ -424,12 +451,16 @@ export async function fetchTodayLiveTraderTrades(
 
         if (error || !tradesData) return [];
 
+        const resolvedAgent: ChartTradeAgent =
+            agent ?? (ownerId === 'live-btc-jev' ? 'Jev' : 'auto-go');
+
         return tradesData.map((t) => ({
             id: t.id,
             time: t.executed_at,
             action: (t.signal?.toUpperCase() === 'BUY' ? 'BUY' : 'SELL') as 'BUY' | 'SELL',
             price: Number(t.price),
             shares: Number(t.quantity),
+            agent: resolvedAgent,
         }));
     } catch {
         return [];

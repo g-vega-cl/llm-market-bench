@@ -9,7 +9,7 @@ import {
     buildAgentState,
     deriveTradeWindow,
     fetchLatestIntradayBars,
-    fetchTodayLiveTraderTrades,
+    fetchLiveTraderChartTrades,
     type IntradayPayload,
     isRegularMarketHours,
     type LiveTraderAsset,
@@ -187,8 +187,8 @@ const getLiveTraderData = createServerFn({ method: 'GET' })
             fetchBenchmarkHistory(['SPY'], portfoliosData.startDate, portfoliosData.endDate),
         ]);
         const [trades, btcTrades, ledger] = await Promise.all([
-            fetchTodayLiveTraderTrades('live-spy-trader', deriveTradeWindow(bars) ?? undefined),
-            fetchTodayLiveTraderTrades('live-btc-trader', deriveTradeWindow(btcBars) ?? undefined),
+            fetchLiveTraderChartTrades('SPY', deriveTradeWindow(bars) ?? undefined),
+            fetchLiveTraderChartTrades('BTC/USD', deriveTradeWindow(btcBars) ?? undefined),
             ledgerPromise,
         ]);
         const benchmarkData = benchmarkRecord.SPY || [];

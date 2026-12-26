@@ -59,6 +59,83 @@ describe('SPYCandlestickChart', () => {
         // Trade markers
         const markers = container.querySelectorAll('.trade-marker');
         expect(markers.length).toBe(1);
+        expect(container.querySelector('.trade-marker--auto-go')).not.toBeNull();
+    });
+
+    it('renders auto-go triangles and Jev diamonds with legend, fill-price labels, and agent telemetry', () => {
+        const mixedTrades = [
+            {
+                id: 'auto-1',
+                time: '2026-10-29T14:02:00Z',
+                action: 'BUY' as const,
+                price: 582.5,
+                shares: 15,
+                agent: 'auto-go' as const,
+            },
+            {
+                id: 'jev-1',
+                time: '2026-10-29T14:02:00Z',
+                action: 'SELL' as const,
+                price: 97000.25,
+                shares: 0.5,
+                agent: 'Jev' as const,
+            },
+        ];
+        const { container } = render(
+            <SPYCandlestickChart ticker="BTC/USD" bars={mockBars} trades={mixedTrades} />,
+        );
+
+        const autoMarker = container.querySelector('.trade-marker--auto-go');
+        const jevMarker = container.querySelector('.trade-marker--jev');
+        expect(autoMarker).not.toBeNull();
+        expect(jevMarker).not.toBeNull();
+        expect(autoMarker?.getAttribute('data-agent')).toBe('auto-go');
+        expect(jevMarker?.getAttribute('data-agent')).toBe('Jev');
+
+        const autoPath = autoMarker?.querySelector('path')?.getAttribute('d') ?? '';
+        const jevPath = jevMarker?.querySelector('path')?.getAttribute('d') ?? '';
+        expect(autoPath).not.toBe(jevPath);
+        expect(jevPath).toContain('L 6,0');
+
+        const legend = screen.getByTestId('trade-marker-legend');
+        expect(legend).toHaveTextContent('auto-go');
+        expect(legend).toHaveTextContent('Jev');
+
+        const priceLabels = [...container.querySelectorAll('.trade-marker-price')].map(
+            (node) => node.textContent,
+        );
+        expect(priceLabels).toEqual(expect.arrayContaining(['$582.50', '$97,000.25']));
+
+        if (jevMarker) fireEvent.click(jevMarker);
+        const slot = screen.getByTestId('selected-trade-slot');
+        expect(slot).toHaveTextContent(/AGENT:\s*Jev/);
+    });
+
+    it('staggers colliding fill-price labels for multiple trades on the same bar', () => {
+        const sameBarTrades = [
+            {
+                id: 'same-a',
+                time: '2026-10-29T14:02:10Z',
+                action: 'BUY' as const,
+                price: 582.1,
+                shares: 10,
+                agent: 'auto-go' as const,
+            },
+            {
+                id: 'same-b',
+                time: '2026-10-29T14:02:40Z',
+                action: 'BUY' as const,
+                price: 582.4,
+                shares: 25,
+                agent: 'Jev' as const,
+            },
+        ];
+        const { container } = render(
+            <SPYCandlestickChart bars={mockBars} trades={sameBarTrades} />,
+        );
+        const labels = [...container.querySelectorAll('.trade-marker-price')];
+        expect(labels).toHaveLength(2);
+        expect(labels[0]?.getAttribute('y')).not.toBe(labels[1]?.getAttribute('y'));
     });
 
     it('displays summary metrics bar above chart', () => {
@@ -103,6 +180,9 @@ describe('SPYCandlestickChart', () => {
         const transform1 = markers[0].getAttribute('transform');
         const transform2 = markers[1].getAttribute('transform');
         expect(transform1).not.toBe(transform2);
+        const x1 = Number(transform1?.match(/translate\(([-\d.]+)/)?.[1]);
+        const x2 = Number(transform2?.match(/translate\(([-\d.]+)/)?.[1]);
+        expect(Math.abs(x1 - x2)).toBeGreaterThanOrEqual(14);
     });
 
     it('renders a virtualized window inside a horizontally scrollable pane beyond 60 bars', () => {
@@ -136,9 +216,11 @@ describe('SPYCandlestickChart', () => {
         fireEvent.scroll(scrollPane);
 
         expect(container.querySelectorAll('.trade-marker')).toHaveLength(1);
-        const svgs = container.querySelectorAll('svg');
-        expect(svgs).toHaveLength(2);
-        expect(svgs[1].getAttribute('aria-hidden')).toBe('true');
+        const chartSvgs = [...container.querySelectorAll('svg')].filter(
+            (node) => !node.closest('[data-testid="trade-marker-legend"]'),
+        );
+        expect(chartSvgs).toHaveLength(2);
+        expect(chartSvgs[1].getAttribute('aria-hidden')).toBe('true');
 
         const marker = container.querySelector('.trade-marker');
         expect(marker).not.toBeNull();
@@ -257,7 +339,7 @@ describe('SPYCandlestickChart', () => {
             fireEvent.click(reOpenedMarker);
         }
         expect(screen.getByTestId('selected-trade-slot')).toBeInTheDocument();
-        const svg = container.querySelector('svg');
+        const svg = container.querySelector('[data-testid="candle-scroll"] svg');
         expect(svg).not.toBeNull();
         if (svg) {
             fireEvent.click(svg);

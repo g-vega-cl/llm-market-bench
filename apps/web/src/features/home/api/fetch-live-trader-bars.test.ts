@@ -11,6 +11,7 @@ vi.mock('~/lib/db', () => ({
 import {
     fetchLatestIntradayBars,
     fetchLiveTraderBarHistory,
+    fetchLiveTraderChartTrades,
     fetchTodayLiveTraderTrades,
 } from './fetch-intraday-tape';
 
@@ -229,5 +230,131 @@ describe('fetchTodayLiveTraderTrades window scoping', () => {
 
         expect(tradeCalls).toContainEqual(['gte', 'executed_at', '2026-12-24T00:00:00-05:00']);
         expect(tradeCalls.some((call) => call[0] === 'lte')).toBe(false);
+    });
+});
+
+function createRoutingDb(options: {
+    calls: QueryCall[];
+    portfoliosByOwner: Record<string, string>;
+    tradesByPortfolio: Record<string, unknown[]>;
+}) {
+    return {
+        from: vi.fn((table: string) => {
+            const eqs: Record<string, string> = {};
+            const result = () => {
+                if (table === 'portfolios') {
+                    const owner = eqs.owner_id ?? '';
+                    const id = options.portfoliosByOwner[owner];
+                    return { error: null, data: id ? [{ id }] : [] };
+                }
+                if (table === 'trades') {
+                    const portfolioId = eqs.portfolio_id ?? '';
+                    return { error: null, data: options.tradesByPortfolio[portfolioId] ?? [] };
+                }
+                throw new Error(`Unexpected table ${table}`);
+            };
+            const query: Record<string, unknown> = {};
+            for (const method of ['select', 'gte', 'lte']) {
+                query[method] = vi.fn((...args: unknown[]) => {
+                    options.calls.push([`${table}.${method}`, ...args]);
+                    return query;
+                });
+            }
+            query.eq = vi.fn((...args: unknown[]) => {
+                options.calls.push([`${table}.eq`, ...args]);
+                const [column, value] = args as [string, string];
+                eqs[column] = value;
+                return query;
+            });
+            query.limit = vi.fn((limit: number) => {
+                options.calls.push([`${table}.limit`, limit]);
+                return Promise.resolve(result());
+            });
+            query.order = vi.fn((...args: unknown[]) => {
+                options.calls.push([`${table}.order`, ...args]);
+                return Promise.resolve(result());
+            });
+            return query;
+        }),
+    };
+}
+
+describe('fetchLiveTraderChartTrades', () => {
+    beforeEach(() => {
+        getDbServerClientMock.mockReset();
+    });
+
+    it('merges auto-go and Jev BTC trades chronologically with agent tags', async () => {
+        const calls: QueryCall[] = [];
+        getDbServerClientMock.mockReturnValue(
+            createRoutingDb({
+                calls,
+                portfoliosByOwner: {
+                    'live-btc-trader': 'p-auto',
+                    'live-btc-jev': 'p-jev',
+                },
+                tradesByPortfolio: {
+                    'p-auto': [
+                        {
+                            id: 't-auto',
+                            executed_at: '2026-12-26T04:44:10+00:00',
+                            signal: 'BUY',
+                            price: 97000,
+                            quantity: 0.012,
+                        },
+                    ],
+                    'p-jev': [
+                        {
+                            id: 't-jev',
+                            executed_at: '2026-12-26T04:40:10+00:00',
+                            signal: 'SELL',
+                            price: 97500.5,
+                            quantity: 0.02,
+                        },
+                    ],
+                },
+            }),
+        );
+        const window = {
+            startIso: '2026-12-25T04:45:00.000Z',
+            endIso: '2026-12-26T04:44:59.999Z',
+        };
+
+        const trades = await fetchLiveTraderChartTrades('BTC/USD', window);
+
+        expect(calls).toContainEqual(['portfolios.eq', 'owner_id', 'live-btc-trader']);
+        expect(calls).toContainEqual(['portfolios.eq', 'owner_id', 'live-btc-jev']);
+        expect(trades.map((trade) => trade.id)).toEqual(['t-jev', 't-auto']);
+        expect(trades.map((trade) => trade.agent)).toEqual(['Jev', 'auto-go']);
+    });
+
+    it('queries only live-spy-trader for SPY', async () => {
+        const calls: QueryCall[] = [];
+        getDbServerClientMock.mockReturnValue(
+            createRoutingDb({
+                calls,
+                portfoliosByOwner: { 'live-spy-trader': 'p-spy' },
+                tradesByPortfolio: {
+                    'p-spy': [
+                        {
+                            id: 't-spy',
+                            executed_at: '2026-12-26T15:00:00+00:00',
+                            signal: 'BUY',
+                            price: 600,
+                            quantity: 1,
+                        },
+                    ],
+                },
+            }),
+        );
+
+        const trades = await fetchLiveTraderChartTrades('SPY', undefined);
+
+        const ownerFilters = calls
+            .filter((call) => call[0] === 'portfolios.eq' && call[1] === 'owner_id')
+            .map((call) => call[2]);
+        expect(ownerFilters).toEqual(['live-spy-trader']);
+        expect(trades).toHaveLength(1);
+        expect(trades[0].agent).toBe('auto-go');
     });
 });

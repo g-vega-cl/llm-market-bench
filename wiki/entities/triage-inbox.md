@@ -141,6 +141,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `apps/web/src/features/reasoning/components/DataCard.tsx`:26 — lines 26 and 49 carry `uppercase tracking-wider` on `<h6>` labels (noticed 2026-12-25 during `refactor/legacy-ui-sweep`; read directly at lines 26 and 49).
 - [ ] `apps/web/src/features/autoresearch/components/daily-score/DailyAuditLedger.tsx`:51 — nine `<div>` subheadings (lines 51, 66, 82, 132, 205, 223, 229, 293, 324) still carry `uppercase tracking-wider` (noticed 2026-12-25 during `refactor/legacy-ui-sweep`; verified with rg).
 - [ ] `apps/web/src/features/market-overview/pages/MarketOverviewPage.tsx`:219 — `<h1>` text is hardcoded uppercase (`MARKET OVERVIEW`) even after removing the `uppercase` class (noticed 2026-12-25 during `refactor/legacy-ui-sweep`; read directly at lines 219-221).
+- [ ] [UNVERIFIED] `packages/config/models.json`:42-54 — archived-owner list omits `claude-haiku-4-5` while the SQL archive lists in `get_llm_leaderboard_metrics` and `get_homepage_header_stats()` include it; no live portfolio uses that owner (noticed 2026-12-26 during `header-32-cohort`; cold review finding, not modified).
+- [ ] [UNVERIFIED] `packages/database/database-types.ts` — `scripts/check_types_drift.sh` reports 132 changed lines (e.g. missing `etoro_orders`) unrelated to the unchanged RPC signature; pre-existing baseline drift left untouched to keep the branch scoped (noticed 2026-12-26 during `header-32-cohort`; check_types_drift output, not reproduced on clean main).
 
 ## Related
 

@@ -65,7 +65,9 @@ describe('LiveTraderLedger', () => {
         const ledger = screen.getByTestId('trade-ledger');
         expect(ledger.className).toContain('bg-stone');
         expect(ledger.className).not.toContain('bg-surface');
+        expect(ledger.className).not.toMatch(/(^|\s)p-4(\s|$)/);
         expect(screen.getByRole('heading', { name: 'Trade Ledger' })).toBeInTheDocument();
+        expect(screen.getByRole('table').parentElement?.className).toContain('border-x-0');
     });
 
     it('renders both BTC agents, fractional quantities, and losing P&L styling', () => {

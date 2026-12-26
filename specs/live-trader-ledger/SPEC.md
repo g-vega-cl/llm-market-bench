@@ -17,7 +17,7 @@ Add a paginated all-time trade ledger with realized P&L and stored rationale dir
 - BTC ledger includes both `live-btc-trader` (`auto-go`) and `live-btc-jev` (`Jev`); SPY includes `live-spy-trader` (`auto-go`).
 
 ## Simplest Acceptable Version
-A server-side Supabase page query keyed by asset/page (owners -> portfolios -> trades with count), rendered by one presentational `LiveTraderLedger` table with DS `Table`/`Badge`/`Button` primitives inside the console's `afterThoughtTrace` slot (`embedded` mode uses a flat `bg-stone` slot so no `Card` nests inside the console `Card`; the table scrolls horizontally within its card when the console column is narrower than the table); route loader deps fetch the selected page.
+A server-side Supabase page query keyed by asset/page (owners -> portfolios -> trades with count), rendered by one presentational `LiveTraderLedger` table with DS `Table`/`Badge`/`Button` primitives inside the console's `afterThoughtTrace` slot (`embedded` mode uses a flat `bg-stone` slot so no `Card` nests inside the console `Card`; the table extends border-to-border inside the slot with no side padding and scrolls horizontally when the console column is narrower than the table); route loader deps fetch the selected page.
 
 ## Non-goals
 - No manual trade edits, export, search/filter controls, recomputed FIFO P&L, or new API endpoints/migrations.

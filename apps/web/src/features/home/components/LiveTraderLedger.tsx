@@ -73,11 +73,20 @@ function RealizedPnl({ trade }: { trade: LiveTraderLedgerTrade }) {
     );
 }
 
-function LedgerTable({ isBtc, trades }: { isBtc: boolean; trades: LiveTraderLedgerTrade[] }) {
+function LedgerTable({
+    isBtc,
+    trades,
+    flush = false,
+}: {
+    isBtc: boolean;
+    trades: LiveTraderLedgerTrade[];
+    flush?: boolean;
+}) {
     return (
         <Table
             aria-label={isBtc ? 'BTC/USD trade ledger' : 'SPY trade ledger'}
             className={isBtc ? 'min-w-[70rem]' : 'min-w-[65rem]'}
+            containerClassName={flush ? 'rounded-none border-x-0' : undefined}
         >
             <TableHeader>
                 <TableRow isHoverable={false}>
@@ -216,10 +225,11 @@ export function LiveTraderLedger({
     const lastRow = Math.min(page * pageSize, totalTrades);
     const hasData = Boolean(ledger) && ledger?.asset === assetKey && !ledger.unavailable;
     const metaLabel = formatLedgerMeta(assetLabel, agentLabel, hasData, totalTrades);
+    const sidePad = embedded ? 'px-4' : '';
 
     const content = (
         <>
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div className={`flex flex-wrap items-baseline justify-between gap-3 ${sidePad}`}>
                 <div className="flex flex-col gap-1">
                     <SectionHeading>Trade Ledger</SectionHeading>
                     <p className="text-xs text-muted">
@@ -230,20 +240,26 @@ export function LiveTraderLedger({
             </div>
 
             {!hasData ? (
-                <p className="py-2 text-sm text-muted">Trade ledger is unavailable right now.</p>
+                <p className={`py-2 text-sm text-muted ${sidePad}`}>
+                    Trade ledger is unavailable right now.
+                </p>
             ) : trades.length === 0 ? (
-                <p className="py-2 text-sm text-muted">No executed trades for {assetLabel} yet.</p>
+                <p className={`py-2 text-sm text-muted ${sidePad}`}>
+                    No executed trades for {assetLabel} yet.
+                </p>
             ) : (
                 <>
-                    <LedgerTable isBtc={isBtc} trades={trades} />
-                    <LedgerPagination
-                        page={page}
-                        totalPages={totalPages}
-                        firstRow={firstRow}
-                        lastRow={lastRow}
-                        totalTrades={totalTrades}
-                        onPageChange={onPageChange}
-                    />
+                    <LedgerTable isBtc={isBtc} trades={trades} flush={embedded} />
+                    <div className={sidePad}>
+                        <LedgerPagination
+                            page={page}
+                            totalPages={totalPages}
+                            firstRow={firstRow}
+                            lastRow={lastRow}
+                            totalTrades={totalTrades}
+                            onPageChange={onPageChange}
+                        />
+                    </div>
                 </>
             )}
         </>
@@ -253,7 +269,7 @@ export function LiveTraderLedger({
         return (
             <div
                 data-testid="trade-ledger"
-                className="flex min-w-0 flex-col gap-4 rounded border border-rule bg-stone p-4"
+                className="flex min-w-0 flex-col gap-4 rounded border border-rule bg-stone py-4"
             >
                 {content}
             </div>

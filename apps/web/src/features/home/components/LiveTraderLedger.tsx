@@ -107,7 +107,7 @@ function LedgerTable({
             </TableHeader>
             <TableBody>
                 {trades.map((trade) => (
-                    <TableRow key={trade.id}>
+                    <TableRow key={trade.id} className="h-16">
                         <TableCell className="align-top">
                             <div className="flex flex-col gap-0.5">
                                 <span className="font-bold text-ink whitespace-nowrap">
@@ -136,7 +136,7 @@ function LedgerTable({
                             <RealizedPnl trade={trade} />
                         </TableCell>
                         <TableCell className="align-top">
-                            <span className="block max-w-[68ch] leading-relaxed">
+                            <span className="line-clamp-2 max-w-[68ch] leading-relaxed">
                                 {trade.rationale || '—'}
                             </span>
                         </TableCell>

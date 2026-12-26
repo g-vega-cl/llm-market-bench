@@ -114,14 +114,14 @@ describe('LiveTraderLedger', () => {
         expect(screen.getByText('-0.53%')).toBeInTheDocument();
     });
 
-    it('shows full rationale without truncation', () => {
+    it('locks every row to the same height and clamps long rationale to two lines', () => {
         const longRationale =
             'SPY at $727.88 above intraday VWAP $727.60, bullish 120-minute trend, neutral RSI 51.4; constructive long with a measured entry under the 20% cap; headlines neutral.';
         render(
             <LiveTraderLedger
                 asset="SPY"
                 ledger={page({
-                    totalTrades: 1,
+                    totalTrades: 2,
                     trades: [
                         {
                             id: 'long',
@@ -134,11 +134,29 @@ describe('LiveTraderLedger', () => {
                             realizedPnlPct: null,
                             rationale: longRationale,
                         },
+                        {
+                            id: 'short',
+                            executedAt: '2026-12-22T19:48:54+00:00',
+                            side: 'BUY',
+                            agent: 'auto-go',
+                            quantity: 2,
+                            price: 727.23,
+                            realizedPnl: null,
+                            realizedPnlPct: null,
+                            rationale: 'Opening under the 20% cap.',
+                        },
                     ],
                 })}
             />,
         );
-        expect(screen.getByText(longRationale)).toBeInTheDocument();
+        const rows = screen.getByRole('table').querySelectorAll('tbody tr');
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+            expect(row.className).toContain('h-16');
+        }
+        const rationale = screen.getByText(longRationale);
+        expect(rationale.className).toContain('line-clamp-2');
+        expect(rationale.className).toContain('leading-relaxed');
     });
 
     it('paginates forward and backward with disabled edge controls', () => {

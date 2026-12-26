@@ -212,7 +212,11 @@ def test_dispatch_slot_fails_closed_when_runs_check_errors():
 
 
 def test_resolve_token_prefers_env_and_falls_back_to_gh_only_when_allowed(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("GITHUB_PAT_TOKEN", "pat-token")
     monkeypatch.setenv("GITHUB_PAT", "env-token")
+    assert wd.resolve_token(allow_gh_cli=False) == "pat-token"
+
+    monkeypatch.delenv("GITHUB_PAT_TOKEN", raising=False)
     assert wd.resolve_token(allow_gh_cli=False) == "env-token"
 
     monkeypatch.delenv("GITHUB_PAT", raising=False)

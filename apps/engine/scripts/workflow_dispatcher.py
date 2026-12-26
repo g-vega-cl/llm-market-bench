@@ -214,10 +214,11 @@ def dispatch_slot(
 
 
 def resolve_token(*, allow_gh_cli: bool) -> str | None:
-    """Resolve GITHUB_PAT from environment, falling back to `gh auth token` when allowed."""
-    env_token = os.getenv("GITHUB_PAT", "").strip()
-    if env_token:
-        return env_token
+    """Resolve GITHUB_PAT_TOKEN (or GITHUB_PAT) from environment, falling back to `gh auth token` when allowed."""
+    for key in ("GITHUB_PAT_TOKEN", "GITHUB_PAT"):
+        env_token = os.getenv(key, "").strip()
+        if env_token:
+            return env_token
     if not allow_gh_cli:
         return None
     try:
@@ -275,7 +276,7 @@ def _run_loop(*, dry_run: bool, heartbeat_path: Path) -> None:
     while True:
         token = resolve_token(allow_gh_cli=False)
         if not token and not warned_missing_token:
-            logger.warning("GITHUB_PAT is unset; fallback loop will idle and update heartbeat until configured.")
+            logger.warning("GITHUB_PAT_TOKEN is unset; fallback loop will idle and update heartbeat until configured.")
             warned_missing_token = True
         elif token:
             warned_missing_token = False

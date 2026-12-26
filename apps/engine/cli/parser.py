@@ -35,6 +35,7 @@ from core.config import (
     COMMAND_HISTORICAL_ANALOG,
     COMMAND_INGEST,
     COMMAND_LIN_RENKO,
+    COMMAND_LIVE_TRADER_AUTORESEARCH,
     COMMAND_MODEL_EPOCH,
     COMMAND_PICKS_TRADE,
     COMMAND_POST_ANALYSIS,
@@ -70,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_STOCK_PICKER,
             COMMAND_EVALUATE_STOCK_PICKS,
             COMMAND_STOCK_PICKER_AUTORESEARCH,
+            COMMAND_LIVE_TRADER_AUTORESEARCH,
             COMMAND_DAILY_AUTORESEARCH,
             COMMAND_DAILY_POSTMORTEM,
             COMMAND_BACKTEST_DAILY_AUTORESEARCH,
@@ -156,7 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mode",
         type=str,
         default="auto",
-        choices=["auto", "rebalance", "health_check", "bootstrap", "sentinel", "all"],
+        choices=["auto", "weekly", "monthly", "rebalance", "health_check", "bootstrap", "sentinel", "all"],
         help="Execution mode for tasks (default: auto)",
     )
     parser.add_argument("--force-market", action="store_true", help="Bypass market hours check for scheduled tasks")

@@ -43,6 +43,11 @@ from trading.intraday_tape import (
     NEWS_STAGE_TIMEOUT_SECONDS,
     fetch_crypto_intraday_bars,
 )
+from trading.live_prompt_store import (
+    JEV_BTC_DEFAULT_CRITERIA,
+    get_live_btc_jev_criteria,
+    get_live_btc_system_prompt,
+)
 from trading.read_only_retriever import (
     format_read_only_grounding,
     retrieve_read_only_market_data,
@@ -56,21 +61,6 @@ JEV_BTC_INSTRUCTIONS = (
     "paper portfolio (20% target equity on BUY, 100% exit on SELL) given live tape technicals, "
     "crypto/macro news, and current exposure."
 )
-JEV_BTC_DEFAULT_CRITERIA = {
-    "BUY": (
-        "BTC/USD shows constructive intraday trend (price holding above VWAP and EMA-20 with "
-        "non-overbought RSI) or a fresh bullish crypto/macro catalyst, and current portfolio "
-        "exposure is below the 20% target."
-    ),
-    "SELL": (
-        "BTC/USD breaks down below VWAP and EMA-20 with bearish momentum or faces an acute "
-        "negative crypto/macro shock while currently holding a BTC position that should be flattened."
-    ),
-    "HOLD": (
-        "Mixed or choppy tape near VWAP without clear directional edge, no fresh catalyst, "
-        "already at target exposure on bullish bias, or flat on bearish bias."
-    ),
-}
 
 
 def _format_jev_thought(choice: str, probabilities: dict[str, Any]) -> str:
@@ -271,18 +261,8 @@ async def execute_live_btc_step(
     )
     community_block = render_community_block(claims)
 
-    system_prompt = (
-        "You are an autonomous 24/7 intraday quantitative trader managing a paper spot portfolio in BTC/USD.\n"
-        "Analyze the 1-minute crypto tape, breaking Bitcoin/macro news, past memories, and read-only market data.\n"
-        "Respond ONLY with valid JSON strictly matching this schema:\n"
-        "{\n"
-        '  "action": "BUY" | "SELL" | "HOLD",\n'
-        '  "conviction": 0-100,\n'
-        '  "thought": "2-3 concise sentences detailing your quantitative rationale.",\n'
-        '  "allocation_pct": integer 0-25,\n'
-        '  "memories_consulted": ["mem_id_1"]\n'
-        "}"
-    )
+    system_prompt = get_live_btc_system_prompt(sb_client=sb)
+    jev_criteria = get_live_btc_jev_criteria(sb_client=sb)
     user_prompt = (
         f"### {ticker} 120-MINUTE LIVE 24/7 TAPE SNAPSHOT:\n"
         f"- Last Price: ${last_close:,.2f} | VWAP: ${technicals['vwap']:,.2f}\n"
@@ -328,7 +308,7 @@ async def execute_live_btc_step(
     started = time.monotonic()
     llm_message, jev_decision = await asyncio.gather(
         _run_auto_go(),
-        classify_btc_with_jev(jev_state, http_client=http_client),
+        classify_btc_with_jev(jev_state, http_client=http_client, criteria=jev_criteria),
     )
     _mark("llm_ms", started)
 

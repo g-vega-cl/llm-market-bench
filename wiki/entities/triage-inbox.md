@@ -146,6 +146,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/engine/execution/flatten.py`:258-264 — `flatten_receipts()` enumerates `client.get_all_positions()` across the whole primary account without filtering spot crypto (`BTCUSD`) or switching to GTC closes (noticed 2026-12-25 during `feat/live-btc-trader`; not yet reproduced).
 - [ ] [UNVERIFIED] `apps/engine/trading/news_synthesis.py`:136-139 — `news_synthesis.py` and `conversational_explainer.py`:174-179 read/update latest `market_feeling` without filtering `ticker`/`owner_id`, so 24/7 BTC turns become the newest rows used by SPY synthesis and QA grounding (noticed 2026-12-25 during `feat/live-btc-trader`; not yet reproduced).
 - [ ] [UNVERIFIED] `apps/engine/trading/tape_stream.py`:422 — `TapeHttpServer.handle_client` calls `reader.readline()` with no `asyncio.wait_for` timeout, allowing an idle socket to pin a task indefinitely (noticed 2026-12-25 during `feat/live-btc-trader`; not yet reproduced).
+- [ ] [UNVERIFIED] `apps/engine/autoresearch/live_trader_autoresearch.py`:289-294 — `_ensure_baseline_variant` returns a fallback row in memory without repairing `status='active'` in DB if all existing rows are non-active (noticed 2026-12-25 during `feat/live-trader-autoresearch`; not yet reproduced).
+- [ ] [UNVERIFIED] `db/migrations/20260416000001_create_market_feeling.sql`:49-54 — `cleanup_old_market_feelings()` uses a 30-day retention cutoff, matching the monthly live-trader autoresearch window edge (noticed 2026-12-25 during `feat/live-trader-autoresearch`; not yet reproduced).
 
 ## Related
 

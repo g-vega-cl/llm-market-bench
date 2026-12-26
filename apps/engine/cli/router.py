@@ -16,6 +16,7 @@ from cli.autoresearch import (
     handle_backtest_daily_autoresearch,
     handle_bootstrap_autoresearch,
     handle_daily_autoresearch,
+    handle_live_trader_autoresearch,
     handle_stock_picker_autoresearch,
 )
 from cli.etoro import handle_etoro_smoke, handle_etoro_status, handle_etoro_sync_initial
@@ -83,6 +84,7 @@ from core.config import (
     COMMAND_HISTORICAL_ANALOG,
     COMMAND_INGEST,
     COMMAND_LIN_RENKO,
+    COMMAND_LIVE_TRADER_AUTORESEARCH,
     COMMAND_MODEL_EPOCH,
     COMMAND_PICKS_TRADE,
     COMMAND_POST_ANALYSIS,
@@ -112,6 +114,7 @@ DISPATCH_MAP: dict[str, Callable[[argparse.Namespace], None]] = {
     COMMAND_STOCK_PICKER: handle_stock_picker,
     COMMAND_EVALUATE_STOCK_PICKS: handle_evaluate_stock_picks,
     COMMAND_STOCK_PICKER_AUTORESEARCH: handle_stock_picker_autoresearch,
+    COMMAND_LIVE_TRADER_AUTORESEARCH: handle_live_trader_autoresearch,
     COMMAND_DAILY_AUTORESEARCH: handle_daily_autoresearch,
     COMMAND_DAILY_POSTMORTEM: handle_daily_postmortem,
     COMMAND_BACKTEST_DAILY_AUTORESEARCH: handle_backtest_daily_autoresearch,

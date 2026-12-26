@@ -469,6 +469,13 @@ async def run_all(dry_run: bool = False, cold_start: bool | None = None):
     except Exception:
         logger.exception("Monthly meta-autoresearch check failed; continuing with weekly track autoresearch.")
 
+    try:
+        from autoresearch.live_trader_autoresearch import run_all_live_trader_autoresearch
+
+        await run_all_live_trader_autoresearch(mode="auto", dry_run=dry_run, cold_start=cold_start)
+    except Exception:
+        logger.exception("Live trader autoresearch check failed; continuing with weekly track autoresearch.")
+
     from core.config import AUTORESEARCH_TRACKS
 
     track_ids = list(AUTORESEARCH_TRACKS.keys()) if AUTORESEARCH_TRACKS else ["track_default"]

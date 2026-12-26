@@ -47,3 +47,30 @@ def handle_stock_picker_autoresearch(args: argparse.Namespace) -> None:
     days = getattr(args, "days", 7)
     dry_run = getattr(args, "dry_run", False)
     asyncio.run(run_stock_picker_autoresearch(days=days, dry_run=dry_run, cold_start=forced_cold))
+
+
+def handle_live_trader_autoresearch(args: argparse.Namespace) -> None:
+    """Run monthly autoresearch and weekly rollback for live SPY/BTC intraday traders."""
+    from autoresearch.live_trader_autoresearch import run_all_live_trader_autoresearch
+
+    raw_mode = getattr(args, "mode", "auto")
+    if raw_mode not in {"auto", "weekly", "monthly"}:
+        raise ValueError(
+            f"Invalid mode '{raw_mode}' for live-trader-autoresearch. Valid options: auto, weekly, monthly"
+        )
+    forced_cold = True if getattr(args, "cold_start", False) else None
+    track_id = getattr(args, "track_id", "all")
+    dry_run = getattr(args, "dry_run", False)
+    force = getattr(args, "force", False)
+    results = asyncio.run(
+        run_all_live_trader_autoresearch(
+            mode=raw_mode,
+            track_id=track_id,
+            dry_run=dry_run,
+            force=force,
+            cold_start=forced_cold,
+        )
+    )
+    for t_id, res in results.items():
+        detail = res.get("error") or res.get("reason") or res.get("variant_tag") or ""
+        print(f"{t_id}: {res.get('action')} ({detail})")

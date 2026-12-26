@@ -743,3 +743,34 @@ async def test_trader_llm_timeout_falls_back_to_hold_and_records_timings():
 
     assert result["action"] == "HOLD"
     assert "llm_ms" in result["stage_timings_ms"]
+
+
+@pytest.mark.asyncio
+async def test_execute_intraday_agent_step_uses_active_prompt_variant():
+    mock_alpaca_data, mock_sb = _step_mocks()
+    captured_messages: list[list[dict]] = []
+
+    async def _capture_llm(messages, **kwargs):
+        captured_messages.append(messages)
+        return {"content": json.dumps({"action": "HOLD", "conviction": 50, "thought": "Active prompt tested."})}
+
+    with (
+        patch("trading.live_intraday_agent.aggregate_intraday_news", new=AsyncMock(return_value=[])),
+        patch("trading.live_intraday_agent.query_multi_tier_llm_raw", side_effect=_capture_llm),
+        patch(
+            "trading.live_intraday_agent.get_live_spy_system_prompt",
+            return_value="ACTIVE_SPY_MUTATION_MARKER\nRespond ONLY with valid JSON",
+        ) as mock_prompt,
+        patch(
+            "trading.live_intraday_agent.execute_intraday_portfolio_turn",
+            new=AsyncMock(return_value={"status": "HOLD", "order_id": None, "alpaca_status": "SKIPPED_NO_POSITION"}),
+        ),
+    ):
+        await execute_intraday_agent_step(
+            alpaca_data_client=mock_alpaca_data,
+            sb_client=mock_sb,
+            is_market_open=False,
+        )
+
+    mock_prompt.assert_called_once_with(sb_client=mock_sb, include_stale_rule=True)
+    assert "ACTIVE_SPY_MUTATION_MARKER" in captured_messages[0][0]["content"]

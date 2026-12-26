@@ -200,3 +200,54 @@ async def test_sse_stream_isolates_btc_and_spy_channels():
     finally:
         server.close()
         await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_execute_live_btc_step_loads_active_prompt_and_jev_criteria():
+    bars = [
+        {
+            "time": f"2026-12-26T03:{m:02d}:00+00:00",
+            "open": 49400.0 + m,
+            "high": 49450.0 + m,
+            "low": 49390.0 + m,
+            "close": 49420.0 + m,
+            "volume": 0.5,
+        }
+        for m in range(20)
+    ]
+    mock_sb = MagicMock()
+    mock_sb.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": "1"}])
+    captured_sys: list[str] = []
+    captured_criteria: list[dict | None] = []
+    custom_criteria = {"BUY": "CUSTOM_BUY", "SELL": "CUSTOM_SELL", "HOLD": "CUSTOM_HOLD"}
+
+    async def _capture_llm(messages, **kwargs):
+        captured_sys.append(messages[0]["content"])
+        return {"content": json.dumps({"action": "HOLD", "conviction": 50, "thought": "Checked."})}
+
+    async def _capture_jev(state, **kwargs):
+        captured_criteria.append(kwargs.get("criteria"))
+        return {"action": "HOLD", "conviction": 60, "probabilities": {"HOLD": 0.6}, "thought": "Hold."}
+
+    with (
+        patch("trading.live_btc_agent.fetch_crypto_intraday_bars", new_callable=AsyncMock, return_value=bars),
+        patch("trading.live_btc_agent.aggregate_crypto_news", new_callable=AsyncMock, return_value=[]),
+        patch("trading.live_btc_agent.recent_community_claims", new_callable=AsyncMock, return_value=[]),
+        patch("trading.live_btc_agent.retrieve_read_only_market_data", new_callable=AsyncMock, return_value={}),
+        patch(
+            "trading.live_btc_agent.get_live_btc_system_prompt",
+            return_value="ACTIVE_BTC_MUTATION_MARKER",
+        ),
+        patch("trading.live_btc_agent.get_live_btc_jev_criteria", return_value=custom_criteria),
+        patch("trading.live_btc_agent.query_multi_tier_llm_raw", side_effect=_capture_llm),
+        patch("trading.live_btc_agent.classify_btc_with_jev", side_effect=_capture_jev),
+        patch(
+            "trading.live_btc_agent.execute_intraday_portfolio_turn",
+            new_callable=AsyncMock,
+            return_value={"status": "NO_OP", "order_id": None, "alpaca_status": None},
+        ),
+    ):
+        await execute_live_btc_step(alpaca_crypto_client=MagicMock(), alpaca_broker=MagicMock(), sb_client=mock_sb)
+
+    assert captured_sys == ["ACTIVE_BTC_MUTATION_MARKER"]
+    assert captured_criteria == [custom_criteria]

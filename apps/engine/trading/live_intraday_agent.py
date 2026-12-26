@@ -54,6 +54,7 @@ from trading.intraday_tape import (
     fetch_active_candle,
     fetch_intraday_bars,
 )
+from trading.live_prompt_store import get_live_spy_system_prompt
 from trading.read_only_retriever import (
     format_read_only_grounding,
     retrieve_read_only_market_data,
@@ -200,19 +201,7 @@ async def execute_intraday_agent_step(
     )
     community_block = render_community_block(claims)
 
-    system_prompt = (
-        "You are an autonomous intraday quantitative trader managing a paper portfolio in SPY.\n"
-        "Analyze the technical tape, news catalysts, past memories, and read-only market data to form your stance.\n"
-        f"{STALE_TAPE_SYSTEM_RULE if session_context['block'] else ''}"
-        "Respond ONLY with valid JSON strictly matching this schema:\n"
-        "{\n"
-        '  "action": "BUY" | "SELL" | "HOLD",\n'
-        '  "conviction": 0-100,\n'
-        '  "thought": "2-3 concise sentences detailing your quantitative rationale.",\n'
-        '  "allocation_pct": integer 0-25,\n'
-        '  "memories_consulted": ["mem_id_1"]\n'
-        "}"
-    )
+    system_prompt = get_live_spy_system_prompt(sb_client=sb, include_stale_rule=bool(session_context["block"]))
 
     session_preamble = f"{session_context['block']}\n\n" if session_context["block"] else ""
     user_prompt = (

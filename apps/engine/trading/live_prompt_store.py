@@ -1,0 +1,216 @@
+"""Runtime prompt and Jev criteria loader for live intraday traders (SPY + BTC).
+
+Reads active variants from ``prompt_experiments`` behind a 60s in-process TTL cache,
+re-wrapping mutable strategy text with frozen engine identity headers, stale-tape rules,
+and the required JSON output schema. Fails soft to exact hardcoded defaults on missing
+rows or database errors so the 5-minute live loops never stall.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import Any
+
+from core.config import logger
+from trading.intraday_portfolio import (
+    LIVE_BTC_JEV_OWNER_ID,
+    LIVE_BTC_TRADER_OWNER_ID,
+    LIVE_TRADER_OWNER_ID,
+)
+from trading.intraday_tape import STALE_TAPE_SYSTEM_RULE
+
+LIVE_SPY_PROMPT_NAME = "LIVE_SPY_TRADER_PROMPT"
+LIVE_BTC_PROMPT_NAME = "LIVE_BTC_TRADER_PROMPT"
+LIVE_BTC_JEV_PROMPT_NAME = "LIVE_BTC_JEV_CRITERIA"
+
+LIVE_SPY_TRACK_ID = LIVE_TRADER_OWNER_ID
+LIVE_BTC_TRACK_ID = LIVE_BTC_TRADER_OWNER_ID
+LIVE_BTC_JEV_TRACK_ID = LIVE_BTC_JEV_OWNER_ID
+
+LIVE_SPY_HEADER = "You are an autonomous intraday quantitative trader managing a paper portfolio in SPY.\n"
+LIVE_SPY_DEFAULT_MUTABLE = (
+    "Analyze the technical tape, news catalysts, past memories, and read-only market data to form your stance."
+)
+
+LIVE_BTC_HEADER = (
+    "You are an autonomous 24/7 intraday quantitative trader managing a paper spot portfolio in BTC/USD.\n"
+)
+LIVE_BTC_DEFAULT_MUTABLE = (
+    "Analyze the 1-minute crypto tape, breaking Bitcoin/macro news, past memories, and read-only market data."
+)
+
+LIVE_TRADER_JSON_FOOTER = (
+    "Respond ONLY with valid JSON strictly matching this schema:\n"
+    "{\n"
+    '  "action": "BUY" | "SELL" | "HOLD",\n'
+    '  "conviction": 0-100,\n'
+    '  "thought": "2-3 concise sentences detailing your quantitative rationale.",\n'
+    '  "allocation_pct": integer 0-25,\n'
+    '  "memories_consulted": ["mem_id_1"]\n'
+    "}"
+)
+
+_JSON_SCHEMA_MARKER = "Respond ONLY with valid JSON strictly matching this schema:"
+_STALE_RULE_STRIP = STALE_TAPE_SYSTEM_RULE.strip()
+
+JEV_BTC_DEFAULT_CRITERIA: dict[str, str] = {
+    "BUY": (
+        "BTC/USD shows constructive intraday trend (price holding above VWAP and EMA-20 with "
+        "non-overbought RSI) or a fresh bullish crypto/macro catalyst, and current portfolio "
+        "exposure is below the 20% target."
+    ),
+    "SELL": (
+        "BTC/USD breaks down below VWAP and EMA-20 with bearish momentum or faces an acute "
+        "negative crypto/macro shock while currently holding a BTC position that should be flattened."
+    ),
+    "HOLD": (
+        "Mixed or choppy tape near VWAP without clear directional edge, no fresh catalyst, "
+        "already at target exposure on bullish bias, or flat on bearish bias."
+    ),
+}
+
+_CACHE_TTL_SECONDS = 60.0
+_live_prompt_cache: dict[str, tuple[float, str | None]] = {}
+
+
+def clear_live_prompt_cache() -> None:
+    """Clear the in-process active prompt cache for live intraday traders."""
+    _live_prompt_cache.clear()
+
+
+def build_live_trader_system_prompt(
+    header: str,
+    mutable_strategy: str,
+    *,
+    include_stale_rule: bool = False,
+) -> str:
+    """Assemble the complete system prompt with frozen header, optional stale rule, and JSON footer."""
+    body = (mutable_strategy or "").strip()
+    stale_block = STALE_TAPE_SYSTEM_RULE if include_stale_rule else ""
+    return f"{header}{body}\n{stale_block}{LIVE_TRADER_JSON_FOOTER}"
+
+
+def split_live_trader_prompt(
+    prompt_text: str | None,
+    *,
+    header: str,
+    default_mutable: str,
+) -> tuple[str, str, str]:
+    """Split a live trader prompt into (frozen_header, mutable_strategy, frozen_footer)."""
+    raw = (prompt_text or "").strip()
+    if not raw:
+        return header, default_mutable, LIVE_TRADER_JSON_FOOTER
+
+    if _JSON_SCHEMA_MARKER in raw:
+        raw = raw.split(_JSON_SCHEMA_MARKER, 1)[0].strip()
+
+    stripped_header = header.strip()
+    if raw.startswith(stripped_header):
+        raw = raw[len(stripped_header) :].strip()
+
+    if _STALE_RULE_STRIP and _STALE_RULE_STRIP in raw:
+        raw = raw.replace(_STALE_RULE_STRIP, "").strip()
+
+    mutable = raw if raw else default_mutable
+    return header, mutable, LIVE_TRADER_JSON_FOOTER
+
+
+def format_jev_btc_criteria(criteria: dict[str, str]) -> str:
+    """Serialize Jev BTC BUY/SELL/HOLD criteria as canonical JSON for prompt_experiments."""
+    clean = {
+        key: str(criteria.get(key) or JEV_BTC_DEFAULT_CRITERIA[key]).strip() or JEV_BTC_DEFAULT_CRITERIA[key]
+        for key in ("BUY", "SELL", "HOLD")
+    }
+    return json.dumps(clean, indent=2)
+
+
+def parse_jev_btc_criteria(prompt_content: str | None) -> dict[str, str]:
+    """Parse Jev BTC criteria JSON from prompt_experiments, filling missing keys from defaults."""
+    if not prompt_content:
+        return dict(JEV_BTC_DEFAULT_CRITERIA)
+    try:
+        parsed = json.loads(prompt_content)
+    except (json.JSONDecodeError, TypeError):
+        logger.warning("Invalid JSON in live-btc-jev prompt_content; falling back to default criteria.")
+        return dict(JEV_BTC_DEFAULT_CRITERIA)
+
+    if not isinstance(parsed, dict):
+        return dict(JEV_BTC_DEFAULT_CRITERIA)
+
+    source = parsed.get("criteria") if isinstance(parsed.get("criteria"), dict) else parsed
+    return {
+        key: str(source.get(key)).strip() if source.get(key) and str(source.get(key)).strip() else default_val
+        for key, default_val in JEV_BTC_DEFAULT_CRITERIA.items()
+    }
+
+
+def get_active_live_prompt_content(
+    prompt_name: str,
+    track_id: str,
+    sb_client: Any = None,
+    *,
+    ttl_seconds: float = _CACHE_TTL_SECONDS,
+) -> str | None:
+    """Fetch active prompt_content for a live trader track with TTL caching.
+
+    Returns None when absent or on DB error. Only successful reads populate the cache so
+    transient DB outages never lock in a fallback for the full TTL.
+    """
+    cache_key = f"{prompt_name}:{track_id}"
+    now = time.monotonic()
+    cached = _live_prompt_cache.get(cache_key)
+    if cached is not None and (now - cached[0]) < ttl_seconds:
+        return cached[1]
+
+    if sb_client is None:
+        return None
+
+    try:
+        res = (
+            sb_client.table("prompt_experiments")
+            .select("prompt_content")
+            .eq("status", "active")
+            .eq("prompt_name", prompt_name)
+            .eq("track_id", track_id)
+            .eq("is_backtest", False)
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+    except Exception:
+        logger.exception("Failed to read active live prompt (%s / %s); using default", prompt_name, track_id)
+        return None
+
+    rows = getattr(res, "data", None)
+    if not isinstance(rows, list):
+        return None
+
+    content: str | None = None
+    if rows and isinstance(rows[0], dict):
+        raw_content = rows[0].get("prompt_content")
+        if isinstance(raw_content, str) and raw_content.strip():
+            content = raw_content
+
+    _live_prompt_cache[cache_key] = (now, content)
+    return content
+
+
+def get_live_spy_system_prompt(sb_client: Any = None, *, include_stale_rule: bool = False) -> str:
+    """Return the active live-spy-trader system prompt (with frozen header/footer and stale rule)."""
+    stored = get_active_live_prompt_content(LIVE_SPY_PROMPT_NAME, LIVE_SPY_TRACK_ID, sb_client=sb_client)
+    _, mutable, _ = split_live_trader_prompt(stored, header=LIVE_SPY_HEADER, default_mutable=LIVE_SPY_DEFAULT_MUTABLE)
+    return build_live_trader_system_prompt(LIVE_SPY_HEADER, mutable, include_stale_rule=include_stale_rule)
+
+
+def get_live_btc_system_prompt(sb_client: Any = None) -> str:
+    """Return the active live-btc-trader system prompt (with frozen header/footer)."""
+    stored = get_active_live_prompt_content(LIVE_BTC_PROMPT_NAME, LIVE_BTC_TRACK_ID, sb_client=sb_client)
+    _, mutable, _ = split_live_trader_prompt(stored, header=LIVE_BTC_HEADER, default_mutable=LIVE_BTC_DEFAULT_MUTABLE)
+    return build_live_trader_system_prompt(LIVE_BTC_HEADER, mutable, include_stale_rule=False)
+
+
+def get_live_btc_jev_criteria(sb_client: Any = None) -> dict[str, str]:
+    """Return the active live-btc-jev BUY/SELL/HOLD classification criteria dict."""
+    stored = get_active_live_prompt_content(LIVE_BTC_JEV_PROMPT_NAME, LIVE_BTC_JEV_TRACK_ID, sb_client=sb_client)
+    return parse_jev_btc_criteria(stored)

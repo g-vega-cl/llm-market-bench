@@ -11,6 +11,7 @@ from cli.autoresearch import (
     handle_backtest_daily_autoresearch,
     handle_bootstrap_autoresearch,
     handle_daily_autoresearch,
+    handle_live_trader_autoresearch,
 )
 from cli.ingest import (
     handle_calendar,
@@ -342,6 +343,31 @@ def test_handle_backtest_daily_autoresearch_dispatches():
         args = argparse.Namespace(start_date="2026-05-01", weeks=2)
         handle_backtest_daily_autoresearch(args)
         mock_run.assert_awaited_once_with(start_date_str="2026-05-01", weeks=2)
+
+
+def test_handle_live_trader_autoresearch_dispatches():
+    """Verify parser accepts live-trader-autoresearch --mode weekly/monthly and dispatches cleanly."""
+    parser = build_parser()
+    parsed = parser.parse_args(
+        ["live-trader-autoresearch", "--mode", "weekly", "--track-id", "live-btc-jev", "--dry-run", "--force"]
+    )
+    with patch(
+        "autoresearch.live_trader_autoresearch.run_all_live_trader_autoresearch",
+        new_callable=AsyncMock,
+        return_value={"live-btc-jev": {"action": "kept", "reason": "within_bounds"}},
+    ) as mock_run:
+        handle_live_trader_autoresearch(parsed)
+        mock_run.assert_awaited_once_with(
+            mode="weekly",
+            track_id="live-btc-jev",
+            dry_run=True,
+            force=True,
+            cold_start=None,
+        )
+
+    bad_mode = argparse.Namespace(mode="rebalance", track_id="all", dry_run=True, force=False, cold_start=False)
+    with pytest.raises(ValueError, match="Invalid mode 'rebalance'"):
+        handle_live_trader_autoresearch(bad_mode)
 
 
 def test_handle_audit_dispatches():

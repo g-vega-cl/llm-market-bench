@@ -41,12 +41,91 @@ def _extract_ticker_bars(resp: Any, ticker: str) -> list[Any]:
     return []
 
 
+async def fetch_crypto_intraday_bars(
+    alpaca_crypto_client: Any, ticker: str = "BTC/USD", window_minutes: int = 60
+) -> list[dict[str, Any]]:
+    """Fetch rolling 1m real-time crypto bars from Alpaca 24/7."""
+    if not alpaca_crypto_client:
+        return []
+    try:
+        from alpaca.common.enums import Sort
+        from alpaca.data.requests import CryptoBarsRequest
+        from alpaca.data.timeframe import TimeFrame
+
+        now_utc = datetime.now(UTC)
+        lookback_hours = max(3, (window_minutes // 30) + 2)
+        req = CryptoBarsRequest(
+            symbol_or_symbols=ticker,
+            timeframe=TimeFrame.Minute,
+            start=now_utc - timedelta(hours=lookback_hours),
+            sort=Sort.DESC,
+            limit=window_minutes,
+        )
+        loop = asyncio.get_running_loop()
+        resp = await loop.run_in_executor(None, alpaca_crypto_client.get_crypto_bars, req)
+        bars = _extract_ticker_bars(resp, ticker)
+        parsed = [
+            {
+                "time": b.timestamp.isoformat() if hasattr(b.timestamp, "isoformat") else str(b.timestamp),
+                "open": float(b.open),
+                "high": float(b.high),
+                "low": float(b.low),
+                "close": float(b.close),
+                "volume": float(b.volume),
+            }
+            for b in bars
+        ]
+        parsed.reverse()
+        return parsed[-window_minutes:]
+    except Exception:
+        logger.exception(f"Failed to fetch crypto intraday bars for {ticker}")
+        return []
+
+
+async def fetch_crypto_active_candle(alpaca_crypto_client: Any, ticker: str = "BTC/USD") -> dict[str, Any] | None:
+    """Fetch the active forming 1m crypto candle from Alpaca 24/7."""
+    if not alpaca_crypto_client:
+        return None
+    try:
+        from alpaca.common.enums import Sort
+        from alpaca.data.requests import CryptoBarsRequest
+        from alpaca.data.timeframe import TimeFrame
+
+        now_utc = datetime.now(UTC)
+        req = CryptoBarsRequest(
+            symbol_or_symbols=ticker,
+            timeframe=TimeFrame.Minute,
+            start=now_utc - timedelta(hours=1),
+            sort=Sort.DESC,
+            limit=1,
+        )
+        loop = asyncio.get_running_loop()
+        resp = await loop.run_in_executor(None, alpaca_crypto_client.get_crypto_bars, req)
+        bars = _extract_ticker_bars(resp, ticker)
+        if not bars:
+            return None
+        b = bars[0]
+        return {
+            "time": b.timestamp.isoformat() if hasattr(b.timestamp, "isoformat") else str(b.timestamp),
+            "open": float(b.open),
+            "high": float(b.high),
+            "low": float(b.low),
+            "close": float(b.close),
+            "volume": float(b.volume),
+        }
+    except Exception:
+        logger.exception(f"Failed to fetch crypto active candle for {ticker}")
+        return None
+
+
 async def fetch_intraday_bars(
     alpaca_data_client: Any, ticker: str = "SPY", window_minutes: int = 60
 ) -> list[dict[str, Any]]:
-    """Fetch rolling 60m 1m real-time bars from Alpaca using IEX feed."""
+    """Fetch rolling 60m 1m real-time bars from Alpaca (routes crypto pairs to CryptoBarsRequest)."""
     if not alpaca_data_client:
         return []
+    if "/" in (ticker or ""):
+        return await fetch_crypto_intraday_bars(alpaca_data_client, ticker=ticker, window_minutes=window_minutes)
     try:
         from alpaca.common.enums import Sort
         from alpaca.data.enums import DataFeed
@@ -84,9 +163,11 @@ async def fetch_intraday_bars(
 
 
 async def fetch_active_candle(alpaca_data_client: Any, ticker: str = "SPY") -> dict[str, Any] | None:
-    """Fetch the active forming 1m candle from Alpaca using Sort.DESC and IEX feed."""
+    """Fetch the active forming 1m candle from Alpaca (routes crypto pairs to CryptoBarsRequest)."""
     if not alpaca_data_client:
         return None
+    if "/" in (ticker or ""):
+        return await fetch_crypto_active_candle(alpaca_data_client, ticker=ticker)
     try:
         from alpaca.common.enums import Sort
         from alpaca.data.enums import DataFeed

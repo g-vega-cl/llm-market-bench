@@ -320,7 +320,7 @@ class AlpacaBroker:
         *,
         trade_id: UUID | str,
         ticker: str,
-        quantity: int,
+        quantity: int | float,
         signal: str,
         agent_id: str,
         guard_sells: bool,
@@ -328,24 +328,37 @@ class AlpacaBroker:
         log_description: str,
     ) -> dict[str, Any]:
         """Shared submission path for market and limit orders."""
+        is_crypto = "/" in str(ticker or "")
         client_order_id = f"{agent_id}__{ticker}__{signal}__{str(trade_id)}"
         side = _resolve_order_side(signal)
-        # A sell the venue would refuse as a short (42210000) closes on the primary,
-        # the long book that holds the share the entry's BUY receipt bought.
+        # Crypto cannot be shorted on Alpaca paper accounts; equity sells check shortability.
         sell_client = self._clients.get(SECONDARY)
-        not_shortable_asset = side == OrderSide.SELL and sell_client is not None and not_shortable(sell_client, ticker)
+        not_shortable_asset = is_crypto or (
+            side == OrderSide.SELL and sell_client is not None and not_shortable(sell_client, ticker)
+        )
         account = account_for(signal, can_short=not not_shortable_asset)
         # The process-wide number, not this broker's cache: brokers are built per
         # submission, so reporting from `_accounts` alone told callers None even after the
         # daemon verified.
         venue_account = self.account_for_label(account)
         book = self._receipt_book()
+        # Receipt book: 1 share for equities, 0.0002 (~$10) fractional receipt for 24/7 crypto.
+        attest_qty: int | float = 0.0002 if is_crypto else 1
 
         if not self._clients:
             if trade_id:
                 await self._update_trade(trade_id, None, "DISABLED")
                 self._record_receipt(
-                    book, client_order_id, trade_id, ticker, side, signal, "DISABLED", None, venue_account
+                    book,
+                    client_order_id,
+                    trade_id,
+                    ticker,
+                    side,
+                    signal,
+                    "DISABLED",
+                    None,
+                    venue_account,
+                    attest_qty=attest_qty,
                 )
             return {"status": "DISABLED", "order_id": None, "venue_account": None}
 
@@ -356,13 +369,19 @@ class AlpacaBroker:
             reason = f"no {account} account configured"
             logger.warning("[Alpaca] %s order refused for %s: %s", log_description, ticker, reason)
             persisted = bool(await self._update_trade(trade_id, None, "REJECTED", note=reason))
-            self._record_receipt(book, client_order_id, trade_id, ticker, side, signal, "REJECTED", None, None)
+            self._record_receipt(
+                book,
+                client_order_id,
+                trade_id,
+                ticker,
+                side,
+                signal,
+                "REJECTED",
+                None,
+                None,
+                attest_qty=attest_qty,
+            )
             return {"status": "REJECTED", "order_id": None, "persisted": persisted, "venue_account": None}
-
-        # Receipt book: the venue gets ONE share, whatever the ledger size. That is
-        # why no lane can drain the paper account, cap another lane's exit, or open an
-        # unintended short — and why `guard_sells` no longer has anything to guard.
-        attest_qty = 1
 
         if book is None:
             # No book means no lock. Sending anyway is how one trade gets two orders,
@@ -384,7 +403,7 @@ class AlpacaBroker:
 
         from execution.attestation import session_is_open
 
-        if not session_is_open():
+        if not is_crypto and not session_is_open():
             return self._park_pending_open_order(
                 book=book,
                 client_order_id=client_order_id,
@@ -401,7 +420,18 @@ class AlpacaBroker:
             reason = f"asset {ticker} is not shortable at the venue (preflight)"
             logger.warning("[Alpaca] %s order refused for %s: %s", log_description, ticker, reason)
             persisted = bool(await self._update_trade(trade_id, None, "REJECTED", note=reason))
-            self._record_receipt(book, client_order_id, trade_id, ticker, side, signal, "REJECTED", None, venue_account)
+            self._record_receipt(
+                book,
+                client_order_id,
+                trade_id,
+                ticker,
+                side,
+                signal,
+                "REJECTED",
+                None,
+                venue_account,
+                attest_qty=attest_qty,
+            )
             return {"status": "REJECTED", "order_id": None, "persisted": persisted, "venue_account": venue_account}
 
         # Claim before the order. `client_order_id` is UNIQUE and is the lock: the
@@ -437,10 +467,19 @@ class AlpacaBroker:
             order_id_str = str(order.id) if order.id else None
             persisted = bool(await self._update_trade(trade_id, order_id_str, "SUBMITTED"))
             self._record_receipt(
-                book, client_order_id, trade_id, ticker, side, signal, "SUBMITTED", order_id_str, venue_account
+                book,
+                client_order_id,
+                trade_id,
+                ticker,
+                side,
+                signal,
+                "SUBMITTED",
+                order_id_str,
+                venue_account,
+                attest_qty=attest_qty,
             )
             logger.info(
-                f"[Alpaca] Submitted receipt {log_description} {signal} 1 {ticker} "
+                f"[Alpaca] Submitted receipt {log_description} {signal} {attest_qty} {ticker} "
                 f"to {account} (OrderID: {order_id_str}, ClientOrderID: {client_order_id})"
             )
             return {
@@ -458,7 +497,16 @@ class AlpacaBroker:
                     order_id_str = str(getattr(adopted, "id", "") or "") or None
                     persisted = bool(await self._update_trade(trade_id, order_id_str, "SUBMITTED"))
                     self._record_receipt(
-                        book, client_order_id, trade_id, ticker, side, signal, "SUBMITTED", order_id_str, venue_account
+                        book,
+                        client_order_id,
+                        trade_id,
+                        ticker,
+                        side,
+                        signal,
+                        "SUBMITTED",
+                        order_id_str,
+                        venue_account,
+                        attest_qty=attest_qty,
                     )
                     return {
                         "status": "SUBMITTED",
@@ -471,7 +519,16 @@ class AlpacaBroker:
             logger.warning(f"[Alpaca] {log_description} order {target_status} for {ticker}: {reason}")
             persisted = bool(await self._update_trade(trade_id, None, target_status, note=reason))
             self._record_receipt(
-                book, client_order_id, trade_id, ticker, side, signal, target_status, None, venue_account
+                book,
+                client_order_id,
+                trade_id,
+                ticker,
+                side,
+                signal,
+                target_status,
+                None,
+                venue_account,
+                attest_qty=attest_qty,
             )
             return {
                 "status": target_status,
@@ -483,7 +540,18 @@ class AlpacaBroker:
             reason = _format_alpaca_error(exc)
             logger.exception(f"[Alpaca] Failed to submit {log_description} order for {ticker}")
             persisted = bool(await self._update_trade(trade_id, None, "ERROR", note=reason))
-            self._record_receipt(book, client_order_id, trade_id, ticker, side, signal, "ERROR", None, venue_account)
+            self._record_receipt(
+                book,
+                client_order_id,
+                trade_id,
+                ticker,
+                side,
+                signal,
+                "ERROR",
+                None,
+                venue_account,
+                attest_qty=attest_qty,
+            )
             return {
                 "status": "ERROR",
                 "order_id": None,
@@ -520,6 +588,7 @@ class AlpacaBroker:
         status: str,
         order_id: str | None,
         venue_account: str | None,
+        attest_qty: int | float = 1,
     ) -> None:
         """Upsert the order's receipt row. `attempts` is omitted on purpose: a re-write
         must not reset a counter the retry path already advanced."""
@@ -533,7 +602,7 @@ class AlpacaBroker:
                 "symbol": str(ticker).upper(),
                 "side": "buy" if side == OrderSide.BUY else "sell",
                 "ledger_signal": str(signal).upper(),
-                "attest_qty": 1,
+                "attest_qty": attest_qty,
                 "venue_account": venue_account,
                 "status": status,
                 "kind": "trade",
@@ -621,17 +690,20 @@ class AlpacaBroker:
         self,
         trade_id: UUID | str,
         ticker: str,
-        quantity: int,
+        quantity: int | float,
         signal: str,
         agent_id: str,
         time_in_force: TimeInForce = TimeInForce.DAY,
         guard_sells: bool = True,
     ) -> dict[str, Any]:
-        """Fire-and-forget market order submission to Alpaca (supports DAY and OPG).
+        """Fire-and-forget market order submission to Alpaca (supports DAY, OPG, and GTC for crypto).
 
         Returns the outcome so the caller can record it against the ledger trade:
         ``{"status": SUBMITTED|REJECTED|ERROR|SKIPPED_NO_POSITION|DISABLED, "order_id": str|None}``.
         """
+        effective_tif = (
+            TimeInForce.GTC if ("/" in str(ticker or "") and time_in_force == TimeInForce.DAY) else time_in_force
+        )
         return await self._submit_order(
             trade_id=trade_id,
             ticker=ticker,
@@ -643,10 +715,10 @@ class AlpacaBroker:
                 symbol=ticker,
                 qty=qty,
                 side=side,
-                time_in_force=time_in_force,
+                time_in_force=effective_tif,
                 client_order_id=cid,
             ),
-            log_description=f"market ({time_in_force.value})",
+            log_description=f"market ({effective_tif.value})",
         )
 
     async def cancel_open_orders_for_agent(self, agent_id: str, ticker: str | None = None) -> int:

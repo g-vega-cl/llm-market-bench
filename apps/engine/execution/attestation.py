@@ -118,15 +118,17 @@ def session_is_open(now_utc: datetime | None = None) -> bool:
         return False
 
 
-def _market_request(ticker: str, side: str, qty: int, cid: str) -> Any:
+def _market_request(ticker: str, side: str, qty: int | float, cid: str) -> Any:
     from alpaca.trading.enums import OrderSide, TimeInForce
     from alpaca.trading.requests import MarketOrderRequest
 
+    sym = str(ticker).upper()
+    is_crypto = "/" in sym
     return MarketOrderRequest(
-        symbol=str(ticker).upper(),
-        qty=int(qty),
+        symbol=sym,
+        qty=float(qty) if is_crypto else int(qty),
         side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
-        time_in_force=TimeInForce.DAY,
+        time_in_force=TimeInForce.GTC if is_crypto else TimeInForce.DAY,
         client_order_id=cid,
     )
 
@@ -724,7 +726,9 @@ async def drain_unattested_trades(
             logger.warning("[Alpaca] Unattested drain stopped: past the pre-close deadline")
             break
         ticker = str(trade.get("ticker") or "").upper()
-        if not ticker:
+        if not ticker or "/" in ticker:
+            # 24/7 crypto pairs (e.g. BTC/USD) attest inline via fractional GTC receipts;
+            # the equity NYSE-session sweep (1-share DAY) must never send whole-BTC orders.
             continue
         lane = lane_for_trade(sb_client, trade)
         if lane is None:

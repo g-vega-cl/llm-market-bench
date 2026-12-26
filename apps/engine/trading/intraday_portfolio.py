@@ -9,6 +9,7 @@ Manages the persistent paper portfolio for the live intraday homepage trader:
 """
 
 import asyncio
+import math
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -17,16 +18,26 @@ from core.config import logger
 from core.time_utils import EASTERN_TZ
 
 LIVE_TRADER_OWNER_ID = "live-spy-trader"
+LIVE_BTC_TRADER_OWNER_ID = "live-btc-trader"
+LIVE_BTC_JEV_OWNER_ID = "live-btc-jev"
 INITIAL_PORTFOLIO_CASH = 10000.0
 TARGET_ALLOCATION_PCT = 0.20
+MIN_FRACTIONAL_ORDER_USD = 1.0
+FRACTIONAL_QTY_SCALE = 10**8
+
+
+def is_crypto_ticker(ticker: str) -> bool:
+    """Return True for spot crypto pair symbols like BTC/USD."""
+    return "/" in (ticker or "")
 
 
 def compute_intraday_trade_sizing(
     cash_balance: float,
-    current_shares: int,
+    current_shares: int | float,
     current_price: float,
     action: str,
     target_pct: float = TARGET_ALLOCATION_PCT,
+    fractional: bool = False,
 ) -> dict[str, Any]:
     """Calculate target trade quantity based on 20% portfolio equity cap."""
     action_clean = (action or "HOLD").strip().upper()
@@ -34,25 +45,43 @@ def compute_intraday_trade_sizing(
     if current_price <= 0:
         return {
             "signal": "HOLD",
-            "shares": 0,
+            "shares": 0.0 if fractional else 0,
             "target_equity": cash_balance,
             "target_allocation_dollars": 0.0,
             "current_position_value": 0.0,
             "reason": f"Invalid current price (${current_price:.2f})",
         }
 
-    current_shares = max(0, int(current_shares))
-    current_val = float(current_shares * current_price)
+    held_qty: int | float = max(0.0, float(current_shares)) if fractional else max(0, int(current_shares))
+    current_val = float(held_qty * current_price)
     total_equity = float(cash_balance + current_val)
     target_allocation_dollars = float(total_equity * target_pct)
 
     if action_clean == "BUY":
         if current_val < target_allocation_dollars:
-            dollars_to_allocate = target_allocation_dollars - current_val
+            dollars_to_allocate = min(target_allocation_dollars - current_val, max(0.0, float(cash_balance)))
+            if fractional:
+                qty_to_buy = (
+                    math.floor((dollars_to_allocate / current_price) * FRACTIONAL_QTY_SCALE) / FRACTIONAL_QTY_SCALE
+                )
+                if qty_to_buy > 0 and (qty_to_buy * current_price) >= MIN_FRACTIONAL_ORDER_USD:
+                    return {
+                        "signal": "BUY",
+                        "shares": qty_to_buy,
+                        "target_equity": total_equity,
+                        "target_allocation_dollars": target_allocation_dollars,
+                        "current_position_value": current_val,
+                        "reason": f"Sizing up to {int(target_pct * 100)}% target equity ({qty_to_buy:.6f} units @ ${current_price:,.2f})",
+                    }
+                return {
+                    "signal": "HOLD",
+                    "shares": 0.0,
+                    "target_equity": total_equity,
+                    "target_allocation_dollars": target_allocation_dollars,
+                    "current_position_value": current_val,
+                    "reason": "Target allocation reached or gap below minimum order size",
+                }
             shares_to_buy = int(dollars_to_allocate // current_price)
-            max_affordable = int(cash_balance // current_price) if cash_balance > 0 else 0
-            shares_to_buy = min(shares_to_buy, max_affordable)
-
             if shares_to_buy > 0:
                 return {
                     "signal": "BUY",
@@ -72,7 +101,7 @@ def compute_intraday_trade_sizing(
             }
         return {
             "signal": "HOLD",
-            "shares": 0,
+            "shares": 0.0 if fractional else 0,
             "target_equity": total_equity,
             "target_allocation_dollars": target_allocation_dollars,
             "current_position_value": current_val,
@@ -80,27 +109,29 @@ def compute_intraday_trade_sizing(
         }
 
     if action_clean == "SELL":
-        if current_shares > 0:
+        if held_qty > 0:
+            sell_qty: int | float = round(float(held_qty), 8) if fractional else int(held_qty)
+            unit_label = f"{sell_qty:.6f} units" if fractional else f"{sell_qty} shares"
             return {
                 "signal": "SELL",
-                "shares": current_shares,
+                "shares": sell_qty,
                 "target_equity": total_equity,
                 "target_allocation_dollars": 0.0,
                 "current_position_value": current_val,
-                "reason": f"Liquidating 100% position ({current_shares} shares @ ${current_price:.2f})",
+                "reason": f"Liquidating 100% position ({unit_label} @ ${current_price:.2f})",
             }
         return {
             "signal": "HOLD",
-            "shares": 0,
+            "shares": 0.0 if fractional else 0,
             "target_equity": total_equity,
             "target_allocation_dollars": 0.0,
             "current_position_value": 0.0,
-            "reason": "No SPY shares currently held to sell",
+            "reason": "No position currently held to sell",
         }
 
     return {
         "signal": "HOLD",
-        "shares": 0,
+        "shares": 0.0 if fractional else 0,
         "target_equity": total_equity,
         "target_allocation_dollars": target_allocation_dollars,
         "current_position_value": current_val,
@@ -169,7 +200,7 @@ def get_live_trader_position(
     return {"portfolio_id": portfolio_id, "ticker": ticker, "quantity": 0, "average_cost_basis": 0.0}
 
 
-def _broker_position_note(broker: Any, ticker: str, quantity: int, signal: str) -> str | None:
+def _broker_position_note(broker: Any, ticker: str, quantity: int | float, signal: str) -> str | None:
     """Flag a SELL the broker cannot cover, without changing what gets submitted.
 
     Uses `try_get_alpaca_position`, which distinguishes "flat" from "could not
@@ -205,7 +236,7 @@ async def _mirror_to_alpaca(
     broker: Any,
     trade_id: str | None,
     ticker: str,
-    quantity: int,
+    quantity: int | float,
     signal: str,
     owner_id: str,
 ) -> tuple[str | None, str | None]:
@@ -275,8 +306,10 @@ async def execute_intraday_portfolio_turn(
     ticker: str = "SPY",
     owner_id: str = LIVE_TRADER_OWNER_ID,
     target_pct: float = TARGET_ALLOCATION_PCT,
+    fractional: bool | None = None,
 ) -> dict[str, Any]:
     """Execute intraday portfolio turn with 20% target allocation rules."""
+    use_fractional = is_crypto_ticker(ticker) if fractional is None else fractional
     portfolio = get_or_create_live_trader_portfolio(sb_client, owner_id=owner_id)
     portfolio_id = str(portfolio.get("id", "live-trader-portfolio-id"))
 
@@ -290,9 +323,13 @@ async def execute_intraday_portfolio_turn(
 
     raw_shares = position_record.get("quantity")
     try:
-        current_shares = int(raw_shares) if raw_shares is not None else 0
+        current_shares: int | float = (
+            float(raw_shares)
+            if (raw_shares is not None and use_fractional)
+            else (int(float(raw_shares)) if raw_shares is not None else (0.0 if use_fractional else 0))
+        )
     except (TypeError, ValueError):
-        current_shares = 0
+        current_shares = 0.0 if use_fractional else 0
 
     raw_basis = position_record.get("average_cost_basis")
     try:
@@ -354,6 +391,7 @@ async def execute_intraday_portfolio_turn(
         current_price=current_price,
         action=action,
         target_pct=target_pct,
+        fractional=use_fractional,
     )
 
     trade_signal = sizing["signal"]
@@ -394,9 +432,13 @@ async def execute_intraday_portfolio_turn(
             if rpc_payload.get("cash_balance") is not None:
                 cash_balance = float(rpc_payload["cash_balance"])
             if rpc_payload.get("position_quantity") is not None:
-                current_shares = int(rpc_payload["position_quantity"])
+                current_shares = (
+                    float(rpc_payload["position_quantity"])
+                    if use_fractional
+                    else int(float(rpc_payload["position_quantity"]))
+                )
             elif trade_signal == "SELL":
-                current_shares = 0
+                current_shares = 0.0 if use_fractional else 0
             if rpc_payload.get("position_avg_cost") is not None:
                 cost_basis = float(rpc_payload["position_avg_cost"])
             elif trade_signal == "SELL":

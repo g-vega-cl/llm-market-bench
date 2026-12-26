@@ -25,6 +25,7 @@ FIRECRAWL_NEWS_QUERIES: tuple[str, ...] = (
     "Federal Reserve rate decision macro outlook",
     "US inflation CPI PCE economic release",
     "corporate earnings guidance S&P 500",
+    "Bitcoin BTC crypto market catalyst ETF flows today",
 )
 
 

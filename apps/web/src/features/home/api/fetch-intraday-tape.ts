@@ -31,6 +31,20 @@ export interface MarketFeelingRecord {
     trades_summary?: unknown;
 }
 
+export type LiveTraderAsset = 'SPY' | 'BTC/USD';
+
+export interface JevStanceSnapshot {
+    owner_id?: string;
+    model_used?: string;
+    action: 'BUY' | 'SELL' | 'HOLD';
+    conviction: number;
+    probabilities?: Record<string, number>;
+    thought: string;
+    order_id?: string | null;
+    alpaca_status?: string | null;
+    portfolio?: LiveTraderPortfolioSummary;
+}
+
 export interface IntradayPayload {
     buys?: number;
     sells?: number;
@@ -39,6 +53,7 @@ export interface IntradayPayload {
     memories_consulted?: string[];
     bars?: CandlestickBar[];
     portfolio?: LiveTraderPortfolioSummary;
+    jev_stance?: JevStanceSnapshot | null;
 }
 
 export function filterLastBars(
@@ -189,11 +204,13 @@ export function buildAgentState(
             payload?.memories_consulted ||
             (feeling?.primary_concern ? [feeling.primary_concern] : []),
         portfolio: payload?.portfolio,
+        jevStance: payload?.jev_stance ?? undefined,
     };
 }
 
 export async function fetchLatestIntradayBars(
     marketFeeling: MarketFeelingRecord | null,
+    ticker: LiveTraderAsset = 'SPY',
 ): Promise<CandlestickBar[]> {
     const directPayload = (marketFeeling?.trades_summary as IntradayPayload | null) ?? null;
     const directBars = filterLastBars(directPayload?.bars, 60);
@@ -205,6 +222,7 @@ export async function fetchLatestIntradayBars(
         const { data } = await db
             .from('market_feeling')
             .select('trades_summary')
+            .eq('ticker', ticker)
             .not('trades_summary->bars', 'is', null)
             .order('created_at', { ascending: false })
             .limit(1);
@@ -217,6 +235,7 @@ export async function fetchLatestIntradayBars(
 }
 
 export interface LiveTapeSnapshot {
+    ticker?: LiveTraderAsset;
     bars: CandlestickBar[];
     agentState: LiveAgentState | null;
     isMarketOpen: boolean;
@@ -225,8 +244,17 @@ export interface LiveTapeSnapshot {
 
 let cachedLiveSpyTraderPortfolioId: string | null = null;
 
-export const fetchLiveIntradayTape = createServerFn({ method: 'GET' }).handler(
-    async (): Promise<LiveTapeSnapshot> => {
+export const fetchLiveIntradayTape = createServerFn({ method: 'GET' })
+    .validator((input?: { ticker?: string }) => {
+        const raw = (input?.ticker ?? 'SPY').toUpperCase();
+        const ticker: LiveTraderAsset =
+            raw === 'BTC' || raw === 'BTC/USD' || raw === 'BTCUSD' ? 'BTC/USD' : 'SPY';
+        return { ticker };
+    })
+    .handler(async ({ data: input }): Promise<LiveTapeSnapshot> => {
+        const ticker: LiveTraderAsset = input?.ticker ?? 'SPY';
+        const ownerId = ticker === 'BTC/USD' ? 'live-btc-trader' : 'live-spy-trader';
+        const isOpen = ticker === 'BTC/USD' ? true : isRegularMarketHours();
         try {
             const { getDbServerClient } = await import('~/lib/db');
             const db = getDbServerClient();
@@ -235,6 +263,8 @@ export const fetchLiveIntradayTape = createServerFn({ method: 'GET' }).handler(
                 .select(
                     'market_direction, why_explanation, sentiment_label, sentiment_emoji, confidence_score, primary_concern, secondary_concern, model_used, created_at, trades_summary',
                 )
+                .eq('ticker', ticker)
+                .eq('owner_id', ownerId)
                 .not('trades_summary->bars', 'is', null)
                 .order('created_at', { ascending: false })
                 .limit(1);
@@ -246,24 +276,25 @@ export const fetchLiveIntradayTape = createServerFn({ method: 'GET' }).handler(
 
             const sessionDate =
                 bars.length > 0 ? getEasternDate(bars[bars.length - 1].time) : getEasternDate();
-            const trades = await fetchTodayLiveTraderTrades('live-spy-trader', sessionDate);
+            const trades = await fetchTodayLiveTraderTrades(ownerId, sessionDate);
 
             return {
+                ticker,
                 bars,
                 agentState,
-                isMarketOpen: isRegularMarketHours(),
+                isMarketOpen: isOpen,
                 trades,
             };
         } catch {
             return {
+                ticker,
                 bars: [],
                 agentState: null,
-                isMarketOpen: isRegularMarketHours(),
+                isMarketOpen: isOpen,
                 trades: [],
             };
         }
-    },
-);
+    });
 
 export async function fetchTodayLiveTraderTrades(
     ownerId = 'live-spy-trader',

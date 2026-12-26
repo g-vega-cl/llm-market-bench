@@ -11,6 +11,7 @@ import {
     fetchTodayLiveTraderTrades,
     type IntradayPayload,
     isRegularMarketHours,
+    type LiveTraderAsset,
     type MarketFeelingRecord,
 } from '~/features/home/api/fetch-intraday-tape';
 import { useWindowFocusRefresh } from '~/features/home/hooks/useWindowFocusRefresh';
@@ -139,17 +140,21 @@ function buildFeelingSummary(feeling: MarketFeelingRecord | null, payload: Intra
 
 const getLiveTraderData = createServerFn({ method: 'GET' }).handler(
     async (): Promise<HomePageData> => {
-        const [marketFeeling, portfoliosData, barometer] = await Promise.all([
-            fetchLatestMarketFeeling(),
+        const [marketFeeling, btcFeeling, portfoliosData, barometer] = await Promise.all([
+            fetchLatestMarketFeeling('SPY', 'live-spy-trader'),
+            fetchLatestMarketFeeling('BTC/USD', 'live-btc-trader'),
             fetchAllActivePortfolioPerformance(7),
             fetchLatestMarketBarometer(),
         ]);
 
         const isMarketOpen = isRegularMarketHours();
         const tradesPayload = (marketFeeling?.trades_summary as IntradayPayload | null) ?? null;
-        const [bars, trades, benchmarkRecord] = await Promise.all([
-            fetchLatestIntradayBars(marketFeeling),
+        const btcPayload = (btcFeeling?.trades_summary as IntradayPayload | null) ?? null;
+        const [bars, trades, btcBars, btcTrades, benchmarkRecord] = await Promise.all([
+            fetchLatestIntradayBars(marketFeeling, 'SPY'),
             fetchTodayLiveTraderTrades('live-spy-trader'),
+            fetchLatestIntradayBars(btcFeeling, 'BTC/USD'),
+            fetchTodayLiveTraderTrades('live-btc-trader'),
             fetchBenchmarkHistory(['SPY'], portfoliosData.startDate, portfoliosData.endDate),
         ]);
         const benchmarkData = benchmarkRecord.SPY || [];
@@ -183,6 +188,12 @@ const getLiveTraderData = createServerFn({ method: 'GET' }).handler(
             bars,
             trades,
             agentState: buildAgentState(marketFeeling, tradesPayload),
+            btc: {
+                bars: btcBars,
+                trades: btcTrades,
+                agentState: buildAgentState(btcFeeling, btcPayload),
+                isMarketOpen: true,
+            },
             isMarketOpen,
             feeling: buildFeelingSummary(marketFeeling, tradesPayload),
             barometer,
@@ -191,13 +202,17 @@ const getLiveTraderData = createServerFn({ method: 'GET' }).handler(
 );
 
 export const Route = createFileRoute('/live-trader')({
+    validateSearch: (search: Record<string, unknown>): { asset?: 'spy' | 'btc' } => {
+        const raw = typeof search.asset === 'string' ? search.asset.toLowerCase() : undefined;
+        return raw === 'btc' ? { asset: 'btc' } : raw === 'spy' ? { asset: 'spy' } : {};
+    },
     loader: async () => await getLiveTraderData(),
     head: () => ({
         meta: [
             ...seo({
-                title: 'Live Trader Desk: agent tape, portfolios, and S&P benchmark | Benchify',
+                title: 'Live Trader Desk: SPY & 24/7 BTC agent tape | Benchify',
                 description:
-                    'The 24/7 autonomous SPY trader tape, active agent portfolios, and the S&P 500 benchmark this site is measured against.',
+                    'Autonomous SPY and 24/7 BTC live traders (auto-go + Jev), active agent portfolios, and S&P 500 benchmark.',
             }),
         ],
     }),
@@ -206,9 +221,20 @@ export const Route = createFileRoute('/live-trader')({
 
 export function RouteComponent() {
     const data = Route.useLoaderData();
+    const search = Route.useSearch();
     const context = Route.useRouteContext();
     const router = useRouter();
+    const navigate = Route.useNavigate();
     const posthog = usePostHog();
+
+    const activeTicker: LiveTraderAsset = search.asset === 'btc' ? 'BTC/USD' : 'SPY';
+
+    const handleTickerChange = (next: LiveTraderAsset) => {
+        navigate({
+            search: (prev) => ({ ...prev, asset: next === 'BTC/USD' ? 'btc' : 'spy' }),
+            replace: true,
+        });
+    };
 
     useWindowFocusRefresh({
         onRefresh: () => {
@@ -217,5 +243,14 @@ export function RouteComponent() {
         posthog,
     });
 
-    return <HomePage data={{ ...data, currentUser: context?.user ?? null }} />;
+    return (
+        <HomePage
+            data={{
+                ...data,
+                activeTicker,
+                currentUser: context?.user ?? null,
+            }}
+            onTickerChange={handleTickerChange}
+        />
+    );
 }

@@ -512,8 +512,8 @@ def test_store_clock_ignores_reddit_rows_for_news() -> None:
 
 
 def test_query_set_and_lane_quotas_are_pinned() -> None:
-    """D2/D4: nine themes and the 750/50/200 split are the decision, not an accident."""
-    assert len(monid_news.NEWS_QUERIES) == 9
+    """D2/D4: ten themes (9 macro + Bitcoin) and the 750/50/200 split are pinned."""
+    assert len(monid_news.NEWS_QUERIES) == 10
     assert monid_news.LANE_QUOTAS == {
         monid_news.LANE_NEWS: 750,
         monid_news.LANE_REDDIT: 50,

@@ -1,0 +1,202 @@
+"""Hermetic unit tests for 24/7 dual BTC live trader (auto-go + Jev) and BTC SSE channel."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from trading.live_btc_agent import (
+    BTC_TICKER,
+    classify_btc_with_jev,
+    execute_live_btc_step,
+)
+from trading.tape_stream import TapeBroadcaster, start_tape_server
+
+
+@pytest.mark.asyncio
+async def test_classify_btc_with_jev_parses_choice_and_probabilities():
+    mock_resp = MagicMock(status_code=200)
+    mock_resp.json.return_value = {
+        "answers": {
+            "action": {
+                "choice": "BUY",
+                "confidence": 0.76,
+                "probabilities": {"BUY": 0.76, "HOLD": 0.18, "SELL": 0.06},
+            }
+        }
+    }
+
+    with patch("trading.live_btc_agent.post_decisions", new_callable=AsyncMock, return_value=mock_resp):
+        result = await classify_btc_with_jev(
+            state={"ticker": BTC_TICKER, "price": 49500.0},
+            api_key="test-or-key",
+        )
+
+    assert result["action"] == "BUY"
+    assert result["conviction"] == 76
+    assert result["probabilities"]["BUY"] == pytest.approx(0.76)
+    assert "76% BUY" in result["thought"]
+
+
+@pytest.mark.asyncio
+async def test_classify_btc_with_jev_defaults_to_hold_without_api_key():
+    with patch("trading.live_btc_agent.OPENROUTER_API_KEY", ""):
+        result = await classify_btc_with_jev(state={"ticker": BTC_TICKER}, api_key="")
+
+    assert result["action"] == "HOLD"
+    assert result["conviction"] == 50
+
+
+@pytest.mark.asyncio
+async def test_execute_live_btc_step_runs_auto_go_and_jev_dual_portfolios():
+    bars = [
+        {
+            "time": f"2026-12-26T03:{m:02d}:00+00:00",
+            "open": 49400.0 + m,
+            "high": 49450.0 + m,
+            "low": 49390.0 + m,
+            "close": 49420.0 + m,
+            "volume": 0.5,
+        }
+        for m in range(20)
+    ]
+    feeling_inserts: list[dict] = []
+
+    mock_sb = MagicMock()
+
+    def _table_router(name: str):
+        tbl = MagicMock()
+        if name == "market_feeling":
+
+            def _capture(row: dict):
+                feeling_inserts.append(row)
+                res = MagicMock()
+                res.execute.return_value = MagicMock(data=[row])
+                return res
+
+            tbl.insert.side_effect = _capture
+        return tbl
+
+    mock_sb.table.side_effect = _table_router
+
+    portfolio_calls: list[dict] = []
+
+    async def _fake_exec_turn(**kwargs):
+        portfolio_calls.append(kwargs)
+        return {
+            "status": "EXECUTED" if kwargs["action"] != "HOLD" else "NO_OP",
+            "owner_id": kwargs["owner_id"],
+            "signal": kwargs["action"],
+            "shares": 0.04 if kwargs["action"] == "BUY" else 0.0,
+            "price": kwargs["current_price"],
+            "cash_balance": 8000.0,
+            "total_equity": 10000.0,
+            "position_shares": 0.04 if kwargs["action"] == "BUY" else 0.0,
+            "position_cost_basis": kwargs["current_price"],
+            "position_market_value": 2000.0,
+            "unrealized_pnl": 0.0,
+            "realized_pnl": 0.0,
+            "order_id": f"ord-{kwargs['owner_id']}",
+            "alpaca_status": "SUBMITTED",
+            "trade_id": f"trd-{kwargs['owner_id']}",
+        }
+
+    with (
+        patch("trading.live_btc_agent.fetch_crypto_intraday_bars", new_callable=AsyncMock, return_value=bars),
+        patch("trading.live_btc_agent.aggregate_crypto_news", new_callable=AsyncMock, return_value=[]),
+        patch("trading.live_btc_agent.persist_intraday_news", new_callable=AsyncMock),
+        patch("trading.live_btc_agent.recent_community_claims", new_callable=AsyncMock, return_value=[]),
+        patch("trading.live_btc_agent.retrieve_read_only_market_data", new_callable=AsyncMock, return_value={}),
+        patch("trading.live_btc_agent.format_read_only_grounding", return_value=""),
+        patch(
+            "trading.live_btc_agent.get_or_create_live_trader_portfolio",
+            side_effect=lambda _sb, owner_id: {"id": f"pid-{owner_id}", "owner_id": owner_id, "cash_balance": 10000.0},
+        ),
+        patch(
+            "trading.live_btc_agent.get_live_trader_position",
+            return_value={"quantity": 0.0, "average_cost_basis": 0.0},
+        ),
+        patch(
+            "trading.live_btc_agent.query_multi_tier_llm_raw",
+            new_callable=AsyncMock,
+            return_value={
+                "content": json.dumps(
+                    {
+                        "action": "BUY",
+                        "conviction": 78,
+                        "thought": "BTC reclaiming VWAP on steady bid.",
+                        "allocation_pct": 20,
+                        "memories_consulted": [],
+                    }
+                ),
+                "reasoning": "Tape rising cleanly.",
+                "reasoning_tokens": 42,
+            },
+        ),
+        patch(
+            "trading.live_btc_agent.classify_btc_with_jev",
+            new_callable=AsyncMock,
+            return_value={
+                "action": "HOLD",
+                "conviction": 61,
+                "probabilities": {"BUY": 0.31, "HOLD": 0.61, "SELL": 0.08},
+                "thought": "Jev BTC/USD classification: HOLD (61% HOLD / 31% BUY / 8% SELL).",
+            },
+        ),
+        patch("trading.live_btc_agent.execute_intraday_portfolio_turn", side_effect=_fake_exec_turn),
+    ):
+        result = await execute_live_btc_step(
+            alpaca_crypto_client=MagicMock(),
+            alpaca_broker=MagicMock(),
+            sb_client=mock_sb,
+        )
+
+    assert result["ticker"] == BTC_TICKER
+    assert result["action"] == "BUY"
+    assert result["jev_stance"]["action"] == "HOLD"
+    assert {c["owner_id"] for c in portfolio_calls} == {"live-btc-trader", "live-btc-jev"}
+    assert all(c["is_market_open"] is True and c["fractional"] is True for c in portfolio_calls)
+    assert len(feeling_inserts) == 2
+    assert {row["owner_id"] for row in feeling_inserts} == {"live-btc-trader", "live-btc-jev"}
+    assert all(row["ticker"] == BTC_TICKER for row in feeling_inserts)
+
+
+@pytest.mark.asyncio
+async def test_sse_stream_isolates_btc_and_spy_channels():
+    broadcaster = TapeBroadcaster()
+    broadcaster.publish_bars(
+        [{"time": "2026-12-26T03:00:00Z", "open": 580.0, "high": 581.0, "low": 579.0, "close": 580.5, "volume": 100.0}],
+        ticker="SPY",
+    )
+    broadcaster.publish_bars(
+        [
+            {
+                "time": "2026-12-26T03:00:00Z",
+                "open": 49500.0,
+                "high": 49550.0,
+                "low": 49480.0,
+                "close": 49520.0,
+                "volume": 0.4,
+            }
+        ],
+        ticker="BTC/USD",
+    )
+
+    server, port = await start_tape_server(broadcaster, host="127.0.0.1", port=0)
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(b"GET /api/tape/stream?ticker=BTC/USD HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        await writer.drain()
+        raw = await asyncio.wait_for(reader.read(4096), timeout=2.0)
+        text = raw.decode("utf-8", errors="replace")
+        assert "event: snapshot" in text
+        assert "49520.0" in text
+        assert "580.5" not in text
+        writer.close()
+        await writer.wait_closed()
+    finally:
+        server.close()
+        await server.wait_closed()

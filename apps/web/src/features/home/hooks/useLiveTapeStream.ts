@@ -1,9 +1,14 @@
 import * as React from 'react';
-import { fetchLiveIntradayTape, mergeIncomingBar } from '../api/fetch-intraday-tape';
+import {
+    fetchLiveIntradayTape,
+    type LiveTraderAsset,
+    mergeIncomingBar,
+} from '../api/fetch-intraday-tape';
 import type { LiveAgentState } from '../components/LiveAgentConsole';
 import type { CandlestickBar, ChartTradeMarker } from '../components/SPYCandlestickChart';
 
 export interface UseLiveTapeStreamOptions {
+    ticker?: LiveTraderAsset;
     initialBars?: CandlestickBar[];
     initialTrades?: ChartTradeMarker[];
     initialAgentState?: LiveAgentState;
@@ -59,22 +64,27 @@ function setupStreamListeners(es: EventSource, listeners: StreamListeners) {
     });
 }
 
-function getDefaultStreamUrl(): string {
-    if (typeof window !== 'undefined' && import.meta.env.VITE_ARCHIVE_DB_URL) {
-        const base = import.meta.env.VITE_ARCHIVE_DB_URL.replace(/\/$/, '');
-        return `${base}/api/tape/stream`;
-    }
-    return '/api/tape/stream';
+function getDefaultStreamUrl(ticker: LiveTraderAsset = 'SPY'): string {
+    const base =
+        typeof window !== 'undefined' && import.meta.env.VITE_ARCHIVE_DB_URL
+            ? `${import.meta.env.VITE_ARCHIVE_DB_URL.replace(/\/$/, '')}/api/tape/stream`
+            : '/api/tape/stream';
+    return ticker === 'SPY' ? base : `${base}?ticker=${encodeURIComponent(ticker)}`;
 }
 
+const EMPTY_BARS: CandlestickBar[] = [];
+const EMPTY_TRADES: ChartTradeMarker[] = [];
+
 export function useLiveTapeStream({
-    initialBars = [],
-    initialTrades = [],
+    ticker = 'SPY',
+    initialBars = EMPTY_BARS,
+    initialTrades = EMPTY_TRADES,
     initialAgentState,
     isMarketOpen = true,
-    streamUrl = getDefaultStreamUrl(),
+    streamUrl,
     onRefreshTape,
 }: UseLiveTapeStreamOptions) {
+    const resolvedStreamUrl = streamUrl ?? getDefaultStreamUrl(ticker);
     const [bars, setBars] = React.useState<CandlestickBar[]>(initialBars);
     const [trades, setTrades] = React.useState<ChartTradeMarker[]>(initialTrades);
     const [agentState, setAgentState] = React.useState<LiveAgentState | undefined>(
@@ -83,15 +93,34 @@ export function useLiveTapeStream({
     const [isStreaming, setIsStreaming] = React.useState(false);
     const [isRefreshing, setIsRefreshing] = React.useState(false);
     const eventSourceRef = React.useRef<EventSource | null>(null);
-    const hasInitialFetchedRef = React.useRef(false);
+    const hasInitialFetchedRef = React.useRef<string | null>(null);
+    const prevTickerRef = React.useRef<LiveTraderAsset>(ticker);
 
-    // Initial CSR fetch if initialBars was empty
+    const requestTape = React.useCallback(
+        () =>
+            ticker === 'SPY'
+                ? fetchLiveIntradayTape()
+                : fetchLiveIntradayTape({ data: { ticker } }),
+        [ticker],
+    );
+
+    // Reset state when switching tickers (SPY <-> BTC/USD)
+    React.useEffect(() => {
+        if (prevTickerRef.current !== ticker) {
+            prevTickerRef.current = ticker;
+            setBars(initialBars);
+            setTrades(initialTrades);
+            setAgentState(initialAgentState);
+        }
+    }, [ticker, initialBars, initialTrades, initialAgentState]);
+
+    // Sync initial bars / fetch if empty for current ticker
     React.useEffect(() => {
         if (initialBars.length > 0) {
             setBars(initialBars);
-        } else if (!hasInitialFetchedRef.current) {
-            hasInitialFetchedRef.current = true;
-            fetchLiveIntradayTape()
+        } else if (hasInitialFetchedRef.current !== ticker) {
+            hasInitialFetchedRef.current = ticker;
+            requestTape()
                 .then((snapshot) => {
                     if (snapshot.bars && snapshot.bars.length > 0) {
                         setBars(snapshot.bars);
@@ -105,7 +134,7 @@ export function useLiveTapeStream({
                 })
                 .catch(() => {});
         }
-    }, [initialBars]);
+    }, [initialBars, ticker, requestTape]);
 
     React.useEffect(() => {
         if (initialTrades.length > 0) {
@@ -124,7 +153,7 @@ export function useLiveTapeStream({
         try {
             setIsRefreshing(true);
             if (onRefreshTape) onRefreshTape();
-            const snapshot = await fetchLiveIntradayTape();
+            const snapshot = await requestTape();
             if (snapshot.bars && snapshot.bars.length > 0) {
                 setBars(snapshot.bars);
             }
@@ -139,7 +168,7 @@ export function useLiveTapeStream({
         } finally {
             setIsRefreshing(false);
         }
-    }, [onRefreshTape]);
+    }, [onRefreshTape, requestTape]);
 
     // SSE connection with Page Visibility sleep guard
     React.useEffect(() => {
@@ -153,7 +182,7 @@ export function useLiveTapeStream({
             if (es) es.close();
 
             try {
-                es = new EventSource(streamUrl);
+                es = new EventSource(resolvedStreamUrl);
                 eventSourceRef.current = es;
 
                 setupStreamListeners(es, {
@@ -221,7 +250,7 @@ export function useLiveTapeStream({
             disconnect();
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
-    }, [isMarketOpen, streamUrl]);
+    }, [isMarketOpen, resolvedStreamUrl]);
 
     return {
         bars,

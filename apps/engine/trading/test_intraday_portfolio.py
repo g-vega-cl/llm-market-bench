@@ -138,7 +138,8 @@ def _build_sb_client(cash: float = 10000.0, shares: int | None = None):
 
     def _rpc_router(fn_name: str, params: dict):
         assert fn_name == "execute_portfolio_trade"
-        qty = int(params["p_quantity"])
+        raw_qty = params["p_quantity"]
+        qty = float(raw_qty) if isinstance(raw_qty, float) else int(raw_qty)
         price = float(params["p_price"])
         sig = params["p_signal"]
         if sig == "BUY":
@@ -166,7 +167,7 @@ def _build_sb_client(cash: float = 10000.0, shares: int | None = None):
 
     mock_sb.rpc.side_effect = _rpc_router
 
-    return mock_sb, {"trades": mock_trades_table, "positions": mock_pos_table}
+    return mock_sb, {"trades": mock_trades_table, "positions": mock_pos_table, "rpc": mock_sb.rpc}
 
 
 def _broker(result: dict | None = None):
@@ -380,3 +381,54 @@ async def test_unknown_broker_position_is_not_recorded_as_mismatch():
 
     notes = [call.args[0].get("alpaca_note") for call in mocks["trades"].update.call_args_list if call.args]
     assert not any(notes), f"unexpected mismatch note from an unreadable position: {notes}"
+
+
+def test_compute_trade_sizing_fractional_btc_buy_and_sell():
+    """Fractional sizing allocates 20% equity in BTC instead of rounding to 0."""
+    buy = compute_intraday_trade_sizing(
+        cash_balance=10000.0,
+        current_shares=0.0,
+        current_price=50000.0,
+        action="BUY",
+        target_pct=0.20,
+        fractional=True,
+    )
+    assert buy["signal"] == "BUY"
+    assert buy["shares"] == pytest.approx(0.04, rel=1e-6)
+
+    sell = compute_intraday_trade_sizing(
+        cash_balance=8000.0,
+        current_shares=0.04,
+        current_price=51000.0,
+        action="SELL",
+        target_pct=0.20,
+        fractional=True,
+    )
+    assert sell["signal"] == "SELL"
+    assert sell["shares"] == pytest.approx(0.04, rel=1e-6)
+
+
+@pytest.mark.asyncio
+async def test_execute_intraday_portfolio_turn_fractional_btc():
+    """BTC/USD turn executes fractional NUMERIC quantity and preserves float position."""
+    mock_sb, mocks = _build_sb_client(cash=10000.0, shares=None)
+    broker = _broker({"status": "SUBMITTED", "order_id": "alpaca-btc-1"})
+
+    summary = await execute_intraday_portfolio_turn(
+        sb_client=mock_sb,
+        action="BUY",
+        current_price=50000.0,
+        is_market_open=True,
+        alpaca_broker=broker,
+        ticker="BTC/USD",
+        owner_id="live-btc-trader",
+        fractional=True,
+    )
+
+    assert summary["status"] == "EXECUTED"
+    assert summary["shares"] == pytest.approx(0.04, rel=1e-6)
+    assert summary["position_shares"] == pytest.approx(0.04, rel=1e-6)
+    rpc_args = mocks["rpc"].call_args[0][1]
+    assert rpc_args["p_ticker"] == "BTC/USD"
+    assert rpc_args["p_quantity"] == pytest.approx(0.04, rel=1e-6)
+    broker.submit_market_order.assert_awaited_once()

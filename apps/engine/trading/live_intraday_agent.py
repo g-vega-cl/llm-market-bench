@@ -36,6 +36,7 @@ from trading.intraday_llm import (
 )
 from trading.intraday_news_store import persist_intraday_news
 from trading.intraday_portfolio import (
+    LIVE_TRADER_OWNER_ID,
     execute_intraday_portfolio_turn,
     get_live_trader_position,
     get_or_create_live_trader_portfolio,
@@ -303,6 +304,8 @@ async def execute_intraday_agent_step(
 
     try:
         feeling_insert = {
+            "ticker": ticker,
+            "owner_id": LIVE_TRADER_OWNER_ID,
             "sentiment_label": sentiment_label,
             "sentiment_emoji": "⚡",
             "confidence_score": int(decision.get("conviction", 50)),

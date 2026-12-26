@@ -15,6 +15,8 @@
   },
   "JEV_MODEL": "~typesafe/jev-latest",
   "LIVE_TRADER_OWNER_ID": "live-spy-trader",
+  "LIVE_BTC_TRADER_OWNER_ID": "live-btc-trader",
+  "LIVE_BTC_JEV_OWNER_ID": "live-btc-jev",
   "AUTORESEARCH_EXPERIMENT_OWNER_IDS": [
     "gemini-3.5-flash-lite",
     "MiniMax-M3.1-Flash",

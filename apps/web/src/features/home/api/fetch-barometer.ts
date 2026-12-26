@@ -81,32 +81,39 @@ export async function fetchMarketBarometerForDate(date: string): Promise<MarketB
     }
 }
 
-let cachedMarketFeeling: MarketFeeling | null = null;
+const cachedMarketFeelings = new Map<string, MarketFeeling>();
 
 /**
- * Fetches the latest market feeling snapshot with last-known good fallback.
+ * Fetches the latest market feeling snapshot for a ticker/owner with last-known good fallback.
  */
-export async function fetchLatestMarketFeeling(): Promise<MarketFeeling | null> {
+export async function fetchLatestMarketFeeling(
+    ticker = 'SPY',
+    ownerId?: string,
+): Promise<MarketFeeling | null> {
+    const cacheKey = `${ticker}::${ownerId ?? '*'}`;
     try {
         const db = getDbServerClient();
-        const { data, error } = await db
-            .from('market_feeling')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .limit(1);
+        let query = db.from('market_feeling').select('*').eq('ticker', ticker);
+        if (ownerId) {
+            query = query.eq('owner_id', ownerId);
+        }
+        const { data, error } = await query.order('created_at', { ascending: false }).limit(1);
 
         if (error) {
-            console.error('Error fetching latest market feeling:', error);
-            return cachedMarketFeeling;
+            console.error(`Error fetching latest market feeling (${cacheKey}):`, error);
+            return cachedMarketFeelings.get(cacheKey) ?? null;
         }
 
         const feeling = (data?.[0] || null) as MarketFeeling | null;
         if (feeling) {
-            cachedMarketFeeling = feeling;
+            cachedMarketFeelings.set(cacheKey, feeling);
         }
-        return feeling ?? cachedMarketFeeling;
+        return feeling ?? cachedMarketFeelings.get(cacheKey) ?? null;
     } catch (err) {
-        console.warn('Network or database timeout fetching latest market feeling:', err);
-        return cachedMarketFeeling;
+        console.warn(
+            `Network or database timeout fetching latest market feeling (${cacheKey}):`,
+            err,
+        );
+        return cachedMarketFeelings.get(cacheKey) ?? null;
     }
 }

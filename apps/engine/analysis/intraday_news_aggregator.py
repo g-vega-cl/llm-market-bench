@@ -187,13 +187,20 @@ def is_scheduled_macro_release(item: dict[str, Any]) -> bool:
     return "actual" in headline and "pending" not in headline
 
 
-async def fetch_polygon_news(http_client: httpx.AsyncClient, api_key: str, limit: int = 10) -> list[dict[str, Any]]:
-    """Fetch reference market news from Polygon."""
+async def fetch_polygon_news(
+    http_client: httpx.AsyncClient,
+    api_key: str,
+    limit: int = 10,
+    ticker: str | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch reference market news from Polygon (optional ticker filter, e.g. 'BTC')."""
     if not api_key:
         return []
 
     url = "https://api.polygon.io/v2/reference/news"
-    params = {"apiKey": api_key, "limit": limit, "order": "desc"}
+    params: dict[str, Any] = {"apiKey": api_key, "limit": limit, "order": "desc"}
+    if ticker:
+        params["ticker"] = ticker.upper().strip()
     try:
         resp = await http_client.get(url, params=params)
         if resp.status_code != 200:
@@ -285,6 +292,100 @@ async def fetch_fmp_news(
         return []
 
 
+async def fetch_fmp_crypto_news(
+    http_client: httpx.AsyncClient, api_key: str, symbols: str = "BTCUSD", limit: int = 10
+) -> list[dict[str, Any]]:
+    """Fetch cryptocurrency news from FMP stable crypto endpoint."""
+    if not api_key:
+        return []
+
+    url = "https://financialmodelingprep.com/stable/news/crypto"
+    params = {"symbols": symbols, "limit": limit, "apikey": api_key}
+    try:
+        resp = await http_client.get(url, params=params)
+        if resp.status_code != 200:
+            logger.warning(f"FMP crypto news returned HTTP {resp.status_code}: {resp.text[:120]}")
+            return []
+
+        data = resp.json()
+        if not isinstance(data, list):
+            return []
+
+        articles: list[dict[str, Any]] = []
+        for r in data:
+            title = r.get("title", "").strip()
+            if not title:
+                continue
+            publisher = r.get("publisher") or "Crypto"
+            raw_date = r.get("publishedDate")
+            pub_date = raw_date
+            if raw_date and " " in raw_date and not raw_date.endswith("Z"):
+                pub_date = raw_date.replace(" ", "T") + "Z"
+            elif not raw_date:
+                pub_date = datetime.now(UTC).isoformat()
+
+            raw_sym = str(r.get("symbol") or "BTCUSD").upper().strip()
+            tickers = [raw_sym, "BTC/USD"] if "BTC" in raw_sym else [raw_sym]
+            articles.append(
+                {
+                    "source": f"FMP Crypto ({publisher})",
+                    "headline": title,
+                    "published_at": pub_date,
+                    "summary": (r.get("text", "") or "")[:250],
+                    "url": r.get("url"),
+                    "tickers": tickers,
+                    "source_id_hash": generate_source_id_hash(title, f"FMP Crypto ({publisher})", pub_date),
+                }
+            )
+        return articles
+    except Exception:
+        logger.exception("Failed to fetch crypto news from FMP stable")
+        return []
+
+
+async def aggregate_crypto_news(
+    http_client: httpx.AsyncClient | None = None,
+    massive_api_key: str = "",
+    fmp_api_key: str = "",
+    symbol: str = "BTC/USD",
+    limit_per_source: int = 5,
+    similarity_threshold: float = 0.5,
+) -> list[dict[str, Any]]:
+    """Aggregate breaking Bitcoin/crypto news from FMP crypto and Polygon BTC wires."""
+    should_close_http = False
+    if http_client is None:
+        http_client = httpx.AsyncClient(timeout=10.0)
+        should_close_http = True
+
+    base_coin = symbol.upper().split("/")[0].replace("USD", "") or "BTC"
+    fmp_symbol = f"{base_coin}USD"
+
+    try:
+        tasks = [
+            fetch_fmp_crypto_news(http_client, api_key=fmp_api_key, symbols=fmp_symbol, limit=limit_per_source),
+            fetch_polygon_news(http_client, api_key=massive_api_key, limit=limit_per_source, ticker=base_coin),
+        ]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        combined: list[dict[str, Any]] = []
+        for res in results:
+            if isinstance(res, list):
+                combined.extend(r for r in res if not is_noise_headline(r.get("headline", "")))
+
+        deduped = deduplicate_news(combined, similarity_threshold=similarity_threshold)
+        for item in deduped:
+            if "source_id_hash" not in item:
+                item["source_id_hash"] = generate_source_id_hash(
+                    item.get("headline", ""),
+                    item.get("source", ""),
+                    item.get("published_at", ""),
+                )
+        return deduped
+    finally:
+        if should_close_http:
+            await http_client.aclose()
+
+
 async def aggregate_intraday_news(
     alpaca_client: Any = None,
     http_client: httpx.AsyncClient | None = None,
@@ -297,6 +398,15 @@ async def aggregate_intraday_news(
     similarity_threshold: float = 0.5,
 ) -> list[dict[str, Any]]:
     """Aggregate breaking news across Alpaca, Polygon, and FMP, returning deduplicated items."""
+    if "/" in (symbols or "") or (symbols or "").strip().upper() in {"BTCUSD", "ETHUSD"}:
+        return await aggregate_crypto_news(
+            http_client=http_client,
+            massive_api_key=massive_api_key,
+            fmp_api_key=fmp_api_key,
+            symbol=symbols,
+            limit_per_source=limit_per_source,
+            similarity_threshold=similarity_threshold,
+        )
     should_close_http = False
     if http_client is None:
         http_client = httpx.AsyncClient(timeout=10.0)

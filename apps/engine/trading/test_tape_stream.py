@@ -113,7 +113,7 @@ async def test_seed_broadcaster_from_db(sample_bars):
             "created_at": "2026-10-30T16:01:00Z",
         }
     ]
-    mock_sb.table().select().order().limit().execute.return_value = mock_select
+    mock_sb.table().select().eq().order().limit().execute.return_value = mock_select
 
     success = await seed_broadcaster_from_db(mock_sb, broadcaster)
     assert success is True
@@ -138,7 +138,7 @@ async def test_update_latest_tape_in_db_success(sample_bars):
             },
         }
     ]
-    mock_sb.table().select().order().limit().execute.return_value = mock_select
+    mock_sb.table().select().eq().order().limit().execute.return_value = mock_select
     mock_sb.table().update().eq().execute.return_value = MagicMock()
 
     result = await update_latest_tape_in_db(mock_sb, sample_bars)
@@ -161,7 +161,7 @@ async def test_update_latest_tape_in_db_empty_or_none():
     mock_sb = MagicMock()
     mock_select = MagicMock()
     mock_select.data = []
-    mock_sb.table().select().order().limit().execute.return_value = mock_select
+    mock_sb.table().select().eq().order().limit().execute.return_value = mock_select
     assert await update_latest_tape_in_db(mock_sb, [{"close": 580.0}]) is False
 
 

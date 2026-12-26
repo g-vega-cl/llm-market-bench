@@ -2,6 +2,8 @@ import type { LiveTraderPortfolioSummary } from '../api/fetch-intraday-tape';
 
 export interface ConsolePortfolioStripProps {
     portfolio?: LiveTraderPortfolioSummary | null;
+    ticker?: string;
+    label?: string;
 }
 
 function formatMoney(val: number) {
@@ -10,6 +12,13 @@ function formatMoney(val: number) {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;
+}
+
+function formatUnits(qty: number, isFractional: boolean): string {
+    if (!isFractional && Number.isInteger(qty)) {
+        return String(qty);
+    }
+    return Number(qty.toFixed(6)).toString();
 }
 
 interface ComputedMetrics {
@@ -41,13 +50,20 @@ function computeMetrics(portfolio: LiveTraderPortfolioSummary): ComputedMetrics 
     return { totalEquity, cash, shares, cashPct, posPct, pnlPct, unrealizedPnl, pnlColor };
 }
 
-export function ConsolePortfolioStrip({ portfolio }: ConsolePortfolioStripProps) {
+export function ConsolePortfolioStrip({
+    portfolio,
+    ticker = 'SPY',
+    label = 'Live Desk Portfolio',
+}: ConsolePortfolioStripProps) {
     if (!portfolio) {
         return null;
     }
 
     const { totalEquity, cash, shares, cashPct, posPct, pnlPct, unrealizedPnl, pnlColor } =
         computeMetrics(portfolio);
+    const isCrypto = ticker.includes('/');
+    const unitSymbol = isCrypto ? ticker.split('/')[0] : ticker;
+    const qtyLabel = formatUnits(shares, isCrypto);
 
     return (
         <div
@@ -56,9 +72,9 @@ export function ConsolePortfolioStrip({ portfolio }: ConsolePortfolioStripProps)
         >
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule pb-1.5">
                 <span className="text-sm font-bold uppercase tracking-wider text-accent">
-                    Live Desk Portfolio
+                    {label}
                 </span>
-                <span className="text-muted">Target: 20% SPY Cap</span>
+                <span className="text-muted">Target: 20% {unitSymbol} Cap</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -78,10 +94,10 @@ export function ConsolePortfolioStrip({ portfolio }: ConsolePortfolioStripProps)
                     <span className="text-muted">POSITION:</span>
                     {shares > 0 ? (
                         <span className="font-bold text-ink">
-                            {shares} SPY ({posPct.toFixed(1)}% alloc)
+                            {qtyLabel} {unitSymbol} ({posPct.toFixed(1)}% alloc)
                         </span>
                     ) : (
-                        <span className="text-muted">0 SPY (100% Cash)</span>
+                        <span className="text-muted">0 {unitSymbol} (100% Cash)</span>
                     )}
                 </div>
 

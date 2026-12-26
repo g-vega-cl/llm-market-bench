@@ -18,6 +18,8 @@ ACTIVE_LLM_ANCHOR_OWNERS = frozenset(
         "deepseek-flash",
         "minimax-flash",
         "live-spy-trader",
+        "live-btc-trader",
+        "live-btc-jev",
     }
 )
 CALLDATA_VERSION = 1

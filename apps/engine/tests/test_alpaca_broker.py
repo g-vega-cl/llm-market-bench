@@ -710,3 +710,91 @@ class TestReceiptBook:
 
         assert result["status"] == "SUBMITTED"
         assert mock_trading_client.submit_order.call_args[0][0].qty == 1
+
+    @pytest.mark.asyncio
+    async def test_crypto_market_order_24_7_gtc_fractional_receipt_and_primary_sell(self, mock_trading_client):
+        """Crypto BTC/USD executes 24/7 (ignores NYSE close), uses GTC, fractional receipt, and primary account on SELL."""
+        secondary_client = MagicMock()
+        broker = AlpacaBroker(client=mock_trading_client, sb_client=MagicMock(), secondary=secondary_client)
+        with (
+            patch("execution.attestation.session_is_open", return_value=False),
+            patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)),
+        ):
+            res_buy = await broker.submit_market_order(
+                trade_id=uuid4(),
+                ticker="BTC/USD",
+                quantity=0.04,
+                signal="BUY",
+                agent_id="live-btc-trader",
+            )
+            res_sell = await broker.submit_market_order(
+                trade_id=uuid4(),
+                ticker="BTC/USD",
+                quantity=0.04,
+                signal="SELL",
+                agent_id="live-btc-trader",
+            )
+
+        assert res_buy["status"] == "SUBMITTED"
+        assert res_sell["status"] == "SUBMITTED"
+        assert mock_trading_client.submit_order.call_count == 2
+        secondary_client.submit_order.assert_not_called()
+        buy_req = mock_trading_client.submit_order.call_args_list[0][0][0]
+        sell_req = mock_trading_client.submit_order.call_args_list[1][0][0]
+        assert buy_req.symbol == "BTC/USD"
+        assert buy_req.time_in_force == TimeInForce.GTC
+        assert buy_req.qty == pytest.approx(0.0002, rel=1e-6)
+        assert sell_req.side == OrderSide.SELL
+        assert sell_req.time_in_force == TimeInForce.GTC
+        assert sell_req.qty == pytest.approx(0.0002, rel=1e-6)
+
+    @pytest.mark.asyncio
+    async def test_crypto_error_receipt_preserves_fractional_attest_qty(self, mock_trading_client):
+        """A failed BTC/USD submit must record attest_qty=0.0002, never overwriting it to 1 BTC."""
+        mock_trading_client.submit_order.side_effect = RuntimeError("network timeout")
+        sb = MagicMock()
+        broker = AlpacaBroker(client=mock_trading_client, sb_client=sb, secondary=mock_trading_client)
+        recorded: list[dict] = []
+        with (
+            patch("execution.attestation.session_is_open", return_value=False),
+            patch("execution.alpaca_broker._write_receipt_row", side_effect=lambda _b, row: recorded.append(row)),
+            patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)),
+        ):
+            res = await broker.submit_market_order(
+                trade_id=uuid4(),
+                ticker="BTC/USD",
+                quantity=0.04,
+                signal="BUY",
+                agent_id="live-btc-trader",
+            )
+
+        assert res["status"] == "ERROR"
+        assert recorded and recorded[-1]["attest_qty"] == pytest.approx(0.0002, rel=1e-6)
+
+    @pytest.mark.asyncio
+    async def test_drain_unattested_trades_skips_crypto_pairs(self):
+        """Equity 1-share DAY sweep must never retry BTC/USD as 1 whole Bitcoin."""
+        from datetime import UTC, datetime
+
+        from execution.attestation import drain_unattested_trades
+
+        btc_row = {
+            "id": str(uuid4()),
+            "portfolio_id": str(uuid4()),
+            "ticker": "BTC/USD",
+            "signal": "BUY",
+            "executed_at": "2026-12-26T15:00:00+00:00",
+        }
+        with (
+            patch("execution.attestation.session_is_open", return_value=True),
+            patch("execution.attestation._unattested_rows", return_value=[btc_row]),
+            patch("execution.attestation.attest_trade", new=AsyncMock()) as mock_attest,
+        ):
+            count = await drain_unattested_trades(
+                sb=MagicMock(),
+                broker=MagicMock(),
+                now_utc=datetime(2026, 12, 26, 15, 5, tzinfo=UTC),
+            )
+
+        assert count == 0
+        mock_attest.assert_not_awaited()

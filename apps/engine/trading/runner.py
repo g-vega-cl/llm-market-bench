@@ -34,6 +34,9 @@ from trading.daemon_loops import (
     run_open_snapshot_loop_impl,
     run_systematic_hooks_loop_impl,
 )
+from trading.intraday_portfolio import LIVE_BTC_TRADER_OWNER_ID
+from trading.intraday_tape import fetch_crypto_intraday_bars
+from trading.live_btc_agent import BTC_TICKER, execute_live_btc_step
 from trading.live_intraday_agent import (
     DEFAULT_CHEAP_PROXY_URL,
     DEFAULT_STRATA_URL,
@@ -114,6 +117,102 @@ def _create_clients() -> tuple[Any, Any, Any]:
 
     sb_client = get_db_client()
     return data_client, AlpacaBroker(client=trading_client, sb_client=sb_client), sb_client
+
+
+def _create_crypto_data_client() -> Any:
+    """Instantiate Alpaca CryptoHistoricalDataClient (24/7 BTC/USD 1m bars)."""
+    try:
+        from alpaca.data.historical import CryptoHistoricalDataClient
+
+        return CryptoHistoricalDataClient()
+    except Exception:
+        logger.exception("Failed to initialize Alpaca CryptoHistoricalDataClient")
+        return None
+
+
+async def run_btc_tape_poller_loop(
+    crypto_data_client: Any,
+    sb_client: Any,
+    broadcaster: TapeBroadcaster,
+    ticker: str = BTC_TICKER,
+    tape_interval_seconds: int = 10,
+) -> None:
+    """Continuously poll 24/7 BTC/USD 1m bars, publish to SSE broadcaster, and update DB."""
+    logger.info("Starting 24/7 BTC tape poller loop for %s (interval=%ss)", ticker, tape_interval_seconds)
+    if sb_client:
+        try:
+            await seed_broadcaster_from_db(sb_client, broadcaster, ticker=ticker, owner_id=LIVE_BTC_TRADER_OWNER_ID)
+        except Exception:
+            logger.debug("Initial BTC tape broadcaster DB seed failed", exc_info=True)
+
+    while True:
+        try:
+            if crypto_data_client:
+                bars = await fetch_crypto_intraday_bars(crypto_data_client, ticker=ticker, window_minutes=60)
+                if bars:
+                    broadcaster.publish_bars(bars, ticker=ticker)
+                    await update_latest_tape_in_db(sb_client, bars, ticker=ticker, owner_id=LIVE_BTC_TRADER_OWNER_ID)
+            elif not broadcaster.get_latest_bars(ticker) and sb_client:
+                await seed_broadcaster_from_db(sb_client, broadcaster, ticker=ticker, owner_id=LIVE_BTC_TRADER_OWNER_ID)
+            broadcaster.record_loop_ok("btc_tape", tape_interval_seconds)
+        except Exception as exc:
+            logger.exception("Error in BTC tape poller loop")
+            broadcaster.record_loop_error("btc_tape", type(exc).__name__, tape_interval_seconds)
+        await asyncio.sleep(float(tape_interval_seconds))
+
+
+async def run_btc_agent_loop(
+    interval_seconds: int,
+    strata_url: str,
+    cheap_proxy_url: str,
+    crypto_data_client: Any,
+    broker: Any,
+    sb_client: Any,
+    broadcaster: TapeBroadcaster | None = None,
+    ticker: str = BTC_TICKER,
+) -> None:
+    """Continuously run 24/7 5-minute BTC/USD turns (live-btc-trader + live-btc-jev)."""
+    logger.info("Starting 24/7 BTC live agent loop for %s (interval=%ss)", ticker, interval_seconds)
+    async with httpx.AsyncClient(timeout=90.0) as http_client:
+        while True:
+            try:
+                result = await execute_live_btc_step(
+                    alpaca_crypto_client=crypto_data_client,
+                    alpaca_broker=broker,
+                    sb_client=sb_client,
+                    http_client=http_client,
+                    ticker=ticker,
+                    strata_url=strata_url,
+                    cheap_proxy_url=cheap_proxy_url,
+                )
+                if broadcaster:
+                    broadcaster.publish_agent_turn(
+                        {
+                            "ticker": ticker,
+                            "owner_id": LIVE_BTC_TRADER_OWNER_ID,
+                            "action": result.get("action") or "HOLD",
+                            "conviction": int(result.get("conviction") or 50),
+                            "thought": result.get("thought") or "",
+                            "marketDirection": (
+                                "BULLISH"
+                                if result.get("action") == "BUY"
+                                else "BEARISH"
+                                if result.get("action") == "SELL"
+                                else "NEUTRAL"
+                            ),
+                            "modelUsed": os.getenv("FREE_PROXY_MODEL", "auto-go"),
+                            "technicals": result.get("technicals"),
+                            "portfolio": result.get("portfolio"),
+                            "jevStance": result.get("jev_stance"),
+                        },
+                        ticker=ticker,
+                    )
+                    broadcaster.record_loop_ok("btc_agent", interval_seconds)
+            except Exception as exc:
+                logger.exception("Error in BTC live agent loop")
+                if broadcaster:
+                    broadcaster.record_loop_error("btc_agent", type(exc).__name__, interval_seconds)
+            await asyncio.sleep(float(interval_seconds))
 
 
 async def run_tape_poller_loop(
@@ -325,6 +424,7 @@ async def run_loop(
     logger.info(f"LLM Inference: {cheap_proxy_url} (model={os.getenv('FREE_PROXY_MODEL', 'auto-go')})")
 
     data_client, broker, sb_client = _create_clients()
+    crypto_data_client = _create_crypto_data_client()
     verifier = getattr(broker, "verify_accounts", None)
     if asyncio.iscoroutinefunction(verifier):
         await verifier()
@@ -346,6 +446,9 @@ async def run_loop(
                 run_tape_poller_loop(data_client, sb_client, broadcaster, ticker, tape_interval_seconds)
             ),
             asyncio.create_task(
+                run_btc_tape_poller_loop(crypto_data_client, sb_client, broadcaster, BTC_TICKER, tape_interval_seconds)
+            ),
+            asyncio.create_task(
                 _run_agent_loop(
                     ticker,
                     interval_seconds,
@@ -356,6 +459,18 @@ async def run_loop(
                     broker,
                     sb_client,
                     broadcaster,
+                )
+            ),
+            asyncio.create_task(
+                run_btc_agent_loop(
+                    interval_seconds,
+                    strata_url,
+                    cheap_proxy_url,
+                    crypto_data_client,
+                    broker,
+                    sb_client,
+                    broadcaster,
+                    BTC_TICKER,
                 )
             ),
             asyncio.create_task(

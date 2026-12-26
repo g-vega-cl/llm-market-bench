@@ -92,8 +92,9 @@ NEWS_QUERIES: tuple[str, ...] = (
     "China stimulus PBoC policy",
     "UK inflation Bank of England",
     "India RBI inflation rate",
+    "Bitcoin crypto market price catalyst",
 )
-REDDIT_QUERIES: tuple[str, ...] = ("stock market", "SPY")
+REDDIT_QUERIES: tuple[str, ...] = ("stock market", "SPY", "Bitcoin")
 PAPERS_QUERY = "momentum factor stock returns"
 
 # The endpoint's documented ranking signal. Sending it costs nothing and names the job.

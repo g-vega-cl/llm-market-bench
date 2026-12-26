@@ -48,4 +48,26 @@ describe('ConsolePortfolioStrip', () => {
         expect(screen.getByText('4 SPY (20.0% alloc)')).toBeInTheDocument();
         expect(screen.getByText('+$20.00 (+1.00%)')).toBeInTheDocument();
     });
+
+    it('renders fractional BTC position and target label for BTC/USD', () => {
+        render(
+            <ConsolePortfolioStrip
+                ticker="BTC/USD"
+                label="Jev BTC Portfolio"
+                portfolio={{
+                    total_equity: 10040,
+                    cash_balance: 8000,
+                    position_shares: 0.0404,
+                    position_cost_basis: 49504.95,
+                    position_market_value: 2040,
+                    unrealized_pnl: 40,
+                    realized_pnl: 0,
+                }}
+            />,
+        );
+
+        expect(screen.getByText('Jev BTC Portfolio')).toBeInTheDocument();
+        expect(screen.getByText('Target: 20% BTC Cap')).toBeInTheDocument();
+        expect(screen.getByText('0.0404 BTC (20.3% alloc)')).toBeInTheDocument();
+    });
 });

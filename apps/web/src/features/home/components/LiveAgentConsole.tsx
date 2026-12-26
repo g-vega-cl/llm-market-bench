@@ -1,8 +1,18 @@
-import { Button, Card, ConfidenceBar, SectionHeading } from '@llm-market-bench/ui-design-system';
+import {
+    Button,
+    Card,
+    ConfidenceBar,
+    SectionHeading,
+    SegmentedControl,
+} from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { formatEasternTime } from '~/utils/date';
 import { type AgentQueueItem, fetchAgentQueueStatus } from '../api/fetch-agent-queue';
-import type { LiveTraderPortfolioSummary } from '../api/fetch-intraday-tape';
+import type {
+    JevStanceSnapshot,
+    LiveTraderAsset,
+    LiveTraderPortfolioSummary,
+} from '../api/fetch-intraday-tape';
 import { useLiveTapeStream } from '../hooks/useLiveTapeStream';
 import { ConsolePortfolioStrip } from './ConsolePortfolioStrip';
 import { ConsoleQueueCard } from './ConsoleQueueCard';
@@ -28,9 +38,12 @@ export interface LiveAgentState {
     };
     memoriesConsulted?: string[];
     portfolio?: LiveTraderPortfolioSummary;
+    jevStance?: JevStanceSnapshot | null;
 }
 
 export interface LiveAgentConsoleProps {
+    ticker?: LiveTraderAsset;
+    onTickerChange?: (ticker: LiveTraderAsset) => void;
     bars: CandlestickBar[];
     trades?: ChartTradeMarker[];
     agentState: LiveAgentState;
@@ -60,7 +73,55 @@ const ACTION_COLOR_MAP: Record<LiveAgentState['action'], string> = {
     HOLD: 'text-muted',
 };
 
+function getSessionStatusLabel(
+    isMarketOpen: boolean,
+    isStreaming: boolean,
+    isCrypto: boolean,
+): string {
+    if (!isMarketOpen) return 'MARKET CLOSED';
+    const base = isCrypto ? 'LIVE 24/7' : 'LIVE SESSION';
+    return isStreaming ? `${base} (STREAMING)` : base;
+}
+
+function JevStancePanel({
+    jevStance,
+    ticker,
+}: {
+    jevStance: LiveAgentState['jevStance'];
+    ticker: LiveTraderAsset;
+}) {
+    if (!jevStance) return null;
+    const actionColor = ACTION_COLOR_MAP[jevStance.action] ?? ACTION_COLOR_MAP.HOLD;
+    return (
+        <div
+            data-testid="jev-stance-panel"
+            className="paper-slot p-3 flex flex-col gap-2 font-mono text-xs"
+        >
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule pb-1.5">
+                <span className="text-sm font-bold uppercase tracking-wider text-ink">
+                    Jev Classifier ({jevStance.model_used ?? '~typesafe/jev-latest'})
+                </span>
+                <span className={`font-bold ${actionColor}`}>
+                    {jevStance.action} ({jevStance.conviction}%)
+                </span>
+            </div>
+            <div className="text-xs font-normal leading-relaxed text-ink break-words">
+                {jevStance.thought}
+            </div>
+            {jevStance.portfolio && (
+                <ConsolePortfolioStrip
+                    portfolio={jevStance.portfolio}
+                    ticker={ticker}
+                    label="Jev BTC Portfolio"
+                />
+            )}
+        </div>
+    );
+}
+
 function ConsoleHeaderRibbon({
+    ticker,
+    onTickerChange,
     isMarketOpen,
     countdownSeconds,
     marketDirection,
@@ -69,6 +130,8 @@ function ConsoleHeaderRibbon({
     isPolling = false,
     onRefresh,
 }: {
+    ticker: LiveTraderAsset;
+    onTickerChange?: (ticker: LiveTraderAsset) => void;
     isMarketOpen: boolean;
     countdownSeconds: number;
     marketDirection: LiveAgentState['marketDirection'];
@@ -79,27 +142,24 @@ function ConsoleHeaderRibbon({
 }) {
     const directionStyle = DIRECTION_COLOR_MAP[marketDirection] ?? DIRECTION_COLOR_MAP.NEUTRAL;
     const actionColor = ACTION_COLOR_MAP[action] ?? ACTION_COLOR_MAP.HOLD;
+    const isCrypto = ticker === 'BTC/USD';
+    const assetLabel = isCrypto ? 'BTC' : 'SPY';
+    const statusDot = !isMarketOpen
+        ? 'bg-muted'
+        : isStreaming
+          ? 'bg-success animate-pulse'
+          : 'bg-success';
 
     return (
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-rule">
             <div className="flex flex-col gap-1">
-                <SectionHeading className="text-lg">24/7 Autonomous SPY Trader</SectionHeading>
+                <SectionHeading className="text-lg">
+                    24/7 Autonomous {assetLabel} Trader
+                </SectionHeading>
                 <div className="flex items-center gap-2 text-xs font-mono text-muted">
                     <span className="flex items-center gap-1.5">
-                        <span
-                            className={`h-2 w-2 rounded ${
-                                isMarketOpen
-                                    ? isStreaming
-                                        ? 'bg-success animate-pulse'
-                                        : 'bg-success'
-                                    : 'bg-muted'
-                            }`}
-                        />
-                        {isMarketOpen
-                            ? isStreaming
-                                ? 'LIVE SESSION (STREAMING)'
-                                : 'LIVE SESSION'
-                            : 'MARKET CLOSED'}
+                        <span className={`h-2 w-2 rounded ${statusDot}`} />
+                        {getSessionStatusLabel(isMarketOpen, isStreaming, isCrypto)}
                     </span>
                     <span>•</span>
                     <span>
@@ -110,7 +170,20 @@ function ConsoleHeaderRibbon({
                 </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+                {onTickerChange && (
+                    <SegmentedControl
+                        ariaLabel="Live trader asset"
+                        options={[
+                            { value: 'SPY', label: 'SPY' },
+                            { value: 'BTC/USD', label: 'BTC' },
+                        ]}
+                        value={ticker}
+                        onValueChange={(next) =>
+                            onTickerChange(next === 'BTC/USD' ? 'BTC/USD' : 'SPY')
+                        }
+                    />
+                )}
                 <div
                     data-testid="console-telemetry-trough"
                     className="paper-slot px-2.5 py-1 text-xs font-mono flex items-center gap-2"
@@ -147,14 +220,19 @@ function ConsoleHeaderRibbon({
     );
 }
 
+const EMPTY_TRADES: ChartTradeMarker[] = [];
+
 export function LiveAgentConsole({
+    ticker = 'SPY',
+    onTickerChange,
     bars,
-    trades = [],
+    trades = EMPTY_TRADES,
     agentState,
     isMarketOpen = true,
     currentUser,
     onRefreshTape,
 }: LiveAgentConsoleProps) {
+    const effectiveMarketOpen = ticker === 'BTC/USD' ? true : isMarketOpen;
     const {
         bars: currentBars,
         trades: currentTrades,
@@ -163,10 +241,11 @@ export function LiveAgentConsole({
         isRefreshing,
         refreshTape,
     } = useLiveTapeStream({
+        ticker,
         initialBars: bars,
         initialTrades: trades,
         initialAgentState: agentState,
-        isMarketOpen,
+        isMarketOpen: effectiveMarketOpen,
         onRefreshTape,
     });
 
@@ -224,7 +303,9 @@ export function LiveAgentConsole({
             className="h-full min-w-0 flex flex-col gap-4"
         >
             <ConsoleHeaderRibbon
-                isMarketOpen={isMarketOpen}
+                ticker={ticker}
+                onTickerChange={onTickerChange}
+                isMarketOpen={effectiveMarketOpen}
                 countdownSeconds={countdownSeconds}
                 marketDirection={currentAgentState.marketDirection}
                 action={currentAgentState.action}
@@ -260,9 +341,16 @@ export function LiveAgentConsole({
                 className="w-full"
             />
 
-            <ConsolePortfolioStrip portfolio={currentAgentState.portfolio} />
+            <ConsolePortfolioStrip portfolio={currentAgentState.portfolio} ticker={ticker} />
 
-            <SPYCandlestickChart bars={currentBars} trades={currentTrades ?? trades} height={320} />
+            <JevStancePanel jevStance={currentAgentState.jevStance} ticker={ticker} />
+
+            <SPYCandlestickChart
+                ticker={ticker}
+                bars={currentBars}
+                trades={currentTrades ?? trades}
+                height={320}
+            />
 
             <div className="paper-slot p-3.5 flex flex-col gap-2">
                 <div className="text-sm font-bold uppercase tracking-wider text-muted">

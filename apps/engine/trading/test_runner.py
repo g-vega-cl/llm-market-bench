@@ -232,9 +232,12 @@ async def test_run_loop_executes_turn_when_open():
 
     with (
         patch("trading.runner._create_clients", return_value=(mock_data, mock_trade, mock_sb)),
+        patch("trading.runner._create_crypto_data_client", return_value=None),
         patch("trading.runner.is_market_session_active", side_effect=[False, True]),
         patch("trading.runner.calculate_seconds_to_market_open", return_value=120.0),
         patch("trading.runner.run_daemon_turn", new=AsyncMock(return_value={"action": "HOLD", "conviction": 50})),
+        patch("trading.runner.run_btc_tape_poller_loop", new=AsyncMock()),
+        patch("trading.runner.run_btc_agent_loop", new=AsyncMock()),
         patch("trading.runner.run_market_data_loop", new=AsyncMock()),
         patch("trading.runner.run_systematic_hooks_loop", new=AsyncMock()),
         patch("trading.runner.run_qa_worker_loop", new=AsyncMock()),
@@ -263,10 +266,13 @@ async def test_run_loop_executes_in_24_7_off_hours_mode():
 
     with (
         patch("trading.runner._create_clients", return_value=(mock_data, mock_trade, mock_sb)),
+        patch("trading.runner._create_crypto_data_client", return_value=None),
         patch("trading.runner.is_market_session_active", return_value=False),
         patch(
             "trading.runner.run_daemon_turn", new=AsyncMock(return_value={"action": "HOLD", "conviction": 50})
         ) as mock_turn,
+        patch("trading.runner.run_btc_tape_poller_loop", new=AsyncMock()),
+        patch("trading.runner.run_btc_agent_loop", new=AsyncMock()),
         patch("trading.runner.run_market_data_loop", new=AsyncMock()),
         patch("trading.runner.run_systematic_hooks_loop", new=AsyncMock()),
         patch("trading.runner.run_qa_worker_loop", new=AsyncMock()),

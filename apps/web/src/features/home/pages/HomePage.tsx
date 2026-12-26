@@ -2,9 +2,16 @@ import type { MarketBarometer } from '@llm-market-bench/database';
 import { Card, PageLayout, SectionHeading } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
-import { isRegularMarketHours } from '../api/fetch-intraday-tape';
+import { isRegularMarketHours, type LiveTraderAsset } from '../api/fetch-intraday-tape';
 import { LiveAgentConsole, type LiveAgentState } from '../components/LiveAgentConsole';
 import type { CandlestickBar, ChartTradeMarker } from '../components/SPYCandlestickChart';
+
+export interface LiveAssetDeckData {
+    bars: CandlestickBar[];
+    trades?: ChartTradeMarker[];
+    agentState: LiveAgentState;
+    isMarketOpen: boolean;
+}
 
 export interface HomePageData {
     portfolios: {
@@ -17,6 +24,8 @@ export interface HomePageData {
         isSystem?: boolean;
     }[];
     benchmark: { todayPct: number; weekPct: number };
+    activeTicker?: LiveTraderAsset;
+    btc?: LiveAssetDeckData;
     bars?: CandlestickBar[];
     trades?: ChartTradeMarker[];
     agentState?: LiveAgentState;
@@ -188,13 +197,9 @@ function PortfoliosBlock({
     );
 }
 
-export function HomePage({ data }: { data: HomePageData }) {
-    const bars = React.useMemo(
-        () => (data.bars && data.bars.length > 0 ? data.bars.slice(-60) : []),
-        [data.bars],
-    );
-
-    const agentState: LiveAgentState = data.agentState || {
+function buildDefaultSpyAgentState(data: HomePageData): LiveAgentState {
+    if (data.agentState) return data.agentState;
+    return {
         action: (data.feeling?.buyCount ?? 0) > (data.feeling?.sellCount ?? 0) ? 'BUY' : 'HOLD',
         conviction: data.feeling?.confidence ?? 75,
         thought:
@@ -207,9 +212,51 @@ export function HomePage({ data }: { data: HomePageData }) {
         lastUpdated: data.feeling?.lastAnalyzed || '09:30 ET',
         memoriesConsulted: data.feeling?.primaryConcern ? [data.feeling.primaryConcern] : [],
     };
+}
 
-    const isMarketOpen =
-        data.isMarketOpen !== undefined ? data.isMarketOpen : isRegularMarketHours();
+function buildDefaultBtcAgentState(data: HomePageData): LiveAgentState {
+    if (data.btc?.agentState) return data.btc.agentState;
+    return {
+        action: 'HOLD',
+        conviction: 50,
+        thought: 'Awaiting first 24/7 BTC/USD intraday evaluation turn.',
+        marketDirection: 'NEUTRAL',
+        sentimentLabel: 'Live Surveillance',
+        modelUsed: 'auto-go',
+    };
+}
+
+export function HomePage({
+    data,
+    onTickerChange,
+}: {
+    data: HomePageData;
+    onTickerChange?: (ticker: LiveTraderAsset) => void;
+}) {
+    const [localTicker, setLocalTicker] = React.useState<LiveTraderAsset>(
+        data.activeTicker ?? 'SPY',
+    );
+    const activeTicker = data.activeTicker ?? localTicker;
+    const handleTickerChange = React.useCallback(
+        (next: LiveTraderAsset) => {
+            if (onTickerChange) {
+                onTickerChange(next);
+            } else {
+                setLocalTicker(next);
+            }
+        },
+        [onTickerChange],
+    );
+
+    const isBtc = activeTicker === 'BTC/USD';
+    const rawBars = isBtc ? data.btc?.bars : data.bars;
+    const bars = React.useMemo(
+        () => (rawBars && rawBars.length > 0 ? rawBars.slice(-60) : []),
+        [rawBars],
+    );
+    const trades = isBtc ? data.btc?.trades : data.trades;
+    const agentState = isBtc ? buildDefaultBtcAgentState(data) : buildDefaultSpyAgentState(data);
+    const isMarketOpen = isBtc ? true : (data.isMarketOpen ?? isRegularMarketHours());
 
     return (
         <div className="min-h-screen w-full bg-ground text-ink overflow-x-hidden">
@@ -220,7 +267,7 @@ export function HomePage({ data }: { data: HomePageData }) {
                             Market Overview
                         </h1>
                         <p className="text-xs font-normal text-muted">
-                            Autonomous SPY trader and active agent portfolios.
+                            Autonomous SPY and 24/7 BTC traders alongside active agent portfolios.
                         </p>
                     </div>
                 </header>
@@ -231,8 +278,10 @@ export function HomePage({ data }: { data: HomePageData }) {
                         className="flex-1 basis-96 min-w-0 flex flex-col"
                     >
                         <LiveAgentConsole
+                            ticker={activeTicker}
+                            onTickerChange={handleTickerChange}
                             bars={bars}
-                            trades={data.trades}
+                            trades={trades}
                             agentState={agentState}
                             isMarketOpen={isMarketOpen}
                             currentUser={data.currentUser}

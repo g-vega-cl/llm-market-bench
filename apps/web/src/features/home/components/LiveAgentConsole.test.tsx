@@ -228,4 +228,47 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByText('Live Desk Portfolio')).toBeInTheDocument();
         expect(screen.getByText('$10,200.00')).toBeInTheDocument();
     });
+
+    it('renders BTC 24/7 mode with SPY|BTC switcher and Jev classifier panel', () => {
+        const onTickerChange = vi.fn();
+        const btcState = {
+            ...mockAgentState,
+            action: 'BUY' as const,
+            conviction: 76,
+            thought: 'BTC holding above VWAP on steady inflows.',
+            jevStance: {
+                owner_id: 'live-btc-jev',
+                model_used: '~typesafe/jev-latest',
+                action: 'HOLD' as const,
+                conviction: 62,
+                probabilities: { BUY: 0.3, HOLD: 0.62, SELL: 0.08 },
+                thought: 'Jev BTC/USD classification: HOLD (62% HOLD / 30% BUY / 8% SELL).',
+                portfolio: {
+                    total_equity: 10000,
+                    cash_balance: 10000,
+                    position_shares: 0,
+                    position_cost_basis: 0,
+                    position_market_value: 0,
+                    unrealized_pnl: 0,
+                    realized_pnl: 0,
+                },
+            },
+        };
+        render(
+            <LiveAgentConsole
+                ticker="BTC/USD"
+                onTickerChange={onTickerChange}
+                bars={mockBars}
+                agentState={btcState}
+                isMarketOpen={true}
+            />,
+        );
+        expect(screen.getByText(/24\/7 Autonomous BTC Trader/i)).toBeInTheDocument();
+        expect(screen.getByTestId('jev-stance-panel')).toBeInTheDocument();
+        expect(screen.getByText(/Jev BTC\/USD classification: HOLD/i)).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'SPY' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'BTC' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('tab', { name: 'SPY' }));
+        expect(onTickerChange).toHaveBeenCalledWith('SPY');
+    });
 });

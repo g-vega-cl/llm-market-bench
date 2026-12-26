@@ -326,3 +326,52 @@ async def test_aggregate_drops_noise_headlines():
     out = await aggregate_intraday_news(alpaca_client=alpaca, http_client=http, massive_api_key="k")
 
     assert [i["headline"] for i in out] == ["Treasury Secretary Bessent Meets China Vice Premier"]
+
+
+@pytest.mark.asyncio
+async def test_aggregate_crypto_news_combines_fmp_crypto_and_polygon_btc():
+    from analysis.intraday_news_aggregator import aggregate_crypto_news
+
+    http = AsyncMock()
+
+    async def _fake_get(url: str, params: dict | None = None):
+        resp = MagicMock(status_code=200)
+        if "news/crypto" in url:
+            assert params is not None and params.get("symbols") == "BTCUSD"
+            resp.json.return_value = [
+                {
+                    "symbol": "BTCUSD",
+                    "title": "Spot Bitcoin ETF Inflows Hit Monthly High",
+                    "publishedDate": "2026-12-26 02:55:00",
+                    "publisher": "CoinDesk",
+                    "text": "Institutional inflows lift BTC spot.",
+                    "url": "https://example.com/btc-etf",
+                }
+            ]
+        elif "reference/news" in url:
+            assert params is not None and params.get("ticker") == "BTC"
+            resp.json.return_value = {
+                "results": [
+                    {
+                        "title": "Bitcoin Mining Difficulty Adjusts Lower After Hashrate Dip",
+                        "published_utc": "2026-12-26T02:50:00Z",
+                        "description": "Miners see margin relief.",
+                        "article_url": "https://example.com/btc-mining",
+                        "tickers": ["BTC"],
+                    }
+                ]
+            }
+        else:
+            resp.status_code = 404
+            resp.json.return_value = []
+        return resp
+
+    http.get.side_effect = _fake_get
+
+    items = await aggregate_crypto_news(http_client=http, massive_api_key="poly-k", fmp_api_key="fmp-k")
+
+    assert len(items) == 2
+    headlines = {i["headline"] for i in items}
+    assert "Spot Bitcoin ETF Inflows Hit Monthly High" in headlines
+    assert "Bitcoin Mining Difficulty Adjusts Lower After Hashrate Dip" in headlines
+    assert all(i.get("source_id_hash") for i in items)

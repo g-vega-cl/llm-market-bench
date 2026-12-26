@@ -28,6 +28,7 @@ export interface ChartTradeMarker {
 }
 
 export interface SPYCandlestickChartProps {
+    ticker?: string;
     bars: CandlestickBar[];
     trades?: ChartTradeMarker[];
     height?: number;
@@ -35,12 +36,18 @@ export interface SPYCandlestickChartProps {
 }
 
 interface ChartHeaderHUDProps {
+    tickerLabel: string;
     activeDisplay: CandlestickBar | null;
     priceChange: number;
     pctChange: number;
 }
 
-function ChartHeaderHUD({ activeDisplay, priceChange, pctChange }: ChartHeaderHUDProps) {
+function ChartHeaderHUD({
+    tickerLabel,
+    activeDisplay,
+    priceChange,
+    pctChange,
+}: ChartHeaderHUDProps) {
     const timeET = React.useMemo(() => {
         if (!activeDisplay?.time) return null;
         try {
@@ -60,7 +67,7 @@ function ChartHeaderHUD({ activeDisplay, priceChange, pctChange }: ChartHeaderHU
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-mono">
             <div className="flex items-center gap-2">
                 <span className="text-muted uppercase font-bold tracking-wider bg-surface border border-rule px-1.5 py-0.5">
-                    SPY 1M
+                    {tickerLabel} 1M
                 </span>
                 {activeDisplay ? (
                     <>
@@ -113,11 +120,14 @@ function ChartHeaderHUD({ activeDisplay, priceChange, pctChange }: ChartHeaderHU
 }
 
 export function SPYCandlestickChart({
+    ticker = 'SPY',
     bars: inputBars,
     trades = [],
     height = 380,
     className = '',
 }: SPYCandlestickChartProps) {
+    const isCrypto = ticker.includes('/');
+    const tickerLabel = isCrypto ? ticker.split('/')[0] : ticker;
     const bars = React.useMemo(() => (inputBars ? inputBars.slice(-60) : []), [inputBars]);
     const svgRef = React.useRef<SVGSVGElement>(null);
     const containerRef = React.useRef<HTMLDivElement>(null);
@@ -249,6 +259,7 @@ export function SPYCandlestickChart({
     return (
         <div ref={containerRef} className={`flex flex-col gap-2 w-full ${className}`}>
             <ChartHeaderHUD
+                tickerLabel={tickerLabel}
                 activeDisplay={activeDisplay}
                 priceChange={priceChange}
                 pctChange={pctChange}
@@ -274,7 +285,9 @@ export function SPYCandlestickChart({
                         {selectedTrade.shares !== undefined && (
                             <span className="text-ink whitespace-nowrap">
                                 <strong className="text-muted font-bold">QTY:</strong>{' '}
-                                {selectedTrade.shares} sh
+                                {isCrypto
+                                    ? `${Number(selectedTrade.shares.toFixed(6))} ${tickerLabel}`
+                                    : `${selectedTrade.shares} sh`}
                             </span>
                         )}
                         <span className="text-ink whitespace-nowrap">

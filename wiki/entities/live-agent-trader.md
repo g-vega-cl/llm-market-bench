@@ -116,7 +116,13 @@ To provide instant live candlestick updates without draining client battery or r
 - Empty results, missing news rows, or an `"All LLM endpoints currently unavailable"` fallback resolve to `None` (no write).
 - The loop is scheduled by `run_loop` as `news_synth_task` and its cadence is configurable via the `--news-interval` CLI flag (default `1800` seconds).
 
-### 10. 30-Minute Audit Harness
+### 10. 24/7 Dual Live Bitcoin Trader (`live-btc-trader` + `live-btc-jev`)
+- Implemented in `apps/engine/trading/live_btc_agent.py` alongside `live-spy-trader` inside the same MiniPC daemon (`apps/engine/trading/runner.py`).
+- **24/7 Tape & SSE Channel**: `run_btc_tape_poller_loop` polls 1-minute `BTC/USD` bars via Alpaca `CryptoHistoricalDataClient` (`fetch_crypto_intraday_bars`) every 10 seconds with no NYSE hours gate. `TapeBroadcaster` isolates channels by normalized ticker (`SPY`, `BTC/USD`), serves `/api/tape/stream?ticker=BTC/USD`, and reports `btc_bars_count` plus `btc_tape` / `btc_agent` lanes on `/api/tape/health`.
+- **Dual Portfolios**: Every 5 minutes (`run_btc_agent_loop`), `execute_live_btc_step` runs both `live-btc-trader` (`auto-go` generative reasoning) and `live-btc-jev` (`~typesafe/jev-latest` OpenRouter Decisions API `BUY`/`SELL`/`HOLD` classifier) on separate \$10k paper portfolios. Both size fractional BTC up to 20% equity (`NUMERIC(18,8)` via `20261226000000_fractional_crypto_and_market_feeling_ticker.sql`), mirror 24/7 to Alpaca Crypto paper with `TimeInForce.GTC` and `0.0002` BTC receipts, and write ticker/owner-scoped `market_feeling` rows.
+- **UI**: `/live-trader` supports `?asset=spy|btc` with a `SegmentedControl` (`SPY | BTC`) switcher, fractional BTC position formatting, and an in-flow Jev classifier stance panel.
+
+### 11. 30-Minute Audit Harness
 `apps/engine/scripts/audit_30min_trader.py` is a standalone instrumented harness that exercises the live trader end-to-end against real feeds (Alpaca, Benzinga, Polygon, FMP stable, Supabase, and the multi-tier LLM cascade) and records per-turn metrics.
 
 - **Turn loop**: `run_30min_audit` computes `total_turns = total_minutes * 60 // turn_interval` (defaults: 30 minutes, 300s interval, ticker `SPY`) and calls `run_single_audit_turn` for each turn, sleeping `turn_interval` seconds between turns.

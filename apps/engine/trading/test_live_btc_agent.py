@@ -251,3 +251,68 @@ async def test_execute_live_btc_step_loads_active_prompt_and_jev_criteria():
 
     assert captured_sys == ["ACTIVE_BTC_MUTATION_MARKER"]
     assert captured_criteria == [custom_criteria]
+
+
+@pytest.mark.asyncio
+async def test_execute_live_btc_step_stamps_prompt_variant_tags():
+    bars = [
+        {
+            "time": f"2026-12-26T03:{m:02d}:00+00:00",
+            "open": 49400.0 + m,
+            "high": 49450.0 + m,
+            "low": 49390.0 + m,
+            "close": 49420.0 + m,
+            "volume": 0.5,
+        }
+        for m in range(20)
+    ]
+    inserted: list[dict] = []
+    mock_sb = MagicMock()
+
+    def _capture_insert(row: dict):
+        inserted.append(row)
+        exec_mock = MagicMock()
+        exec_mock.execute.return_value = MagicMock(data=[row])
+        return exec_mock
+
+    mock_sb.table.return_value.insert.side_effect = _capture_insert
+
+    def _fake_cached_tag(prompt_name: str, _track_id: str) -> str | None:
+        return "btc-tag-1" if "TRADER" in prompt_name else "jev-tag-2"
+
+    with (
+        patch("trading.live_btc_agent.fetch_crypto_intraday_bars", new_callable=AsyncMock, return_value=bars),
+        patch("trading.live_btc_agent.aggregate_crypto_news", new_callable=AsyncMock, return_value=[]),
+        patch("trading.live_btc_agent.recent_community_claims", new_callable=AsyncMock, return_value=[]),
+        patch("trading.live_btc_agent.retrieve_read_only_market_data", new_callable=AsyncMock, return_value={}),
+        patch("trading.live_btc_agent.get_live_btc_system_prompt", return_value="ACTIVE_BTC"),
+        patch(
+            "trading.live_btc_agent.get_live_btc_jev_criteria",
+            return_value={"BUY": "B", "SELL": "S", "HOLD": "H"},
+        ),
+        patch("trading.live_btc_agent.get_cached_live_prompt_variant_tag", side_effect=_fake_cached_tag),
+        patch(
+            "trading.live_btc_agent.query_multi_tier_llm_raw",
+            new_callable=AsyncMock,
+            return_value={"content": json.dumps({"action": "HOLD", "conviction": 55, "thought": "Steady."})},
+        ),
+        patch(
+            "trading.live_btc_agent.classify_btc_with_jev",
+            new_callable=AsyncMock,
+            return_value={"action": "HOLD", "conviction": 60, "probabilities": {"HOLD": 0.6}, "thought": "Hold."},
+        ),
+        patch(
+            "trading.live_btc_agent.execute_intraday_portfolio_turn",
+            new_callable=AsyncMock,
+            return_value={"status": "NO_OP", "order_id": None, "alpaca_status": None},
+        ),
+    ):
+        res = await execute_live_btc_step(
+            alpaca_crypto_client=MagicMock(), alpaca_broker=MagicMock(), sb_client=mock_sb
+        )
+
+    assert res["prompt_variant_tag"] == "btc-tag-1"
+    by_owner = {r["owner_id"]: r for r in inserted}
+    assert by_owner["live-btc-trader"]["trades_summary"]["prompt_variant_tag"] == "btc-tag-1"
+    assert by_owner["live-btc-trader"]["trades_summary"]["jev_stance"]["prompt_variant_tag"] == "jev-tag-2"
+    assert by_owner["live-btc-jev"]["trades_summary"]["prompt_variant_tag"] == "jev-tag-2"

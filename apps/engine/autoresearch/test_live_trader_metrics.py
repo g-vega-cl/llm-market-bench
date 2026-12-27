@@ -1,4 +1,4 @@
-"""Hermetic tests for live trader exposure-matched metrics, rollback rules, and monthly gates."""
+"""Hermetic tests for live trader exposure-matched metrics, rollback rules, and weekly gates."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from autoresearch.live_trader_metrics import (
     compute_live_trader_metrics,
     compute_max_drawdown_pct,
     evaluate_weekly_rollback,
-    should_run_monthly_live_mutation,
+    normalize_baseline_weekly_score,
+    should_run_weekly_live_mutation,
 )
 
 
@@ -130,22 +131,46 @@ def test_weekly_rollback_triggers_for_spy_and_btc_thresholds():
     assert should_rb is False
 
 
-def test_should_run_monthly_live_mutation_gates():
-    ok, reason = should_run_monthly_live_mutation(date(2026, 12, 15), [], snapshot_days=30, min_snapshots=25)
-    assert ok is False and reason == "outside_monthly_window"
+def test_should_run_weekly_live_mutation_gates():
+    # Insufficient weekly snapshots blocks mutation
+    ok, reason = should_run_weekly_live_mutation(date(2026, 12, 27), [], snapshot_days=2, min_snapshots=3)
+    assert ok is False and reason == "insufficient_history:2<3"
 
-    ok, reason = should_run_monthly_live_mutation(date(2027, 1, 3), [], snapshot_days=10, min_snapshots=25)
-    assert ok is False and "insufficient_history" in reason
+    # Seed baseline row does not block first weekly mutation on any day of the month (not restricted to days 1-7)
+    seed_only = [{"week_start": "2026-12-27", "parent_tag": None, "experiment_type": "baseline"}]
+    ok, reason = should_run_weekly_live_mutation(date(2026, 12, 27), seed_only, snapshot_days=5, min_snapshots=5)
+    assert ok is True and reason == "weekly_window_open"
 
-    seed_only = [{"week_start": "2027-01-01", "parent_tag": None, "experiment_type": "baseline"}]
-    ok, reason = should_run_monthly_live_mutation(date(2027, 1, 3), seed_only, snapshot_days=26, min_snapshots=25)
-    assert ok is True and reason == "monthly_window_open"
+    # Mutated variant within cooldown (< 6 days) blocks re-mutation
+    mutated = [{"week_start": "2026-12-24", "parent_tag": "seed-1", "experiment_type": "incremental"}]
+    ok, reason = should_run_weekly_live_mutation(date(2026, 12, 27), mutated, snapshot_days=5, min_snapshots=5)
+    assert ok is False and reason == "already_mutated_this_week"
 
-    mutated = [{"week_start": "2027-01-02", "parent_tag": "seed-1", "experiment_type": "incremental"}]
-    ok, reason = should_run_monthly_live_mutation(date(2027, 1, 5), mutated, snapshot_days=28, min_snapshots=25)
-    assert ok is False and reason == "already_mutated_this_month"
+    # Mutated variant 6+ days ago opens the weekly window
+    ok, reason = should_run_weekly_live_mutation(date(2026, 12, 30), mutated, snapshot_days=5, min_snapshots=5)
+    assert ok is True and reason == "weekly_window_open"
 
-    ok, reason = should_run_monthly_live_mutation(
-        date(2027, 1, 15), mutated, snapshot_days=2, min_snapshots=25, force=True
+    # Force bypasses both history and cooldown gates
+    ok, reason = should_run_weekly_live_mutation(
+        date(2026, 12, 25), mutated, snapshot_days=1, min_snapshots=5, force=True
     )
     assert ok is True and reason == "forced"
+
+
+def test_normalize_baseline_weekly_score_scales_legacy_monthly_and_keeps_weekly():
+    spy_cfg = LIVE_TRADER_TRACKS["live-spy-trader"]
+    btc_cfg = LIVE_TRADER_TRACKS["live-btc-trader"]
+
+    assert normalize_baseline_weekly_score(None, spy_cfg) is None
+    assert normalize_baseline_weekly_score({}, spy_cfg) is None
+    # Explicit 7d weekly metrics stay unscaled
+    assert normalize_baseline_weekly_score(
+        {"score": 0.8, "window_days": 7, "snapshot_days": 5}, spy_cfg
+    ) == pytest.approx(0.8)
+    # Explicit 30d metrics scale to weekly pace
+    assert normalize_baseline_weekly_score(
+        {"score": 2.8, "window_days": 28, "snapshot_days": 20}, spy_cfg
+    ) == pytest.approx(0.7)
+    # Legacy monthly metrics without window_days scale by snapshot_days / snapshots_per_week
+    assert normalize_baseline_weekly_score({"score": 2.0, "snapshot_days": 28}, btc_cfg) == pytest.approx(0.5)
+    assert normalize_baseline_weekly_score({"score": 1.2, "snapshot_days": 6}, btc_cfg) == pytest.approx(1.2)

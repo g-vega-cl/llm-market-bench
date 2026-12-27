@@ -1,4 +1,4 @@
-"""Exposure-matched metrics, weekly rollback rules, and monthly gates for live intraday traders."""
+"""Exposure-matched metrics, weekly rollback rules, and weekly mutation gates for live intraday traders."""
 
 from __future__ import annotations
 
@@ -34,7 +34,8 @@ class LiveTraderTrackConfig:
     exposure_cap: float = 0.20
     snapshots_per_week: float = 7.0
     min_weekly_elapsed_days: int = 7
-    min_monthly_snapshots: int = 25
+    min_weekly_snapshots: int = 5
+    weekly_mutation_cooldown_days: int = 6
     weekly_dd_rollback_pct: float = 3.0
     weekly_underperf_rollback_pct: float = 1.5
     min_weekly_trades_for_perf_rollback: int = 3
@@ -53,7 +54,8 @@ LIVE_TRADER_TRACKS: dict[str, LiveTraderTrackConfig] = {
         exposure_cap=0.20,
         snapshots_per_week=5.0,
         min_weekly_elapsed_days=7,
-        min_monthly_snapshots=18,
+        min_weekly_snapshots=3,
+        weekly_mutation_cooldown_days=6,
         weekly_dd_rollback_pct=1.5,
         weekly_underperf_rollback_pct=0.75,
         min_weekly_trades_for_perf_rollback=3,
@@ -68,7 +70,8 @@ LIVE_TRADER_TRACKS: dict[str, LiveTraderTrackConfig] = {
         header=LIVE_BTC_HEADER,
         default_mutable=LIVE_BTC_DEFAULT_MUTABLE,
         exposure_cap=0.20,
-        min_monthly_snapshots=25,
+        min_weekly_snapshots=5,
+        weekly_mutation_cooldown_days=6,
         weekly_dd_rollback_pct=3.0,
         weekly_underperf_rollback_pct=1.5,
         min_weekly_trades_for_perf_rollback=3,
@@ -81,7 +84,8 @@ LIVE_TRADER_TRACKS: dict[str, LiveTraderTrackConfig] = {
         benchmark_ticker="BTC/USD",
         is_jev=True,
         exposure_cap=0.20,
-        min_monthly_snapshots=25,
+        min_weekly_snapshots=5,
+        weekly_mutation_cooldown_days=6,
         weekly_dd_rollback_pct=3.0,
         weekly_underperf_rollback_pct=1.5,
         min_weekly_trades_for_perf_rollback=3,
@@ -112,6 +116,8 @@ def compute_live_trader_metrics(
     turn_count: int,
     benchmark_return_pct: float | None,
     exposure_cap: float = 0.20,
+    *,
+    window_days: int | None = None,
 ) -> dict[str, Any]:
     """Compute exposure-matched risk-adjusted score for a live intraday trader window."""
     ordered = sorted(
@@ -140,7 +146,7 @@ def compute_live_trader_metrics(
         round((sum(1 for pnl in closed_pnls if pnl > 0) / len(closed_pnls)) * 100.0, 2) if closed_pnls else None
     )
 
-    return {
+    result = {
         "score": round(score, 4),
         "return_pct": round(return_pct, 4),
         "max_drawdown_pct": round(max_dd_pct, 4),
@@ -155,6 +161,9 @@ def compute_live_trader_metrics(
         "start_equity": round(start_eq, 2),
         "end_equity": round(end_eq, 2),
     }
+    if window_days is not None:
+        result["window_days"] = int(window_days)
+    return result
 
 
 def evaluate_weekly_rollback(
@@ -221,29 +230,57 @@ def evaluate_weekly_rollback(
     return False, None, "within_bounds"
 
 
-def should_run_monthly_live_mutation(
+def normalize_baseline_weekly_score(
+    baseline_metrics: dict[str, Any] | None,
+    config: LiveTraderTrackConfig,
+) -> float | None:
+    """Return baseline score on a 7-day weekly scale (scales legacy 30-day baselines)."""
+    if not baseline_metrics:
+        return None
+    raw_score = baseline_metrics.get("score")
+    if not isinstance(raw_score, (int, float)):
+        return None
+    score = float(raw_score)
+    window_days = baseline_metrics.get("window_days")
+    if isinstance(window_days, (int, float)) and window_days > 10:
+        return score / max(1.0, float(window_days) / 7.0)
+    if window_days is None:
+        snap_days = baseline_metrics.get("snapshot_days")
+        if isinstance(snap_days, (int, float)) and float(snap_days) > (config.snapshots_per_week * 1.5):
+            return score / max(1.0, float(snap_days) / config.snapshots_per_week)
+    return score
+
+
+def _parse_iso_day(raw: Any) -> date | None:
+    text = str(raw or "")[:10]
+    if len(text) != 10:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def should_run_weekly_live_mutation(
     today: date,
     existing_variants: list[dict[str, Any]],
     snapshot_days: int,
     min_snapshots: int,
     *,
+    cooldown_days: int = 6,
     force: bool = False,
-    bypass_calendar_day: bool = False,
 ) -> tuple[bool, str]:
-    """Gate monthly prompt mutations to days 1-7, sufficient history, and once per calendar month."""
+    """Gate weekly prompt mutations on minimum trailing snapshots and once-per-week cooldown."""
     if force:
         return True, "forced"
-    if not bypass_calendar_day and today.day > 7:
-        return False, "outside_monthly_window"
     if snapshot_days < min_snapshots:
         return False, f"insufficient_history:{snapshot_days}<{min_snapshots}"
 
-    month_prefix = f"{today.year:04d}-{today.month:02d}"
     for row in existing_variants:
         if not row.get("parent_tag") or str(row.get("experiment_type") or "").lower() == "baseline":
             continue
-        stamp = str(row.get("week_start") or row.get("created_at") or "")[:7]
-        if stamp == month_prefix:
-            return False, "already_mutated_this_month"
+        stamp = _parse_iso_day(row.get("week_start") or row.get("created_at"))
+        if stamp is not None and 0 <= (today - stamp).days < cooldown_days:
+            return False, "already_mutated_this_week"
 
-    return True, "monthly_window_open"
+    return True, "weekly_window_open"

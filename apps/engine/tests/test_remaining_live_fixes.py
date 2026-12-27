@@ -134,7 +134,11 @@ async def test_apply_weekly_rollback_activates_first_and_stamps_is_restored_base
         ],
     }
     res = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2026, 12, 25), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
+        cfg,
+        mode="health_check",
+        today=date(2026, 12, 25),
+        sb_client=_in_memory_sb(tables),
+        record_memory_fn=MagicMock(),
     )
     assert res["action"] == "rolled_back"
     champ = next(r for r in tables["prompt_experiments"] if r["variant_tag"] == "spy-champ")
@@ -143,7 +147,7 @@ async def test_apply_weekly_rollback_activates_first_and_stamps_is_restored_base
 
     # Past day 7 it must remain protected as baseline_active
     res_later = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2027, 1, 5), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2027, 1, 5), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
     )
     assert res_later["action"] == "kept"
     assert res_later["reason"] == "baseline_active"
@@ -282,7 +286,7 @@ async def test_apply_weekly_rollback_retries_transient_demote_error():
 
     sb.table.side_effect = _flaky_demote
     res = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2026, 12, 25), sb_client=sb, record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2026, 12, 25), sb_client=sb, record_memory_fn=MagicMock()
     )
     assert res["action"] == "rolled_back"
     assert demote_attempts["count"] == 2
@@ -315,6 +319,6 @@ async def test_apply_weekly_rollback_retries_transient_demote_error():
         pytest.raises(RuntimeError, match="persistent postgrest error"),
     ):
         await run_live_trader_autoresearch_for_track(
-            cfg, mode="weekly", today=date(2026, 12, 25), sb_client=sb_always_fail, record_memory_fn=MagicMock()
+            cfg, mode="health_check", today=date(2026, 12, 25), sb_client=sb_always_fail, record_memory_fn=MagicMock()
         )
     mock_clear.assert_called_once()

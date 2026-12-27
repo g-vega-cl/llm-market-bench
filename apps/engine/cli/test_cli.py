@@ -346,24 +346,25 @@ def test_handle_backtest_daily_autoresearch_dispatches():
 
 
 def test_handle_live_trader_autoresearch_dispatches():
-    """Verify parser accepts live-trader-autoresearch --mode weekly/monthly and dispatches cleanly."""
+    """Verify parser accepts live-trader-autoresearch --mode auto/weekly/health_check and dispatches cleanly."""
     parser = build_parser()
-    parsed = parser.parse_args(
-        ["live-trader-autoresearch", "--mode", "weekly", "--track-id", "live-btc-jev", "--dry-run", "--force"]
-    )
-    with patch(
-        "autoresearch.live_trader_autoresearch.run_all_live_trader_autoresearch",
-        new_callable=AsyncMock,
-        return_value={"live-btc-jev": {"action": "kept", "reason": "within_bounds"}},
-    ) as mock_run:
-        handle_live_trader_autoresearch(parsed)
-        mock_run.assert_awaited_once_with(
-            mode="weekly",
-            track_id="live-btc-jev",
-            dry_run=True,
-            force=True,
-            cold_start=None,
+    for mode in ("weekly", "health_check"):
+        parsed = parser.parse_args(
+            ["live-trader-autoresearch", "--mode", mode, "--track-id", "live-btc-jev", "--dry-run", "--force"]
         )
+        with patch(
+            "autoresearch.live_trader_autoresearch.run_all_live_trader_autoresearch",
+            new_callable=AsyncMock,
+            return_value={"live-btc-jev": {"action": "kept", "reason": "within_bounds"}},
+        ) as mock_run:
+            handle_live_trader_autoresearch(parsed)
+            mock_run.assert_awaited_once_with(
+                mode=mode,
+                track_id="live-btc-jev",
+                dry_run=True,
+                force=True,
+                cold_start=None,
+            )
 
     bad_mode = argparse.Namespace(mode="rebalance", track_id="all", dry_run=True, force=False, cold_start=False)
     with pytest.raises(ValueError, match="Invalid mode 'rebalance'"):

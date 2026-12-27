@@ -71,12 +71,25 @@ JEV_BTC_DEFAULT_CRITERIA: dict[str, str] = {
 }
 
 _CACHE_TTL_SECONDS = 60.0
-_live_prompt_cache: dict[str, tuple[float, str | None]] = {}
+_live_prompt_cache: dict[str, tuple[float, str | None, str | None]] = {}
 
 
 def clear_live_prompt_cache() -> None:
     """Clear the in-process active prompt cache for live intraday traders."""
     _live_prompt_cache.clear()
+
+
+def get_cached_live_prompt_variant_tag(
+    prompt_name: str,
+    track_id: str,
+    *,
+    ttl_seconds: float = _CACHE_TTL_SECONDS,
+) -> str | None:
+    """Return the cached active variant_tag without issuing a DB query (None if uncached or default)."""
+    cached = _live_prompt_cache.get(f"{prompt_name}:{track_id}")
+    if cached is not None and (time.monotonic() - cached[0]) < ttl_seconds:
+        return cached[2]
+    return None
 
 
 def build_live_trader_system_prompt(
@@ -169,7 +182,7 @@ def get_active_live_prompt_content(
     try:
         res = (
             sb_client.table("prompt_experiments")
-            .select("prompt_content")
+            .select("prompt_content, variant_tag")
             .eq("status", "active")
             .eq("prompt_name", prompt_name)
             .eq("track_id", track_id)
@@ -187,12 +200,16 @@ def get_active_live_prompt_content(
         return None
 
     content: str | None = None
+    variant_tag: str | None = None
     if rows and isinstance(rows[0], dict):
         raw_content = rows[0].get("prompt_content")
         if isinstance(raw_content, str) and raw_content.strip():
             content = raw_content
+            raw_tag = rows[0].get("variant_tag")
+            if isinstance(raw_tag, str) and raw_tag.strip():
+                variant_tag = raw_tag.strip()
 
-    _live_prompt_cache[cache_key] = (now, content)
+    _live_prompt_cache[cache_key] = (now, content, variant_tag)
     return content
 
 

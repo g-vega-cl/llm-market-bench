@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -24,6 +24,7 @@ from trading.live_prompt_store import (
     build_live_trader_system_prompt,
     clear_live_prompt_cache,
     format_jev_btc_criteria,
+    get_cached_live_prompt_variant_tag,
     get_live_btc_jev_criteria,
     get_live_btc_system_prompt,
     get_live_spy_system_prompt,
@@ -167,3 +168,67 @@ def test_get_live_btc_prompts_fail_soft_on_missing_rows_or_db_error():
 def test_track_constants_are_distinct():
     assert len({LIVE_SPY_PROMPT_NAME, LIVE_BTC_PROMPT_NAME, LIVE_BTC_JEV_PROMPT_NAME}) == 3
     assert len({LIVE_SPY_TRACK_ID, LIVE_BTC_TRACK_ID, LIVE_BTC_JEV_TRACK_ID}) == 3
+
+
+def test_cached_variant_tag_populated_without_extra_query_and_none_on_fallback():
+    mutated = build_live_trader_system_prompt(LIVE_SPY_HEADER, "Trade VWAP breakouts with volume.")
+    sb = _mock_sb_prompt_experiments(rows=[{"prompt_content": mutated, "variant_tag": "live-spy-20261227-abc123"}])
+
+    assert get_cached_live_prompt_variant_tag(LIVE_SPY_PROMPT_NAME, LIVE_SPY_TRACK_ID) is None
+    _ = get_live_spy_system_prompt(sb)
+    assert get_cached_live_prompt_variant_tag(LIVE_SPY_PROMPT_NAME, LIVE_SPY_TRACK_ID) == "live-spy-20261227-abc123"
+    assert sb.table.call_count == 1
+    assert sb.table.return_value.select.call_args[0][0] == "prompt_content, variant_tag"
+
+    clear_live_prompt_cache()
+    sb_empty = _mock_sb_prompt_experiments(rows=[])
+    _ = get_live_btc_system_prompt(sb_empty)
+    assert get_cached_live_prompt_variant_tag(LIVE_BTC_PROMPT_NAME, LIVE_BTC_TRACK_ID) is None
+
+
+@pytest.mark.asyncio
+async def test_execute_intraday_agent_step_stamps_prompt_variant_tag():
+    from trading.live_intraday_agent import execute_intraday_agent_step
+    from trading.test_live_intraday_agent import _step_mocks
+
+    mock_alpaca_data, mock_sb = _step_mocks()
+    inserted_rows: list[dict] = []
+
+    def _capture_insert(row: dict):
+        inserted_rows.append(row)
+        exec_mock = MagicMock()
+        exec_mock.execute.return_value = MagicMock(data=[row])
+        return exec_mock
+
+    mock_sb.table.return_value.insert.side_effect = _capture_insert
+
+    with (
+        patch("trading.live_intraday_agent.aggregate_intraday_news", new=AsyncMock(return_value=[])),
+        patch(
+            "trading.live_intraday_agent.query_multi_tier_llm_raw",
+            new=AsyncMock(
+                return_value={"content": json.dumps({"action": "HOLD", "conviction": 55, "thought": "Hold."})}
+            ),
+        ),
+        patch(
+            "trading.live_intraday_agent.get_live_spy_system_prompt",
+            return_value="ACTIVE_SPY_MUTATION_MARKER\nRespond ONLY with valid JSON",
+        ),
+        patch(
+            "trading.live_intraday_agent.get_cached_live_prompt_variant_tag",
+            return_value="live-spy-20261227-tag1",
+        ),
+        patch(
+            "trading.live_intraday_agent.execute_intraday_portfolio_turn",
+            new=AsyncMock(return_value={"status": "HOLD", "order_id": None, "alpaca_status": "SKIPPED_NO_POSITION"}),
+        ),
+    ):
+        result = await execute_intraday_agent_step(
+            alpaca_data_client=mock_alpaca_data,
+            sb_client=mock_sb,
+            is_market_open=False,
+        )
+
+    assert result["prompt_variant_tag"] == "live-spy-20261227-tag1"
+    assert inserted_rows
+    assert inserted_rows[-1]["trades_summary"]["prompt_variant_tag"] == "live-spy-20261227-tag1"

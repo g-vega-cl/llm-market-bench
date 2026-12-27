@@ -54,7 +54,12 @@ from trading.intraday_tape import (
     fetch_active_candle,
     fetch_intraday_bars,
 )
-from trading.live_prompt_store import get_live_spy_system_prompt
+from trading.live_prompt_store import (
+    LIVE_SPY_PROMPT_NAME,
+    LIVE_SPY_TRACK_ID,
+    get_cached_live_prompt_variant_tag,
+    get_live_spy_system_prompt,
+)
 from trading.read_only_retriever import (
     format_read_only_grounding,
     retrieve_read_only_market_data,
@@ -202,6 +207,7 @@ async def execute_intraday_agent_step(
     community_block = render_community_block(claims)
 
     system_prompt = get_live_spy_system_prompt(sb_client=sb, include_stale_rule=bool(session_context["block"]))
+    prompt_variant_tag = get_cached_live_prompt_variant_tag(LIVE_SPY_PROMPT_NAME, LIVE_SPY_TRACK_ID)
 
     session_preamble = f"{session_context['block']}\n\n" if session_context["block"] else ""
     user_prompt = (
@@ -270,6 +276,7 @@ async def execute_intraday_agent_step(
     trades_payload = {
         "action": decision.get("action"),
         "allocation_pct": decision.get("allocation_pct"),
+        "prompt_variant_tag": prompt_variant_tag,
         "order_id": str(order_id) if order_id else None,
         "alpaca_status": portfolio_summary.get("alpaca_status"),
         "technicals": technicals,
@@ -317,6 +324,7 @@ async def execute_intraday_agent_step(
         "action": decision.get("action", "HOLD"),
         "conviction": int(decision.get("conviction", 50)),
         "thought": decision.get("thought", ""),
+        "prompt_variant_tag": prompt_variant_tag,
         "reasoning_trace": reasoning_trace,
         "reasoning_tokens": reasoning_tokens,
         "order_id": str(order_id) if order_id else None,

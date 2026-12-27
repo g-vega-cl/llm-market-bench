@@ -1,4 +1,4 @@
-"""Hermetic tests for live trader (SPY + BTC + Jev) metrics, weekly rollback, and monthly autoresearch."""
+"""Hermetic tests for live trader (SPY + BTC + Jev) metrics, weekly rollback, and weekly autoresearch."""
 
 from __future__ import annotations
 
@@ -199,7 +199,7 @@ async def test_weekly_rollback_reverts_active_mutation_to_baseline():
 
     result = await run_live_trader_autoresearch_for_track(
         cfg,
-        mode="weekly",
+        mode="health_check",
         today=date(2026, 12, 25),
         sb_client=sb,
         record_memory_fn=memory_fn,
@@ -209,12 +209,13 @@ async def test_weekly_rollback_reverts_active_mutation_to_baseline():
     assert result["reverted_to"] == "spy-base-1"
     by_tag = {r["variant_tag"]: r for r in tables["prompt_experiments"]}
     assert by_tag["spy-mut-2"]["status"] == "discarded"
+    assert "max drawdown" in by_tag["spy-mut-2"]["research_output"]["rollback_reason"]
     assert by_tag["spy-base-1"]["status"] == "active"
     memory_fn.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_monthly_mutation_saves_btc_strategy_and_jev_criteria_and_respects_dry_run():
+async def test_weekly_mutation_runs_mid_month_saves_btc_and_jev_and_passes_history():
     btc_cfg = LIVE_TRADER_TRACKS["live-btc-trader"]
     jev_cfg = LIVE_TRADER_TRACKS["live-btc-jev"]
 
@@ -223,54 +224,89 @@ async def test_monthly_mutation_saves_btc_strategy_and_jev_criteria_and_respects
             "portfolios": [{"id": f"p-{owner_id}", "owner_id": owner_id}],
             "portfolio_performance": [
                 {"portfolio_id": f"p-{owner_id}", "date": f"2026-12-{d:02d}", "total_equity": 10000.0 + d * 10.0}
-                for d in range(5, 32)
+                for d in range(10, 28)
             ],
-            "trades": [],
+            "trades": [
+                {
+                    "portfolio_id": f"p-{owner_id}",
+                    "signal": "BUY",
+                    "price": 50000.0,
+                    "quantity": 0.04,
+                    "realized_pnl": None,
+                    "reasoning": "Reclaimed VWAP on spot inflows.",
+                    "executed_at": "2026-12-23T12:00:00+00:00",
+                },
+                {
+                    "portfolio_id": f"p-{owner_id}",
+                    "signal": "SELL",
+                    "price": 51200.0,
+                    "quantity": 0.04,
+                    "realized_pnl": 48.0,
+                    "reasoning": "Took profit after RSI divergence.",
+                    "executed_at": "2026-12-25T16:00:00+00:00",
+                },
+            ],
             "market_feeling": [
                 {
                     "owner_id": owner_id,
                     "ticker": "BTC/USD",
                     "created_at": f"2026-12-{d:02d}T12:00:00+00:00",
-                    "trades_summary": {"technicals": {"last_close": 49000.0 + d * 50.0}},
+                    "confidence_score": 68,
+                    "why_explanation": "Holding constructive VWAP bias.",
+                    "trades_summary": {
+                        "action": "HOLD",
+                        "prompt_variant_tag": f"seed-{owner_id}-prev",
+                        "technicals": {"last_close": 49000.0 + d * 50.0},
+                    },
                 }
-                for d in range(5, 32)
+                for d in range(18, 28)
             ],
             "price_history": [],
             "prompt_experiments": [],
         }
 
-    llm_strategy = MagicMock()
-    llm_strategy.chat.completions.create = AsyncMock(
-        return_value=LiveStrategyMutationResponse(
+    captured_prompts: list[str] = []
+
+    async def _capture_btc_llm(**kwargs):
+        captured_prompts.append(kwargs["messages"][0]["content"])
+        return LiveStrategyMutationResponse(
             new_strategy="Require VWAP hold plus expanding 5m volume before BTC entries.",
             change_description="Added volume confirmation filter.",
             experiment_type="incremental",
             research_insight="Low-volume breakouts faded on weekends.",
             confidence=72,
         )
-    )
+
+    llm_strategy = MagicMock()
+    llm_strategy.chat.completions.create = AsyncMock(side_effect=_capture_btc_llm)
     btc_tables = _build_tables("live-btc-trader")
     btc_sb = _in_memory_sb(btc_tables)
 
-    # dry_run makes zero DB writes
+    # Mid-month Sunday (Dec 27) succeeds under weekly cadence; dry_run makes zero DB writes
     dry_res = await run_live_trader_autoresearch_for_track(
         btc_cfg,
         mode="auto",
         dry_run=True,
-        today=date(2027, 1, 3),
+        today=date(2026, 12, 27),
         sb_client=btc_sb,
         meta_llm_client=llm_strategy,
         record_memory_fn=MagicMock(),
     )
     assert dry_res["action"] == "dry_run_mutated"
     assert btc_tables["prompt_experiments"] == []
+    assert "### 7-DAY METRICS" in captured_prompts[-1]
+    assert "### 30-DAY METRICS" in captured_prompts[-1]
+    assert "### PAST PROMPT EXPERIMENTS" in captured_prompts[-1]
+    assert "Reclaimed VWAP on spot inflows." in captured_prompts[-1]
+    assert "realized_pnl=+$48.00" in captured_prompts[-1]
+    assert "Holding constructive VWAP bias." in captured_prompts[-1]
 
-    # Real run seeds baseline and activates new mutated variant
+    # Real run seeds baseline and activates new weekly mutated variant (week_end = +7d)
     res = await run_live_trader_autoresearch_for_track(
         btc_cfg,
-        mode="auto",
+        mode="weekly",
         dry_run=False,
-        today=date(2027, 1, 3),
+        today=date(2026, 12, 27),
         sb_client=btc_sb,
         meta_llm_client=llm_strategy,
         record_memory_fn=MagicMock(),
@@ -278,9 +314,23 @@ async def test_monthly_mutation_saves_btc_strategy_and_jev_criteria_and_respects
     assert res["action"] == "mutated"
     active_rows = [r for r in btc_tables["prompt_experiments"] if r["status"] == "active"]
     assert len(active_rows) == 1
+    assert active_rows[0]["week_end"] == "2027-01-03"
+    assert active_rows[0]["variant_tag"].startswith("live-live-btc-trader-20261227-")
     assert active_rows[0]["prompt_content"].startswith(LIVE_BTC_HEADER)
     assert "Require VWAP hold plus expanding 5m volume" in active_rows[0]["prompt_content"]
     assert active_rows[0]["prompt_content"].endswith(LIVE_TRADER_JSON_FOOTER)
+
+    # Re-running 3 days later is deduped by the weekly cooldown
+    deduped = await run_live_trader_autoresearch_for_track(
+        btc_cfg,
+        mode="auto",
+        today=date(2026, 12, 30),
+        sb_client=btc_sb,
+        meta_llm_client=llm_strategy,
+        record_memory_fn=MagicMock(),
+    )
+    assert deduped["action"] == "skipped"
+    assert deduped["reason"] == "already_mutated_this_week"
 
     # Jev criteria track stores valid BUY/SELL/HOLD JSON
     llm_jev = MagicMock()
@@ -300,7 +350,7 @@ async def test_monthly_mutation_saves_btc_strategy_and_jev_criteria_and_respects
     jev_res = await run_live_trader_autoresearch_for_track(
         jev_cfg,
         mode="auto",
-        today=date(2027, 1, 3),
+        today=date(2026, 12, 27),
         sb_client=jev_sb,
         meta_llm_client=llm_jev,
         record_memory_fn=MagicMock(),
@@ -389,56 +439,13 @@ async def test_weekly_rollback_dry_run_makes_zero_memory_or_db_writes():
     memory_fn = MagicMock()
 
     res = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", dry_run=True, today=date(2026, 12, 25), sb_client=sb, record_memory_fn=memory_fn
+        cfg, mode="health_check", dry_run=True, today=date(2026, 12, 25), sb_client=sb, record_memory_fn=memory_fn
     )
     assert res["action"] == "dry_run_rollback"
     memory_fn.assert_not_called()
     by_tag = {r["variant_tag"]: r for r in tables["prompt_experiments"]}
     assert by_tag["spy-mut-2"]["status"] == "active"
     assert by_tag["spy-base-1"]["status"] == "baseline"
-
-
-@pytest.mark.asyncio
-async def test_monthly_llm_failure_keeps_existing_active_variant():
-    cfg = LIVE_TRADER_TRACKS["live-btc-trader"]
-    tables = {
-        "portfolios": [{"id": "p-btc", "owner_id": "live-btc-trader"}],
-        "portfolio_performance": [
-            {"portfolio_id": "p-btc", "date": f"2026-12-{d:02d}", "total_equity": 10000.0 + d * 10.0}
-            for d in range(5, 32)
-        ],
-        "trades": [],
-        "market_feeling": [
-            {"owner_id": "live-btc-trader", "ticker": "BTC/USD", "created_at": f"2026-12-{d:02d}T12:00:00+00:00"}
-            for d in (27, 28, 29, 30)
-        ],
-        "price_history": [],
-        "prompt_experiments": [
-            {
-                "variant_tag": "btc-active-1",
-                "prompt_name": cfg.prompt_name,
-                "track_id": cfg.owner_id,
-                "prompt_content": "current active",
-                "status": "active",
-                "experiment_type": "baseline",
-                "parent_tag": None,
-                "is_backtest": False,
-                "metrics": {},
-                "week_start": "2026-12-01",
-                "created_at": "2026-12-01T00:00:00+00:00",
-            }
-        ],
-    }
-    sb = _in_memory_sb(tables)
-    failing_llm = MagicMock()
-    failing_llm.chat.completions.create = AsyncMock(side_effect=RuntimeError("llm timeout"))
-
-    with pytest.raises(RuntimeError, match="llm timeout"):
-        await run_live_trader_autoresearch_for_track(
-            cfg, mode="auto", today=date(2027, 1, 3), sb_client=sb, meta_llm_client=failing_llm
-        )
-
-    assert tables["prompt_experiments"][0]["status"] == "active"
 
 
 @pytest.mark.asyncio
@@ -476,7 +483,7 @@ async def test_weekly_rollback_skips_when_portfolio_missing():
     }
     sb = _in_memory_sb(tables)
     res = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2026, 12, 25), sb_client=sb, record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2026, 12, 25), sb_client=sb, record_memory_fn=MagicMock()
     )
     assert res["action"] == "skipped"
     assert res["reason"] == "portfolio_not_found"
@@ -537,7 +544,7 @@ async def test_weekly_rollback_clamps_window_to_variant_activation_and_protects_
     }
     sb = _in_memory_sb(tables)
     res = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2026, 12, 25), sb_client=sb, record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2026, 12, 25), sb_client=sb, record_memory_fn=MagicMock()
     )
     assert res["action"] == "kept"
     assert res["reason"] == "insufficient_variant_age:2d<7d"
@@ -547,7 +554,7 @@ async def test_weekly_rollback_clamps_window_to_variant_activation_and_protects_
     tables["prompt_experiments"][1]["week_start"] = "2027-01-01"
     tables["prompt_experiments"][1]["created_at"] = "2027-01-01T00:00:00+00:00"
     res_holiday = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2027, 1, 3), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2027, 1, 3), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
     )
     assert res_holiday["action"] == "kept"
     assert res_holiday["reason"] == "insufficient_variant_age:2d<7d"
@@ -557,14 +564,14 @@ async def test_weekly_rollback_clamps_window_to_variant_activation_and_protects_
     tables["prompt_experiments"] = [tables["prompt_experiments"][0]]
     sb_base_only = _in_memory_sb(tables)
     res_base = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2026, 12, 25), sb_client=sb_base_only, record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2026, 12, 25), sb_client=sb_base_only, record_memory_fn=MagicMock()
     )
     assert res_base["action"] == "kept"
     assert tables["prompt_experiments"][0]["status"] == "active"
     assert tables["prompt_experiments"][0]["research_output"]["is_restored_baseline"] is True
     assert tables["prompt_experiments"][0]["research_output"]["activated_at"] == "2026-12-25"
     res_base_later = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2027, 1, 5), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2027, 1, 5), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
     )
     assert res_base_later["action"] == "kept"
     assert res_base_later["reason"] == "baseline_active"
@@ -592,7 +599,11 @@ async def test_weekly_rollback_clamps_window_to_variant_activation_and_protects_
         ],
     }
     res_dead = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2027, 1, 5), sb_client=_in_memory_sb(all_dead), record_memory_fn=MagicMock()
+        cfg,
+        mode="health_check",
+        today=date(2027, 1, 5),
+        sb_client=_in_memory_sb(all_dead),
+        record_memory_fn=MagicMock(),
     )
     assert res_dead["action"] == "kept"
     by_tag = {r["variant_tag"]: r for r in all_dead["prompt_experiments"]}
@@ -669,7 +680,7 @@ async def test_rollback_stamps_activated_at_without_mutating_week_start_and_miss
         ],
     }
     res = await run_live_trader_autoresearch_for_track(
-        cfg, mode="weekly", today=date(2027, 1, 17), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
+        cfg, mode="health_check", today=date(2027, 1, 17), sb_client=_in_memory_sb(tables), record_memory_fn=MagicMock()
     )
     assert res["action"] == "rolled_back"
     champ = next(r for r in tables["prompt_experiments"] if r["variant_tag"] == "spy-champ")

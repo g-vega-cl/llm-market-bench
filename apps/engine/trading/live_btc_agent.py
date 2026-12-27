@@ -45,6 +45,11 @@ from trading.intraday_tape import (
 )
 from trading.live_prompt_store import (
     JEV_BTC_DEFAULT_CRITERIA,
+    LIVE_BTC_JEV_PROMPT_NAME,
+    LIVE_BTC_JEV_TRACK_ID,
+    LIVE_BTC_PROMPT_NAME,
+    LIVE_BTC_TRACK_ID,
+    get_cached_live_prompt_variant_tag,
     get_live_btc_jev_criteria,
     get_live_btc_system_prompt,
 )
@@ -262,7 +267,9 @@ async def execute_live_btc_step(
     community_block = render_community_block(claims)
 
     system_prompt = get_live_btc_system_prompt(sb_client=sb)
+    btc_variant_tag = get_cached_live_prompt_variant_tag(LIVE_BTC_PROMPT_NAME, LIVE_BTC_TRACK_ID)
     jev_criteria = get_live_btc_jev_criteria(sb_client=sb)
+    jev_variant_tag = get_cached_live_prompt_variant_tag(LIVE_BTC_JEV_PROMPT_NAME, LIVE_BTC_JEV_TRACK_ID)
     user_prompt = (
         f"### {ticker} 120-MINUTE LIVE 24/7 TAPE SNAPSHOT:\n"
         f"- Last Price: ${last_close:,.2f} | VWAP: ${technicals['vwap']:,.2f}\n"
@@ -348,6 +355,7 @@ async def execute_live_btc_step(
     jev_stance = {
         "owner_id": LIVE_BTC_JEV_OWNER_ID,
         "model_used": JEV_MODEL,
+        "prompt_variant_tag": jev_variant_tag,
         "action": jev_decision["action"],
         "conviction": jev_decision["conviction"],
         "probabilities": jev_decision["probabilities"],
@@ -363,6 +371,7 @@ async def execute_live_btc_step(
     auto_payload = {
         "ticker": ticker,
         "owner_id": LIVE_BTC_TRADER_OWNER_ID,
+        "prompt_variant_tag": btc_variant_tag,
         "action": decision.get("action", "HOLD"),
         "allocation_pct": decision.get("allocation_pct"),
         "order_id": str(auto_go_portfolio["order_id"]) if auto_go_portfolio.get("order_id") else None,
@@ -385,6 +394,7 @@ async def execute_live_btc_step(
     jev_payload = {
         "ticker": ticker,
         "owner_id": LIVE_BTC_JEV_OWNER_ID,
+        "prompt_variant_tag": jev_variant_tag,
         "action": jev_decision["action"],
         "probabilities": jev_decision["probabilities"],
         "order_id": jev_stance["order_id"],
@@ -434,6 +444,7 @@ async def execute_live_btc_step(
     return {
         "ticker": ticker,
         "owner_id": LIVE_BTC_TRADER_OWNER_ID,
+        "prompt_variant_tag": btc_variant_tag,
         "action": decision.get("action", "HOLD"),
         "conviction": int(decision.get("conviction", 50)),
         "thought": decision.get("thought", ""),

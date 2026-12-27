@@ -158,6 +158,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/features/home/hooks/useLiveTapeStream.ts`:205-211,236-239 - pre-existing bare catches swallow refresh and initial-fetch failures without logging; the new snapshot re-anchor path invokes refresh more often (noticed 2026-12-26 during feat/next-eval-countdown; cold review finding, not reproduced).
 - [ ] [UNVERIFIED] `apps/web/src/features/home/hooks/useLiveTapeStream.ts`:186-190 - pre-existing blind `setAgentState(initialAgentState)` sync can revert newer streamed state if the parent prop identity changes with older data (noticed 2026-12-26 during feat/next-eval-countdown; cold review finding, not reproduced).
 - [ ] [UNVERIFIED] `apps/engine/trading/runner.py`:204-225 - live BTC `agent_turn` payload omits ISO timestamp fields, so the web anchors live turns from the SSE envelope `updated_at` (publish time) while SSR uses the archived row's `created_at` (noticed 2026-12-26 during feat/next-eval-countdown; web-only branch, engine payload contract not changed).
+- [ ] [UNVERIFIED] `apps/engine/autoresearch/live_trader_context.py`:76-92 - pre-existing unbounded ascending `price_history` and `trades` selects can hit PostgREST's 1000-row cap and truncate newer rows on dense 30d windows (noticed 2026-12-27 during `feat/live-trader-weekly-autoresearch`; moved verbatim from `live_trader_autoresearch.py`, not reproduced).
 
 ## Related
 

@@ -50,14 +50,16 @@ def handle_stock_picker_autoresearch(args: argparse.Namespace) -> None:
 
 
 def handle_live_trader_autoresearch(args: argparse.Namespace) -> None:
-    """Run monthly autoresearch and weekly rollback for live SPY/BTC intraday traders."""
-    from autoresearch.live_trader_autoresearch import run_all_live_trader_autoresearch
+    """Run weekly autoresearch and rollback checks for live SPY/BTC intraday traders."""
+    from autoresearch.live_trader_autoresearch import (
+        VALID_LIVE_AUTORESEARCH_MODES,
+        run_all_live_trader_autoresearch,
+    )
 
     raw_mode = getattr(args, "mode", "auto")
-    if raw_mode not in {"auto", "weekly", "monthly"}:
-        raise ValueError(
-            f"Invalid mode '{raw_mode}' for live-trader-autoresearch. Valid options: auto, weekly, monthly"
-        )
+    if raw_mode not in VALID_LIVE_AUTORESEARCH_MODES:
+        valid_modes = ", ".join(sorted(VALID_LIVE_AUTORESEARCH_MODES))
+        raise ValueError(f"Invalid mode '{raw_mode}' for live-trader-autoresearch. Valid options: {valid_modes}")
     forced_cold = True if getattr(args, "cold_start", False) else None
     track_id = getattr(args, "track_id", "all")
     dry_run = getattr(args, "dry_run", False)

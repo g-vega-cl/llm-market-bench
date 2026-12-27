@@ -35,7 +35,7 @@ class LiveTraderTrackConfig:
     snapshots_per_week: float = 7.0
     min_weekly_elapsed_days: int = 7
     min_weekly_snapshots: int = 5
-    weekly_mutation_cooldown_days: int = 6
+    weekly_mutation_cooldown_days: int = 7
     weekly_dd_rollback_pct: float = 3.0
     weekly_underperf_rollback_pct: float = 1.5
     min_weekly_trades_for_perf_rollback: int = 3
@@ -55,7 +55,7 @@ LIVE_TRADER_TRACKS: dict[str, LiveTraderTrackConfig] = {
         snapshots_per_week=5.0,
         min_weekly_elapsed_days=7,
         min_weekly_snapshots=3,
-        weekly_mutation_cooldown_days=6,
+        weekly_mutation_cooldown_days=7,
         weekly_dd_rollback_pct=1.5,
         weekly_underperf_rollback_pct=0.75,
         min_weekly_trades_for_perf_rollback=3,
@@ -71,7 +71,7 @@ LIVE_TRADER_TRACKS: dict[str, LiveTraderTrackConfig] = {
         default_mutable=LIVE_BTC_DEFAULT_MUTABLE,
         exposure_cap=0.20,
         min_weekly_snapshots=5,
-        weekly_mutation_cooldown_days=6,
+        weekly_mutation_cooldown_days=7,
         weekly_dd_rollback_pct=3.0,
         weekly_underperf_rollback_pct=1.5,
         min_weekly_trades_for_perf_rollback=3,
@@ -85,7 +85,7 @@ LIVE_TRADER_TRACKS: dict[str, LiveTraderTrackConfig] = {
         is_jev=True,
         exposure_cap=0.20,
         min_weekly_snapshots=5,
-        weekly_mutation_cooldown_days=6,
+        weekly_mutation_cooldown_days=7,
         weekly_dd_rollback_pct=3.0,
         weekly_underperf_rollback_pct=1.5,
         min_weekly_trades_for_perf_rollback=3,
@@ -202,17 +202,23 @@ def evaluate_weekly_rollback(
         )
 
     trade_count = int(metrics.get("trade_count") or 0)
+    has_return_history = ("snapshot_days" not in metrics) or int(metrics.get("snapshot_days") or 0) >= 2
     bench_available = bool(
         metrics.get("benchmark_available", metrics.get("exposure_matched_benchmark_pct") is not None)
     )
-    if trade_count >= config.min_weekly_trades_for_perf_rollback and bench_available:
+    if trade_count >= config.min_weekly_trades_for_perf_rollback and bench_available and has_return_history:
         return_pct = float(metrics.get("return_pct") or 0.0)
         matched_bench = float(metrics.get("exposure_matched_benchmark_pct") or 0.0)
         baseline_pace = 0.0
         if baseline_metrics:
             b_ret = float(baseline_metrics.get("return_pct") or 0.0)
-            b_days = float(baseline_metrics.get("snapshot_days") or (config.snapshots_per_week * 4.0))
-            baseline_pace = b_ret / max(1.0, b_days / config.snapshots_per_week)
+            b_window = baseline_metrics.get("window_days")
+            if isinstance(b_window, (int, float)) and b_window > 0:
+                baseline_weeks = max(1.0, float(b_window) / 7.0)
+            else:
+                b_days = float(baseline_metrics.get("snapshot_days") or (config.snapshots_per_week * 4.0))
+                baseline_weeks = max(1.0, b_days / config.snapshots_per_week)
+            baseline_pace = b_ret / baseline_weeks
 
         lag_vs_bench = matched_bench - return_pct
         lag_vs_baseline = baseline_pace - return_pct
@@ -267,7 +273,7 @@ def should_run_weekly_live_mutation(
     snapshot_days: int,
     min_snapshots: int,
     *,
-    cooldown_days: int = 6,
+    cooldown_days: int = 7,
     force: bool = False,
 ) -> tuple[bool, str]:
     """Gate weekly prompt mutations on minimum trailing snapshots and once-per-week cooldown."""

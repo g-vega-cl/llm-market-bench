@@ -17,7 +17,7 @@ Hermetic pytest suite covers weekly gating, 7d+30d scoring/ratchet, rollback-to-
 - Forbidden Red-Line files remain untouched.
 
 ## Simplest Acceptable Version
-Replace the monthly day 1-7 gate in `live_trader_metrics.py` with a 7-day weekly gate (`>= 3` SPY / `>= 5` BTC snapshots, 6-day cooldown), extract history/receipt prompt builders into `live_trader_context.py`, wire 7d+30d evaluation and rollback-then-mutate into `live_trader_autoresearch.py`, and stamp cached `prompt_variant_tag` onto `market_feeling.trades_summary`.
+Replace the monthly day 1-7 gate in `live_trader_metrics.py` with a 7-day weekly gate (`>= 3` SPY / `>= 5` BTC snapshots, 7-day cooldown anchored in `America/New_York`), extract history/receipt prompt builders into `live_trader_context.py`, wire 7d+30d evaluation and rollback-then-mutate into `live_trader_autoresearch.py`, and stamp atomic `prompt_variant_tag` onto `market_feeling.trades_summary`.
 
 ## Non-goals
 - New systemd timers or GitHub Actions workflows.
@@ -26,7 +26,7 @@ Replace the monthly day 1-7 gate in `live_trader_metrics.py` with a 7-day weekly
 
 ## Acceptance Criteria
 - WHEN `live_intraday_agent.py` or `live_btc_agent.py` persists a turn, THE SYSTEM SHALL stamp `prompt_variant_tag` from the cached active `prompt_experiments` row (or `None` on default fallback) onto `market_feeling.trades_summary` without extra DB queries.
-- WHEN `live_trader_autoresearch` runs in `auto` or `weekly` mode with `>= 3` SPY / `>= 5` BTC trailing 7d snapshots and no mutation in the last 6 days (or `--force`), THE SYSTEM SHALL evaluate 7d + 30d metrics, ratchet against the weekly-normalized baseline score, and persist a weekly mutated variant (`week_end = today + 7d`).
+- WHEN `live_trader_autoresearch` runs in `auto` or `weekly` mode with `>= 3` SPY / `>= 5` BTC trailing 7d snapshots and no mutation in the last 7 days (or `--force`), THE SYSTEM SHALL evaluate 7d + 30d metrics, ratchet against the weekly-normalized baseline score, and persist a weekly mutated variant (`week_end = today + 7d`).
 - WHEN an active mutated variant trips the 7d rollback circuit breaker in `auto` or `weekly` mode, THE SYSTEM SHALL restore the best baseline, mark the variant `crashed`/`discarded` with rollback metadata, and mutate from that baseline when the weekly gate is open (or stop after rollback in `health_check` mode or when history is insufficient).
 - WHEN `_generate_live_mutation` calls the autoresearch LLM, THE PROMPT SHALL include trailing 7d metrics, rolling 30d metrics, past prompt experiment history (tags, statuses, scores, insights, strategy/criteria excerpts), executed trades with `realized_pnl` and `reasoning`, and recent `market_feeling` turn summaries.
 

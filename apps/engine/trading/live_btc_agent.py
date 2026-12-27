@@ -45,13 +45,8 @@ from trading.intraday_tape import (
 )
 from trading.live_prompt_store import (
     JEV_BTC_DEFAULT_CRITERIA,
-    LIVE_BTC_JEV_PROMPT_NAME,
-    LIVE_BTC_JEV_TRACK_ID,
-    LIVE_BTC_PROMPT_NAME,
-    LIVE_BTC_TRACK_ID,
-    get_cached_live_prompt_variant_tag,
-    get_live_btc_jev_criteria,
-    get_live_btc_system_prompt,
+    get_live_btc_jev_criteria_with_tag,
+    get_live_btc_system_prompt_with_tag,
 )
 from trading.read_only_retriever import (
     format_read_only_grounding,
@@ -266,10 +261,8 @@ async def execute_live_btc_step(
     )
     community_block = render_community_block(claims)
 
-    system_prompt = get_live_btc_system_prompt(sb_client=sb)
-    btc_variant_tag = get_cached_live_prompt_variant_tag(LIVE_BTC_PROMPT_NAME, LIVE_BTC_TRACK_ID)
-    jev_criteria = get_live_btc_jev_criteria(sb_client=sb)
-    jev_variant_tag = get_cached_live_prompt_variant_tag(LIVE_BTC_JEV_PROMPT_NAME, LIVE_BTC_JEV_TRACK_ID)
+    system_prompt, btc_variant_tag = get_live_btc_system_prompt_with_tag(sb_client=sb)
+    jev_criteria, jev_variant_tag = get_live_btc_jev_criteria_with_tag(sb_client=sb)
     user_prompt = (
         f"### {ticker} 120-MINUTE LIVE 24/7 TAPE SNAPSHOT:\n"
         f"- Last Price: ${last_close:,.2f} | VWAP: ${technicals['vwap']:,.2f}\n"

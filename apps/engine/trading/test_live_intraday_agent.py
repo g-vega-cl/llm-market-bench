@@ -758,8 +758,8 @@ async def test_execute_intraday_agent_step_uses_active_prompt_variant():
         patch("trading.live_intraday_agent.aggregate_intraday_news", new=AsyncMock(return_value=[])),
         patch("trading.live_intraday_agent.query_multi_tier_llm_raw", side_effect=_capture_llm),
         patch(
-            "trading.live_intraday_agent.get_live_spy_system_prompt",
-            return_value="ACTIVE_SPY_MUTATION_MARKER\nRespond ONLY with valid JSON",
+            "trading.live_intraday_agent.get_live_spy_system_prompt_with_tag",
+            return_value=("ACTIVE_SPY_MUTATION_MARKER\nRespond ONLY with valid JSON", "spy-mut-marker"),
         ) as mock_prompt,
         patch(
             "trading.live_intraday_agent.execute_intraday_portfolio_turn",

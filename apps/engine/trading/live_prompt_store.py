@@ -79,19 +79,6 @@ def clear_live_prompt_cache() -> None:
     _live_prompt_cache.clear()
 
 
-def get_cached_live_prompt_variant_tag(
-    prompt_name: str,
-    track_id: str,
-    *,
-    ttl_seconds: float = _CACHE_TTL_SECONDS,
-) -> str | None:
-    """Return the cached active variant_tag without issuing a DB query (None if uncached or default)."""
-    cached = _live_prompt_cache.get(f"{prompt_name}:{track_id}")
-    if cached is not None and (time.monotonic() - cached[0]) < ttl_seconds:
-        return cached[2]
-    return None
-
-
 def build_live_trader_system_prompt(
     header: str,
     mutable_strategy: str,
@@ -138,46 +125,58 @@ def format_jev_btc_criteria(criteria: dict[str, str]) -> str:
     return json.dumps(clean, indent=2)
 
 
-def parse_jev_btc_criteria(prompt_content: str | None) -> dict[str, str]:
-    """Parse Jev BTC criteria JSON from prompt_experiments, filling missing keys from defaults."""
+def _parse_jev_btc_criteria_checked(prompt_content: str | None) -> tuple[dict[str, str], bool]:
+    """Parse Jev BTC criteria JSON and report whether at least one custom criterion was loaded."""
     if not prompt_content:
-        return dict(JEV_BTC_DEFAULT_CRITERIA)
+        return dict(JEV_BTC_DEFAULT_CRITERIA), False
     try:
         parsed = json.loads(prompt_content)
     except (json.JSONDecodeError, TypeError):
         logger.warning("Invalid JSON in live-btc-jev prompt_content; falling back to default criteria.")
-        return dict(JEV_BTC_DEFAULT_CRITERIA)
+        return dict(JEV_BTC_DEFAULT_CRITERIA), False
 
     if not isinstance(parsed, dict):
-        return dict(JEV_BTC_DEFAULT_CRITERIA)
+        return dict(JEV_BTC_DEFAULT_CRITERIA), False
 
     source = parsed.get("criteria") if isinstance(parsed.get("criteria"), dict) else parsed
-    return {
-        key: str(source.get(key)).strip() if source.get(key) and str(source.get(key)).strip() else default_val
-        for key, default_val in JEV_BTC_DEFAULT_CRITERIA.items()
-    }
+    resolved: dict[str, str] = {}
+    used_custom = False
+    for key, default_val in JEV_BTC_DEFAULT_CRITERIA.items():
+        val = source.get(key)
+        if isinstance(val, str) and val.strip():
+            resolved[key] = val.strip()
+            used_custom = True
+        else:
+            resolved[key] = default_val
+    return resolved, used_custom
 
 
-def get_active_live_prompt_content(
+def parse_jev_btc_criteria(prompt_content: str | None) -> dict[str, str]:
+    """Parse Jev BTC criteria JSON from prompt_experiments, filling missing keys from defaults."""
+    criteria, _ = _parse_jev_btc_criteria_checked(prompt_content)
+    return criteria
+
+
+def get_active_live_prompt_entry(
     prompt_name: str,
     track_id: str,
     sb_client: Any = None,
     *,
     ttl_seconds: float = _CACHE_TTL_SECONDS,
-) -> str | None:
-    """Fetch active prompt_content for a live trader track with TTL caching.
+) -> tuple[str | None, str | None]:
+    """Fetch active (prompt_content, variant_tag) atomically with TTL caching.
 
-    Returns None when absent or on DB error. Only successful reads populate the cache so
+    Returns (None, None) when absent or on DB error. Only successful reads populate the cache so
     transient DB outages never lock in a fallback for the full TTL.
     """
     cache_key = f"{prompt_name}:{track_id}"
     now = time.monotonic()
     cached = _live_prompt_cache.get(cache_key)
     if cached is not None and (now - cached[0]) < ttl_seconds:
-        return cached[1]
+        return cached[1], cached[2]
 
     if sb_client is None:
-        return None
+        return None, None
 
     try:
         res = (
@@ -193,11 +192,11 @@ def get_active_live_prompt_content(
         )
     except Exception:
         logger.exception("Failed to read active live prompt (%s / %s); using default", prompt_name, track_id)
-        return None
+        return None, None
 
     rows = getattr(res, "data", None)
     if not isinstance(rows, list):
-        return None
+        return None, None
 
     content: str | None = None
     variant_tag: str | None = None
@@ -210,24 +209,47 @@ def get_active_live_prompt_content(
                 variant_tag = raw_tag.strip()
 
     _live_prompt_cache[cache_key] = (now, content, variant_tag)
-    return content
+    return content, variant_tag
+
+
+def get_live_spy_system_prompt_with_tag(
+    sb_client: Any = None, *, include_stale_rule: bool = False
+) -> tuple[str, str | None]:
+    """Return active (system_prompt, variant_tag) atomically for live-spy-trader."""
+    stored, variant_tag = get_active_live_prompt_entry(LIVE_SPY_PROMPT_NAME, LIVE_SPY_TRACK_ID, sb_client=sb_client)
+    _, mutable, _ = split_live_trader_prompt(stored, header=LIVE_SPY_HEADER, default_mutable=LIVE_SPY_DEFAULT_MUTABLE)
+    return build_live_trader_system_prompt(LIVE_SPY_HEADER, mutable, include_stale_rule=include_stale_rule), variant_tag
 
 
 def get_live_spy_system_prompt(sb_client: Any = None, *, include_stale_rule: bool = False) -> str:
     """Return the active live-spy-trader system prompt (with frozen header/footer and stale rule)."""
-    stored = get_active_live_prompt_content(LIVE_SPY_PROMPT_NAME, LIVE_SPY_TRACK_ID, sb_client=sb_client)
-    _, mutable, _ = split_live_trader_prompt(stored, header=LIVE_SPY_HEADER, default_mutable=LIVE_SPY_DEFAULT_MUTABLE)
-    return build_live_trader_system_prompt(LIVE_SPY_HEADER, mutable, include_stale_rule=include_stale_rule)
+    prompt, _ = get_live_spy_system_prompt_with_tag(sb_client=sb_client, include_stale_rule=include_stale_rule)
+    return prompt
+
+
+def get_live_btc_system_prompt_with_tag(sb_client: Any = None) -> tuple[str, str | None]:
+    """Return active (system_prompt, variant_tag) atomically for live-btc-trader."""
+    stored, variant_tag = get_active_live_prompt_entry(LIVE_BTC_PROMPT_NAME, LIVE_BTC_TRACK_ID, sb_client=sb_client)
+    _, mutable, _ = split_live_trader_prompt(stored, header=LIVE_BTC_HEADER, default_mutable=LIVE_BTC_DEFAULT_MUTABLE)
+    return build_live_trader_system_prompt(LIVE_BTC_HEADER, mutable, include_stale_rule=False), variant_tag
 
 
 def get_live_btc_system_prompt(sb_client: Any = None) -> str:
     """Return the active live-btc-trader system prompt (with frozen header/footer)."""
-    stored = get_active_live_prompt_content(LIVE_BTC_PROMPT_NAME, LIVE_BTC_TRACK_ID, sb_client=sb_client)
-    _, mutable, _ = split_live_trader_prompt(stored, header=LIVE_BTC_HEADER, default_mutable=LIVE_BTC_DEFAULT_MUTABLE)
-    return build_live_trader_system_prompt(LIVE_BTC_HEADER, mutable, include_stale_rule=False)
+    prompt, _ = get_live_btc_system_prompt_with_tag(sb_client=sb_client)
+    return prompt
+
+
+def get_live_btc_jev_criteria_with_tag(sb_client: Any = None) -> tuple[dict[str, str], str | None]:
+    """Return active (criteria_dict, variant_tag) atomically for live-btc-jev (None tag on fallback)."""
+    stored, variant_tag = get_active_live_prompt_entry(
+        LIVE_BTC_JEV_PROMPT_NAME, LIVE_BTC_JEV_TRACK_ID, sb_client=sb_client
+    )
+    criteria, used_custom = _parse_jev_btc_criteria_checked(stored)
+    return criteria, (variant_tag if used_custom else None)
 
 
 def get_live_btc_jev_criteria(sb_client: Any = None) -> dict[str, str]:
     """Return the active live-btc-jev BUY/SELL/HOLD classification criteria dict."""
-    stored = get_active_live_prompt_content(LIVE_BTC_JEV_PROMPT_NAME, LIVE_BTC_JEV_TRACK_ID, sb_client=sb_client)
-    return parse_jev_btc_criteria(stored)
+    criteria, _ = get_live_btc_jev_criteria_with_tag(sb_client=sb_client)
+    return criteria

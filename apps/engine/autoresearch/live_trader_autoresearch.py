@@ -5,16 +5,20 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from autoresearch.live_trader_context import (
+    activity_window_bounds_utc,
     build_live_mutation_prompt,
     fetch_benchmark_return_pct,
     fetch_recent_live_turns,
     parse_json_dict,
+)
+from autoresearch.live_trader_context import (
+    fetch_portfolio_id as _fetch_portfolio_id,
 )
 from autoresearch.live_trader_context import (
     fetch_track_window_data as _fetch_track_window_data,
@@ -32,6 +36,7 @@ from autoresearch.live_trader_metrics import (
 )
 from core.config import AUTORESEARCH_MODEL, logger
 from core.db import get_db_client
+from core.time_utils import EASTERN_TZ
 from trading.live_prompt_store import (
     build_live_trader_system_prompt,
     clear_live_prompt_cache,
@@ -93,8 +98,12 @@ def _variant_activation_date(variant: dict[str, Any]) -> date | None:
     return None
 
 
-def _select_best_baseline(variants: list[dict[str, Any]], exclude_tag: str | None = None) -> dict[str, Any] | None:
-    """Return the highest-scoring non-discarded/non-crashed variant (preferring baseline rows)."""
+def _select_best_baseline(
+    variants: list[dict[str, Any]],
+    config: LiveTraderTrackConfig,
+    exclude_tag: str | None = None,
+) -> dict[str, Any] | None:
+    """Return the highest-scoring non-discarded/non-crashed variant (active champion baseline first)."""
     candidates = [
         v
         for v in variants
@@ -104,10 +113,11 @@ def _select_best_baseline(variants: list[dict[str, Any]], exclude_tag: str | Non
         return None
 
     def _sort_key(row: dict[str, Any]) -> tuple[int, float, str]:
-        is_base = 1 if (row.get("status") == "baseline" or row.get("experiment_type") == "baseline") else 0
-        score = parse_json_dict(row.get("metrics")).get("score")
-        score_val = float(score) if isinstance(score, (int, float)) else -1e9
-        return (is_base, score_val, str(row.get("created_at") or ""))
+        status = str(row.get("status") or "").lower()
+        is_champion = 1 if status == "baseline" else 0
+        norm_score = normalize_baseline_weekly_score(parse_json_dict(row.get("metrics")), config)
+        score_val = norm_score if norm_score is not None else -1e9
+        return (is_champion, score_val, str(row.get("created_at") or ""))
 
     return max(candidates, key=_sort_key)
 
@@ -144,29 +154,29 @@ def _ensure_baseline_variant(
     if active:
         return active, variants
     if variants:
-        repaired = _select_best_baseline(variants)
+        repaired = _select_best_baseline(variants, config)
         if repaired is not None:
-            if not dry_run and repaired.get("variant_tag"):
-                is_baseline_row = str(repaired.get("status") or "").lower() == "baseline"
+            if repaired.get("variant_tag"):
                 restored_ro = {
                     **parse_json_dict(repaired.get("research_output")),
                     "activated_at": today.isoformat(),
-                    **({"is_restored_baseline": True} if is_baseline_row else {}),
+                    "is_restored_baseline": True,
                 }
-                (
-                    sb.table("prompt_experiments")
-                    .update({"status": "active", "research_output": restored_ro})
-                    .eq("variant_tag", repaired["variant_tag"])
-                    .eq("track_id", config.owner_id)
-                    .execute()
-                )
+                if not dry_run:
+                    (
+                        sb.table("prompt_experiments")
+                        .update({"status": "active", "research_output": restored_ro})
+                        .eq("variant_tag", repaired["variant_tag"])
+                        .eq("track_id", config.owner_id)
+                        .execute()
+                    )
+                    clear_live_prompt_cache()
+                    logger.warning(
+                        "Repaired zero-active prompt_experiments state for %s by reactivating %s",
+                        config.owner_id,
+                        repaired["variant_tag"],
+                    )
                 repaired = {**repaired, "status": "active", "research_output": restored_ro}
-                clear_live_prompt_cache()
-                logger.warning(
-                    "Repaired zero-active prompt_experiments state for %s by reactivating %s",
-                    config.owner_id,
-                    repaired["variant_tag"],
-                )
             updated_variants = [
                 repaired if v.get("variant_tag") == repaired.get("variant_tag") else v for v in variants
             ]
@@ -212,11 +222,10 @@ def _apply_weekly_rollback(
     dry_run: bool,
     save_memory: Callable[..., None],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    is_baseline_row = str(best_baseline.get("status") or "").lower() == "baseline"
     restored_ro = {
         **parse_json_dict(best_baseline.get("research_output")),
         "activated_at": today.isoformat(),
-        **({"is_restored_baseline": True} if is_baseline_row else {}),
+        "is_restored_baseline": True,
     }
     demoted_ro = {
         **parse_json_dict(active.get("research_output")),
@@ -352,6 +361,11 @@ def _promote_new_active_variant(
         update_payload: dict[str, Any] = {"status": demote_status, "research_output": cleaned_ro}
     else:
         update_payload = {"status": demote_status, "metrics": w_metrics}
+        if rollback_reason and not rolled_back_from:
+            update_payload["research_output"] = {
+                **parse_json_dict(demote_target.get("research_output")),
+                "rollback_reason": rollback_reason,
+            }
 
     (
         sb.table("prompt_experiments")
@@ -461,10 +475,15 @@ def _resolve_ratchet_plan(
     config: LiveTraderTrackConfig,
     *,
     rolled_back_from: str | None,
+    no_baseline_rb_status: str | None = None,
 ) -> tuple[dict[str, Any], str, dict[str, Any], bool]:
     """Return (demote_target, demote_status, mutation_parent, preserve_target_metrics)."""
-    if rolled_back_from and best_baseline:
+    is_restored = bool(parse_json_dict(active.get("research_output")).get("is_restored_baseline"))
+    if (rolled_back_from and best_baseline) or is_restored:
         return active, "baseline", active, True
+
+    if no_baseline_rb_status:
+        return active, no_baseline_rb_status, active, False
 
     base_weekly_score = normalize_baseline_weekly_score(base_metrics, config)
     demote_status = (
@@ -484,38 +503,48 @@ def _evaluate_rollback_gate(
     base_metrics: dict[str, Any] | None,
     variants: list[dict[str, Any]],
     w_metrics: dict[str, Any],
-    w_start: date,
-    rb_start: date,
     elapsed_days: int,
     today: date,
     dry_run: bool,
     save_memory: Callable[..., None],
-) -> tuple[dict[str, Any] | None, str | None, str | None, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+) -> tuple[
+    dict[str, Any] | None,
+    str | None,
+    str | None,
+    str | None,
+    str,
+    dict[str, Any],
+    list[dict[str, Any]],
+    dict[str, Any],
+]:
     """Evaluate 7d rollback circuit breaker and apply rollback if triggered."""
     if elapsed_days < config.min_weekly_elapsed_days:
         reason = f"insufficient_variant_age:{elapsed_days}d<{config.min_weekly_elapsed_days}d"
-        return None, None, None, reason, active, variants, w_metrics
-
-    rb_metrics = w_metrics
-    if rb_start > w_start:
-        rb_window = _fetch_track_window_data(sb, config, rb_start, today)
-        if rb_window is not None:
-            rb_metrics = compute_live_trader_metrics(
-                rb_window[0], rb_window[1], rb_window[2], rb_window[3], config.exposure_cap, window_days=elapsed_days
-            )
+        return None, None, None, None, reason, active, variants, w_metrics
 
     should_rb, rb_status, rb_reason = evaluate_weekly_rollback(
-        rb_metrics,
+        w_metrics,
         base_metrics,
         config,
         is_active_mutated=_is_mutated_variant(active),
         elapsed_days=elapsed_days,
     )
+    if should_rb and rb_status and not best_baseline:
+        return (
+            None,
+            None,
+            rb_reason,
+            rb_status,
+            f"rollback_unavailable_no_baseline:{rb_reason}",
+            active,
+            variants,
+            w_metrics,
+        )
     if not (should_rb and best_baseline and rb_status):
-        return None, None, None, rb_reason, active, variants, rb_metrics
+        return None, None, None, None, rb_reason, active, variants, w_metrics
 
     rollback_result, restored_base, demoted_active = _apply_weekly_rollback(
-        sb, config, active, best_baseline, rb_status, rb_reason, rb_metrics, today, dry_run, save_memory
+        sb, config, active, best_baseline, rb_status, rb_reason, w_metrics, today, dry_run, save_memory
     )
     updated_variants = _replace_variants(
         variants,
@@ -528,10 +557,11 @@ def _evaluate_rollback_gate(
         rollback_result,
         str(active["variant_tag"]),
         rb_reason,
+        None,
         rb_reason,
         restored_base,
         updated_variants,
-        rb_metrics,
+        w_metrics,
     )
 
 
@@ -548,13 +578,13 @@ async def run_live_trader_autoresearch_for_track(
     record_memory_fn: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """Run weekly rollback check and/or weekly prompt ratchet with 7d+30d history for one track."""
-    today = today or datetime.now(UTC).date()
+    today = today or datetime.now(EASTERN_TZ).date()
     sb = sb_client or get_db_client()
     save_memory = record_memory_fn or _default_record_memory
 
     variants = _fetch_variants(sb, config)
     active, variants = _ensure_baseline_variant(sb, config, variants, today, dry_run)
-    best_baseline = _select_best_baseline(variants, exclude_tag=active.get("variant_tag"))
+    best_baseline = _select_best_baseline(variants, config, exclude_tag=active.get("variant_tag"))
 
     w_start = today - timedelta(days=7)
     activated_on = _variant_activation_date(active)
@@ -568,7 +598,11 @@ async def run_live_trader_autoresearch_for_track(
             "reason": f"insufficient_variant_age:{elapsed_days}d<{config.min_weekly_elapsed_days}d",
         }
 
-    w_window = _fetch_track_window_data(sb, config, w_start, today)
+    portfolio_id = _fetch_portfolio_id(sb, config)
+    if portfolio_id is None:
+        return {"track_id": config.owner_id, "action": "skipped", "reason": "portfolio_not_found"}
+
+    w_window = _fetch_track_window_data(sb, config, w_start, today, portfolio_id=portfolio_id)
     if w_window is None:
         return {"track_id": config.owner_id, "action": "skipped", "reason": "portfolio_not_found"}
     w_snaps, w_trades, w_turns, w_bench = w_window
@@ -579,6 +613,7 @@ async def run_live_trader_autoresearch_for_track(
         rollback_result,
         rolled_back_from,
         rollback_reason,
+        no_baseline_rb_status,
         rb_check_reason,
         active,
         variants,
@@ -591,8 +626,6 @@ async def run_live_trader_autoresearch_for_track(
         base_metrics,
         variants,
         w_metrics,
-        w_start,
-        rb_start,
         elapsed_days,
         today,
         dry_run,
@@ -618,7 +651,7 @@ async def run_live_trader_autoresearch_for_track(
             else {"track_id": config.owner_id, "action": "skipped", "reason": gate_reason, "metrics": w_metrics}
         )
 
-    m_window = _fetch_track_window_data(sb, config, today - timedelta(days=30), today)
+    m_window = _fetch_track_window_data(sb, config, today - timedelta(days=30), today, portfolio_id=portfolio_id)
     m_metrics = (
         compute_live_trader_metrics(
             m_window[0], m_window[1], m_window[2], m_window[3], config.exposure_cap, window_days=30
@@ -627,13 +660,20 @@ async def run_live_trader_autoresearch_for_track(
         else None
     )
     prompt_trades = m_window[1] if (m_window is not None and m_window[1]) else w_trades
-    recent_turns = fetch_recent_live_turns(sb, config, w_start.isoformat(), (today + timedelta(days=1)).isoformat())
+    turns_start_iso, turns_end_iso = activity_window_bounds_utc(w_start, today)
+    recent_turns = fetch_recent_live_turns(sb, config, turns_start_iso, turns_end_iso)
 
     demote_target, demote_status, parent, preserve_target_metrics = _resolve_ratchet_plan(
-        active, best_baseline, base_metrics, w_metrics, config, rolled_back_from=rolled_back_from
+        active,
+        best_baseline,
+        base_metrics,
+        w_metrics,
+        config,
+        rolled_back_from=rolled_back_from,
+        no_baseline_rb_status=no_baseline_rb_status,
     )
 
-    use_cold = bool(cold_start) if cold_start is not None else False
+    use_cold = bool(cold_start) if cold_start is not None else bool(no_baseline_rb_status)
     new_content, change_desc, insight, exp_type, confidence = await _generate_live_mutation(
         config,
         str(parent.get("prompt_content") or _default_prompt_content(config)),

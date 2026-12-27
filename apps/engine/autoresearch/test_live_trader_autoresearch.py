@@ -51,6 +51,10 @@ class _InMemoryQuery:
         self._filters.append(lambda r, c=col, v=val: r.get(c) == v)
         return self
 
+    def neq(self, col, val):
+        self._filters.append(lambda r, c=col, v=val: r.get(c) != v)
+        return self
+
     def gte(self, col, val):
         self._filters.append(lambda r, c=col, v=val: str(r.get(c) or "") >= str(v))
         return self

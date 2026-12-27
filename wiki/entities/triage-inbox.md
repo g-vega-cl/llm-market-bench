@@ -149,6 +149,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `db/migrations/20261219140000_trade_reasoning_snapshot.sql`:9,72 — header comment names `p_reasoning` while the function signature uses `p_reason`; the RPC inserts `p_reason` into `reasoning` correctly (noticed 2026-12-26 during `feat/live-trader-ledger`; cold review finding, pre-existing, not reproduced).
 - [ ] [UNVERIFIED] `apps/web/src/features/portfolios/components/TradesTable.tsx`:256-265 — routine P&L percentage Badge conflicts with `.agents/rules/design-spec.md` line 83 (Badge reserved for exceptions/signals) (noticed 2026-12-26 during `feat/live-trader-ledger`; cold review finding, pre-existing, not modified).
 
+- [ ] [UNVERIFIED] `apps/web/src/features/llm-logs/LlmLogsPage.tsx`:44 — pre-existing biome `noExcessiveCognitiveComplexity` warning (18 > 15) unrelated to the live-trader cleanup diff; left untouched (noticed 2026-12-26 during `feat/live-trader-speed-cleanup`; cold review finding, not reproduced).
+
 ## Related
 
 - [[entities/verify-skill]]

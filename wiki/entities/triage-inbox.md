@@ -161,6 +161,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/engine/autoresearch/live_trader_context.py`:76-92 - pre-existing unbounded ascending `price_history` and `trades` selects can hit PostgREST's 1000-row cap and truncate newer rows on dense 30d windows (noticed 2026-12-27 during `feat/live-trader-weekly-autoresearch`; moved verbatim from `live_trader_autoresearch.py`, not reproduced).
 - [ ] `apps/engine/cli/audit.py`:76 — `open_model_epoch` matches owners via `endswith(f"-{normalized}")`, which will also match `swarm-mirror-<slot>` unless scoped to `cohort = 'benchmark'` (noticed 2026-12-27 during `feat/auto-go-research-swarm`; checked directly at cited lines).
 - [ ] `apps/engine/cli/recap.py`:206 — `build_daily_recap` reads all `portfolios` without filtering `cohort = 'benchmark'`, so swarm books appear in daily recap output unless filtered (noticed 2026-12-27 during `feat/auto-go-research-swarm`; checked directly at cited lines).
+- [ ] [UNVERIFIED] `apps/engine/execution/mtm_loop.py`:100-108 - `_open_short_rows` queries open SHORT trades without pagination, so across all portfolios it can truncate at PostgREST's 1,000-row cap (noticed 2026-12-27 during `feat/live-trader-shorting`; read from code, not yet reproduced).
+- [ ] [UNVERIFIED] `apps/engine/autoresearch/live_trader_metrics.py`:34,53,70,86 - pre-existing `exposure_cap=0.20` trails the live 25% cap, and `apps/web/src/features/home/components/ConsolePortfolioStrip.tsx`:38-39 uses `|| 10000` fallback on zero cash/equity (noticed 2026-12-27 during `feat/live-trader-shorting`; read from code, not yet reproduced).
 
 ## Related
 

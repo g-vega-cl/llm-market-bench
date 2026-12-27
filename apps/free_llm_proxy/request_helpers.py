@@ -138,6 +138,28 @@ def apply_thinking_params(
     return applied_effort
 
 
+def apply_request_tags(payload: dict[str, Any], p_cfg: dict[str, Any]) -> None:
+    """Adds provider-required attribution tags while keeping caller-supplied ones.
+
+    Nous rejects raw API-key requests without a top-level ``tags`` array
+    containing a ``user=`` entry (HTTP 400 "missing tags"). A caller that
+    already supplied a ``user=`` tag wins; malformed non-list values are
+    dropped so the required tag still lands.
+    """
+    required = p_cfg.get("request_tags")
+    if not isinstance(required, list) or not required:
+        return
+    existing = payload.get("tags")
+    tags = [
+        tag
+        for tag in (existing if isinstance(existing, list) else [])
+        if isinstance(tag, str) and tag.strip()
+    ]
+    if not any(tag.strip().startswith("user=") for tag in tags):
+        tags.extend(required)
+    payload["tags"] = tags
+
+
 def apply_output_ceiling(payload: dict[str, Any], p_cfg: dict[str, Any]) -> None:
     """Clamps both output-token spellings to the provider's declared ceiling.
 

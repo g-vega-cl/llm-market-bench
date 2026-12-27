@@ -29,6 +29,7 @@ from apps.free_llm_proxy.failover import (
 from apps.free_llm_proxy.models import ChatCompletionRequest
 from apps.free_llm_proxy.request_helpers import (
     apply_output_ceiling,
+    apply_request_tags,
     apply_thinking_params,
     extract_client_info,
     extract_prompt_preview,
@@ -805,6 +806,7 @@ async def _chat_completions_impl(
         if p_id != "strata":
             applied_effort = apply_thinking_params(payload, p_cfg, req.model)
             apply_output_ceiling(payload, p_cfg)
+            apply_request_tags(payload, p_cfg)
 
         attempt_models: list[tuple[str, bool]] = (
             opencode_go_attempts(p_cfg, available_models, target_model)

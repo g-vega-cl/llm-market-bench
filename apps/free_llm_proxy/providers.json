@@ -69,6 +69,7 @@
       "allowed_model_patterns": [
         "*:free"
       ],
+      "request_tags": ["user=free-llm-proxy"],
       "cascade_statuses": [400, 429, 503],
       "preferred_patterns": [
         "*qwen4-max:free",

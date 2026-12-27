@@ -7,11 +7,15 @@ import type {
     ChartTradeMarker,
 } from '../components/SPYCandlestickChart';
 
+export type LiveTraderAction = 'BUY' | 'SELL' | 'SHORT' | 'COVER' | 'HOLD';
+export type LiveTraderTradeAction = 'BUY' | 'SELL' | 'SHORT' | 'COVER';
+
 export interface LiveTraderPortfolioSummary {
     owner_id?: string;
     portfolio_id?: string;
     total_equity: number;
     cash_balance: number;
+    position_side?: 'LONG' | 'SHORT' | 'FLAT';
     position_shares: number;
     position_cost_basis: number;
     position_market_value: number;
@@ -107,7 +111,7 @@ export function deriveTradeWindow(
 export interface JevStanceSnapshot {
     owner_id?: string;
     model_used?: string;
-    action: 'BUY' | 'SELL' | 'HOLD';
+    action: LiveTraderAction;
     conviction: number;
     probabilities?: Record<string, number>;
     thought: string;
@@ -119,7 +123,7 @@ export interface JevStanceSnapshot {
 export interface IntradayPayload {
     buys?: number;
     sells?: number;
-    action?: 'BUY' | 'SELL' | 'HOLD';
+    action?: LiveTraderAction;
     technicals?: { vwap: number; rsi_14: number; trend: string };
     memories_consulted?: string[];
     bars?: CandlestickBar[];
@@ -261,7 +265,7 @@ export function buildAgentState(
     const action = rawAction || ((payload?.buys ?? 0) > (payload?.sells ?? 0) ? 'BUY' : 'HOLD');
 
     return {
-        action: action as 'BUY' | 'SELL' | 'HOLD',
+        action: action as LiveTraderAction,
         conviction: feeling?.confidence_score ?? 75,
         thought: feeling?.why_explanation || 'Scanning intraday tape and evaluating risk.',
         marketDirection:
@@ -454,14 +458,21 @@ export async function fetchTodayLiveTraderTrades(
         const resolvedAgent: ChartTradeAgent =
             agent ?? (ownerId === 'live-btc-jev' ? 'Jev' : 'auto-go');
 
-        return tradesData.map((t) => ({
-            id: t.id,
-            time: t.executed_at,
-            action: (t.signal?.toUpperCase() === 'BUY' ? 'BUY' : 'SELL') as 'BUY' | 'SELL',
-            price: Number(t.price),
-            shares: Number(t.quantity),
-            agent: resolvedAgent,
-        }));
+        return tradesData.map((t) => {
+            const rawSig = t.signal?.toUpperCase();
+            const action: LiveTraderTradeAction =
+                rawSig === 'BUY' || rawSig === 'SELL' || rawSig === 'SHORT' || rawSig === 'COVER'
+                    ? rawSig
+                    : 'SELL';
+            return {
+                id: t.id,
+                time: t.executed_at,
+                action,
+                price: Number(t.price),
+                shares: Number(t.quantity),
+                agent: resolvedAgent,
+            };
+        });
     } catch {
         return [];
     }

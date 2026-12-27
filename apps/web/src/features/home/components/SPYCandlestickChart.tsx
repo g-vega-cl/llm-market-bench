@@ -67,7 +67,7 @@ export type ChartTradeAgent = 'auto-go' | 'Jev';
 export interface ChartTradeMarker {
     id?: string;
     time: string;
-    action: 'BUY' | 'SELL';
+    action: 'BUY' | 'SELL' | 'SHORT' | 'COVER';
     price: number;
     shares?: number;
     agent?: ChartTradeAgent;
@@ -76,6 +76,7 @@ export interface ChartTradeMarker {
 export interface ChartOpenPosition {
     agent: ChartTradeAgent;
     price: number;
+    side?: 'LONG' | 'SHORT';
 }
 
 export interface SPYCandlestickChartProps {
@@ -221,7 +222,9 @@ function OpenPositionLegend({ positions }: { positions: ChartOpenPosition[] }) {
                             strokeDasharray="3 4"
                         />
                     </svg>
-                    <span className="font-bold text-ink">ENTRY {position.agent}</span>
+                    <span className="font-bold text-ink">
+                        {position.side === 'SHORT' ? 'SHORT' : 'ENTRY'} {position.agent}
+                    </span>
                     <span className="text-muted">
                         $
                         {position.price.toLocaleString('en-US', {
@@ -262,6 +265,12 @@ function TradeMarkerLegend({ agents }: { agents: ChartTradeAgent[] }) {
             ))}
         </div>
     );
+}
+
+function selectedActionBadgeClass(action: ChartTradeMarker['action']): string {
+    return action === 'BUY' || action === 'COVER'
+        ? 'text-success bg-surface border border-success/40'
+        : 'text-danger bg-surface border border-danger/40';
 }
 
 export function SPYCandlestickChart({
@@ -546,11 +555,7 @@ export function SPYCandlestickChart({
                 >
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span
-                            className={`font-bold px-1.5 py-0.5 text-sm ${
-                                selectedTrade.action === 'BUY'
-                                    ? 'text-success bg-surface border border-success/40'
-                                    : 'text-danger bg-surface border border-danger/40'
-                            }`}
+                            className={`font-bold px-1.5 py-0.5 text-sm ${selectedActionBadgeClass(selectedTrade.action)}`}
                         >
                             {selectedTrade.action}
                         </span>

@@ -122,6 +122,8 @@ function mapTradeRow(
     const price = asNumber(row.price);
     if (quantity === null || price === null) return null;
 
+    const upperSignal = signal.toUpperCase();
+    const isExit = upperSignal === 'SELL' || upperSignal === 'COVER';
     return {
         id,
         executedAt,
@@ -129,8 +131,8 @@ function mapTradeRow(
         agent,
         quantity,
         price,
-        realizedPnl: asNumber(row.realized_pnl),
-        realizedPnlPct: asNumber(row.realized_pnl_pct),
+        realizedPnl: isExit ? asNumber(row.realized_pnl) : null,
+        realizedPnlPct: isExit ? asNumber(row.realized_pnl_pct) : null,
         rationale: asString(row.reasoning) ?? '',
     };
 }
@@ -173,7 +175,10 @@ function queryTradePage(
         .from('trades')
         .select(LEDGER_TRADE_COLUMNS, { count: 'exact' })
         .in('portfolio_id', portfolioIds);
-    const filtered = filter === 'exits' ? base.not('realized_pnl', 'is', null) : base;
+    const filtered =
+        filter === 'exits'
+            ? base.in('signal', ['SELL', 'COVER']).not('realized_pnl', 'is', null)
+            : base;
     return filtered
         .order('executed_at', { ascending: false })
         .order('id', { ascending: false })
@@ -198,7 +203,10 @@ async function fetchTradeCount(
         .from('trades')
         .select('id', { count: 'exact', head: true })
         .in('portfolio_id', portfolioIds);
-    const filtered = filter === 'exits' ? base.not('realized_pnl', 'is', null) : base;
+    const filtered =
+        filter === 'exits'
+            ? base.in('signal', ['SELL', 'COVER']).not('realized_pnl', 'is', null)
+            : base;
     const result = await filtered;
     if (result.error) throw result.error;
     if (typeof result.count !== 'number') throw new Error('Trade count unavailable');

@@ -336,12 +336,14 @@ async def test_weekly_mutation_runs_mid_month_saves_btc_and_jev_and_passes_histo
     assert deduped["action"] == "skipped"
     assert deduped["reason"] == "already_mutated_this_week"
 
-    # Jev criteria track stores valid BUY/SELL/HOLD JSON
+    # Jev criteria track stores valid BUY/SELL/SHORT/COVER/HOLD JSON
     llm_jev = MagicMock()
     llm_jev.chat.completions.create = AsyncMock(
         return_value=LiveJevCriteriaMutationResponse(
             criteria_buy="BTC holds above VWAP and EMA-20 with positive ETF news.",
             criteria_sell="BTC breaks EMA-20 with negative macro shock while holding.",
+            criteria_short="BTC breaks down below VWAP and EMA-20 on bearish momentum.",
+            criteria_cover="BTC reclaims EMA-20 while short.",
             criteria_hold="Range-bound chop near VWAP.",
             change_description="Tightened ETF flow bias for Jev BTC.",
             experiment_type="incremental",
@@ -365,6 +367,8 @@ async def test_weekly_mutation_runs_mid_month_saves_btc_and_jev_and_passes_histo
     assert parsed == {
         "BUY": "BTC holds above VWAP and EMA-20 with positive ETF news.",
         "SELL": "BTC breaks EMA-20 with negative macro shock while holding.",
+        "SHORT": "BTC breaks down below VWAP and EMA-20 on bearish momentum.",
+        "COVER": "BTC reclaims EMA-20 while short.",
         "HOLD": "Range-bound chop near VWAP.",
     }
     assert jev_active["prompt_content"] != format_jev_btc_criteria({})

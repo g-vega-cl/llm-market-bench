@@ -36,8 +36,10 @@ from trading.intraday_portfolio import (
     LIVE_BTC_JEV_OWNER_ID,
     LIVE_BTC_TRADER_OWNER_ID,
     execute_intraday_portfolio_turn,
+    get_live_trader_open_shorts,
     get_live_trader_position,
     get_or_create_live_trader_portfolio,
+    summarize_open_shorts,
 )
 from trading.intraday_tape import (
     NEWS_STAGE_TIMEOUT_SECONDS,
@@ -56,16 +58,18 @@ from trading.read_only_retriever import (
 BTC_TICKER = "BTC/USD"
 JEV_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 JEV_BTC_QUESTION_KEY = "action"
+JEV_BTC_VALID_ACTIONS = frozenset({"BUY", "SELL", "SHORT", "COVER", "HOLD"})
 JEV_BTC_INSTRUCTIONS = (
-    "Choose the immediate 5-minute intraday action (BUY, SELL, or HOLD) for a 24/7 spot BTC/USD "
-    "paper portfolio (25% target equity on BUY, 100% exit on SELL) given live tape technicals, "
-    "crypto/macro news, and current exposure."
+    "Choose the immediate 5-minute intraday action (BUY, SELL, SHORT, COVER, or HOLD) for a 24/7 BTC/USD "
+    "paper portfolio (+25% target equity on BUY with auto-cover of open shorts, 100% long exit on SELL, "
+    "-25% target equity on SHORT with auto-flatten of open longs, 100% short cover on COVER) given live "
+    "tape technicals, crypto/macro news, and current exposure."
 )
 
 
 def _format_jev_thought(choice: str, probabilities: dict[str, Any]) -> str:
     ranked = sorted(
-        ((str(k).upper(), float(v)) for k, v in probabilities.items() if str(k).upper() in {"BUY", "SELL", "HOLD"}),
+        ((str(k).upper(), float(v)) for k, v in probabilities.items() if str(k).upper() in JEV_BTC_VALID_ACTIONS),
         key=lambda item: item[1],
         reverse=True,
     )
@@ -82,14 +86,14 @@ async def classify_btc_with_jev(
     http_client: httpx.AsyncClient | None = None,
     criteria: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Classify BTC/USD intraday action (BUY/SELL/HOLD) via OpenRouter Jev Decisions API."""
+    """Classify BTC/USD intraday action (BUY/SELL/SHORT/COVER/HOLD) via OpenRouter Jev Decisions API."""
     key = OPENROUTER_API_KEY if api_key is None else api_key
     if not key:
         logger.warning("OPENROUTER_API_KEY is not set. Defaulting live-btc-jev to HOLD.")
         return {
             "action": "HOLD",
             "conviction": 50,
-            "probabilities": {"BUY": 0.0, "HOLD": 1.0, "SELL": 0.0},
+            "probabilities": {"BUY": 0.0, "HOLD": 1.0, "SELL": 0.0, "SHORT": 0.0, "COVER": 0.0},
             "thought": "OPENROUTER_API_KEY missing; live-btc-jev holding neutral.",
         }
 
@@ -123,7 +127,7 @@ async def classify_btc_with_jev(
             return {
                 "action": "HOLD",
                 "conviction": 50,
-                "probabilities": {"BUY": 0.0, "HOLD": 1.0, "SELL": 0.0},
+                "probabilities": {"BUY": 0.0, "HOLD": 1.0, "SELL": 0.0, "SHORT": 0.0, "COVER": 0.0},
                 "thought": f"Jev Decisions API HTTP {resp.status_code}; holding neutral.",
             }
         data = resp.json()
@@ -132,7 +136,7 @@ async def classify_btc_with_jev(
         return {
             "action": "HOLD",
             "conviction": 50,
-            "probabilities": {"BUY": 0.0, "HOLD": 1.0, "SELL": 0.0},
+            "probabilities": {"BUY": 0.0, "HOLD": 1.0, "SELL": 0.0, "SHORT": 0.0, "COVER": 0.0},
             "thought": "Jev Decisions API unavailable; holding neutral.",
         }
     finally:
@@ -141,7 +145,7 @@ async def classify_btc_with_jev(
 
     ans = (data.get("answers") or {}).get(JEV_BTC_QUESTION_KEY) or {}
     raw_choice = str(ans.get("choice", "HOLD")).upper().strip()
-    choice = raw_choice if raw_choice in {"BUY", "SELL", "HOLD"} else "HOLD"
+    choice = raw_choice if raw_choice in JEV_BTC_VALID_ACTIONS else "HOLD"
     raw_probs = ans.get("probabilities") or {}
     probs = {str(k).upper(): float(v) for k, v in raw_probs.items() if isinstance(v, (int, float))}
     raw_conf = float(probs.get(choice, ans.get("confidence", 0.5)))
@@ -156,7 +160,11 @@ async def classify_btc_with_jev(
     }
 
 
-def _portfolio_prompt_block(sb: Any, owner_id: str, ticker: str, last_close: float) -> tuple[str, dict[str, float]]:
+def _portfolio_prompt_block(sb: Any, owner_id: str, ticker: str, last_close: float) -> tuple[str, dict[str, Any]]:
+    strategy_line = (
+        "- Target Strategy: 24/7 BTC/USD. BUY targets +25% long (auto-covers any short); SELL liquidates 100% long; "
+        "SHORT targets -25% short (auto-flattens any long); COVER closes 100% short; HOLD maintains."
+    )
     try:
         portfolio_rec = get_or_create_live_trader_portfolio(sb, owner_id=owner_id)
         portfolio_id = str(portfolio_rec.get("id", ""))
@@ -164,27 +172,62 @@ def _portfolio_prompt_block(sb: Any, owner_id: str, ticker: str, last_close: flo
         held_qty = float(pos_rec.get("quantity") or 0.0)
         cost_basis = float(pos_rec.get("average_cost_basis") or 0.0)
         cash_balance = float(portfolio_rec.get("cash_balance") or 10000.0)
+        open_shorts = get_live_trader_open_shorts(sb, portfolio_id=portfolio_id, ticker=ticker)
+        short_qty, short_avg, short_mv, short_unr = summarize_open_shorts(open_shorts, last_close, fractional=True)
         pos_val = held_qty * (last_close or cost_basis)
-        total_eq = cash_balance + pos_val
-        alloc_pct = (pos_val / total_eq * 100.0) if total_eq > 0 else 0.0
+        total_eq = cash_balance + pos_val + short_unr
+        if short_qty > 0:
+            alloc_pct = (short_mv / total_eq * 100.0) if total_eq > 0 else 0.0
+            position_line = (
+                f"- Current Position: SHORT {short_qty:.6f} BTC @ ${short_avg:,.2f} "
+                f"(${short_mv:,.2f}, -{alloc_pct:.1f}% exposure, uPnL ${short_unr:+,.2f})\n"
+            )
+            metrics: dict[str, Any] = {
+                "total_equity": total_eq,
+                "cash_balance": cash_balance,
+                "position_side": "SHORT",
+                "held_qty": -float(short_qty),
+                "cost_basis": short_avg,
+                "alloc_pct": round(-alloc_pct, 2),
+                "unrealized_pnl": round(short_unr, 2),
+            }
+        else:
+            alloc_pct = (pos_val / total_eq * 100.0) if total_eq > 0 else 0.0
+            position_line = (
+                f"- Current Position: {held_qty:.6f} BTC @ ${cost_basis:,.2f} "
+                f"(${pos_val:,.2f}, {alloc_pct:.1f}% exposure)\n"
+            )
+            metrics = {
+                "total_equity": total_eq,
+                "cash_balance": cash_balance,
+                "position_side": "LONG" if held_qty > 0 else "FLAT",
+                "held_qty": held_qty,
+                "cost_basis": cost_basis,
+                "alloc_pct": round(alloc_pct, 2),
+                "unrealized_pnl": round((last_close - cost_basis) * held_qty, 2)
+                if held_qty > 0 and last_close > 0
+                else 0.0,
+            }
         block = (
             f"### CURRENT LIVE PORTFOLIO STATE ({ticker} — {owner_id}):\n"
             f"- Total Equity: ${total_eq:,.2f} | Cash: ${cash_balance:,.2f}\n"
-            f"- Current Position: {held_qty:.6f} BTC @ ${cost_basis:,.2f} (${pos_val:,.2f}, {alloc_pct:.1f}% exposure)\n"
-            "- Target Strategy: 24/7 Spot BTC. BUY targets 25% equity cap (fractional BTC); SELL liquidates 100%; HOLD maintains."
+            f"{position_line}"
+            f"{strategy_line}"
         )
-        return block, {
-            "total_equity": total_eq,
-            "cash_balance": cash_balance,
-            "held_qty": held_qty,
-            "cost_basis": cost_basis,
-            "alloc_pct": round(alloc_pct, 2),
-        }
+        return block, metrics
     except Exception:
         logger.exception("Failed to query live BTC portfolio %s for prompt grounding", owner_id)
         return (
-            "- Target Strategy: 24/7 Spot BTC. BUY targets 25% equity cap; SELL liquidates 100%; HOLD maintains.",
-            {"total_equity": 10000.0, "cash_balance": 10000.0, "held_qty": 0.0, "cost_basis": 0.0, "alloc_pct": 0.0},
+            strategy_line,
+            {
+                "total_equity": 10000.0,
+                "cash_balance": 10000.0,
+                "position_side": "FLAT",
+                "held_qty": 0.0,
+                "cost_basis": 0.0,
+                "alloc_pct": 0.0,
+                "unrealized_pnl": 0.0,
+            },
         )
 
 
@@ -192,6 +235,10 @@ def _sentiment_and_direction(action: str) -> tuple[str, str]:
     clean = (action or "HOLD").upper()
     if clean == "BUY":
         return "Accumulating Dips", "BULLISH"
+    if clean == "SHORT":
+        return "Shorting Breakdowns", "BEARISH"
+    if clean == "COVER":
+        return "Covering Shorts", "BULLISH"
     if clean == "SELL":
         return "Reducing Risk", "BEARISH"
     return "Defensive Cash", "NEUTRAL"

@@ -28,13 +28,28 @@ def supports_system_shorts(owner_id: str | None) -> bool:
     return bool(str(owner_id or "").strip())
 
 
+_QTY_EPSILON = 1e-9
+
+
+def _normalize_short_qty(value: Any) -> int | float:
+    """Normalize a positive short/cover quantity while preserving up to 8 fractional decimals."""
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(parsed) or parsed <= _QTY_EPSILON:
+        return 0
+    rounded = round(parsed, 8)
+    return int(rounded) if rounded.is_integer() else rounded
+
+
 @dataclass(frozen=True)
 class OpenShort:
     """FIFO-resolved open SHORT entry lot from the ``trades`` ledger."""
 
     trade_id: str
     ticker: str
-    quantity: int
+    quantity: int | float
     entry_price: float
     executed_at: str | None = None
 
@@ -117,8 +132,8 @@ def load_open_shorts(client: Any, portfolio_id: Any) -> list[OpenShort]:
     for row in rows:
         ticker = str(row.get("ticker") or "").upper().strip()
         sig = str(row.get("signal") or "").upper().strip()
-        qty = int(row.get("quantity") or 0)
-        if not ticker or qty <= 0:
+        qty = float(_normalize_short_qty(row.get("quantity") or 0))
+        if not ticker or qty <= _QTY_EPSILON:
             continue
         if sig == "SHORT":
             # Keep closed SHORT rows in FIFO order so their historical COVER row
@@ -136,24 +151,24 @@ def load_open_shorts(client: Any, portfolio_id: Any) -> list[OpenShort]:
         elif sig == "COVER":
             lots = lots_by_ticker.get(ticker, [])
             needed = qty
-            while lots and needed > 0:
+            while lots and needed > _QTY_EPSILON:
                 oldest = lots[0]
-                if oldest["remaining_qty"] <= needed:
-                    needed -= oldest["remaining_qty"]
+                if oldest["remaining_qty"] <= needed + _QTY_EPSILON:
+                    needed = max(0.0, needed - oldest["remaining_qty"])
                     lots.pop(0)
                 else:
-                    oldest["remaining_qty"] -= needed
-                    needed = 0
+                    oldest["remaining_qty"] = round(oldest["remaining_qty"] - needed, 8)
+                    needed = 0.0
 
     open_shorts: list[OpenShort] = []
     for lots in lots_by_ticker.values():
         for lot in lots:
-            if lot["remaining_qty"] > 0 and lot["trade_id"] and not lot["already_closed"]:
+            if lot["remaining_qty"] > _QTY_EPSILON and lot["trade_id"] and not lot["already_closed"]:
                 open_shorts.append(
                     OpenShort(
                         trade_id=lot["trade_id"],
                         ticker=lot["ticker"],
-                        quantity=int(lot["remaining_qty"]),
+                        quantity=_normalize_short_qty(lot["remaining_qty"]),
                         entry_price=float(lot["entry_price"]),
                         executed_at=lot["executed_at"],
                     )
@@ -182,11 +197,11 @@ def apply_open_shorts_to_metrics(
         if isinstance(short, OpenShort):
             ticker = short.ticker
             entry_px = short.entry_price
-            qty = short.quantity
+            qty = float(short.quantity)
         else:
             ticker = str(short.get("ticker") or "").upper()
             entry_px = float(short.get("price") or 0.0)
-            qty = int(short.get("quantity") or 0)
+            qty = float(short.get("quantity") or 0.0)
         mark_px = float(price_map.get(ticker) or entry_px)
         unrealized += (entry_px - mark_px) * qty
 
@@ -240,10 +255,11 @@ async def execute_short_entry(
     portfolio: Any,
     *,
     ticker: str,
-    quantity: int,
+    quantity: int | float,
     price: float,
     reason: str | None = None,
     reasoning_source: str | None = None,
+    reasoning_trace: str | None = None,
     now: datetime | None = None,
     skip_alpaca_mirror: bool = False,
     open_shorts: list[OpenShort] | None = None,
@@ -253,7 +269,7 @@ async def execute_short_entry(
         logger.error("Cannot execute SHORT on uninitialized portfolio.")
         return None
     sym = str(ticker).upper().strip()
-    qty = int(quantity)
+    qty = _normalize_short_qty(quantity)
     px = float(price)
     if not sym or qty <= 0 or not math.isfinite(px) or px <= 0:
         logger.error("REJECTED: Invalid SHORT quantity=%s or price=%s for %s.", qty, px, sym)
@@ -261,7 +277,7 @@ async def execute_short_entry(
 
     trade_id = str(uuid4())
     stamp = (now or datetime.now(UTC)).isoformat()
-    params = {
+    params: dict[str, Any] = {
         "p_portfolio_id": str(portfolio.id),
         "p_trade_id": trade_id,
         "p_ticker": sym,
@@ -272,6 +288,8 @@ async def execute_short_entry(
         "p_reasoning": reason,
         "p_reasoning_source": reasoning_source,
     }
+    if reasoning_trace is not None:
+        params["p_reasoning_trace"] = reasoning_trace
     try:
         payload = _rpc_payload(client.rpc("open_system_short", params).execute())
     except Exception as exc:
@@ -327,6 +345,7 @@ async def execute_short_cover(
     price: float,
     reason: str | None = None,
     reasoning_source: str | None = None,
+    reasoning_trace: str | None = None,
     now: datetime | None = None,
     skip_alpaca_mirror: bool = False,
 ) -> str | None:
@@ -334,8 +353,9 @@ async def execute_short_cover(
     if not getattr(portfolio, "id", None):
         logger.error("Cannot execute COVER on uninitialized portfolio.")
         return None
+    qty = _normalize_short_qty(open_short.quantity)
     px = float(price)
-    if open_short.quantity <= 0 or not math.isfinite(px) or px <= 0:
+    if qty <= 0 or not math.isfinite(px) or px <= 0:
         logger.error(
             "REJECTED: Invalid COVER quantity=%s or price=%s for %s.", open_short.quantity, px, open_short.ticker
         )
@@ -343,18 +363,20 @@ async def execute_short_cover(
 
     cover_id = str(uuid4())
     stamp = (now or datetime.now(UTC)).isoformat()
-    params = {
+    params: dict[str, Any] = {
         "p_portfolio_id": str(portfolio.id),
         "p_cover_trade_id": cover_id,
         "p_short_trade_id": str(open_short.trade_id),
         "p_ticker": open_short.ticker,
-        "p_quantity": int(open_short.quantity),
+        "p_quantity": qty,
         "p_price": px,
         "p_executed_at": stamp,
         "p_alpaca_status": "NO_MIRROR" if skip_alpaca_mirror else None,
         "p_reasoning": reason,
         "p_reasoning_source": reasoning_source,
     }
+    if reasoning_trace is not None:
+        params["p_reasoning_trace"] = reasoning_trace
     try:
         payload = _rpc_payload(client.rpc("close_system_short", params).execute())
     except Exception as exc:

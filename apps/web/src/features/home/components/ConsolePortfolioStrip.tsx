@@ -25,6 +25,8 @@ interface ComputedMetrics {
     totalEquity: number;
     cash: number;
     shares: number;
+    absShares: number;
+    isShort: boolean;
     cashPct: number;
     posPct: number;
     pnlPct: number;
@@ -36,18 +38,32 @@ function computeMetrics(portfolio: LiveTraderPortfolioSummary): ComputedMetrics 
     const totalEquity = portfolio.total_equity || 10000;
     const cash = portfolio.cash_balance || 10000;
     const shares = portfolio.position_shares || 0;
+    const absShares = Math.abs(shares);
+    const isShort = shares < 0 || portfolio.position_side === 'SHORT';
     const costBasis = portfolio.position_cost_basis || 0;
-    const marketValue = portfolio.position_market_value || 0;
+    const marketValue = Math.abs(portfolio.position_market_value || 0);
     const unrealizedPnl = portfolio.unrealized_pnl || 0;
     const cashPct = totalEquity > 0 ? (cash / totalEquity) * 100 : 100;
     const posPct = totalEquity > 0 ? (marketValue / totalEquity) * 100 : 0;
-    const pnlPct = costBasis > 0 && shares > 0 ? (unrealizedPnl / (shares * costBasis)) * 100 : 0;
+    const pnlPct =
+        costBasis > 0 && absShares > 0 ? (unrealizedPnl / (absShares * costBasis)) * 100 : 0;
 
     let pnlColor = 'text-muted';
     if (unrealizedPnl > 0) pnlColor = 'text-success';
     else if (unrealizedPnl < 0) pnlColor = 'text-danger';
 
-    return { totalEquity, cash, shares, cashPct, posPct, pnlPct, unrealizedPnl, pnlColor };
+    return {
+        totalEquity,
+        cash,
+        shares,
+        absShares,
+        isShort,
+        cashPct,
+        posPct,
+        pnlPct,
+        unrealizedPnl,
+        pnlColor,
+    };
 }
 
 export function ConsolePortfolioStrip({
@@ -59,11 +75,20 @@ export function ConsolePortfolioStrip({
         return null;
     }
 
-    const { totalEquity, cash, shares, cashPct, posPct, pnlPct, unrealizedPnl, pnlColor } =
-        computeMetrics(portfolio);
+    const {
+        totalEquity,
+        cash,
+        absShares,
+        isShort,
+        cashPct,
+        posPct,
+        pnlPct,
+        unrealizedPnl,
+        pnlColor,
+    } = computeMetrics(portfolio);
     const isCrypto = ticker.includes('/');
     const unitSymbol = isCrypto ? ticker.split('/')[0] : ticker;
-    const qtyLabel = formatUnits(shares, isCrypto);
+    const qtyLabel = formatUnits(absShares, isCrypto);
 
     return (
         <div
@@ -90,16 +115,18 @@ export function ConsolePortfolioStrip({
 
             <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-xs text-muted">Position</span>
-                {shares > 0 ? (
-                    <span className="font-bold text-ink">
-                        {qtyLabel} {unitSymbol} ({posPct.toFixed(1)}%&nbsp;alloc)
+                {absShares > 0 ? (
+                    <span className={`font-bold ${isShort ? 'text-danger' : 'text-ink'}`}>
+                        {isShort ? 'SHORT ' : ''}
+                        {qtyLabel} {unitSymbol} ({isShort ? '-' : ''}
+                        {posPct.toFixed(1)}%&nbsp;alloc)
                     </span>
                 ) : (
                     <span className="text-muted">0 {unitSymbol} (100%&nbsp;Cash)</span>
                 )}
             </div>
 
-            {shares > 0 && (
+            {absShares > 0 && (
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-xs text-muted">P&amp;L</span>
                     <span className={`font-bold ${pnlColor}`}>

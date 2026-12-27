@@ -8,6 +8,7 @@ import * as React from 'react';
 import { formatEasternTime } from '~/utils/date';
 import type {
     JevStanceSnapshot,
+    LiveTraderAction,
     LiveTraderAsset,
     LiveTraderPortfolioSummary,
 } from '../api/fetch-intraday-tape';
@@ -22,7 +23,7 @@ import {
 } from './SPYCandlestickChart';
 
 export interface LiveAgentState {
-    action: 'BUY' | 'SELL' | 'HOLD';
+    action: LiveTraderAction;
     conviction: number;
     thought: string;
     marketDirection: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
@@ -73,7 +74,9 @@ function formatCountdown(totalSec: number | null) {
 
 const ACTION_COLOR_MAP: Record<LiveAgentState['action'], string> = {
     BUY: 'text-success',
+    COVER: 'text-success',
     SELL: 'text-danger',
+    SHORT: 'text-danger',
     HOLD: 'text-ink',
 };
 
@@ -294,6 +297,18 @@ function ThoughtTraceCard({
     );
 }
 
+function toOpenPosition(
+    agent: 'auto-go' | 'Jev',
+    portfolio?: LiveTraderPortfolioSummary,
+): ChartOpenPosition | null {
+    if (!portfolio || portfolio.position_shares === 0 || portfolio.position_cost_basis <= 0) {
+        return null;
+    }
+    const side =
+        portfolio.position_shares < 0 || portfolio.position_side === 'SHORT' ? 'SHORT' : 'LONG';
+    return { agent, price: portfolio.position_cost_basis, side };
+}
+
 const EMPTY_TRADES: ChartTradeMarker[] = [];
 
 export function LiveAgentConsole({
@@ -323,23 +338,11 @@ export function LiveAgentConsole({
     const currentAgentState = streamedAgentState ?? agentState;
     const openPositions = React.useMemo<ChartOpenPosition[]>(() => {
         const positions: ChartOpenPosition[] = [];
-        const autoPortfolio = currentAgentState.portfolio;
-        if (
-            autoPortfolio &&
-            autoPortfolio.position_shares > 0 &&
-            autoPortfolio.position_cost_basis > 0
-        ) {
-            positions.push({ agent: 'auto-go', price: autoPortfolio.position_cost_basis });
-        }
+        const autoPos = toOpenPosition('auto-go', currentAgentState.portfolio);
+        if (autoPos) positions.push(autoPos);
         if (ticker === 'BTC/USD') {
-            const jevPortfolio = currentAgentState.jevStance?.portfolio;
-            if (
-                jevPortfolio &&
-                jevPortfolio.position_shares > 0 &&
-                jevPortfolio.position_cost_basis > 0
-            ) {
-                positions.push({ agent: 'Jev', price: jevPortfolio.position_cost_basis });
-            }
+            const jevPos = toOpenPosition('Jev', currentAgentState.jevStance?.portfolio);
+            if (jevPos) positions.push(jevPos);
         }
         return positions;
     }, [currentAgentState.portfolio, currentAgentState.jevStance?.portfolio, ticker]);

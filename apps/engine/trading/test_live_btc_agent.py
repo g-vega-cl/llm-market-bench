@@ -42,6 +42,29 @@ async def test_classify_btc_with_jev_parses_choice_and_probabilities():
 
 
 @pytest.mark.asyncio
+async def test_classify_btc_with_jev_accepts_short_and_cover_actions():
+    for action_name in ("SHORT", "COVER"):
+        mock_resp = MagicMock(status_code=200)
+        mock_resp.json.return_value = {
+            "answers": {
+                "action": {
+                    "choice": action_name,
+                    "confidence": 0.81,
+                    "probabilities": {action_name: 0.81, "HOLD": 0.19},
+                }
+            }
+        }
+        with patch("trading.live_btc_agent.post_decisions", new_callable=AsyncMock, return_value=mock_resp):
+            result = await classify_btc_with_jev(
+                state={"ticker": BTC_TICKER, "price": 95000.0},
+                api_key="test-or-key",
+            )
+        assert result["action"] == action_name
+        assert result["conviction"] == 81
+        assert f"81% {action_name}" in result["thought"]
+
+
+@pytest.mark.asyncio
 async def test_classify_btc_with_jev_defaults_to_hold_without_api_key():
     with patch("trading.live_btc_agent.OPENROUTER_API_KEY", ""):
         result = await classify_btc_with_jev(state={"ticker": BTC_TICKER}, api_key="")
@@ -286,7 +309,9 @@ async def test_execute_live_btc_step_stamps_prompt_variant_tags():
         "variant_tag": "btc-tag-e2e",
     }
     jev_criteria_row = {
-        "prompt_content": format_jev_btc_criteria({"BUY": "E2E BUY", "SELL": "E2E SELL", "HOLD": "E2E HOLD"}),
+        "prompt_content": format_jev_btc_criteria(
+            {"BUY": "E2E BUY", "SELL": "E2E SELL", "SHORT": "E2E SHORT", "COVER": "E2E COVER", "HOLD": "E2E HOLD"}
+        ),
         "variant_tag": "jev-tag-e2e",
     }
     mock_sb = MagicMock()
@@ -351,7 +376,9 @@ async def test_execute_live_btc_step_stamps_prompt_variant_tags():
 
     clear_live_prompt_cache()
     assert "End-to-end BTC strategy." in captured_sys[0]
-    assert captured_criteria == [{"BUY": "E2E BUY", "SELL": "E2E SELL", "HOLD": "E2E HOLD"}]
+    assert captured_criteria == [
+        {"BUY": "E2E BUY", "SELL": "E2E SELL", "SHORT": "E2E SHORT", "COVER": "E2E COVER", "HOLD": "E2E HOLD"}
+    ]
     assert res["prompt_variant_tag"] == "btc-tag-e2e"
     by_owner = {r["owner_id"]: r for r in inserted}
     assert by_owner["live-btc-trader"]["trades_summary"]["prompt_variant_tag"] == "btc-tag-e2e"

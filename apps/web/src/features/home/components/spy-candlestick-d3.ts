@@ -14,12 +14,16 @@ function markerAgent(trade: ChartTradeMarker): ChartTradeAgent {
     return trade.agent === 'Jev' ? 'Jev' : 'auto-go';
 }
 
+function isBuySideAction(action: ChartTradeMarker['action']): boolean {
+    return action === 'BUY' || action === 'COVER';
+}
+
 function markerShapePath(trade: ChartTradeMarker, isSelected: boolean): string {
     if (markerAgent(trade) === 'Jev') {
         return isSelected ? 'M 0,-8 L 8,0 L 0,8 L -8,0 Z' : 'M 0,-6 L 6,0 L 0,6 L -6,0 Z';
     }
 
-    const isBuy = trade.action === 'BUY';
+    const isBuy = isBuySideAction(trade.action);
     return isBuy
         ? isSelected
             ? 'M -7,10 L 7,10 L 0,-2 Z'
@@ -69,7 +73,7 @@ function placeMarkerLabel(
         labelHalfWidth + 2,
         Math.min(plotWidth - labelHalfWidth - 2, candleX),
     );
-    const isBuy = trade.action === 'BUY';
+    const isBuy = isBuySideAction(trade.action);
     const baseLabelY = isBuy ? candleY + 22 : candleY - 16;
     const labelDirection = isBuy ? 1 : -1;
     let labelY = Math.max(labelMinY, Math.min(labelMaxY, baseLabelY));
@@ -292,7 +296,7 @@ function renderMarker(
     label: MarkerLabel,
     onToggleTrade: (trade: ChartTradeMarker) => void,
 ) {
-    const isBuy = trade.action === 'BUY';
+    const isBuy = isBuySideAction(trade.action);
     const agent = markerAgent(trade);
     const agentClass = agent === 'Jev' ? 'jev' : 'auto-go';
     const markerGroup = g
@@ -406,7 +410,7 @@ export function drawTradeMarkers(
                 candleX = candleCenterX - maxSpread / 2 + index * step;
             }
 
-            const isBuy = trade.action === 'BUY';
+            const isBuy = isBuySideAction(trade.action);
             const rawCandleY = isBuy ? yScale(matchingBar.low) + 12 : yScale(matchingBar.high) - 12;
             const candleY = Math.max(minY, Math.min(maxY, rawCandleY));
 

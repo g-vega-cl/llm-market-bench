@@ -149,6 +149,34 @@ def test_update_portfolio_mtm_adds_open_short_pnl():
     assert payload["total_equity"] == 1205.0
 
 
+def test_update_portfolio_mtm_preserves_fractional_crypto_long_and_short():
+    client = _FakeClient(
+        {
+            "portfolios": [{"id": "p-btc", "owner_id": "live-btc-trader", "cash_balance": 10000.0}],
+            "portfolio_positions": [
+                {"portfolio_id": "p-btc", "ticker": "BTC/USD", "quantity": 0.025, "average_cost_basis": 100000.0},
+            ],
+            "trades": [
+                {"portfolio_id": "p-btc", "ticker": "ETH/USD", "quantity": 0.5, "price": 3000.0},
+            ],
+        }
+    )
+
+    asyncio.run(
+        mtm_loop.update_portfolio_mtm(
+            client,
+            {"BTC/USD": 104000.0, "ETH/USD": 2800.0},
+            portfolios=[{"id": "p-btc", "cash_balance": 10000.0}],
+        )
+    )
+
+    _table, payload, eq = client.updates[0]
+    assert eq == ("id", "p-btc")
+    # 10000 cash + 0.025 * 104000 (2600) + (3000 - 2800) * 0.5 (100) = 12700
+    assert payload["total_equity"] == 12700.0
+    assert payload["excess_liquidity"] == 10100.0
+
+
 def test_run_mtm_cycle_fetches_only_active_tickers_and_marks_equity(monkeypatch):
     monkeypatch.setattr(mtm_loop, "is_archived_portfolio", lambda owner: owner == "archived")
     client = _FakeClient(

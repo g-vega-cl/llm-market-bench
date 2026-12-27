@@ -38,8 +38,10 @@ from trading.intraday_news_store import persist_intraday_news
 from trading.intraday_portfolio import (
     LIVE_TRADER_OWNER_ID,
     execute_intraday_portfolio_turn,
+    get_live_trader_open_shorts,
     get_live_trader_position,
     get_or_create_live_trader_portfolio,
+    summarize_open_shorts,
 )
 from trading.intraday_tape import (
     ET_TZ,
@@ -171,6 +173,10 @@ async def execute_intraday_agent_step(
     _mark("grounding_ms", started)
 
     started = time.monotonic()
+    strategy_line = (
+        "- Target Strategy: BUY targets +25% long (auto-covers any short); SELL liquidates 100% long; "
+        "SHORT targets -25% short (auto-flattens any long); COVER closes 100% short; HOLD maintains."
+    )
     try:
         portfolio_rec = get_or_create_live_trader_portfolio(sb)
         portfolio_id = str(portfolio_rec.get("id", ""))
@@ -178,18 +184,32 @@ async def execute_intraday_agent_step(
         current_shares = int(pos_rec.get("quantity") or 0)
         cost_basis = float(pos_rec.get("average_cost_basis") or 0.0)
         cash_balance = float(portfolio_rec.get("cash_balance") or 10000.0)
-        pos_val = current_shares * (technicals["last_close"] or cost_basis)
-        total_eq = cash_balance + pos_val
-        alloc_pct = (pos_val / total_eq * 100.0) if total_eq > 0 else 0.0
+        open_shorts = get_live_trader_open_shorts(sb, portfolio_id=portfolio_id, ticker=ticker)
+        last_px = float(technicals["last_close"] or 0.0)
+        short_qty, short_avg, short_mv, short_unr = summarize_open_shorts(open_shorts, last_px, fractional=False)
+        pos_val = current_shares * (last_px or cost_basis)
+        total_eq = cash_balance + pos_val + short_unr
+        if short_qty > 0:
+            alloc_pct = (short_mv / total_eq * 100.0) if total_eq > 0 else 0.0
+            position_line = (
+                f"- Current Position: SHORT {short_qty} shares @ ${short_avg:.2f} "
+                f"(${short_mv:,.2f}, -{alloc_pct:.1f}% exposure, uPnL ${short_unr:+,.2f})\n"
+            )
+        else:
+            alloc_pct = (pos_val / total_eq * 100.0) if total_eq > 0 else 0.0
+            position_line = (
+                f"- Current Position: {current_shares} shares @ ${cost_basis:.2f} "
+                f"(${pos_val:,.2f}, {alloc_pct:.1f}% exposure)\n"
+            )
         portfolio_context = (
             f"### CURRENT LIVE PORTFOLIO STATE ({ticker}):\n"
             f"- Total Equity: ${total_eq:,.2f} | Cash: ${cash_balance:,.2f}\n"
-            f"- Current Position: {current_shares} shares @ ${cost_basis:.2f} (${pos_val:,.2f}, {alloc_pct:.1f}% exposure)\n"
-            "- Target Strategy: BUY targets 25% equity cap; SELL liquidates 100%; HOLD maintains."
+            f"{position_line}"
+            f"{strategy_line}"
         )
     except Exception:
         logger.exception("Failed to query live portfolio for prompt grounding")
-        portfolio_context = "- Target Strategy: BUY targets 25% equity cap; SELL liquidates 100%; HOLD maintains."
+        portfolio_context = strategy_line
     _mark("portfolio_ms", started)
 
     news_bullets = (
@@ -256,15 +276,20 @@ async def execute_intraday_agent_step(
     _mark("execute_ms", started)
     order_id = portfolio_summary.get("order_id")
 
+    action_clean = str(decision.get("action") or "HOLD").upper()
     sentiment_label = (
         "Accumulating Dips"
-        if decision.get("action") == "BUY"
+        if action_clean == "BUY"
+        else "Shorting Breakdowns"
+        if action_clean == "SHORT"
+        else "Covering Shorts"
+        if action_clean == "COVER"
         else "Defensive Cash"
-        if decision.get("action") == "HOLD"
+        if action_clean == "HOLD"
         else "Reducing Risk"
     )
     market_direction = (
-        "BULLISH" if decision.get("action") == "BUY" else "BEARISH" if decision.get("action") == "SELL" else "NEUTRAL"
+        "BULLISH" if action_clean in ("BUY", "COVER") else "BEARISH" if action_clean in ("SELL", "SHORT") else "NEUTRAL"
     )
 
     stage_timings_ms["total_ms"] = int((time.monotonic() - turn_started) * 1000)

@@ -413,4 +413,45 @@ describe('LiveTraderLedger', () => {
             'No rationale recorded for this trade.',
         );
     });
+
+    it('renders SHORT and COVER badges cleanly alongside realized P&L on COVER', () => {
+        render(
+            <LiveTraderLedger
+                asset="BTC/USD"
+                ledger={page({
+                    asset: 'btc',
+                    totalTrades: 2,
+                    allTrades: 2,
+                    trades: [
+                        {
+                            id: 'btc-cover',
+                            executedAt: '2026-12-27T15:10:00Z',
+                            side: 'COVER',
+                            agent: 'Jev',
+                            quantity: 0.025,
+                            price: 96000,
+                            realizedPnl: 99.9,
+                            realizedPnlPct: 4.0,
+                            rationale: 'Reclaimed VWAP; cover short.',
+                        },
+                        {
+                            id: 'btc-short',
+                            executedAt: '2026-12-27T14:30:00Z',
+                            side: 'SHORT',
+                            agent: 'Jev',
+                            quantity: 0.025,
+                            price: 100000,
+                            realizedPnl: null,
+                            realizedPnlPct: null,
+                            rationale: 'Breakdown below EMA-20.',
+                        },
+                    ],
+                })}
+            />,
+        );
+
+        expect(screen.getByText('COVER')).toBeInTheDocument();
+        expect(screen.getByText('SHORT')).toBeInTheDocument();
+        expect(screen.getByText('+$99.90')).toBeInTheDocument();
+    });
 });

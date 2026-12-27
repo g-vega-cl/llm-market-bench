@@ -391,4 +391,38 @@ describe('SPYCandlestickChart', () => {
         expect(y1).toBeLessThanOrEqual(300);
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$900.00');
     });
+
+    it('renders SHORT and COVER trade markers and SHORT open-position legend label', () => {
+        const shortCoverTrades = [
+            {
+                id: 'sh-1',
+                time: mockBars[0].time,
+                action: 'SHORT' as const,
+                price: 581.0,
+                shares: 4,
+                agent: 'auto-go' as const,
+            },
+            {
+                id: 'cv-1',
+                time: mockBars[1].time,
+                action: 'COVER' as const,
+                price: 579.5,
+                shares: 4,
+                agent: 'auto-go' as const,
+            },
+        ];
+        const { container } = render(
+            <SPYCandlestickChart
+                bars={mockBars}
+                trades={shortCoverTrades}
+                openPositions={[{ agent: 'auto-go' as const, price: 581.0, side: 'SHORT' }]}
+            />,
+        );
+
+        const markers = [...container.querySelectorAll('.trade-marker')];
+        expect(markers).toHaveLength(2);
+        expect(markers[0].getAttribute('aria-label')).toMatch(/SHORT trade at \$581\.00/);
+        expect(markers[1].getAttribute('aria-label')).toMatch(/COVER trade at \$579\.50/);
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('SHORT auto-go');
+    });
 });

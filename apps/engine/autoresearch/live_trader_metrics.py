@@ -140,7 +140,7 @@ def compute_live_trader_metrics(
     closed_pnls = [
         float(t["realized_pnl"])
         for t in trades
-        if str(t.get("signal") or "").upper() == "SELL" and t.get("realized_pnl") is not None
+        if str(t.get("signal") or "").upper() in {"SELL", "COVER"} and t.get("realized_pnl") is not None
     ]
     win_rate_pct = (
         round((sum(1 for pnl in closed_pnls if pnl > 0) / len(closed_pnls)) * 100.0, 2) if closed_pnls else None

@@ -55,7 +55,13 @@ function formatSignedPct(value: number): string {
 }
 
 function SideBadge({ side }: { side: string }) {
-    const colorScheme = side === 'BUY' ? 'success' : side === 'SELL' ? 'danger' : 'neutral';
+    const upper = side.toUpperCase();
+    const colorScheme =
+        upper === 'BUY' || upper === 'COVER'
+            ? 'success'
+            : upper === 'SELL' || upper === 'SHORT'
+              ? 'danger'
+              : 'neutral';
     return (
         <Badge variant="soft" colorScheme={colorScheme} size="xs">
             {side}

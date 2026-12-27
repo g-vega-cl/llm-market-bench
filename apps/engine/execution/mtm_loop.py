@@ -191,13 +191,13 @@ async def update_portfolio_mtm(client, prices: dict[str, float], portfolios: lis
                 )
                 continue
 
-            long_mtm = sum(int(pos["quantity"]) * prices[pos["ticker"].upper()] for pos in held_longs)
+            long_mtm = sum(float(pos["quantity"]) * prices[pos["ticker"].upper()] for pos in held_longs)
             short_unrealized = 0.0
             for short in held_shorts:
                 # Open SHORT legs live in the trades ledger (portfolio_positions is long-only):
                 # add only their unrealized P&L, not a second position value.
                 ticker = str(short["ticker"]).upper()
-                qty = int(short["quantity"])
+                qty = float(short["quantity"])
                 entry_px = float(short["price"])
                 short_unrealized += (entry_px - prices[ticker]) * qty
 

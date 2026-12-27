@@ -62,7 +62,7 @@ def test_default_spy_prompt_matches_exact_legacy_text():
         "Analyze the technical tape, news catalysts, past memories, and read-only market data to form your stance.\n"
         "Respond ONLY with valid JSON strictly matching this schema:\n"
         "{\n"
-        '  "action": "BUY" | "SELL" | "HOLD",\n'
+        '  "action": "BUY" | "SELL" | "SHORT" | "COVER" | "HOLD",\n'
         '  "conviction": 0-100,\n'
         '  "thought": "2-3 concise sentences detailing your quantitative rationale.",\n'
         '  "allocation_pct": integer 0-25,\n'
@@ -101,17 +101,21 @@ def test_jev_btc_criteria_roundtrip_and_invalid_json_fallback():
     custom = {
         "BUY": "Reclaim VWAP with RSI below 65 and positive ETF flow headline.",
         "SELL": "Break below EMA-20 on expanding volume while holding BTC.",
+        "SHORT": "Decisive breakdown below VWAP and EMA-20 on heavy sell flow.",
+        "COVER": "Reclaim EMA-20 or hit profit target while short BTC.",
         "HOLD": "Sideways range within 0.3% of VWAP.",
     }
     encoded = format_jev_btc_criteria(custom)
     assert json.loads(encoded) == custom
     assert parse_jev_btc_criteria(encoded) == custom
 
-    # Partial or corrupt JSON falls back cleanly to defaults per missing key
+    # Partial or corrupt JSON falls back cleanly to defaults per missing key (including legacy 3-key rows)
     assert parse_jev_btc_criteria("not json") == JEV_BTC_DEFAULT_CRITERIA
     partial = parse_jev_btc_criteria(json.dumps({"BUY": "Custom buy"}))
     assert partial["BUY"] == "Custom buy"
     assert partial["SELL"] == JEV_BTC_DEFAULT_CRITERIA["SELL"]
+    assert partial["SHORT"] == JEV_BTC_DEFAULT_CRITERIA["SHORT"]
+    assert partial["COVER"] == JEV_BTC_DEFAULT_CRITERIA["COVER"]
     assert partial["HOLD"] == JEV_BTC_DEFAULT_CRITERIA["HOLD"]
 
 
@@ -162,9 +166,15 @@ def test_get_live_btc_prompts_fail_soft_on_missing_rows_or_db_error():
     assert get_live_btc_jev_criteria(sb_err) == JEV_BTC_DEFAULT_CRITERIA
     # Error must not poison cache for the next turn
     sb_ok = _mock_sb_prompt_experiments(
-        rows=[{"prompt_content": format_jev_btc_criteria({"BUY": "B", "SELL": "S", "HOLD": "H"})}]
+        rows=[
+            {
+                "prompt_content": format_jev_btc_criteria(
+                    {"BUY": "B", "SELL": "S", "SHORT": "SH", "COVER": "CV", "HOLD": "H"}
+                )
+            }
+        ]
     )
-    assert get_live_btc_jev_criteria(sb_ok) == {"BUY": "B", "SELL": "S", "HOLD": "H"}
+    assert get_live_btc_jev_criteria(sb_ok) == {"BUY": "B", "SELL": "S", "SHORT": "SH", "COVER": "CV", "HOLD": "H"}
 
 
 def test_track_constants_are_distinct():

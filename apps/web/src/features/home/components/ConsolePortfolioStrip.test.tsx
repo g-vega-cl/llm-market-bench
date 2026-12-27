@@ -78,4 +78,27 @@ describe('ConsolePortfolioStrip', () => {
         expect(screen.getByText('25% BTC cap')).toBeInTheDocument();
         expect(screen.getByText('0.0404 BTC (20.3% alloc)')).toBeInTheDocument();
     });
+
+    it('renders open short position with signed exposure and unrealized PnL', () => {
+        render(
+            <ConsolePortfolioStrip
+                ticker="BTC/USD"
+                label="Live Desk Portfolio"
+                portfolio={{
+                    total_equity: 10050,
+                    cash_balance: 10000,
+                    position_side: 'SHORT',
+                    position_shares: -0.025,
+                    position_cost_basis: 100000,
+                    position_market_value: 2450,
+                    unrealized_pnl: 50,
+                    realized_pnl: 0,
+                }}
+            />,
+        );
+
+        expect(screen.getByText('$10,050.00')).toBeInTheDocument();
+        expect(screen.getByText('SHORT 0.025 BTC (-24.4% alloc)')).toBeInTheDocument();
+        expect(screen.getByText('+$50.00 (+2.00%)')).toBeInTheDocument();
+    });
 });

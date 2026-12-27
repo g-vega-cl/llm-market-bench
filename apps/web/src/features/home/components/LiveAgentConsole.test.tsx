@@ -618,4 +618,36 @@ describe('LiveAgentConsole', () => {
             vi.unstubAllGlobals();
         }
     });
+
+    it('renders SHORT action and passes negative short position into chart open-position legend', () => {
+        render(
+            <LiveAgentConsole
+                ticker="SPY"
+                bars={mockBars}
+                agentState={{
+                    ...mockAgentState,
+                    action: 'SHORT',
+                    marketDirection: 'BEARISH',
+                    sentimentLabel: 'Shorting Breakdowns',
+                    portfolio: {
+                        total_equity: 10040,
+                        cash_balance: 10000,
+                        position_side: 'SHORT',
+                        position_shares: -4,
+                        position_cost_basis: 582.5,
+                        position_market_value: 2290,
+                        unrealized_pnl: 40,
+                        realized_pnl: 0,
+                    },
+                }}
+                isMarketOpen={true}
+            />,
+        );
+
+        const stance = screen.getByTestId('active-agent-stance');
+        expect(within(stance).getByText('SHORT')).toBeInTheDocument();
+        expect(within(stance).getByText('SHORT 4 SPY (-22.8% alloc)')).toBeInTheDocument();
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('SHORT auto-go');
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$582.50');
+    });
 });

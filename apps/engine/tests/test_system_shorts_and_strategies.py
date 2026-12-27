@@ -68,6 +68,103 @@ def test_system_shorts_fifo_and_deployable_cash_cap():
     assert deployable_cash_for_portfolio(10000.0, open_shorts) == 6000.0
 
 
+def test_system_shorts_preserves_fractional_btc_quantities():
+    """Fractional BTC/USD SHORT/COVER lots preserve 8-decimal quantities in FIFO and MTM."""
+    client = MagicMock()
+    rows = [
+        {
+            "id": "s-btc-1",
+            "ticker": "BTC/USD",
+            "signal": "SHORT",
+            "quantity": 0.025,
+            "price": 100000.0,
+            "realized_pnl": None,
+            "executed_at": "2026-12-27T14:30:00Z",
+        },
+        {
+            "id": "s-btc-2",
+            "ticker": "BTC/USD",
+            "signal": "SHORT",
+            "quantity": 0.015,
+            "price": 98000.0,
+            "realized_pnl": None,
+            "executed_at": "2026-12-27T14:35:00Z",
+        },
+        {
+            "id": "c-btc-1",
+            "ticker": "BTC/USD",
+            "signal": "COVER",
+            "quantity": 0.025,
+            "price": 99000.0,
+            "realized_pnl": 25.0,
+            "executed_at": "2026-12-27T15:00:00Z",
+        },
+    ]
+    q = client.table.return_value.select.return_value.eq.return_value.in_.return_value.order.return_value
+    q.order.return_value.range.return_value.execute.return_value = MagicMock(data=rows)
+
+    open_shorts = load_open_shorts(client, "pf-btc")
+    assert len(open_shorts) == 1
+    assert open_shorts[0].trade_id == "s-btc-2"
+    assert open_shorts[0].quantity == pytest.approx(0.015)
+    assert open_shorts[0].notional == pytest.approx(1470.0)
+
+    portfolio = MagicMock(metrics=MagicMock(total_equity=10000.0, excess_liquidity=10000.0))
+    unr = apply_open_shorts_to_metrics(
+        portfolio, [{"ticker": "BTC/USD", "quantity": 0.015, "price": 98000.0}], {"BTC/USD": 96000.0}
+    )
+    assert unr == pytest.approx(30.0)
+    assert portfolio.metrics.total_equity == pytest.approx(10030.0)
+
+
+@pytest.mark.asyncio
+async def test_execute_short_entry_and_cover_fractional_with_reasoning_trace():
+    """Fractional BTC short entry/cover forwards float quantity and reasoning_trace to RPCs."""
+    client = MagicMock()
+    portfolio = MagicMock(id="pf-btc-1", owner_id="live-btc-trader", cash_balance=10000.0)
+
+    client.rpc.return_value.execute.return_value = MagicMock(
+        data={"ok": True, "already": False, "trade_id": "short-btc-1", "cash_balance": 10000.0, "reserved": 2500.0}
+    )
+    trade_id = await execute_short_entry(
+        client,
+        portfolio,
+        ticker="BTC/USD",
+        quantity=0.025,
+        price=100000.0,
+        reason="Breakdown below VWAP",
+        reasoning_source="live_intraday",
+        reasoning_trace="Full chain of thought",
+        skip_alpaca_mirror=True,
+    )
+    assert trade_id == "short-btc-1"
+    rpc_name, params = client.rpc.call_args.args
+    assert rpc_name == "open_system_short"
+    assert params["p_quantity"] == pytest.approx(0.025)
+    assert params["p_alpaca_status"] == "NO_MIRROR"
+    assert params["p_reasoning_trace"] == "Full chain of thought"
+
+    open_short = OpenShort(trade_id="short-btc-1", ticker="BTC/USD", quantity=0.025, entry_price=100000.0)
+    client.rpc.return_value.execute.return_value = MagicMock(
+        data={"ok": True, "already": False, "trade_id": "cover-btc-1", "realized_pnl": 50.0, "cash_balance": 10050.0}
+    )
+    cover_id = await execute_short_cover(
+        client,
+        portfolio,
+        open_short=open_short,
+        price=98000.0,
+        reason="Reclaimed EMA-20",
+        reasoning_source="live_intraday",
+        reasoning_trace="Cover trace",
+        skip_alpaca_mirror=True,
+    )
+    assert cover_id == "cover-btc-1"
+    rpc_name, params = client.rpc.call_args.args
+    assert rpc_name == "close_system_short"
+    assert params["p_quantity"] == pytest.approx(0.025)
+    assert params["p_reasoning_trace"] == "Cover trace"
+
+
 @pytest.mark.asyncio
 async def test_execute_short_entry_and_cover_attest_and_settle_cash():
     """execute_short_entry respects gross cap and attests; execute_short_cover settles realized PnL."""

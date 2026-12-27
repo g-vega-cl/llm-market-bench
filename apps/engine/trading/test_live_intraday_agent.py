@@ -657,7 +657,7 @@ async def test_closed_session_prompt_injects_staleness_notice():
     assert "static closing prints, not live quotes" in prompts["user"]
     assert "stale closing print, not a live quote" in prompts["system"]
     # The JSON contract must survive the extra system rule.
-    assert '"action": "BUY" | "SELL" | "HOLD"' in prompts["system"]
+    assert '"action": "BUY" | "SELL" | "SHORT" | "COVER" | "HOLD"' in prompts["system"]
 
 
 @pytest.mark.asyncio

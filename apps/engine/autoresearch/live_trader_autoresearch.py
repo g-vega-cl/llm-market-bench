@@ -59,10 +59,12 @@ class LiveStrategyMutationResponse(BaseModel):
 
 
 class LiveJevCriteriaMutationResponse(BaseModel):
-    """Structured LLM mutation for Jev's BTC/USD BUY/SELL/HOLD classification criteria."""
+    """Structured LLM mutation for Jev's BTC/USD BUY/SELL/SHORT/COVER/HOLD classification criteria."""
 
     criteria_buy: str = Field(..., description="Updated criteria describing when Jev should output BUY.")
     criteria_sell: str = Field(..., description="Updated criteria describing when Jev should output SELL.")
+    criteria_short: str = Field(default="", description="Updated criteria describing when Jev should output SHORT.")
+    criteria_cover: str = Field(default="", description="Updated criteria describing when Jev should output COVER.")
     criteria_hold: str = Field(..., description="Updated criteria describing when Jev should output HOLD.")
     change_description: str = Field(..., description="One sentence explaining what changed and why.")
     experiment_type: str = Field(default="incremental", description="'incremental' or 'radical'.")
@@ -436,7 +438,13 @@ async def _generate_live_mutation(
 
         if config.is_jev:
             new_content = format_jev_btc_criteria(
-                {"BUY": resp.criteria_buy, "SELL": resp.criteria_sell, "HOLD": resp.criteria_hold}
+                {
+                    "BUY": resp.criteria_buy,
+                    "SELL": resp.criteria_sell,
+                    "SHORT": resp.criteria_short,
+                    "COVER": resp.criteria_cover,
+                    "HOLD": resp.criteria_hold,
+                }
             )
         else:
             _, clean_mutable, _ = split_live_trader_prompt(

@@ -148,7 +148,13 @@ def test_format_past_prompt_history_shows_scores_statuses_insights_and_strategy(
         ],
         jev_cfg,
     )
-    assert "BUY=" in jev_hist and "SELL=" in jev_hist and "HOLD=" in jev_hist
+    assert (
+        "BUY=" in jev_hist
+        and "SELL=" in jev_hist
+        and "SHORT=" in jev_hist
+        and "COVER=" in jev_hist
+        and "HOLD=" in jev_hist
+    )
 
 
 def test_format_recent_turns_and_build_live_mutation_prompt_include_all_context():
@@ -171,7 +177,7 @@ def test_format_recent_turns_and_build_live_mutation_prompt_include_all_context(
     ]
     turns_text = format_recent_turns(turns, total_window_turns=500)
     assert "500 7d turns" in turns_text
-    assert "BUY=1, SELL=0, HOLD=1" in turns_text
+    assert "BUY=1, SELL=0, SHORT=0, COVER=0, HOLD=1" in turns_text
     assert "live-btc-jev-20261220-v1" in turns_text
     assert "Jev 78% BUY" in turns_text
 

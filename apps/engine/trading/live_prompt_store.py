@@ -43,7 +43,7 @@ LIVE_BTC_DEFAULT_MUTABLE = (
 LIVE_TRADER_JSON_FOOTER = (
     "Respond ONLY with valid JSON strictly matching this schema:\n"
     "{\n"
-    '  "action": "BUY" | "SELL" | "HOLD",\n'
+    '  "action": "BUY" | "SELL" | "SHORT" | "COVER" | "HOLD",\n'
     '  "conviction": 0-100,\n'
     '  "thought": "2-3 concise sentences detailing your quantitative rationale.",\n'
     '  "allocation_pct": integer 0-25,\n'
@@ -54,19 +54,30 @@ LIVE_TRADER_JSON_FOOTER = (
 _JSON_SCHEMA_MARKER = "Respond ONLY with valid JSON strictly matching this schema:"
 _STALE_RULE_STRIP = STALE_TAPE_SYSTEM_RULE.strip()
 
+JEV_BTC_ACTION_KEYS = ("BUY", "SELL", "SHORT", "COVER", "HOLD")
+
 JEV_BTC_DEFAULT_CRITERIA: dict[str, str] = {
     "BUY": (
         "BTC/USD shows constructive intraday trend (price holding above VWAP and EMA-20 with "
-        "non-overbought RSI) or a fresh bullish crypto/macro catalyst, and current portfolio "
-        "exposure is below the 25% target."
+        "non-overbought RSI) or a fresh bullish crypto/macro catalyst, and current long exposure "
+        "is below the 25% target (auto-covers any open short first)."
     ),
     "SELL": (
-        "BTC/USD breaks down below VWAP and EMA-20 with bearish momentum or faces an acute "
-        "negative crypto/macro shock while currently holding a BTC position that should be flattened."
+        "BTC/USD weakens below VWAP or EMA-20 or hits risk/profit targets while currently holding "
+        "a long BTC position that should be flattened back to cash."
+    ),
+    "SHORT": (
+        "BTC/USD breaks down decisively below VWAP and EMA-20 with bearish momentum or faces an "
+        "acute negative crypto/macro shock, and current short exposure is below the 25% target "
+        "(auto-flattens any open long first)."
+    ),
+    "COVER": (
+        "BTC/USD stabilizes, reclaims EMA-20/VWAP, or hits profit/risk targets while currently "
+        "holding a short BTC position that should be closed back to cash."
     ),
     "HOLD": (
         "Mixed or choppy tape near VWAP without clear directional edge, no fresh catalyst, "
-        "already at target exposure on bullish bias, or flat on bearish bias."
+        "or already at target +/-25% exposure."
     ),
 }
 
@@ -117,10 +128,10 @@ def split_live_trader_prompt(
 
 
 def format_jev_btc_criteria(criteria: dict[str, str]) -> str:
-    """Serialize Jev BTC BUY/SELL/HOLD criteria as canonical JSON for prompt_experiments."""
+    """Serialize Jev BTC BUY/SELL/SHORT/COVER/HOLD criteria as canonical JSON for prompt_experiments."""
     clean = {
         key: str(criteria.get(key) or JEV_BTC_DEFAULT_CRITERIA[key]).strip() or JEV_BTC_DEFAULT_CRITERIA[key]
-        for key in ("BUY", "SELL", "HOLD")
+        for key in JEV_BTC_ACTION_KEYS
     }
     return json.dumps(clean, indent=2)
 

@@ -350,7 +350,7 @@ def format_trade_receipts(trades: Sequence[dict[str, Any]], *, limit: int = 15) 
         price = float(trade.get("price") or 0.0)
         parts = [f"- {ts} {signal} qty={qty} @ ${price:,.2f}"]
         raw_pnl = trade.get("realized_pnl")
-        if raw_pnl is not None and (signal == "SELL" or float(raw_pnl) != 0.0):
+        if raw_pnl is not None and signal in {"SELL", "COVER"}:
             parts.append(f"realized_pnl={float(raw_pnl):+,.2f}".replace("+", "+$").replace("-", "-$"))
         reason = _clean_text(trade.get("reasoning"), 180)
         if reason:
@@ -385,7 +385,7 @@ def format_recent_turns(
     if not turns:
         return "- No recent turn decisions recorded"
 
-    counts = {"BUY": 0, "SELL": 0, "HOLD": 0}
+    counts = {"BUY": 0, "SELL": 0, "SHORT": 0, "COVER": 0, "HOLD": 0}
     convictions: list[int] = []
     tags: list[str] = []
     for row in turns:
@@ -407,7 +407,8 @@ def format_recent_turns(
     )
     summary = (
         f"Summary ({scope_note}): "
-        f"BUY={counts['BUY']}, SELL={counts['SELL']}, HOLD={counts['HOLD']}, avg_conviction={avg_conv}{tag_note}"
+        f"BUY={counts['BUY']}, SELL={counts['SELL']}, SHORT={counts['SHORT']}, "
+        f"COVER={counts['COVER']}, HOLD={counts['HOLD']}, avg_conviction={avg_conv}{tag_note}"
     )
 
     non_holds = [r for r in turns if _extract_turn_action(r) != "HOLD"]
@@ -434,9 +435,11 @@ def _format_variant_strategy_excerpt(row: dict[str, Any], config: LiveTraderTrac
     if config.is_jev:
         criteria = parse_jev_btc_criteria(content)
         return (
-            f"BUY={_clean_text(criteria['BUY'], 160)} | "
-            f"SELL={_clean_text(criteria['SELL'], 160)} | "
-            f"HOLD={_clean_text(criteria['HOLD'], 160)}"
+            f"BUY={_clean_text(criteria['BUY'], 120)} | "
+            f"SELL={_clean_text(criteria['SELL'], 120)} | "
+            f"SHORT={_clean_text(criteria['SHORT'], 120)} | "
+            f"COVER={_clean_text(criteria['COVER'], 120)} | "
+            f"HOLD={_clean_text(criteria['HOLD'], 120)}"
         )
     _, mutable, _ = split_live_trader_prompt(content, header=config.header, default_mutable=config.default_mutable)
     return _clean_text(mutable, 320)
@@ -550,12 +553,12 @@ def build_live_mutation_prompt(
     if config.is_jev:
         current_criteria = parse_jev_btc_criteria(current_content)
         return (
-            f"You optimize the BUY/SELL/HOLD classification criteria for {config.owner_id} "
-            f"trading 24/7 spot {config.ticker} (weekly cadence).\n"
+            f"You optimize the BUY/SELL/SHORT/COVER/HOLD classification criteria for {config.owner_id} "
+            f"trading 24/7 {config.ticker} (+/-25% long/short cap, weekly cadence).\n"
             f"Score = return_pct - 0.5*max_drawdown_pct + 0.25*alpha_vs_exposure_matched_benchmark.\n{reset_note}"
             f"{shared_context}"
             f"### CURRENT CRITERIA (PARENT TO IMPROVE):\n```json\n{json.dumps(current_criteria, indent=2)}\n```\n\n"
-            "Propose improved BUY, SELL, and HOLD criteria using lessons from past prompts, trade outcomes, and turns."
+            "Propose improved BUY, SELL, SHORT, COVER, and HOLD criteria using lessons from past prompts, trade outcomes, and turns."
         )
 
     _, current_mutable, _ = split_live_trader_prompt(

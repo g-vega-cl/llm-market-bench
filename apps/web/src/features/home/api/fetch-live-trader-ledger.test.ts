@@ -18,6 +18,7 @@ interface RecordedCall {
     count?: string;
     head?: boolean;
     filterIn?: [string, string[]];
+    filterIns?: [string, string[]][];
     filterNot?: [string, string, unknown];
     orders?: [string, { ascending: boolean }][];
     range?: [number, number];
@@ -49,7 +50,8 @@ function createMockDb({
                     return builder;
                 },
                 in(col: string, values: string[]) {
-                    call.filterIn = [col, values];
+                    if (!call.filterIn) call.filterIn = [col, values];
+                    call.filterIns = [...(call.filterIns ?? []), [col, values]];
                     return builder;
                 },
                 not(col: string, operator: string, value: unknown) {
@@ -368,8 +370,54 @@ describe('fetchLiveTraderLedgerPage', () => {
         expect(tradeCalls[0].filterNot).toBeUndefined();
         expect(tradeCalls[1]).toMatchObject({
             filterIn: ['portfolio_id', ['p-spy']],
+            filterIns: [
+                ['portfolio_id', ['p-spy']],
+                ['signal', ['SELL', 'COVER']],
+            ],
             filterNot: ['realized_pnl', 'is', null],
             range: [0, 9],
+        });
+    });
+
+    it('hides duplicate realized P&L on closed SHORT entries while keeping it on COVER exits', async () => {
+        const { db } = createMockDb({
+            portfolios: { data: [spyPortfolio], error: null },
+            tradePages: [
+                {
+                    data: [
+                        tradeRow({
+                            id: 'cover-1',
+                            signal: 'COVER',
+                            realized_pnl: 42.5,
+                            realized_pnl_pct: 1.7,
+                        }),
+                        tradeRow({
+                            id: 'short-1',
+                            signal: 'SHORT',
+                            realized_pnl: 42.5,
+                            realized_pnl_pct: 1.7,
+                        }),
+                    ],
+                    error: null,
+                    count: 2,
+                },
+            ],
+        });
+        vi.mocked(getDbServerClient).mockReturnValue(db as never);
+
+        const result = await fetchLiveTraderLedgerPage('spy', 1);
+
+        expect(result.trades[0]).toMatchObject({
+            id: 'cover-1',
+            side: 'COVER',
+            realizedPnl: 42.5,
+            realizedPnlPct: 1.7,
+        });
+        expect(result.trades[1]).toMatchObject({
+            id: 'short-1',
+            side: 'SHORT',
+            realizedPnl: null,
+            realizedPnlPct: null,
         });
     });
 

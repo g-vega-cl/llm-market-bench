@@ -201,7 +201,7 @@ function ActiveAgentStanceCard({
                             ariaLabel="Active agent stance"
                             options={[
                                 { value: 'auto-go', label: 'auto-go' },
-                                { value: 'Jev', label: 'Jev Classifier' },
+                                { value: 'Jev', label: 'Jev' },
                             ]}
                             value={activeAgent}
                             onValueChange={(next) =>

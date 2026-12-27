@@ -358,7 +358,7 @@ describe('LiveAgentConsole', () => {
             /BTC holding above VWAP on steady inflows/,
         );
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Jev Classifier' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Jev' }));
         expect(within(stance).getByText('Jev BTC Portfolio')).toBeInTheDocument();
         expect(within(stance).getByText('Model: ~typesafe/jev-latest')).toBeInTheDocument();
         expect(screen.queryByTestId('stance-probabilities')).not.toBeInTheDocument();
@@ -392,7 +392,7 @@ describe('LiveAgentConsole', () => {
                 isMarketOpen={true}
             />,
         );
-        expect(screen.queryByRole('tab', { name: 'Jev Classifier' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Jev' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('stance-probabilities')).not.toBeInTheDocument();
         expect(screen.getByTestId('active-agent-stance')).toHaveTextContent('Live Desk Portfolio');
     });

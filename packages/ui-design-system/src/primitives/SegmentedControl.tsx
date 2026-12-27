@@ -33,7 +33,7 @@ export function SegmentedControl<T extends string = string>({
             role="tablist"
             aria-label={ariaLabel}
             className={cn(
-                'inline-flex flex-wrap items-center gap-1 rounded border border-rule bg-stone p-1',
+                'inline-flex flex-wrap items-center gap-0.5 rounded border border-rule bg-stone p-0.5',
                 className,
             )}
         >
@@ -47,7 +47,7 @@ export function SegmentedControl<T extends string = string>({
                         aria-selected={isSelected}
                         onClick={() => onValueChange(opt.value)}
                         className={cn(
-                            'pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center rounded-sm px-3 py-1 text-xs font-medium transition-colors duration-100 ease-out whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30',
+                            'pointer-coarse:inline-flex pointer-coarse:min-h-7 pointer-coarse:items-center rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 ease-out whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30',
                             isSelected
                                 ? 'bg-surface text-ink border border-rule'
                                 : 'border border-transparent text-muted hover:text-ink',

@@ -69,6 +69,11 @@ describe('Editorial Design Standardization', () => {
         );
         const tab1d = screen.getByRole('tab', { name: '1D' });
         const tab30d = screen.getByRole('tab', { name: '30D' });
+        const tablist = screen.getByRole('tablist', { name: 'Window' });
+        expect(tablist.className).toContain('p-0.5');
+        expect(tab30d.className).toContain('px-2');
+        expect(tab30d.className).toContain('py-0.5');
+        expect(tab30d.className).not.toContain('min-h-11');
         expect(tab30d).toHaveAttribute('aria-selected', 'true');
         expect(tab1d).toHaveAttribute('aria-selected', 'false');
         fireEvent.click(tab1d);

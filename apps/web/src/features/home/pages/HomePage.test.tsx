@@ -79,6 +79,8 @@ const ledger: LiveTraderLedgerPageResult = {
     pageSize: 10,
     totalTrades: 93,
     totalPages: 10,
+    filter: 'all',
+    allTrades: 93,
     unavailable: false,
     trades: [
         {
@@ -129,14 +131,48 @@ describe('HomePage trade ledger', () => {
                     activeTicker: 'BTC/USD',
                     ledgers: {
                         spy: ledger,
-                        btc: { ...ledger, asset: 'btc', totalTrades: 12, totalPages: 2 },
+                        btc: {
+                            ...ledger,
+                            asset: 'btc',
+                            totalTrades: 12,
+                            totalPages: 2,
+                            allTrades: 12,
+                        },
                     },
                 }}
             />,
         );
 
         expect(screen.getByText('BTC/USD · auto-go + Jev · 12 trades')).toBeInTheDocument();
-        expect(screen.getByText('Agent')).toBeInTheDocument();
+        expect(screen.getByText('Agent / Time')).toBeInTheDocument();
+    });
+
+    it('forwards ledger filter changes from the compact ledger controls', () => {
+        const onLedgerFilterChange = vi.fn();
+        render(
+            <HomePage
+                data={{
+                    ...baseData,
+                    activeTicker: 'BTC/USD',
+                    ledgers: {
+                        spy: ledger,
+                        btc: {
+                            ...ledger,
+                            asset: 'btc',
+                            totalTrades: 12,
+                            totalPages: 2,
+                            allTrades: 12,
+                        },
+                    },
+                }}
+                onLedgerFilterChange={onLedgerFilterChange}
+            />,
+        );
+
+        screen.getByRole('tab', { name: 'Jev' }).click();
+        expect(onLedgerFilterChange).toHaveBeenCalledWith('Jev');
+        screen.getByRole('tab', { name: 'Exits only' }).click();
+        expect(onLedgerFilterChange).toHaveBeenCalledWith('exits');
     });
 
     it('reads preloaded ledgers for both assets without requiring a route reload', () => {
@@ -146,7 +182,13 @@ describe('HomePage trade ledger', () => {
                     ...baseData,
                     ledgers: {
                         spy: ledger,
-                        btc: { ...ledger, asset: 'btc', totalTrades: 12, totalPages: 2 },
+                        btc: {
+                            ...ledger,
+                            asset: 'btc',
+                            totalTrades: 12,
+                            totalPages: 2,
+                            allTrades: 12,
+                        },
                     },
                 }}
             />,

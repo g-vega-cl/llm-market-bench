@@ -11,10 +11,21 @@ import { cn } from '../lib/cn';
 export interface InteractiveRowProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     isSelected?: boolean;
     hideChevron?: boolean;
+    density?: 'default' | 'compact';
 }
 
 export const InteractiveRow = React.forwardRef<HTMLButtonElement, InteractiveRowProps>(
-    ({ isSelected = false, hideChevron = false, className, children, ...props }, ref) => {
+    (
+        {
+            isSelected = false,
+            hideChevron = false,
+            density = 'default',
+            className,
+            children,
+            ...props
+        },
+        ref,
+    ) => {
         return (
             <button
                 type="button"
@@ -22,7 +33,8 @@ export const InteractiveRow = React.forwardRef<HTMLButtonElement, InteractiveRow
                 aria-pressed={isSelected || undefined}
                 data-selected={isSelected ? 'true' : undefined}
                 className={cn(
-                    'w-full flex items-center justify-between gap-4 px-4 py-3 text-left transition-colors duration-100 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/30',
+                    'w-full flex items-center justify-between text-left transition-colors duration-100 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/30',
+                    density === 'compact' ? 'gap-2 px-3 py-2' : 'gap-4 px-4 py-3',
                     isSelected ? 'bg-stone text-ink' : 'bg-surface text-ink hover:bg-parchment',
                     className,
                 )}

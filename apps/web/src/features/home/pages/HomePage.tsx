@@ -2,7 +2,10 @@ import type { MarketBarometer } from '@llm-market-bench/database';
 import { PageLayout } from '@llm-market-bench/ui-design-system';
 import * as React from 'react';
 import { isRegularMarketHours, type LiveTraderAsset } from '../api/fetch-intraday-tape';
-import type { LiveTraderLedgerPageResult } from '../api/fetch-live-trader-ledger';
+import type {
+    LiveTraderLedgerFilter,
+    LiveTraderLedgerPageResult,
+} from '../api/fetch-live-trader-ledger';
 import { LiveAgentConsole, type LiveAgentState } from '../components/LiveAgentConsole';
 import { LiveTraderLedger } from '../components/LiveTraderLedger';
 import type { CandlestickBar, ChartTradeMarker } from '../components/SPYCandlestickChart';
@@ -87,11 +90,13 @@ export function HomePage({
     data,
     onTickerChange,
     onLedgerPageChange,
+    onLedgerFilterChange,
     isNavigating = false,
 }: {
     data: HomePageData;
     onTickerChange?: (ticker: LiveTraderAsset) => void;
     onLedgerPageChange?: (page: number) => void;
+    onLedgerFilterChange?: (filter: LiveTraderLedgerFilter) => void;
     isNavigating?: boolean;
 }) {
     const showNavigating = useDelayedFlag(isNavigating);
@@ -139,6 +144,7 @@ export function HomePage({
                                 asset={activeTicker}
                                 ledger={ledger}
                                 onPageChange={onLedgerPageChange}
+                                onFilterChange={onLedgerFilterChange}
                                 isLoading={showNavigating}
                             />
                         </div>

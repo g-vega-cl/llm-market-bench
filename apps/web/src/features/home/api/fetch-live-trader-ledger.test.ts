@@ -8,6 +8,7 @@ import { getDbServerClient } from '~/lib/db';
 import {
     fetchLiveTraderLedgerPage,
     LIVE_TRADER_LEDGER_PAGE_SIZE,
+    normalizeLedgerFilter,
     normalizeLedgerPage,
 } from './fetch-live-trader-ledger';
 
@@ -17,6 +18,7 @@ interface RecordedCall {
     count?: string;
     head?: boolean;
     filterIn?: [string, string[]];
+    filterNot?: [string, string, unknown];
     orders?: [string, { ascending: boolean }][];
     range?: [number, number];
 }
@@ -46,6 +48,10 @@ function createMockDb({
                 },
                 in(col: string, values: string[]) {
                     call.filterIn = [col, values];
+                    return builder;
+                },
+                not(col: string, operator: string, value: unknown) {
+                    call.filterNot = [col, operator, value];
                     return builder;
                 },
                 order(col: string, options: { ascending: boolean }) {
@@ -109,6 +115,18 @@ describe('normalizeLedgerPage', () => {
     });
 });
 
+describe('normalizeLedgerFilter', () => {
+    it('maps URL values onto ledger filters and defaults invalid values to all', () => {
+        expect(normalizeLedgerFilter('auto-go')).toBe('auto-go');
+        expect(normalizeLedgerFilter('Jev')).toBe('Jev');
+        expect(normalizeLedgerFilter('jev')).toBe('Jev');
+        expect(normalizeLedgerFilter('EXITS')).toBe('exits');
+        expect(normalizeLedgerFilter('all')).toBe('all');
+        expect(normalizeLedgerFilter('unknown')).toBe('all');
+        expect(normalizeLedgerFilter(undefined)).toBe('all');
+    });
+});
+
 describe('fetchLiveTraderLedgerPage', () => {
     it('maps SPY trades newest-first with stored PnL and rationale', async () => {
         const { db, calls } = createMockDb({
@@ -142,6 +160,8 @@ describe('fetchLiveTraderLedgerPage', () => {
             pageSize: LIVE_TRADER_LEDGER_PAGE_SIZE,
             totalTrades: 23,
             totalPages: 3,
+            filter: 'all',
+            allTrades: 23,
             unavailable: false,
             trades: [
                 {
@@ -264,10 +284,134 @@ describe('fetchLiveTraderLedgerPage', () => {
             pageSize: LIVE_TRADER_LEDGER_PAGE_SIZE,
             totalTrades: 0,
             totalPages: 1,
+            filter: 'all',
+            allTrades: 0,
             unavailable: false,
             trades: [],
         });
         expect(calls).toHaveLength(1);
+    });
+
+    it('filters BTC trades by agent while keeping the asset-wide total', async () => {
+        const { db, calls } = createMockDb({
+            portfolios: {
+                data: [
+                    { id: 'p-auto', owner_id: 'live-btc-trader' },
+                    { id: 'p-jev', owner_id: 'live-btc-jev' },
+                ],
+                error: null,
+            },
+            tradeCount: 28,
+            tradePages: [
+                {
+                    data: [tradeRow({ id: 'btc-auto', portfolio_id: 'p-auto' })],
+                    error: null,
+                    count: 9,
+                },
+            ],
+        });
+        vi.mocked(getDbServerClient).mockReturnValue(db as never);
+
+        const result = await fetchLiveTraderLedgerPage('btc', 1, 'auto-go');
+
+        expect(result).toMatchObject({
+            asset: 'btc',
+            filter: 'auto-go',
+            totalTrades: 9,
+            totalPages: 1,
+            allTrades: 28,
+        });
+        const tradeCalls = calls.filter((call) => call.table === 'trades');
+        expect(tradeCalls).toHaveLength(2);
+        expect(tradeCalls[0]).toMatchObject({
+            head: true,
+            filterIn: ['portfolio_id', ['p-auto', 'p-jev']],
+        });
+        expect(tradeCalls[0].filterNot).toBeUndefined();
+        expect(tradeCalls[1]).toMatchObject({
+            filterIn: ['portfolio_id', ['p-auto']],
+            range: [0, 9],
+        });
+    });
+
+    it('filters exits by realized P&L while keeping the asset-wide total', async () => {
+        const { db, calls } = createMockDb({
+            portfolios: { data: [spyPortfolio], error: null },
+            tradeCount: 23,
+            tradePages: [
+                {
+                    data: [tradeRow({ id: 'exit-1' })],
+                    error: null,
+                    count: 12,
+                },
+            ],
+        });
+        vi.mocked(getDbServerClient).mockReturnValue(db as never);
+
+        const result = await fetchLiveTraderLedgerPage('spy', 1, 'exits');
+
+        expect(result).toMatchObject({
+            filter: 'exits',
+            totalTrades: 12,
+            totalPages: 2,
+            allTrades: 23,
+        });
+        const tradeCalls = calls.filter((call) => call.table === 'trades');
+        expect(tradeCalls[0]).toMatchObject({
+            head: true,
+            filterIn: ['portfolio_id', ['p-spy']],
+        });
+        expect(tradeCalls[0].filterNot).toBeUndefined();
+        expect(tradeCalls[1]).toMatchObject({
+            filterIn: ['portfolio_id', ['p-spy']],
+            filterNot: ['realized_pnl', 'is', null],
+            range: [0, 9],
+        });
+    });
+
+    it('returns an empty filtered page when an agent has no portfolio', async () => {
+        const { db, calls } = createMockDb({
+            portfolios: {
+                data: [{ id: 'p-auto', owner_id: 'live-btc-trader' }],
+                error: null,
+            },
+            tradeCount: 14,
+            tradePages: [],
+        });
+        vi.mocked(getDbServerClient).mockReturnValue(db as never);
+
+        const result = await fetchLiveTraderLedgerPage('btc', 1, 'Jev');
+
+        expect(result).toMatchObject({
+            filter: 'Jev',
+            totalTrades: 0,
+            totalPages: 1,
+            allTrades: 14,
+            unavailable: false,
+            trades: [],
+        });
+        const tradeCalls = calls.filter((call) => call.table === 'trades');
+        expect(tradeCalls).toHaveLength(1);
+        expect(tradeCalls[0]).toMatchObject({
+            head: true,
+            filterIn: ['portfolio_id', ['p-auto']],
+        });
+    });
+
+    it('normalizes the BTC-only Jev filter to all on SPY', async () => {
+        const { db } = createMockDb({
+            portfolios: { data: [spyPortfolio], error: null },
+            tradePages: [{ data: [tradeRow()], error: null, count: 23 }],
+        });
+        vi.mocked(getDbServerClient).mockReturnValue(db as never);
+
+        const result = await fetchLiveTraderLedgerPage('spy', 1, 'Jev');
+
+        expect(result).toMatchObject({
+            filter: 'all',
+            totalTrades: 23,
+            allTrades: 23,
+        });
     });
 
     it('fetches the last page when PostgREST rejects an out-of-range page (PGRST103)', async () => {

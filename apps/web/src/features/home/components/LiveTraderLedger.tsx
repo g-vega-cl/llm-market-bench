@@ -1,18 +1,36 @@
-import { Badge, Button, Card, SectionHeading } from '@llm-market-bench/ui-design-system';
-import type { ReactNode } from 'react';
-import { formatEasternExactTime, formatEasternShortDateWithYear } from '~/utils/date';
-import type {
-    LiveTraderLedgerPageResult,
-    LiveTraderLedgerTrade,
+import {
+    Badge,
+    Button,
+    Card,
+    InteractiveRow,
+    SectionHeading,
+    SegmentedControl,
+    type SegmentedControlOption,
+} from '@llm-market-bench/ui-design-system';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+    formatEasternDateTimeWithYear,
+    formatEasternShortDate,
+    formatEasternShortTime,
+} from '~/utils/date';
+import {
+    LIVE_TRADER_LEDGER_PAGE_SIZE,
+    type LiveTraderLedgerFilter,
+    type LiveTraderLedgerPageResult,
+    type LiveTraderLedgerTrade,
 } from '../api/fetch-live-trader-ledger';
 
 export interface LiveTraderLedgerProps {
     asset: 'SPY' | 'BTC/USD';
     ledger?: LiveTraderLedgerPageResult | null;
     onPageChange?: (page: number) => void;
+    onFilterChange?: (filter: LiveTraderLedgerFilter) => void;
     embedded?: boolean;
     isLoading?: boolean;
 }
+
+const LEDGER_GRID_COLUMNS =
+    'grid min-w-0 grid-cols-[minmax(3.5rem,1fr)_minmax(2.75rem,0.5fr)_minmax(4.75rem,0.75fr)_minmax(5rem,0.75fr)] items-center gap-x-1';
 
 function formatQuantity(quantity: number): string {
     return quantity.toLocaleString('en-US', { maximumFractionDigits: 8 });
@@ -47,30 +65,37 @@ function SideBadge({ side }: { side: string }) {
 
 function RealizedPnl({ trade }: { trade: LiveTraderLedgerTrade }) {
     if (trade.realizedPnl === null) {
-        return <span className="font-mono text-sm text-muted">—</span>;
+        return <span className="text-right font-mono text-xs text-muted">—</span>;
     }
     const isGain = trade.realizedPnl >= 0;
+    const tone = isGain ? 'text-pine' : 'text-terracotta';
     return (
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span
-                className={`font-mono text-sm font-bold whitespace-nowrap ${isGain ? 'text-success' : 'text-danger'}`}
-            >
+        <div className="flex min-w-0 flex-col items-end gap-0.5">
+            <span className={`font-mono text-xs font-bold tabular-nums whitespace-nowrap ${tone}`}>
                 {formatSignedMoney(trade.realizedPnl)}
             </span>
             {trade.realizedPnlPct !== null ? (
-                <Badge variant="soft" colorScheme={isGain ? 'success' : 'danger'} size="xs">
+                <span className={`font-mono text-xs tabular-nums whitespace-nowrap ${tone}`}>
                     {formatSignedPct(trade.realizedPnlPct)}
-                </Badge>
+                </span>
             ) : null}
         </div>
     );
 }
 
-function LedgerMetric({ label, children }: { label: string; children: ReactNode }) {
+function LedgerColumnHeader() {
     return (
-        <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-xs text-muted">{label}</span>
-            {children}
+        <div
+            data-testid="trade-ledger-columns"
+            className="flex items-center gap-2 border-b border-rule bg-stone px-3 py-1.5"
+        >
+            <div className={`${LEDGER_GRID_COLUMNS} flex-1`}>
+                <span className="text-xs font-medium text-muted">Agent / Time</span>
+                <span className="text-xs font-medium text-muted">Side</span>
+                <span className="text-right text-xs font-medium text-muted">Price</span>
+                <span className="text-right text-xs font-medium text-muted">P&amp;L</span>
+            </div>
+            <span aria-hidden="true" className="w-1.5 shrink-0" />
         </div>
     );
 }
@@ -78,69 +103,86 @@ function LedgerMetric({ label, children }: { label: string; children: ReactNode 
 function LedgerEntries({
     isBtc,
     trades,
-    flush = false,
+    selectedTradeId,
+    onSelectTrade,
 }: {
     isBtc: boolean;
     trades: LiveTraderLedgerTrade[];
-    flush?: boolean;
+    selectedTradeId: string | null;
+    onSelectTrade: (id: string) => void;
 }) {
     return (
         <ul
             data-testid="trade-ledger-entries"
             aria-label={isBtc ? 'BTC/USD trade ledger' : 'SPY trade ledger'}
-            className={`flex w-full min-w-0 flex-col border-y border-rule ${flush ? 'border-x-0 px-4' : ''}`}
+            className="flex w-full min-w-0 flex-col"
         >
             {trades.map((trade) => (
-                <li
-                    key={trade.id}
-                    className="flex flex-wrap items-start gap-x-5 gap-y-2.5 border-b border-rule py-3 last:border-b-0"
-                >
-                    <div className="flex min-w-0 basis-36 shrink-0 flex-col gap-0.5">
-                        <span className="text-sm font-bold text-ink whitespace-nowrap">
-                            {formatEasternShortDateWithYear(trade.executedAt)}
-                        </span>
-                        <span className="text-xs font-mono text-muted whitespace-nowrap">
-                            {formatEasternExactTime(trade.executedAt)}
-                        </span>
-                    </div>
-
-                    <div className="ml-auto flex shrink-0 items-start gap-3">
-                        {isBtc ? (
-                            <div className="flex min-w-0 flex-col items-end gap-0.5">
-                                <span className="text-xs text-muted">Agent</span>
-                                <span className="text-sm text-muted whitespace-nowrap">
+                <li key={trade.id} className="border-b border-rule last:border-b-0">
+                    <InteractiveRow
+                        density="compact"
+                        className="rounded-none"
+                        isSelected={trade.id === selectedTradeId}
+                        onClick={() => onSelectTrade(trade.id)}
+                    >
+                        <div className={LEDGER_GRID_COLUMNS}>
+                            <div className="flex min-w-0 flex-col gap-0">
+                                <span className="text-xs font-bold text-ink whitespace-nowrap">
                                     {trade.agent}
                                 </span>
+                                <span className="font-mono text-xs text-muted whitespace-nowrap">
+                                    {formatEasternShortDate(trade.executedAt)}
+                                </span>
+                                <span className="font-mono text-xs text-muted whitespace-nowrap">
+                                    {formatEasternShortTime(trade.executedAt)}
+                                </span>
                             </div>
-                        ) : null}
-                        <SideBadge side={trade.side} />
-                    </div>
-
-                    <div className="grid min-w-0 flex-1 basis-64 grid-cols-[repeat(auto-fit,minmax(min(100%,5rem),1fr))] gap-x-3 gap-y-2.5">
-                        <LedgerMetric label="Quantity">
-                            <span className="font-mono text-sm text-ink whitespace-nowrap">
-                                {formatQuantity(trade.quantity)}
-                            </span>
-                        </LedgerMetric>
-                        <LedgerMetric label="Price">
-                            <span className="font-mono text-sm text-ink whitespace-nowrap">
+                            <div className="flex justify-start">
+                                <SideBadge side={trade.side} />
+                            </div>
+                            <span className="text-right font-mono text-xs text-ink tabular-nums whitespace-nowrap">
                                 {formatPrice(trade.price)}
                             </span>
-                        </LedgerMetric>
-                        <LedgerMetric label="Realized P&amp;L">
                             <RealizedPnl trade={trade} />
-                        </LedgerMetric>
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
-                        <span className="text-xs text-muted">Rationale</span>
-                        <span className="type-body-sm line-clamp-2 max-w-[68ch] text-ink">
-                            {trade.rationale || '—'}
-                        </span>
-                    </div>
+                        </div>
+                    </InteractiveRow>
                 </li>
             ))}
         </ul>
+    );
+}
+
+function TradeRationale({
+    trade,
+    embedded,
+    panelRef,
+}: {
+    trade: LiveTraderLedgerTrade;
+    embedded: boolean;
+    panelRef?: RefObject<HTMLElement | null>;
+}) {
+    return (
+        <div className="px-4 py-3">
+            <section
+                ref={panelRef}
+                data-testid="trade-rationale"
+                aria-live="polite"
+                className={`flex scroll-my-4 flex-col gap-1.5 rounded border border-rule p-3 ${embedded ? 'bg-surface' : 'bg-stone'}`}
+            >
+                <h3 className="text-sm font-bold text-ink">
+                    {trade.agent} · {trade.side} @ {formatPrice(trade.price)}
+                </h3>
+                <div className="flex flex-col gap-0.5 font-mono text-xs text-muted">
+                    <span>Quantity {formatQuantity(trade.quantity)}</span>
+                    <span className="whitespace-nowrap">
+                        {formatEasternDateTimeWithYear(trade.executedAt)}
+                    </span>
+                </div>
+                <p className="type-body-sm text-muted">
+                    {trade.rationale || 'No rationale recorded for this trade.'}
+                </p>
+            </section>
+        </div>
     );
 }
 
@@ -204,9 +246,11 @@ function formatLedgerMeta(
     agentLabel: string,
     hasData: boolean,
     totalTrades: number,
+    filter: LiveTraderLedgerFilter,
 ): string {
     if (!hasData) return `${assetLabel} · ${agentLabel}`;
-    return `${assetLabel} · ${agentLabel} · ${totalTrades} ${totalTrades === 1 ? 'trade' : 'trades'}`;
+    const shownAgents = filter === 'auto-go' || filter === 'Jev' ? filter : agentLabel;
+    return `${assetLabel} · ${shownAgents} · ${totalTrades} ${totalTrades === 1 ? 'trade' : 'trades'}`;
 }
 
 function getLedgerAssetMeta(asset: 'SPY' | 'BTC/USD') {
@@ -226,9 +270,9 @@ function getLedgerAssetMeta(asset: 'SPY' | 'BTC/USD') {
     };
 }
 
-function LedgerHeader({ metaLabel, sidePad }: { metaLabel: string; sidePad: string }) {
+function LedgerHeader({ metaLabel }: { metaLabel: string }) {
     return (
-        <div className={`flex flex-wrap items-baseline justify-between gap-3 ${sidePad}`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-3 px-4 pt-4 pb-3">
             <div className="flex flex-col gap-1">
                 <SectionHeading>Trade Ledger</SectionHeading>
                 <p className="text-xs text-muted">
@@ -240,53 +284,188 @@ function LedgerHeader({ metaLabel, sidePad }: { metaLabel: string; sidePad: stri
     );
 }
 
-export function LiveTraderLedger({
-    asset,
-    ledger,
-    onPageChange,
-    embedded = false,
-    isLoading = false,
-}: LiveTraderLedgerProps) {
+interface LedgerState {
+    isBtc: boolean;
+    assetLabel: string;
+    agentLabel: string;
+    hasData: boolean;
+    totalTrades: number;
+    allTrades: number;
+    activeFilter: LiveTraderLedgerFilter;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+    trades: LiveTraderLedgerTrade[];
+    firstRow: number;
+    lastRow: number;
+    metaLabel: string;
+    filterOptions: SegmentedControlOption<LiveTraderLedgerFilter>[];
+}
+
+function buildFilterOptions(
+    isBtc: boolean,
+    allTrades: number,
+): SegmentedControlOption<LiveTraderLedgerFilter>[] {
+    return [
+        { value: 'all', label: `All (${allTrades})` },
+        { value: 'auto-go', label: 'auto-go' },
+        ...(isBtc ? [{ value: 'Jev' as const, label: 'Jev' }] : []),
+        { value: 'exits', label: 'Exits only' },
+    ];
+}
+
+function getLedgerState(
+    asset: 'SPY' | 'BTC/USD',
+    ledger?: LiveTraderLedgerPageResult | null,
+): LedgerState {
     const { isBtc, assetKey, assetLabel, agentLabel } = getLedgerAssetMeta(asset);
-    const ledgerData = ledger && ledger.asset === assetKey && !ledger.unavailable ? ledger : null;
-    const hasData = Boolean(ledgerData);
-    const totalTrades = ledgerData?.totalTrades ?? 0;
-    const page = ledgerData?.page ?? 1;
-    const pageSize = ledgerData?.pageSize ?? 10;
-    const totalPages = ledgerData?.totalPages ?? 1;
-    const trades = ledgerData?.trades ?? [];
+    if (!ledger || ledger.asset !== assetKey || ledger.unavailable) {
+        return {
+            isBtc,
+            assetLabel,
+            agentLabel,
+            hasData: false,
+            totalTrades: 0,
+            allTrades: 0,
+            activeFilter: 'all',
+            page: 1,
+            pageSize: LIVE_TRADER_LEDGER_PAGE_SIZE,
+            totalPages: 1,
+            trades: [],
+            firstRow: 0,
+            lastRow: 0,
+            metaLabel: formatLedgerMeta(assetLabel, agentLabel, false, 0, 'all'),
+            filterOptions: buildFilterOptions(isBtc, 0),
+        };
+    }
+    const { totalTrades, allTrades, filter, page, pageSize, totalPages, trades } = ledger;
     const firstRow = totalTrades === 0 ? 0 : (page - 1) * pageSize + 1;
-    const lastRow = Math.min(page * pageSize, totalTrades);
-    const metaLabel = formatLedgerMeta(assetLabel, agentLabel, hasData, totalTrades);
-    const sidePad = embedded ? 'px-4' : '';
+    return {
+        isBtc,
+        assetLabel,
+        agentLabel,
+        hasData: true,
+        totalTrades,
+        allTrades,
+        activeFilter: filter,
+        page,
+        pageSize,
+        totalPages,
+        trades,
+        firstRow,
+        lastRow: Math.min(page * pageSize, totalTrades),
+        metaLabel: formatLedgerMeta(assetLabel, agentLabel, true, totalTrades, filter),
+        filterOptions: buildFilterOptions(isBtc, allTrades),
+    };
+}
 
-    const content = (
+function LedgerData({
+    state,
+    embedded,
+    isLoading,
+    onPageChange,
+    onFilterChange,
+}: {
+    state: LedgerState;
+    embedded: boolean;
+    isLoading: boolean;
+    onPageChange?: (page: number) => void;
+    onFilterChange?: (filter: LiveTraderLedgerFilter) => void;
+}) {
+    const { isBtc, assetLabel, trades, activeFilter } = state;
+    const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
+    const rationaleRef = useRef<HTMLElement | null>(null);
+    const selectedTrade = trades.find((trade) => trade.id === selectedTradeId) ?? trades[0] ?? null;
+    useEffect(() => {
+        if (!selectedTradeId) return;
+        const panel = rationaleRef.current;
+        if (panel && typeof panel.scrollIntoView === 'function') {
+            panel.scrollIntoView({ block: 'nearest' });
+        }
+    }, [selectedTradeId]);
+    const handleFilterChange = (next: LiveTraderLedgerFilter) => {
+        if (next === activeFilter) return;
+        setSelectedTradeId(null);
+        onFilterChange?.(next);
+    };
+
+    return (
         <>
-            <LedgerHeader metaLabel={metaLabel} sidePad={sidePad} />
+            <div className="px-4 pb-3">
+                <SegmentedControl
+                    options={state.filterOptions}
+                    value={activeFilter}
+                    onValueChange={handleFilterChange}
+                    ariaLabel="Filter trades"
+                />
+            </div>
 
-            {!hasData ? (
-                <p className={`py-2 text-sm text-muted ${sidePad}`}>
-                    Trade ledger is unavailable right now.
-                </p>
-            ) : trades.length === 0 ? (
-                <p className={`py-2 text-sm text-muted ${sidePad}`}>
-                    No executed trades for {assetLabel} yet.
+            {trades.length === 0 ? (
+                <p className="border-t border-rule px-4 py-4 text-sm text-muted">
+                    {activeFilter === 'all'
+                        ? `No executed trades for ${assetLabel} yet.`
+                        : 'No trades match this filter.'}
                 </p>
             ) : (
                 <>
-                    <LedgerEntries isBtc={isBtc} trades={trades} flush={embedded} />
-                    <div className={sidePad}>
+                    <div className="border-t border-rule">
+                        <LedgerColumnHeader />
+                        <LedgerEntries
+                            isBtc={isBtc}
+                            trades={trades}
+                            selectedTradeId={selectedTrade?.id ?? null}
+                            onSelectTrade={setSelectedTradeId}
+                        />
+                    </div>
+                    {selectedTrade ? (
+                        <TradeRationale
+                            trade={selectedTrade}
+                            embedded={embedded}
+                            panelRef={rationaleRef}
+                        />
+                    ) : null}
+                    <div className="border-t border-rule px-4 py-3">
                         <LedgerPagination
-                            page={page}
-                            totalPages={totalPages}
-                            firstRow={firstRow}
-                            lastRow={lastRow}
-                            totalTrades={totalTrades}
+                            page={state.page}
+                            totalPages={state.totalPages}
+                            firstRow={state.firstRow}
+                            lastRow={state.lastRow}
+                            totalTrades={state.totalTrades}
                             onPageChange={onPageChange}
                             isLoading={isLoading}
                         />
                     </div>
                 </>
+            )}
+        </>
+    );
+}
+
+export function LiveTraderLedger({
+    asset,
+    ledger,
+    onPageChange,
+    onFilterChange,
+    embedded = false,
+    isLoading = false,
+}: LiveTraderLedgerProps) {
+    const state = getLedgerState(asset, ledger);
+    const content = (
+        <>
+            <LedgerHeader metaLabel={state.metaLabel} />
+
+            {state.hasData ? (
+                <LedgerData
+                    state={state}
+                    embedded={embedded}
+                    isLoading={isLoading}
+                    onPageChange={onPageChange}
+                    onFilterChange={onFilterChange}
+                />
+            ) : (
+                <p className="px-4 pb-4 text-sm text-muted">
+                    Trade ledger is unavailable right now.
+                </p>
             )}
         </>
     );
@@ -296,7 +475,7 @@ export function LiveTraderLedger({
             <div
                 data-testid="trade-ledger"
                 aria-busy={isLoading || undefined}
-                className="flex min-w-0 flex-col gap-4 rounded border border-rule bg-stone py-4"
+                className="flex min-w-0 flex-col rounded border border-rule bg-stone"
             >
                 {content}
             </div>
@@ -307,8 +486,8 @@ export function LiveTraderLedger({
         <Card
             data-testid="trade-ledger"
             aria-busy={isLoading || undefined}
-            padding="sm"
-            className="flex flex-col gap-4"
+            padding="none"
+            className="flex flex-col overflow-hidden"
         >
             {content}
         </Card>

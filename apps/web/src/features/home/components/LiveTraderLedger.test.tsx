@@ -4,12 +4,14 @@ import type { LiveTraderLedgerPageResult } from '../api/fetch-live-trader-ledger
 import { LiveTraderLedger } from './LiveTraderLedger';
 
 function page(overrides: Partial<LiveTraderLedgerPageResult> = {}): LiveTraderLedgerPageResult {
-    return {
+    const result: LiveTraderLedgerPageResult = {
         asset: 'spy',
         page: 1,
         pageSize: 10,
         totalTrades: 2,
         totalPages: 1,
+        filter: 'all',
+        allTrades: overrides.totalTrades ?? 2,
         unavailable: false,
         trades: [
             {
@@ -37,28 +39,80 @@ function page(overrides: Partial<LiveTraderLedgerPageResult> = {}): LiveTraderLe
         ],
         ...overrides,
     };
+    return { ...result, allTrades: overrides.allTrades ?? result.totalTrades };
 }
 
 describe('LiveTraderLedger', () => {
-    it('renders the SPY ledger with stored ratios, full rationale, and no Agent column', () => {
+    it('renders a compact SPY table with filter chips and a selected trade rationale', () => {
         render(<LiveTraderLedger asset="SPY" ledger={page()} />);
 
         expect(screen.getByRole('heading', { name: 'Trade Ledger' })).toBeInTheDocument();
         expect(screen.getByText('SPY · auto-go · 2 trades')).toBeInTheDocument();
         expect(screen.getByRole('list', { name: 'SPY trade ledger' })).toBeInTheDocument();
-        expect(screen.queryByText('Executed')).toBeNull();
-        expect(screen.queryByText('Agent')).toBeNull();
-        expect(screen.getAllByText('Quantity')).toHaveLength(2);
-        expect(screen.getAllByText('Realized P&L')).toHaveLength(2);
-        expect(screen.getAllByText('Dec 22, 2026')).toHaveLength(2);
-        expect(screen.getByText('3:48:54 PM ET')).toBeInTheDocument();
-        expect(screen.getByText('2:48:54 PM ET')).toBeInTheDocument();
+        expect(screen.getByTestId('trade-ledger-columns')).toHaveTextContent('Agent / Time');
+        expect(screen.getByTestId('trade-ledger-columns')).toHaveTextContent('Side');
+        expect(screen.getByTestId('trade-ledger-columns')).toHaveTextContent('Price');
+        expect(screen.getByTestId('trade-ledger-columns')).toHaveTextContent('P&L');
+        expect(screen.getByRole('tablist', { name: 'Filter trades' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'All (2)' })).toHaveAttribute(
+            'aria-selected',
+            'true',
+        );
+        expect(screen.getByRole('tab', { name: 'auto-go' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Exits only' })).toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Jev' })).toBeNull();
+
+        const spyList = screen.getByRole('list', { name: 'SPY trade ledger' });
+        expect(within(spyList).getAllByText('auto-go')).toHaveLength(2);
+        expect(screen.getAllByText('Dec 22')).toHaveLength(2);
+        expect(screen.getByText('3:48 PM')).toBeInTheDocument();
+        expect(screen.getByText('2:48 PM')).toBeInTheDocument();
         expect(screen.getByText('+$1.78')).toBeInTheDocument();
         expect(screen.getByText('+0.12%')).toBeInTheDocument();
-        expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getByText('Below VWAP; liquidate into weakness.')).toBeInTheDocument();
+        expect(screen.getByText('$727.09')).toBeInTheDocument();
+
+        const rationale = screen.getByTestId('trade-rationale');
+        expect(rationale).toHaveTextContent('auto-go · SELL @ $727.09');
+        expect(rationale).toHaveTextContent('Quantity 2');
+        expect(rationale).toHaveTextContent('Dec 22, 2026');
+        expect(rationale).toHaveTextContent('Below VWAP; liquidate into weakness.');
         expect(screen.getByText('Showing 1–2 of 2 trades')).toBeInTheDocument();
         expect(screen.queryByRole('navigation', { name: 'Trade ledger pagination' })).toBeNull();
+    });
+
+    it('switches the rationale panel when another trade row is tapped', () => {
+        render(<LiveTraderLedger asset="SPY" ledger={page()} />);
+
+        const list = screen.getByRole('list', { name: 'SPY trade ledger' });
+        const rows = within(list).getAllByRole('button');
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toHaveAttribute('aria-pressed', 'true');
+        expect(rows[1]).not.toHaveAttribute('aria-pressed');
+
+        fireEvent.click(rows[1]);
+
+        expect(rows[0]).not.toHaveAttribute('aria-pressed');
+        expect(rows[1]).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('trade-rationale')).toHaveTextContent('auto-go · BUY @ $726.23');
+        expect(screen.getByTestId('trade-rationale')).toHaveTextContent(
+            'Opening under the 20% cap.',
+        );
+        expect(screen.queryByText('Below VWAP; liquidate into weakness.')).toBeNull();
+    });
+
+    it('scrolls the rationale panel into view when a trade row is tapped', () => {
+        const scrollIntoView = vi.fn();
+        const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = scrollIntoView;
+        try {
+            render(<LiveTraderLedger asset="SPY" ledger={page()} />);
+            const list = screen.getByRole('list', { name: 'SPY trade ledger' });
+            scrollIntoView.mockClear();
+            fireEvent.click(within(list).getAllByRole('button')[1]);
+            expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        } finally {
+            HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+        }
     });
 
     it('renders embedded mode as a flat slot instead of a nested Card', () => {
@@ -68,13 +122,13 @@ describe('LiveTraderLedger', () => {
         expect(ledger.className).toContain('bg-stone');
         expect(ledger.className).not.toContain('bg-surface');
         expect(ledger.className).not.toMatch(/(^|\s)p-4(\s|$)/);
+        expect(ledger.className).toContain('border');
         expect(screen.getByRole('heading', { name: 'Trade Ledger' })).toBeInTheDocument();
         const entries = screen.getByTestId('trade-ledger-entries');
-        expect(entries.className).toContain('border-x-0');
-        expect(entries.className).toContain('px-4');
+        expect(entries.className).not.toContain('min-w-[65rem]');
     });
 
-    it('renders both BTC agents, fractional quantities, and losing P&L styling', () => {
+    it('renders both BTC agent filter chips, fractional quantities, and losing P&L styling', () => {
         render(
             <LiveTraderLedger
                 asset="BTC/USD"
@@ -109,24 +163,97 @@ describe('LiveTraderLedger', () => {
         );
 
         expect(screen.getByText('BTC/USD · auto-go + Jev · 2 trades')).toBeInTheDocument();
-        expect(screen.getByRole('list', { name: 'BTC/USD trade ledger' })).toBeInTheDocument();
-        expect(screen.getAllByText('Agent')).toHaveLength(2);
-        expect(screen.getByText('auto-go')).toBeInTheDocument();
-        expect(screen.getByText('Jev')).toBeInTheDocument();
-        expect(screen.getByText('0.04080432')).toBeInTheDocument();
-        expect(screen.getByText('$49,350.53')).toBeInTheDocument();
-        expect(screen.getByText('-$0.70')).toBeInTheDocument();
-        expect(screen.getByText('-0.53%')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'All (2)' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'auto-go' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Jev' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Exits only' })).toBeInTheDocument();
+
+        const list = screen.getByRole('list', { name: 'BTC/USD trade ledger' });
+        expect(within(list).getAllByText('auto-go')).toHaveLength(1);
+        expect(within(list).getByText('Jev')).toBeInTheDocument();
+        expect(within(list).getByText('$49,350.53')).toBeInTheDocument();
+        expect(within(list).getByText('-$0.70')).toBeInTheDocument();
+        expect(within(list).getByText('-0.53%')).toBeInTheDocument();
+        expect(within(list).getAllByText('Dec 26')).toHaveLength(2);
+        expect(within(list).getByText('11:05 AM')).toBeInTheDocument();
+        expect(within(list).getByText('10:55 AM')).toBeInTheDocument();
+        expect(screen.getByTestId('trade-rationale')).toHaveTextContent('Quantity 0.04080432');
+        expect(screen.getByTestId('trade-rationale')).toHaveTextContent(
+            'Momentum entry on BTC tape.',
+        );
     });
 
-    it('clamps long rationales to two lines and never imposes a fixed table min-width', () => {
+    it('forwards filter changes and marks the active filter', () => {
+        const onFilterChange = vi.fn();
+        const { rerender } = render(
+            <LiveTraderLedger asset="SPY" ledger={page()} onFilterChange={onFilterChange} />,
+        );
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Exits only' }));
+        expect(onFilterChange).toHaveBeenCalledWith('exits');
+
+        rerender(
+            <LiveTraderLedger
+                asset="SPY"
+                ledger={page({
+                    filter: 'exits',
+                    totalTrades: 1,
+                    allTrades: 93,
+                    trades: [
+                        {
+                            id: 'sell-1',
+                            executedAt: '2026-12-22T20:48:54.373705+00:00',
+                            side: 'SELL',
+                            agent: 'auto-go',
+                            quantity: 2,
+                            price: 727.09,
+                            realizedPnl: 1.78,
+                            realizedPnlPct: 0.12,
+                            rationale: 'Below VWAP; liquidate into weakness.',
+                        },
+                    ],
+                })}
+                onFilterChange={onFilterChange}
+            />,
+        );
+
+        expect(screen.getByRole('tab', { name: 'All (93)' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Exits only' })).toHaveAttribute(
+            'aria-selected',
+            'true',
+        );
+        expect(screen.getByText('SPY · auto-go · 1 trade')).toBeInTheDocument();
+    });
+
+    it('shows a filter-specific empty state while keeping the filter chips available', () => {
+        render(
+            <LiveTraderLedger
+                asset="BTC/USD"
+                ledger={page({
+                    asset: 'btc',
+                    filter: 'Jev',
+                    totalTrades: 0,
+                    totalPages: 1,
+                    allTrades: 28,
+                    trades: [],
+                })}
+            />,
+        );
+
+        expect(screen.getByText('No trades match this filter.')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'All (28)' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Jev' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.queryByTestId('trade-rationale')).toBeNull();
+    });
+
+    it('shows the full rationale in the panel without a fixed table min-width', () => {
         const longRationale =
             'SPY at $727.88 above intraday VWAP $727.60, bullish 120-minute trend, neutral RSI 51.4; constructive long with a measured entry under the 20% cap; headlines neutral.';
         render(
             <LiveTraderLedger
                 asset="SPY"
                 ledger={page({
-                    totalTrades: 2,
+                    totalTrades: 1,
                     trades: [
                         {
                             id: 'long',
@@ -139,30 +266,19 @@ describe('LiveTraderLedger', () => {
                             realizedPnlPct: null,
                             rationale: longRationale,
                         },
-                        {
-                            id: 'short',
-                            executedAt: '2026-12-22T19:48:54+00:00',
-                            side: 'BUY',
-                            agent: 'auto-go',
-                            quantity: 2,
-                            price: 727.23,
-                            realizedPnl: null,
-                            realizedPnlPct: null,
-                            rationale: 'Opening under the 20% cap.',
-                        },
                     ],
                 })}
             />,
         );
         const list = screen.getByRole('list', { name: 'SPY trade ledger' });
         const rows = list.querySelectorAll('li');
-        expect(rows).toHaveLength(2);
+        expect(rows).toHaveLength(1);
         for (const row of rows) {
             expect(row.className).not.toMatch(/min-w-\[/);
         }
         expect(screen.getByTestId('trade-ledger-entries').className).not.toContain('min-w-[65rem]');
         const rationale = screen.getByText(longRationale);
-        expect(rationale.className).toContain('line-clamp-2');
+        expect(rationale.className).not.toContain('line-clamp-2');
         expect(rationale.className).toContain('type-body-sm');
     });
 
@@ -232,6 +348,7 @@ describe('LiveTraderLedger', () => {
             <LiveTraderLedger asset="SPY" ledger={page({ totalTrades: 0, trades: [] })} />,
         );
         expect(screen.getByText('No executed trades for SPY yet.')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'All (0)' })).toBeInTheDocument();
         expect(screen.queryByRole('navigation', { name: 'Trade ledger pagination' })).toBeNull();
 
         rerender(
@@ -244,9 +361,10 @@ describe('LiveTraderLedger', () => {
         expect(screen.getByText('SPY · auto-go')).toBeInTheDocument();
         expect(screen.queryByText(/0 trades/)).toBeNull();
         expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+        expect(screen.queryByRole('tab', { name: /All/ })).toBeNull();
     });
 
-    it('shows an em dash when a sell rationale is missing', () => {
+    it('shows a fallback rationale and a dash for missing exit P&L', () => {
         render(
             <LiveTraderLedger
                 asset="SPY"
@@ -260,16 +378,19 @@ describe('LiveTraderLedger', () => {
                             agent: 'auto-go',
                             quantity: 1,
                             price: 727,
-                            realizedPnl: 2,
-                            realizedPnlPct: 0.28,
+                            realizedPnl: null,
+                            realizedPnlPct: null,
                             rationale: '',
                         },
                     ],
                 })}
             />,
         );
-        const row = screen.getByText('+$2.00').closest('li');
+        const row = screen.getByText('$727.00').closest('li');
         expect(row).toBeDefined();
         if (row) expect(within(row).getByText('—')).toBeInTheDocument();
+        expect(screen.getByTestId('trade-rationale')).toHaveTextContent(
+            'No rationale recorded for this trade.',
+        );
     });
 });

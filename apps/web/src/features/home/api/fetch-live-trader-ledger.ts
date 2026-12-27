@@ -1,7 +1,18 @@
 import { getDbServerClient } from '~/lib/db';
-import { normalizeLedgerPage } from './ledger-page';
+import {
+    type LiveTraderLedgerFilter,
+    normalizeLedgerFilter,
+    normalizeLedgerPage,
+} from './ledger-page';
 
-export { MAX_LEDGER_PAGE, normalizeLedgerPage } from './ledger-page';
+export {
+    type LiveTraderLedgerFilter,
+    type LiveTraderLedgerFilterParam,
+    ledgerFilterToParam,
+    MAX_LEDGER_PAGE,
+    normalizeLedgerFilter,
+    normalizeLedgerPage,
+} from './ledger-page';
 
 export type LiveTraderLedgerAsset = 'spy' | 'btc';
 export type LiveTraderLedgerAgent = 'auto-go' | 'Jev';
@@ -42,6 +53,8 @@ export interface LiveTraderLedgerPageResult {
     pageSize: number;
     totalTrades: number;
     totalPages: number;
+    filter: LiveTraderLedgerFilter;
+    allTrades: number;
     unavailable: boolean;
     trades: LiveTraderLedgerTrade[];
 }
@@ -76,6 +89,8 @@ function asNumber(value: unknown): number | null {
 function emptyLedger(
     asset: LiveTraderLedgerAsset,
     unavailable: boolean,
+    filter: LiveTraderLedgerFilter = 'all',
+    allTrades = 0,
 ): LiveTraderLedgerPageResult {
     return {
         asset,
@@ -83,6 +98,8 @@ function emptyLedger(
         pageSize: LIVE_TRADER_LEDGER_PAGE_SIZE,
         totalTrades: 0,
         totalPages: 1,
+        filter,
+        allTrades,
         unavailable,
         trades: [],
     };
@@ -150,11 +167,14 @@ function queryTradePage(
     db: ReturnType<typeof getDbServerClient>,
     portfolioIds: string[],
     pageNumber: number,
+    filter: LiveTraderLedgerFilter,
 ) {
-    return db
+    const base = db
         .from('trades')
         .select(LEDGER_TRADE_COLUMNS, { count: 'exact' })
-        .in('portfolio_id', portfolioIds)
+        .in('portfolio_id', portfolioIds);
+    const filtered = filter === 'exits' ? base.not('realized_pnl', 'is', null) : base;
+    return filtered
         .order('executed_at', { ascending: false })
         .order('id', { ascending: false })
         .range(
@@ -172,11 +192,14 @@ function errorCode(error: unknown): string | null {
 async function fetchTradeCount(
     db: ReturnType<typeof getDbServerClient>,
     portfolioIds: string[],
+    filter: LiveTraderLedgerFilter,
 ): Promise<number> {
-    const result = await db
+    const base = db
         .from('trades')
         .select('id', { count: 'exact', head: true })
         .in('portfolio_id', portfolioIds);
+    const filtered = filter === 'exits' ? base.not('realized_pnl', 'is', null) : base;
+    const result = await filtered;
     if (result.error) throw result.error;
     if (typeof result.count !== 'number') throw new Error('Trade count unavailable');
     return result.count;
@@ -186,20 +209,21 @@ async function fetchTradePageClamped(
     db: ReturnType<typeof getDbServerClient>,
     portfolioIds: string[],
     requestedPage: number,
+    filter: LiveTraderLedgerFilter,
 ) {
     let activePage = requestedPage;
-    let tradeResult = await queryTradePage(db, portfolioIds, activePage);
+    let tradeResult = await queryTradePage(db, portfolioIds, activePage, filter);
     let totalTrades: number | null = null;
 
     if (tradeResult.error) {
         if (errorCode(tradeResult.error) !== RANGE_NOT_SATISFIABLE) throw tradeResult.error;
-        totalTrades = await fetchTradeCount(db, portfolioIds);
+        totalTrades = await fetchTradeCount(db, portfolioIds, filter);
         if (totalTrades === 0) {
             return { tradeResult, activePage: 1, totalTrades };
         }
         const lastPage = Math.max(1, Math.ceil(totalTrades / LIVE_TRADER_LEDGER_PAGE_SIZE));
         activePage = Math.min(requestedPage, lastPage);
-        tradeResult = await queryTradePage(db, portfolioIds, activePage);
+        tradeResult = await queryTradePage(db, portfolioIds, activePage, filter);
         if (tradeResult.error) throw tradeResult.error;
     }
 
@@ -211,8 +235,9 @@ async function loadTradePage(
     portfolioIds: string[],
     agentByPortfolioId: Map<string, LiveTraderLedgerAgent>,
     requestedPage: number,
+    filter: LiveTraderLedgerFilter,
 ) {
-    const clamped = await fetchTradePageClamped(db, portfolioIds, requestedPage);
+    const clamped = await fetchTradePageClamped(db, portfolioIds, requestedPage, filter);
     let activePage = clamped.activePage;
     let tradeResult = clamped.tradeResult;
     let rows = (tradeResult.data ?? []) as RawTradeRow[];
@@ -226,7 +251,7 @@ async function loadTradePage(
     const totalPages = Math.max(1, Math.ceil(totalTrades / LIVE_TRADER_LEDGER_PAGE_SIZE));
     if (rows.length === 0 && activePage > totalPages) {
         activePage = totalPages;
-        tradeResult = await queryTradePage(db, portfolioIds, activePage);
+        tradeResult = await queryTradePage(db, portfolioIds, activePage, filter);
         if (tradeResult.error) throw tradeResult.error;
         rows = (tradeResult.data ?? []) as RawTradeRow[];
         totalTrades = typeof tradeResult.count === 'number' ? tradeResult.count : totalTrades;
@@ -238,24 +263,52 @@ async function loadTradePage(
     return { page: activePage, totalTrades, trades };
 }
 
+function portfolioIdsForFilter(
+    agentByPortfolioId: Map<string, LiveTraderLedgerAgent>,
+    filter: LiveTraderLedgerFilter,
+): string[] {
+    if (filter === 'auto-go' || filter === 'Jev') {
+        return [...agentByPortfolioId.entries()]
+            .filter(([, agent]) => agent === filter)
+            .map(([portfolioId]) => portfolioId);
+    }
+    return [...agentByPortfolioId.keys()];
+}
+
 export async function fetchLiveTraderLedgerPage(
     asset: LiveTraderLedgerAsset,
     requestedPage: number,
+    requestedFilter: LiveTraderLedgerFilter = 'all',
 ): Promise<LiveTraderLedgerPageResult> {
     const page = normalizeLedgerPage(requestedPage);
+    const rawFilter = normalizeLedgerFilter(requestedFilter);
+    const filter: LiveTraderLedgerFilter =
+        asset === 'spy' && rawFilter === 'Jev' ? 'all' : rawFilter;
 
     try {
         const db = getDbServerClient();
         const agentByPortfolioId = await resolvePortfolioAgents(db, asset);
-        if (agentByPortfolioId.size === 0) return emptyLedger(asset, false);
+        const allPortfolioIds = [...agentByPortfolioId.keys()];
+        if (allPortfolioIds.length === 0) return emptyLedger(asset, false, filter, 0);
+
+        const filteredPortfolioIds = portfolioIdsForFilter(agentByPortfolioId, filter);
+        const allTradesPromise =
+            filter === 'all' ? null : fetchTradeCount(db, allPortfolioIds, 'all');
+        if (filteredPortfolioIds.length === 0) {
+            const allTrades = (await allTradesPromise) ?? 0;
+            return emptyLedger(asset, false, filter, allTrades);
+        }
 
         const pageResult = await loadTradePage(
             db,
-            [...agentByPortfolioId.keys()],
+            filteredPortfolioIds,
             agentByPortfolioId,
             page,
+            filter,
         );
-        if (pageResult.totalTrades === 0) return emptyLedger(asset, false);
+        const allTrades =
+            filter === 'all' ? pageResult.totalTrades : ((await allTradesPromise) ?? 0);
+        if (pageResult.totalTrades === 0) return emptyLedger(asset, false, filter, allTrades);
 
         return {
             asset,
@@ -266,10 +319,12 @@ export async function fetchLiveTraderLedgerPage(
                 1,
                 Math.ceil(pageResult.totalTrades / LIVE_TRADER_LEDGER_PAGE_SIZE),
             ),
+            filter,
+            allTrades,
             unavailable: false,
             trades: pageResult.trades,
         };
     } catch {
-        return emptyLedger(asset, true);
+        return emptyLedger(asset, true, filter, 0);
     }
 }

@@ -15,8 +15,14 @@ import {
     type LiveTraderAsset,
     type MarketFeelingRecord,
 } from '~/features/home/api/fetch-intraday-tape';
-import { fetchLiveTraderLedgerPage } from '~/features/home/api/fetch-live-trader-ledger';
-import { normalizeLedgerPage } from '~/features/home/api/ledger-page';
+import {
+    fetchLiveTraderLedgerPage,
+    type LiveTraderLedgerFilter,
+    type LiveTraderLedgerFilterParam,
+    ledgerFilterToParam,
+    normalizeLedgerFilter,
+    normalizeLedgerPage,
+} from '~/features/home/api/fetch-live-trader-ledger';
 import { useWindowFocusRefresh } from '~/features/home/hooks/useWindowFocusRefresh';
 import type { HomePageData } from '~/features/home/pages/HomePage';
 import { HomePage } from '~/features/home/pages/HomePage';
@@ -48,16 +54,23 @@ function buildFeelingSummary(feeling: MarketFeelingRecord | null, payload: Intra
 interface LiveTraderLoaderInput {
     asset?: 'spy' | 'btc';
     page?: number;
+    filter?: LiveTraderLedgerFilterParam;
 }
 
 export interface LiveTraderSearch {
     asset?: 'spy' | 'btc';
     page?: number;
+    filter?: LiveTraderLedgerFilterParam;
 }
 
 export function validateLiveTraderSearch(search: Record<string, unknown>): LiveTraderSearch {
     const raw = typeof search.asset === 'string' ? search.asset.toLowerCase() : undefined;
     const page = normalizeLedgerPage(search.page);
+    const rawFilter = typeof search.filter === 'string' ? search.filter.toLowerCase() : '';
+    const filter: LiveTraderLedgerFilterParam | undefined =
+        rawFilter === 'auto-go' || rawFilter === 'jev' || rawFilter === 'exits'
+            ? rawFilter
+            : undefined;
     return {
         ...(raw === 'btc'
             ? { asset: 'btc' as const }
@@ -65,6 +78,7 @@ export function validateLiveTraderSearch(search: Record<string, unknown>): LiveT
               ? { asset: 'spy' as const }
               : {}),
         ...(page > 1 ? { page } : {}),
+        ...(filter ? { filter } : {}),
     };
 }
 
@@ -72,15 +86,19 @@ const getLiveTraderData = createServerFn({ method: 'GET' })
     .validator((input: LiveTraderLoaderInput | undefined) => ({
         asset: input?.asset === 'btc' ? ('btc' as const) : ('spy' as const),
         page: normalizeLedgerPage(input?.page),
+        filter: normalizeLedgerFilter(input?.filter),
     }))
     .handler(async ({ data }): Promise<HomePageData> => {
+        const spyFilter: LiveTraderLedgerFilter = data.filter === 'Jev' ? 'all' : data.filter;
         const spyLedgerPromise = fetchLiveTraderLedgerPage(
             'spy',
             data.asset === 'spy' ? data.page : 1,
+            spyFilter,
         );
         const btcLedgerPromise = fetchLiveTraderLedgerPage(
             'btc',
             data.asset === 'btc' ? data.page : 1,
+            data.filter,
         );
         const [marketFeeling, btcFeeling, barometer] = await Promise.all([
             fetchLatestMarketFeeling('SPY', 'live-spy-trader'),
@@ -124,9 +142,13 @@ const getLiveTraderData = createServerFn({ method: 'GET' })
 
 export const Route = createFileRoute('/live-trader')({
     validateSearch: validateLiveTraderSearch,
-    loaderDeps: ({ search: { asset, page } }): LiveTraderLoaderInput => {
+    loaderDeps: ({ search: { asset, page, filter } }): LiveTraderLoaderInput => {
         const pageNumber = normalizeLedgerPage(page);
-        return pageNumber > 1 ? { asset: asset ?? 'spy', page: pageNumber } : { page: pageNumber };
+        return {
+            page: pageNumber,
+            ...(filter ? { filter } : {}),
+            ...(pageNumber > 1 ? { asset: asset ?? 'spy' } : {}),
+        };
     },
     loader: async ({ deps }) => await getLiveTraderData({ data: deps }),
     head: () => ({
@@ -157,6 +179,7 @@ export function RouteComponent() {
                 ...prev,
                 asset: next === 'BTC/USD' ? 'btc' : 'spy',
                 page: undefined,
+                ...(next === 'SPY' && prev.filter === 'jev' ? { filter: undefined } : {}),
             }),
             replace: true,
             resetScroll: false,
@@ -166,6 +189,18 @@ export function RouteComponent() {
     const handleLedgerPageChange = (page: number) => {
         navigate({
             search: (prev) => ({ ...prev, page: page > 1 ? page : undefined }),
+            resetScroll: false,
+        });
+    };
+
+    const handleLedgerFilterChange = (next: LiveTraderLedgerFilter) => {
+        const param = ledgerFilterToParam(next);
+        navigate({
+            search: (prev) => ({
+                ...prev,
+                page: undefined,
+                filter: param,
+            }),
             resetScroll: false,
         });
     };
@@ -185,6 +220,7 @@ export function RouteComponent() {
             }}
             onTickerChange={handleTickerChange}
             onLedgerPageChange={handleLedgerPageChange}
+            onLedgerFilterChange={handleLedgerFilterChange}
             isNavigating={isNavigating}
         />
     );

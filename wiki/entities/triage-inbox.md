@@ -151,6 +151,10 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 
 - [ ] [UNVERIFIED] `apps/web/src/features/llm-logs/LlmLogsPage.tsx`:44 — pre-existing biome `noExcessiveCognitiveComplexity` warning (18 > 15) unrelated to the live-trader cleanup diff; left untouched (noticed 2026-12-26 during `feat/live-trader-speed-cleanup`; cold review finding, not reproduced).
 
+- [ ] [UNVERIFIED] `apps/web/src/routes/live-trader.tsx`:145-151 - pre-existing `loaderDeps` omits `asset` on page 1, so BTC page 2 to BTC page 1 can reuse stale page-2 cache if deps match an earlier page-1 load (noticed 2026-12-26 during feat/trade-ledger-redesign; cold review finding, not reproduced).
+- [ ] [UNVERIFIED] `apps/web/src/features/home/api/fetch-live-trader-ledger.ts`:327-329 - broad `catch` returns `unavailable` without logging, contrary to the repo's never-swallow-exceptions rule (noticed 2026-12-26 during feat/trade-ledger-redesign; cold review finding, not reproduced).
+- [ ] [UNVERIFIED] `apps/web/src/features/home/api/fetch-live-trader-ledger.ts`:260-263 - malformed rows are silently dropped while `totalTrades` still counts them, so the UI can show an empty list with a nonzero total (noticed 2026-12-26 during feat/trade-ledger-redesign; cold review finding, not reproduced).
+
 ## Related
 
 - [[entities/verify-skill]]

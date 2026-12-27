@@ -28,6 +28,12 @@ export const LAB_CATEGORIES: LabCategory[] = [
                     'Double-ratchet tournament loop where LLMs mutate and test trading prompts.',
             },
             {
+                to: '/swarm',
+                label: 'Auto-Go Research Swarm',
+                description:
+                    'Isolated shadow portfolios testing mirror controls and archetype charters on staggered 30-day evolution.',
+            },
+            {
                 to: '/daily-predictions',
                 label: 'Daily Predictor',
                 description: 'Next-session S&P 500 directional forecasts and calibration scoring.',

@@ -263,6 +263,20 @@ Systems with unconstrained state suffer from combinatorial explosion ($2^N$ stat
 
 ---
 
+### 2.13 Auto-Go Research Swarm Slot Lifecycle
+
+- **Source Files**: `apps/engine/swarm/roster.py`, `apps/engine/swarm/autoresearch.py`, `apps/engine/swarm/trust.py`, `db/migrations/20261227120000_auto_go_research_swarm.sql`
+- **Type Implementations**:
+  - `SwarmLifecycleState(StrEnum)` (`swarm_slots.lifecycle_state` `CHECK`): `active` | `frozen_survivor` | `culled` | `graduate_candidate`
+  - `SafetyStatus(StrEnum)` (weekly check): `healthy` | `dead` | `tool_error_spike` | `severe_drawdown`
+  - `SwarmTrustVerdict` (`swarm_trust_audits.verdict` `CHECK`): `GRADUATE CANDIDATE` | `COLLECTING DATA` | `NO EDGE` | `DECAYING`
+- **Invariants**:
+  - Mirror controls (`role = 'mirror'`) never transition to `culled` and never run exploratory mutations.
+  - Healthy exploratory slots are never mutated mid-window; only weekly safety failures revert to baseline.
+  - `graduate_candidate` flags a slot for manual owner promotion and never mutates `portfolios.cohort` automatically.
+
+---
+
 ## 3. Implicit State Debt & Refactoring Backlog
 
 Audited via `apps/engine/state_audit.py` and `.agents/skills/state-audit/SKILL.md` (last sweep: `2026-12-10`). Every row below has a verified reachable illegal state or stuck transition. Collapse one item per worktree via `/implement` and promote completed machines into §2.

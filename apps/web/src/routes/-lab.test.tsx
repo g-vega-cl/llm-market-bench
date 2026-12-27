@@ -32,6 +32,7 @@ describe('LabDirectoryView (/lab)', () => {
         expect(LAB_CATEGORIES).toHaveLength(3);
         const allPaths = LAB_CATEGORIES.flatMap((c) => c.items.map((i) => i.to));
         expect(allPaths).toContain('/autoresearch');
+        expect(allPaths).toContain('/swarm');
         expect(allPaths).toContain('/memories');
         expect(allPaths).toContain('/daily-predictions');
         expect(allPaths).toContain('/barometer-audit');

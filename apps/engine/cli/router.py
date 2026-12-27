@@ -45,6 +45,7 @@ from cli.predictions import (
     handle_stock_picker,
 )
 from cli.recap import COMMAND_DAILY_RECAP, handle_daily_recap
+from cli.swarm import handle_swarm_autoresearch, handle_swarm_daily, handle_swarm_trust
 from cli.trading import (
     handle_allocation_books,
     handle_daily_trade,
@@ -93,6 +94,9 @@ from core.config import (
     COMMAND_SEED_DAILY_PREDICTOR,
     COMMAND_STOCK_PICKER,
     COMMAND_STOCK_PICKER_AUTORESEARCH,
+    COMMAND_SWARM_AUTORESEARCH,
+    COMMAND_SWARM_DAILY,
+    COMMAND_SWARM_TRUST,
     COMMAND_WEEKEND_INGEST,
 )
 
@@ -138,6 +142,9 @@ DISPATCH_MAP: dict[str, Callable[[argparse.Namespace], None]] = {
     COMMAND_ETORO_STATUS: handle_etoro_status,
     COMMAND_ETORO_SMOKE: handle_etoro_smoke,
     COMMAND_ETORO_SYNC_INITIAL: handle_etoro_sync_initial,
+    COMMAND_SWARM_DAILY: handle_swarm_daily,
+    COMMAND_SWARM_AUTORESEARCH: handle_swarm_autoresearch,
+    COMMAND_SWARM_TRUST: handle_swarm_trust,
 }
 
 

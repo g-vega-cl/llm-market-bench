@@ -196,6 +196,9 @@ COMMAND_LIVE_TRADER_AUTORESEARCH = "live-trader-autoresearch"
 COMMAND_ETORO_STATUS = "etoro-status"
 COMMAND_ETORO_SMOKE = "etoro-smoke"
 COMMAND_ETORO_SYNC_INITIAL = "etoro-sync-initial"
+COMMAND_SWARM_DAILY = "swarm-daily"
+COMMAND_SWARM_AUTORESEARCH = "swarm-autoresearch"
+COMMAND_SWARM_TRUST = "swarm-trust"
 
 
 # --- Content Constants ---

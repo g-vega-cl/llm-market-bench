@@ -17,12 +17,14 @@ MIGRATIONS=(
     "$ROOT/db/migrations/20261225003000_homepage_header_stats_all_portfolios.sql"
     "$ROOT/db/migrations/20261226010000_homepage_header_stats_metric_rows.sql"
     "$ROOT/db/migrations/20261226020000_homepage_header_stats_32_cohort.sql"
+    "$ROOT/db/migrations/20261227120000_auto_go_research_swarm.sql"
 )
 STUB="$ROOT/db/tests/010_leaderboard_stub_schema.sql"
 CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"
 MINT_CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"  # reuse same file
 LIVE_CONTRACTS="$ROOT/db/tests/011_leaderboard_sort_test.sql"
 HEADER_CONTRACTS="$ROOT/db/tests/015_homepage_header_stats_test.sql"
+SWARM_CONTRACTS="$ROOT/db/tests/016_swarm_isolation_test.sql"
 
 CID="leaderboard-rpc-test-$$"
 TMP="$(mktemp -d)"
@@ -76,5 +78,6 @@ done
 # Run the contract tests
 psql_ -q -f - < "$CONTRACTS"
 psql_ -q -f - < "$HEADER_CONTRACTS"
+psql_ -q -f - < "$SWARM_CONTRACTS"
 
-echo "PASS leaderboard + homepage header RPC contracts"
+echo "PASS leaderboard + homepage header + swarm isolation RPC contracts"

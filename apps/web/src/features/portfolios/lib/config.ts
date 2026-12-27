@@ -63,6 +63,15 @@ export function getActiveOwnerIds(): string[] {
 }
 
 /**
+ * Returns true when an owner ID or cohort belongs to the isolated Auto-Go Research Swarm.
+ */
+export function isSwarmPortfolio(ownerId: string | null, cohort?: string | null): boolean {
+    if (cohort && cohort.toLowerCase() === 'swarm') return true;
+    if (!ownerId) return false;
+    return normalizeOwnerId(ownerId).startsWith('swarm-');
+}
+
+/**
  * Returns true if an owner ID represents a mechanical/system portfolio (starts with 'sys-' or is a standalone systematic agent).
  */
 export function isSystemPortfolio(ownerId: string | null): boolean {

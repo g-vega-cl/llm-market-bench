@@ -34,8 +34,9 @@ class Position:
 class Portfolio:
     """Manages an agent's portfolio state and Reg T calculations."""
 
-    def __init__(self, owner_id: str):
+    def __init__(self, owner_id: str, cohort: str = "benchmark"):
         self.owner_id = owner_id
+        self.cohort = cohort
         self.id: UUID | None = None
         self.cash_balance: float = 10000.00
         self.sma: float = 0.0
@@ -91,22 +92,20 @@ class Portfolio:
             self.sma = self.cash_balance
             self.calculate_reg_t_metrics({})
 
-            res = (
-                db.table("portfolios")
-                .insert(
-                    {
-                        "owner_id": self.owner_id,
-                        "cash_balance": self.cash_balance,
-                        "sma": self.sma,
-                        "total_equity": self.metrics.total_equity if self.metrics else self.cash_balance,
-                        "buying_power": self.metrics.buying_power if self.metrics else self.cash_balance,
-                        "excess_liquidity": self.metrics.excess_liquidity if self.metrics else self.cash_balance,
-                        "maintenance_margin": self.metrics.maintenance_margin_req if self.metrics else 0.0,
-                        "realized": self.metrics.realized if self.metrics else self.cash_balance,
-                    }
-                )
-                .execute()
-            )
+            insert_payload = {
+                "owner_id": self.owner_id,
+                "cash_balance": self.cash_balance,
+                "sma": self.sma,
+                "total_equity": self.metrics.total_equity if self.metrics else self.cash_balance,
+                "buying_power": self.metrics.buying_power if self.metrics else self.cash_balance,
+                "excess_liquidity": self.metrics.excess_liquidity if self.metrics else self.cash_balance,
+                "maintenance_margin": self.metrics.maintenance_margin_req if self.metrics else 0.0,
+                "realized": self.metrics.realized if self.metrics else self.cash_balance,
+            }
+            if self.cohort != "benchmark":
+                insert_payload["cohort"] = self.cohort
+
+            res = db.table("portfolios").insert(insert_payload).execute()
             if res.data:
                 self.id = res.data[0]["id"]
                 logger.info(f"Initialized new portfolio for {self.owner_id} with $10,000.")

@@ -40,6 +40,9 @@ vi.mock('../lib/config', () => ({
         ['gemini-3.5-flash-lite', 'deepseek-v4-pro'].includes(id),
     ),
     isSystemPortfolio: vi.fn((id) => (id ? id.startsWith('sys-') : false)),
+    isSwarmPortfolio: vi.fn(
+        (id, cohort) => cohort === 'swarm' || Boolean(id?.toLowerCase().startsWith('swarm-')),
+    ),
     normalizeOwnerId: vi.fn((id) => id.toLowerCase().replace(/\s+/g, '-')),
 }));
 

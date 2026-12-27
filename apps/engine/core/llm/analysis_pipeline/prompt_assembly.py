@@ -262,13 +262,20 @@ def prepare_messages_for_provider(messages: list, provider: str, model_name: str
     """Shape and normalize message history for final Instructor extraction based on provider."""
     msgs = safe_deepcopy(messages)
 
-    if provider == "deepseek":
+    if provider in ("deepseek", "auto_go"):
         from core.llm.handlers import deepseek
 
         msgs = deepseek.prepare_messages_for_instructor(msgs)
+        if provider == "auto_go":
+            for msg in msgs:
+                if isinstance(msg, dict):
+                    if msg.get("tool_calls") is None:
+                        msg.pop("tool_calls", None)
+                    if msg.get("reasoning_content") is None:
+                        msg.pop("reasoning_content", None)
         if not deepseek.has_valid_content(msgs):
             logger.info(
-                "[%s/%s] DeepSeek returned empty or tool-only content. Requesting structured decisions.",
+                "[%s/%s] MD_JSON provider returned empty or tool-only content. Requesting structured decisions.",
                 provider,
                 model_name,
             )
@@ -361,9 +368,9 @@ def build_provider_extraction_args(
             final_args["cache_control"] = {"type": "ephemeral"}
             final_args.update(get_anthropic_thinking_kwargs(model_name, budget_tokens=2048, effort="medium"))
 
-    if provider == "deepseek":
-        # Extraction must be a pure JSON turn. Without this, DeepSeek continues
-        # the tool conversation (imitating flattened history) and never emits JSON.
+    if provider in ("deepseek", "auto_go"):
+        # Extraction must be a pure JSON turn. Without this, MD_JSON providers continue
+        # the tool conversation (imitating flattened history) and never emit JSON.
         final_args["messages"].append(
             {
                 "role": "user",
@@ -416,6 +423,7 @@ async def assemble_analysis_messages(
     prompt_type: str = "analysis",
     consensus_context: str = "",
     enable_web_search: bool = False,
+    system_prompt_override: str | None = None,
 ) -> list[dict]:
     """Assemble provider-specific prompt messages for analysis or macro evaluation."""
     news_content = format_news_content(chunks, summaries)
@@ -430,18 +438,22 @@ async def assemble_analysis_messages(
     held_tickers = extract_held_tickers(portfolio_context)
     held_tickers_list = ", ".join(held_tickers) if held_tickers else "None (you have no positions)"
 
-    return await PromptFactory.build_analysis_messages(
-        provider=provider,
-        owner_id=model_name,
-        portfolio_context=portfolio_context if portfolio_context else "No portfolio data available.",
-        context=context if context else "No relevant historical context found.",
-        news_content=news_content,
-        min_trade_value=MIN_TRADE_VALUE,
-        current_day_info=current_day_info,
-        calendar_knowledge=calendar_knowledge,
-        macro_context=macro_context if macro_context else "No macro data available.",
-        held_tickers_list=held_tickers_list,
-        enable_web_search=enable_web_search,
-        market_data_block=market_data_block,
-        consensus_context=consensus_context,
-    )
+    kwargs: dict[str, Any] = {
+        "provider": provider,
+        "owner_id": model_name,
+        "portfolio_context": portfolio_context if portfolio_context else "No portfolio data available.",
+        "context": context if context else "No relevant historical context found.",
+        "news_content": news_content,
+        "min_trade_value": MIN_TRADE_VALUE,
+        "current_day_info": current_day_info,
+        "calendar_knowledge": calendar_knowledge,
+        "macro_context": macro_context if macro_context else "No macro data available.",
+        "held_tickers_list": held_tickers_list,
+        "enable_web_search": enable_web_search,
+        "market_data_block": market_data_block,
+        "consensus_context": consensus_context,
+    }
+    if system_prompt_override is not None:
+        kwargs["system_prompt_override"] = system_prompt_override
+
+    return await PromptFactory.build_analysis_messages(**kwargs)

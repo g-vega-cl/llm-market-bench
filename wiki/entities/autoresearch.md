@@ -107,6 +107,10 @@ $$\text{Score} = \frac{\text{Net Excess Return}}{\text{Weekly Effective Volatili
 
 Early August 2026 variants (`v20260809-221804` in `track_default` and `v20260816-221127` in `track_claude`) suffered from a temporal cash mismatch where Monday buys reduced cash balance (into negative margin) while the purchased assets were omitted from pre-week holdings. This produced phantom do-nothing returns of -119.8% and -71.1%, inflating variant scores to 15.217 and 16.8998. This locked the Karpathy ratchet, causing all subsequent experiments in late August and early September to be discarded. In September 2026, the engine was patched to enforce pre-week snapshots, and database rows in `prompt_experiments` were updated to their audited scores (0.3186 and 1.7449), unfreezing the ratchet.
 
+## Auto-Go Research Swarm (Phase 1)
+
+`apps/engine/swarm/` runs 18 isolated shadow daily portfolios (`cohort = 'swarm'`, `owner_id` prefix `swarm-`, `skip_alpaca_mirror=True`) via `auto-go` (`apps/engine/core/llm/handlers/auto_go.py`, `X-Purpose: swarm-portfolio` / `swarm-autoresearch`): 6 public-track mirror controls (never culled) and 12 exploratory archetypes across 4 staggered Sunday review batches (`stagger_batch` `0..3`). CLI entry points (`main.py swarm-daily`, `swarm-autoresearch`, `swarm-trust`) write turn telemetry to `swarm_turns` and shadow Holm/BH audits to `swarm_trust_audits` (`GRADUATE CANDIDATE` after 60+ live days and 10+ trades without an Alpaca bar), keeping zero rows in the 32-portfolio benchmark, main `decisions`/`memories`/`market_feeling`, Alpaca mirroring, on-chain anchoring, or broadcasts.
+
 ## Related
 
 - [[concepts/risk-adjusted-z-score]]

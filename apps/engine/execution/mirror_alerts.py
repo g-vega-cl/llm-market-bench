@@ -151,17 +151,20 @@ def alert_unmirrored_session(sb: Any, *, now: datetime | None = None, slot: str 
             .limit(500)
             .execute()
         )
-        portfolios = sb.table("portfolios").select("id,owner_id").execute()
+        portfolios = sb.table("portfolios").select("id,owner_id,cohort").execute()
     except Exception:
         logger.exception("[Alpaca] Could not read the session's unmirrored legs")
         return 0
-    owners = {str(p["id"]): str(p.get("owner_id") or "") for p in (getattr(portfolios, "data", None) or [])}
+    owners = {
+        str(p["id"]): (str(p.get("owner_id") or ""), str(p.get("cohort") or "").strip().lower())
+        for p in (getattr(portfolios, "data", None) or [])
+    }
     by_lane: dict[str, list[dict[str, Any]]] = {}
     for t in getattr(trades, "data", None) or []:
-        if str(t.get("alpaca_status") or "") in ("BACKFILLED", "DISABLED"):
+        if str(t.get("alpaca_status") or "") in ("BACKFILLED", "DISABLED", "NO_MIRROR"):
             continue
-        lane = owners.get(str(t.get("portfolio_id"))) or ""
-        if lane:
+        lane, cohort = owners.get(str(t.get("portfolio_id")), ("", ""))
+        if lane and cohort != "swarm" and not lane.strip().lower().startswith("swarm-"):
             by_lane.setdefault(lane, []).append(t)
     sent = 0
     for lane, legs in by_lane.items():

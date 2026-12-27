@@ -87,58 +87,72 @@ class PromptFactory:
 
     @classmethod
     async def build_analysis_messages(
-        cls, provider: str, enable_web_search: bool = False, market_data_block: str = "", owner_id: str = None, **kwargs
+        cls,
+        provider: str,
+        enable_web_search: bool = False,
+        market_data_block: str = "",
+        owner_id: str = None,
+        system_prompt_override: str | None = None,
+        **kwargs,
     ) -> list[dict[str, Any]]:
         """Builds messages for the primary analysis loop.
 
-        If owner_id is in the experiment group, loads the active prompt
-        variant from the database. Otherwise, uses the hardcoded baseline
-        prompt from prompts.py.
+        If system_prompt_override is provided (e.g. swarm slot), uses it directly.
+        Otherwise, if owner_id is in the experiment group, loads the active prompt
+        variant from the database, falling back to the hardcoded baseline prompt.
         """
         from core.config import AUTORESEARCH_EXPERIMENT_OWNER_IDS
         from core.llm.analysis_pipeline.prompt_assembly import resolve_track_id
 
-        track_id = resolve_track_id(owner_id) if owner_id else None
-        is_experiment = bool(track_id or (owner_id and owner_id in AUTORESEARCH_EXPERIMENT_OWNER_IDS))
-
-        if is_experiment:
-            from autoresearch.prompt_blocks import render_prompt_blocks
-            from autoresearch.prompt_store import get_active_prompt, get_active_variant
-
-            try:
-                active = await get_active_prompt(track_id=track_id or "track_default")
-                if active:
-                    from core.llm.prompts import (
-                        SYSTEM_PROMPT_CONSTRAINTS_FOOTER,
-                        SYSTEM_PROMPT_CONSTRAINTS_HEADER,
-                        split_prompt,
-                    )
-
-                    blocks_text = ""
-                    try:
-                        variant = await get_active_variant(track_id=track_id or "track_default")
-                        if variant and isinstance(variant, dict) and isinstance(variant.get("research_output"), dict):
-                            selected_blocks = variant["research_output"].get("selected_prompt_blocks")
-                            blocks_text = render_prompt_blocks(selected_blocks)
-                    except Exception:
-                        pass
-
-                    _, mutable_strategies, _ = split_prompt(active)
-                    system_prompt = (
-                        SYSTEM_PROMPT_CONSTRAINTS_HEADER
-                        + blocks_text
-                        + mutable_strategies
-                        + SYSTEM_PROMPT_CONSTRAINTS_FOOTER
-                    )
-                else:
-                    system_prompt = prompts.CORE_ANALYSIS_SYSTEM_PROMPT
-            except Exception:
-                logger.exception(
-                    f"Failed to fetch active prompt for model {owner_id} from database. Falling back to static baseline prompt."
-                )
-                system_prompt = prompts.CORE_ANALYSIS_SYSTEM_PROMPT
+        is_experiment = False
+        if system_prompt_override is not None:
+            system_prompt = system_prompt_override
         else:
-            system_prompt = prompts.CORE_ANALYSIS_SYSTEM_PROMPT
+            track_id = resolve_track_id(owner_id) if owner_id else None
+            is_experiment = bool(track_id or (owner_id and owner_id in AUTORESEARCH_EXPERIMENT_OWNER_IDS))
+
+            if is_experiment:
+                from autoresearch.prompt_blocks import render_prompt_blocks
+                from autoresearch.prompt_store import get_active_prompt, get_active_variant
+
+                try:
+                    active = await get_active_prompt(track_id=track_id or "track_default")
+                    if active:
+                        from core.llm.prompts import (
+                            SYSTEM_PROMPT_CONSTRAINTS_FOOTER,
+                            SYSTEM_PROMPT_CONSTRAINTS_HEADER,
+                            split_prompt,
+                        )
+
+                        blocks_text = ""
+                        try:
+                            variant = await get_active_variant(track_id=track_id or "track_default")
+                            if (
+                                variant
+                                and isinstance(variant, dict)
+                                and isinstance(variant.get("research_output"), dict)
+                            ):
+                                selected_blocks = variant["research_output"].get("selected_prompt_blocks")
+                                blocks_text = render_prompt_blocks(selected_blocks)
+                        except Exception:
+                            pass
+
+                        _, mutable_strategies, _ = split_prompt(active)
+                        system_prompt = (
+                            SYSTEM_PROMPT_CONSTRAINTS_HEADER
+                            + blocks_text
+                            + mutable_strategies
+                            + SYSTEM_PROMPT_CONSTRAINTS_FOOTER
+                        )
+                    else:
+                        system_prompt = prompts.CORE_ANALYSIS_SYSTEM_PROMPT
+                except Exception:
+                    logger.exception(
+                        f"Failed to fetch active prompt for model {owner_id} from database. Falling back to static baseline prompt."
+                    )
+                    system_prompt = prompts.CORE_ANALYSIS_SYSTEM_PROMPT
+            else:
+                system_prompt = prompts.CORE_ANALYSIS_SYSTEM_PROMPT
 
         # Prepend a strict model-specific nudge for MiniMax to execute tools
         if provider == "minimax":
@@ -152,8 +166,8 @@ class PromptFactory:
                 "Ensure that the tool execution blocks are present in your output BEFORE generating the final response schema. "
                 "This is mandatory for compliance verification.\n\n" + system_prompt
             )
-        # Inject portfolio ledger if applicable (only for NON-experiment group agents)
-        if owner_id and not is_experiment:
+        # Inject portfolio ledger if applicable (only for NON-experiment group agents without prompt override)
+        if owner_id and not is_experiment and system_prompt_override is None:
             from attribution.service import get_active_ledger_xml
             from core.db import get_async_db_client
 

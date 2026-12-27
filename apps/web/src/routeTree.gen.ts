@@ -30,6 +30,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RenkoRouteImport } from './routes/renko'
 import { Route as RetiredAgentsRouteImport } from './routes/retired-agents'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SwarmRouteImport } from './routes/swarm'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TodayRouteImport } from './routes/today'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
@@ -155,6 +156,11 @@ const RetiredAgentsRoute = RetiredAgentsRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SwarmRoute = SwarmRouteImport.update({
+  id: '/swarm',
+  path: '/swarm',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -284,6 +290,7 @@ export interface FileRoutesByFullPath {
   '/renko': typeof RenkoRoute
   '/retired-agents': typeof RetiredAgentsRoute
   '/signup': typeof SignupRoute
+  '/swarm': typeof SwarmRoute
   '/terms': typeof TermsRoute
   '/today': typeof TodayRoute
   '/profile': typeof AuthedProfileRoute
@@ -327,6 +334,7 @@ export interface FileRoutesByTo {
   '/renko': typeof RenkoRoute
   '/retired-agents': typeof RetiredAgentsRoute
   '/signup': typeof SignupRoute
+  '/swarm': typeof SwarmRoute
   '/terms': typeof TermsRoute
   '/today': typeof TodayRoute
   '/profile': typeof AuthedProfileRoute
@@ -372,6 +380,7 @@ export interface FileRoutesById {
   '/renko': typeof RenkoRoute
   '/retired-agents': typeof RetiredAgentsRoute
   '/signup': typeof SignupRoute
+  '/swarm': typeof SwarmRoute
   '/terms': typeof TermsRoute
   '/today': typeof TodayRoute
   '/_authed/profile': typeof AuthedProfileRoute
@@ -417,6 +426,7 @@ export interface FileRouteTypes {
     | '/renko'
     | '/retired-agents'
     | '/signup'
+    | '/swarm'
     | '/terms'
     | '/today'
     | '/profile'
@@ -460,6 +470,7 @@ export interface FileRouteTypes {
     | '/renko'
     | '/retired-agents'
     | '/signup'
+    | '/swarm'
     | '/terms'
     | '/today'
     | '/profile'
@@ -504,6 +515,7 @@ export interface FileRouteTypes {
     | '/renko'
     | '/retired-agents'
     | '/signup'
+    | '/swarm'
     | '/terms'
     | '/today'
     | '/_authed/profile'
@@ -549,6 +561,7 @@ export interface RootRouteChildren {
   RenkoRoute: typeof RenkoRoute
   RetiredAgentsRoute: typeof RetiredAgentsRoute
   SignupRoute: typeof SignupRoute
+  SwarmRoute: typeof SwarmRoute
   TermsRoute: typeof TermsRoute
   TodayRoute: typeof TodayRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -717,6 +730,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/swarm': {
+      id: '/swarm'
+      path: '/swarm'
+      fullPath: '/swarm'
+      preLoaderRoute: typeof SwarmRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -914,6 +934,7 @@ const rootRouteChildren: RootRouteChildren = {
   RenkoRoute: RenkoRoute,
   RetiredAgentsRoute: RetiredAgentsRoute,
   SignupRoute: SignupRoute,
+  SwarmRoute: SwarmRoute,
   TermsRoute: TermsRoute,
   TodayRoute: TodayRoute,
   AuthCallbackRoute: AuthCallbackRoute,

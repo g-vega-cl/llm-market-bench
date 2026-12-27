@@ -1,6 +1,6 @@
 import { getDbServerClient } from '~/lib/db';
 import { getEasternDate } from '~/utils/date';
-import { isActiveOwnerId } from '../lib/config';
+import { isActiveOwnerId, isSwarmPortfolio } from '../lib/config';
 
 export interface BenchmarkDataPoint {
     date: string;
@@ -138,7 +138,13 @@ export async function fetchAllActivePortfolioPerformance(maxDays: number = 90): 
 
     if (portfoliosError) throw portfoliosError;
 
-    const activePortfolios = portfolios.filter((p) => isActiveOwnerId(p.owner_id));
+    const activePortfolios = portfolios.filter((p) => {
+        const cohort =
+            'cohort' in p && typeof (p as { cohort?: unknown }).cohort === 'string'
+                ? (p as { cohort: string }).cohort
+                : null;
+        return !isSwarmPortfolio(p.owner_id, cohort) && isActiveOwnerId(p.owner_id);
+    });
     if (activePortfolios.length === 0) {
         return { portfolios: [], startDate: '', endDate: '' };
     }

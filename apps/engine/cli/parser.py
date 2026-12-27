@@ -4,6 +4,7 @@ import argparse
 
 from cli.etoro import register_etoro_args
 from cli.recap import COMMAND_DAILY_RECAP
+from cli.swarm import register_swarm_args
 from core.config import (
     COMMAND_ALLOCATION_BOOKS,
     COMMAND_AUDIT,
@@ -44,6 +45,9 @@ from core.config import (
     COMMAND_SEED_DAILY_PREDICTOR,
     COMMAND_STOCK_PICKER,
     COMMAND_STOCK_PICKER_AUTORESEARCH,
+    COMMAND_SWARM_AUTORESEARCH,
+    COMMAND_SWARM_DAILY,
+    COMMAND_SWARM_TRUST,
     COMMAND_WEEKEND_INGEST,
 )
 
@@ -95,6 +99,9 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_ETORO_STATUS,
             COMMAND_ETORO_SMOKE,
             COMMAND_ETORO_SYNC_INITIAL,
+            COMMAND_SWARM_DAILY,
+            COMMAND_SWARM_AUTORESEARCH,
+            COMMAND_SWARM_TRUST,
         ],
         help="Action to perform",
     )
@@ -172,5 +179,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--assets", type=str, default=None, help="Comma-separated focus assets (e.g. TLT,GLD,BTCUSD)")
     parser.add_argument("--horizon", type=str, default="1m", help="Reaction horizon for historical analog")
     register_etoro_args(parser)
+    register_swarm_args(parser)
 
     return parser

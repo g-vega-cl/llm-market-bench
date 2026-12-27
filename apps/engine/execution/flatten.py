@@ -649,12 +649,19 @@ def keep_targets(sb: Any, client: Any) -> dict[str, int] | None:
     if sb is None:
         return None
     try:
-        portfolios = sb.table("portfolios").select("id,owner_id").execute().data or []
+        portfolios = sb.table("portfolios").select("id,owner_id,cohort").execute().data or []
         positions = sb.table("portfolio_positions").select("portfolio_id,ticker,quantity").execute().data or []
     except Exception:
         logger.exception("[Alpaca] Could not read open long legs before flattening")
         return None
-    active = {str(p["id"]) for p in portfolios if p.get("id") and not is_archived_portfolio(p.get("owner_id"))}
+    active = {
+        str(p["id"])
+        for p in portfolios
+        if p.get("id")
+        and not is_archived_portfolio(p.get("owner_id"))
+        and not str(p.get("owner_id") or "").strip().lower().startswith("swarm-")
+        and str(p.get("cohort") or "").strip().lower() != "swarm"
+    }
     counts: Counter[str] = Counter()
     for row in positions:
         ticker = str(row.get("ticker") or "").upper()

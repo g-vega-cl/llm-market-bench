@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS public.trades (
     signal TEXT NOT NULL,
     price NUMERIC(14, 4),
     realized_pnl NUMERIC(14, 4),
+    reasoning_source TEXT,
     executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

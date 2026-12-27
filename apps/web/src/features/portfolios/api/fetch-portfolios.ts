@@ -5,7 +5,12 @@ import type {
 } from '@llm-market-bench/database';
 import { modelForPortfolioSlot, normalizeModelOwnerId } from '~/config/models';
 import { getDbServerClient } from '~/lib/db';
-import { isActiveOwnerId, isAutoresearchPortfolio, isSystemPortfolio } from '../lib/config';
+import {
+    isActiveOwnerId,
+    isAutoresearchPortfolio,
+    isSwarmPortfolio,
+    isSystemPortfolio,
+} from '../lib/config';
 
 export {
     type BenchmarkDataPoint,
@@ -38,15 +43,23 @@ export async function fetchPortfolios(): Promise<
 
     if (error) throw error;
 
-    return data.map((p) => {
-        const isSystem = isSystemPortfolio(p.owner_id);
-        return {
-            ...p,
-            is_active: isActiveOwnerId(p.owner_id),
-            is_autoresearch: isAutoresearchPortfolio(p.owner_id),
-            is_system: isSystem,
-        };
-    });
+    return data
+        .filter((p) => {
+            const cohort =
+                'cohort' in p && typeof (p as { cohort?: unknown }).cohort === 'string'
+                    ? (p as { cohort: string }).cohort
+                    : null;
+            return !isSwarmPortfolio(p.owner_id, cohort);
+        })
+        .map((p) => {
+            const isSystem = isSystemPortfolio(p.owner_id);
+            return {
+                ...p,
+                is_active: isActiveOwnerId(p.owner_id),
+                is_autoresearch: isAutoresearchPortfolio(p.owner_id),
+                is_system: isSystem,
+            };
+        });
 }
 
 export async function fetchPortfolioById(

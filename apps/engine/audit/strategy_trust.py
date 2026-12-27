@@ -658,7 +658,7 @@ def _audit_history_by_portfolio(audit_rows: list[dict[str, Any]]) -> dict[str, l
 
 def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]], set[str]]:
     spy_closes = _fetch_spy_closes(sb)
-    port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id")
+    port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id, cohort")
     perf_rows = _fetch_all_rows(sb, "portfolio_performance", "portfolio_id, date, total_equity", order_col="date")
     trade_rows = _fetch_all_rows(sb, "trades", "id, portfolio_id, executed_at, ticker")
     att_rows = _fetch_all_rows(
@@ -686,7 +686,10 @@ def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]]
         pid = p.get("id")
         if not pid:
             continue
-        if is_archived_portfolio(p.get("owner_id")):
+        owner_id = p.get("owner_id")
+        if is_archived_portfolio(owner_id) or str(owner_id or "").strip().lower().startswith("swarm-"):
+            continue
+        if str(p.get("cohort") or "").strip().lower() == "swarm":
             continue
         p_trades = trades_by_port.get(pid, [])
         if not p_trades:
@@ -717,7 +720,7 @@ def _upsert_history_chunks(sb: Any, rows: list[dict[str, Any]], chunk_size: int 
 
 def _delete_archived_history(sb: Any) -> None:
     """Drop derived history snapshots for archived owners so a re-archive cannot leave stale ranks."""
-    port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id")
+    port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id, cohort")
     archived_ids = [str(p["id"]) for p in port_rows if p.get("id") and is_archived_portfolio(p.get("owner_id"))]
     if archived_ids:
         sb.table(TRUST_HISTORY_TABLE).delete().in_("portfolio_id", archived_ids).execute()

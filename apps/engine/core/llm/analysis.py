@@ -70,12 +70,15 @@ async def _execute_provider_tool_loop(
     messages: list,
     override_tools: list | None,
     enable_web_search: bool,
+    owner_id: str | None = None,
+    tool_stats: dict[str, int] | None = None,
 ) -> None:
     """Delegate tool execution loop to provider-specific handlers."""
-    if provider == "openai":
-        from .handlers import openai
+    if provider in ("openai", "deepseek"):
+        from .handlers import deepseek, openai
 
-        await openai.run_tool_loop(
+        mod = openai if provider == "openai" else deepseek
+        await mod.run_tool_loop(
             raw_client,
             model_name,
             messages,
@@ -83,18 +86,7 @@ async def _execute_provider_tool_loop(
             override_tools=override_tools,
             enable_web_search=enable_web_search,
         )
-    elif provider == "deepseek":
-        from .handlers import deepseek
-
-        await deepseek.run_tool_loop(
-            raw_client,
-            model_name,
-            messages,
-            provider,
-            override_tools=override_tools,
-            enable_web_search=enable_web_search,
-        )
-    elif provider == "anthropic":
+    elif provider in ("anthropic", "minimax"):
         from .handlers import anthropic
 
         await anthropic.run_tool_loop(
@@ -102,7 +94,7 @@ async def _execute_provider_tool_loop(
             model_name,
             messages,
             override_tools=override_tools,
-            enable_web_search=enable_web_search,
+            enable_web_search=enable_web_search if provider == "anthropic" else False,
         )
     elif provider == "gemini":
         from .handlers import gemini
@@ -114,16 +106,31 @@ async def _execute_provider_tool_loop(
             override_tools=override_tools,
             enable_google_search=enable_web_search,
         )
-    elif provider == "minimax":
-        from .handlers import anthropic
+    elif provider == "auto_go":
+        from .handlers import auto_go
 
-        await anthropic.run_tool_loop(
+        await auto_go.run_tool_loop(
             raw_client,
             model_name,
             messages,
+            provider=provider,
             override_tools=override_tools,
-            enable_web_search=False,
+            enable_web_search=enable_web_search,
+            owner_id=owner_id or model_name,
+            tool_stats=tool_stats,
         )
+
+
+def _create_provider_client(provider: str, purpose: str | None) -> Any:
+    factory = clients.CLIENT_FACTORIES.get(provider)
+    if factory is None:
+        raise ValueError(f"Unknown provider: {provider}")
+    if provider == "auto_go" and purpose:
+        try:
+            return factory(purpose=purpose)
+        except TypeError:
+            return factory()
+    return factory()
 
 
 async def analyze_with_provider(
@@ -140,31 +147,34 @@ async def analyze_with_provider(
     response_model: Any = None,
     prompt_type: str = "analysis",
     consensus_context: str = "",
+    *,
+    owner_id: str | None = None,
+    system_prompt_override: str | None = None,
+    override_tools_explicit: list | None = None,
+    purpose: str | None = None,
+    tool_stats: dict[str, int] | None = None,
+    skip_reasoning_log: bool = False,
 ) -> Any:
     """Analyze a batch of newsletter chunks using the specified provider."""
-    if response_model is None:
-        response_model = DecisionsResponse
-
-    factory = clients.CLIENT_FACTORIES.get(provider)
-    if factory is None:
-        raise ValueError(f"Unknown provider: {provider}")
-
-    client = factory()
-
+    response_model = response_model or DecisionsResponse
+    client = _create_provider_client(provider, purpose)
     from core.llm import tools
 
     token_summaries = tools.active_news_summaries.set(summaries)
     token_chunks = tools.active_news_chunks.set(chunks)
 
     try:
-        # 1. Resolve experiment tools and web search configuration
-        override_tools, exp_web_search = await prompt_assembly.resolve_experiment_tools(model_name, prompt_type)
+        override_tools, exp_web_search = (
+            (override_tools_explicit, False)
+            if override_tools_explicit is not None
+            else await prompt_assembly.resolve_experiment_tools(owner_id or model_name, prompt_type)
+        )
         enable_web_search = prompt_assembly.resolve_web_search_flag(provider, override_tools, exp_web_search)
 
         # 2. Assemble prompt messages
         messages = await prompt_assembly.assemble_analysis_messages(
             provider=provider,
-            model_name=model_name,
+            model_name=owner_id or model_name,
             chunks=chunks,
             context=context,
             portfolio_context=portfolio_context,
@@ -176,6 +186,7 @@ async def analyze_with_provider(
             prompt_type=prompt_type,
             consensus_context=consensus_context,
             enable_web_search=enable_web_search,
+            system_prompt_override=system_prompt_override,
         )
 
         # 3. Execute initial provider tool loop
@@ -187,6 +198,8 @@ async def analyze_with_provider(
             messages=messages,
             override_tools=override_tools,
             enable_web_search=enable_web_search,
+            owner_id=owner_id,
+            tool_stats=tool_stats,
         )
 
         # Preserve unflattened snapshot for verification before formatting mutations
@@ -197,20 +210,19 @@ async def analyze_with_provider(
         extraction_messages = prompt_assembly.prepare_messages_for_provider(messages, provider, model_name)
         schema_hint = prompt_assembly.build_schema_hint(response_model)
         final_args = prompt_assembly.build_provider_extraction_args(
-            provider=provider,
-            model_name=model_name,
-            messages=extraction_messages,
-            response_model=response_model,
+            provider=provider, model_name=model_name, messages=extraction_messages, response_model=response_model
         )
 
-        # Retry predicate catching tool-mode and validation errors
         def _is_retryable_error(error_str: str) -> bool:
-            return (
-                "validation error" in error_str
-                or "input should be a valid" in error_str
-                or "list_type" in error_str
-                or "no tool calls" in error_str
-                or "function call found" in error_str
+            return any(
+                needle in error_str
+                for needle in (
+                    "validation error",
+                    "input should be a valid",
+                    "list_type",
+                    "no tool calls",
+                    "function call found",
+                )
             )
 
         wrapper = await response_parsing.extract_structured_response(
@@ -257,6 +269,8 @@ async def analyze_with_provider(
                 messages=unflattened_messages,
                 override_tools=override_tools,
                 enable_web_search=enable_web_search if provider != "minimax" else False,
+                owner_id=owner_id,
+                tool_stats=tool_stats,
             )
 
             retry_messages = prompt_assembly.prepare_messages_for_provider(unflattened_messages, provider, model_name)
@@ -293,17 +307,18 @@ async def analyze_with_provider(
         # 7. Attribution trace attachment and reasoning trace logging
         validation.attach_attribution_trace(final_resp, chunks, unflattened_messages)
 
-        await log_reasoning_trace(
-            task_type="MACRO_EXTRACTION" if prompt_type == "macro" else "INGESTION",
-            model_provider=provider,
-            model_name=model_name,
-            prompt=messages,
-            response=final_resp,
-            metadata={
-                "chunk_ids": [c.get("source_id") for c in chunks],
-                "portfolio_status": "injected" if portfolio_context else "none",
-            },
-        )
+        if not skip_reasoning_log:
+            await log_reasoning_trace(
+                task_type="MACRO_EXTRACTION" if prompt_type == "macro" else "INGESTION",
+                model_provider=provider,
+                model_name=owner_id or model_name,
+                prompt=messages,
+                response=final_resp,
+                metadata={
+                    "chunk_ids": [c.get("source_id") for c in chunks],
+                    "portfolio_status": "injected" if portfolio_context else "none",
+                },
+            )
 
         return final_resp
 

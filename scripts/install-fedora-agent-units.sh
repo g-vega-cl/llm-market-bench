@@ -134,9 +134,77 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
+# 5. Auto-Go Research Swarm local timers (daily post-ingest, post-close trust, Sunday autoresearch)
+ENGINE_DIR="$REPO_ROOT/apps/engine"
+cat > "$UNIT_DIR/llm-bench-swarm-daily.service" <<EOF
+[Unit]
+Description=LLM Market Bench Auto-Go Research Swarm daily portfolio run
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ENGINE_DIR
+ExecStart="$PYTHON_BIN" "$ENGINE_DIR/main.py" swarm-daily
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-daily.timer" <<EOF
+[Unit]
+Description=Run Auto-Go Research Swarm daily portfolios Mon-Fri at 10:15 ET
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 10:15:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-trust.service" <<EOF
+[Unit]
+Description=LLM Market Bench Auto-Go Research Swarm post-close shadow trust audit
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ENGINE_DIR
+ExecStart="$PYTHON_BIN" "$ENGINE_DIR/main.py" swarm-trust
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-trust.timer" <<EOF
+[Unit]
+Description=Run Auto-Go Research Swarm shadow trust audit Mon-Fri at 16:40 ET
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16:40:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-autoresearch.service" <<EOF
+[Unit]
+Description=LLM Market Bench Auto-Go Research Swarm Sunday safety and staggered monthly evolution
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ENGINE_DIR
+ExecStart="$PYTHON_BIN" "$ENGINE_DIR/main.py" swarm-autoresearch
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-autoresearch.timer" <<EOF
+[Unit]
+Description=Run Auto-Go Research Swarm autoresearch Sundays at 20:30 ET
+
+[Timer]
+OnCalendar=Sun *-*-* 20:30:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 if command -v systemctl >/dev/null 2>&1; then
   systemctl --user daemon-reload || true
-  systemctl --user enable --now llm-bench-janitor.timer llm-bench-qmd-garden.timer llm-bench-proxy-db.timer || true
+  systemctl --user enable --now llm-bench-janitor.timer llm-bench-qmd-garden.timer llm-bench-proxy-db.timer llm-bench-swarm-daily.timer llm-bench-swarm-trust.timer llm-bench-swarm-autoresearch.timer || true
   if [ -f "$UNIT_DIR/pi-telegram-bridge.service" ]; then
     systemctl --user enable --now pi-telegram-bridge.service || true
   fi

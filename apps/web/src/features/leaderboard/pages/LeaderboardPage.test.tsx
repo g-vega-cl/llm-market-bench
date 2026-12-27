@@ -329,7 +329,7 @@ describe('LeaderboardPage live Top-5 arena', () => {
         expect(screen.getByTestId('arena-receipts-list')).not.toHaveTextContent('SPY');
 
         // Switching tape mode to Latest pins back to newest Top 5 fills while playhead stays at Session 1.
-        fireEvent.click(screen.getByRole('button', { name: 'Latest' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Latest' }));
         expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('SPY');
 
         // Footer keeps the Cedar Ridge stage with Base + BTC seal and methodology link.

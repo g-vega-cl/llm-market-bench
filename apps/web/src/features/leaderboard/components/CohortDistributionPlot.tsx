@@ -251,7 +251,9 @@ function CohortReadoutBar({ item }: { item: CohortDotItem }) {
             className="paper-slot px-3 py-2 min-h-11 flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0 font-mono text-xs font-normal"
         >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
-                <span className="font-sans text-sm font-bold text-ink truncate">{item.name}</span>
+                <span className="font-sans text-sm font-semibold text-ink truncate">
+                    {item.name}
+                </span>
                 <span className="text-muted whitespace-nowrap">{item.categoryLabel}</span>
                 <span
                     className={`tabular-nums whitespace-nowrap ${
@@ -267,7 +269,7 @@ function CohortReadoutBar({ item }: { item: CohortDotItem }) {
             <Link
                 to="/portfolios/$portfolioId"
                 params={{ portfolioId: item.portfolioId }}
-                className="text-xs font-normal text-ink hover:text-accent hover:underline whitespace-nowrap"
+                className="pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3.5 pointer-coarse:before:content-[''] text-xs font-normal text-ink hover:text-accent hover:underline whitespace-nowrap"
             >
                 Open dossier ›
             </Link>
@@ -319,7 +321,7 @@ export function CohortDistributionPlot({
     return (
         <div
             data-testid="cohort-distribution-card"
-            className="paper-card rounded p-4 flex flex-col gap-3 min-w-0"
+            className="paper-card p-4 flex flex-col gap-3 min-w-0"
         >
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 min-w-0 font-mono text-xs font-normal">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 tabular-nums">
@@ -452,7 +454,7 @@ export function CohortDistributionPlot({
                         </text>
                     </svg>
                 ) : (
-                    <Skeleton variant="block" className="w-full h-36" />
+                    <Skeleton variant="block" className="w-full h-[140px]" />
                 )}
             </div>
 

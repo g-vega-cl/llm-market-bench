@@ -48,14 +48,14 @@ function formatShortDate(isoDate: string): string {
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-function buildXTicks(sessions: string[]): Array<{ idx: number; label: string }> {
+function buildXTicks(sessions: string[], plotW: number): Array<{ idx: number; label: string }> {
     const total = sessions.length;
     if (total === 0) return [];
     if (total === 1) return [{ idx: 0, label: formatShortDate(sessions[0]) }];
-    if (total === 2) {
+    if (total === 2 || plotW < 170) {
         return [
             { idx: 0, label: formatShortDate(sessions[0]) },
-            { idx: 1, label: formatShortDate(sessions[1]) },
+            { idx: total - 1, label: formatShortDate(sessions[total - 1]) },
         ];
     }
     const mid = Math.floor((total - 1) / 2);
@@ -173,55 +173,48 @@ function ArenaLegendGrid({
     onHoverPortfolio: (portfolioId: string | null) => void;
 }) {
     return (
-        <div className="flex items-center gap-1 min-w-0">
-            <div
-                data-testid="arena-top5-legend"
-                className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-hide h-10 min-w-0 flex-1"
-            >
-                {activeCurves.map((curve) => {
-                    const isSelected = selectedPortfolioId === curve.portfolioId;
-                    const highlightIn = curve.status === 'entering' && isSwapDwelling;
-                    const colorScheme = isSelected ? 'accent' : highlightIn ? 'success' : 'neutral';
-                    const valueToneClass = excessToneClass(isSelected, curve.latestExcessPct);
-                    return (
-                        <Button
-                            key={curve.portfolioId}
-                            type="button"
-                            size="sm"
-                            variant={isSelected ? 'solid' : 'outline'}
-                            colorScheme={colorScheme}
-                            aria-pressed={isSelected}
-                            onClick={() => onSelectPortfolio(isSelected ? null : curve.portfolioId)}
-                            onPointerEnter={(e) => {
-                                if (e.pointerType === 'mouse') onHoverPortfolio(curve.portfolioId);
-                            }}
-                            onPointerLeave={(e) => {
-                                if (e.pointerType === 'mouse') onHoverPortfolio(null);
-                            }}
-                            className="font-mono shrink-0 whitespace-nowrap items-center gap-2"
+        <div
+            data-testid="arena-top5-legend"
+            className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-hide h-10 pointer-coarse:h-12 min-w-0"
+        >
+            {activeCurves.map((curve) => {
+                const isSelected = selectedPortfolioId === curve.portfolioId;
+                const highlightIn = curve.status === 'entering' && isSwapDwelling;
+                const colorScheme = isSelected ? 'accent' : highlightIn ? 'success' : 'neutral';
+                const valueToneClass = excessToneClass(isSelected, curve.latestExcessPct);
+                return (
+                    <Button
+                        key={curve.portfolioId}
+                        type="button"
+                        size="sm"
+                        variant={isSelected ? 'solid' : 'outline'}
+                        colorScheme={colorScheme}
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectPortfolio(isSelected ? null : curve.portfolioId)}
+                        onPointerEnter={(e) => {
+                            if (e.pointerType === 'mouse') onHoverPortfolio(curve.portfolioId);
+                        }}
+                        onPointerLeave={(e) => {
+                            if (e.pointerType === 'mouse') onHoverPortfolio(null);
+                        }}
+                        className="font-mono shrink-0 whitespace-nowrap items-center gap-2 pointer-coarse:min-h-11"
+                    >
+                        <span
+                            className={`inline-block w-2 h-2 shrink-0 ${curve.color.swatchClass}`}
+                            aria-hidden="true"
+                        />
+                        <span>
+                            #{curve.trustRank} {curve.name}
+                        </span>
+                        <span
+                            className={`shrink-0 whitespace-nowrap tabular-nums ${valueToneClass}`}
                         >
-                            <span
-                                className={`inline-block w-2 h-2 shrink-0 ${curve.color.swatchClass}`}
-                                aria-hidden="true"
-                            />
-                            <span>
-                                #{curve.trustRank} {curve.name}
-                            </span>
-                            <span
-                                className={`shrink-0 whitespace-nowrap tabular-nums ${valueToneClass}`}
-                            >
-                                {formatSignedPct(curve.latestExcessPct)}
-                                {curve.status === 'entering' ? ' [IN]' : ''}
-                            </span>
-                        </Button>
-                    );
-                })}
-            </div>
-            {activeCurves.length > 0 ? (
-                <span aria-hidden="true" className="text-muted font-mono shrink-0 px-1">
-                    ›
-                </span>
-            ) : null}
+                            {formatSignedPct(curve.latestExcessPct)}
+                            {curve.status === 'entering' ? ' [IN]' : ''}
+                        </span>
+                    </Button>
+                );
+            })}
         </div>
     );
 }
@@ -291,7 +284,10 @@ export function ArenaChartPanel({
         );
     }, [frame.yMax, frame.yMin]);
 
-    const xTicks = React.useMemo(() => buildXTicks(payload.sessions), [payload.sessions]);
+    const xTicks = React.useMemo(
+        () => buildXTicks(payload.sessions, plotW),
+        [payload.sessions, plotW],
+    );
     const showSubSession = isPlaying || effectiveProgress > frame.sessionIndex + 1e-6;
     const atEnd = totalSessions > 0 && frame.sessionIndex >= totalSessions - 1;
     const playLabel = playButtonLabel(isPlaying, atEnd);
@@ -300,10 +296,10 @@ export function ArenaChartPanel({
     return (
         <section
             aria-labelledby="arena-chart-heading"
-            className="paper-card rounded p-4 flex flex-col gap-4 h-full min-w-0"
+            className="paper-card p-4 flex flex-col gap-4 h-full min-w-0"
         >
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <h2 id="arena-chart-heading" className="text-sm font-bold text-ink">
+                <h2 id="arena-chart-heading" className="type-headline-md text-ink">
                     180D All Portfolios vs SPY
                 </h2>
                 <Badge variant="soft" colorScheme="neutral" size="xs">
@@ -366,14 +362,14 @@ export function ArenaChartPanel({
                     colorScheme="accent"
                     disabled={totalSessions <= 1}
                     onClick={onTogglePlay}
-                    className="shrink-0"
+                    className="shrink-0 min-w-28 pointer-coarse:min-h-11"
                 >
                     {playLabel}
                 </Button>
 
                 <span
                     data-testid="arena-session-readout"
-                    className="text-xs font-normal font-mono text-ink tabular-nums whitespace-nowrap"
+                    className="text-xs font-normal font-mono text-ink tabular-nums whitespace-nowrap min-w-56"
                 >
                     Session {totalSessions > 0 ? frame.sessionIndex + 1 : 0} / {totalSessions}
                     {frame.currentDate ? ` · ${frame.currentDate}` : ''}
@@ -392,7 +388,7 @@ export function ArenaChartPanel({
                         value={effectiveProgress}
                         disabled={totalSessions <= 1}
                         onChange={(e) => onScrub(Math.round(Number.parseFloat(e.target.value)))}
-                        className="w-full accent-accent cursor-pointer"
+                        className="w-full accent-accent cursor-pointer pointer-coarse:min-h-11"
                     />
                 </div>
             </div>

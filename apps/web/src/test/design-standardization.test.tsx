@@ -33,12 +33,16 @@ describe('Editorial Design Standardization', () => {
         expect(heading.className).toContain('text-ink');
     });
 
-    it('Button uses deep ink solid primary fill and rounded editorial corners', () => {
+    it('Button uses deep ink solid primary fill, rounded editorial corners, and scale/transform press transition', () => {
         render(<Button>Run Audit</Button>);
         const btn = screen.getByRole('button', { name: 'Run Audit' });
         expect(btn.className).toContain('bg-ink');
         expect(btn.className).toContain('text-on-ink');
-        expect(btn.className).toContain('rounded');
+        expect(btn.className).toContain('rounded-md');
+        expect(btn.className).toContain(
+            'transition-[color,background-color,border-color,opacity,transform,scale]',
+        );
+        expect(btn.className).toContain('duration-150');
     });
 
     it('Badge renders pill exception tag with semantic pine/terracotta/amber tints', () => {
@@ -71,6 +75,7 @@ describe('Editorial Design Standardization', () => {
         const tab30d = screen.getByRole('tab', { name: '30D' });
         const tablist = screen.getByRole('tablist', { name: 'Window' });
         expect(tablist.className).toContain('p-0.5');
+        expect(tablist.className).toContain('rounded-md');
         expect(tab30d.className).toContain('px-2');
         expect(tab30d.className).toContain('py-0.5');
         expect(tab30d.className).not.toContain('min-h-11');
@@ -139,6 +144,7 @@ describe('Editorial Design Standardization', () => {
                 <Label>Ticker</Label>
                 <Input placeholder="SPY" />
                 <Select options={['1D', '1W']} />
+                <Select size="sm" aria-label="Compact filter" options={['All', 'LLMs']} />
             </div>,
         );
         expect(screen.getByText('Ticker').className).toContain('text-ink');
@@ -146,6 +152,9 @@ describe('Editorial Design Standardization', () => {
         expect(container.querySelector('select')?.parentElement?.className).toContain(
             'border-rule',
         );
+        const compactSelect = screen.getByLabelText('Compact filter');
+        expect(compactSelect.className).toContain('text-xs');
+        expect(compactSelect.className).toContain('pointer-coarse:h-11');
     });
 
     it('Table enforces numeric right alignment, pine/terracotta tones, and inactive rows', () => {

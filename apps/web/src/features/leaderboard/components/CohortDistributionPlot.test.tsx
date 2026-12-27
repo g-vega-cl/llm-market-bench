@@ -182,6 +182,8 @@ describe('CohortDistributionPlot component', () => {
         const dossierLink = readout.querySelector('a');
         expect(dossierLink).toHaveAttribute('href', '/portfolios/p-win');
         expect(dossierLink).not.toHaveClass('ml-auto');
+        expect(dossierLink?.className).toContain('pointer-coarse:before:-inset-y-3.5');
+        expect(screen.getByTestId('cohort-distribution-card').className).not.toMatch(/\brounded\b/);
         expect(screen.getByTestId('cohort-dot-p-loss')).toHaveAttribute(
             'aria-label',
             'Llama Scout, -5.30% vs SPY, UNPROVEN',

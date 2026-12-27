@@ -65,7 +65,7 @@ export function LeaderboardReceiptsStrip({
     return (
         <div
             data-testid="receipts-summary"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal font-mono text-muted min-w-0"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:gap-y-5 text-xs font-normal font-mono text-muted min-w-0"
         >
             {receipts ? (
                 <>
@@ -93,17 +93,17 @@ export function LeaderboardReceiptsStrip({
             {chainLabel ? (
                 <Link
                     to="/audits"
-                    className="paper-slot px-2 py-1 text-success hover:underline whitespace-nowrap"
+                    className="paper-slot pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-2.5 pointer-coarse:before:content-[''] px-2 py-1 text-success hover:underline whitespace-nowrap"
                 >
                     {chainLabel}
                 </Link>
             ) : null}
             <Link
                 to="/audits"
-                className="paper-slot px-2 py-1 text-accent hover:underline whitespace-nowrap"
+                className="paper-slot pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-2.5 pointer-coarse:before:content-[''] px-2 py-1 text-accent hover:underline whitespace-nowrap"
                 aria-label="Open the full ledger of audit receipts"
             >
-                Ledger receipts →
+                Ledger receipts ›
             </Link>
         </div>
     );

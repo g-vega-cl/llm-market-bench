@@ -122,9 +122,13 @@ describe('ArenaReceiptsTape', () => {
         const portfolioLink = screen.getByRole('link', { name: 'Gemini 3.5 Flash Lite' });
         expect(portfolioLink).toHaveAttribute('href', '/portfolios/p1');
 
+        const heading = screen.getByRole('heading', { level: 2, name: 'Trade Receipts' });
+        expect(heading).toHaveClass('type-headline-md');
+        expect(heading.className).not.toContain('font-bold');
+
         expect(screen.getByText('FILLED #alp-9482')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Latest' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Latest' }));
         expect(onTapeModeChange).toHaveBeenCalledWith('latest');
     });
 
@@ -239,18 +243,62 @@ describe('ArenaReceiptsTape', () => {
         expect(screen.getByText('QQQ')).toBeInTheDocument();
         expect(screen.getByText('1 buys · 1 sells shown')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Buy' }));
         expect(screen.getByText('SPY')).toBeInTheDocument();
         expect(screen.queryByText('QQQ')).not.toBeInTheDocument();
         expect(screen.getByText('1 buys · 0 sells shown')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Sell' }));
         expect(screen.queryByText('SPY')).not.toBeInTheDocument();
         expect(screen.getByText('QQQ')).toBeInTheDocument();
         expect(screen.getByText('0 buys · 1 sells shown')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'All' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'All' }));
         expect(screen.getByText('SPY')).toBeInTheDocument();
         expect(screen.getByText('QQQ')).toBeInTheDocument();
+    });
+
+    it('styles COVER fills with info badges and counts them separately from sells', () => {
+        const payload: ArenaPayload = {
+            ...PAYLOAD,
+            trades: [
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-cover',
+                    ticker: 'UUP',
+                    signal: 'COVER',
+                    executed_at: '2026-10-02T15:59:00-04:00',
+                    reasoning_excerpt: 'Close short dollar proxy.',
+                },
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-sell',
+                    ticker: 'GLD',
+                    signal: 'SELL',
+                    executed_at: '2026-10-02T15:58:00-04:00',
+                    reasoning_excerpt: 'Trim gold.',
+                },
+            ],
+        };
+        const frame = buildArenaFrame(payload, 1, 'playhead', null);
+        render(
+            <ArenaReceiptsTape
+                payload={payload}
+                frame={frame}
+                tapeMode="playhead"
+                selectedPortfolioId={null}
+                onTapeModeChange={vi.fn()}
+                onClearModelFilter={vi.fn()}
+            />,
+        );
+
+        const coverBadge = screen.getByText('COVER');
+        expect(coverBadge).toHaveAttribute('data-color-scheme', 'info');
+        expect(screen.getByText('0 buys · 1 sells · 1 covers shown')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Cover' }));
+        expect(screen.getByText('UUP')).toBeInTheDocument();
+        expect(screen.queryByText('GLD')).not.toBeInTheDocument();
+        expect(screen.getByText('0 buys · 0 sells · 1 covers shown')).toBeInTheDocument();
     });
 });

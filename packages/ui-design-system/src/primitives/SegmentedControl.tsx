@@ -36,7 +36,7 @@ export function SegmentedControl<T extends string = string>({
             aria-label={ariaLabel}
             aria-busy={disabled || undefined}
             className={cn(
-                'inline-flex flex-wrap items-center gap-0.5 rounded border border-rule bg-stone p-0.5 pointer-coarse:gap-y-5',
+                'inline-flex flex-wrap items-center gap-0.5 rounded-md border border-rule bg-stone p-0.5 pointer-coarse:gap-y-5',
                 className,
             )}
         >

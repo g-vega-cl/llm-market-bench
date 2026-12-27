@@ -150,7 +150,7 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(within(table).queryByText('NO EDGE')).not.toBeInTheDocument();
 
         fireEvent.change(gateSelect, { target: { value: 'ALL' } });
-        fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'LLMs' }));
         expect(within(table).getByText('Gemini (flash-lite)')).toBeInTheDocument();
         expect(within(table).queryByText('Sys Sector Uncorr 7d')).not.toBeInTheDocument();
 
@@ -338,13 +338,13 @@ describe('PortfolioTrustAuditsTable', () => {
         // No-meta row keeps its full id, never an 8-char slice, and counts as System.
         expect(within(table).getByText('a1b2c3d4-0000-4000-8000-000000000009')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'LLMs' }));
         expect(within(table).getByText('Gemini (flash-lite)')).toBeInTheDocument();
         expect(within(table).queryByText('Live Spy Trader')).not.toBeInTheDocument();
         expect(within(table).queryByText('Lin Renko Agent Deepseek Flash')).not.toBeInTheDocument();
         expect(within(table).queryByText('Claude Haiku 4.5')).not.toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'System' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'System' }));
         expect(within(table).queryByText('Gemini (flash-lite)')).not.toBeInTheDocument();
         expect(within(table).getByText('Live Spy Trader')).toBeInTheDocument();
         expect(within(table).getByText('Lin Renko Agent Deepseek Flash')).toBeInTheDocument();
@@ -421,7 +421,7 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(within(table).queryByText('Collecting Bot')).not.toBeInTheDocument();
     });
 
-    it('renders equal-width category chips and flush sticky sort headers', () => {
+    it('renders category segmented control tabs and flush sticky sort headers', () => {
         render(
             <PortfolioTrustAuditsTable
                 trustAudits={{ p1: makeAudit({}) }}
@@ -430,11 +430,15 @@ describe('PortfolioTrustAuditsTable', () => {
             />,
         );
 
-        const chips = ['All', 'LLMs', 'System'].map((name) => screen.getByRole('button', { name }));
-        expect(chips[0].parentElement).toHaveClass('grid', 'grid-cols-3');
-        for (const chip of chips) {
-            expect(chip).toHaveClass('w-full', 'whitespace-nowrap');
+        const tablist = screen.getByRole('tablist', { name: 'Filter portfolios by category' });
+        const tabs = ['All', 'LLMs', 'System'].map((name) =>
+            within(tablist).getByRole('tab', { name }),
+        );
+        expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+        for (const tab of tabs) {
+            expect(tab).toHaveClass('whitespace-nowrap');
         }
+        expect(screen.getByText('COLLECTING DATA').className).not.toContain('uppercase');
 
         const headers = screen
             .getAllByRole('button')
@@ -525,7 +529,7 @@ describe('PortfolioTrustAuditsTable', () => {
         expect(p1Row).not.toHaveAttribute('data-selected', 'true');
 
         // Filtering to LLMs drops p2 and falls back to remaining leader p1.
-        fireEvent.click(screen.getByRole('button', { name: 'LLMs' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'LLMs' }));
         expect(within(table).getByText('Gemini (flash-lite)').closest('tr')).toHaveAttribute(
             'data-selected',
             'true',

@@ -177,7 +177,17 @@ describe('ArenaChartPanel', () => {
             />,
         );
 
-        expect(screen.getByText('180D All Portfolios vs SPY')).toBeInTheDocument();
+        const heading = screen.getByRole('heading', {
+            level: 2,
+            name: '180D All Portfolios vs SPY',
+        });
+        expect(heading).toHaveClass('type-headline-md');
+        expect(heading.className).not.toContain('font-bold');
+        const pauseBtn = screen.getByRole('button', { name: 'Pause' });
+        expect(pauseBtn.className).toContain('min-w-28');
+        expect(pauseBtn.className).toContain('rounded-sm');
+        expect(pauseBtn.className).toContain('pointer-coarse:min-h-11');
+        expect(screen.getByTestId('arena-session-readout').className).toContain('min-w-56');
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent('0/2 PROMOTED');
         expect(screen.getByTestId('arena-significance-bar')).toHaveTextContent(
             '1/2 cleared Arena bar',
@@ -212,6 +222,8 @@ describe('ArenaChartPanel', () => {
         expect(legend.className).toContain('overflow-x-auto');
         expect(legend.className).toContain('scrollbar-hide');
         expect(legend.className).toContain('h-10');
+        expect(legend.className).toContain('pointer-coarse:h-12');
+        expect(legend.nextElementSibling).toHaveAttribute('data-testid', 'arena-exit-status');
         expect(legend.className).not.toContain('grid');
         expect(legend.className).not.toContain('min-h-48');
         expect(legend.innerHTML).not.toContain('max-w-64');

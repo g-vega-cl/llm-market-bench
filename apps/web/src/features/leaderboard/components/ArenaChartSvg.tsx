@@ -9,7 +9,7 @@ import {
 } from '../lib/arena-timeline';
 
 export const CHART_HEIGHT = 336;
-export const PAD_LEFT = 46;
+export const PAD_LEFT = 54;
 export const PAD_RIGHT = 66;
 export const PAD_TOP = 16;
 export const EXCESS_BOTTOM = 216;
@@ -195,7 +195,7 @@ export function ArenaCurveSvg({
                         fill="#b8371f"
                         fontSize={12}
                         fontFamily="JetBrains Mono, monospace"
-                        fontWeight="bold"
+                        fontWeight={500}
                     >
                         [OUT]
                     </text>
@@ -700,7 +700,7 @@ export function ArenaPlotCanvas({
                     <rect
                         x={PAD_LEFT + 4}
                         y={SPY_STRIP_TOP + 2}
-                        width={142}
+                        width={Math.min(142, Math.max(0, plotW - 6))}
                         height={14}
                         fill="#ffffff"
                         fillOpacity={0.94}

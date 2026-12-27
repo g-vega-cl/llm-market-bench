@@ -83,7 +83,9 @@ describe('HomepageHeaderBar', () => {
 
         const title = screen.getByText('vs SPY');
         expect(title).toHaveClass('type-title');
-        expect(screen.getByRole('columnheader', { name: 'vs SPY' })).toBeInTheDocument();
+        const vsSpyTh = screen.getByRole('columnheader', { name: 'vs SPY' });
+        expect(vsSpyTh).toBeInTheDocument();
+        expect(vsSpyTh.className).not.toContain('sm:');
 
         expect(screen.queryByRole('button')).toBeNull();
         expect(screen.queryByRole('link')).toBeNull();

@@ -397,7 +397,7 @@ export function LeaderboardPage({
                     </div>
                     <Link
                         to="/how-it-works"
-                        className="rounded border border-rule bg-surface px-4 py-2 type-label-sm text-ink hover:bg-parchment whitespace-nowrap transition-colors duration-100"
+                        className="inline-flex items-center rounded-md border border-rule bg-surface px-4 py-2 type-label-sm text-ink hover:bg-parchment whitespace-nowrap transition-[color,background-color,border-color,transform,scale] duration-150 ease-out active:scale-[0.98] motion-reduce:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 pointer-coarse:min-h-11"
                     >
                         Inspect Methodology ›
                     </Link>

@@ -1,5 +1,5 @@
 import type { ArenaPayload, ArenaTradeReceipt, DailyLedgerSeal } from '@llm-market-bench/database';
-import { Badge, Button } from '@llm-market-bench/ui-design-system';
+import { Badge, Button, SegmentedControl } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
 import { formatEasternExactTime, formatEasternShortDateWithYear } from '~/utils/date';
@@ -41,7 +41,7 @@ function BaseProofLink({
                 href={`https://basescan.org/tx/${txHash}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-info hover:underline whitespace-nowrap"
+                className="pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3.5 pointer-coarse:before:content-[''] text-info hover:underline whitespace-nowrap"
             >
                 Base {txHash.slice(0, 8)}… ↗
             </a>
@@ -53,7 +53,7 @@ function BaseProofLink({
                 href={`https://basescan.org/address/${anchorAddress}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-info hover:underline whitespace-nowrap"
+                className="pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3.5 pointer-coarse:before:content-[''] text-info hover:underline whitespace-nowrap"
             >
                 Base seal ↗
             </a>
@@ -75,10 +75,12 @@ function TradeReceiptCard({
     anchorAddress: string | null | undefined;
     animateEnter: boolean;
 }) {
-    const isBuy = trade.signal.toUpperCase() === 'BUY';
+    const signalUpper = trade.signal.toUpperCase();
+    const isBuy = signalUpper === 'BUY';
+    const isCover = signalUpper === 'COVER';
     const isRejected = (trade.alpaca_status ?? '').toUpperCase() === 'REJECTED';
     const orderLabel = shortOrderId(trade.alpaca_order_id);
-    const signalColor = isRejected ? 'warning' : isBuy ? 'success' : 'danger';
+    const signalColor = isRejected ? 'warning' : isBuy ? 'success' : isCover ? 'info' : 'danger';
 
     return (
         <li
@@ -89,7 +91,7 @@ function TradeReceiptCard({
                     <Badge variant="soft" colorScheme={signalColor} size="xs">
                         {isRejected ? 'REJECTED' : trade.signal.toUpperCase()}
                     </Badge>
-                    <span className="font-mono text-sm font-bold text-ink">{trade.ticker}</span>
+                    <span className="font-mono text-sm font-medium text-ink">{trade.ticker}</span>
                     <span
                         className={`inline-block w-2 h-2 shrink-0 ${swatchClass}`}
                         aria-hidden="true"
@@ -97,9 +99,9 @@ function TradeReceiptCard({
                     <Link
                         to="/portfolios/$portfolioId"
                         params={{ portfolioId: trade.portfolio_id }}
-                        className="text-xs font-normal text-accent hover:underline truncate"
+                        className="min-w-0 max-w-full text-xs font-normal text-accent hover:underline pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3.5 pointer-coarse:before:content-['']"
                     >
-                        {modelName}
+                        <span className="block truncate">{modelName}</span>
                     </Link>
                 </div>
                 <span className="font-mono text-xs font-normal text-ink tabular-nums whitespace-nowrap">
@@ -147,41 +149,18 @@ function useEnteringReceiptIds(receiptIds: string[]): ReadonlySet<string> {
 }
 
 const SIDE_FILTER_OPTIONS = [
-    { id: 'ALL', label: 'All' },
-    { id: 'BUY', label: 'Buy' },
-    { id: 'SELL', label: 'Sell' },
+    { value: 'ALL', label: 'All' },
+    { value: 'BUY', label: 'Buy' },
+    { value: 'SELL', label: 'Sell' },
+    { value: 'COVER', label: 'Cover' },
 ] as const;
 
-type SideFilter = (typeof SIDE_FILTER_OPTIONS)[number]['id'];
+type SideFilter = (typeof SIDE_FILTER_OPTIONS)[number]['value'];
 
-function SideFilterToggle({
-    value,
-    onChange,
-}: {
-    value: SideFilter;
-    onChange: (next: SideFilter) => void;
-}) {
-    return (
-        <fieldset
-            aria-label="Filter fills by side"
-            className="paper-slot flex items-center gap-1 p-1 shrink-0 m-0 min-w-0"
-        >
-            {SIDE_FILTER_OPTIONS.map((option) => (
-                <Button
-                    key={option.id}
-                    type="button"
-                    size="sm"
-                    variant={value === option.id ? 'solid' : 'outline'}
-                    colorScheme={value === option.id ? 'accent' : 'neutral'}
-                    aria-pressed={value === option.id}
-                    onClick={() => onChange(option.id)}
-                >
-                    {option.label}
-                </Button>
-            ))}
-        </fieldset>
-    );
-}
+const TAPE_MODE_OPTIONS = [
+    { value: 'playhead', label: 'Playhead' },
+    { value: 'latest', label: 'Latest' },
+] as const;
 
 function tapeSubtitleText(tapeMode: 'playhead' | 'latest', frame: ArenaFrame): string {
     if (tapeMode === 'latest') return 'Pinned to newest Top 5 fills';
@@ -217,18 +196,25 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
         : null;
 
     const subtitle = tapeSubtitleText(tapeMode, frame);
-    const buyCount = filteredTrades.filter((t) => t.signal.toUpperCase() === 'BUY').length;
-    const sellCount = filteredTrades.length - buyCount;
+    let buyCount = 0;
+    let sellCount = 0;
+    let coverCount = 0;
+    for (const trade of filteredTrades) {
+        const sig = trade.signal.toUpperCase();
+        if (sig === 'BUY') buyCount += 1;
+        else if (sig === 'COVER') coverCount += 1;
+        else sellCount += 1;
+    }
 
     return (
         <section
             aria-labelledby="arena-receipts-heading"
-            className="paper-card rounded p-4 flex flex-col gap-4 h-full min-w-0"
+            className="paper-card p-4 flex flex-col gap-4 h-full min-w-0"
         >
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <div className="flex flex-col gap-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <h2 id="arena-receipts-heading" className="text-sm font-bold text-ink">
+                        <h2 id="arena-receipts-heading" className="type-headline-md text-ink">
                             Trade Receipts
                         </h2>
                         {selectedName ? (
@@ -238,6 +224,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                                 variant="outline"
                                 colorScheme="accent"
                                 aria-label={`Clear ${selectedName} filter and show All Top 5`}
+                                className="pointer-coarse:min-h-11"
                                 onClick={onClearModelFilter}
                             >
                                 {selectedName} · All Top 5
@@ -252,31 +239,19 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <SideFilterToggle value={sideFilter} onChange={setSideFilter} />
-
-                    <div className="paper-slot flex items-center gap-1 p-1 shrink-0">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={tapeMode === 'playhead' ? 'solid' : 'outline'}
-                            colorScheme={tapeMode === 'playhead' ? 'accent' : 'neutral'}
-                            aria-pressed={tapeMode === 'playhead'}
-                            onClick={() => onTapeModeChange('playhead')}
-                        >
-                            Playhead
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={tapeMode === 'latest' ? 'solid' : 'outline'}
-                            colorScheme={tapeMode === 'latest' ? 'accent' : 'neutral'}
-                            aria-pressed={tapeMode === 'latest'}
-                            onClick={() => onTapeModeChange('latest')}
-                        >
-                            Latest
-                        </Button>
-                    </div>
+                <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-5 min-w-0">
+                    <SegmentedControl
+                        ariaLabel="Filter fills by side"
+                        options={SIDE_FILTER_OPTIONS}
+                        value={sideFilter}
+                        onValueChange={setSideFilter}
+                    />
+                    <SegmentedControl
+                        ariaLabel="Trade receipts mode"
+                        options={TAPE_MODE_OPTIONS}
+                        value={tapeMode}
+                        onValueChange={onTapeModeChange}
+                    />
                 </div>
             </div>
 
@@ -289,7 +264,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
             ) : (
                 <ul
                     data-testid="arena-receipts-list"
-                    className="flex flex-col gap-2 h-128 overflow-y-auto min-w-0"
+                    className="flex flex-col gap-2 h-128 overflow-y-auto pr-1 min-w-0"
                 >
                     {filteredTrades.map((trade) => (
                         <TradeReceiptCard
@@ -308,13 +283,14 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
 
             <div className="mt-auto pt-2 border-t border-rule flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <span className="font-mono text-xs font-normal text-muted tabular-nums whitespace-nowrap">
-                    {buyCount} buys · {sellCount} sells shown
+                    {buyCount} buys · {sellCount} sells
+                    {coverCount > 0 ? ` · ${coverCount} covers` : ''} shown
                 </span>
                 <Link
                     to="/audits"
-                    className="font-mono text-xs font-normal text-accent hover:underline whitespace-nowrap"
+                    className="pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3.5 pointer-coarse:before:content-[''] font-mono text-xs font-normal text-accent hover:underline whitespace-nowrap"
                 >
-                    Full audit log →
+                    Full audit log ›
                 </Link>
             </div>
         </section>

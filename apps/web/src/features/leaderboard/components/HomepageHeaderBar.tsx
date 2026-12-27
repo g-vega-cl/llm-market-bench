@@ -66,7 +66,7 @@ export function HomepageHeaderBar({ stats }: { stats: HomepageHeaderStat[] }) {
                         <tr>
                             <th
                                 scope="col"
-                                className="w-16 pb-1.5 text-left align-baseline border-b border-rule sm:w-48"
+                                className="w-[clamp(4.5rem,20vw,12rem)] pb-1.5 text-left align-baseline border-b border-rule"
                             >
                                 <span
                                     id="portfolio-vs-spy-heading"

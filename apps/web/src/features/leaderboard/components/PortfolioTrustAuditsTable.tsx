@@ -7,7 +7,7 @@ import type {
 } from '@llm-market-bench/database';
 import {
     Badge,
-    Button,
+    SegmentedControl,
     Select,
     Table,
     TableBody,
@@ -209,7 +209,7 @@ function AuditTableRow({
                         to="/portfolios/$portfolioId"
                         params={{ portfolioId: audit.portfolio_id }}
                         onClick={(e) => e.stopPropagation()}
-                        className="text-sm font-bold text-ink hover:text-accent hover:underline leading-5"
+                        className="text-sm font-semibold text-ink hover:text-accent hover:underline leading-5"
                     >
                         {name}
                     </Link>
@@ -264,7 +264,7 @@ function AuditTableRow({
                             {VERDICT_LABEL[audit.verdict]}
                         </Badge>
                     ) : (
-                        <span className="text-xs font-normal uppercase tracking-wider text-muted whitespace-nowrap">
+                        <span className="type-mono-sm text-muted whitespace-nowrap">
                             {VERDICT_LABEL[audit.verdict]}
                         </span>
                     )}
@@ -386,46 +386,33 @@ export function PortfolioTrustAuditsTable({
                         Portfolio Trust Audits
                     </h2>
                     <p className="text-xs font-normal text-muted">
-                        Scored on overlapping live sessions vs SPY. Chance it's luck (p_seq) is the
-                        probability the excess is noise, valid even when checked daily; adjusted
-                        chance (q_bh) corrects for testing every book at once. Lower is better;
-                        p_seq and q_bh under 0.05 clear the promotion statistical bar. Independent
-                        ledger is the share of fills confirmed by third-party venue records.
+                        Scored on overlapping live sessions vs SPY. Both p_seq and q_bh below 0.05
+                        clear the promotion bar; independent ledger tracks fills confirmed by
+                        third-party venue records.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-5 min-w-0">
                     <div className="min-w-0 shrink-0">
                         <Select
                             aria-label="Filter by verdict gate"
+                            size="sm"
                             value={gateFilter}
                             options={gateOptions}
                             onChange={(e) => setGateFilter(e.target.value as AuditGateFilter)}
                         />
                     </div>
 
-                    <div className="paper-slot grid grid-cols-3 gap-1 p-1">
-                        {(
-                            [
-                                { id: 'all', label: 'All' },
-                                { id: 'llm', label: 'LLMs' },
-                                { id: 'system', label: 'System' },
-                            ] as const
-                        ).map((tab) => (
-                            <Button
-                                key={tab.id}
-                                type="button"
-                                size="sm"
-                                variant={categoryFilter === tab.id ? 'solid' : 'outline'}
-                                colorScheme={categoryFilter === tab.id ? 'accent' : 'neutral'}
-                                aria-pressed={categoryFilter === tab.id}
-                                className="w-full whitespace-nowrap"
-                                onClick={() => setCategoryFilter(tab.id)}
-                            >
-                                {tab.label}
-                            </Button>
-                        ))}
-                    </div>
+                    <SegmentedControl
+                        ariaLabel="Filter portfolios by category"
+                        options={[
+                            { value: 'all', label: 'All' },
+                            { value: 'llm', label: 'LLMs' },
+                            { value: 'system', label: 'System' },
+                        ]}
+                        value={categoryFilter}
+                        onValueChange={setCategoryFilter}
+                    />
                 </div>
             </div>
 

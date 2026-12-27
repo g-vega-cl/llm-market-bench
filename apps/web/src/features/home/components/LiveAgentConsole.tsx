@@ -58,18 +58,6 @@ function formatCountdown(totalSec: number) {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function formatMoney(value: number): string {
-    const sign = value < 0 ? '-' : '';
-    return `${sign}$${Math.abs(value).toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    })}`;
-}
-
-function formatSignedMoney(value: number): string {
-    return `${value >= 0 ? '+' : '-'}${formatMoney(Math.abs(value))}`;
-}
-
 function formatProbability(value: number): string {
     const pct = value <= 1 ? value * 100 : value;
     return `${Math.round(pct)}%`;
@@ -100,77 +88,6 @@ function getSessionStatusLabel(
     if (!isMarketOpen) return 'MARKET CLOSED';
     const base = isCrypto ? 'LIVE 24/7' : 'LIVE SESSION';
     return isStreaming ? `${base} (STREAMING)` : base;
-}
-
-function ConsolePriceHeader({ bars }: { bars: CandlestickBar[] }) {
-    const last = bars.length > 0 ? bars[bars.length - 1] : null;
-    if (!last) {
-        return (
-            <div
-                data-testid="live-price-header"
-                className="paper-slot px-3 py-2.5 font-mono text-xs text-muted"
-            >
-                Awaiting newest intraday bar.
-            </div>
-        );
-    }
-
-    const prev = bars.length >= 2 ? bars[bars.length - 2] : null;
-    const hasPrior = Boolean(prev && Number.isFinite(prev.close) && prev.close > 0);
-    const change = hasPrior && prev ? last.close - prev.close : null;
-    const changePct = hasPrior && prev && change !== null ? (change / prev.close) * 100 : null;
-    const timestamp = formatEasternTime(last.time);
-
-    return (
-        <div
-            data-testid="live-price-header"
-            className="paper-slot px-3 py-2.5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2"
-        >
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="font-mono text-xs text-muted">Last</span>
-                <span
-                    data-testid="live-price-last"
-                    className="font-mono text-xl font-bold tabular-nums text-ink"
-                >
-                    {formatMoney(last.close)}
-                </span>
-                {change !== null && changePct !== null && (
-                    <span
-                        data-testid="live-price-change"
-                        className={`font-mono text-sm font-bold tabular-nums ${
-                            change >= 0 ? 'text-success' : 'text-danger'
-                        }`}
-                    >
-                        {formatSignedMoney(change)} ({changePct > 0 ? '+' : ''}
-                        {changePct.toFixed(2)}%)
-                    </span>
-                )}
-                <span
-                    data-testid="live-price-time"
-                    className="font-mono text-xs text-muted whitespace-nowrap"
-                >
-                    {timestamp}
-                </span>
-            </div>
-            <div
-                data-testid="live-price-ohlc"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-ink"
-            >
-                <span>
-                    <span className="text-muted">O</span> {formatMoney(last.open)}
-                </span>
-                <span>
-                    <span className="text-muted">H</span> {formatMoney(last.high)}
-                </span>
-                <span>
-                    <span className="text-muted">L</span> {formatMoney(last.low)}
-                </span>
-                <span>
-                    <span className="text-muted">C</span> {formatMoney(last.close)}
-                </span>
-            </div>
-        </div>
-    );
 }
 
 function ConsoleHeaderRibbon({
@@ -340,62 +257,66 @@ function ActiveAgentStanceCard({
     return (
         <Card
             data-testid="active-agent-stance"
-            padding="md"
-            className="flex flex-col gap-4 min-w-0 w-full"
+            padding="sm"
+            className="flex flex-col gap-3 min-w-0 w-full"
         >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-rule">
-                <SectionHeading className="text-lg">Active Agent Stance</SectionHeading>
-                {hasJevStance ? (
-                    <SegmentedControl
-                        ariaLabel="Active agent stance"
-                        options={[
-                            { value: 'auto-go', label: 'auto-go' },
-                            { value: 'Jev', label: 'Jev Classifier' },
-                        ]}
-                        value={activeAgent}
-                        onValueChange={(next) => onSelectAgent(next === 'Jev' ? 'Jev' : 'auto-go')}
-                    />
-                ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs font-mono">
-                {usingJev ? (
-                    <div className="text-sm font-bold text-ink tracking-tight">Jev Classifier</div>
-                ) : sentimentLabel ? (
-                    <div className="text-sm font-bold text-ink tracking-tight">
-                        {sentimentLabel}
-                    </div>
-                ) : (
-                    <span />
-                )}
-                {modelUsed && (
-                    <span className="whitespace-nowrap text-muted">Model: {modelUsed}</span>
-                )}
-            </div>
-
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-mono text-xs text-muted">Action</span>
-                <span className={`font-mono text-lg font-bold ${actionColor}`}>{action}</span>
-            </div>
-
-            <ConfidenceBar
-                label="Agent Conviction"
-                value={conviction}
-                colorScheme={convictionColor}
-                textStyle="hero"
-                className="w-full"
-            />
-
-            {probabilityEntries.length > 0 && (
-                <div
-                    data-testid="stance-probabilities"
-                    className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted"
-                >
-                    {probabilityEntries.map((entry) => (
-                        <span key={entry}>{entry}</span>
-                    ))}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2.5 border-b border-rule">
+                <div className="flex flex-wrap items-center gap-3">
+                    <SectionHeading className="text-base">Active Agent Stance</SectionHeading>
+                    {hasJevStance ? (
+                        <SegmentedControl
+                            ariaLabel="Active agent stance"
+                            options={[
+                                { value: 'auto-go', label: 'auto-go' },
+                                { value: 'Jev', label: 'Jev Classifier' },
+                            ]}
+                            value={activeAgent}
+                            onValueChange={(next) =>
+                                onSelectAgent(next === 'Jev' ? 'Jev' : 'auto-go')
+                            }
+                        />
+                    ) : null}
                 </div>
-            )}
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xs">
+                    {usingJev ? (
+                        <span className="text-sm font-bold text-ink tracking-tight">
+                            Jev Classifier
+                        </span>
+                    ) : sentimentLabel ? (
+                        <span className="text-sm font-bold text-ink tracking-tight">
+                            {sentimentLabel}
+                        </span>
+                    ) : null}
+                    {modelUsed && (
+                        <span className="whitespace-nowrap text-muted">Model: {modelUsed}</span>
+                    )}
+                </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <div className="flex items-baseline gap-2">
+                    <span className="font-mono text-xs text-muted">Action</span>
+                    <span className={`font-mono text-base font-bold ${actionColor}`}>{action}</span>
+                </div>
+
+                <ConfidenceBar
+                    label="Agent Conviction"
+                    value={conviction}
+                    colorScheme={convictionColor}
+                    textStyle="hero"
+                />
+
+                {probabilityEntries.length > 0 && (
+                    <div
+                        data-testid="stance-probabilities"
+                        className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted"
+                    >
+                        {probabilityEntries.map((entry) => (
+                            <span key={entry}>{entry}</span>
+                        ))}
+                    </div>
+                )}
+            </div>
 
             <ConsolePortfolioStrip
                 portfolio={portfolio}
@@ -547,7 +468,13 @@ export function LiveAgentConsole({
                 onRefresh={handleManualRefresh}
             />
 
-            <ConsolePriceHeader bars={currentBars} />
+            <ActiveAgentStanceCard
+                ticker={ticker}
+                agentState={currentAgentState}
+                activeAgent={activeAgent}
+                onSelectAgent={setSelectedAgent}
+                hasJevStance={hasJevStance}
+            />
 
             <div
                 data-testid="live-trader-layout"
@@ -571,13 +498,6 @@ export function LiveAgentConsole({
                     data-testid="live-trader-rail"
                     className="flex-1 basis-80 min-w-0 flex flex-col gap-4"
                 >
-                    <ActiveAgentStanceCard
-                        ticker={ticker}
-                        agentState={currentAgentState}
-                        activeAgent={activeAgent}
-                        onSelectAgent={setSelectedAgent}
-                        hasJevStance={hasJevStance}
-                    />
                     <ThoughtTraceCard
                         agentState={currentAgentState}
                         activeAgent={activeAgent}

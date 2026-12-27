@@ -26,10 +26,15 @@ const baseData: HomePageData = {
 };
 
 describe('HomePage live trader desk', () => {
-    it('renders the desk header, console, and no removed blocks or queue', () => {
+    it('renders the console and ledger stack without the old desk header or removed blocks', () => {
         render(<HomePage data={baseData} />);
 
-        expect(screen.getByRole('heading', { name: 'Live Trader Desk' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Live Trader Desk' })).toBeNull();
+        expect(
+            screen.queryByText(
+                'Autonomous SPY and 24/7 BTC live traders with independent execution receipts.',
+            ),
+        ).toBeNull();
         const dashboard = screen.getByTestId('dashboard');
         const feelingBlock = within(dashboard).getByTestId('home-block-feeling');
 

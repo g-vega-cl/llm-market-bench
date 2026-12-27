@@ -27,18 +27,6 @@ const mockBars = [
     },
 ];
 
-const mockBarsWithPrior = [
-    {
-        time: '2026-10-29T13:59:00Z',
-        open: 578.0,
-        high: 579.8,
-        low: 577.8,
-        close: 579.0,
-        volume: 9000,
-    },
-    ...mockBars,
-];
-
 const mockAgentState = {
     action: 'BUY' as const,
     conviction: 82,
@@ -111,46 +99,36 @@ describe('LiveAgentConsole', () => {
         expect(trough?.querySelectorAll('[data-color-scheme]').length).toBe(0);
     });
 
-    it('renders a price header with newest OHLC, ET time, and no change for one bar', () => {
+    it('does not render the duplicate price header card above the chart', () => {
         render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
         );
-        const header = screen.getByTestId('live-price-header');
-        expect(header).toBeInTheDocument();
-        expect(screen.getByTestId('live-price-last')).toHaveTextContent('$580.50');
-        expect(screen.getByTestId('live-price-time')).toHaveTextContent(/10:00 AM ET/);
-        const ohlc = screen.getByTestId('live-price-ohlc');
-        expect(ohlc).toHaveTextContent('O $580.00');
-        expect(ohlc).toHaveTextContent('H $581.00');
-        expect(ohlc).toHaveTextContent('L $579.50');
-        expect(ohlc).toHaveTextContent('C $580.50');
-        expect(screen.queryByTestId('live-price-change')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('live-price-header')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('live-price-last')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('live-price-ohlc')).not.toBeInTheDocument();
         expect(screen.queryByText(/Audience Interactive Queue/i)).not.toBeInTheDocument();
     });
 
-    it('shows change versus the prior one-minute bar when a prior bar exists', () => {
-        render(
-            <LiveAgentConsole
-                bars={mockBarsWithPrior}
-                agentState={mockAgentState}
-                isMarketOpen={true}
-            />,
-        );
-        expect(screen.getByTestId('live-price-change')).toHaveTextContent('+$1.50 (+0.26%)');
-    });
-
-    it('renders the chart left and the stance + thought trace right rail in order', () => {
+    it('renders the compact stance card above the chart and the thought trace in the right rail', () => {
         render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
         );
         const layout = screen.getByTestId('live-trader-layout');
+        const stance = screen.getByTestId('active-agent-stance');
         const chart = within(layout).getByTestId('live-chart-card');
         const rail = within(layout).getByTestId('live-trader-rail');
-        const stance = within(rail).getByTestId('active-agent-stance');
         const thought = within(rail).getByTestId('thought-trace');
+        expect(stance.className).toContain('p-4');
+        expect(within(layout).queryByTestId('active-agent-stance')).not.toBeInTheDocument();
+        expect(
+            stance.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(
+            stance.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
         expect(chart.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(
-            stance.compareDocumentPosition(thought) & Node.DOCUMENT_POSITION_FOLLOWING,
+            thought.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_PRECEDING,
         ).toBeTruthy();
     });
 

@@ -101,18 +101,6 @@ export function HomePage({
     return (
         <div className="min-h-screen w-full bg-ground text-ink overflow-x-hidden">
             <PageLayout maxWidth="xl" className="flex flex-col gap-6">
-                <header className="pb-4 border-b-2 border-rule flex flex-wrap items-baseline justify-between gap-4">
-                    <div className="flex flex-col gap-1">
-                        <h1 className="text-sm font-bold tracking-tight text-ink">
-                            Live Trader Desk
-                        </h1>
-                        <p className="text-xs font-normal text-muted">
-                            Autonomous SPY and 24/7 BTC live traders with independent execution
-                            receipts.
-                        </p>
-                    </div>
-                </header>
-
                 <div data-testid="dashboard" className="flex flex-col gap-6 items-stretch w-full">
                     <div data-testid="home-block-feeling" className="w-full min-w-0 flex flex-col">
                         <LiveAgentConsole

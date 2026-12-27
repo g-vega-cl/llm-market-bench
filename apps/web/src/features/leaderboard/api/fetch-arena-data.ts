@@ -7,7 +7,7 @@ import type {
 } from '@llm-market-bench/database';
 import { modelForPortfolioSlot } from '~/config/models';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
-import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
+import { isArchivedPortfolio, isContinuousBookOwner } from '~/features/portfolios/lib/config';
 import { getDbServerClient } from '~/lib/db';
 import {
     ARENA_WINDOW_CALENDAR_DAYS,
@@ -429,7 +429,11 @@ function buildSeriesForPortfolio(
         const windowedPerf = windowStart
             ? comp.performance.filter((pt) => pt.date.slice(0, 10) >= windowStart)
             : comp.performance;
-        return buildExcessReturnSeries(windowedPerf, spySeries);
+        return buildExcessReturnSeries(
+            windowedPerf,
+            spySeries,
+            isContinuousBookOwner(comp.ownerId),
+        );
     }
     return sessions
         .map((d) => {

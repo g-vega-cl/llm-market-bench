@@ -31,6 +31,17 @@ describe('getModelDisplayInfo system portfolio names', () => {
     it('leaves other system portfolio names unchanged', () => {
         expect(getModelDisplayInfo('sys-max-pain').name).toBe('Sys Max Pain');
     });
+
+    it('labels the two 24/7 BTC live books as System portfolios', () => {
+        const autoGo = getModelDisplayInfo('live-btc-trader');
+        expect(autoGo.name).toBe('Live BTC Auto-Go');
+        expect(autoGo.categoryLabel).toBe('System');
+        expect(autoGo.entityType).toBe('system');
+
+        const jev = getModelDisplayInfo('live-btc-jev');
+        expect(jev.name).toBe('Live BTC Jev');
+        expect(jev.categoryLabel).toBe('System');
+    });
 });
 
 describe('getModelDisplayInfo LLM family labels', () => {

@@ -17,6 +17,18 @@ let cachedActiveOwnerIds: string[] | null = null;
 
 const NON_PORTFOLIO_MODEL_KEYS = new Set(['GEMINI_EMBEDDING_MODEL', 'JEV_MODEL']);
 const EXTRA_SYSTEM_OWNER_IDS = new Set(['lin-renko-agent-deepseek-flash']);
+const CONTINUOUS_BOOK_OWNER_KEYS = ['LIVE_BTC_TRADER_OWNER_ID', 'LIVE_BTC_JEV_OWNER_ID'] as const;
+
+/** True for the 24/7 BTC live books whose equity marks fall outside SPY sessions. */
+export function isContinuousBookOwner(ownerId: string | null): boolean {
+    if (!ownerId) return false;
+    const normalized = normalizeOwnerId(ownerId);
+    const configObj = modelsConfig as Record<string, unknown>;
+    return CONTINUOUS_BOOK_OWNER_KEYS.some((key) => {
+        const value = configObj[key];
+        return typeof value === 'string' && normalizeOwnerId(value) === normalized;
+    });
+}
 
 /**
  * Returns the list of active owner IDs from the models.json config.

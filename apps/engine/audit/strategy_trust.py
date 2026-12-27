@@ -66,6 +66,49 @@ def compute_active_returns(
     return out
 
 
+def compute_continuous_active_returns(
+    equity_series: list[tuple[date, float]],
+    spy_closes: dict[date, float],
+) -> list[tuple[date, float, float, float]]:
+    """Return [(session_date, r_p, r_spy, d_t)] for a 24/7 book on the SPY session grid.
+
+    The first mark is the base, priced against the latest SPY close on/before its date.
+    Each later SPY close uses the book's latest mark at/before that close, so weekend and
+    holiday P&L is counted in the next session's excess return.
+    """
+    marks = sorted(
+        ((d, float(v)) for d, v in equity_series if v is not None and math.isfinite(v) and v > 0),
+        key=lambda item: item[0],
+    )
+    if not marks or not spy_closes:
+        return []
+    start_date, start_eq = marks[0]
+    prior_sessions = [d for d in spy_closes if d <= start_date and spy_closes[d] > 0]
+    if not prior_sessions:
+        return []
+    base_session = max(prior_sessions)
+    session_dates = sorted(d for d, px in spy_closes.items() if px > 0 and d > start_date)
+    if not session_dates:
+        return []
+
+    out: list[tuple[date, float, float, float]] = []
+    prev_eq = start_eq
+    prev_spy = spy_closes[base_session]
+    mark_idx = 0
+    latest_eq = start_eq
+    for session_date in session_dates:
+        while mark_idx < len(marks) and marks[mark_idx][0] <= session_date:
+            latest_eq = marks[mark_idx][1]
+            mark_idx += 1
+        cur_spy = spy_closes[session_date]
+        r_p = (latest_eq / prev_eq) - 1.0
+        r_spy = (cur_spy / prev_spy) - 1.0
+        out.append((session_date, r_p, r_spy, r_p - r_spy))
+        prev_eq = latest_eq
+        prev_spy = cur_spy
+    return out
+
+
 def compute_max_drawdown_pct(equity_series: list[float]) -> float:
     """Unmasked peak-to-trough percentage drop (non-negative)."""
     peak = 0.0
@@ -259,7 +302,11 @@ def _evaluate_single_raw(
     include_bootstrap: bool = True,
 ) -> dict[str, Any]:
     eq_series = entry.get("equity_series") or []
-    aligned = compute_active_returns(eq_series, spy_closes)
+    aligned = (
+        compute_continuous_active_returns(eq_series, spy_closes)
+        if entry.get("continuous")
+        else compute_active_returns(eq_series, spy_closes)
+    )
     live_days = len(aligned)
     r_p = np.array([row[1] for row in aligned], dtype=float)
     r_spy = np.array([row[2] for row in aligned], dtype=float)
@@ -518,6 +565,7 @@ def _build_cohort_as_of(
             {
                 "portfolio_id": entry["portfolio_id"],
                 "equity_series": day_eq,
+                "continuous": bool(entry.get("continuous")),
                 "total_trades": len(day_trades),
                 "last_trade_at": last_trade_at,
                 "alpaca_match_pct": _alpaca_match_pct(day_trades, visible_filled),
@@ -568,6 +616,11 @@ def _attestation_fill_metadata(att_rows: list[dict[str, Any]]) -> tuple[set[str]
     return filled, filled_at
 
 
+def _is_continuous_market_ticker(ticker: Any) -> bool:
+    """True for 24/7 USD crypto pairs (e.g. BTC/USD) whose books mark outside SPY sessions."""
+    return str(ticker or "").strip().upper().endswith("/USD")
+
+
 def _group_trades_by_portfolio(
     trade_rows: list[dict[str, Any]], filled_at_by_trade: dict[str, str]
 ) -> dict[str, list[dict[str, Any]]]:
@@ -607,7 +660,7 @@ def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]]
     spy_closes = _fetch_spy_closes(sb)
     port_rows = _fetch_all_rows(sb, "portfolios", "id, owner_id")
     perf_rows = _fetch_all_rows(sb, "portfolio_performance", "portfolio_id, date, total_equity", order_col="date")
-    trade_rows = _fetch_all_rows(sb, "trades", "id, portfolio_id, executed_at")
+    trade_rows = _fetch_all_rows(sb, "trades", "id, portfolio_id, executed_at, ticker")
     att_rows = _fetch_all_rows(
         sb,
         "order_attestations",
@@ -638,12 +691,14 @@ def _load_trust_inputs(sb: Any) -> tuple[dict[date, float], list[dict[str, Any]]
         p_trades = trades_by_port.get(pid, [])
         if not p_trades:
             continue
+        continuous = any(_is_continuous_market_ticker(t.get("ticker")) for t in p_trades)
         audit_history = audit_history_by_port.get(pid, [])
         portfolios_raw.append(
             {
                 "portfolio_id": pid,
                 "equity_series": eq_by_port.get(pid, []),
                 "trades": p_trades,
+                "continuous": continuous,
                 "auditor_passed": True,
                 "auditor_checked_at": None,
                 "audit_history": audit_history,

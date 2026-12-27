@@ -239,6 +239,43 @@ describe('arena-timeline', () => {
         ]);
     });
 
+    it('aligns continuous 24/7 books to SPY sessions so weekend P&L counts from inception', () => {
+        const series = buildExcessReturnSeries(
+            [
+                { date: '2026-12-25', totalEquity: 10000 },
+                { date: '2026-12-26', totalEquity: 10050 },
+                { date: '2026-12-27', totalEquity: 10100 },
+                { date: '2026-12-28', totalEquity: 10200 },
+            ],
+            [
+                { date: '2026-12-24', price: 500 },
+                { date: '2026-12-28', price: 505 },
+            ],
+            true,
+        );
+        // Portfolio +2% since first mark, SPY +1% since the prior close -> excess +1%
+        expect(series).toEqual([{ date: '2026-12-28', excessPct: 1 }]);
+    });
+
+    it('keeps the continuous series anchored at 0% when inception is a SPY session', () => {
+        const series = buildExcessReturnSeries(
+            [
+                { date: '2026-12-28', totalEquity: 10000 },
+                { date: '2026-12-29', totalEquity: 10200 },
+            ],
+            [
+                { date: '2026-12-24', price: 500 },
+                { date: '2026-12-28', price: 505 },
+                { date: '2026-12-29', price: 510.05 },
+            ],
+            true,
+        );
+        expect(series).toEqual([
+            { date: '2026-12-28', excessPct: 0 },
+            { date: '2026-12-29', excessPct: 1 },
+        ]);
+    });
+
     it('ranks audits canonically and builds a graceful fallback payload when history is empty', () => {
         const makeAudit = (overrides: Partial<PortfolioTrustAudit>): PortfolioTrustAudit => ({
             portfolio_id: 'p1',
@@ -330,6 +367,72 @@ describe('arena-timeline', () => {
             { date: '2026-10-01', excessPct: 0 },
             { date: '2026-10-02', excessPct: 1 },
         ]);
+    });
+
+    it('includes a 24/7 BTC book in the fallback arena with weekend P&L', () => {
+        const btcAudit: PortfolioTrustAudit = {
+            portfolio_id: 'btc-jev',
+            as_of_date: '2026-12-28',
+            computed_at: '2026-12-28T21:00:00Z',
+            verdict: 'COLLECTING DATA',
+            verdict_reason: '',
+            live_days: 1,
+            days_needed: 180,
+            total_trades: 47,
+            last_trade_at: '2026-12-27T12:00:00Z',
+            portfolio_return_pct: 2,
+            spy_return_pct: 1,
+            excess_return_pct: 1,
+            max_drawdown_pct: 0.5,
+            info_ratio: 0,
+            capm_alpha_annualized: 0,
+            capm_beta: 0,
+            p_hac: 1,
+            p_boot: 1,
+            p_seq: 1,
+            q_bh: 1,
+            p_holm: 1,
+            cohort_size: 34,
+            is_decaying: false,
+            cusum_z: 0,
+            rolling_60d_excess_pct: 1,
+            up_day_excess_bps: 0,
+            down_day_excess_bps: 0,
+            alpaca_match_pct: 100,
+            alpaca_all_time_match_pct: 100,
+            auditor_passed: true,
+            auditor_checked_at: null,
+        };
+        const fallback = buildFallbackArenaPayload({
+            comparison: {
+                portfolios: [
+                    {
+                        portfolioId: 'btc-jev',
+                        ownerId: 'live-btc-jev',
+                        performance: [
+                            { date: '2026-12-25', value: 0, totalEquity: 10000 },
+                            { date: '2026-12-26', value: 0.5, totalEquity: 10050 },
+                            { date: '2026-12-27', value: 1, totalEquity: 10100 },
+                            { date: '2026-12-28', value: 2, totalEquity: 10200 },
+                        ],
+                    },
+                ],
+                startDate: '2026-12-25',
+                endDate: '2026-12-28',
+                benchmarkData: {
+                    SPY: [
+                        { date: '2026-12-24', price: 500 },
+                        { date: '2026-12-28', price: 505 },
+                    ],
+                },
+            },
+            trustAudits: { 'btc-jev': btcAudit },
+            trades: [],
+        });
+
+        expect(fallback.excessSeries['btc-jev']).toEqual([{ date: '2026-12-28', excessPct: 1 }]);
+        expect(fallback.portfolios['btc-jev']?.name).toBe('Live BTC Jev');
+        expect(fallback.dailyTop5['2026-12-28']?.map((r) => r.portfolio_id)).toContain('btc-jev');
     });
 
     it('enforces the Arena trustworthiness eligibility bar and 180D calendar window', () => {

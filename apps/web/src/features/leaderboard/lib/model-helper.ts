@@ -65,6 +65,11 @@ function formatFallbackOwnerName(ownerId: string): string {
     return cleanName.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+const CONTINUOUS_BOOK_LABELS: Record<string, string> = {
+    'live-btc-trader': 'Live BTC Auto-Go',
+    'live-btc-jev': 'Live BTC Jev',
+};
+
 export function getModelDisplayInfo(ownerId: string | null | undefined): LeaderboardDisplayInfo {
     if (!ownerId) {
         return {
@@ -76,6 +81,20 @@ export function getModelDisplayInfo(ownerId: string | null | undefined): Leaderb
             color: 'text-muted',
             bgColor: 'bg-muted',
             gradient: 'electric',
+        };
+    }
+
+    const continuousBookLabel = CONTINUOUS_BOOK_LABELS[ownerId.trim().toLowerCase()];
+    if (continuousBookLabel) {
+        return {
+            name: continuousBookLabel,
+            subtitle: ownerId,
+            entityType: 'system',
+            categoryLabel: 'System',
+            badgeColor: 'warning',
+            color: 'text-accent',
+            bgColor: 'bg-amber',
+            gradient: 'catalyst',
         };
     }
 

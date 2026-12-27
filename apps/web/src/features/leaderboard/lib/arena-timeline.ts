@@ -10,7 +10,7 @@ import type {
     BenchmarkDataPoint,
     ComparisonPayload,
 } from '~/features/portfolios/api/fetch-portfolios';
-import { isArchivedPortfolio } from '~/features/portfolios/lib/config';
+import { isArchivedPortfolio, isContinuousBookOwner } from '~/features/portfolios/lib/config';
 import { getArenaPortfolioMeta } from './model-helper';
 
 export interface ArenaSeriesColor {
@@ -194,15 +194,69 @@ export function rankTrustAudits(audits: PortfolioTrustAudit[]): PortfolioTrustAu
  * Compute active excess return vs SPY (%) for one portfolio over overlapping dates,
  * anchored at 0.00% on the portfolio's first session inside the window.
  */
+function latestSpyDateOnOrBefore(spyDates: string[], date: string): string | null {
+    let base: string | null = null;
+    for (const candidate of spyDates) {
+        if (candidate > date) break;
+        base = candidate;
+    }
+    return base;
+}
+
+function buildContinuousExcessReturnSeries(
+    performance: Array<{ date: string; totalEquity: number }>,
+    spyByDate: Map<string, number>,
+): Array<{ date: string; excessPct: number }> {
+    const marks = performance
+        .map((pt) => ({ date: pt.date.slice(0, 10), eq: Number(pt.totalEquity) }))
+        .filter((pt) => Boolean(pt.date) && Number.isFinite(pt.eq) && pt.eq > 0)
+        .sort((a, b) => a.date.localeCompare(b.date));
+    if (marks.length === 0 || spyByDate.size === 0) return [];
+
+    const spyDates = Array.from(spyByDate.keys()).sort();
+    const firstMark = marks[0];
+    const baseSpyDate = latestSpyDateOnOrBefore(spyDates, firstMark.date);
+    if (!baseSpyDate) return [];
+    const baseSpy = spyByDate.get(baseSpyDate) ?? 1;
+
+    const series: Array<{ date: string; excessPct: number }> = [];
+    const pushPoint = (date: string, eq: number) => {
+        const spyPx = spyByDate.get(date);
+        if (!spyPx) return;
+        const portPct = ((eq - firstMark.eq) / firstMark.eq) * 100;
+        const spyPct = ((spyPx - baseSpy) / baseSpy) * 100;
+        series.push({ date, excessPct: Math.round((portPct - spyPct) * 100) / 100 });
+    };
+    if (spyByDate.has(firstMark.date)) {
+        pushPoint(firstMark.date, firstMark.eq);
+    }
+    let markIdx = 0;
+    let latestEq = firstMark.eq;
+    for (const date of spyDates) {
+        if (date <= firstMark.date) continue;
+        while (markIdx < marks.length && marks[markIdx].date <= date) {
+            latestEq = marks[markIdx].eq;
+            markIdx += 1;
+        }
+        pushPoint(date, latestEq);
+    }
+    return series;
+}
+
 export function buildExcessReturnSeries(
     performance: Array<{ date: string; totalEquity: number }>,
     spySeries: BenchmarkDataPoint[],
+    continuous = false,
 ): Array<{ date: string; excessPct: number }> {
     const spyByDate = new Map<string, number>();
     for (const pt of spySeries) {
         if (pt.date && Number.isFinite(pt.price) && pt.price > 0) {
             spyByDate.set(pt.date.slice(0, 10), pt.price);
         }
+    }
+
+    if (continuous) {
+        return buildContinuousExcessReturnSeries(performance, spyByDate);
     }
 
     const aligned: Array<{ date: string; eq: number; spy: number }> = [];
@@ -436,7 +490,11 @@ export function buildFallbackArenaPayload({
         const windowedPerf = windowStart
             ? comp.performance.filter((pt) => pt.date.slice(0, 10) >= windowStart)
             : comp.performance;
-        const series = buildExcessReturnSeries(windowedPerf, spySeries);
+        const series = buildExcessReturnSeries(
+            windowedPerf,
+            spySeries,
+            isContinuousBookOwner(comp.ownerId),
+        );
         if (series.length > 0) excessSeries[pid] = series;
     }
 

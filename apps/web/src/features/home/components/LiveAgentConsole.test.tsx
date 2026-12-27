@@ -333,10 +333,9 @@ describe('LiveAgentConsole', () => {
 
         fireEvent.click(screen.getByRole('tab', { name: 'Jev Classifier' }));
         expect(within(stance).getByText('Jev BTC Portfolio')).toBeInTheDocument();
-        const probabilities = within(stance).getByTestId('stance-probabilities');
-        expect(probabilities).toHaveTextContent('BUY 30%');
-        expect(probabilities).toHaveTextContent('HOLD 62%');
-        expect(probabilities).toHaveTextContent('SELL 8%');
+        expect(within(stance).getByText('Model: ~typesafe/jev-latest')).toBeInTheDocument();
+        expect(screen.queryByTestId('stance-probabilities')).not.toBeInTheDocument();
+        expect(within(stance).queryByText(/BUY 30%/)).not.toBeInTheDocument();
         expect(within(stance).getByText('HOLD')).toBeInTheDocument();
         expect(screen.getByTestId('thought-trace')).toHaveTextContent(
             /Jev BTC\/USD classification: HOLD/,

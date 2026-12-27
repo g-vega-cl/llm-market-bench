@@ -68,13 +68,15 @@ export function ConsolePortfolioStrip({
     return (
         <div
             data-testid="console-portfolio-strip"
-            className="paper-slot px-3 py-2 flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs"
+            className="paper-slot px-3 py-2 font-mono text-xs grid grid-cols-2 grid-flow-row-dense items-center gap-x-3 gap-y-1 md:flex md:flex-wrap md:gap-x-5 md:gap-y-1"
         >
-            <span className="text-xs font-bold uppercase tracking-wider text-accent">{label}</span>
-            <span className="text-muted">Target: 25% {unitSymbol} Cap</span>
+            <span className="col-span-2 text-xs font-bold uppercase tracking-wider text-accent md:col-span-1">
+                {label}
+            </span>
+            <span className="text-balance text-muted">Target: 25% {unitSymbol} Cap</span>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-muted">EQUITY:</span>
+            <div className="flex items-center gap-1.5">
+                <span className="whitespace-nowrap text-muted">EQUITY:</span>
                 <span className="font-bold text-ink whitespace-nowrap">
                     {formatMoney(totalEquity)}
                 </span>
@@ -87,7 +89,7 @@ export function ConsolePortfolioStrip({
                 </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="col-span-2 flex flex-wrap items-center gap-1.5 md:col-span-1">
                 <span className="text-muted">POSITION:</span>
                 {shares > 0 ? (
                     <span className="font-bold text-ink whitespace-nowrap">

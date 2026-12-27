@@ -58,11 +58,6 @@ function formatCountdown(totalSec: number) {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function formatProbability(value: number): string {
-    const pct = value <= 1 ? value * 100 : value;
-    return `${Math.round(pct)}%`;
-}
-
 const DIRECTION_COLOR_MAP: Record<
     LiveAgentState['marketDirection'],
     { text: string; dot: string }
@@ -77,8 +72,6 @@ const ACTION_COLOR_MAP: Record<LiveAgentState['action'], string> = {
     SELL: 'text-danger',
     HOLD: 'text-muted',
 };
-
-const PROBABILITY_KEYS = ['BUY', 'HOLD', 'SELL'] as const;
 
 function getSessionStatusLabel(
     isMarketOpen: boolean,
@@ -197,7 +190,6 @@ interface StanceView {
     modelUsed?: string;
     sentimentLabel?: string;
     portfolio?: LiveTraderPortfolioSummary;
-    probabilities?: Record<string, number>;
 }
 
 function resolveStanceView(agentState: LiveAgentState, activeAgent: ActiveAgentTab): StanceView {
@@ -209,7 +201,6 @@ function resolveStanceView(agentState: LiveAgentState, activeAgent: ActiveAgentT
             conviction: jevStance.conviction,
             modelUsed: jevStance.model_used ?? '~typesafe/jev-latest',
             portfolio: jevStance.portfolio,
-            probabilities: jevStance.probabilities,
         };
     }
     return {
@@ -219,20 +210,7 @@ function resolveStanceView(agentState: LiveAgentState, activeAgent: ActiveAgentT
         modelUsed: agentState.modelUsed,
         sentimentLabel: agentState.sentimentLabel,
         portfolio: agentState.portfolio,
-        probabilities: undefined,
     };
-}
-
-function formatProbabilityEntries(probabilities?: Record<string, number>): string[] {
-    if (!probabilities) return [];
-    const entries: string[] = [];
-    for (const key of PROBABILITY_KEYS) {
-        const value = probabilities[key];
-        if (typeof value === 'number') {
-            entries.push(`${key} ${formatProbability(value)}`);
-        }
-    }
-    return entries;
 }
 
 function ActiveAgentStanceCard({
@@ -248,9 +226,8 @@ function ActiveAgentStanceCard({
     onSelectAgent: (next: ActiveAgentTab) => void;
     hasJevStance: boolean;
 }) {
-    const { usingJev, action, conviction, modelUsed, sentimentLabel, portfolio, probabilities } =
+    const { usingJev, action, conviction, modelUsed, sentimentLabel, portfolio } =
         resolveStanceView(agentState, activeAgent);
-    const probabilityEntries = formatProbabilityEntries(probabilities);
     const actionColor = ACTION_COLOR_MAP[action] ?? ACTION_COLOR_MAP.HOLD;
     const convictionColor = conviction >= 70 ? 'success' : conviction >= 45 ? 'warning' : 'danger';
 
@@ -277,12 +254,8 @@ function ActiveAgentStanceCard({
                         />
                     ) : null}
                 </div>
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xs">
-                    {usingJev ? (
-                        <span className="text-sm font-bold text-ink tracking-tight">
-                            Jev Classifier
-                        </span>
-                    ) : sentimentLabel ? (
+                <div className="flex min-h-5 flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xs">
+                    {sentimentLabel ? (
                         <span className="text-sm font-bold text-ink tracking-tight">
                             {sentimentLabel}
                         </span>
@@ -305,17 +278,6 @@ function ActiveAgentStanceCard({
                     colorScheme={convictionColor}
                     textStyle="hero"
                 />
-
-                {probabilityEntries.length > 0 && (
-                    <div
-                        data-testid="stance-probabilities"
-                        className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted"
-                    >
-                        {probabilityEntries.map((entry) => (
-                            <span key={entry}>{entry}</span>
-                        ))}
-                    </div>
-                )}
             </div>
 
             <ConsolePortfolioStrip

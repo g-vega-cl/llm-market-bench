@@ -73,14 +73,9 @@ const ACTION_COLOR_MAP: Record<LiveAgentState['action'], string> = {
     HOLD: 'text-muted',
 };
 
-function getSessionStatusLabel(
-    isMarketOpen: boolean,
-    isStreaming: boolean,
-    isCrypto: boolean,
-): string {
+function getSessionStatusLabel(isMarketOpen: boolean, isCrypto: boolean): string {
     if (!isMarketOpen) return 'MARKET CLOSED';
-    const base = isCrypto ? 'LIVE 24/7' : 'LIVE SESSION';
-    return isStreaming ? `${base} (STREAMING)` : base;
+    return isCrypto ? 'LIVE 24/7' : 'LIVE SESSION';
 }
 
 function ConsoleHeaderRibbon({
@@ -123,7 +118,7 @@ function ConsoleHeaderRibbon({
                 <div className="flex items-center gap-2 text-xs font-mono text-muted">
                     <span className="flex items-center gap-1.5">
                         <span className={`h-2 w-2 rounded ${statusDot}`} />
-                        {getSessionStatusLabel(isMarketOpen, isStreaming, isCrypto)}
+                        {getSessionStatusLabel(isMarketOpen, isCrypto)}
                     </span>
                     <span>•</span>
                     <span>

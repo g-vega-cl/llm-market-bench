@@ -87,6 +87,37 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByText(/Accumulating Dips/i)).toBeInTheDocument();
     });
 
+    it('keeps the session status label static when the tape stream opens', () => {
+        class FakeEventSource {
+            static instances: FakeEventSource[] = [];
+            onopen: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            addEventListener() {}
+            close() {}
+            constructor() {
+                FakeEventSource.instances.push(this);
+            }
+        }
+        vi.stubGlobal('EventSource', FakeEventSource);
+        try {
+            render(
+                <LiveAgentConsole
+                    bars={mockBars}
+                    agentState={mockAgentState}
+                    isMarketOpen={true}
+                />,
+            );
+            expect(screen.getByText('LIVE SESSION')).toBeInTheDocument();
+            act(() => {
+                FakeEventSource.instances[0]?.onopen?.();
+            });
+            expect(screen.getByText('LIVE SESSION')).toBeInTheDocument();
+            expect(screen.queryByText(/STREAMING/)).not.toBeInTheDocument();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('renders telemetry in a recessed paper-slot and has zero badge elements', () => {
         const { container } = render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,

@@ -68,48 +68,52 @@ export function ConsolePortfolioStrip({
     return (
         <div
             data-testid="console-portfolio-strip"
-            className="paper-slot px-3 py-2 font-mono text-xs grid grid-cols-2 grid-flow-row-dense items-center gap-x-3 gap-y-1 md:flex md:flex-wrap md:gap-x-5 md:gap-y-1"
+            className="paper-slot px-2.5 py-2.5 font-mono text-xs grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] items-start gap-x-3 gap-y-2"
         >
-            <span className="col-span-2 text-xs font-bold uppercase tracking-wider text-accent md:col-span-1">
+            <span className="min-w-0 whitespace-nowrap font-sans text-xs font-bold text-accent">
                 {label}
             </span>
-            <span className="text-balance text-muted">Target: 25% {unitSymbol} Cap</span>
 
-            <div className="flex items-center gap-1.5">
-                <span className="whitespace-nowrap text-muted">EQUITY:</span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-xs text-muted">Equity</span>
                 <span className="font-bold text-ink whitespace-nowrap">
                     {formatMoney(totalEquity)}
                 </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-muted">CASH:</span>
-                <span className="text-ink whitespace-nowrap">
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-xs text-muted">Cash</span>
+                <span className="text-ink">
                     {formatMoney(cash)} ({cashPct.toFixed(1)}%)
                 </span>
             </div>
 
-            <div className="col-span-2 flex flex-wrap items-center gap-1.5 md:col-span-1">
-                <span className="text-muted">POSITION:</span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-xs text-muted">Position</span>
                 {shares > 0 ? (
-                    <span className="font-bold text-ink whitespace-nowrap">
-                        {qtyLabel} {unitSymbol} ({posPct.toFixed(1)}% alloc)
+                    <span className="font-bold text-ink">
+                        {qtyLabel} {unitSymbol} ({posPct.toFixed(1)}%&nbsp;alloc)
                     </span>
                 ) : (
-                    <span className="text-muted whitespace-nowrap">0 {unitSymbol} (100% Cash)</span>
+                    <span className="text-muted">0 {unitSymbol} (100%&nbsp;Cash)</span>
                 )}
             </div>
 
             {shares > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-muted">P&amp;L:</span>
-                    <span className={`font-bold whitespace-nowrap ${pnlColor}`}>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-xs text-muted">P&amp;L</span>
+                    <span className={`font-bold ${pnlColor}`}>
                         {unrealizedPnl >= 0 ? '+' : ''}
                         {formatMoney(unrealizedPnl)} ({pnlPct >= 0 ? '+' : ''}
                         {pnlPct.toFixed(2)}%)
                     </span>
                 </div>
             )}
+
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-xs text-muted">Target</span>
+                <span className="text-ink whitespace-nowrap">25% {unitSymbol} cap</span>
+            </div>
         </div>
     );
 }

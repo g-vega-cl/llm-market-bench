@@ -329,7 +329,7 @@ export function NavLink({
                 className: 'text-muted border-b-2 border-transparent hover:text-ink',
             }}
             activeOptions={{ exact }}
-            className="inline-flex items-center px-0.5 sm:px-1 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-100 ease-out"
+            className="inline-flex items-center px-0.5 sm:px-1 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-100 ease-out pointer-coarse:min-h-11"
         >
             {label}
         </Link>
@@ -417,7 +417,10 @@ export function RootDocument({ children }: { children: ReactNode }) {
                 className="sticky top-0 z-50 border-b border-rule bg-ground"
             >
                 <div className="mx-auto flex max-w-7xl items-center gap-1.5 sm:gap-4 px-2 sm:px-6 py-3 min-w-0">
-                    <Link to="/" className="type-headline-md text-ink whitespace-nowrap shrink-0">
+                    <Link
+                        to="/"
+                        className="type-headline-md text-ink whitespace-nowrap shrink-0 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                    >
                         Benchify
                     </Link>
 
@@ -438,7 +441,7 @@ export function RootDocument({ children }: { children: ReactNode }) {
                             <Link
                                 to="/logout"
                                 aria-label="Logout"
-                                className="inline-flex items-center rounded border border-rule bg-surface px-2 sm:px-3 py-1.5 text-xs font-medium text-ink whitespace-nowrap transition-colors duration-100 hover:bg-parchment"
+                                className="inline-flex items-center rounded border border-rule bg-surface px-2 sm:px-3 py-1.5 text-xs font-medium text-ink whitespace-nowrap transition-colors duration-100 hover:bg-parchment pointer-coarse:min-h-11"
                             >
                                 Logout
                             </Link>
@@ -446,7 +449,7 @@ export function RootDocument({ children }: { children: ReactNode }) {
                             <Link
                                 to="/login"
                                 aria-label="Login"
-                                className="inline-flex items-center rounded bg-ink px-2 sm:px-3 py-1.5 text-xs font-medium text-on-ink whitespace-nowrap transition-colors duration-100 hover:bg-accent-hover"
+                                className="inline-flex items-center rounded bg-ink px-2 sm:px-3 py-1.5 text-xs font-medium text-on-ink whitespace-nowrap transition-colors duration-100 hover:bg-accent-hover pointer-coarse:min-h-11"
                             >
                                 Login
                             </Link>

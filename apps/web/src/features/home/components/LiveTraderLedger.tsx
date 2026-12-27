@@ -1,15 +1,4 @@
-import {
-    Badge,
-    Button,
-    Card,
-    SectionHeading,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@llm-market-bench/ui-design-system';
+import { Badge, Button, Card, SectionHeading } from '@llm-market-bench/ui-design-system';
 import { formatEasternExactTime, formatEasternShortDateWithYear } from '~/utils/date';
 import type {
     LiveTraderLedgerPageResult,
@@ -56,12 +45,14 @@ function SideBadge({ side }: { side: string }) {
 
 function RealizedPnl({ trade }: { trade: LiveTraderLedgerTrade }) {
     if (trade.realizedPnl === null) {
-        return <span className="text-muted">—</span>;
+        return <span className="font-mono text-xs text-muted">—</span>;
     }
     const isGain = trade.realizedPnl >= 0;
     return (
-        <div className="flex flex-col items-end gap-1">
-            <span className={`font-bold ${isGain ? 'text-success' : 'text-danger'}`}>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span
+                className={`font-mono text-xs font-bold whitespace-nowrap ${isGain ? 'text-success' : 'text-danger'}`}
+            >
                 {formatSignedMoney(trade.realizedPnl)}
             </span>
             {trade.realizedPnlPct !== null ? (
@@ -73,7 +64,7 @@ function RealizedPnl({ trade }: { trade: LiveTraderLedgerTrade }) {
     );
 }
 
-function LedgerTable({
+function LedgerEntries({
     isBtc,
     trades,
     flush = false,
@@ -83,67 +74,66 @@ function LedgerTable({
     flush?: boolean;
 }) {
     return (
-        <Table
+        <ul
+            data-testid="trade-ledger-entries"
             aria-label={isBtc ? 'BTC/USD trade ledger' : 'SPY trade ledger'}
-            className={isBtc ? 'min-w-[70rem]' : 'min-w-[65rem]'}
-            containerClassName={flush ? 'rounded-none border-x-0' : undefined}
+            className={`flex w-full min-w-0 flex-col border-y border-rule ${flush ? 'border-x-0 px-4' : ''}`}
         >
-            <TableHeader>
-                <TableRow isHoverable={false}>
-                    <TableHead scope="col">Executed</TableHead>
-                    {isBtc ? <TableHead scope="col">Agent</TableHead> : null}
-                    <TableHead scope="col">Side</TableHead>
-                    <TableHead scope="col" numeric>
-                        Quantity
-                    </TableHead>
-                    <TableHead scope="col" numeric>
-                        Price
-                    </TableHead>
-                    <TableHead scope="col" numeric className="whitespace-nowrap">
-                        Realized P&amp;L
-                    </TableHead>
-                    <TableHead scope="col">Rationale</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {trades.map((trade) => (
-                    <TableRow key={trade.id} className="h-16">
-                        <TableCell className="align-top">
-                            <div className="flex flex-col gap-0.5">
-                                <span className="font-bold text-ink whitespace-nowrap">
-                                    {formatEasternShortDateWithYear(trade.executedAt)}
-                                </span>
-                                <span className="text-xs text-muted font-mono whitespace-nowrap">
-                                    {formatEasternExactTime(trade.executedAt)}
-                                </span>
-                            </div>
-                        </TableCell>
-                        {isBtc ? (
-                            <TableCell tone="muted" className="align-top whitespace-nowrap">
+            {trades.map((trade) => (
+                <li
+                    key={trade.id}
+                    className="flex flex-wrap items-start gap-x-5 gap-y-2 border-b border-rule py-3 last:border-b-0"
+                >
+                    <div className="flex min-w-0 basis-36 shrink-0 flex-col gap-0.5">
+                        <span className="text-sm font-bold text-ink whitespace-nowrap">
+                            {formatEasternShortDateWithYear(trade.executedAt)}
+                        </span>
+                        <span className="text-xs font-mono text-muted whitespace-nowrap">
+                            {formatEasternExactTime(trade.executedAt)}
+                        </span>
+                    </div>
+
+                    <div className="flex shrink-0 items-start">
+                        <SideBadge side={trade.side} />
+                    </div>
+
+                    {isBtc ? (
+                        <div className="flex min-w-0 shrink-0 flex-col gap-0.5">
+                            <span className="text-xs text-muted">Agent</span>
+                            <span className="text-sm text-muted whitespace-nowrap">
                                 {trade.agent}
-                            </TableCell>
-                        ) : null}
-                        <TableCell className="align-top">
-                            <SideBadge side={trade.side} />
-                        </TableCell>
-                        <TableCell numeric className="align-top whitespace-nowrap">
-                            {formatQuantity(trade.quantity)}
-                        </TableCell>
-                        <TableCell numeric className="align-top whitespace-nowrap">
-                            {formatPrice(trade.price)}
-                        </TableCell>
-                        <TableCell numeric className="align-top whitespace-nowrap">
-                            <RealizedPnl trade={trade} />
-                        </TableCell>
-                        <TableCell className="align-top">
-                            <span className="line-clamp-2 max-w-[68ch] leading-relaxed">
-                                {trade.rationale || '—'}
                             </span>
-                        </TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
+                        </div>
+                    ) : null}
+
+                    <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-start gap-x-5 gap-y-2">
+                        <div className="flex flex-col gap-0.5">
+                            <span className="text-xs text-muted">Quantity</span>
+                            <span className="font-mono text-xs text-ink whitespace-nowrap">
+                                {formatQuantity(trade.quantity)}
+                            </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                            <span className="text-xs text-muted">Price</span>
+                            <span className="font-mono text-xs text-ink whitespace-nowrap">
+                                {formatPrice(trade.price)}
+                            </span>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-xs text-muted">Realized P&amp;L</span>
+                            <RealizedPnl trade={trade} />
+                        </div>
+                    </div>
+
+                    <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
+                        <span className="text-xs text-muted">Rationale</span>
+                        <span className="type-body-sm line-clamp-2 max-w-[68ch] text-ink">
+                            {trade.rationale || '—'}
+                        </span>
+                    </div>
+                </li>
+            ))}
+        </ul>
     );
 }
 
@@ -175,6 +165,7 @@ function LedgerPagination({
                         size="sm"
                         disabled={page <= 1 || !onPageChange}
                         onClick={() => onPageChange?.(Math.max(1, page - 1))}
+                        className="pointer-coarse:min-h-11"
                     >
                         Previous
                     </Button>
@@ -187,6 +178,7 @@ function LedgerPagination({
                         size="sm"
                         disabled={page >= totalPages || !onPageChange}
                         onClick={() => onPageChange?.(Math.min(totalPages, page + 1))}
+                        className="pointer-coarse:min-h-11"
                     >
                         Next
                     </Button>
@@ -249,7 +241,7 @@ export function LiveTraderLedger({
                 </p>
             ) : (
                 <>
-                    <LedgerTable isBtc={isBtc} trades={trades} flush={embedded} />
+                    <LedgerEntries isBtc={isBtc} trades={trades} flush={embedded} />
                     <div className={sidePad}>
                         <LedgerPagination
                             page={page}

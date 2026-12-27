@@ -97,7 +97,7 @@ describe('Editorial Design Standardization', () => {
         expect(tile.className).toContain('rounded');
     });
 
-    it('LiveAgentConsole renders telemetry slot without badges', () => {
+    it('LiveAgentConsole omits duplicate telemetry and renders action without badges', () => {
         const { container } = render(
             <LiveAgentConsole
                 bars={[]}
@@ -109,9 +109,9 @@ describe('Editorial Design Standardization', () => {
                 }}
             />,
         );
-        const slot = container.querySelector('[data-testid="console-telemetry-trough"]');
-        expect(slot).toBeTruthy();
-        expect(screen.getByText('NEUTRAL')).toBeInTheDocument();
+        expect(container.querySelector('[data-testid="console-telemetry-trough"]')).toBeNull();
+        expect(screen.queryByText('BIAS:')).not.toBeInTheDocument();
+        expect(screen.queryByText('ACT:')).not.toBeInTheDocument();
         expect(screen.getAllByText('HOLD').length).toBeGreaterThanOrEqual(1);
     });
 

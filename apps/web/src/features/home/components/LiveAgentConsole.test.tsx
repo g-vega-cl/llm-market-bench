@@ -83,7 +83,6 @@ describe('LiveAgentConsole', () => {
         );
         expect(screen.getByText(/24\/7 Autonomous SPY Trader/i)).toBeInTheDocument();
         expect(screen.getByText(/LIVE SESSION/i)).toBeInTheDocument();
-        expect(screen.getAllByText(/BULLISH/i).length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText(/Accumulating Dips/i)).toBeInTheDocument();
     });
 
@@ -118,16 +117,14 @@ describe('LiveAgentConsole', () => {
         }
     });
 
-    it('renders telemetry in a recessed paper-slot and has zero badge elements', () => {
+    it('omits the duplicate header telemetry trough while keeping the stance telemetry', () => {
         const { container } = render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
         );
-        const trough = container.querySelector('[data-testid="console-telemetry-trough"]');
-        expect(trough).toBeInTheDocument();
-        expect(trough?.className).toContain('paper-slot');
-        expect(screen.getByText('BIAS:')).toBeInTheDocument();
-        expect(screen.getByText('ACT:')).toBeInTheDocument();
-        expect(trough?.querySelectorAll('[data-color-scheme]').length).toBe(0);
+        expect(container.querySelector('[data-testid="console-telemetry-trough"]')).toBeNull();
+        expect(screen.queryByText('BIAS:')).not.toBeInTheDocument();
+        expect(screen.queryByText('ACT:')).not.toBeInTheDocument();
+        expect(screen.getByTestId('active-agent-stance')).toHaveTextContent('BUY');
     });
 
     it('does not render the duplicate price header card above the chart', () => {
@@ -169,7 +166,8 @@ describe('LiveAgentConsole', () => {
         );
         const title = screen.getByText(/Intraday Thought Trace/i);
         expect(title).toBeInTheDocument();
-        expect(title.className).toContain('uppercase');
+        expect(title.className).toContain('type-headline-md');
+        expect(title.className).not.toContain('uppercase');
 
         const meta = screen.getByTestId('thought-trace-meta');
         expect(meta.className).toContain('flex-wrap');
@@ -237,6 +235,7 @@ describe('LiveAgentConsole', () => {
         );
 
         const refreshBtn = screen.getByRole('button', { name: /refresh/i });
+        expect(refreshBtn.className).toContain('pointer-coarse:min-h-11');
         await act(async () => {
             fireEvent.click(refreshBtn);
         });
@@ -285,7 +284,7 @@ describe('LiveAgentConsole', () => {
         expect(within(stance).getByText('$10,200.00')).toBeInTheDocument();
         expect(within(stance).getByText('Model: Strata Orca')).toBeInTheDocument();
         expect(within(stance).getByText('BUY')).toBeInTheDocument();
-        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('OPEN auto-go');
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('ENTRY auto-go');
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$510.00');
         expect(container.querySelectorAll('.open-position-line--auto-go')).toHaveLength(1);
     });
@@ -313,9 +312,9 @@ describe('LiveAgentConsole', () => {
             />,
         );
         const legend = screen.getByTestId('open-position-legend');
-        expect(legend).toHaveTextContent('OPEN auto-go');
+        expect(legend).toHaveTextContent('ENTRY auto-go');
         expect(legend).toHaveTextContent('$49,382.20');
-        expect(legend).toHaveTextContent('OPEN Jev');
+        expect(legend).toHaveTextContent('ENTRY Jev');
         expect(legend).toHaveTextContent('$49,500.50');
         expect(container.querySelectorAll('.open-position-line--auto-go')).toHaveLength(1);
         expect(container.querySelectorAll('.open-position-line--jev')).toHaveLength(1);
@@ -367,7 +366,9 @@ describe('LiveAgentConsole', () => {
         expect(within(stance).getByText('Model: ~typesafe/jev-latest')).toBeInTheDocument();
         expect(screen.queryByTestId('stance-probabilities')).not.toBeInTheDocument();
         expect(within(stance).queryByText(/BUY 30%/)).not.toBeInTheDocument();
-        expect(within(stance).getByText('HOLD')).toBeInTheDocument();
+        const hold = within(stance).getByText('HOLD');
+        expect(hold).toBeInTheDocument();
+        expect(hold.className).toContain('text-ink');
         expect(screen.getByTestId('thought-trace')).toHaveTextContent(
             /Jev BTC\/USD classification: HOLD/,
         );

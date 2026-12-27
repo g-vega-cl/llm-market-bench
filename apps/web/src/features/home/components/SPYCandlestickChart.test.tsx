@@ -50,6 +50,8 @@ describe('SPYCandlestickChart', () => {
         const { container } = render(<SPYCandlestickChart bars={mockBars} trades={mockTrades} />);
         const svg = container.querySelector('svg');
         expect(svg).toBeInTheDocument();
+        expect(screen.getByText('SPY 1m')).toBeInTheDocument();
+        expect(screen.getByText(/Oct 29, 2026/)).toBeInTheDocument();
         // Candlestick bodies
         const candleRects = container.querySelectorAll('.candlestick-body');
         expect(candleRects.length).toBe(3);
@@ -366,9 +368,9 @@ describe('SPYCandlestickChart', () => {
         }
 
         const legend = screen.getByTestId('open-position-legend');
-        expect(legend).toHaveTextContent('OPEN auto-go');
+        expect(legend).toHaveTextContent('ENTRY auto-go');
         expect(legend).toHaveTextContent('$581.25');
-        expect(legend).toHaveTextContent('OPEN Jev');
+        expect(legend).toHaveTextContent('ENTRY Jev');
         expect(legend).toHaveTextContent('$580.50');
         expect(container.querySelectorAll('.open-position-line title')).toHaveLength(0);
     });

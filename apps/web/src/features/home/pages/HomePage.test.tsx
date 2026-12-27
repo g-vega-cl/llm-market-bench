@@ -39,7 +39,8 @@ describe('HomePage live trader desk', () => {
         const feelingBlock = within(dashboard).getByTestId('home-block-feeling');
 
         expect(within(feelingBlock).getByText('24/7 Autonomous SPY Trader')).toBeInTheDocument();
-        expect(within(feelingBlock).getAllByText('BULLISH').length).toBeGreaterThanOrEqual(1);
+        expect(within(feelingBlock).queryByText('BIAS:')).toBeNull();
+        expect(within(feelingBlock).queryByText('ACT:')).toBeNull();
         expect(within(feelingBlock).getByText('Risk-On Rally')).toBeInTheDocument();
         expect(
             within(feelingBlock).getByText(/positive momentum due to strong tech earnings/),

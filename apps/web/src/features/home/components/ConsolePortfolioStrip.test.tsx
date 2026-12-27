@@ -23,8 +23,14 @@ describe('ConsolePortfolioStrip', () => {
             />,
         );
 
-        expect(screen.getByTestId('console-portfolio-strip')).toBeInTheDocument();
+        const strip = screen.getByTestId('console-portfolio-strip');
+        expect(strip).toBeInTheDocument();
+        expect(strip.className).toContain('repeat(auto-fit,minmax(min(100%,7rem),1fr))');
+        expect(strip.className).not.toContain('grid-flow-row-dense');
         expect(screen.getByText('Live Desk Portfolio')).toBeInTheDocument();
+        expect(screen.getByText('Equity')).toBeInTheDocument();
+        expect(screen.getByText('Cash')).toBeInTheDocument();
+        expect(screen.getByText('Position')).toBeInTheDocument();
         expect(screen.getByText('$10,000.00')).toBeInTheDocument();
         expect(screen.getByText('0 SPY (100% Cash)')).toBeInTheDocument();
     });
@@ -47,6 +53,7 @@ describe('ConsolePortfolioStrip', () => {
         expect(screen.getByText('$10,100.00')).toBeInTheDocument();
         expect(screen.getByText('4 SPY (20.0% alloc)')).toBeInTheDocument();
         expect(screen.getByText('+$20.00 (+1.00%)')).toBeInTheDocument();
+        expect(screen.getByText('P&L')).toBeInTheDocument();
     });
 
     it('renders fractional BTC position and target label for BTC/USD', () => {
@@ -67,7 +74,8 @@ describe('ConsolePortfolioStrip', () => {
         );
 
         expect(screen.getByText('Jev BTC Portfolio')).toBeInTheDocument();
-        expect(screen.getByText('Target: 25% BTC Cap')).toBeInTheDocument();
+        expect(screen.getByText('Target')).toBeInTheDocument();
+        expect(screen.getByText('25% BTC cap')).toBeInTheDocument();
         expect(screen.getByText('0.0404 BTC (20.3% alloc)')).toBeInTheDocument();
     });
 });

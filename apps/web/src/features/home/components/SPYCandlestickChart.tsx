@@ -1,7 +1,7 @@
 import { Button } from '@llm-market-bench/ui-design-system';
 import * as d3 from 'd3';
 import * as React from 'react';
-import { formatEasternExactTime } from '~/utils/date';
+import { formatEasternExactTime, formatEasternShortDateWithYear } from '~/utils/date';
 import {
     drawCandlesticks,
     drawGridAndAxes,
@@ -127,12 +127,20 @@ function ChartHeaderHUD({
             return null;
         }
     }, [activeDisplay?.time]);
+    const dateET = React.useMemo(() => {
+        if (!activeDisplay?.time) return null;
+        try {
+            return formatEasternShortDateWithYear(activeDisplay.time);
+        } catch {
+            return null;
+        }
+    }, [activeDisplay?.time]);
 
     return (
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-mono">
             <div className="flex items-center gap-2">
-                <span className="text-muted uppercase font-bold tracking-wider bg-surface border border-rule px-1.5 py-0.5">
-                    {tickerLabel} 1M
+                <span className="text-muted font-bold tracking-wider bg-surface border border-rule px-1.5 py-0.5">
+                    {tickerLabel} 1m
                 </span>
                 {activeDisplay ? (
                     <>
@@ -173,9 +181,9 @@ function ChartHeaderHUD({
                         <strong className="text-ink font-bold">Vol:</strong>{' '}
                         {activeDisplay.volume.toLocaleString('en-US')}
                     </span>
-                    {timeET && (
+                    {(timeET || dateET) && (
                         <span className="border-l border-rule pl-2 text-xs font-normal">
-                            {timeET} ET
+                            {dateET && dateET} {timeET && timeET} ET
                         </span>
                     )}
                 </div>
@@ -213,7 +221,7 @@ function OpenPositionLegend({ positions }: { positions: ChartOpenPosition[] }) {
                             strokeDasharray="3 4"
                         />
                     </svg>
-                    <span className="font-bold text-ink">OPEN {position.agent}</span>
+                    <span className="font-bold text-ink">ENTRY {position.agent}</span>
                     <span className="text-muted">
                         $
                         {position.price.toLocaleString('en-US', {

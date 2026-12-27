@@ -58,19 +58,10 @@ function formatCountdown(totalSec: number) {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-const DIRECTION_COLOR_MAP: Record<
-    LiveAgentState['marketDirection'],
-    { text: string; dot: string }
-> = {
-    BULLISH: { text: 'text-success', dot: 'bg-success' },
-    BEARISH: { text: 'text-danger', dot: 'bg-danger' },
-    NEUTRAL: { text: 'text-ink', dot: 'bg-muted' },
-};
-
 const ACTION_COLOR_MAP: Record<LiveAgentState['action'], string> = {
     BUY: 'text-success',
     SELL: 'text-danger',
-    HOLD: 'text-muted',
+    HOLD: 'text-ink',
 };
 
 function getSessionStatusLabel(isMarketOpen: boolean, isCrypto: boolean): string {
@@ -83,8 +74,6 @@ function ConsoleHeaderRibbon({
     onTickerChange,
     isMarketOpen,
     countdownSeconds,
-    marketDirection,
-    action,
     isStreaming = false,
     isPolling = false,
     onRefresh,
@@ -93,20 +82,16 @@ function ConsoleHeaderRibbon({
     onTickerChange?: (ticker: LiveTraderAsset) => void;
     isMarketOpen: boolean;
     countdownSeconds: number;
-    marketDirection: LiveAgentState['marketDirection'];
-    action: LiveAgentState['action'];
     isStreaming?: boolean;
     isPolling?: boolean;
     onRefresh?: () => void;
 }) {
-    const directionStyle = DIRECTION_COLOR_MAP[marketDirection] ?? DIRECTION_COLOR_MAP.NEUTRAL;
-    const actionColor = ACTION_COLOR_MAP[action] ?? ACTION_COLOR_MAP.HOLD;
     const isCrypto = ticker === 'BTC/USD';
     const assetLabel = isCrypto ? 'BTC' : 'SPY';
     const statusDot = !isMarketOpen
         ? 'bg-muted'
         : isStreaming
-          ? 'bg-success animate-pulse'
+          ? 'bg-success animate-pulse motion-reduce:animate-none'
           : 'bg-success';
 
     return (
@@ -143,23 +128,6 @@ function ConsoleHeaderRibbon({
                         }
                     />
                 )}
-                <div
-                    data-testid="console-telemetry-trough"
-                    className="paper-slot px-2.5 py-1 text-xs font-mono flex items-center gap-2"
-                >
-                    <span className="flex items-center gap-1.5">
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded ${directionStyle.dot}`} />
-                        <span className="text-muted">BIAS:</span>
-                        <span className={`font-bold ${directionStyle.text}`}>
-                            {marketDirection}
-                        </span>
-                    </span>
-                    <span className="text-muted">/</span>
-                    <span className="flex items-center gap-1">
-                        <span className="text-muted">ACT:</span>
-                        <span className={`font-bold ${actionColor}`}>{action}</span>
-                    </span>
-                </div>
                 {onRefresh && (
                     <Button
                         type="button"
@@ -167,10 +135,10 @@ function ConsoleHeaderRibbon({
                         colorScheme="neutral"
                         size="sm"
                         onClick={onRefresh}
-                        disabled={isPolling}
-                        className="text-xs font-normal font-mono uppercase px-2.5 py-1 flex items-center gap-1"
+                        isLoading={isPolling}
+                        className="pointer-coarse:min-h-11 text-xs font-normal font-mono uppercase px-2.5 py-1 flex items-center gap-1"
                     >
-                        <span>{isPolling ? 'Refreshing...' : 'Refresh Tape'}</span>
+                        Refresh Tape
                     </Button>
                 )}
             </div>
@@ -230,7 +198,7 @@ function ActiveAgentStanceCard({
         <Card
             data-testid="active-agent-stance"
             padding="sm"
-            className="flex flex-col gap-3 min-w-0 w-full"
+            className="tape-enter flex flex-col gap-3 min-w-0 w-full"
         >
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2.5 border-b border-rule">
                 <div className="flex flex-wrap items-center gap-3">
@@ -264,7 +232,7 @@ function ActiveAgentStanceCard({
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <div className="flex items-baseline gap-2">
                     <span className="font-mono text-xs text-muted">Action</span>
-                    <span className={`font-mono text-base font-bold ${actionColor}`}>{action}</span>
+                    <span className={`type-mono-lg ${actionColor}`}>{action}</span>
                 </div>
 
                 <ConfidenceBar
@@ -304,11 +272,9 @@ function ThoughtTraceCard({
         <Card
             data-testid="thought-trace"
             padding="md"
-            className="flex flex-col gap-3 min-w-0 w-full"
+            className="tape-enter flex flex-col gap-3 min-w-0 w-full"
         >
-            <div className="text-sm font-bold uppercase tracking-wider text-muted">
-                Intraday Thought Trace
-            </div>
+            <SectionHeading className="text-base">Intraday Thought Trace</SectionHeading>
             <div
                 data-testid="thought-trace-meta"
                 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-xs"
@@ -316,9 +282,7 @@ function ThoughtTraceCard({
                 {metaText && <span className="whitespace-nowrap text-muted">{metaText}</span>}
                 <span className="whitespace-nowrap font-bold text-accent">{action} DECISION</span>
             </div>
-            <div className="text-xs font-normal leading-relaxed text-ink break-words">
-                &quot;{thought}&quot;
-            </div>
+            <div className="type-body-sm text-ink break-words">&quot;{thought}&quot;</div>
         </Card>
     );
 }
@@ -418,14 +382,13 @@ export function LiveAgentConsole({
                 onTickerChange={onTickerChange ? handleTickerChange : undefined}
                 isMarketOpen={effectiveMarketOpen}
                 countdownSeconds={countdownSeconds}
-                marketDirection={currentAgentState.marketDirection}
-                action={currentAgentState.action}
                 isStreaming={isStreaming}
                 isPolling={isRefreshing}
                 onRefresh={handleManualRefresh}
             />
 
             <ActiveAgentStanceCard
+                key={`stance-${ticker}-${agentState.lastUpdated ?? agentState.timestamp ?? ''}`}
                 ticker={ticker}
                 agentState={currentAgentState}
                 activeAgent={activeAgent}
@@ -456,6 +419,7 @@ export function LiveAgentConsole({
                     className="flex-1 basis-80 min-w-0 flex flex-col gap-4"
                 >
                     <ThoughtTraceCard
+                        key={`trace-${ticker}-${activeAgent}-${turnTimestamp ?? ''}`}
                         agentState={currentAgentState}
                         activeAgent={activeAgent}
                         turnTimestamp={turnTimestamp}
@@ -463,7 +427,7 @@ export function LiveAgentConsole({
                 </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-rule text-xs font-normal font-mono text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-rule type-mono font-normal text-muted">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span>Autonomous intraday paper execution.</span>
                     {currentAgentState.memoriesConsulted &&
@@ -477,12 +441,18 @@ export function LiveAgentConsole({
                             </span>
                         )}
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
-                    <a href="/memories" className="text-accent hover:underline">
-                        Memory Vault →
+                <div className="flex flex-wrap items-center gap-3">
+                    <a
+                        href="/memories"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center text-accent hover:underline"
+                    >
+                        Memory Vault
                     </a>
-                    <a href="/lab" className="text-muted hover:text-ink hover:underline">
-                        Lab →
+                    <a
+                        href="/lab"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center text-muted hover:text-ink hover:underline"
+                    >
+                        Lab
                     </a>
                 </div>
             </div>

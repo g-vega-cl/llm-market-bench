@@ -13,11 +13,14 @@ export function FinancialDisclaimer({ className = '' }: FinancialDisclaimerProps
             <p className="text-xs font-bold uppercase tracking-wider text-ink">
                 Financial disclaimer
             </p>
-            <p className="text-xs leading-relaxed text-muted">
+            <p className="type-body-sm leading-relaxed text-muted">
                 {FINANCIAL_DISCLAIMER_SHORT_TEXT} Backtests are simulations, past results do not
                 predict future performance, and no content on Benchify is a recommendation to buy or
                 sell a security.{' '}
-                <Link to="/disclaimer" className="font-bold text-accent hover:underline">
+                <Link
+                    to="/disclaimer"
+                    className="pointer-coarse:inline-block pointer-coarse:py-3 font-bold text-accent hover:underline"
+                >
                     Read the full disclaimer
                 </Link>
                 .

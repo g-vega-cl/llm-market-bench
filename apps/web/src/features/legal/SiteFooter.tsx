@@ -14,28 +14,46 @@ export function SiteFooter() {
                     <FinancialDisclaimer />
                 </div>
 
-                <div className="flex flex-col gap-3 text-xs">
+                <div className="flex flex-col gap-3 type-body-sm">
                     <p className="type-label text-ink">Learn</p>
-                    <Link to="/how-it-works" className="w-fit hover:text-ink hover:underline">
+                    <Link
+                        to="/how-it-works"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center w-fit hover:text-ink hover:underline"
+                    >
                         How it works
                     </Link>
-                    <Link to="/prompts" className="w-fit hover:text-ink hover:underline">
+                    <Link
+                        to="/prompts"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center w-fit hover:text-ink hover:underline"
+                    >
                         Prompt library
                     </Link>
-                    <Link to="/audits" className="w-fit hover:text-ink hover:underline">
+                    <Link
+                        to="/audits"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center w-fit hover:text-ink hover:underline"
+                    >
                         Audits
                     </Link>
                 </div>
 
-                <div className="flex flex-col gap-3 text-xs">
+                <div className="flex flex-col gap-3 type-body-sm">
                     <p className="type-label text-ink">Legal</p>
-                    <Link to="/privacy" className="w-fit hover:text-ink hover:underline">
+                    <Link
+                        to="/privacy"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center w-fit hover:text-ink hover:underline"
+                    >
                         Privacy Policy
                     </Link>
-                    <Link to="/terms" className="w-fit hover:text-ink hover:underline">
+                    <Link
+                        to="/terms"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center w-fit hover:text-ink hover:underline"
+                    >
                         Terms of Service
                     </Link>
-                    <Link to="/disclaimer" className="w-fit hover:text-ink hover:underline">
+                    <Link
+                        to="/disclaimer"
+                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center w-fit hover:text-ink hover:underline"
+                    >
                         Financial Disclaimer
                     </Link>
                     <p className="max-w-sm leading-relaxed">

@@ -45,9 +45,11 @@ describe('LiveTraderLedger', () => {
 
         expect(screen.getByRole('heading', { name: 'Trade Ledger' })).toBeInTheDocument();
         expect(screen.getByText('SPY · auto-go · 2 trades')).toBeInTheDocument();
-        expect(screen.getByText('Executed')).toBeInTheDocument();
+        expect(screen.getByRole('list', { name: 'SPY trade ledger' })).toBeInTheDocument();
+        expect(screen.queryByText('Executed')).toBeNull();
         expect(screen.queryByText('Agent')).toBeNull();
-        expect(screen.getByText('Realized P&L')).toBeInTheDocument();
+        expect(screen.getAllByText('Quantity')).toHaveLength(2);
+        expect(screen.getAllByText('Realized P&L')).toHaveLength(2);
         expect(screen.getAllByText('Dec 22, 2026')).toHaveLength(2);
         expect(screen.getByText('3:48:54 PM ET')).toBeInTheDocument();
         expect(screen.getByText('2:48:54 PM ET')).toBeInTheDocument();
@@ -67,7 +69,9 @@ describe('LiveTraderLedger', () => {
         expect(ledger.className).not.toContain('bg-surface');
         expect(ledger.className).not.toMatch(/(^|\s)p-4(\s|$)/);
         expect(screen.getByRole('heading', { name: 'Trade Ledger' })).toBeInTheDocument();
-        expect(screen.getByRole('table').parentElement?.className).toContain('border-x-0');
+        const entries = screen.getByTestId('trade-ledger-entries');
+        expect(entries.className).toContain('border-x-0');
+        expect(entries.className).toContain('px-4');
     });
 
     it('renders both BTC agents, fractional quantities, and losing P&L styling', () => {
@@ -105,7 +109,8 @@ describe('LiveTraderLedger', () => {
         );
 
         expect(screen.getByText('BTC/USD · auto-go + Jev · 2 trades')).toBeInTheDocument();
-        expect(screen.getByText('Agent')).toBeInTheDocument();
+        expect(screen.getByRole('list', { name: 'BTC/USD trade ledger' })).toBeInTheDocument();
+        expect(screen.getAllByText('Agent')).toHaveLength(2);
         expect(screen.getByText('auto-go')).toBeInTheDocument();
         expect(screen.getByText('Jev')).toBeInTheDocument();
         expect(screen.getByText('0.04080432')).toBeInTheDocument();
@@ -114,7 +119,7 @@ describe('LiveTraderLedger', () => {
         expect(screen.getByText('-0.53%')).toBeInTheDocument();
     });
 
-    it('locks every row to the same height and clamps long rationale to two lines', () => {
+    it('clamps long rationales to two lines and never imposes a fixed table min-width', () => {
         const longRationale =
             'SPY at $727.88 above intraday VWAP $727.60, bullish 120-minute trend, neutral RSI 51.4; constructive long with a measured entry under the 20% cap; headlines neutral.';
         render(
@@ -149,14 +154,16 @@ describe('LiveTraderLedger', () => {
                 })}
             />,
         );
-        const rows = screen.getByRole('table').querySelectorAll('tbody tr');
+        const list = screen.getByRole('list', { name: 'SPY trade ledger' });
+        const rows = list.querySelectorAll('li');
         expect(rows).toHaveLength(2);
         for (const row of rows) {
-            expect(row.className).toContain('h-16');
+            expect(row.className).not.toMatch(/min-w-\[/);
         }
+        expect(screen.getByTestId('trade-ledger-entries').className).not.toContain('min-w-[65rem]');
         const rationale = screen.getByText(longRationale);
         expect(rationale.className).toContain('line-clamp-2');
-        expect(rationale.className).toContain('leading-relaxed');
+        expect(rationale.className).toContain('type-body-sm');
     });
 
     it('paginates forward and backward with disabled edge controls', () => {
@@ -183,9 +190,15 @@ describe('LiveTraderLedger', () => {
             />,
         );
         expect(screen.getByText('Showing 41–50 of 93 trades')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+        expect(screen.getByRole('button', { name: /prev/i }).className).toContain(
+            'pointer-coarse:min-h-11',
+        );
+        expect(screen.getByRole('button', { name: /next/i }).className).toContain(
+            'pointer-coarse:min-h-11',
+        );
+        fireEvent.click(screen.getByRole('button', { name: /prev/i }));
         expect(onPageChange).toHaveBeenCalledWith(4);
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+        fireEvent.click(screen.getByRole('button', { name: /next/i }));
         expect(onPageChange).toHaveBeenCalledWith(6);
 
         rerender(
@@ -240,7 +253,7 @@ describe('LiveTraderLedger', () => {
                 })}
             />,
         );
-        const row = screen.getByText('+$2.00').closest('tr');
+        const row = screen.getByText('+$2.00').closest('li');
         expect(row).toBeDefined();
         if (row) expect(within(row).getByText('—')).toBeInTheDocument();
     });

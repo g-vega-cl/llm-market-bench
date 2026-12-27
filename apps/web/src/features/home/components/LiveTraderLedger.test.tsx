@@ -64,6 +64,20 @@ describe('LiveTraderLedger', () => {
 
         const spyList = screen.getByRole('list', { name: 'SPY trade ledger' });
         expect(within(spyList).getAllByText('auto-go')).toHaveLength(2);
+        const headerGrid = screen.getByTestId('trade-ledger-columns').querySelector('.grid');
+        const rowGrid = spyList.querySelector('li .grid');
+        expect(headerGrid?.className).toBe(rowGrid?.className);
+        expect(headerGrid?.parentElement?.className).toContain('min-w-0 flex-1');
+        expect(screen.getByRole('tab', { name: 'All (2)' })).toBeEnabled();
+        expect(screen.getByRole('tablist', { name: 'Filter trades' })).not.toHaveAttribute(
+            'aria-busy',
+        );
+        expect(screen.getByRole('tab', { name: 'Exits only' }).className).toContain(
+            'pointer-coarse:before:-inset-y-2.5',
+        );
+        expect(within(spyList).getAllByRole('button')[0].className).toContain(
+            'pointer-coarse:min-h-11',
+        );
         expect(screen.getAllByText('Dec 22')).toHaveLength(2);
         expect(screen.getByText('3:48 PM')).toBeInTheDocument();
         expect(screen.getByText('2:48 PM')).toBeInTheDocument();
@@ -293,6 +307,12 @@ describe('LiveTraderLedger', () => {
         );
         expect(screen.getByRole('status')).toHaveTextContent('Loading trades...');
         expect(screen.getByTestId('trade-ledger')).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('tab', { name: 'All (93)' })).toBeDisabled();
+        expect(screen.getByRole('tab', { name: 'Exits only' })).toBeDisabled();
+        expect(screen.getByRole('tablist', { name: 'Filter trades' })).toHaveAttribute(
+            'aria-busy',
+            'true',
+        );
         expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
     });

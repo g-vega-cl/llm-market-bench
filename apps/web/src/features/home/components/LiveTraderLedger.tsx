@@ -89,13 +89,17 @@ function LedgerColumnHeader() {
             data-testid="trade-ledger-columns"
             className="flex items-center gap-2 border-b border-rule bg-stone px-3 py-1.5"
         >
-            <div className={`${LEDGER_GRID_COLUMNS} flex-1`}>
-                <span className="text-xs font-medium text-muted">Agent / Time</span>
-                <span className="text-xs font-medium text-muted">Side</span>
-                <span className="text-right text-xs font-medium text-muted">Price</span>
-                <span className="text-right text-xs font-medium text-muted">P&amp;L</span>
+            <div className="min-w-0 flex-1">
+                <div className={LEDGER_GRID_COLUMNS}>
+                    <span className="text-xs font-medium text-muted">Agent / Time</span>
+                    <span className="text-xs font-medium text-muted">Side</span>
+                    <span className="text-right text-xs font-medium text-muted">Price</span>
+                    <span className="text-right text-xs font-medium text-muted">P&amp;L</span>
+                </div>
             </div>
-            <span aria-hidden="true" className="w-1.5 shrink-0" />
+            <span aria-hidden="true" className="invisible shrink-0 font-mono text-xs">
+                ›
+            </span>
         </div>
     );
 }
@@ -397,6 +401,7 @@ function LedgerData({
                     value={activeFilter}
                     onValueChange={handleFilterChange}
                     ariaLabel="Filter trades"
+                    disabled={isLoading}
                 />
             </div>
 

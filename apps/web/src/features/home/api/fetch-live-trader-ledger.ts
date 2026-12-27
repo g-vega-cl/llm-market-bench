@@ -293,7 +293,7 @@ export async function fetchLiveTraderLedgerPage(
 
         const filteredPortfolioIds = portfolioIdsForFilter(agentByPortfolioId, filter);
         const allTradesPromise =
-            filter === 'all' ? null : fetchTradeCount(db, allPortfolioIds, 'all');
+            filter === 'all' ? null : fetchTradeCount(db, allPortfolioIds, 'all').catch(() => null);
         if (filteredPortfolioIds.length === 0) {
             const allTrades = (await allTradesPromise) ?? 0;
             return emptyLedger(asset, false, filter, allTrades);
@@ -307,7 +307,9 @@ export async function fetchLiveTraderLedgerPage(
             filter,
         );
         const allTrades =
-            filter === 'all' ? pageResult.totalTrades : ((await allTradesPromise) ?? 0);
+            filter === 'all'
+                ? pageResult.totalTrades
+                : ((await allTradesPromise) ?? pageResult.totalTrades);
         if (pageResult.totalTrades === 0) return emptyLedger(asset, false, filter, allTrades);
 
         return {

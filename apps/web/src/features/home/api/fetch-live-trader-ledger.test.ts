@@ -27,10 +27,12 @@ function createMockDb({
     portfolios,
     tradePages,
     tradeCount,
+    tradeCountError,
 }: {
     portfolios: { data: unknown; error: unknown };
     tradePages: { data: unknown; error: unknown; count?: number | null }[];
     tradeCount?: number;
+    tradeCountError?: unknown;
 }) {
     const calls: RecordedCall[] = [];
     let tradePageIndex = 0;
@@ -68,7 +70,9 @@ function createMockDb({
                     if (table === 'portfolios') {
                         result = portfolios;
                     } else if (call.head) {
-                        result = { data: null, error: null, count: tradeCount ?? null };
+                        result = tradeCountError
+                            ? { data: null, error: tradeCountError, count: null }
+                            : { data: null, error: null, count: tradeCount ?? null };
                     } else {
                         result = tradePages[tradePageIndex++] ?? {
                             data: [],
@@ -446,6 +450,39 @@ describe('fetchLiveTraderLedgerPage', () => {
             head: true,
             filterIn: ['portfolio_id', ['p-spy']],
         });
+    });
+
+    it('keeps the filtered page when the asset-wide count fails', async () => {
+        const { db } = createMockDb({
+            portfolios: {
+                data: [
+                    { id: 'p-auto', owner_id: 'live-btc-trader' },
+                    { id: 'p-jev', owner_id: 'live-btc-jev' },
+                ],
+                error: null,
+            },
+            tradeCountError: { message: 'count failed' },
+            tradePages: [
+                {
+                    data: [tradeRow({ id: 'btc-auto', portfolio_id: 'p-auto' })],
+                    error: null,
+                    count: 9,
+                },
+            ],
+        });
+        vi.mocked(getDbServerClient).mockReturnValue(db as never);
+
+        const result = await fetchLiveTraderLedgerPage('btc', 1, 'auto-go');
+
+        expect(result).toMatchObject({
+            asset: 'btc',
+            filter: 'auto-go',
+            totalTrades: 9,
+            totalPages: 1,
+            allTrades: 9,
+            unavailable: false,
+        });
+        expect(result.trades.map((trade) => trade.id)).toEqual(['btc-auto']);
     });
 
     it('fails soft on portfolio or trade errors', async () => {

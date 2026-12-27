@@ -34,7 +34,9 @@ export const InteractiveRow = React.forwardRef<HTMLButtonElement, InteractiveRow
                 data-selected={isSelected ? 'true' : undefined}
                 className={cn(
                     'w-full flex items-center justify-between text-left transition-colors duration-100 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/30',
-                    density === 'compact' ? 'gap-2 px-3 py-2' : 'gap-4 px-4 py-3',
+                    density === 'compact'
+                        ? 'gap-2 px-3 py-2 pointer-coarse:min-h-11'
+                        : 'gap-4 px-4 py-3',
                     isSelected ? 'bg-stone text-ink' : 'bg-surface text-ink hover:bg-parchment',
                     className,
                 )}

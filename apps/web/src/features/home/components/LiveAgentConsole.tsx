@@ -1,5 +1,4 @@
 import {
-    Button,
     Card,
     ConfidenceBar,
     SectionHeading,
@@ -47,7 +46,7 @@ export interface LiveAgentConsoleProps {
     trades?: ChartTradeMarker[];
     agentState: LiveAgentState;
     isMarketOpen?: boolean;
-    onRefreshTape?: () => void;
+    isNavigating?: boolean;
 }
 
 type ActiveAgentTab = 'auto-go' | 'Jev';
@@ -75,16 +74,14 @@ function ConsoleHeaderRibbon({
     isMarketOpen,
     countdownSeconds,
     isStreaming = false,
-    isPolling = false,
-    onRefresh,
+    isNavigating = false,
 }: {
     ticker: LiveTraderAsset;
     onTickerChange?: (ticker: LiveTraderAsset) => void;
     isMarketOpen: boolean;
     countdownSeconds: number;
     isStreaming?: boolean;
-    isPolling?: boolean;
-    onRefresh?: () => void;
+    isNavigating?: boolean;
 }) {
     const isCrypto = ticker === 'BTC/USD';
     const assetLabel = isCrypto ? 'BTC' : 'SPY';
@@ -128,19 +125,15 @@ function ConsoleHeaderRibbon({
                         }
                     />
                 )}
-                {onRefresh && (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        colorScheme="neutral"
-                        size="sm"
-                        onClick={onRefresh}
-                        isLoading={isPolling}
-                        className="pointer-coarse:min-h-11 text-xs font-normal font-mono uppercase px-2.5 py-1 flex items-center gap-1"
+                {isNavigating ? (
+                    <span
+                        role="status"
+                        aria-live="polite"
+                        className="whitespace-nowrap font-mono text-xs text-muted"
                     >
-                        Refresh Tape
-                    </Button>
-                )}
+                        Loading...
+                    </span>
+                ) : null}
             </div>
         </div>
     );
@@ -296,7 +289,7 @@ export function LiveAgentConsole({
     trades = EMPTY_TRADES,
     agentState,
     isMarketOpen = true,
-    onRefreshTape,
+    isNavigating = false,
 }: LiveAgentConsoleProps) {
     const effectiveMarketOpen = ticker === 'BTC/USD' ? true : isMarketOpen;
     const {
@@ -304,7 +297,6 @@ export function LiveAgentConsole({
         trades: currentTrades,
         agentState: streamedAgentState,
         isStreaming,
-        isRefreshing,
         refreshTape,
     } = useLiveTapeStream({
         ticker,
@@ -312,7 +304,6 @@ export function LiveAgentConsole({
         initialTrades: trades,
         initialAgentState: agentState,
         isMarketOpen: effectiveMarketOpen,
-        onRefreshTape,
     });
 
     const currentAgentState = streamedAgentState ?? agentState;
@@ -357,23 +348,19 @@ export function LiveAgentConsole({
         [onTickerChange],
     );
 
-    const handleManualRefresh = React.useCallback(async () => {
-        await refreshTape();
-    }, [refreshTape]);
-
     React.useEffect(() => {
         if (!isMarketOpen) return;
         const timer = setInterval(() => {
             setCountdownSeconds((prev) => {
                 if (prev <= 1) {
-                    handleManualRefresh();
+                    void refreshTape();
                     return 300;
                 }
                 return prev - 1;
             });
         }, 1000);
         return () => clearInterval(timer);
-    }, [isMarketOpen, handleManualRefresh]);
+    }, [isMarketOpen, refreshTape]);
 
     return (
         <div data-testid="live-agent-console" className="flex flex-col gap-4 min-w-0 w-full">
@@ -383,8 +370,7 @@ export function LiveAgentConsole({
                 isMarketOpen={effectiveMarketOpen}
                 countdownSeconds={countdownSeconds}
                 isStreaming={isStreaming}
-                isPolling={isRefreshing}
-                onRefresh={handleManualRefresh}
+                isNavigating={isNavigating}
             />
 
             <ActiveAgentStanceCard
@@ -427,35 +413,18 @@ export function LiveAgentConsole({
                 </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-rule type-mono font-normal text-muted">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span>Autonomous intraday paper execution.</span>
-                    {currentAgentState.memoriesConsulted &&
-                        currentAgentState.memoriesConsulted.length > 0 && (
-                            <span className="text-muted">
-                                (Grounded in {currentAgentState.memoriesConsulted.length} memory{' '}
-                                {currentAgentState.memoriesConsulted.length === 1
-                                    ? 'reference'
-                                    : 'references'}
-                                )
-                            </span>
-                        )}
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    <a
-                        href="/memories"
-                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center text-accent hover:underline"
-                    >
-                        Memory Vault
-                    </a>
-                    <a
-                        href="/lab"
-                        className="pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center text-muted hover:text-ink hover:underline"
-                    >
-                        Lab
-                    </a>
-                </div>
-            </div>
+            {currentAgentState.memoriesConsulted &&
+                currentAgentState.memoriesConsulted.length > 0 && (
+                    <div className="pt-2 border-t border-rule type-mono font-normal text-muted">
+                        <span>
+                            (Grounded in {currentAgentState.memoriesConsulted.length} memory{' '}
+                            {currentAgentState.memoriesConsulted.length === 1
+                                ? 'reference'
+                                : 'references'}
+                            )
+                        </span>
+                    </div>
+                )}
         </div>
     );
 }

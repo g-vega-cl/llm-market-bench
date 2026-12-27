@@ -117,6 +117,9 @@ function hydrateBrowserPublicConfig(publicConfig?: PublicRuntimeConfig) {
     });
 }
 
+type RootContextValue = { user: AuthUser | null; publicConfig: PublicRuntimeConfig };
+let clientRootContext: RootContextValue | null = null;
+
 /**
  * Silent no-op PostHog client passed when no project token is configured so
  * `usePostHog()` consumers never hit `posthog-js` uninitialized console errors.
@@ -141,8 +144,16 @@ const NOOP_POSTHOG_CLIENT = {
 
 export const Route = createRootRoute({
     beforeLoad: async () => {
+        // beforeLoad re-runs on every search navigation. Reuse the root context
+        // hydrated on the page load instead of paying a server round trip for
+        // every SPY/BTC or ledger page click; RootDocument clears this cache
+        // whenever router.invalidate() runs so logout/auth changes refetch.
+        if (typeof window !== 'undefined' && clientRootContext) {
+            return { ...clientRootContext };
+        }
         const rootContext = await fetchRootContext();
         hydrateBrowserPublicConfig(rootContext.publicConfig);
+        if (typeof window !== 'undefined') clientRootContext = rootContext;
         return rootContext;
     },
     head: () => ({
@@ -396,7 +407,25 @@ export function RootDocument({ children }: { children: ReactNode }) {
         | undefined;
     const user = context?.user;
     const publicConfig = context?.publicConfig;
+    useEffect(() => {
+        if (typeof window !== 'undefined' && publicConfig) {
+            clientRootContext = { user: user ?? null, publicConfig };
+        }
+    }, [user, publicConfig]);
     const router = useRouter();
+    useEffect(() => {
+        const originalInvalidate = router.invalidate;
+        const wrappedInvalidate: typeof router.invalidate = (opts) => {
+            clientRootContext = null;
+            return originalInvalidate(opts);
+        };
+        router.invalidate = wrappedInvalidate;
+        return () => {
+            if (router.invalidate === wrappedInvalidate) {
+                router.invalidate = originalInvalidate;
+            }
+        };
+    }, [router]);
     const canonical = canonicalUrl(router.state.location.pathname);
 
     hydrateBrowserPublicConfig(publicConfig);

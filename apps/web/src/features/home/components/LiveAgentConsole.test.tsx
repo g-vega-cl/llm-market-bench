@@ -220,42 +220,39 @@ describe('LiveAgentConsole', () => {
         vi.useRealTimers();
     });
 
-    it('triggers manual refresh when Refresh Tape button is clicked', async () => {
+    it('does not render a Refresh Tape control and keeps automatic refresh', async () => {
         const mockFetch = vi.mocked(fetchLiveIntradayTape);
         mockFetch.mockClear();
-        const onRefreshTape = vi.fn();
 
+        render(
+            <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
+        );
+
+        expect(screen.queryByRole('button', { name: /refresh/i })).not.toBeInTheDocument();
+        expect(screen.queryByText(/Refresh Tape/i)).not.toBeInTheDocument();
+    });
+
+    it('shows a pending navigation status while the next route data is loading', () => {
         render(
             <LiveAgentConsole
                 bars={mockBars}
                 agentState={mockAgentState}
                 isMarketOpen={true}
-                onRefreshTape={onRefreshTape}
+                isNavigating
             />,
         );
-
-        const refreshBtn = screen.getByRole('button', { name: /refresh/i });
-        expect(refreshBtn.className).toContain('pointer-coarse:min-h-11');
-        await act(async () => {
-            fireEvent.click(refreshBtn);
-        });
-
-        expect(onRefreshTape).toHaveBeenCalledTimes(1);
-        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('status')).toHaveTextContent('Loading...');
     });
 
-    it('renders footer with memory vault link and zero Ref tags', () => {
+    it('renders only the memory grounding note without the removed disclosure or links', () => {
         render(
             <LiveAgentConsole bars={mockBars} agentState={mockAgentState} isMarketOpen={true} />,
         );
         expect(screen.queryByText(/^Ref:/i)).not.toBeInTheDocument();
-        expect(screen.getByText(/Autonomous intraday paper execution/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Autonomous intraday paper execution/i)).not.toBeInTheDocument();
         expect(screen.getByText(/Grounded in 1 memory reference/i)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Memory Vault/i })).toHaveAttribute(
-            'href',
-            '/memories',
-        );
-        expect(screen.getByRole('link', { name: /Lab/i })).toHaveAttribute('href', '/lab');
+        expect(screen.queryByRole('link', { name: /Memory Vault/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /^Lab$/i })).not.toBeInTheDocument();
     });
 
     it('renders stance metrics and the live desk portfolio strip', () => {

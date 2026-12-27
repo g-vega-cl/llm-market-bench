@@ -166,6 +166,21 @@ describe('LiveTraderLedger', () => {
         expect(rationale.className).toContain('type-body-sm');
     });
 
+    it('shows a loading status and disables pagination while the next page loads', () => {
+        render(
+            <LiveTraderLedger
+                asset="SPY"
+                ledger={page({ page: 1, totalTrades: 93, totalPages: 10 })}
+                onPageChange={vi.fn()}
+                isLoading
+            />,
+        );
+        expect(screen.getByRole('status')).toHaveTextContent('Loading trades...');
+        expect(screen.getByTestId('trade-ledger')).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    });
+
     it('paginates forward and backward with disabled edge controls', () => {
         const onPageChange = vi.fn();
         const { rerender } = render(

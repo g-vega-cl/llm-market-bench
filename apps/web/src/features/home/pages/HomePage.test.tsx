@@ -98,7 +98,12 @@ const ledger: LiveTraderLedgerPageResult = {
 describe('HomePage trade ledger', () => {
     it('renders the ledger full-width below the console and forwards page changes', () => {
         const onPageChange = vi.fn();
-        render(<HomePage data={{ ...baseData, ledger }} onLedgerPageChange={onPageChange} />);
+        render(
+            <HomePage
+                data={{ ...baseData, ledgers: { spy: ledger } }}
+                onLedgerPageChange={onPageChange}
+            />,
+        );
 
         const heading = screen.getByRole('heading', { name: 'Trade Ledger' });
         const consoleBlock = screen.getByTestId('home-block-feeling');
@@ -122,12 +127,39 @@ describe('HomePage trade ledger', () => {
                 data={{
                     ...baseData,
                     activeTicker: 'BTC/USD',
-                    ledger: { ...ledger, asset: 'btc', totalTrades: 12, totalPages: 2 },
+                    ledgers: {
+                        spy: ledger,
+                        btc: { ...ledger, asset: 'btc', totalTrades: 12, totalPages: 2 },
+                    },
                 }}
             />,
         );
 
         expect(screen.getByText('BTC/USD · auto-go + Jev · 12 trades')).toBeInTheDocument();
         expect(screen.getByText('Agent')).toBeInTheDocument();
+    });
+
+    it('reads preloaded ledgers for both assets without requiring a route reload', () => {
+        render(
+            <HomePage
+                data={{
+                    ...baseData,
+                    ledgers: {
+                        spy: ledger,
+                        btc: { ...ledger, asset: 'btc', totalTrades: 12, totalPages: 2 },
+                    },
+                }}
+            />,
+        );
+        expect(screen.getByText('SPY · auto-go · 93 trades')).toBeInTheDocument();
+    });
+
+    it('shows loading states on the console and ledger while navigating', async () => {
+        render(<HomePage data={{ ...baseData, ledgers: { spy: ledger } }} isNavigating />);
+        expect(await screen.findByText('Loading...')).toBeInTheDocument();
+        expect(await screen.findByText('Loading trades...')).toBeInTheDocument();
+        expect(screen.getByTestId('trade-ledger')).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
     });
 });

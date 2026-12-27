@@ -35,7 +35,10 @@ export interface HomePageData {
         sellCount?: number;
     };
     barometer?: MarketBarometer | null;
-    ledger?: LiveTraderLedgerPageResult | null;
+    ledgers?: {
+        spy?: LiveTraderLedgerPageResult | null;
+        btc?: LiveTraderLedgerPageResult | null;
+    };
 }
 
 function buildDefaultSpyAgentState(data: HomePageData): LiveAgentState {
@@ -67,15 +70,31 @@ function buildDefaultBtcAgentState(data: HomePageData): LiveAgentState {
     };
 }
 
+function useDelayedFlag(isActive: boolean, delayMs = 100) {
+    const [visible, setVisible] = React.useState(false);
+    React.useEffect(() => {
+        if (!isActive) {
+            setVisible(false);
+            return;
+        }
+        const timer = setTimeout(() => setVisible(true), delayMs);
+        return () => clearTimeout(timer);
+    }, [isActive, delayMs]);
+    return isActive && visible;
+}
+
 export function HomePage({
     data,
     onTickerChange,
     onLedgerPageChange,
+    isNavigating = false,
 }: {
     data: HomePageData;
     onTickerChange?: (ticker: LiveTraderAsset) => void;
     onLedgerPageChange?: (page: number) => void;
+    isNavigating?: boolean;
 }) {
+    const showNavigating = useDelayedFlag(isNavigating);
     const [localTicker, setLocalTicker] = React.useState<LiveTraderAsset>(
         data.activeTicker ?? 'SPY',
     );
@@ -97,6 +116,7 @@ export function HomePage({
     const trades = isBtc ? data.btc?.trades : data.trades;
     const agentState = isBtc ? buildDefaultBtcAgentState(data) : buildDefaultSpyAgentState(data);
     const isMarketOpen = isBtc ? true : (data.isMarketOpen ?? isRegularMarketHours());
+    const ledger = isBtc ? data.ledgers?.btc : data.ledgers?.spy;
 
     return (
         <div className="min-h-screen w-full bg-ground text-ink overflow-x-hidden">
@@ -110,14 +130,16 @@ export function HomePage({
                             trades={trades}
                             agentState={agentState}
                             isMarketOpen={isMarketOpen}
+                            isNavigating={showNavigating}
                         />
                     </div>
-                    {data.ledger ? (
+                    {ledger ? (
                         <div data-testid="home-block-ledger" className="w-full min-w-0">
                             <LiveTraderLedger
                                 asset={activeTicker}
-                                ledger={data.ledger}
+                                ledger={ledger}
                                 onPageChange={onLedgerPageChange}
+                                isLoading={showNavigating}
                             />
                         </div>
                     ) : null}

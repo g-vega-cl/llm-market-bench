@@ -1,5 +1,5 @@
 import { usePostHog } from '@posthog/react';
-import { createFileRoute, useRouter } from '@tanstack/react-router';
+import { createFileRoute, useRouter, useRouterState } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import {
     fetchLatestMarketBarometer,
@@ -74,7 +74,14 @@ const getLiveTraderData = createServerFn({ method: 'GET' })
         page: normalizeLedgerPage(input?.page),
     }))
     .handler(async ({ data }): Promise<HomePageData> => {
-        const ledgerPromise = fetchLiveTraderLedgerPage(data.asset, data.page);
+        const spyLedgerPromise = fetchLiveTraderLedgerPage(
+            'spy',
+            data.asset === 'spy' ? data.page : 1,
+        );
+        const btcLedgerPromise = fetchLiveTraderLedgerPage(
+            'btc',
+            data.asset === 'btc' ? data.page : 1,
+        );
         const [marketFeeling, btcFeeling, barometer] = await Promise.all([
             fetchLatestMarketFeeling('SPY', 'live-spy-trader'),
             fetchLatestMarketFeeling('BTC/USD', 'live-btc-trader'),
@@ -88,10 +95,11 @@ const getLiveTraderData = createServerFn({ method: 'GET' })
             fetchLatestIntradayBars(marketFeeling, 'SPY'),
             fetchLatestIntradayBars(btcFeeling, 'BTC/USD'),
         ]);
-        const [trades, btcTrades, ledger] = await Promise.all([
+        const [trades, btcTrades, spyLedger, btcLedger] = await Promise.all([
             fetchLiveTraderChartTrades('SPY', deriveTradeWindow(bars) ?? undefined),
             fetchLiveTraderChartTrades('BTC/USD', deriveTradeWindow(btcBars) ?? undefined),
-            ledgerPromise,
+            spyLedgerPromise,
+            btcLedgerPromise,
         ]);
 
         return {
@@ -107,16 +115,19 @@ const getLiveTraderData = createServerFn({ method: 'GET' })
             isMarketOpen,
             feeling: buildFeelingSummary(marketFeeling, tradesPayload),
             barometer,
-            ledger,
+            ledgers: {
+                spy: spyLedger,
+                btc: btcLedger,
+            },
         };
     });
 
 export const Route = createFileRoute('/live-trader')({
     validateSearch: validateLiveTraderSearch,
-    loaderDeps: ({ search: { asset, page } }) => ({
-        asset: asset ?? 'spy',
-        page: page ?? 1,
-    }),
+    loaderDeps: ({ search: { asset, page } }): LiveTraderLoaderInput => {
+        const pageNumber = normalizeLedgerPage(page);
+        return pageNumber > 1 ? { asset: asset ?? 'spy', page: pageNumber } : { page: pageNumber };
+    },
     loader: async ({ deps }) => await getLiveTraderData({ data: deps }),
     head: () => ({
         meta: [
@@ -136,6 +147,7 @@ export function RouteComponent() {
     const router = useRouter();
     const navigate = Route.useNavigate();
     const posthog = usePostHog();
+    const isNavigating = useRouterState({ select: (state) => state.isLoading });
 
     const activeTicker: LiveTraderAsset = search.asset === 'btc' ? 'BTC/USD' : 'SPY';
 
@@ -147,12 +159,14 @@ export function RouteComponent() {
                 page: undefined,
             }),
             replace: true,
+            resetScroll: false,
         });
     };
 
     const handleLedgerPageChange = (page: number) => {
         navigate({
             search: (prev) => ({ ...prev, page: page > 1 ? page : undefined }),
+            resetScroll: false,
         });
     };
 
@@ -171,6 +185,7 @@ export function RouteComponent() {
             }}
             onTickerChange={handleTickerChange}
             onLedgerPageChange={handleLedgerPageChange}
+            isNavigating={isNavigating}
         />
     );
 }

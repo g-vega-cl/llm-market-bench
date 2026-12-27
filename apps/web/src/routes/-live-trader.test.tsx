@@ -6,6 +6,23 @@ describe('Live Trader route', () => {
         expect(Route.options.loader).toBeTypeOf('function');
         expect(Route.options.component).toBeTypeOf('function');
     });
+
+    it('keeps loader deps stable across SPY/BTC switches on page 1', () => {
+        const loaderDeps = Route.options.loaderDeps as unknown as (ctx: {
+            search: { asset?: 'spy' | 'btc'; page?: number };
+        }) => { asset?: string; page: number };
+
+        expect(loaderDeps({ search: { asset: 'spy' } })).toEqual({ page: 1 });
+        expect(loaderDeps({ search: { asset: 'btc' } })).toEqual({ page: 1 });
+        expect(loaderDeps({ search: { asset: 'spy', page: 2 } })).toEqual({
+            asset: 'spy',
+            page: 2,
+        });
+        expect(loaderDeps({ search: { asset: 'btc', page: 3 } })).toEqual({
+            asset: 'btc',
+            page: 3,
+        });
+    });
 });
 
 describe('validateLiveTraderSearch', () => {

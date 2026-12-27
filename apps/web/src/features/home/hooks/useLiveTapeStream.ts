@@ -6,6 +6,7 @@ import {
     mergeBarSnapshot,
     mergeIncomingBar,
 } from '../api/fetch-intraday-tape';
+import { parseIsoTimestampMs, pickLatestIsoTimestamp } from '../api/live-agent-timestamp';
 import type { LiveAgentState } from '../components/LiveAgentConsole';
 import type { CandlestickBar, ChartTradeMarker } from '../components/SPYCandlestickChart';
 
@@ -27,15 +28,23 @@ function parseJson<T>(raw: string): T | null {
     }
 }
 
+interface SnapshotEventData {
+    bars?: CandlestickBar[];
+    technicals?: LiveAgentState['technicals'];
+    agent_state?: Partial<LiveAgentState>;
+    updated_at?: string;
+}
+
+interface AgentTurnEventData {
+    agent_state?: Partial<LiveAgentState>;
+    updated_at?: string;
+}
+
 interface StreamListeners {
     onOpen: () => void;
-    onSnapshot: (data: {
-        bars?: CandlestickBar[];
-        technicals?: LiveAgentState['technicals'];
-        agent_state?: Partial<LiveAgentState>;
-    }) => void;
+    onSnapshot: (data: SnapshotEventData) => void;
     onBar: (data: { bar?: CandlestickBar; technicals?: LiveAgentState['technicals'] }) => void;
-    onAgentTurn: (agentState: Partial<LiveAgentState>) => void;
+    onAgentTurn: (agentState: Partial<LiveAgentState>, updatedAt?: string) => void;
     onError: () => void;
 }
 
@@ -44,11 +53,7 @@ function setupStreamListeners(es: EventSource, listeners: StreamListeners) {
     es.onerror = listeners.onError;
 
     es.addEventListener('snapshot', (e: MessageEvent) => {
-        const data = parseJson<{
-            bars?: CandlestickBar[];
-            technicals?: LiveAgentState['technicals'];
-            agent_state?: Partial<LiveAgentState>;
-        }>(e.data);
+        const data = parseJson<SnapshotEventData>(e.data);
         if (data) listeners.onSnapshot(data);
     });
 
@@ -61,8 +66,8 @@ function setupStreamListeners(es: EventSource, listeners: StreamListeners) {
     });
 
     es.addEventListener('agent_turn', (e: MessageEvent) => {
-        const data = parseJson<{ agent_state?: Partial<LiveAgentState> }>(e.data);
-        if (data?.agent_state) listeners.onAgentTurn(data.agent_state);
+        const data = parseJson<AgentTurnEventData>(e.data);
+        if (data?.agent_state) listeners.onAgentTurn(data.agent_state, data.updated_at);
     });
 }
 
@@ -76,6 +81,66 @@ function getDefaultStreamUrl(ticker: LiveTraderAsset = 'SPY'): string {
 
 const EMPTY_BARS: CandlestickBar[] = [];
 const EMPTY_TRADES: ChartTradeMarker[] = [];
+
+function hasIsoEvaluationTimestamp(state: Partial<LiveAgentState> | undefined): boolean {
+    return (
+        parseIsoTimestampMs(state?.timestamp) !== null ||
+        parseIsoTimestampMs(state?.lastUpdated) !== null
+    );
+}
+
+function mergeStreamedAgentState(
+    previous: LiveAgentState | undefined,
+    incoming: Partial<LiveAgentState>,
+    eventTimestamp?: string,
+): LiveAgentState {
+    const incomingTimestamp = pickLatestIsoTimestamp(
+        undefined,
+        incoming.timestamp,
+        incoming.lastUpdated,
+        eventTimestamp,
+    );
+    const previousMs = parseIsoTimestampMs(previous?.timestamp);
+    const incomingMs = parseIsoTimestampMs(incomingTimestamp);
+    if (previous && previousMs !== null && incomingMs !== null && incomingMs < previousMs) {
+        return previous;
+    }
+    const merged = previous ? { ...previous, ...incoming } : (incoming as LiveAgentState);
+    const latestTimestamp = pickLatestIsoTimestamp(previous?.timestamp, incomingTimestamp);
+    if (latestTimestamp) {
+        merged.timestamp = latestTimestamp;
+    }
+    return merged;
+}
+
+function mergeRefreshedAgentState(
+    previous: LiveAgentState | undefined,
+    incoming: LiveAgentState,
+): LiveAgentState {
+    const previousMs = parseIsoTimestampMs(previous?.timestamp);
+    const incomingMs = parseIsoTimestampMs(incoming.timestamp);
+    if (previous && previousMs !== null && (incomingMs === null || incomingMs < previousMs)) {
+        return previous;
+    }
+    return mergeStreamedAgentState(previous, incoming);
+}
+
+function applySnapshotBars(
+    bars: CandlestickBar[] | undefined,
+    ticker: LiveTraderAsset,
+    setBars: React.Dispatch<React.SetStateAction<CandlestickBar[]>>,
+) {
+    if (!Array.isArray(bars) || bars.length === 0) return;
+    setBars((prev) => mergeBarSnapshot(prev, bars, LIVE_TRADER_HISTORY_LIMITS[ticker]));
+}
+
+function applyTechnicals(
+    technicals: LiveAgentState['technicals'],
+    setAgentState: React.Dispatch<React.SetStateAction<LiveAgentState | undefined>>,
+) {
+    if (!technicals) return;
+    setAgentState((prev) => (prev ? { ...prev, technicals } : undefined));
+}
 
 export function useLiveTapeStream({
     ticker = 'SPY',
@@ -131,7 +196,8 @@ export function useLiveTapeStream({
                         setTrades(snapshot.trades);
                     }
                     if (snapshot.agentState) {
-                        setAgentState(snapshot.agentState);
+                        const { agentState } = snapshot;
+                        setAgentState((prev) => mergeRefreshedAgentState(prev, agentState));
                     }
                 })
                 .catch(() => {});
@@ -163,7 +229,8 @@ export function useLiveTapeStream({
                 setTrades(snapshot.trades);
             }
             if (snapshot.agentState) {
-                setAgentState(snapshot.agentState);
+                const { agentState } = snapshot;
+                setAgentState((prev) => mergeRefreshedAgentState(prev, agentState));
             }
         } catch {
             // Non-blocking background error
@@ -171,6 +238,11 @@ export function useLiveTapeStream({
             setIsRefreshing(false);
         }
     }, [onRefreshTape, requestTape]);
+
+    const refreshTapeRef = React.useRef(refreshTape);
+    React.useEffect(() => {
+        refreshTapeRef.current = refreshTape;
+    }, [refreshTape]);
 
     // SSE connection with Page Visibility sleep guard
     React.useEffect(() => {
@@ -191,48 +263,36 @@ export function useLiveTapeStream({
                     onOpen: () => setIsStreaming(true),
                     onError: () => setIsStreaming(false),
                     onSnapshot: (data) => {
-                        if (Array.isArray(data.bars) && data.bars.length > 0) {
-                            setBars((prev) =>
-                                mergeBarSnapshot(
-                                    prev,
-                                    data.bars,
-                                    LIVE_TRADER_HISTORY_LIMITS[ticker],
-                                ),
-                            );
-                        }
-                        if (data.technicals) {
-                            setAgentState((prev) =>
-                                prev ? { ...prev, technicals: data.technicals } : undefined,
-                            );
-                        }
-                        if (data.agent_state) {
-                            setAgentState((prev) =>
-                                prev
-                                    ? { ...prev, ...data.agent_state }
-                                    : (data.agent_state as LiveAgentState),
-                            );
+                        applySnapshotBars(data.bars, ticker, setBars);
+                        applyTechnicals(data.technicals, setAgentState);
+                        const incoming = data.agent_state;
+                        if (!incoming) return;
+                        setAgentState((prev) => mergeStreamedAgentState(prev, incoming));
+                        if (!hasIsoEvaluationTimestamp(incoming)) {
+                            // snapshot.updated_at tracks the last tape tick, not the last
+                            // evaluation, so fetch the archived row for its ISO timestamp.
+                            void refreshTapeRef.current();
                         }
                     },
                     onBar: (data) => {
                         if (data.bar) {
+                            const bar = data.bar;
                             setBars((prev) =>
-                                mergeIncomingBar(
-                                    prev,
-                                    data.bar,
-                                    LIVE_TRADER_HISTORY_LIMITS[ticker],
-                                ),
+                                mergeIncomingBar(prev, bar, LIVE_TRADER_HISTORY_LIMITS[ticker]),
                             );
                         }
-                        if (data.technicals) {
-                            setAgentState((prev) =>
-                                prev ? { ...prev, technicals: data.technicals } : undefined,
-                            );
-                        }
+                        applyTechnicals(data.technicals, setAgentState);
                     },
-                    onAgentTurn: (agentState) => {
+                    onAgentTurn: (agentState, updatedAt) => {
+                        const hasEvaluationTimestamp =
+                            parseIsoTimestampMs(updatedAt) !== null ||
+                            hasIsoEvaluationTimestamp(agentState);
                         setAgentState((prev) =>
-                            prev ? { ...prev, ...agentState } : (agentState as LiveAgentState),
+                            mergeStreamedAgentState(prev, agentState, updatedAt),
                         );
+                        if (!hasEvaluationTimestamp) {
+                            void refreshTapeRef.current();
+                        }
                     },
                 });
             } catch {

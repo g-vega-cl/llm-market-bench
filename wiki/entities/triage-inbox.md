@@ -155,6 +155,10 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/features/home/api/fetch-live-trader-ledger.ts`:327-329 - broad `catch` returns `unavailable` without logging, contrary to the repo's never-swallow-exceptions rule (noticed 2026-12-26 during feat/trade-ledger-redesign; cold review finding, not reproduced).
 - [ ] [UNVERIFIED] `apps/web/src/features/home/api/fetch-live-trader-ledger.ts`:260-263 - malformed rows are silently dropped while `totalTrades` still counts them, so the UI can show an empty list with a nonzero total (noticed 2026-12-26 during feat/trade-ledger-redesign; cold review finding, not reproduced).
 
+- [ ] [UNVERIFIED] `apps/web/src/features/home/hooks/useLiveTapeStream.ts`:205-211,236-239 - pre-existing bare catches swallow refresh and initial-fetch failures without logging; the new snapshot re-anchor path invokes refresh more often (noticed 2026-12-26 during feat/next-eval-countdown; cold review finding, not reproduced).
+- [ ] [UNVERIFIED] `apps/web/src/features/home/hooks/useLiveTapeStream.ts`:186-190 - pre-existing blind `setAgentState(initialAgentState)` sync can revert newer streamed state if the parent prop identity changes with older data (noticed 2026-12-26 during feat/next-eval-countdown; cold review finding, not reproduced).
+- [ ] [UNVERIFIED] `apps/engine/trading/runner.py`:204-225 - live BTC `agent_turn` payload omits ISO timestamp fields, so the web anchors live turns from the SSE envelope `updated_at` (publish time) while SSR uses the archived row's `created_at` (noticed 2026-12-26 during feat/next-eval-countdown; web-only branch, engine payload contract not changed).
+
 ## Related
 
 - [[entities/verify-skill]]

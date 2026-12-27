@@ -11,6 +11,7 @@ import type {
     LiveTraderAsset,
     LiveTraderPortfolioSummary,
 } from '../api/fetch-intraday-tape';
+import { parseIsoTimestampMs } from '../api/live-agent-timestamp';
 import { useLiveTapeStream } from '../hooks/useLiveTapeStream';
 import { ConsolePortfolioStrip } from './ConsolePortfolioStrip';
 import {
@@ -51,7 +52,20 @@ export interface LiveAgentConsoleProps {
 
 type ActiveAgentTab = 'auto-go' | 'Jev';
 
-function formatCountdown(totalSec: number) {
+export const LIVE_TRADER_EVALUATION_INTERVAL_MS = 5 * 60 * 1000;
+const COUNTDOWN_REFRESH_RETRY_MS = 15_000;
+
+export function getNextEvaluationAtMs(
+    agentState: Pick<LiveAgentState, 'timestamp' | 'lastUpdated'>,
+): number | null {
+    const evaluatedAtMs =
+        parseIsoTimestampMs(agentState.timestamp) ?? parseIsoTimestampMs(agentState.lastUpdated);
+    if (evaluatedAtMs === null) return null;
+    return evaluatedAtMs + LIVE_TRADER_EVALUATION_INTERVAL_MS;
+}
+
+function formatCountdown(totalSec: number | null) {
+    if (totalSec === null) return '--:--';
     const mins = Math.floor(totalSec / 60);
     const secs = totalSec % 60;
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
@@ -79,7 +93,7 @@ function ConsoleHeaderRibbon({
     ticker: LiveTraderAsset;
     onTickerChange?: (ticker: LiveTraderAsset) => void;
     isMarketOpen: boolean;
-    countdownSeconds: number;
+    countdownSeconds: number | null;
     isStreaming?: boolean;
     isNavigating?: boolean;
 }) {
@@ -335,7 +349,9 @@ export function LiveAgentConsole({
     const turnTimestamp =
         rawTurnTimestamp && rawTurnTimestamp !== 'Unknown' ? rawTurnTimestamp : null;
 
-    const [countdownSeconds, setCountdownSeconds] = React.useState(285);
+    const [countdownSeconds, setCountdownSeconds] = React.useState<number | null>(null);
+    const lastRefreshAtRef = React.useRef(0);
+    const nextEvaluationAtMs = getNextEvaluationAtMs(currentAgentState);
     const [selectedAgent, setSelectedAgent] = React.useState<ActiveAgentTab>('auto-go');
     const hasJevStance = ticker === 'BTC/USD' && Boolean(currentAgentState.jevStance);
     const activeAgent: ActiveAgentTab = hasJevStance && selectedAgent === 'Jev' ? 'Jev' : 'auto-go';
@@ -349,18 +365,24 @@ export function LiveAgentConsole({
     );
 
     React.useEffect(() => {
-        if (!isMarketOpen) return;
-        const timer = setInterval(() => {
-            setCountdownSeconds((prev) => {
-                if (prev <= 1) {
-                    void refreshTape();
-                    return 300;
-                }
-                return prev - 1;
-            });
-        }, 1000);
+        lastRefreshAtRef.current = 0;
+        if (!isMarketOpen || nextEvaluationAtMs === null) {
+            setCountdownSeconds(null);
+            return;
+        }
+        const updateCountdown = () => {
+            const now = Date.now();
+            const remaining = Math.max(0, Math.ceil((nextEvaluationAtMs - now) / 1000));
+            setCountdownSeconds(remaining);
+            if (remaining === 0 && now - lastRefreshAtRef.current >= COUNTDOWN_REFRESH_RETRY_MS) {
+                lastRefreshAtRef.current = now;
+                void refreshTape();
+            }
+        };
+        updateCountdown();
+        const timer = setInterval(updateCountdown, 1000);
         return () => clearInterval(timer);
-    }, [isMarketOpen, refreshTape]);
+    }, [isMarketOpen, nextEvaluationAtMs, refreshTape]);
 
     return (
         <div data-testid="live-agent-console" className="flex flex-col gap-4 min-w-0 w-full">

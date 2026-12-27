@@ -200,7 +200,7 @@ describe('useLiveTapeStream', () => {
         expect(result.current.agentState?.technicals?.vwap).toBe(581.5);
         expect(result.current.agentState?.technicals?.trend).toBe('BULLISH');
 
-        // 2. Emit agent_turn
+        // 2. Emit agent_turn with the server event timestamp
         await act(async () => {
             es.emit('agent_turn', {
                 agent_state: {
@@ -210,12 +210,105 @@ describe('useLiveTapeStream', () => {
                     marketDirection: 'BULLISH',
                     lastUpdated: '16:02 ET',
                 },
+                updated_at: '2026-10-30T16:02:05.000Z',
             });
         });
 
         expect(result.current.agentState?.action).toBe('BUY');
         expect(result.current.agentState?.conviction).toBe(85);
         expect(result.current.agentState?.thought).toBe('Strong surge above VWAP');
+        expect(result.current.agentState?.timestamp).toBe('2026-10-30T16:02:05.000Z');
+
+        // 3. A newer snapshot seed with an ISO lastUpdated anchors the timestamp
+        await act(async () => {
+            es.emit('snapshot', {
+                agent_state: {
+                    action: 'HOLD',
+                    conviction: 55,
+                    thought: 'Seeded from archive',
+                    marketDirection: 'NEUTRAL',
+                    lastUpdated: '2026-10-30T16:05:00.000Z',
+                },
+            });
+        });
+
+        expect(result.current.agentState?.timestamp).toBe('2026-10-30T16:05:00.000Z');
+
+        // 4. An out-of-order older snapshot must not rewind the timestamp
+        await act(async () => {
+            es.emit('snapshot', {
+                agent_state: {
+                    action: 'SELL',
+                    conviction: 70,
+                    thought: 'Stale snapshot',
+                    marketDirection: 'BEARISH',
+                    lastUpdated: '2026-10-30T15:00:00.000Z',
+                },
+            });
+        });
+
+        expect(result.current.agentState?.timestamp).toBe('2026-10-30T16:05:00.000Z');
+        expect(result.current.agentState?.action).toBe('HOLD');
+        expect(result.current.agentState?.conviction).toBe(55);
+        expect(result.current.agentState?.thought).toBe('Seeded from archive');
+        expect(result.current.agentState?.marketDirection).toBe('NEUTRAL');
+    });
+
+    it('refreshes the archived row when a live snapshot lacks an ISO evaluation timestamp', async () => {
+        const initialBars = [
+            {
+                time: '2026-12-27T04:24:00Z',
+                open: 100,
+                high: 101,
+                low: 99,
+                close: 100.5,
+                volume: 10,
+            },
+        ];
+        const oldState = {
+            action: 'HOLD' as const,
+            conviction: 50,
+            thought: 'Old turn',
+            marketDirection: 'NEUTRAL' as const,
+            timestamp: '2026-12-27T04:20:00.000Z',
+        };
+        const refreshedState = {
+            ...oldState,
+            thought: 'Fresh archived turn',
+            timestamp: '2026-12-27T04:29:10.000Z',
+        };
+        vi.mocked(fetchLiveIntradayTape).mockResolvedValueOnce({
+            bars: initialBars,
+            agentState: refreshedState,
+            isMarketOpen: true,
+        });
+
+        const { result } = renderHook(() =>
+            useLiveTapeStream({
+                initialBars,
+                initialAgentState: oldState,
+                isMarketOpen: true,
+            }),
+        );
+        const es = MockEventSource.instances[0];
+
+        await act(async () => {
+            es.emit('snapshot', {
+                agent_state: {
+                    action: 'BUY',
+                    conviction: 70,
+                    thought: 'Live payload without ISO timestamp',
+                    marketDirection: 'BULLISH',
+                    lastUpdated: '11:29 PM ET',
+                },
+            });
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(fetchLiveIntradayTape).toHaveBeenCalledTimes(1);
+        expect(result.current.agentState?.timestamp).toBe('2026-12-27T04:29:10.000Z');
+        expect(result.current.agentState?.thought).toBe('Fresh archived turn');
     });
 
     it('disconnects EventSource on visibilitychange hidden to save battery and reconnects on visible', async () => {

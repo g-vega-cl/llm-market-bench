@@ -396,4 +396,226 @@ describe('LiveAgentConsole', () => {
         expect(screen.queryByTestId('stance-probabilities')).not.toBeInTheDocument();
         expect(screen.getByTestId('active-agent-stance')).toHaveTextContent('Live Desk Portfolio');
     });
+
+    it('anchors the evaluation countdown to the latest evaluation timestamp on reload', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-27T04:26:00.000Z'));
+        try {
+            const state = {
+                ...btcState,
+                timestamp: '2026-12-27T04:24:04.000Z',
+            };
+            const first = render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={state}
+                    isMarketOpen={true}
+                />,
+            );
+            expect(screen.getByText('Next evaluation in 03:04')).toBeInTheDocument();
+
+            act(() => {
+                vi.advanceTimersByTime(61000);
+            });
+            expect(screen.getByText('Next evaluation in 02:03')).toBeInTheDocument();
+            first.unmount();
+
+            render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={state}
+                    isMarketOpen={true}
+                />,
+            );
+            expect(screen.getByText('Next evaluation in 02:03')).toBeInTheDocument();
+            expect(screen.queryByText('Next evaluation in 04:45')).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('falls back to an ISO lastUpdated and reports an unknown countdown honestly', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-27T04:26:00.000Z'));
+        try {
+            const isoSeed = {
+                ...btcState,
+                timestamp: undefined,
+                lastUpdated: '2026-12-27T04:24:04.000Z',
+            };
+            const view = render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={isoSeed}
+                    isMarketOpen={true}
+                />,
+            );
+            expect(screen.getByText('Next evaluation in 03:04')).toBeInTheDocument();
+            view.unmount();
+
+            render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={mockAgentState}
+                    isMarketOpen={true}
+                />,
+            );
+            expect(screen.getByText('Next evaluation in --:--')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('refreshes once at the target and throttles retries until a new turn arrives', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-27T04:26:00.000Z'));
+        const mockFetch = vi.mocked(fetchLiveIntradayTape);
+        mockFetch.mockClear();
+        try {
+            render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={{ ...btcState, timestamp: '2026-12-27T04:24:04.000Z' }}
+                    isMarketOpen={true}
+                />,
+            );
+            expect(mockFetch).not.toHaveBeenCalled();
+
+            await act(async () => {
+                vi.advanceTimersByTime(184000);
+                await Promise.resolve();
+            });
+            expect(screen.getByText('Next evaluation in 00:00')).toBeInTheDocument();
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+
+            await act(async () => {
+                vi.advanceTimersByTime(5000);
+                await Promise.resolve();
+            });
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+
+            await act(async () => {
+                vi.advanceTimersByTime(10000);
+                await Promise.resolve();
+            });
+            expect(mockFetch).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('re-anchors and resets retry throttling when a refresh returns a newer turn', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-27T04:26:00.000Z'));
+        const mockFetch = vi.mocked(fetchLiveIntradayTape);
+        mockFetch.mockClear();
+        mockFetch.mockResolvedValueOnce({
+            bars: mockBars,
+            agentState: { ...btcState, timestamp: '2026-12-27T04:29:04.000Z' },
+            isMarketOpen: true,
+        });
+        try {
+            render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={{ ...btcState, timestamp: '2026-12-27T04:24:04.000Z' }}
+                    isMarketOpen={true}
+                />,
+            );
+            await act(async () => {
+                vi.advanceTimersByTime(184000);
+                await Promise.resolve();
+            });
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+            expect(screen.getByText('Next evaluation in 05:00')).toBeInTheDocument();
+
+            await act(async () => {
+                vi.advanceTimersByTime(15000);
+                await Promise.resolve();
+            });
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+            expect(screen.getByText('Next evaluation in 04:45')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('re-anchors from the SSE agent_turn updated_at, not client receipt time', async () => {
+        class FakeEventSource {
+            static instances: FakeEventSource[] = [];
+            onopen: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            listeners: Record<string, ((e: MessageEvent) => void)[]> = {};
+            addEventListener(type: string, handler: (e: MessageEvent) => void) {
+                if (!this.listeners[type]) this.listeners[type] = [];
+                this.listeners[type].push(handler);
+            }
+            emit(type: string, data: unknown) {
+                const msg = new MessageEvent(type, { data: JSON.stringify(data) });
+                for (const handler of this.listeners[type] ?? []) handler(msg);
+            }
+            close() {}
+            constructor() {
+                FakeEventSource.instances.push(this);
+            }
+        }
+        vi.stubGlobal('EventSource', FakeEventSource);
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-27T04:30:30.000Z'));
+        const mockFetch = vi.mocked(fetchLiveIntradayTape);
+        mockFetch.mockClear();
+        try {
+            render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={{ ...btcState, timestamp: '2026-12-27T04:24:04.000Z' }}
+                    isMarketOpen={true}
+                />,
+            );
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(screen.getByText('Next evaluation in 00:00')).toBeInTheDocument();
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+
+            act(() => {
+                FakeEventSource.instances[0]?.emit('agent_turn', {
+                    agent_state: {
+                        action: 'HOLD',
+                        conviction: 62,
+                        thought: 'Delayed but timestamped turn',
+                        marketDirection: 'NEUTRAL',
+                        lastUpdated: '11:29 PM ET',
+                    },
+                    updated_at: '2026-12-27T04:29:04.000Z',
+                });
+            });
+
+            // 04:29:04 + 5m = 04:34:04, so 3:34 remains at 04:30:30 (not 5:00 from receipt time)
+            expect(screen.getByText('Next evaluation in 03:34')).toBeInTheDocument();
+
+            await act(async () => {
+                vi.advanceTimersByTime(15000);
+                await Promise.resolve();
+            });
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+
+            await act(async () => {
+                vi.advanceTimersByTime(199000);
+                await Promise.resolve();
+            });
+            expect(screen.getByText('Next evaluation in 00:00')).toBeInTheDocument();
+            expect(mockFetch).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        }
+    });
 });

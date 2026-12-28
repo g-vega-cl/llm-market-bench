@@ -222,6 +222,11 @@ FRED_CACHE_TTL_HOURS = int(os.getenv("FRED_CACHE_TTL_HOURS", 12))
 # enforced in code (see ingest/monid_news.py).
 MONID_API_KEY = os.getenv("MONID_API_KEY", "")
 
+# --- Treg free-tier X catalyst lane ---
+# Presence of the team token is the enable switch; the lane only calls the literal
+# `treg.x.search.posts:free` job with a $0 route cap (see ingest/treg_news.py).
+TREG_TOKEN = os.getenv("TREG_TOKEN", "")
+
 # --- Self-hosted Firecrawl (workstation) ---
 FIRECRAWL_BASE_URL = os.getenv("FIRECRAWL_BASE_URL", "").rstrip("/")
 

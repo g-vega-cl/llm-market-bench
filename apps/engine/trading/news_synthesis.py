@@ -15,6 +15,7 @@ from core.config import logger
 from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from ingest.firecrawl_bodies import EXCERPT_CHARS, fetch_body_excerpts
 from ingest.monid_news import run_monid_stage
+from ingest.treg_news import run_treg_stage
 from trading.intraday_portfolio import LIVE_TRADER_OWNER_ID
 from trading.live_intraday_agent import DEFAULT_CHEAP_PROXY_URL, DEFAULT_STRATA_URL
 from trading.tape_stream import TapeBroadcaster
@@ -169,6 +170,7 @@ async def run_news_synthesis_worker_loop_impl(
     async with httpx.AsyncClient(timeout=90.0) as http_client:
         while True:
             await run_monid_stage(broadcaster, interval_seconds)
+            await run_treg_stage(broadcaster, interval_seconds)
             try:
                 if sb_client:
                     summary = await asyncio.wait_for(

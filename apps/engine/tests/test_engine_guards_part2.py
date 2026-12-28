@@ -483,6 +483,7 @@ async def test_news_synthesis_loop_times_out_hung_synthesize():
 
     with (
         patch("trading.news_synthesis.run_monid_stage", new_callable=AsyncMock),
+        patch("trading.news_synthesis.run_treg_stage", new_callable=AsyncMock),
         pytest.raises(asyncio.CancelledError),
     ):
         await ns.run_news_synthesis_worker_loop_impl(

@@ -91,6 +91,48 @@ export function isUnattributableBrowserException(event: CaptureResult | null | u
     });
 }
 
+const FAILED_TO_FETCH_VALUE = /^failed to fetch$/i;
+const SERVER_FN_BOUNDARY_SOURCE = 'DefaultCatchBoundary';
+const LIVE_TRADER_ROUTE_ID = '/live-trader';
+
+/**
+ * Client-side aborts of TanStack server-function fetches on the live-trader loader.
+ *
+ * Route loaders abort in-flight serverFn requests when a navigation is
+ * superseded (mobile app switches, rapid filter taps). The browser reports
+ * `TypeError: Failed to fetch`, which says nothing about an actual outage.
+ *
+ * posthog-js runs `before_send` before symbolication: raw browser stack frames
+ * only carry minified function names (e.g. `I$`) and bundle URLs, and never
+ * contain `serverFnFetcher` or `resolved_name`. The reliable production signal
+ * is the error-boundary capture contract in `DefaultCatchBoundary`: errored
+ * `/live-trader` loader requests are captured with `source: 'DefaultCatchBoundary'`
+ * and `route_id: '/live-trader'`.
+ *
+ * Only drop events matching that boundary contract where every chained exception
+ * is the exact TypeError with raw stack frames, so real network failures from
+ * other routes/application code and chained application errors still ship.
+ */
+export function isRouterServerFnAbort(event: CaptureResult | null | undefined): boolean {
+    if (!event || event.event !== '$exception' || !event.properties) return false;
+    const props = event.properties;
+    if (props.source !== SERVER_FN_BOUNDARY_SOURCE) return false;
+    if (props.route_id !== LIVE_TRADER_ROUTE_ID) return false;
+    const list = props.$exception_list;
+    if (!Array.isArray(list) || list.length === 0) return false;
+
+    return list.every((item) => {
+        if (!item || typeof item !== 'object') return false;
+        const entry = item as { type?: unknown; value?: unknown; stacktrace?: unknown };
+        if (entry.type !== 'TypeError') return false;
+        if (typeof entry.value !== 'string' || !FAILED_TO_FETCH_VALUE.test(entry.value)) {
+            return false;
+        }
+        const stacktrace = entry.stacktrace as { frames?: unknown } | undefined;
+        return Array.isArray(stacktrace?.frames) && stacktrace.frames.length > 0;
+    });
+}
+
 const CHUNK_RELOAD_TS_KEY = 'benchify:last_chunk_reload_ts';
 const CHUNK_RELOAD_WINDOW_MS = 60_000;
 
@@ -167,6 +209,10 @@ export function posthogBeforeSend(event: CaptureResult | null | undefined): Capt
     }
 
     if (isUnattributableBrowserException(event)) {
+        return null;
+    }
+
+    if (isRouterServerFnAbort(event)) {
         return null;
     }
 

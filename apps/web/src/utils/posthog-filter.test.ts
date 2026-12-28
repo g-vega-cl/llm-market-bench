@@ -2,6 +2,7 @@ import type { CaptureResult } from 'posthog-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
     isCefSharpScannerException,
+    isRouterServerFnAbort,
     isUnattributableBrowserException,
     posthogBeforeSend,
 } from './posthog-filter';
@@ -308,5 +309,116 @@ describe('posthog-filter unattributable browser exceptions', () => {
 
         expect(isUnattributableBrowserException(event)).toBe(false);
         expect(posthogBeforeSend(event)).toEqual(event);
+    });
+});
+
+describe('posthog-filter router server-fn aborts', () => {
+    // Mirrors a real raw client-side PostHog event: before_send runs before
+    // symbolication, so frames carry minified function names and bundle URLs
+    // only. The reliable signal is the DefaultCatchBoundary capture metadata.
+    const rawFrames = [
+        {
+            platform: 'web:javascript',
+            filename: 'https://benchify.dev/assets/index-CzXXulFN.js',
+            function: 'I$',
+            in_app: true,
+            lineno: 12,
+            colno: 29853,
+        },
+        {
+            platform: 'web:javascript',
+            filename: 'https://benchify.dev/assets/index-CzXXulFN.js',
+            function: 'async loader',
+            in_app: true,
+            lineno: 59,
+            colno: 106015,
+        },
+        {
+            platform: 'web:javascript',
+            filename: 'https://benchify.dev/assets/index-CzXXulFN.js',
+            function: 'async jT',
+            in_app: true,
+            lineno: 12,
+            colno: 71962,
+        },
+    ];
+
+    const abortEntry = (overrides: { type?: string; value?: string; mechanism?: string } = {}) => ({
+        type: overrides.type ?? 'TypeError',
+        value: overrides.value ?? 'Failed to fetch',
+        mechanism: {
+            handled: true,
+            synthetic: false,
+            type: overrides.mechanism ?? 'generic',
+        },
+        stacktrace: {
+            frames: rawFrames,
+        },
+    });
+
+    const boundaryEvent = (
+        list: unknown[],
+        properties: Record<string, unknown> = {},
+    ): CaptureResult => ({
+        uuid: 'server-fn-abort',
+        event: '$exception',
+        properties: {
+            $exception_level: 'error',
+            source: 'DefaultCatchBoundary',
+            is_root: false,
+            pathname: '/live-trader',
+            route_id: '/live-trader',
+            $exception_list: list,
+            ...properties,
+        },
+    });
+
+    it('drops a client-aborted serverFn TypeError: Failed to fetch with raw minified frames', () => {
+        const event = boundaryEvent([abortEntry()]);
+
+        expect(isRouterServerFnAbort(event)).toBe(true);
+        expect(posthogBeforeSend(event)).toBeNull();
+    });
+
+    it('drops the onconsole duplicate of the same abort', () => {
+        const event = boundaryEvent([abortEntry({ mechanism: 'onconsole' })]);
+
+        expect(isRouterServerFnAbort(event)).toBe(true);
+        expect(posthogBeforeSend(event)).toBeNull();
+    });
+
+    it('keeps a genuine Failed to fetch from another route or application code', () => {
+        const otherRoute = boundaryEvent([abortEntry()], {
+            pathname: '/portfolios',
+            route_id: '/portfolios',
+        });
+        const notBoundaryCaptured = boundaryEvent([abortEntry()], {
+            source: undefined,
+        });
+
+        expect(isRouterServerFnAbort(otherRoute)).toBe(false);
+        expect(posthogBeforeSend(otherRoute)).toEqual(otherRoute);
+        expect(isRouterServerFnAbort(notBoundaryCaptured)).toBe(false);
+        expect(posthogBeforeSend(notBoundaryCaptured)).toEqual(notBoundaryCaptured);
+    });
+
+    it('keeps a serverFn abort chained with a real error', () => {
+        const event = boundaryEvent([
+            abortEntry(),
+            { type: 'Error', value: 'Unexpected ledger payload shape' },
+        ]);
+
+        expect(isRouterServerFnAbort(event)).toBe(false);
+        expect(posthogBeforeSend(event)).toEqual(event);
+    });
+
+    it('keeps non-TypeError failures and entries without stack frames', () => {
+        const nonTypeError = boundaryEvent([abortEntry({ type: 'Error' })]);
+        const frameless = boundaryEvent([{ type: 'TypeError', value: 'Failed to fetch' }]);
+
+        expect(isRouterServerFnAbort(nonTypeError)).toBe(false);
+        expect(posthogBeforeSend(nonTypeError)).toEqual(nonTypeError);
+        expect(isRouterServerFnAbort(frameless)).toBe(false);
+        expect(posthogBeforeSend(frameless)).toEqual(frameless);
     });
 });

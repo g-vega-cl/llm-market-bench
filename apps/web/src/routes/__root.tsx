@@ -6,19 +6,25 @@ import {
     HeadContent,
     Link,
     Outlet,
+    rootRouteId,
     Scripts,
     useRouter,
 } from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
-import { createServerFn } from '@tanstack/react-start';
+import { createIsomorphicFn, createServerFn } from '@tanstack/react-start';
 import type { PostHog } from 'posthog-js';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { DefaultCatchBoundary } from '~/components/ui/DefaultCatchBoundary';
 import { NotFound } from '~/components/ui/NotFound';
 import { SiteFooter } from '~/features/legal/SiteFooter';
-import { getAuthServerClient, getPublicAuthConfig } from '~/lib/auth';
-import { setRuntimeAuthConfig } from '~/lib/auth-client';
-import { getPublicArchiveDbConfig, setRuntimeArchiveDbConfig } from '~/lib/db';
+import { getAuthServerClient } from '~/lib/auth';
+import {
+    applyRuntimePublicConfig,
+    getClientPublicConfig,
+    PUBLIC_CONFIG_SCRIPT_ID,
+    type PublicRuntimeConfig,
+    serializePublicConfig,
+} from '~/lib/public-config';
 import { QueryClientProviderWrapper } from '~/lib/query-client';
 import { canonicalUrl, seo } from '~/lib/seo';
 import { consumePendingGoogleAuth } from '~/shared/auth/pending-auth';
@@ -27,6 +33,7 @@ import { warmRouteChunks } from '~/utils/route-warmup';
 import appCss from '../styles/app.css?url';
 
 if (typeof window !== 'undefined') {
+    applyRuntimePublicConfig(getClientPublicConfig());
     window.addEventListener('unhandledrejection', (event) => {
         const reason = event?.reason;
         const text =
@@ -55,40 +62,24 @@ export type AuthUser = {
     email: string;
 };
 
-export type PublicRuntimeConfig = {
-    archiveDbUrl: string;
-    archiveDbAnonKey: string;
-    authUrl: string;
-    authAnonKey: string;
-    posthogProjectToken: string;
-    posthogHost: string;
-};
+export type { PublicRuntimeConfig };
 
 const fetchRootContext = createServerFn({ method: 'GET' }).handler(
-    async (): Promise<{ user: AuthUser | null; publicConfig: PublicRuntimeConfig }> => {
-        const archiveConfig = getPublicArchiveDbConfig();
-        const authConfig = getPublicAuthConfig();
-        const publicConfig: PublicRuntimeConfig = {
-            archiveDbUrl: archiveConfig.url,
-            archiveDbAnonKey: archiveConfig.anonKey,
-            authUrl: authConfig.url,
-            authAnonKey: authConfig.anonKey,
-            posthogProjectToken:
-                process.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN ||
-                process.env.PUBLIC_POSTHOG_PROJECT_TOKEN ||
-                '',
-            posthogHost:
-                process.env.VITE_PUBLIC_POSTHOG_HOST ||
-                process.env.PUBLIC_POSTHOG_HOST ||
-                'https://us.i.posthog.com',
-        };
-
+    async (): Promise<{ user: AuthUser | null; degraded: boolean }> => {
         try {
             const authClient = getAuthServerClient();
             const { data, error } = await authClient.auth.getUser();
 
-            if (error || !data?.user?.id || !data?.user?.email) {
-                return { user: null, publicConfig };
+            if (error) {
+                if (error.name === 'AuthSessionMissingError') {
+                    return { user: null, degraded: false };
+                }
+                console.warn('[fetchUser] Auth lookup failed; defaulting to guest:', error);
+                return { user: null, degraded: true };
+            }
+
+            if (!data?.user?.id || !data?.user?.email) {
+                return { user: null, degraded: false };
             }
 
             return {
@@ -96,29 +87,50 @@ const fetchRootContext = createServerFn({ method: 'GET' }).handler(
                     id: data.user.id,
                     email: data.user.email,
                 },
-                publicConfig,
+                degraded: false,
             };
         } catch (err) {
             console.warn('[fetchUser] Failed to resolve auth user; defaulting to guest:', err);
-            return { user: null, publicConfig };
+            return { user: null, degraded: true };
         }
     },
 );
 
-function hydrateBrowserPublicConfig(publicConfig?: PublicRuntimeConfig) {
-    if (typeof window === 'undefined' || !publicConfig) return;
-    setRuntimeArchiveDbConfig({
-        url: publicConfig.archiveDbUrl,
-        anonKey: publicConfig.archiveDbAnonKey,
-    });
-    setRuntimeAuthConfig({
-        url: publicConfig.authUrl,
-        anonKey: publicConfig.authAnonKey,
-    });
+const resolvePublicConfig = createIsomorphicFn()
+    .server(async () => (await import('../lib/public-config.server')).getServerPublicConfig())
+    .client(() => getClientPublicConfig());
+
+let clientRootContext: { user: AuthUser | null } | null = null;
+
+export function getCachedRootContext(): { user: AuthUser | null } | null {
+    return clientRootContext;
 }
 
-type RootContextValue = { user: AuthUser | null; publicConfig: PublicRuntimeConfig };
-let clientRootContext: RootContextValue | null = null;
+export type RootContextResult = { user: AuthUser | null; degraded: boolean };
+
+export async function resolveRootContext(
+    fetchRoot: () => Promise<RootContextResult>,
+): Promise<RootContextResult> {
+    try {
+        const resolved = await fetchRoot();
+        return {
+            user: resolved?.user ?? null,
+            degraded: resolved?.degraded === true,
+        };
+    } catch (err) {
+        console.warn('[root beforeLoad] Failed to resolve auth user; defaulting to guest:', err);
+        return { user: null, degraded: true };
+    }
+}
+
+export function shouldResetRootContext<TMatch extends { routeId: string }>(
+    opts: { filter?: (match: TMatch) => boolean } | undefined,
+    matches: ReadonlyArray<TMatch>,
+): boolean {
+    if (!opts?.filter) return true;
+    const rootMatch = matches.find((match) => match.routeId === rootRouteId);
+    return !rootMatch || opts.filter(rootMatch);
+}
 
 /**
  * Silent no-op PostHog client passed when no project token is configured so
@@ -144,17 +156,28 @@ const NOOP_POSTHOG_CLIENT = {
 
 export const Route = createRootRoute({
     beforeLoad: async () => {
-        // beforeLoad re-runs on every search navigation. Reuse the root context
-        // hydrated on the page load instead of paying a server round trip for
-        // every SPY/BTC or ledger page click; RootDocument clears this cache
-        // whenever router.invalidate() runs so logout/auth changes refetch.
+        const publicConfig = await resolvePublicConfig();
+        // beforeLoad re-runs on every search navigation and leaf-scoped
+        // invalidation. Reuse the client user resolved during hydration or the
+        // last full navigation instead of paying a server round trip; a failed
+        // lookup degrades to guest and is retried on the next navigation.
         if (typeof window !== 'undefined' && clientRootContext) {
-            return { ...clientRootContext };
+            return {
+                user: clientRootContext.user,
+                publicConfig,
+                rootContextDegraded: false,
+            };
         }
-        const rootContext = await fetchRootContext();
-        hydrateBrowserPublicConfig(rootContext.publicConfig);
-        if (typeof window !== 'undefined') clientRootContext = rootContext;
-        return rootContext;
+        const resolved = await resolveRootContext(fetchRootContext);
+        const context = {
+            user: resolved.user,
+            publicConfig,
+            rootContextDegraded: resolved.degraded,
+        };
+        if (typeof window !== 'undefined' && !resolved.degraded) {
+            clientRootContext = { user: resolved.user };
+        }
+        return context;
     },
     head: () => ({
         meta: [
@@ -403,20 +426,29 @@ export function PostHogAuthSync({ user: userProp }: { user?: AuthUser | null } =
 
 export function RootDocument({ children }: { children: ReactNode }) {
     const context = Route.useRouteContext() as
-        | { user?: AuthUser | null; publicConfig?: PublicRuntimeConfig }
+        | {
+              user?: AuthUser | null;
+              publicConfig?: PublicRuntimeConfig;
+              rootContextDegraded?: boolean;
+          }
         | undefined;
     const user = context?.user;
     const publicConfig = context?.publicConfig;
     useEffect(() => {
-        if (typeof window !== 'undefined' && publicConfig) {
-            clientRootContext = { user: user ?? null, publicConfig };
+        if (typeof window === 'undefined' || !context) return;
+        if (context.rootContextDegraded) {
+            clientRootContext = null;
+        } else {
+            clientRootContext = { user: user ?? null };
         }
-    }, [user, publicConfig]);
+    }, [context, user]);
     const router = useRouter();
     useEffect(() => {
         const originalInvalidate = router.invalidate;
         const wrappedInvalidate: typeof router.invalidate = (opts) => {
-            clientRootContext = null;
+            if (shouldResetRootContext(opts, router.state.matches)) {
+                clientRootContext = null;
+            }
             return originalInvalidate(opts);
         };
         router.invalidate = wrappedInvalidate;
@@ -428,7 +460,7 @@ export function RootDocument({ children }: { children: ReactNode }) {
     }, [router]);
     const canonical = canonicalUrl(router.state.location.pathname);
 
-    hydrateBrowserPublicConfig(publicConfig);
+    applyRuntimePublicConfig(publicConfig);
 
     const posthogApiKey =
         import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN ||
@@ -499,6 +531,14 @@ export function RootDocument({ children }: { children: ReactNode }) {
         <html lang="en">
             <head>
                 <HeadContent />
+                {publicConfig ? (
+                    <script
+                        id={PUBLIC_CONFIG_SCRIPT_ID}
+                        type="application/json"
+                        // biome-ignore lint/security/noDangerouslySetInnerHtml: escaped public runtime config JSON
+                        dangerouslySetInnerHTML={{ __html: serializePublicConfig(publicConfig) }}
+                    />
+                ) : null}
                 <link rel="canonical" href={canonical} />
                 <meta property="og:url" content={canonical} />
                 <link rel="preconnect" href="https://fonts.googleapis.com" />

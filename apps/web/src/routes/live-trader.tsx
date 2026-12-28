@@ -63,6 +63,21 @@ export interface LiveTraderSearch {
     filter?: LiveTraderLedgerFilterParam;
 }
 
+export const LIVE_TRADER_ROUTE_ID = '/live-trader';
+
+/**
+ * Focus refresh should only refetch the live-trader loader. Invalidating the
+ * whole router would also re-run the root beforeLoad (auth RPC) and enable
+ * unrelated route work during mobile app switches.
+ */
+export function invalidateLiveTraderRoute(router: {
+    invalidate: (opts?: { filter?: (match: { routeId: string }) => boolean }) => unknown;
+}): unknown {
+    return router.invalidate({
+        filter: (match) => match.routeId === LIVE_TRADER_ROUTE_ID,
+    });
+}
+
 export function validateLiveTraderSearch(search: Record<string, unknown>): LiveTraderSearch {
     const raw = typeof search.asset === 'string' ? search.asset.toLowerCase() : undefined;
     const page = normalizeLedgerPage(search.page);
@@ -207,7 +222,7 @@ export function RouteComponent() {
 
     useWindowFocusRefresh({
         onRefresh: () => {
-            router.invalidate();
+            invalidateLiveTraderRoute(router);
         },
         posthog,
     });

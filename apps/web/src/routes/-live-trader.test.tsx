@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+    invalidateLiveTraderRoute,
     type LiveTraderSearch,
     Route,
     RouteComponent,
@@ -194,6 +195,18 @@ describe('Live Trader route handlers', () => {
         const next = options.search({ asset: 'btc', filter: 'exits', page: 3 });
         expect(next.page).toBeUndefined();
         expect(next.filter).toBe('exits');
+    });
+});
+
+describe('invalidateLiveTraderRoute', () => {
+    it('invalidates only the live-trader match and leaves the root match untouched', () => {
+        const invalidate = vi.fn();
+        invalidateLiveTraderRoute({ invalidate });
+
+        expect(invalidate).toHaveBeenCalledTimes(1);
+        const opts = invalidate.mock.calls[0]?.[0];
+        expect(opts.filter({ routeId: '/live-trader' })).toBe(true);
+        expect(opts.filter({ routeId: '__root__' })).toBe(false);
     });
 });
 

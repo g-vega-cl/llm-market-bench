@@ -16,6 +16,11 @@ const mockGetAuthServerClient = vi.hoisted(() =>
 );
 
 vi.mock('@tanstack/react-start', () => ({
+    createIsomorphicFn: () => ({
+        server: () => ({
+            client: (clientFn: () => unknown) => clientFn,
+        }),
+    }),
     createServerFn: () => {
         const chain = {
             validator: () => chain,

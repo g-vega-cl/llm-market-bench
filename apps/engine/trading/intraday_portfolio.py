@@ -133,16 +133,17 @@ def compute_intraday_trade_sizing(
                 short_val,
                 f"Auto-covering short and sizing up to {pct_label}% long",
             )
-        if current_val >= target_dollars:
+        if held_qty > 0:
+            unit_label = f"{held_qty:.6f} units" if fractional else f"{held_qty} shares"
             return _sizing_result(
                 "HOLD",
                 zero_qty,
                 total_equity,
                 target_dollars,
                 current_val,
-                f"Holding value (${current_val:.2f}) is already at or above {pct_label}% target (${target_dollars:.2f})",
+                f"Already long ({unit_label}, ${current_val:.2f}); no top-ups while positioned",
             )
-        budget = min(target_dollars - current_val, max(0.0, float(cash_balance)))
+        budget = min(target_dollars, max(0.0, float(cash_balance)))
         qty = _size_units_for_dollars(budget, current_price, fractional)
         if qty > 0:
             unit_label = f"{qty:.6f} units" if fractional else f"{qty} shares"
@@ -154,11 +155,7 @@ def compute_intraday_trade_sizing(
                 current_val,
                 f"Sizing up to {pct_label}% target equity ({unit_label} @ ${current_price:,.2f})",
             )
-        reason = (
-            "Target allocation reached or gap below minimum order size"
-            if fractional
-            else "Target 25% allocation reached or insufficient cash for 1 share"
-        )
+        reason = "Order size below minimum fractional order size" if fractional else "Insufficient cash for 1 share"
         return _sizing_result("HOLD", zero_qty, total_equity, target_dollars, current_val, reason)
 
     if action_clean == "SELL":
@@ -186,17 +183,17 @@ def compute_intraday_trade_sizing(
                 current_val,
                 f"Auto-flattening long and sizing up to {pct_label}% short",
             )
-        if short_val >= target_dollars:
+        if short_qty > 0:
+            unit_label = f"{short_qty:.6f} units" if fractional else f"{short_qty} shares"
             return _sizing_result(
                 "HOLD",
                 zero_qty,
                 total_equity,
                 target_dollars,
                 short_val,
-                f"Short exposure (${short_val:.2f}) is already at or above {pct_label}% target (${target_dollars:.2f})",
+                f"Already short ({unit_label}, ${short_val:.2f}); no top-ups while positioned",
             )
-        deployable_cash = max(0.0, float(cash_balance) - short_qty * (short_entry_price or current_price))
-        budget = min(target_dollars - short_val, deployable_cash)
+        budget = min(target_dollars, max(0.0, float(cash_balance)))
         qty = _size_units_for_dollars(budget, current_price, fractional)
         if qty > 0:
             unit_label = f"{qty:.6f} units" if fractional else f"{qty} shares"
@@ -214,7 +211,7 @@ def compute_intraday_trade_sizing(
             total_equity,
             target_dollars,
             short_val,
-            "Target short allocation reached or gap below minimum order size",
+            "Order size below minimum fractional order size" if fractional else "Insufficient cash for 1 share",
         )
 
     if action_clean == "COVER":

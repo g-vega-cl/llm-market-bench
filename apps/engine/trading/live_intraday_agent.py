@@ -174,8 +174,9 @@ async def execute_intraday_agent_step(
 
     started = time.monotonic()
     strategy_line = (
-        "- Target Strategy: BUY targets +25% long (auto-covers any short); SELL liquidates 100% long; "
-        "SHORT targets -25% short (auto-flattens any long); COVER closes 100% short; HOLD maintains."
+        "- Target Strategy: BUY opens +25% long when flat or short (auto-covers any short; no top-ups while long); "
+        "SELL liquidates 100% long; SHORT opens -25% short when flat or long (auto-flattens any long; no top-ups while short); "
+        "COVER closes 100% short; HOLD maintains."
     )
     try:
         portfolio_rec = get_or_create_live_trader_portfolio(sb)

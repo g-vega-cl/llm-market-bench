@@ -470,3 +470,71 @@ async def test_execute_short_while_long_aborts_if_flatten_rpc_returns_empty_payl
     assert summary["position_shares"] == 5
     assert [name for name, _ in state["rpc_calls"]] == ["execute_portfolio_trade"]
     broker.submit_market_order.assert_not_awaited()
+
+
+def test_compute_trade_sizing_short_while_already_short_below_cap_holds():
+    """SHORT while already holding a smaller short position returns HOLD (no drift top-up)."""
+    spy_partial_short = compute_intraday_trade_sizing(
+        cash_balance=10000.0,
+        current_shares=0,
+        current_price=500.0,
+        action="SHORT",
+        short_shares=2,  # $1,000 short, well below 25% ($2,500)
+        short_entry_price=500.0,
+    )
+    assert spy_partial_short["signal"] == "HOLD"
+    assert spy_partial_short["shares"] == 0
+    assert "Already short" in spy_partial_short["reason"]
+
+    # Reproduces live-btc-jev dust top-up: BTC drops from $49,055 to $48,620
+    btc_drift_short = compute_intraday_trade_sizing(
+        cash_balance=10013.26,
+        current_shares=0.0,
+        current_price=48620.62,
+        action="SHORT",
+        fractional=True,
+        short_shares=0.05103051,
+        short_entry_price=49055.21,
+    )
+    assert btc_drift_short["signal"] == "HOLD"
+    assert btc_drift_short["shares"] == 0.0
+    assert "Already short" in btc_drift_short["reason"]
+
+
+@pytest.mark.asyncio
+async def test_execute_short_while_already_short_after_price_drop_is_noop():
+    """Repeated SHORT on live-btc-jev after BTC drops emits NO_OP with zero RPC or Alpaca calls."""
+    mock_sb, state = _build_short_capable_sb_client(
+        cash=10013.26,
+        open_short_rows=[
+            {
+                "id": "s-btc-jev-1",
+                "ticker": "BTC/USD",
+                "signal": "SHORT",
+                "quantity": 0.05103051,
+                "price": 49055.21,
+                "realized_pnl": None,
+                "executed_at": "2026-12-28T01:22:53Z",
+            }
+        ],
+    )
+    broker = _broker({"status": "SUBMITTED", "order_id": "should-not-run"})
+
+    summary = await execute_intraday_portfolio_turn(
+        sb_client=mock_sb,
+        action="SHORT",
+        current_price=48620.62,
+        is_market_open=True,
+        alpaca_broker=broker,
+        ticker="BTC/USD",
+        owner_id="live-btc-jev",
+        fractional=True,
+    )
+
+    assert summary["status"] == "NO_OP"
+    assert summary["signal"] == "HOLD"
+    assert summary["shares"] == 0.0
+    assert summary["position_side"] == "SHORT"
+    assert summary["position_shares"] == pytest.approx(-0.05103051)
+    assert state["rpc_calls"] == []
+    broker.submit_market_order.assert_not_awaited()

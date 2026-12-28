@@ -61,9 +61,9 @@ JEV_BTC_QUESTION_KEY = "action"
 JEV_BTC_VALID_ACTIONS = frozenset({"BUY", "SELL", "SHORT", "COVER", "HOLD"})
 JEV_BTC_INSTRUCTIONS = (
     "Choose the immediate 5-minute intraday action (BUY, SELL, SHORT, COVER, or HOLD) for a 24/7 BTC/USD "
-    "paper portfolio (+25% target equity on BUY with auto-cover of open shorts, 100% long exit on SELL, "
-    "-25% target equity on SHORT with auto-flatten of open longs, 100% short cover on COVER) given live "
-    "tape technicals, crypto/macro news, and current exposure."
+    "paper portfolio (+25% equity on BUY when flat or auto-covering an open short, no top-ups while long; "
+    "100% long exit on SELL; -25% equity on SHORT when flat or auto-flattening an open long, no top-ups "
+    "while short; 100% short cover on COVER) given live tape technicals, crypto/macro news, and current exposure."
 )
 
 
@@ -162,8 +162,9 @@ async def classify_btc_with_jev(
 
 def _portfolio_prompt_block(sb: Any, owner_id: str, ticker: str, last_close: float) -> tuple[str, dict[str, Any]]:
     strategy_line = (
-        "- Target Strategy: 24/7 BTC/USD. BUY targets +25% long (auto-covers any short); SELL liquidates 100% long; "
-        "SHORT targets -25% short (auto-flattens any long); COVER closes 100% short; HOLD maintains."
+        "- Target Strategy: 24/7 BTC/USD. BUY opens +25% long when flat or short (auto-covers any short; no top-ups while long); "
+        "SELL liquidates 100% long; SHORT opens -25% short when flat or long (auto-flattens any long; no top-ups while short); "
+        "COVER closes 100% short; HOLD maintains."
     )
     try:
         portfolio_rec = get_or_create_live_trader_portfolio(sb, owner_id=owner_id)

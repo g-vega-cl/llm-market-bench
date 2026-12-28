@@ -28,7 +28,7 @@ def test_compute_trade_sizing_empty_portfolio_buy():
 
 
 def test_compute_trade_sizing_already_at_target_buy():
-    """Portfolio already holding 20% in SPY does not buy more."""
+    """Portfolio already holding a long position does not buy more."""
     # 4 shares @ 500 = $2,000. Cash = $8,000. Total equity = $10,000.
     result = compute_intraday_trade_sizing(
         cash_balance=8000.0,
@@ -39,13 +39,12 @@ def test_compute_trade_sizing_already_at_target_buy():
     )
     assert result["signal"] == "HOLD"
     assert result["shares"] == 0
-    assert "already at or above" in result["reason"]
+    assert "Already long" in result["reason"]
 
 
 def test_compute_trade_sizing_partial_fill_buy():
-    """Portfolio holding 10% buys additional shares to reach 20%."""
+    """Portfolio already holding 10% long treats repeated BUY as HOLD (no top-ups)."""
     # 2 shares @ 500 = $1,000. Cash = $9,000. Total equity = $10,000.
-    # Target = 20% ($2,000). Gap = $1,000 -> 2 shares.
     result = compute_intraday_trade_sizing(
         cash_balance=9000.0,
         current_shares=2,
@@ -53,8 +52,34 @@ def test_compute_trade_sizing_partial_fill_buy():
         action="BUY",
         target_pct=0.20,
     )
-    assert result["signal"] == "BUY"
-    assert result["shares"] == 2
+    assert result["signal"] == "HOLD"
+    assert result["shares"] == 0
+    assert "Already long" in result["reason"]
+
+
+@pytest.mark.asyncio
+async def test_execute_buy_while_already_long_below_target_is_noop():
+    """BUY while already holding a smaller fractional BTC long does not top up."""
+    mock_sb, mocks = _build_sb_client(cash=8000.0, shares=0.04)
+    broker = _broker({"status": "SUBMITTED", "order_id": "should-not-run"})
+
+    summary = await execute_intraday_portfolio_turn(
+        sb_client=mock_sb,
+        action="BUY",
+        current_price=48000.0,  # Position value = $1,920, well below 25% of $9,920 ($2,480)
+        is_market_open=True,
+        alpaca_broker=broker,
+        ticker="BTC/USD",
+        owner_id="live-btc-trader",
+        fractional=True,
+    )
+
+    assert summary["status"] == "NO_OP"
+    assert summary["signal"] == "HOLD"
+    assert summary["shares"] == 0.0
+    assert summary["position_shares"] == pytest.approx(0.04)
+    mocks["rpc"].assert_not_called()
+    broker.submit_market_order.assert_not_awaited()
 
 
 def test_compute_trade_sizing_sell_liquidates_all():

@@ -59,8 +59,8 @@ JEV_BTC_ACTION_KEYS = ("BUY", "SELL", "SHORT", "COVER", "HOLD")
 JEV_BTC_DEFAULT_CRITERIA: dict[str, str] = {
     "BUY": (
         "BTC/USD shows constructive intraday trend (price holding above VWAP and EMA-20 with "
-        "non-overbought RSI) or a fresh bullish crypto/macro catalyst, and current long exposure "
-        "is below the 25% target (auto-covers any open short first)."
+        "non-overbought RSI) or a fresh bullish crypto/macro catalyst, and portfolio is currently "
+        "flat or short (opens +25% long, auto-covering any open short first; no top-ups while long)."
     ),
     "SELL": (
         "BTC/USD weakens below VWAP or EMA-20 or hits risk/profit targets while currently holding "
@@ -68,8 +68,8 @@ JEV_BTC_DEFAULT_CRITERIA: dict[str, str] = {
     ),
     "SHORT": (
         "BTC/USD breaks down decisively below VWAP and EMA-20 with bearish momentum or faces an "
-        "acute negative crypto/macro shock, and current short exposure is below the 25% target "
-        "(auto-flattens any open long first)."
+        "acute negative crypto/macro shock, and portfolio is currently flat or long (opens -25% short, "
+        "auto-flattening any open long first; no top-ups while short)."
     ),
     "COVER": (
         "BTC/USD stabilizes, reclaims EMA-20/VWAP, or hits profit/risk targets while currently "
@@ -77,7 +77,7 @@ JEV_BTC_DEFAULT_CRITERIA: dict[str, str] = {
     ),
     "HOLD": (
         "Mixed or choppy tape near VWAP without clear directional edge, no fresh catalyst, "
-        "or already at target +/-25% exposure."
+        "or already holding the same-side position (long on bullish bias or short on bearish bias)."
     ),
 }
 

@@ -166,6 +166,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx`:199-207 - `SHORT` signals fall into `else sellCount += 1` and style as `danger` sells rather than their own side (noticed 2026-12-27 during `feat/homepage-awe-audit`; read from code, not yet reproduced).
 - [ ] [UNVERIFIED] `.agents/rules/design-spec.md`:54 - radii table documents `rounded` as 6px and `rounded-md` as 8px while Tailwind v4 compiles `rounded` = 4px, `rounded-md` = 6px, and `rounded-lg` = 8px (noticed 2026-12-27 during `feat/homepage-awe-audit`; checked against compiled CSS, not changed here).
 - [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/components/CohortDistributionPlot.tsx`:228 - beeswarm dot hit circles remain `r={14}` (28px diameter) due to `COMPACT_DOT_SPACING = 12`, and `LeaderboardPage.tsx`:244 user-triggered 16s replay rAF does not branch on `prefers-reduced-motion: reduce` (noticed 2026-12-27 during `feat/homepage-awe-audit`; read from code, not changed here).
+- [ ] [UNVERIFIED] `wiki/entities/live-agent-trader.md`:63 - still documents old dollar-deficit top-ups (also `wiki/entities/intraday-portfolio.md`:16) after `feat/no-drift-topups` disabled same-side top-ups (noticed 2026-12-27 during `feat/no-drift-topups`; read from reviewer, not yet synced).
+- [ ] [UNVERIFIED] `apps/engine/trading/intraday_portfolio.py`:422 - pre-existing fractional dust `< 5e-9` rounds `sell_qty` to `0.0` before calling `execute_long_rpc_leg` on `SHORT` auto-flatten (noticed 2026-12-27 during `feat/no-drift-topups`; read from code, not yet reproduced).
 
 ## Related
 

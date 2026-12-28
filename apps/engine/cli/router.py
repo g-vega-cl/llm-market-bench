@@ -65,6 +65,7 @@ from cli.trading import (
     handle_future_forces,
     handle_picks_trade,
     handle_sector_trade,
+    handle_tail_risk,
 )
 from core.config import (
     COMMAND_ALLOCATION_BOOKS,
@@ -109,6 +110,7 @@ from core.config import (
     COMMAND_SWARM_AUTORESEARCH,
     COMMAND_SWARM_DAILY,
     COMMAND_SWARM_TRUST,
+    COMMAND_TAIL_RISK,
     COMMAND_WEEKEND_INGEST,
 )
 
@@ -142,6 +144,7 @@ DISPATCH_MAP: dict[str, Callable[[argparse.Namespace], None]] = {
     COMMAND_ALLOCATION_BOOKS: handle_allocation_books,
     COMMAND_FRONTIER_TECH: handle_frontier_tech,
     COMMAND_FUTURE_FORCES: handle_future_forces,
+    COMMAND_TAIL_RISK: handle_tail_risk,
     COMMAND_SECTOR_TRADE: handle_sector_trade,
     COMMAND_DAILY_TRADE: handle_daily_trade,
     COMMAND_PICKS_TRADE: handle_picks_trade,

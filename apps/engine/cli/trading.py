@@ -116,6 +116,18 @@ def handle_future_forces(args: argparse.Namespace) -> None:
     )
 
 
+def handle_tail_risk(args: argparse.Namespace) -> None:
+    """Run the weekly tail-risk anticipation pass and print its result."""
+    import json
+
+    from tasks.tail_risk_task import run_weekly_tail_risks
+
+    result = asyncio.run(run_weekly_tail_risks(dry_run=args.dry_run, days=args.days))
+    print(json.dumps(result, indent=2, default=str))
+    if result.get("status") == "partial":
+        raise SystemExit("tail-risk stored only part of the weekly risk set")
+
+
 def handle_allocation_books(args: argparse.Namespace) -> None:
     """Run mechanical ETF allocation books (TSM, vol-scaled sector mom, factor core)."""
     import json

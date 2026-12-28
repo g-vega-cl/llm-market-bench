@@ -171,6 +171,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `wiki/entities/live-agent-trader.md`:123 - still documents hardcoded `0.0002` BTC receipts after dynamic `$12` sizing / `0.00035` fallback shipped (noticed 2026-12-27 during `feat/crypto-receipt-min-notional`; verified at cited line).
 - [ ] [UNVERIFIED] `apps/engine/execution/alpaca_broker.py`:627 - `submit_limit_order` does not accept `reference_price` (equity-only caller today; noticed 2026-12-27 during `feat/crypto-receipt-min-notional`; verified at cited line).
 - [ ] [UNVERIFIED] `apps/web/src/features/home/hooks/useWindowFocusRefresh.ts`:50 - `window_focus_refreshed` is captured with a hardcoded `{ path: '/' }` on every route rather than the current pathname (noticed 2026-12-28 during `feat/live-trader-resilience`; read at line 50, line predates branch, left untouched to keep diff scoped).
+- [ ] [UNVERIFIED] `apps/engine/memory/store.py`:286,393 - `retrieve_for_decision` labels `POST_MORTEM` as `POST_MORTEM` while the shared map uses `POST MORTEM`, and `retrieve_context_batch` renders every non-`TAIL_RISK` type as `MARKET EVENT` instead of using the label map (noticed 2026-12-28 during `feat/news-geopolitics-scenarios`; read at the cited lines, pre-existing except the new `TAIL_RISK` branch).
 
 ## Related
 

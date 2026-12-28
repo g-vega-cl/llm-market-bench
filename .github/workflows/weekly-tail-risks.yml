@@ -1,0 +1,55 @@
+name: Weekly Tail Risk Pass
+
+on:
+  schedule:
+    # Sunday 22:00 UTC (6:00 PM EDT / 5:00 PM EST)
+    - cron: '0 22 * * 0'
+    # Monday premarket catch-up: reuses the Sunday week_of and skips if Sunday succeeded
+    - cron: '0 11 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (call the model but write no memories)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: weekly-tail-risks
+  cancel-in-progress: false
+
+jobs:
+  run-tail-risk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    defaults:
+      run:
+        working-directory: apps/engine
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python3 -m venv venv
+          ./venv/bin/pip install -r requirements.lock
+
+      - name: Execute weekly tail-risk pass
+        env:
+          ARCHIVE_DB_URL: ${{ secrets.ARCHIVE_DB_URL || secrets.SUPABASE_PROJECT_URL }}
+          ARCHIVE_DB_SERVICE_ROLE_KEY: ${{ secrets.ARCHIVE_DB_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          DRY_RUN_FLAG=""
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            DRY_RUN_FLAG="--dry-run"
+          fi
+          PYTHONPATH=. ./venv/bin/python3 main.py tail-risk $DRY_RUN_FLAG

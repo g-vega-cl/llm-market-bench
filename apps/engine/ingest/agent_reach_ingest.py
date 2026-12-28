@@ -41,6 +41,21 @@ DEFAULT_TARGETS: tuple[SourceTarget, ...] = (
         query="https://www.sec.gov/news/pressreleases.rss",
         label="SEC Press Releases",
     ),
+    SourceTarget(
+        channel="rss.feed",
+        query="https://feeds.bbci.co.uk/news/world/rss.xml",
+        label="BBC World News (Geopolitics)",
+    ),
+    SourceTarget(
+        channel="rss.feed",
+        query="https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+        label="NYT World News (Geopolitics)",
+    ),
+    SourceTarget(
+        channel="rss.feed",
+        query="https://www.cnbc.com/id/100727362/device/rss/rss.html",
+        label="CNBC World News (Geopolitics)",
+    ),
 )
 
 

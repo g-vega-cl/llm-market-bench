@@ -106,6 +106,7 @@ def retrieve_top_memories(limit: int = 5, min_importance: int = 7) -> str:
                 "POST_MORTEM": "POST MORTEM",
                 "ACADEMIC_PAPER": "ACADEMIC PRINCIPLE",
                 "CALENDAR_EVENT": "CALENDAR EVENT",
+                "TAIL_RISK": "TAIL RISK",
             }
             label = label_map.get(mt, "MARKET EVENT")
             items.append(
@@ -285,6 +286,7 @@ def retrieve_for_decision(
                     "POST_MORTEM": "POST_MORTEM",
                     "ACADEMIC_PAPER": "ACADEMIC PRINCIPLE",
                     "CALENDAR_EVENT": "CALENDAR EVENT",
+                    "TAIL_RISK": "TAIL RISK",
                 }
                 label = label_map.get(mt, "MARKET EVENT")
                 items.append(
@@ -388,8 +390,9 @@ def retrieve_context_batch(
                 for item in mem_data:
                     content = item.get("content", "")
                     importance = item.get("importance_score", 5)
+                    label = "TAIL RISK" if item.get("memory_type") == "TAIL_RISK" else "MARKET EVENT"
                     if content:
-                        context_parts.append(f"- [MARKET EVENT] (Importance: {importance}/10) {content}")
+                        context_parts.append(f"- [{label}] (Importance: {importance}/10) {content}")
 
             # Process Decisions
             if dec_response.data:

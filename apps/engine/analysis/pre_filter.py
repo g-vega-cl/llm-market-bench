@@ -9,6 +9,10 @@ from core.llm import clients
 
 logger = logging.getLogger("engine")
 
+PREFILTER_CHAR_CAP = 12000
+MAX_BATCH_CHARS = 60000
+PREFILTER_PROMPT_PREFIX = "Here is the batch of newsletters to summarize:\n"
+
 
 class NewsletterTriageItem(BaseModel):
     """Structured triage details for a single newsletter."""
@@ -23,12 +27,13 @@ class NewsletterTriageResponse(BaseModel):
     summaries: list[NewsletterTriageItem]
 
 
-async def summarize_newsletters(chunks: list[dict]) -> dict[str, str]:
+async def summarize_newsletters(chunks: list[dict], *, max_batch_chars: int = MAX_BATCH_CHARS) -> dict[str, str]:
     """Generates concise 1-2 sentence summaries for a batch of newsletters.
 
     Args:
         chunks: List of newsletter chunk dictionaries containing 'source_id',
             'content', 'sender', 'subject'.
+        max_batch_chars: Approximate prompt character budget per model call.
 
     Returns:
         A dictionary mapping source_id to its concise summary string.
@@ -37,19 +42,8 @@ async def summarize_newsletters(chunks: list[dict]) -> dict[str, str]:
     if not chunks:
         return {}
 
-    logger.info(f"Pre-filtering {len(chunks)} newsletters using {AUTO_GO_MODEL}...")
-
-    # Format the input text for the pre-filter model
-    newsletter_batch_str = ""
-    for chunk in chunks:
-        newsletter_batch_str += (
-            f"\n---\n"
-            f"Source ID: {chunk['source_id']}\n"
-            f"Sender: {chunk.get('sender', 'Unknown')}\n"
-            f"Subject: {chunk.get('subject', 'No Subject')}\n"
-            f"Content: {chunk.get('content', '')[:3000]}\n"  # Truncate content slightly to fit context limits safely
-            f"---\n"
-        )
+    area_batches = list(_split_batches(chunks, max_batch_chars=max_batch_chars))
+    logger.info(f"Pre-filtering {len(chunks)} newsletters using {AUTO_GO_MODEL} in {len(area_batches)} batch(es)...")
 
     system_prompt = (
         "You are an expert financial research assistant. Your task is to review a batch of raw ingested financial newsletters "
@@ -59,30 +53,64 @@ async def summarize_newsletters(chunks: list[dict]) -> dict[str, str]:
         "Focus only on material market-moving signals. Provide the exact source_id associated with each summary."
     )
 
-    user_prompt = f"Here is the batch of newsletters to summarize:\n{newsletter_batch_str}"
-
     client = clients.get_auto_go_client(purpose="newsletter-pre-filter")
+    summary_map: dict[str, str] = {}
+    batch_limit = max(0, max_batch_chars - len(PREFILTER_PROMPT_PREFIX))
 
     try:
-        resp = await client.chat.completions.create(
-            model=AUTO_GO_MODEL,
-            response_model=NewsletterTriageResponse,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            max_retries=2,
-        )
-
-        summary_map = {}
-        for item in resp.summaries:
-            summary_map[item.source_id] = item.summary
-
+        for batch in area_batches:
+            try:
+                user_prompt = PREFILTER_PROMPT_PREFIX + _format_batch(batch, max_chars=batch_limit)
+                resp = await client.chat.completions.create(
+                    model=AUTO_GO_MODEL,
+                    response_model=NewsletterTriageResponse,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    max_retries=2,
+                )
+                for item in resp.summaries:
+                    summary_map[item.source_id] = item.summary
+            except Exception:
+                logger.exception("Pre-filtering batch of %d newsletters failed; keeping prior summaries", len(batch))
         logger.info(f"Successfully generated summaries for {len(summary_map)} newsletters.")
         return summary_map
-
-    except Exception:
-        logger.exception("Pre-filtering newsletters failed. Falling back to empty summary map.")
-        return {}
     finally:
         await clients.close_client(client, "auto_go")
+
+
+def _split_batches(chunks: list[dict], *, max_batch_chars: int) -> list[list[dict]]:
+    """Group chunks so one prompt call stays within the aggregate character budget."""
+    batches: list[list[dict]] = []
+    batch: list[dict] = []
+    batch_chars = 0
+    batch_limit = max(0, max_batch_chars - len(PREFILTER_PROMPT_PREFIX))
+    for chunk in chunks:
+        size = len(_format_batch([chunk], max_chars=batch_limit)) + 8
+        if batch and batch_chars + size > batch_limit:
+            batches.append(batch)
+            batch = []
+            batch_chars = 0
+        batch.append(chunk)
+        batch_chars += size
+    if batch:
+        batches.append(batch)
+    return batches
+
+
+def _format_batch(chunks: list[dict], *, max_chars: int | None = None) -> str:
+    """Render one batch of newsletter chunks for the pre-filter prompt."""
+    batch_str = ""
+    for chunk in chunks:
+        batch_str += (
+            f"\n---\n"
+            f"Source ID: {str(chunk.get('source_id', ''))[:200]}\n"
+            f"Sender: {str(chunk.get('sender', 'Unknown'))[:200]}\n"
+            f"Subject: {str(chunk.get('subject', 'No Subject'))[:300]}\n"
+            f"Content: {str(chunk.get('content', ''))[:PREFILTER_CHAR_CAP]}\n"
+            f"---\n"
+        )
+    if max_chars is not None and len(batch_str) > max_chars:
+        return batch_str[:max_chars]
+    return batch_str

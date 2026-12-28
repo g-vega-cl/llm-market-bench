@@ -54,6 +54,7 @@ from core.config import (
     COMMAND_SWARM_AUTORESEARCH,
     COMMAND_SWARM_DAILY,
     COMMAND_SWARM_TRUST,
+    COMMAND_TAIL_RISK,
     COMMAND_WEEKEND_INGEST,
 )
 
@@ -93,6 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_ALLOCATION_BOOKS,
             COMMAND_FRONTIER_TECH,
             COMMAND_FUTURE_FORCES,
+            COMMAND_TAIL_RISK,
             COMMAND_SECTOR_TRADE,
             COMMAND_GAINERS_POSTMORTEM,
             COMMAND_HISTORICAL_ANALOG,

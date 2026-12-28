@@ -134,6 +134,10 @@ describe('client public config resolution', () => {
 
 describe('server public config', () => {
     it('builds the public config from runtime env with PostHog defaults', () => {
+        vi.stubEnv('VITE_ARCHIVE_DB_URL', '');
+        vi.stubEnv('VITE_ARCHIVE_DB_ANON_KEY', '');
+        vi.stubEnv('VITE_SUPABASE_AUTH_URL', '');
+        vi.stubEnv('VITE_SUPABASE_AUTH_ANON_KEY', '');
         vi.stubEnv('ARCHIVE_DB_URL', 'https://benchify-archive-db.clvg.uk');
         vi.stubEnv('ARCHIVE_DB_ANON_KEY', 'server-archive-anon');
         vi.stubEnv('SUPABASE_AUTH_URL', 'https://auth.example.co');

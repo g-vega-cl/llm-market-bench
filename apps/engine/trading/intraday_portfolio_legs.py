@@ -164,6 +164,8 @@ async def mirror_to_alpaca(
     quantity: int | float,
     signal: str,
     owner_id: str,
+    *,
+    reference_price: float | None = None,
 ) -> tuple[str | None, str | None]:
     """Mirror a committed ledger trade to Alpaca purely for external audit evidence."""
     if not trade_id:
@@ -176,15 +178,19 @@ async def mirror_to_alpaca(
         logger.warning("Alpaca broker not wired; trade %s recorded as DISABLED", trade_id)
         return None, "DISABLED"
 
+    submit_kwargs: dict[str, Any] = {
+        "trade_id": trade_id,
+        "ticker": ticker,
+        "quantity": quantity,
+        "signal": signal,
+        "agent_id": owner_id,
+        "guard_sells": False,
+    }
+    if reference_price is not None and is_crypto_ticker(ticker):
+        submit_kwargs["reference_price"] = reference_price
+
     try:
-        result = await broker.submit_market_order(
-            trade_id=trade_id,
-            ticker=ticker,
-            quantity=quantity,
-            signal=signal,
-            agent_id=owner_id,
-            guard_sells=False,
-        )
+        result = await broker.submit_market_order(**submit_kwargs)
     except Exception:
         logger.exception("Alpaca mirror raised for %s %s %s", signal, quantity, ticker)
         return None, "ERROR"
@@ -272,7 +278,7 @@ async def execute_long_rpc_leg(
         order_id, alpaca_status = None, "NO_MIRROR" if trade_id else None
     else:
         order_id, alpaca_status = await mirror_to_alpaca(
-            sb_client, alpaca_broker, trade_id, ticker, shares, signal, owner_id
+            sb_client, alpaca_broker, trade_id, ticker, shares, signal, owner_id, reference_price=current_price
         )
     return {
         "ok": ok,

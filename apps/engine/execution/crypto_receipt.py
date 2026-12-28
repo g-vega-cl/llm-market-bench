@@ -9,8 +9,29 @@ from typing import Any
 
 logger = logging.getLogger("engine")
 
-DEFAULT_CRYPTO_ATTEST_QTY = 0.0002
+# Fallback qty when no live reference_price is supplied (~$17 at $48.5k BTC; clears Alpaca's $10 min down to ~$28.6k).
+DEFAULT_CRYPTO_ATTEST_QTY = 0.00035
+# Target notional when reference_price is known (clears Alpaca's $10 min with fee headroom).
+MIN_CRYPTO_ATTEST_NOTIONAL_USD = 12.0
 _QTY_SCALE = 10**8
+
+
+def compute_crypto_target_attest_qty(
+    reference_price: float | None = None,
+    fallback_qty: float = DEFAULT_CRYPTO_ATTEST_QTY,
+    min_notional_usd: float = MIN_CRYPTO_ATTEST_NOTIONAL_USD,
+) -> float:
+    """Return an 8-decimal crypto receipt qty clearing ``min_notional_usd`` when price is known."""
+    if (
+        reference_price is not None
+        and isinstance(reference_price, (int, float))
+        and math.isfinite(float(reference_price))
+        and float(reference_price) > 0
+    ):
+        qty = math.ceil((float(min_notional_usd) / float(reference_price)) * _QTY_SCALE) / _QTY_SCALE
+        if qty > 0:
+            return qty
+    return fallback_qty
 
 
 def resolve_crypto_sell_attest_qty(
@@ -63,10 +84,12 @@ async def resolve_attest_qty(
     is_crypto: bool,
     is_sell: bool,
     cap: float = DEFAULT_CRYPTO_ATTEST_QTY,
+    reference_price: float | None = None,
 ) -> int | float:
-    """Return 1 share for equities, cap for crypto BUY, or fee-adjusted balance for crypto SELL."""
+    """Return 1 share for equities, min-notional crypto qty for BUY, or fee-adjusted balance for SELL."""
     if not is_crypto:
         return 1
+    target_cap = compute_crypto_target_attest_qty(reference_price=reference_price, fallback_qty=cap)
     if not is_sell or client is None:
-        return cap
-    return await asyncio.to_thread(resolve_crypto_sell_attest_qty, client, ticker, cap)
+        return target_cap
+    return await asyncio.to_thread(resolve_crypto_sell_attest_qty, client, ticker, target_cap)

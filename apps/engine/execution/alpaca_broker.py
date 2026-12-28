@@ -25,7 +25,7 @@ from core.config import (
     SECONDARY_ACCOUNT_ENABLED,
 )
 from core.db import get_db_client
-from execution.crypto_receipt import DEFAULT_CRYPTO_ATTEST_QTY, resolve_attest_qty
+from execution.crypto_receipt import compute_crypto_target_attest_qty, resolve_attest_qty
 from execution.receipt_book import RECEIPT_UNKNOWN, SUBMITTING, claim_receipt, existing_receipt
 from execution.receipt_book import write_row as _write_receipt_row
 from execution.shortability import not_shortable
@@ -329,6 +329,7 @@ class AlpacaBroker:
         guard_sells: bool,
         build_request: Any,
         log_description: str,
+        reference_price: float | None = None,
     ) -> dict[str, Any]:
         """Shared submission path for market and limit orders."""
         is_crypto = "/" in str(ticker or "")
@@ -345,9 +346,9 @@ class AlpacaBroker:
         # daemon verified.
         venue_account = self.account_for_label(account)
         book = self._receipt_book()
-        # Receipt book: 1 share for equities, 0.0002 (~$10) fractional receipt for 24/7 crypto.
+        # Receipt book: 1 share for equities, dynamic min-notional (~$12, fallback DEFAULT_CRYPTO_ATTEST_QTY) for crypto.
         # Refine crypto SELL balance after _check_prior_receipt to avoid wasted venue calls on retries.
-        attest_qty: int | float = DEFAULT_CRYPTO_ATTEST_QTY if is_crypto else 1
+        attest_qty: int | float = compute_crypto_target_attest_qty(reference_price) if is_crypto else 1
 
         if not self._clients:
             if trade_id:
@@ -443,6 +444,7 @@ class AlpacaBroker:
             ticker=ticker,
             is_crypto=is_crypto,
             is_sell=(side == OrderSide.SELL),
+            reference_price=reference_price,
         )
 
         # Claim before the order. `client_order_id` is UNIQUE and is the lock: the
@@ -706,6 +708,7 @@ class AlpacaBroker:
         agent_id: str,
         time_in_force: TimeInForce = TimeInForce.DAY,
         guard_sells: bool = True,
+        reference_price: float | None = None,
     ) -> dict[str, Any]:
         """Fire-and-forget market order submission to Alpaca (supports DAY, OPG, and GTC for crypto).
 
@@ -730,6 +733,7 @@ class AlpacaBroker:
                 client_order_id=cid,
             ),
             log_description=f"market ({effective_tif.value})",
+            reference_price=reference_price,
         )
 
     async def cancel_open_orders_for_agent(self, agent_id: str, ticker: str | None = None) -> int:

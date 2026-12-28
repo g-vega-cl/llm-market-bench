@@ -21,6 +21,7 @@ import pytest
 from alpaca.trading.enums import OrderSide, TimeInForce
 
 from execution.alpaca_broker import AlpacaBroker
+from execution.crypto_receipt import DEFAULT_CRYPTO_ATTEST_QTY
 from execution.venue_side import PRIMARY, SECONDARY
 
 # ---------------------------------------------------------------------------
@@ -743,14 +744,14 @@ class TestReceiptBook:
         sell_req = mock_trading_client.submit_order.call_args_list[1][0][0]
         assert buy_req.symbol == "BTC/USD"
         assert buy_req.time_in_force == TimeInForce.GTC
-        assert buy_req.qty == pytest.approx(0.0002, rel=1e-6)
+        assert buy_req.qty == pytest.approx(DEFAULT_CRYPTO_ATTEST_QTY, rel=1e-6)
         assert sell_req.side == OrderSide.SELL
         assert sell_req.time_in_force == TimeInForce.GTC
-        assert sell_req.qty == pytest.approx(0.0002, rel=1e-6)
+        assert sell_req.qty == pytest.approx(DEFAULT_CRYPTO_ATTEST_QTY, rel=1e-6)
 
     @pytest.mark.asyncio
     async def test_crypto_error_receipt_preserves_fractional_attest_qty(self, mock_trading_client):
-        """A failed BTC/USD submit must record attest_qty=0.0002, never overwriting it to 1 BTC."""
+        """A failed BTC/USD submit records DEFAULT_CRYPTO_ATTEST_QTY, never 1 BTC."""
         mock_trading_client.submit_order.side_effect = RuntimeError("network timeout")
         sb = MagicMock()
         broker = AlpacaBroker(client=mock_trading_client, sb_client=sb, secondary=mock_trading_client)
@@ -761,15 +762,11 @@ class TestReceiptBook:
             patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)),
         ):
             res = await broker.submit_market_order(
-                trade_id=uuid4(),
-                ticker="BTC/USD",
-                quantity=0.04,
-                signal="BUY",
-                agent_id="live-btc-trader",
+                trade_id=uuid4(), ticker="BTC/USD", quantity=0.04, signal="BUY", agent_id="live-btc-trader"
             )
 
         assert res["status"] == "ERROR"
-        assert recorded and recorded[-1]["attest_qty"] == pytest.approx(0.0002, rel=1e-6)
+        assert recorded and recorded[-1]["attest_qty"] == pytest.approx(DEFAULT_CRYPTO_ATTEST_QTY, rel=1e-6)
 
     @pytest.mark.asyncio
     async def test_drain_unattested_trades_skips_crypto_pairs(self):

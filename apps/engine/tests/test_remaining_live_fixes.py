@@ -17,7 +17,13 @@ from autoresearch.live_trader_autoresearch import (
 from autoresearch.live_trader_metrics import LIVE_TRADER_TRACKS
 from autoresearch.test_live_trader_autoresearch import _in_memory_sb
 from execution.alpaca_broker import AlpacaBroker
-from execution.crypto_receipt import resolve_crypto_sell_attest_qty
+from execution.crypto_receipt import (
+    DEFAULT_CRYPTO_ATTEST_QTY,
+    MIN_CRYPTO_ATTEST_NOTIONAL_USD,
+    compute_crypto_target_attest_qty,
+    resolve_attest_qty,
+    resolve_crypto_sell_attest_qty,
+)
 
 
 @pytest.mark.asyncio
@@ -42,13 +48,67 @@ def test_resolve_crypto_sell_attest_qty_caps_to_fee_adjusted_available_balance()
     client.get_open_position.return_value = SimpleNamespace(qty="0.0002", qty_available="0.0001995")
     assert resolve_crypto_sell_attest_qty(client, "BTC/USD") == pytest.approx(0.0001995, rel=1e-9)
 
-    # Larger balance stays capped at 0.0002
+    # Larger balance stays capped at DEFAULT_CRYPTO_ATTEST_QTY
     client.get_open_position.return_value = SimpleNamespace(qty="0.05", qty_available="0.05")
-    assert resolve_crypto_sell_attest_qty(client, "BTC/USD") == pytest.approx(0.0002, rel=1e-9)
+    assert resolve_crypto_sell_attest_qty(client, "BTC/USD") == pytest.approx(DEFAULT_CRYPTO_ATTEST_QTY, rel=1e-9)
 
     client.get_open_position.side_effect = [SimpleNamespace(qty="0.0001995")]
     assert resolve_crypto_sell_attest_qty(client, "BTC/USD") == pytest.approx(0.0001995, rel=1e-9)
     assert client.get_open_position.call_args[0][0] == "BTCUSD"
+
+
+@pytest.mark.asyncio
+async def test_resolve_attest_qty_clears_min_notional_at_sub_50k_btc_price():
+    # Default fallback alone clears Alpaca's $10 minimum even below $50k BTC (down to ~$28.6k)
+    assert DEFAULT_CRYPTO_ATTEST_QTY * 48571.64 >= MIN_CRYPTO_ATTEST_NOTIONAL_USD
+
+    # Dynamic sizing from reference_price clears MIN_CRYPTO_ATTEST_NOTIONAL_USD ($12) for any price
+    buy_qty_btc = await resolve_attest_qty(
+        client=None,
+        ticker="BTC/USD",
+        is_crypto=True,
+        is_sell=False,
+        reference_price=48571.64,
+    )
+    assert buy_qty_btc * 48571.64 >= MIN_CRYPTO_ATTEST_NOTIONAL_USD
+    assert buy_qty_btc * 48571.64 < MIN_CRYPTO_ATTEST_NOTIONAL_USD + 0.01
+
+    buy_qty_eth = await resolve_attest_qty(
+        client=None,
+        ticker="ETH/USD",
+        is_crypto=True,
+        is_sell=False,
+        reference_price=3000.0,
+    )
+    assert buy_qty_eth == pytest.approx(0.004, rel=1e-9)
+
+    # Dynamic SELL cap still respects available fee-adjusted balance
+    client = MagicMock()
+    client.get_open_position.return_value = SimpleNamespace(qty="0.05", qty_available="0.05")
+    sell_qty_btc = await resolve_attest_qty(
+        client=client,
+        ticker="BTC/USD",
+        is_crypto=True,
+        is_sell=True,
+        reference_price=48571.64,
+    )
+    assert sell_qty_btc == pytest.approx(buy_qty_btc, rel=1e-9)
+
+    # Non-positive or non-finite reference_price falls back cleanly to DEFAULT_CRYPTO_ATTEST_QTY
+    for bad_price in (0.0, -100.0, float("nan"), float("inf"), None):
+        fallback_qty = await resolve_attest_qty(
+            client=None,
+            ticker="BTC/USD",
+            is_crypto=True,
+            is_sell=False,
+            reference_price=bad_price,
+        )
+        assert fallback_qty == pytest.approx(DEFAULT_CRYPTO_ATTEST_QTY, rel=1e-9)
+
+    # Equities remain strictly 1 share regardless of reference_price
+    assert (
+        await resolve_attest_qty(client=None, ticker="SPY", is_crypto=False, is_sell=False, reference_price=500.0) == 1
+    )
 
 
 def test_try_get_alpaca_position_normalizes_crypto_symbol():
@@ -87,6 +147,46 @@ async def test_alpaca_broker_crypto_sell_uses_available_balance_after_fee():
     assert res["status"] == "SUBMITTED"
     req = primary.submit_order.call_args[0][0]
     assert req.qty == pytest.approx(0.0001995, rel=1e-9)
+
+
+@pytest.mark.asyncio
+async def test_alpaca_broker_crypto_buy_uses_dynamic_reference_price():
+    primary = MagicMock()
+    primary.submit_order.return_value = SimpleNamespace(id="ord-btc-buy-dyn")
+    broker = AlpacaBroker(client=primary, sb_client=MagicMock(), secondary=MagicMock())
+    price = 48571.64
+    with (
+        patch("execution.attestation.session_is_open", return_value=False),
+        patch.object(AlpacaBroker, "_update_trade", new=AsyncMock(return_value=True)),
+    ):
+        res = await broker.submit_market_order(
+            trade_id=uuid4(),
+            ticker="BTC/USD",
+            quantity=0.05,
+            signal="BUY",
+            agent_id="live-btc-jev",
+            reference_price=price,
+        )
+
+    assert res["status"] == "SUBMITTED"
+    req = primary.submit_order.call_args[0][0]
+    expected_qty = compute_crypto_target_attest_qty(reference_price=price)
+    assert req.qty == pytest.approx(expected_qty, rel=1e-9)
+    assert req.qty * price >= MIN_CRYPTO_ATTEST_NOTIONAL_USD
+
+
+@pytest.mark.asyncio
+async def test_mirror_to_alpaca_forwards_reference_price_only_for_crypto():
+    from trading.intraday_portfolio_legs import mirror_to_alpaca
+
+    broker = MagicMock()
+    broker.submit_market_order = AsyncMock(return_value={"status": "SUBMITTED", "order_id": "oid-1"})
+    await mirror_to_alpaca(MagicMock(), broker, "t-1", "BTC/USD", 0.05, "BUY", "live-btc-jev", reference_price=48571.64)
+    assert broker.submit_market_order.call_args.kwargs["reference_price"] == 48571.64
+
+    broker.submit_market_order.reset_mock()
+    await mirror_to_alpaca(MagicMock(), broker, "t-2", "SPY", 2, "BUY", "live-spy-trader", reference_price=600.0)
+    assert "reference_price" not in broker.submit_market_order.call_args.kwargs
 
 
 @pytest.mark.asyncio

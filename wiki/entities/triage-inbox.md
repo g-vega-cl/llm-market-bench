@@ -168,6 +168,8 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `apps/web/src/features/leaderboard/components/CohortDistributionPlot.tsx`:228 - beeswarm dot hit circles remain `r={14}` (28px diameter) due to `COMPACT_DOT_SPACING = 12`, and `LeaderboardPage.tsx`:244 user-triggered 16s replay rAF does not branch on `prefers-reduced-motion: reduce` (noticed 2026-12-27 during `feat/homepage-awe-audit`; read from code, not changed here).
 - [ ] [UNVERIFIED] `wiki/entities/live-agent-trader.md`:63 - still documents old dollar-deficit top-ups (also `wiki/entities/intraday-portfolio.md`:16) after `feat/no-drift-topups` disabled same-side top-ups (noticed 2026-12-27 during `feat/no-drift-topups`; read from reviewer, not yet synced).
 - [ ] [UNVERIFIED] `apps/engine/trading/intraday_portfolio.py`:422 - pre-existing fractional dust `< 5e-9` rounds `sell_qty` to `0.0` before calling `execute_long_rpc_leg` on `SHORT` auto-flatten (noticed 2026-12-27 during `feat/no-drift-topups`; read from code, not yet reproduced).
+- [ ] [UNVERIFIED] `wiki/entities/live-agent-trader.md`:123 - still documents hardcoded `0.0002` BTC receipts after dynamic `$12` sizing / `0.00035` fallback shipped (noticed 2026-12-27 during `feat/crypto-receipt-min-notional`; verified at cited line).
+- [ ] [UNVERIFIED] `apps/engine/execution/alpaca_broker.py`:627 - `submit_limit_order` does not accept `reference_price` (equity-only caller today; noticed 2026-12-27 during `feat/crypto-receipt-min-notional`; verified at cited line).
 
 ## Related
 

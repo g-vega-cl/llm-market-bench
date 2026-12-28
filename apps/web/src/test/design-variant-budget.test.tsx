@@ -200,12 +200,27 @@ describe('Editorial Design Variant Budget (max two variants per component)', () 
         });
 
         it('contains zero startup marketing buzzwords in UI copy', () => {
+            const stripComments = (source: string) =>
+                source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
             const buzzwordRe =
-                /(?<![-\w])(supercharg\w*|unleash\w*|unlock\w*|elevat(?:e|es|ing)|streamlin\w*|empower\w*|cutting-edge|next-generation|command center)\b/i;
+                /(?<![-\w])(seamlessly|effortless\w*|game-changing|supercharg\w*|unleash\w*|unlock\w*|elevat(?:e|es|ing)|streamlin\w*|empower\w*|cutting-edge|next-generation|command center)\b/i;
             const offenders = sourceAndConfigFiles()
-                .filter((f) => buzzwordRe.test(read(f)))
+                .filter((f) => {
+                    const text = read(f);
+                    return buzzwordRe.test(f.endsWith('.json') ? text : stripComments(text));
+                })
                 .map((f) => relative(REPO_ROOT, f));
             expect(offenders, `marketing buzzwords found in: ${offenders.join(', ')}`).toEqual([]);
+        });
+
+        it('bans Sparkle/Sparkles icon components in UI source', () => {
+            const stripComments = (source: string) =>
+                source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+            const sparkleRe = /\bSparkles?(?:Icon)?\b/;
+            const offenders = sourceFiles()
+                .filter((f) => sparkleRe.test(stripComments(read(f))))
+                .map((f) => relative(REPO_ROOT, f));
+            expect(offenders, `sparkle icons found in: ${offenders.join(', ')}`).toEqual([]);
         });
 
         it('bans thick left accent stripes (border-l-2/4/8) across all source files', () => {

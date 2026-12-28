@@ -26,6 +26,7 @@ Canonical UI rules for `apps/web` and `packages/ui-design-system`. Single-theme 
 1. **No child margins**: Prefer parent `gap-*` (`gap-2`, `gap-4`, `gap-6`, `gap-8` on top-level `PageLayout`).
 2. **Edge anchors**: `mt-auto` (card footers) and `ml-auto` (trailing toolbar items) are permitted.
 3. **PageLayout padding**: Default `withPadding` sets `px-6 py-8`. Custom pages pass `withPadding={false}` + explicit padding.
+4. **Exact edge alignment**: Snap headings, labels, inputs, and controls to shared edges with consistent `gap-*` rhythm; avoid slight horizontal or vertical offsets.
 
 ## 4. 5-tier editorial typography
 
@@ -52,9 +53,9 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
    - Ground `#FDFCF9` (`bg-ground`), Parchment `#FAF6EE` (`bg-parchment`), Stone `#F5F2EB` (`bg-stone`), Surface `#FFFFFF` (`bg-surface`)
    - Ink `#1E1B2E` (`text-ink`, `bg-ink` primary CTAs), On-Ink `#FDFCF9` (`text-on-ink`), Muted `#5C586E` (`text-muted`), Rule `#E5E0D5` (`border-rule`)
    - Pine `#166534` / `#ECFDF5` (`pine` / `pine-tint`), Terracotta `#B8371F` / `#FEF2F2` (`terracotta` / `terracotta-tint`), Amber `#92400E` / `#FFFBEB` (`amber` / `amber-tint`), Info `#2B5B84` / `#EFF6FF` (`info` / `info-tint`)
-2. **Flat paper depth**: 1px `border-rule` hairlines, quiet tonal shifts (`surface` / `parchment` / `stone`), zero drop shadows (`shadow-*`, `drop-shadow*`), zero glows, zero gradients (`bg-gradient-*`, `linear-gradient`, `radial-gradient`), zero `backdrop-blur`, zero `voxel-*` bevels, zero Cedar Ridge backdrops.
-3. **Radii**: `rounded-sm` (`4px` inputs/segments), `rounded` (`6px` cards/buttons), `rounded-md` (`8px` large panels), `rounded-full` (exception badges and rank circles).
-4. **Motion**: `100-150ms` `cubic-bezier(0.23, 1, 0.32, 1)` transitions and `active:scale-[0.98]` button feedback, disabled under `prefers-reduced-motion`.
+2. **Flat paper depth**: 1px `border-rule` hairlines, quiet tonal shifts (`surface` / `parchment` / `stone`), zero drop shadows (`shadow-*`, `drop-shadow*`), zero glows, zero gradients (`bg-gradient-*`, `linear-gradient`, `radial-gradient`), zero decorative grid backgrounds, zero `backdrop-blur`, zero `voxel-*` bevels, zero Cedar Ridge backdrops.
+3. **Radii & nested corners**: Tailwind v4 scale is `rounded` / `rounded-sm` (`4px` inputs/segments), `rounded-md` (`6px` buttons/panels), `rounded-lg` (`8px` large containers), `rounded-full` (exception badges and rank circles). Match nested corners concentrically (`inner ≈ max(0, outer - padding)`).
+4. **Motion**: `100-150ms` `cubic-bezier(0.23, 1, 0.32, 1)` transitions and `active:scale-[0.98]` button feedback, disabled under `prefers-reduced-motion`. Do not use slow staggered fade-ins that delay content; reserve brief fades for state changes only.
 5. **No colored left borders**: Ban new `border-l-2`/`4`/`8` stripes (`design-variant-budget.test.tsx`).
 6. **Hairline scrollbars**: Never show wide classic scrollbar tracks with arrow buttons. Scrollable panes inherit the thin `rule`-colored scrollbar in `app.css`; horizontal chip/tab strips use `.scrollbar-hide`. Do not use undefined classes like `scrollbar-thin` or `scrollbar-none`.
 
@@ -62,8 +63,8 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
 
 1. **Topbar**: Sticky `bg-ground border-b border-rule` with `Benchify` serif wordmark (`/`), plain text links (`Portfolios`, `Chat`, `Lab`, `Methodology`), and `Login`/`Logout`.
 2. **Max-2 variants**: `Button` (`solid | outline`), `Badge` (`solid | soft`), `Card` (`default | outlined`).
-3. **Segmented controls & interactive rows**: Use `SegmentedControl` (stone track + white active segment) and `InteractiveRow` (full-row clickable/keyboard target with trailing `›` chevron) instead of raw `<button>` tags.
-4. **Anti-clutter & action discipline**: Do not nest `Card` inside `Card` (use flat `bg-stone border border-rule rounded` slots inside a `Card`). Keep at most one solid primary CTA per view where possible, distinguish destructive actions with `colorScheme="danger"`, and prevent duplicate submissions via `Button[isLoading]`/disabled state.
+3. **Segmented controls, interactive rows & arrows**: Use `SegmentedControl` (stone track + white active segment) and `InteractiveRow` (full-row clickable/keyboard target with subtle `hover:bg-parchment` wash and trailing `›` chevron) instead of raw `<button>` tags. Reserve `›` for drill-down rows and `↗` for external links; omit decorative `→` arrows on standard action buttons.
+4. **Anti-clutter, width & action discipline**: Do not nest `Card` inside `Card`, and prefer whitespace, alignment, and light `border-rule` dividers over boxed-in outlines (use flat `bg-stone border border-rule rounded` slots only when containment is needed). Keep `PageLayout` `maxWidth` identical across sibling tabs/views so layouts never shift during navigation (intentional class widths: `xl` tables, `md` reading/composer views, `sm` legal). Keep at most one solid primary CTA per view where possible, distinguish destructive actions with `colorScheme="danger"`, and prevent duplicate submissions via `Button[isLoading]`/disabled state.
 5. **URL state**: Persist browse/audit tabs, filters, sorting, and pagination in route `validateSearch`/`useSearch` so refreshes and shared links restore the same view.
 
 ## 7. Loading states, CLS prevention & zero spinners
@@ -74,14 +75,14 @@ Ban `font-light`/`extrabold`/`black`, `text-[9px]`/`text-[10px]`, and `text-5xl`
 
 ## 8. Zero floating tooltips & print-ink charts
 
-1. Ban floating tooltips, popovers, HTML `title`, SVG `<title>`, nested modals, and accordions. Inspect points in-flow inside `bg-stone border border-rule rounded` slots.
+1. Ban floating tooltips, popovers, HTML `title`, SVG `<title>`, nested modals, accordions, and toast popups for obvious, immediate state changes (like toggles). Inspect points in-flow inside `bg-stone border border-rule rounded` slots.
 2. Charts use the editorial print-ink palette: dashed `#1E1B2E` SPY baseline, `#166534` leader, `#2B5B84` / `#9B2C2C` / `#B45309` / `#6B3FA0` series inks on `#E5E0D5` hairlines. Prefer straight line segments and square markers where discrete points matter, and always render isolated single-value points instead of dropping 1-point series.
 
 ## 9. Data-driven tables & anti-slop microcopy
 
-1. Right-align numbers (`align="right"` / `numeric`, `tabular-nums font-mono`). Left-align text.
+1. Right-align numbers (`align="right"` / `numeric`, `tabular-nums font-mono`) with matching decimal places within each column. Left-align text. Write dates and numbers one uniform way across every row (e.g. `Jan 4, 2027` and `$1,250.00`).
 2. Reserve `Badge` for exceptions/alerts and directional signals (`HALTED`, `DECAYING`, `BUY`/`SELL`). Routine defaults render plain text.
-3. Ban decorative emojis, decorative eyebrow labels (pill eyebrows, `// 01` monospace tags, or uppercase tracking-wider labels above self-explanatory headings), fake pulsing telemetry (`animate-ping`, `.live-dot`, dots on static statuses like `LIVE TRACKING`), and startup marketing buzzwords.
-4. **Action labels & punctuation**: Buttons name the concrete verb-noun action (never `Submit`, `OK`, `Confirm`, or `Click here`). Use straight quotes/apostrophes (`"`/`'`) and avoid pilcrows (`¶`) and em dashes (`—`) in prose and titles; reserve `—` strictly for empty table cells.
+3. Ban decorative emojis, AI sparkle icons (`✨` or SVG sparkles), illustrated/vector photo placeholders (use real photographs when media is needed), decorative eyebrow labels (pill eyebrows, `// 01` monospace tags, or uppercase tracking-wider labels above self-explanatory headings), decorative numbering (`01`, `02`, `03`) on unordered feature lists (number only real sequential steps), fake pulsing telemetry (`animate-ping`, `.live-dot`, dots on static statuses like `LIVE TRACKING`), and startup marketing buzzwords (`seamlessly`, `effortless`, `game-changing`, `supercharge`, `unlock`, `elevate`, `cutting-edge`).
+4. **Action labels, errors & punctuation**: Buttons name the concrete verb-noun action (never `Submit`, `OK`, `Confirm`, or `Click here`). Error states name the exact cause and a direct recovery action (avoid vague `Oops`, `Something went wrong`, or generic `Try again`). Use straight quotes/apostrophes (`"`/`'`) and avoid pilcrows (`¶`) and em dashes (`—`) in prose and titles; reserve `—` strictly for empty table cells.
 5. **No invented numbers**: Never use ticking counters, placeholder vanity stats, or fabricated metrics. Every number must trace to backend data, receipts, or disclosed formulas (`PRODUCT.md`).
-6. **Consistent terms & icon names**: Use one term per concept across sibling routes, avoid unnecessary `uppercase` styling on prose/headings, and keep accessible names on brand logos and icon-only controls (`aria-label`).
+6. **Consistent plain terms & icon names**: Use plain customer-facing language (no internal plumbing or robotic jargon) and one term per concept across sibling routes, avoid unnecessary `uppercase` styling on prose/headings, and keep accessible names on brand logos and icon-only controls (`aria-label`).

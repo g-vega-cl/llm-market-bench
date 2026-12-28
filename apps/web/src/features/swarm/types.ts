@@ -1,5 +1,7 @@
 export type SwarmRoleFilter = 'all' | 'exploratory' | 'mirror';
 
+export type SwarmLaneFilter = 'all' | 'daily_portfolio' | 'live' | 'predictors';
+
 export type SwarmLifecycleState = 'active' | 'frozen_survivor' | 'culled' | 'graduate_candidate';
 
 export type SwarmTrustVerdict = 'GRADUATE CANDIDATE' | 'COLLECTING DATA' | 'NO EDGE' | 'DECAYING';
@@ -65,6 +67,59 @@ export interface SwarmTurnRow {
     created_at: string;
 }
 
+export interface SwarmPromptVariantRow {
+    variant_tag: string;
+    prompt_name: string;
+    track_id: string;
+    status: string;
+    experiment_type: string;
+    prompt_content: string;
+    change_description: string | null;
+    parent_tag: string | null;
+    score_z: number | null;
+    excess_return_pct: number | null;
+    selected_prompt_blocks: string[];
+    research_insight: string | null;
+    created_at: string;
+}
+
+export interface SwarmPredictionPayload {
+    expected_return_pct?: number;
+    up_tickers?: string[];
+    down_tickers?: string[];
+    best_sector?: string;
+    worst_sector?: string;
+    reasoning?: string;
+}
+
+export interface SwarmPredictionRow {
+    id: string;
+    owner_id: string;
+    lane: string;
+    epoch_number: number;
+    target_date: string;
+    ticker: string;
+    direction: string;
+    confidence: number;
+    payload_json: SwarmPredictionPayload;
+    prompt_variant_tag: string | null;
+    entry_price: number | null;
+    exit_price: number | null;
+    actual_return_pct: number | null;
+    is_correct: boolean | null;
+    brier_score: number | null;
+    status: string;
+    settled_at: string | null;
+}
+
+export interface SwarmPredictionSummary {
+    totalCalls: number;
+    settledCount: number;
+    hitCount: number;
+    hitRatePct: number | null;
+    avgBrier: number | null;
+}
+
 export interface SwarmBookSummary {
     slot: SwarmSlotRow;
     totalEquity: number;
@@ -72,6 +127,10 @@ export interface SwarmBookSummary {
     returnPct: number;
     trust: SwarmTrustAuditRow | null;
     recentTurns: SwarmTurnRow[];
+    activePrompt: SwarmPromptVariantRow | null;
+    promptHistory: SwarmPromptVariantRow[];
+    recentPredictions: SwarmPredictionRow[];
+    predictionSummary: SwarmPredictionSummary | null;
 }
 
 export interface SwarmDashboardPayload {

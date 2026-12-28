@@ -501,3 +501,25 @@ def test_parser_and_dispatch_etoro_commands():
         run_cli(["etoro-smoke"])
         mock_build.assert_called_once_with(mode="demo")
         mock_smoke.assert_called_once_with(fake_client)
+
+
+def test_swarm_phase2_cli_commands_dispatch():
+    with (
+        patch("cli.swarm.run_swarm_live_once", new_callable=AsyncMock, return_value=[]) as mock_live,
+        patch("cli.swarm.run_swarm_predictions", new_callable=AsyncMock, return_value=[]) as mock_pred,
+        patch("cli.swarm.run_swarm_predictor_entry", new_callable=AsyncMock, return_value=[]) as mock_entry,
+        patch("cli.swarm.run_swarm_predictor_exit", new_callable=AsyncMock, return_value=[]) as mock_exit,
+    ):
+        run_cli(["swarm-live", "--dry-run", "--once", "--swarm-lane", "live_btc"])
+        mock_live.assert_awaited_once_with(lane_filter="live_btc", dry_run=True, force_open=False)
+
+        run_cli(["swarm-predict", "--dry-run", "--include-weekly"])
+        mock_pred.assert_awaited_once_with(
+            include_weekly=True, owner_filter=None, dry_run=True, force=False, max_concurrency=4
+        )
+
+        run_cli(["swarm-predict-entry", "--dry-run"])
+        mock_entry.assert_awaited_once_with(dry_run=True, force=False)
+
+        run_cli(["swarm-predict-exit", "--dry-run", "--include-weekly"])
+        mock_exit.assert_awaited_once_with(include_weekly=True, dry_run=True, force=False)

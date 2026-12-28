@@ -73,7 +73,7 @@ const SAMPLE_PAYLOAD: SwarmDashboardPayload = {
                 q_bh: 0.024,
                 p_holm: 0.031,
                 is_decaying: false,
-                cohort_size: 18,
+                cohort_size: 30,
                 trust_rank: 1,
             },
             recentTurns: [
@@ -93,6 +93,110 @@ const SAMPLE_PAYLOAD: SwarmDashboardPayload = {
                     created_at: '2026-12-26T15:15:00Z',
                 },
             ],
+            activePrompt: {
+                variant_tag: 'v-mom-3',
+                prompt_name: 'SWARM_CORE_ANALYSIS_SYSTEM_PROMPT',
+                track_id: 'swarm-exp-momentum',
+                status: 'active',
+                experiment_type: 'incremental',
+                prompt_content: 'FULL SYSTEM PROMPT TEXT FOR MOMENTUM TREND',
+                change_description: 'Tightened breakout confirmation rule.',
+                parent_tag: 'v-mom-2',
+                score_z: 1.42,
+                excess_return_pct: 5.1,
+                selected_prompt_blocks: ['let_winners_run', 'cut_losers_fast'],
+                research_insight: 'Momentum leaders held gains better with trailing stops.',
+                created_at: '2026-12-20T01:00:00Z',
+            },
+            promptHistory: [
+                {
+                    variant_tag: 'v-mom-3',
+                    prompt_name: 'SWARM_CORE_ANALYSIS_SYSTEM_PROMPT',
+                    track_id: 'swarm-exp-momentum',
+                    status: 'active',
+                    experiment_type: 'incremental',
+                    prompt_content: 'FULL SYSTEM PROMPT TEXT FOR MOMENTUM TREND',
+                    change_description: 'Tightened breakout confirmation rule.',
+                    parent_tag: 'v-mom-2',
+                    score_z: 1.42,
+                    excess_return_pct: 5.1,
+                    selected_prompt_blocks: ['let_winners_run', 'cut_losers_fast'],
+                    research_insight: 'Momentum leaders held gains better with trailing stops.',
+                    created_at: '2026-12-20T01:00:00Z',
+                },
+            ],
+            recentPredictions: [],
+            predictionSummary: null,
+        },
+        {
+            slot: {
+                owner_id: 'swarm-pred-spy-macro',
+                portfolio_id: 'p-3',
+                lane: 'daily_spy',
+                role: 'exploratory',
+                display_name: 'SPY Predictor: Macro & Rates',
+                mirrored_target: null,
+                mirrored_track_id: null,
+                archetype: 'spy_macro_rates',
+                charter: 'Forecast daily SPY from yield curve shifts.',
+                stagger_batch: 0,
+                lifecycle_state: 'active',
+                epoch_number: 1,
+                cycle_started_at: '2026-12-27',
+                consecutive_neg_cycles: 0,
+                last_safety_check_at: null,
+                last_monthly_review_at: null,
+                active_variant_tag: 'v-spy-1',
+            },
+            totalEquity: 10240,
+            cashBalance: 10240,
+            returnPct: 2.4,
+            trust: null,
+            recentTurns: [],
+            activePrompt: {
+                variant_tag: 'v-spy-1',
+                prompt_name: 'SWARM_PREDICTOR_PROMPT',
+                track_id: 'swarm-pred-spy-macro',
+                status: 'active',
+                experiment_type: 'baseline',
+                prompt_content: 'SPY MACRO PREDICTOR PROMPT BODY',
+                change_description: 'Seed predictor baseline',
+                parent_tag: null,
+                score_z: 0.0,
+                excess_return_pct: null,
+                selected_prompt_blocks: ['macro_regime_routing'],
+                research_insight: null,
+                created_at: '2026-12-27T01:00:00Z',
+            },
+            promptHistory: [],
+            recentPredictions: [
+                {
+                    id: 'pred-1',
+                    owner_id: 'swarm-pred-spy-macro',
+                    lane: 'daily_spy',
+                    epoch_number: 1,
+                    target_date: '2026-12-28',
+                    ticker: 'SPY',
+                    direction: 'UP',
+                    confidence: 74,
+                    payload_json: { expected_return_pct: 0.45 },
+                    prompt_variant_tag: 'v-spy-1',
+                    entry_price: 590,
+                    exit_price: 594,
+                    actual_return_pct: 0.68,
+                    is_correct: true,
+                    brier_score: 0.0676,
+                    status: 'settled',
+                    settled_at: '2026-12-28T20:52:00Z',
+                },
+            ],
+            predictionSummary: {
+                totalCalls: 1,
+                settledCount: 1,
+                hitCount: 1,
+                hitRatePct: 100.0,
+                avgBrier: 0.0676,
+            },
         },
         {
             slot: {
@@ -119,55 +223,74 @@ const SAMPLE_PAYLOAD: SwarmDashboardPayload = {
             returnPct: 1.2,
             trust: null,
             recentTurns: [],
+            activePrompt: null,
+            promptHistory: [],
+            recentPredictions: [],
+            predictionSummary: null,
         },
     ],
 };
 
 describe('SwarmLabView (/swarm)', () => {
-    it('renders summary metrics, role filters, and in-flow inspector for selected book', () => {
+    it('renders summary metrics, lane/role filters, full active prompt text, and autoresearch scores', () => {
         const onRoleFilterChange = vi.fn();
+        const onLaneFilterChange = vi.fn();
         const onSelectOwner = vi.fn();
 
         render(
             <SwarmLabView
                 data={SAMPLE_PAYLOAD}
                 roleFilter="all"
+                laneFilter="all"
                 selectedOwner="swarm-exp-momentum"
                 onRoleFilterChange={onRoleFilterChange}
+                onLaneFilterChange={onLaneFilterChange}
                 onSelectOwner={onSelectOwner}
             />,
         );
 
         expect(screen.getByRole('heading', { name: 'Auto-Go Research Swarm' })).toBeInTheDocument();
         expect(screen.getByText('Batch 2 / 4')).toBeInTheDocument();
-        expect(screen.getAllByText('Momentum Trend').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getByText('Mirror: GPT-Luna Track')).toBeInTheDocument();
 
         const inspector = screen.getByTestId('swarm-inspector-slot');
         expect(inspector).toHaveTextContent('Ride confirmed multi-week relative strength leaders.');
+        expect(inspector).toHaveTextContent('FULL SYSTEM PROMPT TEXT FOR MOMENTUM TREND');
+        expect(inspector).toHaveTextContent('v-mom-3 <- v-mom-2');
+        expect(inspector).toHaveTextContent('Z +1.42');
         expect(inspector).toHaveTextContent('Bought NVDA on relative strength breakout');
-        expect(inspector).toHaveTextContent('0.0120');
 
         fireEvent.click(screen.getByText('Mirror: GPT-Luna Track'));
         expect(onSelectOwner).toHaveBeenCalledWith('swarm-mirror-gpt-luna');
 
-        fireEvent.click(screen.getByRole('tab', { name: 'Mirror Controls' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Predictors' }));
+        expect(onLaneFilterChange).toHaveBeenCalledWith('predictors');
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Mirrors' }));
         expect(onRoleFilterChange).toHaveBeenCalledWith('mirror');
     });
 
-    it('filters visible rows when roleFilter is mirror', () => {
+    it('filters by laneFilter=predictors and renders predictor accuracy and Brier scores', () => {
         render(
             <SwarmLabView
                 data={SAMPLE_PAYLOAD}
-                roleFilter="mirror"
-                selectedOwner={null}
+                roleFilter="all"
+                laneFilter="predictors"
+                selectedOwner="swarm-pred-spy-macro"
                 onRoleFilterChange={vi.fn()}
+                onLaneFilterChange={vi.fn()}
                 onSelectOwner={vi.fn()}
             />,
         );
 
-        expect(screen.getAllByText('Mirror: GPT-Luna Track').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('SPY Predictor: Macro & Rates').length).toBeGreaterThanOrEqual(
+            1,
+        );
         expect(screen.queryByText('Momentum Trend')).not.toBeInTheDocument();
+
+        const predSection = screen.getByTestId('swarm-predictions-section');
+        expect(predSection).toHaveTextContent('100.0%');
+        expect(predSection).toHaveTextContent('0.0676');
+        expect(predSection).toHaveTextContent('SPY UP');
     });
 
     it('renders clean empty state when migration schema is not yet applied', () => {

@@ -136,15 +136,21 @@ def lane_for_trade(sb: Any, trade: dict[str, Any]) -> str | None:
     only collides when the ids match, so an unreadable owner is a refusal: attesting under the
     uuid would send an order the lane's own receipt cannot block.
     """
+    if str(trade.get("reasoning_source") or "").strip().lower() == "swarm":
+        return None
     pid = trade.get("portfolio_id")
     if not pid:
         return "sys"
     try:
-        res = sb.table("portfolios").select("owner_id").eq("id", str(pid)).limit(1).execute()
+        res = sb.table("portfolios").select("owner_id,cohort").eq("id", str(pid)).limit(1).execute()
         rows = getattr(res, "data", None) or []
-        owner = str(rows[0].get("owner_id") or "") if rows else ""
+        row = rows[0] if rows else {}
+        owner = str(row.get("owner_id") or "")
+        cohort = str(row.get("cohort") or "").strip().lower()
     except Exception:
         logger.exception("[Alpaca] Could not read the owner of portfolio %s", pid)
+        return None
+    if cohort == "swarm" or owner.strip().lower().startswith("swarm-"):
         return None
     if not owner:
         logger.warning("[Alpaca] Portfolio %s has no owner_id; leaving its leg for the next pass", pid)

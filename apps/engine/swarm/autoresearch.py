@@ -17,20 +17,27 @@ from core.config import AUTO_GO_MODEL
 from core.db import get_db_client
 from core.llm.clients import close_client, get_auto_go_client
 from core.time_utils import EASTERN_TZ
-from swarm.prompt_store import get_active_swarm_variant, revert_swarm_to_baseline, save_swarm_variant
+from swarm.prompt_store import (
+    get_active_swarm_variant,
+    prompt_name_for_lane,
+    revert_swarm_to_baseline,
+    save_swarm_variant,
+)
 from swarm.roster import (
-    PHASE_1_ROSTER,
+    ALL_SWARM_ROSTER,
+    SwarmLane,
     SwarmLifecycleState,
     SwarmRole,
     SwarmSlotSpec,
     active_stagger_batch,
-    compose_swarm_prompt,
+    compose_lane_prompt,
     get_slot_spec,
     sync_roster_to_db,
 )
 
 SWARM_AUTORESEARCH_PURPOSE = "swarm-autoresearch"
 SAFETY_MIN_WEEKLY_TURNS = 2
+SAFETY_MIN_SLOT_AGE_DAYS = 7
 SAFETY_MAX_TOOL_FAILURE_RATE = 0.40
 SAFETY_MAX_WEEKLY_DD_PCT = 8.0
 MONTHLY_MIN_ELAPSED_DAYS = 28
@@ -248,10 +255,30 @@ async def _generate_swarm_mutation(
         await close_client(client, "auto_go")
 
 
-def _reset_culled_portfolio_book(sb_client: Any, portfolio_id: str, as_of: date | None = None) -> None:
-    """Reset a culled swarm book back to $10,000 cash, clear holdings, and stamp a fresh epoch mark."""
+def _reset_culled_portfolio_book(
+    sb_client: Any,
+    portfolio_id: str,
+    as_of: date | None = None,
+    *,
+    owner_id: str | None = None,
+) -> None:
+    """Reset a culled swarm book to $10,000 cash, close open virtual shorts, and clear open predictions."""
     today_iso = (as_of or datetime.now(EASTERN_TZ).date()).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     sb_client.table("portfolio_positions").delete().eq("portfolio_id", portfolio_id).execute()
+    sb_client.table("trades").update(
+        {
+            "realized_pnl": 0.0,
+            "alpaca_note": "CULLED_EPOCH_RESET",
+        }
+    ).eq("portfolio_id", portfolio_id).eq("signal", "SHORT").is_("realized_pnl", "null").execute()
+    if owner_id:
+        sb_client.table("swarm_predictions").update(
+            {
+                "status": "flat",
+                "settled_at": now_iso,
+            }
+        ).eq("owner_id", owner_id).in_("status", ["pending", "entered"]).execute()
     sb_client.table("portfolios").update(
         {
             "cash_balance": 10000.00,
@@ -345,7 +372,8 @@ async def _apply_monthly_exploratory_action(
         return {"owner_id": slot.owner_id, "action": action.value, "z": candidate.score_z}
 
     respawn = action == MonthlyAction.CULL_AND_RESPAWN
-    active_var = await get_active_swarm_variant(track_id=slot.owner_id)
+    p_name = prompt_name_for_lane(slot.lane.value)
+    active_var = await get_active_swarm_variant(track_id=slot.owner_id, prompt_name=p_name)
     current_strategy = str((active_var or {}).get("prompt_content") or slot.seed_strategy)
     turns_summary = "\n".join(f"- {t.get('status')}: {t.get('summary') or ''}" for t in turns_30d[:10]) or "No turns."
 
@@ -360,8 +388,8 @@ async def _apply_monthly_exploratory_action(
         turns_summary=turns_summary,
         respawn=respawn,
     )
-    full_prompt = compose_swarm_prompt(
-        charter=slot.charter,
+    full_prompt = compose_lane_prompt(
+        slot,
         mutable_strategy=mutation.new_strategy,
         selected_blocks=mutation.selected_prompt_blocks,
     )
@@ -370,6 +398,7 @@ async def _apply_monthly_exploratory_action(
         prompt_content=full_prompt,
         week_start=today,
         week_end=today + timedelta(days=28),
+        prompt_name=p_name,
         metrics={
             "score": candidate.score_z,
             "excess_return_pct": candidate.excess_return_pct,
@@ -381,6 +410,7 @@ async def _apply_monthly_exploratory_action(
             "selected_prompt_blocks": mutation.selected_prompt_blocks,
             "research_insight": mutation.research_insight,
             "charter": slot.charter,
+            "lane": slot.lane.value,
             "respawn": respawn,
         },
         parent_tag=None if respawn else (active_var or {}).get("variant_tag"),
@@ -388,7 +418,12 @@ async def _apply_monthly_exploratory_action(
 
     new_epoch = int(slot_row.get("epoch_number") or 1) + (1 if respawn else 0)
     if respawn and slot_row.get("portfolio_id"):
-        _reset_culled_portfolio_book(sb_client, str(slot_row["portfolio_id"]), as_of=today)
+        _reset_culled_portfolio_book(
+            sb_client,
+            str(slot_row["portfolio_id"]),
+            as_of=today,
+            owner_id=slot.owner_id,
+        )
 
     slot_update: dict[str, Any] = {
         "lifecycle_state": SwarmLifecycleState.ACTIVE.value,
@@ -406,6 +441,16 @@ async def _apply_monthly_exploratory_action(
     return {"owner_id": slot.owner_id, "action": action.value, "z": candidate.score_z, "variant_tag": new_tag}
 
 
+def _slot_age_days(row: dict[str, Any], today: date) -> int:
+    raw = str(row.get("epoch_started_at") or row.get("cycle_started_at") or "")[:10]
+    if len(raw) != 10:
+        return 0
+    try:
+        return max(0, (today - date.fromisoformat(raw)).days)
+    except ValueError:
+        return 0
+
+
 async def _run_slot_safety_pass(
     sb_client: Any,
     slot: SwarmSlotSpec,
@@ -416,16 +461,56 @@ async def _run_slot_safety_pass(
     now_iso: str,
     dry_run: bool,
 ) -> dict[str, Any]:
-    """Run the Sunday weekly safety pass on one slot without mutating healthy prompts."""
+    """Run the Sunday weekly safety pass on one slot without mutating healthy or brand-new prompts."""
     pid = str(row.get("portfolio_id") or "")
+    p_name = prompt_name_for_lane(slot.lane.value)
+    age_days = _slot_age_days(row, today)
+    if age_days < SAFETY_MIN_SLOT_AGE_DAYS:
+        # Ensure newly provisioned exploratory slots have a seeded baseline prompt without reverting.
+        if slot.role == SwarmRole.EXPLORATORY and not dry_run:
+            active_var = await get_active_swarm_variant(track_id=slot.owner_id, prompt_name=p_name)
+            seeded_tag = str((active_var or {}).get("variant_tag") or "") or None
+            if not active_var:
+                seed_prompt = compose_lane_prompt(slot, slot.seed_strategy, slot.seed_blocks)
+                seeded_tag = await save_swarm_variant(
+                    track_id=slot.owner_id,
+                    prompt_content=seed_prompt,
+                    week_start=today,
+                    week_end=today + timedelta(days=28),
+                    prompt_name=p_name,
+                    metrics={"score": 0.0},
+                    change_description=f"Seed archetype baseline ({slot.archetype})",
+                    experiment_type="baseline",
+                    research_output={
+                        "selected_prompt_blocks": list(slot.seed_blocks),
+                        "charter": slot.charter,
+                        "lane": slot.lane.value,
+                    },
+                )
+            if row:
+                sb_client.table("swarm_slots").update(
+                    {
+                        "active_variant_tag": seeded_tag or row.get("active_variant_tag"),
+                        "last_safety_check_at": now_iso,
+                        "updated_at": now_iso,
+                    }
+                ).eq("owner_id", slot.owner_id).execute()
+        return {
+            "owner_id": slot.owner_id,
+            "status": SafetyStatus.HEALTHY.value,
+            "reason": f"Grace period ({age_days}d < {SAFETY_MIN_SLOT_AGE_DAYS}d)",
+            "reverted_to": None,
+        }
+
+    min_turns = 1 if slot.lane == SwarmLane.WEEKLY_SECTOR else SAFETY_MIN_WEEKLY_TURNS
     turns_7d = _load_turns(sb_client, slot.owner_id, since_7d)
     equities_7d = _load_equity_series(sb_client, pid, since_7d) if pid else []
-    safety = evaluate_weekly_safety(turns_7d, equities_7d)
+    safety = evaluate_weekly_safety(turns_7d, equities_7d, min_turns=min_turns)
 
     reverted_tag = None
     if safety.status != SafetyStatus.HEALTHY and slot.role == SwarmRole.EXPLORATORY and not dry_run:
-        fallback_prompt = compose_swarm_prompt(
-            charter=slot.charter,
+        fallback_prompt = compose_lane_prompt(
+            slot,
             mutable_strategy=slot.seed_strategy,
             selected_blocks=slot.seed_blocks,
         )
@@ -434,6 +519,7 @@ async def _run_slot_safety_pass(
             fallback_prompt=fallback_prompt,
             charter=slot.charter,
             seed_blocks=slot.seed_blocks,
+            prompt_name=p_name,
             as_of=today,
         )
         sb_client.table("swarm_slots").update(
@@ -499,14 +585,14 @@ async def run_swarm_autoresearch(
     force_batch: int | None = None,
     as_of: date | None = None,
 ) -> dict[str, Any]:
-    """Run Sunday weekly safety checks on all 18 slots plus staggered 30-day review on one batch."""
+    """Run Sunday weekly safety checks on all 30 slots plus staggered 30-day review on one batch."""
     sb_client = get_db_client()
     today = as_of or datetime.now(EASTERN_TZ).date()
     batch = force_batch if force_batch is not None else active_stagger_batch(today)
     now_iso = datetime.now(UTC).isoformat()
 
     if not dry_run:
-        await sync_roster_to_db(sb_client, PHASE_1_ROSTER, as_of=today)
+        await sync_roster_to_db(sb_client, ALL_SWARM_ROSTER, as_of=today)
 
     slots_res = sb_client.table("swarm_slots").select("*").execute()
     slot_rows = {str(r["owner_id"]): r for r in (getattr(slots_res, "data", None) or [])}
@@ -519,7 +605,7 @@ async def run_swarm_autoresearch(
     batch_candidates: list[MonthlyCandidate] = []
     turns_30d_by_owner: dict[str, list[dict[str, Any]]] = {}
 
-    for slot in PHASE_1_ROSTER:
+    for slot in ALL_SWARM_ROSTER:
         row = slot_rows.get(slot.owner_id) or {}
         safety_results.append(
             await _run_slot_safety_pass(

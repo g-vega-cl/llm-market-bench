@@ -15,6 +15,19 @@ from typing import Any
 from core.db import get_async_db_client
 
 SWARM_PROMPT_NAME = "SWARM_CORE_ANALYSIS_SYSTEM_PROMPT"
+SWARM_LIVE_PROMPT_NAME = "SWARM_LIVE_INTRADAY_PROMPT"
+SWARM_PREDICTOR_PROMPT_NAME = "SWARM_PREDICTOR_PROMPT"
+SWARM_PROMPT_NAMES = frozenset({SWARM_PROMPT_NAME, SWARM_LIVE_PROMPT_NAME, SWARM_PREDICTOR_PROMPT_NAME})
+
+
+def prompt_name_for_lane(lane: str) -> str:
+    """Map a swarm lane onto its isolated SWARM_* prompt_experiments namespace."""
+    clean = str(lane or "daily_portfolio").strip().lower()
+    if clean in ("live_spy", "live_btc"):
+        return SWARM_LIVE_PROMPT_NAME
+    if clean in ("daily_spy", "daily_tlt", "daily_picks", "weekly_sector"):
+        return SWARM_PREDICTOR_PROMPT_NAME
+    return SWARM_PROMPT_NAME
 
 
 def build_swarm_variant_tag(track_id: str, *, now: datetime | None = None) -> str:
@@ -24,13 +37,18 @@ def build_swarm_variant_tag(track_id: str, *, now: datetime | None = None) -> st
     return f"swarm-{short_track}-{ts}-{uuid.uuid4().hex[:6]}"
 
 
-async def get_active_swarm_variant(track_id: str, *, sb_client: Any = None) -> dict[str, Any] | None:
+async def get_active_swarm_variant(
+    track_id: str,
+    *,
+    prompt_name: str = SWARM_PROMPT_NAME,
+    sb_client: Any = None,
+) -> dict[str, Any] | None:
     """Return the active swarm prompt variant row for `track_id`, or None."""
     client = sb_client or await get_async_db_client()
     res = await (
         client.table("prompt_experiments")
         .select("*")
-        .eq("prompt_name", SWARM_PROMPT_NAME)
+        .eq("prompt_name", prompt_name)
         .eq("track_id", track_id)
         .eq("is_backtest", False)
         .eq("status", "active")
@@ -49,6 +67,7 @@ async def save_swarm_variant(
     week_start: date,
     week_end: date,
     change_description: str,
+    prompt_name: str = SWARM_PROMPT_NAME,
     experiment_type: str = "incremental",
     metrics: dict[str, Any] | None = None,
     research_output: dict[str, Any] | None = None,
@@ -62,7 +81,7 @@ async def save_swarm_variant(
     await (
         client.table("prompt_experiments")
         .update({"status": "saved"})
-        .eq("prompt_name", SWARM_PROMPT_NAME)
+        .eq("prompt_name", prompt_name)
         .eq("track_id", track_id)
         .eq("is_backtest", False)
         .eq("status", "active")
@@ -71,7 +90,7 @@ async def save_swarm_variant(
 
     row = {
         "variant_tag": tag,
-        "prompt_name": SWARM_PROMPT_NAME,
+        "prompt_name": prompt_name,
         "track_id": track_id,
         "is_backtest": False,
         "status": "active",
@@ -94,6 +113,7 @@ async def revert_swarm_to_baseline(
     fallback_prompt: str,
     charter: str,
     seed_blocks: tuple[str, ...],
+    prompt_name: str = SWARM_PROMPT_NAME,
     as_of: date | None = None,
     sb_client: Any = None,
 ) -> str:
@@ -104,7 +124,7 @@ async def revert_swarm_to_baseline(
     res = await (
         client.table("prompt_experiments")
         .select("*")
-        .eq("prompt_name", SWARM_PROMPT_NAME)
+        .eq("prompt_name", prompt_name)
         .eq("track_id", track_id)
         .eq("is_backtest", False)
         .order("created_at", desc=True)
@@ -143,6 +163,7 @@ async def revert_swarm_to_baseline(
         week_start=today,
         week_end=today + timedelta(days=28),
         change_description="Safety revert: re-seeded charter baseline",
+        prompt_name=prompt_name,
         experiment_type="baseline",
         metrics={"score": 0.0},
         research_output={"selected_prompt_blocks": list(seed_blocks), "charter": charter, "safety_reseed": True},

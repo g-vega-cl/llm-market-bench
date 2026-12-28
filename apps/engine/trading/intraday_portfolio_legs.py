@@ -221,6 +221,8 @@ async def execute_long_rpc_leg(
     thought: str,
     reasoning_trace: str,
     use_fractional: bool,
+    reasoning_source: str = "live_intraday",
+    skip_alpaca_mirror: bool = False,
 ) -> dict[str, Any]:
     """Execute a BUY or SELL leg via execute_portfolio_trade and mirror to Alpaca."""
     execution_price = apply_execution_slippage(current_price, signal)
@@ -230,21 +232,21 @@ async def execute_long_rpc_leg(
             f"intraday:{portfolio_id}:{ticker}:{signal}:{shares}:{datetime.now(UTC).strftime('%Y%m%dT%H%M')}",
         )
     )
-    rpc_res = sb_client.rpc(
-        "execute_portfolio_trade",
-        {
-            "p_portfolio_id": portfolio_id,
-            "p_ticker": ticker,
-            "p_signal": signal,
-            "p_quantity": shares,
-            "p_price": execution_price,
-            "p_reason": thought,
-            "p_reasoning_trace": reasoning_trace,
-            "p_reasoning_source": "live_intraday",
-            "p_idempotency_key": idem_key,
-            "p_mark_prices": {ticker: current_price},
-        },
-    ).execute()
+    rpc_params: dict[str, Any] = {
+        "p_portfolio_id": portfolio_id,
+        "p_ticker": ticker,
+        "p_signal": signal,
+        "p_quantity": shares,
+        "p_price": execution_price,
+        "p_reason": thought,
+        "p_reasoning_trace": reasoning_trace,
+        "p_reasoning_source": reasoning_source,
+        "p_idempotency_key": idem_key,
+        "p_mark_prices": {ticker: current_price},
+    }
+    if skip_alpaca_mirror:
+        rpc_params["p_alpaca_status"] = "NO_MIRROR"
+    rpc_res = sb_client.rpc("execute_portfolio_trade", rpc_params).execute()
     rpc_payload = _extract_rpc_dict(rpc_res)
     trade_id = str(rpc_payload.get("trade_id")) if rpc_payload.get("trade_id") is not None else None
     ok = trade_id is not None
@@ -264,9 +266,14 @@ async def execute_long_rpc_leg(
     else:
         new_basis = None
     realized = float(rpc_payload["realized_pnl"]) if rpc_payload.get("realized_pnl") is not None else 0.0
-    order_id, alpaca_status = await mirror_to_alpaca(
-        sb_client, alpaca_broker, trade_id, ticker, shares, signal, owner_id
-    )
+    if skip_alpaca_mirror:
+        if trade_id:
+            _write_trade_columns(sb_client, trade_id, {"alpaca_status": "NO_MIRROR"})
+        order_id, alpaca_status = None, "NO_MIRROR" if trade_id else None
+    else:
+        order_id, alpaca_status = await mirror_to_alpaca(
+            sb_client, alpaca_broker, trade_id, ticker, shares, signal, owner_id
+        )
     return {
         "ok": ok,
         "trade_id": trade_id,
@@ -291,10 +298,12 @@ async def execute_open_short_leg(
     current_price: float,
     thought: str,
     reasoning_trace: str,
+    reasoning_source: str = "live_intraday",
+    skip_alpaca_mirror: bool = False,
 ) -> dict[str, Any]:
-    """Open a SHORT leg via open_system_short; mirror SPY to Alpaca, mark BTC NO_MIRROR."""
+    """Open a SHORT leg via open_system_short; mirror SPY to Alpaca, mark BTC or swarm NO_MIRROR."""
     execution_price = apply_execution_slippage(current_price, "SHORT")
-    skip_mirror = is_crypto_ticker(ticker)
+    skip_mirror = skip_alpaca_mirror or is_crypto_ticker(ticker)
     now_utc = datetime.now(UTC)
     trade_id = str(
         uuid.uuid5(
@@ -313,7 +322,7 @@ async def execute_open_short_leg(
             "p_executed_at": now_utc.isoformat(),
             "p_alpaca_status": "NO_MIRROR" if skip_mirror else None,
             "p_reasoning": thought,
-            "p_reasoning_source": "live_intraday",
+            "p_reasoning_source": reasoning_source,
             "p_reasoning_trace": reasoning_trace,
         },
     ).execute()
@@ -360,10 +369,12 @@ async def execute_cover_short_legs(
     current_price: float,
     thought: str,
     reasoning_trace: str,
+    reasoning_source: str = "live_intraday",
+    skip_alpaca_mirror: bool = False,
 ) -> dict[str, Any]:
     """Close all open SHORT lots for ticker via close_system_short."""
     execution_price = apply_execution_slippage(current_price, "COVER")
-    skip_mirror = is_crypto_ticker(ticker)
+    skip_mirror = skip_alpaca_mirror or is_crypto_ticker(ticker)
     now_utc = datetime.now(UTC)
     remaining: list[OpenShort] = []
     updated_cash = float(cash_balance)
@@ -392,7 +403,7 @@ async def execute_cover_short_legs(
                 "p_executed_at": now_utc.isoformat(),
                 "p_alpaca_status": "NO_MIRROR" if skip_mirror else None,
                 "p_reasoning": thought,
-                "p_reasoning_source": "live_intraday",
+                "p_reasoning_source": reasoning_source,
                 "p_reasoning_trace": reasoning_trace,
             },
         ).execute()

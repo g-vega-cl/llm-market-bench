@@ -261,6 +261,8 @@ def get_or_create_live_trader_portfolio(
         "realized": INITIAL_PORTFOLIO_CASH,
         "sma": INITIAL_PORTFOLIO_CASH,
     }
+    if str(owner_id or "").strip().lower().startswith("swarm-"):
+        init_row["cohort"] = "swarm"
     try:
         insert_res = sb_client.table("portfolios").insert(init_row).execute()
         if (
@@ -416,6 +418,8 @@ async def _auto_flatten_opposite_leg(
     thought: str,
     reasoning_trace: str,
     use_fractional: bool,
+    reasoning_source: str = "live_intraday",
+    skip_alpaca_mirror: bool = False,
 ) -> bool:
     """Close opposite exposure before flipping; return True if new entry must abort."""
     if action_clean == "SHORT" and state["current_shares"] > 0:
@@ -434,6 +438,8 @@ async def _auto_flatten_opposite_leg(
             thought=thought,
             reasoning_trace=reasoning_trace,
             use_fractional=use_fractional,
+            reasoning_source=reasoning_source,
+            skip_alpaca_mirror=skip_alpaca_mirror,
         )
         if not flat.get("ok"):
             logger.error("Auto-flatten SELL returned invalid payload for %s %s; aborting SHORT", owner_id, ticker)
@@ -453,6 +459,8 @@ async def _auto_flatten_opposite_leg(
             current_price=current_price,
             thought=thought,
             reasoning_trace=reasoning_trace,
+            reasoning_source=reasoning_source,
+            skip_alpaca_mirror=skip_alpaca_mirror,
         )
         _apply_cover_leg_to_state(state, cover, use_fractional)
         return not cover["all_closed"]
@@ -474,6 +482,8 @@ async def _execute_primary_leg(
     thought: str,
     reasoning_trace: str,
     use_fractional: bool,
+    reasoning_source: str = "live_intraday",
+    skip_alpaca_mirror: bool = False,
 ) -> None:
     short_qty, short_avg_entry, _, _ = summarize_open_shorts(
         state["open_shorts"], current_price, fractional=use_fractional
@@ -503,6 +513,8 @@ async def _execute_primary_leg(
             thought=thought,
             reasoning_trace=reasoning_trace,
             use_fractional=use_fractional,
+            reasoning_source=reasoning_source,
+            skip_alpaca_mirror=skip_alpaca_mirror,
         )
         _apply_long_leg_to_state(state, leg, planned_signal, planned_shares)
     elif planned_signal == "SHORT" and planned_shares > 0:
@@ -516,6 +528,8 @@ async def _execute_primary_leg(
             current_price=current_price,
             thought=thought,
             reasoning_trace=reasoning_trace,
+            reasoning_source=reasoning_source,
+            skip_alpaca_mirror=skip_alpaca_mirror,
         )
         if short_leg.get("ok"):
             state["executed_any"] = True
@@ -538,6 +552,8 @@ async def _execute_primary_leg(
             current_price=current_price,
             thought=thought,
             reasoning_trace=reasoning_trace,
+            reasoning_source=reasoning_source,
+            skip_alpaca_mirror=skip_alpaca_mirror,
         )
         _apply_cover_leg_to_state(state, cover_leg, use_fractional)
 
@@ -554,6 +570,8 @@ async def execute_intraday_portfolio_turn(
     owner_id: str = LIVE_TRADER_OWNER_ID,
     target_pct: float = TARGET_ALLOCATION_PCT,
     fractional: bool | None = None,
+    reasoning_source: str = "live_intraday",
+    skip_alpaca_mirror: bool = False,
 ) -> dict[str, Any]:
     """Execute intraday portfolio turn with +/-25% target allocation and auto-flip rules."""
     use_fractional = is_crypto_ticker(ticker) if fractional is None else fractional
@@ -631,6 +649,8 @@ async def execute_intraday_portfolio_turn(
         thought=thought,
         reasoning_trace=reasoning_trace,
         use_fractional=use_fractional,
+        reasoning_source=reasoning_source,
+        skip_alpaca_mirror=skip_alpaca_mirror,
     )
     if not abort_entry:
         await _execute_primary_leg(
@@ -646,6 +666,8 @@ async def execute_intraday_portfolio_turn(
             thought=thought,
             reasoning_trace=reasoning_trace,
             use_fractional=use_fractional,
+            reasoning_source=reasoning_source,
+            skip_alpaca_mirror=skip_alpaca_mirror,
         )
 
     today_str = datetime.now(EASTERN_TZ).date().isoformat()

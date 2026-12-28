@@ -202,9 +202,91 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
+cat > "$UNIT_DIR/llm-bench-swarm-live.service" <<EOF
+[Unit]
+Description=LLM Market Bench Auto-Go Research Swarm 5m live SPY/BTC trader loop
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$ENGINE_DIR
+ExecStart="$PYTHON_BIN" "$ENGINE_DIR/main.py" swarm-live --swarm-loop --swarm-interval 300
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-predict.service" <<EOF
+[Unit]
+Description=LLM Market Bench Auto-Go Research Swarm pre-market predictors
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ENGINE_DIR
+ExecStart="$PYTHON_BIN" "$ENGINE_DIR/main.py" swarm-predict
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-predict.timer" <<EOF
+[Unit]
+Description=Run Auto-Go Research Swarm predictors Mon-Fri at 08:45 ET
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08:45:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-predict-entry.service" <<EOF
+[Unit]
+Description=LLM Market Bench Auto-Go Research Swarm predictor open entries
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ENGINE_DIR
+ExecStart="$PYTHON_BIN" "$ENGINE_DIR/main.py" swarm-predict-entry
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-predict-entry.timer" <<EOF
+[Unit]
+Description=Run Auto-Go Research Swarm predictor open entries Mon-Fri at 09:32 ET
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09:32:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-predict-exit.service" <<EOF
+[Unit]
+Description=LLM Market Bench Auto-Go Research Swarm predictor close settlement
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ENGINE_DIR
+ExecStart="$PYTHON_BIN" "$ENGINE_DIR/main.py" swarm-predict-exit
+EOF
+
+cat > "$UNIT_DIR/llm-bench-swarm-predict-exit.timer" <<EOF
+[Unit]
+Description=Run Auto-Go Research Swarm predictor close settlement Mon-Fri at 15:52 ET
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 15:52:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 if command -v systemctl >/dev/null 2>&1; then
   systemctl --user daemon-reload || true
-  systemctl --user enable --now llm-bench-janitor.timer llm-bench-qmd-garden.timer llm-bench-proxy-db.timer llm-bench-swarm-daily.timer llm-bench-swarm-trust.timer llm-bench-swarm-autoresearch.timer || true
+  systemctl --user enable --now llm-bench-janitor.timer llm-bench-qmd-garden.timer llm-bench-proxy-db.timer llm-bench-swarm-daily.timer llm-bench-swarm-trust.timer llm-bench-swarm-autoresearch.timer llm-bench-swarm-live.service llm-bench-swarm-predict.timer llm-bench-swarm-predict-entry.timer llm-bench-swarm-predict-exit.timer || true
   if [ -f "$UNIT_DIR/pi-telegram-bridge.service" ]; then
     systemctl --user enable --now pi-telegram-bridge.service || true
   fi

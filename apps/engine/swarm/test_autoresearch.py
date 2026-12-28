@@ -1,5 +1,7 @@
 """Hermetic tests for weekly safety checks and staggered 30-day swarm autoresearch."""
 
+import pytest
+
 from swarm.autoresearch import (
     MonthlyAction,
     MonthlyCandidate,
@@ -110,6 +112,12 @@ def test_reset_culled_portfolio_book_uses_portfolio_positions_and_stamps_fresh_m
         def eq(self, *_args):
             return self
 
+        def is_(self, *_args):
+            return self
+
+        def in_(self, *_args):
+            return self
+
         def execute(self):
             return SimpleNamespace(data=[])
 
@@ -117,11 +125,19 @@ def test_reset_culled_portfolio_book_uses_portfolio_positions_and_stamps_fresh_m
         def table(self, name: str):
             return _Table(name)
 
-    _reset_culled_portfolio_book(_DB(), "pid-1", as_of=date(2026, 12, 27))
+    _reset_culled_portfolio_book(_DB(), "pid-1", as_of=date(2026, 12, 27), owner_id="swarm-live-btc-momentum")
     tables_touched = [t for t, _, _ in ops]
-    assert tables_touched == ["portfolio_positions", "portfolios", "portfolio_performance"]
-    assert ops[1][2]["cash_balance"] == 10000.00
-    perf_row = ops[2][2]
+    assert tables_touched == [
+        "portfolio_positions",
+        "trades",
+        "swarm_predictions",
+        "portfolios",
+        "portfolio_performance",
+    ]
+    assert ops[1][2] == {"realized_pnl": 0.0, "alpaca_note": "CULLED_EPOCH_RESET"}
+    assert ops[2][2]["status"] == "flat"
+    assert ops[3][2]["cash_balance"] == 10000.00
+    perf_row = ops[4][2]
     assert perf_row["date"] == "2026-12-27"
     for col in ("portfolio_id", "date", "total_equity", "open_equity", "cash_balance", "buying_power", "sma"):
         assert col in perf_row and perf_row[col] is not None, f"Missing required portfolio_performance column {col}"
@@ -153,3 +169,29 @@ def test_swarm_prompt_mutation_normalizes_experiment_type_for_db_constraint():
         research_insight="Radical preserved cleanly.",
     )
     assert m3.experiment_type == "radical"
+
+
+@pytest.mark.asyncio
+async def test_safety_pass_skips_revert_for_brand_new_slot_under_7_days():
+    from datetime import date
+    from unittest.mock import AsyncMock, patch
+
+    from swarm.autoresearch import _run_slot_safety_pass
+    from swarm.roster import get_slot_spec
+
+    slot = get_slot_spec("swarm-live-spy-vwap")
+    assert slot is not None
+
+    with patch("swarm.autoresearch.revert_swarm_to_baseline", new_callable=AsyncMock) as mock_revert:
+        res = await _run_slot_safety_pass(
+            sb_client=None,
+            slot=slot,
+            row={"owner_id": slot.owner_id, "portfolio_id": "p1", "epoch_started_at": "2026-12-26"},
+            since_7d="2026-12-21",
+            today=date(2026, 12, 28),
+            now_iso="2026-12-28T00:00:00+00:00",
+            dry_run=True,
+        )
+    assert res["status"] == SafetyStatus.HEALTHY.value
+    assert "Grace period" in res["reason"]
+    mock_revert.assert_not_awaited()

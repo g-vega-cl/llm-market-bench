@@ -6,9 +6,12 @@ from types import SimpleNamespace
 import pytest
 
 from swarm.prompt_store import (
+    SWARM_LIVE_PROMPT_NAME,
+    SWARM_PREDICTOR_PROMPT_NAME,
     SWARM_PROMPT_NAME,
     build_swarm_variant_tag,
     get_active_swarm_variant,
+    prompt_name_for_lane,
     revert_swarm_to_baseline,
     save_swarm_variant,
 )
@@ -155,3 +158,13 @@ async def test_revert_swarm_to_baseline_reseeds_when_only_active_row_exists():
     active = await get_active_swarm_variant("swarm-exp-pead-drift", sb_client=db)
     assert active is not None
     assert active["prompt_content"] == "clean charter baseline"
+
+
+def test_prompt_name_for_lane_isolates_live_and_predictor_namespaces():
+    assert prompt_name_for_lane("daily_portfolio") == SWARM_PROMPT_NAME
+    assert prompt_name_for_lane("live_spy") == SWARM_LIVE_PROMPT_NAME
+    assert prompt_name_for_lane("live_btc") == SWARM_LIVE_PROMPT_NAME
+    assert prompt_name_for_lane("daily_spy") == SWARM_PREDICTOR_PROMPT_NAME
+    assert prompt_name_for_lane("daily_tlt") == SWARM_PREDICTOR_PROMPT_NAME
+    assert prompt_name_for_lane("daily_picks") == SWARM_PREDICTOR_PROMPT_NAME
+    assert prompt_name_for_lane("weekly_sector") == SWARM_PREDICTOR_PROMPT_NAME

@@ -14,12 +14,22 @@ from core.llm.prompts import (
     SYSTEM_PROMPT_CONSTRAINTS_HEADER,
     split_prompt,
 )
+from swarm.roster_phase2 import SWARM_SECTOR_ETFS, build_phase_2_roster
 
 SWARM_COHORT = "swarm"
 SWARM_OWNER_PREFIX = "swarm-"
 STAGGER_BATCH_COUNT = 4
 CHARTER_HEADER = "\n=== SWARM MANDATE CHARTER (FROZEN) ===\n"
 CHARTER_FOOTER = "\n=== END SWARM MANDATE CHARTER ===\n\n"
+SWARM_LIVE_HEADER = (
+    "You are an autonomous 5-minute intraday paper trader operating inside an isolated research swarm.\n"
+    "Respond ONLY with valid JSON: "
+    '{"action": "BUY"|"SELL"|"SHORT"|"COVER"|"HOLD", "conviction": 0-100, "thought": "concise rationale"}.\n'
+)
+SWARM_PREDICTOR_HEADER = (
+    "You are an autonomous quantitative market forecaster operating inside an isolated research swarm.\n"
+    "Obey the frozen mandate charter below and return strictly structured output matching the schema.\n"
+)
 
 
 class SwarmLane(StrEnum):
@@ -300,7 +310,20 @@ PHASE_1_ROSTER: tuple[SwarmSlotSpec, ...] = (
     ),
 )
 
-_ROSTER_BY_OWNER: dict[str, SwarmSlotSpec] = {slot.owner_id: slot for slot in PHASE_1_ROSTER}
+PHASE_2_ROSTER: tuple[SwarmSlotSpec, ...] = build_phase_2_roster(SwarmSlotSpec, SwarmLane, SwarmRole)
+ALL_SWARM_ROSTER: tuple[SwarmSlotSpec, ...] = PHASE_1_ROSTER + PHASE_2_ROSTER
+
+LIVE_SWARM_LANES = frozenset({SwarmLane.LIVE_SPY, SwarmLane.LIVE_BTC})
+PREDICTOR_SWARM_LANES = frozenset(
+    {SwarmLane.DAILY_SPY, SwarmLane.DAILY_TLT, SwarmLane.DAILY_PICKS, SwarmLane.WEEKLY_SECTOR}
+)
+
+_ROSTER_BY_OWNER: dict[str, SwarmSlotSpec] = {slot.owner_id: slot for slot in ALL_SWARM_ROSTER}
+
+
+def get_roster_for_lanes(lanes: frozenset[SwarmLane] | set[SwarmLane]) -> tuple[SwarmSlotSpec, ...]:
+    """Return all static swarm slots matching any lane in `lanes`."""
+    return tuple(s for s in ALL_SWARM_ROSTER if s.lane in lanes)
 
 
 def is_swarm_owner(owner_id: str | None) -> bool:
@@ -320,11 +343,11 @@ def active_stagger_batch(as_of: date | None = None) -> int:
 
 
 def validate_roster_invariants() -> None:
-    """Verify static roster integrity (18 slots: 6 mirrors + 12 exploratory across 4 batches)."""
-    owners = [s.owner_id for s in PHASE_1_ROSTER]
+    """Verify static roster integrity (30 slots: 18 Phase 1 + 12 Phase 2 across 4 batches)."""
+    owners = [s.owner_id for s in ALL_SWARM_ROSTER]
     if len(owners) != len(set(owners)):
-        raise ValueError("Duplicate owner_id in PHASE_1_ROSTER")
-    for slot in PHASE_1_ROSTER:
+        raise ValueError("Duplicate owner_id in ALL_SWARM_ROSTER")
+    for slot in ALL_SWARM_ROSTER:
         if not is_swarm_owner(slot.owner_id):
             raise ValueError(f"Swarm slot {slot.owner_id} must start with '{SWARM_OWNER_PREFIX}'")
         if not (0 <= slot.stagger_batch < STAGGER_BATCH_COUNT):
@@ -332,6 +355,28 @@ def validate_roster_invariants() -> None:
         for blk in slot.seed_blocks:
             if blk not in AVAILABLE_PROMPT_BLOCKS:
                 raise ValueError(f"Unknown seed prompt block '{blk}' on {slot.owner_id}")
+
+
+def compose_lane_prompt(
+    slot: SwarmSlotSpec,
+    mutable_strategy: str,
+    selected_blocks: list[str] | tuple[str, ...] | None = None,
+) -> str:
+    """Compose a lane-appropriate system prompt keeping frozen constraints and charter intact."""
+    if slot.lane == SwarmLane.DAILY_PORTFOLIO:
+        return compose_swarm_prompt(
+            charter=slot.charter,
+            mutable_strategy=mutable_strategy,
+            selected_blocks=selected_blocks,
+        )
+    header = SWARM_LIVE_HEADER if slot.lane in LIVE_SWARM_LANES else SWARM_PREDICTOR_HEADER
+    blocks_text = render_prompt_blocks(list(selected_blocks) if selected_blocks else None)
+    charter_section = f"{CHARTER_HEADER}{slot.charter.strip()}{CHARTER_FOOTER}"
+    clean_body = mutable_strategy.strip()
+    if slot.lane == SwarmLane.WEEKLY_SECTOR:
+        etfs = ", ".join(SWARM_SECTOR_ETFS)
+        clean_body = f"Allowed GICS Sector ETFs: {etfs}\n\n{clean_body}"
+    return header + charter_section + blocks_text + clean_body
 
 
 def compose_swarm_prompt(

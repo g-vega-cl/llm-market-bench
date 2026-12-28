@@ -19,13 +19,23 @@ class _QueryMock:
     def select(self, *_args, **_kwargs):
         return self
 
-    def eq(self, *_args, **_kwargs):
+    def eq(self, col: str, val: object):
+        return _QueryMock([r for r in self._rows if r.get(col) == val])
+
+    def gte(self, col: str, val: object):
+        return _QueryMock([r for r in self._rows if str(r.get(col) or "") >= str(val)])
+
+    def lte(self, col: str, val: object):
+        return _QueryMock([r for r in self._rows if str(r.get(col) or "") <= str(val)])
+
+    def is_(self, col: str, val: object):
+        if str(val).lower() == "null":
+            return _QueryMock([r for r in self._rows if r.get(col) is None])
         return self
 
-    def gte(self, *_args, **_kwargs):
-        return self
-
-    def is_(self, *_args, **_kwargs):
+    def or_(self, expr: str):
+        if expr == "reasoning_source.is.null,reasoning_source.neq.swarm":
+            return _QueryMock([r for r in self._rows if str(r.get("reasoning_source") or "").lower() != "swarm"])
         return self
 
     def order(self, *_args, **_kwargs):
@@ -139,3 +149,75 @@ def test_cli_wires_all_three_swarm_commands():
     with patch("cli.swarm.run_swarm_daily", new=AsyncMock(return_value=[])) as mock_daily:
         run_cli(["swarm-daily", "--dry-run", "--swarm-owner", "swarm-exp-momentum"])
     mock_daily.assert_awaited_once_with(dry_run=True, owner_filter="swarm-exp-momentum", max_concurrency=4)
+
+
+def test_lane_for_trade_and_drain_unattested_trades_block_all_swarm_alpaca_orders():
+    import asyncio
+
+    from execution import attestation as att
+    from execution.receipt_book import lane_for_trade
+
+    db = _StubDB(
+        {
+            "portfolios": [
+                {"id": "p-bench", "owner_id": "sys-daily-spy-deepseek-flash", "cohort": "benchmark"},
+                {"id": "p-swarm-prefix", "owner_id": "swarm-live-spy-vwap", "cohort": "benchmark"},
+                {"id": "p-swarm-cohort", "owner_id": "custom-shadow", "cohort": "swarm"},
+            ],
+            "trades": [
+                {
+                    "id": "t-bench-1",
+                    "portfolio_id": "p-bench",
+                    "ticker": "SPY",
+                    "signal": "BUY",
+                    "executed_at": "2026-12-28T15:00:00+00:00",
+                    "alpaca_status": "NO_MIRROR",
+                    "reasoning_source": "daily_prediction",
+                },
+                {
+                    "id": "t-swarm-source",
+                    "portfolio_id": "p-swarm-prefix",
+                    "ticker": "SPY",
+                    "signal": "BUY",
+                    "executed_at": "2026-12-28T15:00:00+00:00",
+                    "alpaca_status": "NO_MIRROR",
+                    "reasoning_source": "swarm",
+                },
+                {
+                    "id": "t-swarm-cohort",
+                    "portfolio_id": "p-swarm-cohort",
+                    "ticker": "TLT",
+                    "signal": "SHORT",
+                    "executed_at": "2026-12-28T15:00:00+00:00",
+                    "alpaca_status": None,
+                    "reasoning_source": None,
+                },
+            ],
+            "order_attestations": [],
+        }
+    )
+
+    # All three isolation axes reject independently: reasoning_source, swarm- prefix, and cohort='swarm'.
+    assert lane_for_trade(db, {"portfolio_id": "p-bench", "reasoning_source": "swarm"}) is None
+    assert lane_for_trade(db, {"portfolio_id": "p-swarm-prefix", "reasoning_source": None}) is None
+    assert lane_for_trade(db, {"portfolio_id": "p-swarm-cohort", "reasoning_source": None}) is None
+    assert lane_for_trade(db, {"portfolio_id": "p-bench", "reasoning_source": "daily_prediction"}) == (
+        "sys-daily-spy-deepseek-flash"
+    )
+
+    with (
+        patch("execution.attestation.session_is_open", return_value=True),
+        patch(
+            "execution.attestation.attest_trade",
+            new_callable=AsyncMock,
+            return_value={"status": "SUBMITTED", "skipped": False},
+        ) as mock_attest,
+    ):
+        attested = asyncio.run(
+            att.drain_unattested_trades(sb=db, broker=MagicMock(), now_utc=datetime(2026, 12, 28, 15, 5, tzinfo=UTC))
+        )
+
+    assert attested == 1
+    assert mock_attest.await_count == 1
+    assert mock_attest.await_args.kwargs["trade_id"] == "t-bench-1"
+    assert mock_attest.await_args.kwargs["lane"] == "sys-daily-spy-deepseek-flash"

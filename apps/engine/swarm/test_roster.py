@@ -7,11 +7,19 @@ import pytest
 
 from core.llm.prompts import SYSTEM_PROMPT_CONSTRAINTS_FOOTER, SYSTEM_PROMPT_CONSTRAINTS_HEADER
 from swarm.roster import (
+    ALL_SWARM_ROSTER,
+    LIVE_SWARM_LANES,
     PHASE_1_ROSTER,
+    PHASE_2_ROSTER,
+    PREDICTOR_SWARM_LANES,
     SWARM_COHORT,
+    SwarmLane,
     SwarmRole,
     active_stagger_batch,
+    compose_lane_prompt,
     compose_swarm_prompt,
+    get_roster_for_lanes,
+    get_slot_spec,
     is_swarm_owner,
     sync_roster_to_db,
     validate_roster_invariants,
@@ -135,3 +143,32 @@ async def test_sync_roster_to_db_creates_swarm_cohort_portfolios_idempotently():
     assert pids_second == pids_first
     assert len(db.tables["portfolios"]) == 18
     assert len(db.tables["swarm_slots"]) == 18
+
+
+def test_phase_2_roster_brings_total_to_30_with_2_live_and_10_predictors():
+    validate_roster_invariants()
+    assert len(PHASE_2_ROSTER) == 12
+    assert len(ALL_SWARM_ROSTER) == 30
+
+    live_slots = get_roster_for_lanes(LIVE_SWARM_LANES)
+    pred_slots = get_roster_for_lanes(PREDICTOR_SWARM_LANES)
+    assert len(live_slots) == 2
+    assert {s.lane for s in live_slots} == {SwarmLane.LIVE_SPY, SwarmLane.LIVE_BTC}
+    assert len(pred_slots) == 10
+    assert sum(1 for s in pred_slots if s.lane == SwarmLane.DAILY_SPY) == 4
+    assert sum(1 for s in pred_slots if s.lane == SwarmLane.DAILY_TLT) == 2
+    assert sum(1 for s in pred_slots if s.lane == SwarmLane.DAILY_PICKS) == 2
+    assert sum(1 for s in pred_slots if s.lane == SwarmLane.WEEKLY_SECTOR) == 2
+
+    # Lane-specific prompt composer keeps live JSON contract & sector ETF list intact.
+    live_slot = get_slot_spec("swarm-live-spy-vwap")
+    assert live_slot is not None
+    live_prompt = compose_lane_prompt(live_slot, live_slot.seed_strategy, live_slot.seed_blocks)
+    assert '"action": "BUY"|"SELL"|"SHORT"|"COVER"|"HOLD"' in live_prompt
+    assert live_slot.charter in live_prompt
+
+    sec_slot = get_slot_spec("swarm-pred-sector-macro")
+    assert sec_slot is not None
+    sec_prompt = compose_lane_prompt(sec_slot, sec_slot.seed_strategy, sec_slot.seed_blocks)
+    assert "Allowed GICS Sector ETFs:" in sec_prompt
+    assert "XLK" in sec_prompt

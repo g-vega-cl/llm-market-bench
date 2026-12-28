@@ -730,6 +730,8 @@ async def drain_unattested_trades(
             # 24/7 crypto pairs (e.g. BTC/USD) attest inline via fractional GTC receipts;
             # the equity NYSE-session sweep (1-share DAY) must never send whole-BTC orders.
             continue
+        if str(trade.get("reasoning_source") or "").strip().lower() == "swarm":
+            continue
         lane = lane_for_trade(sb_client, trade)
         if lane is None:
             continue
@@ -767,13 +769,7 @@ def _unattested_rows(
     *,
     statuses: tuple[str | None, ...] = (NO_VENUE_EVIDENCE, None, "ERROR"),
 ) -> list[dict[str, Any]]:
-    """Rows this sweep may claim: today's, older than the grace, filtered by ``statuses``.
-
-    Separate passes rather than one `or=()` filter: each status has its own index path, and a
-    fake that narrows on `eq` still proves the selector in tests. Each pass gets the full
-    `limit`, so a 25-leg NO_MIRROR day cannot starve the NULL class this sweep was widened
-    to catch.
-    """
+    """Today's unattested rows older than grace, excluding swarm provenance."""
     oldest = trading_day_start_utc_iso(now)
     newest = (now - timedelta(seconds=UNATTESTED_GRACE_SECONDS)).isoformat()
     rows: list[dict[str, Any]] = []
@@ -781,16 +777,19 @@ def _unattested_rows(
         try:
             query = (
                 sb_client.table("trades")
-                .select("id,portfolio_id,ticker,signal,executed_at")
+                .select("id,portfolio_id,ticker,signal,executed_at,reasoning_source")
                 .gte("executed_at", oldest)
                 .lte("executed_at", newest)
                 .order("executed_at", desc=False)
                 .limit(limit)
             )
             query = query.eq("alpaca_status", status) if status else query.is_("alpaca_status", "null")
+            if hasattr(query, "or_"):
+                query = query.or_("reasoning_source.is.null,reasoning_source.neq.swarm")
             res = query.execute()
         except Exception:
             logger.exception("[Alpaca] Could not read unattested trades")
             continue
-        rows.extend(getattr(res, "data", None) or [])
+        page = getattr(res, "data", None) or []
+        rows.extend(r for r in page if str(r.get("reasoning_source") or "").strip().lower() != "swarm")
     return rows

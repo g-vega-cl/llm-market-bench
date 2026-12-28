@@ -89,6 +89,46 @@ BEGIN
         NULL;
     END;
 
+    -- Verify Phase 2 predictor & live slots and swarm_predictions constraints.
+    INSERT INTO public.swarm_slots (
+        owner_id, portfolio_id, lane, role, display_name, archetype, charter, stagger_batch
+    ) VALUES (
+        'swarm-pred-spy-macro', v_swarm_sys_id, 'daily_spy', 'exploratory',
+        'SPY Macro Predictor', 'spy_macro', 'Forecast daily SPY from yield curve and macro prints.', 0
+    );
+
+    INSERT INTO public.swarm_predictions (
+        owner_id, portfolio_id, lane, epoch_number, target_date, ticker, direction,
+        confidence, payload_json, prompt_variant_tag, status
+    ) VALUES (
+        'swarm-pred-spy-macro', v_swarm_sys_id, 'daily_spy', 1, CURRENT_DATE, 'SPY', 'UP',
+        68.50, '{"expected_return_pct": 0.45}'::jsonb, 'swarm-pred-spy-macro-v1', 'pending'
+    );
+
+    -- Duplicate (owner_id, target_date) must be rejected.
+    BEGIN
+        INSERT INTO public.swarm_predictions (
+            owner_id, portfolio_id, lane, epoch_number, target_date, ticker, direction
+        ) VALUES (
+            'swarm-pred-spy-macro', v_swarm_sys_id, 'daily_spy', 1, CURRENT_DATE, 'SPY', 'DOWN'
+        );
+        RAISE EXCEPTION 'swarm_predictions unique(owner_id, target_date) failed to reject duplicate';
+    EXCEPTION WHEN unique_violation THEN
+        NULL;
+    END;
+
+    -- Invalid lane must be rejected by CHECK constraint.
+    BEGIN
+        INSERT INTO public.swarm_predictions (
+            owner_id, portfolio_id, lane, epoch_number, target_date, ticker, direction
+        ) VALUES (
+            'swarm-pred-spy-macro', v_swarm_sys_id, 'daily_portfolio', 1, CURRENT_DATE + 1, 'SPY', 'UP'
+        );
+        RAISE EXCEPTION 'swarm_predictions lane CHECK failed to reject daily_portfolio';
+    EXCEPTION WHEN check_violation THEN
+        NULL;
+    END;
+
     RAISE NOTICE 'PASS swarm isolation & schema contracts';
 END
 $$;

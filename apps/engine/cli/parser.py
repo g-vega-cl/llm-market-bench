@@ -4,7 +4,13 @@ import argparse
 
 from cli.etoro import register_etoro_args
 from cli.recap import COMMAND_DAILY_RECAP
-from cli.swarm import register_swarm_args
+from cli.swarm import (
+    COMMAND_SWARM_LIVE,
+    COMMAND_SWARM_PREDICT,
+    COMMAND_SWARM_PREDICT_ENTRY,
+    COMMAND_SWARM_PREDICT_EXIT,
+    register_swarm_args,
+)
 from core.config import (
     COMMAND_ALLOCATION_BOOKS,
     COMMAND_AUDIT,
@@ -100,6 +106,10 @@ def build_parser() -> argparse.ArgumentParser:
             COMMAND_ETORO_SMOKE,
             COMMAND_ETORO_SYNC_INITIAL,
             COMMAND_SWARM_DAILY,
+            COMMAND_SWARM_LIVE,
+            COMMAND_SWARM_PREDICT,
+            COMMAND_SWARM_PREDICT_ENTRY,
+            COMMAND_SWARM_PREDICT_EXIT,
             COMMAND_SWARM_AUTORESEARCH,
             COMMAND_SWARM_TRUST,
         ],

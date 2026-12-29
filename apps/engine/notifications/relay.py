@@ -37,6 +37,11 @@ CLAIM_LIMIT = 1
 STALE_SECONDS = 90
 DRAIN_DEADLINE_SECONDS = 300
 BACKOFF_MS = (5000, 15000, 45000, 120000)
+# Read-back delays after a failed mark_sending call. The write proxy can commit
+# the marker and still time out the client; reads hit the replica, so the first
+# read may predate the replicated marker by a little.
+INTENT_READ_DELAYS = (0.0, 0.25, 0.75, 1.5)
+INTENT_READ_TIMEOUT = 3.0
 
 log = logging.getLogger("notifications.relay")
 # httpx logs the full request URL at INFO, and Telegram's path contains the bot
@@ -122,6 +127,26 @@ class Outbox:
             )
             or 0
         )
+
+    def intent_state(self, ids: Iterable[str], channel: str) -> dict[str, dict[str, Any]]:
+        """Read back rows after a failed mark_sending call.
+
+        The marker is exclusive: only the claimer can set send_started_at, so
+        the caller checks it still carries the claimed_at from its claim.
+        """
+        wanted = [str(i) for i in ids]
+        response = self._client.get(
+            f"{self._base}/rest/v1/trade_broadcasts",
+            params={
+                "select": "id,status,send_started_at,claimed_at",
+                "id": f"in.({','.join(wanted)})",
+                "channel": f"eq.{channel}",
+            },
+            headers=self._headers,
+            timeout=INTENT_READ_TIMEOUT,
+        )
+        response.raise_for_status()
+        return {str(row.get("id")): row for row in (response.json() or [])}
 
     def release(self, ids: Iterable[str], channel: str) -> int:
         """Give back rows this sender claimed but never marked."""
@@ -287,6 +312,43 @@ def _record_failed_delivery(
         return "error"
 
 
+def _marked_by_this_claim(row: Mapping[str, Any] | None, claimed_at: str) -> bool:
+    if not row or row.get("status") != "sending" or not row.get("send_started_at"):
+        return False
+    try:
+        return _parse_ts(row.get("claimed_at")) == _parse_ts(claimed_at)
+    except (TypeError, ValueError):
+        return False
+
+
+def _intent_recorded(
+    outbox: Outbox,
+    ids: list[str],
+    channel: str,
+    group: list[dict[str, Any]],
+    sleep: Callable[[float], None],
+) -> bool:
+    """Did our marker land even though the mark_sending response was lost?
+
+    A marked row is never claimable again; when every row still carries the
+    claimed_at returned by our claim and now has send_started_at set, no other
+    sender can own this message and sending is safe.
+    """
+    claims = {str(row["id"]): str(row.get("claimed_at") or "") for row in group}
+    if not ids:
+        return False
+    for delay in INTENT_READ_DELAYS:
+        if delay:
+            sleep(delay)
+        try:
+            state = outbox.intent_state(ids, channel)
+        except httpx.HTTPError:
+            continue
+        if all(_marked_by_this_claim(state.get(row_id), claims.get(row_id, "")) for row_id in ids):
+            return True
+    return False
+
+
 def _deliver(
     outbox: Outbox,
     transport: Any,
@@ -313,8 +375,12 @@ def _deliver(
     try:
         marked_intent = outbox.mark_sending(ids, channel)
     except httpx.HTTPError:
-        log.warning("could not record send intent on %s", channel)
-        return "error"
+        if _intent_recorded(outbox, ids, channel, group, sleep):
+            log.warning("send intent confirmed on %s after a client error", channel)
+            marked_intent = len(ids)
+        else:
+            log.warning("could not record send intent on %s", channel)
+            return "error"
 
     if marked_intent != len(ids):
         # Another sender marked (or claimed) this message first, or a leg was

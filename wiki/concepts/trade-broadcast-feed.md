@@ -87,8 +87,14 @@ Drain code lives in `apps/engine/notifications/` (`relay.py`, `message.py`,
 - **Permanent 429** → `deliver_by` (six hours from enqueue) is the terminal
   backstop, because a 429 never consumes an attempt and the attempt cap could
   never fire.
-- **PostgREST down** → the pass logs and returns; the loop keeps running instead of
-  crash-looping the container.
+- **`mark_sending` timeout/error** → the write proxy can commit the marker after
+  the client gave up. The relay reads the rows back (a short poll, since GET hits
+  the replica): when every row is still `sending`, carries this claim's
+  `claimed_at` and has `send_started_at` set, it sends. Otherwise it stops with
+  an error and the 90 s sweep handles the row as before; a row re-claimed by
+  another sender is never sent.
+- **PostgREST down** → the pass logs and returns; the loop keeps running instead
+  of crash-looping the container.
 
 ## Operations
 

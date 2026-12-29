@@ -24,6 +24,7 @@ def row(idx: int, channel: str):
         "realized_pnl": None,
         "reason": "rotation",
         "executed_at": "2026-12-05T20:00:00Z",
+        "claimed_at": "2026-12-05T19:59:59Z",
     }
 
 
@@ -41,6 +42,10 @@ class FakeOutbox:
         self.mark_sending_result: int | None = None
         self.mark_sending_raises = False
         self.mark_sent_failures = 0
+        self.intent_state_calls = 0
+        self.intent_state_rows: list[dict] = []
+        self.intent_state_sequence: list[list[dict]] | None = None
+        self.intent_state_raises = False
 
     def expire(self):
         return self.expired
@@ -62,6 +67,17 @@ class FakeOutbox:
         if self.mark_sending_raises:
             raise httpx.ConnectError("refused")
         return self.mark_sending_result if self.mark_sending_result is not None else len(list(ids))
+
+    def intent_state(self, ids, channel):
+        self.calls.append("intent_state")
+        self.intent_state_calls += 1
+        if self.intent_state_raises:
+            raise httpx.ConnectError("refused")
+        if self.intent_state_sequence is not None:
+            rows = self.intent_state_sequence.pop(0) if self.intent_state_sequence else []
+        else:
+            rows = self.intent_state_rows
+        return {str(row["id"]): row for row in rows}
 
     def release(self, ids, channel):
         self.released.append((list(ids), channel))
@@ -300,6 +316,92 @@ def test_an_unmarkable_row_is_never_sent():
 
     assert transports["telegram"].texts == []
     assert stats["errors"] == 1
+
+
+def marked_state(item, *, claimed_at=None):
+    return {
+        "id": item["id"],
+        "status": "sending",
+        "send_started_at": "2026-12-05T20:00:05Z",
+        "claimed_at": claimed_at or item["claimed_at"],
+    }
+
+
+def test_a_mark_that_committed_before_the_timeout_is_still_sent():
+    """A send-intent call can commit server-side and time out client-side.
+
+    The marker is exclusive (a marked row is never claimable again) and this
+    sender has not called transport.send yet, so the read-back must recover the
+    message instead of losing it as 'delivery unknown: not re-sent'.
+    """
+    item = row(1, "telegram")
+    outbox = FakeOutbox({"telegram": [item]})
+    outbox.mark_sending_raises = True
+    outbox.intent_state_rows = [marked_state(item)]
+    transports = {"telegram": FakeTransport([SendResult(True, 200, message_id="77")])}
+
+    stats = drain(outbox, transports, channels=("telegram",))
+
+    assert len(transports["telegram"].texts) == 1
+    assert stats["sent"] == 1
+    assert outbox.sent == [(item["id"], "telegram", "77")]
+
+
+def test_intent_read_back_waits_for_the_replica_to_catch_up():
+    item = row(1, "telegram")
+    outbox = FakeOutbox({"telegram": [item]})
+    outbox.mark_sending_raises = True
+    outbox.intent_state_sequence = [[], [marked_state(item)]]
+    transports = {"telegram": FakeTransport([SendResult(True, 200, message_id="78")])}
+
+    stats = drain(outbox, transports, channels=("telegram",))
+
+    assert len(transports["telegram"].texts) == 1
+    assert stats["sent"] == 1
+    assert outbox.intent_state_calls == 2
+
+
+def test_intent_from_a_reclaimed_row_is_never_sent():
+    item = row(1, "telegram")
+    outbox = FakeOutbox({"telegram": [item]})
+    outbox.mark_sending_raises = True
+    outbox.intent_state_rows = [marked_state(item, claimed_at="2026-12-05T20:01:40Z")]
+    transports = {"telegram": FakeTransport([SendResult(True, 200, message_id="79")])}
+
+    stats = drain(outbox, transports, channels=("telegram",))
+
+    assert transports["telegram"].texts == []
+    assert stats["errors"] == 1
+
+
+def test_partial_intent_read_back_is_never_sent():
+    first, second = row(1, "telegram"), row(2, "telegram")
+    outbox = FakeOutbox({"telegram": [first, second]})
+    outbox.mark_sending_raises = True
+    outbox.intent_state_rows = [
+        marked_state(first),
+        {**marked_state(second), "send_started_at": None},
+    ]
+    transports = {"telegram": FakeTransport([SendResult(True, 200, message_id="80")])}
+
+    stats = drain(outbox, transports, channels=("telegram",))
+
+    assert transports["telegram"].texts == []
+    assert stats["errors"] == 1
+
+
+def test_an_unreadable_intent_read_back_is_never_sent():
+    item = row(1, "telegram")
+    outbox = FakeOutbox({"telegram": [item]})
+    outbox.mark_sending_raises = True
+    outbox.intent_state_raises = True
+    transports = {"telegram": FakeTransport([SendResult(True, 200, message_id="81")])}
+
+    stats = drain(outbox, transports, channels=("telegram",))
+
+    assert transports["telegram"].texts == []
+    assert stats["errors"] == 1
+    assert outbox.intent_state_calls == len(relay.INTENT_READ_DELAYS)
 
 
 def test_release_is_used_instead_of_mark_attempt_for_unattempted_messages():

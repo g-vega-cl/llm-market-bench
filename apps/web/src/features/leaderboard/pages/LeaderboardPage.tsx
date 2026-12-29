@@ -198,9 +198,7 @@ export function LeaderboardPage({
     const [playheadProgress, setPlayheadProgress] = React.useState<number>(finalIndex);
     const [isPlaying, setIsPlaying] = React.useState<boolean>(false);
     const [isSwapDwelling, setIsSwapDwelling] = React.useState<boolean>(false);
-    const [tapeMode, setTapeMode] = React.useState<'playhead' | 'latest'>('playhead');
     const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
-    const [showLiveTrades, setShowLiveTrades] = React.useState<boolean>(false);
     const [selectedAuditPortfolioId, setSelectedAuditPortfolioId] = React.useState<string | null>(
         null,
     );
@@ -240,6 +238,10 @@ export function LeaderboardPage({
     swapSessionsRef.current = swapSessionIndices;
 
     const sessionIndex = Math.min(finalIndex, Math.max(0, Math.floor(playheadProgress + 1e-6)));
+    // The tape follows the chart: last session (Replay button) shows newest/live fills,
+    // any scrubbed or mid-replay session shows the playhead session.
+    const tapeMode: 'playhead' | 'latest' =
+        totalSessions > 0 && sessionIndex >= totalSessions - 1 ? 'latest' : 'playhead';
 
     React.useEffect(() => {
         if (!isPlaying || totalSessions <= 1) return;
@@ -275,15 +277,8 @@ export function LeaderboardPage({
     }, [isPlaying, finalIndex, totalSessions]);
 
     const frame = React.useMemo(
-        () =>
-            buildArenaFrame(
-                arenaPayload,
-                sessionIndex,
-                tapeMode,
-                selectedPortfolioId,
-                showLiveTrades,
-            ),
-        [arenaPayload, sessionIndex, tapeMode, selectedPortfolioId, showLiveTrades],
+        () => buildArenaFrame(arenaPayload, sessionIndex, tapeMode, selectedPortfolioId),
+        [arenaPayload, sessionIndex, tapeMode, selectedPortfolioId],
     );
 
     const stopPlayback = React.useCallback(() => {
@@ -371,13 +366,9 @@ export function LeaderboardPage({
                         <ArenaReceiptsTape
                             payload={arenaPayload}
                             frame={frame}
-                            tapeMode={tapeMode}
                             selectedPortfolioId={selectedPortfolioId}
-                            showLiveTrades={showLiveTrades}
                             latestSeal={initialLatestSeal}
-                            onTapeModeChange={setTapeMode}
                             onClearModelFilter={handleClearModelFilter}
-                            onShowLiveTradesChange={setShowLiveTrades}
                         />
                     </div>
                 </div>

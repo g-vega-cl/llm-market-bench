@@ -95,7 +95,6 @@ const PAYLOAD: ArenaPayload = {
 
 describe('ArenaReceiptsTape', () => {
     it('renders AI reasoning, fill price, per-trade BaseScan tx link, Alpaca order badge, and portfolio link', () => {
-        const onTapeModeChange = vi.fn();
         const onClearModelFilter = vi.fn();
         const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);
 
@@ -103,12 +102,8 @@ describe('ArenaReceiptsTape', () => {
             <ArenaReceiptsTape
                 payload={PAYLOAD}
                 frame={frame}
-                tapeMode="playhead"
                 selectedPortfolioId={null}
-                showLiveTrades={false}
-                onTapeModeChange={onTapeModeChange}
                 onClearModelFilter={onClearModelFilter}
-                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -124,14 +119,24 @@ describe('ArenaReceiptsTape', () => {
         const portfolioLink = screen.getByRole('link', { name: 'Gemini 3.5 Flash Lite' });
         expect(portfolioLink).toHaveAttribute('href', '/portfolios/p1');
 
+        const liveLink = screen.getByRole('link', { name: /Live portfolios/ });
+        expect(liveLink).toHaveAttribute('href', '/live-trader');
+
+        expect(screen.getByTestId('arena-tape-subtitle')).toHaveTextContent(
+            'Session 2 · 2026-10-02',
+        );
+        expect(screen.getByRole('tablist', { name: 'Filter fills by side' })).toBeInTheDocument();
+        expect(
+            screen.queryByRole('tablist', { name: 'Trade receipts mode' }),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Playhead' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Latest' })).not.toBeInTheDocument();
+
         const heading = screen.getByRole('heading', { level: 2, name: 'Trade Receipts' });
         expect(heading).toHaveClass('type-headline-md');
         expect(heading.className).not.toContain('font-bold');
 
         expect(screen.getByText('FILLED #alp-9482')).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('tab', { name: 'Latest' }));
-        expect(onTapeModeChange).toHaveBeenCalledWith('latest');
     });
 
     it('fades only newly added cards, never survivors or the first paint', () => {
@@ -157,12 +162,8 @@ describe('ArenaReceiptsTape', () => {
         };
         const props = {
             payload,
-            tapeMode: 'playhead' as const,
             selectedPortfolioId: null,
-            showLiveTrades: false,
-            onTapeModeChange: vi.fn(),
             onClearModelFilter: vi.fn(),
-            onShowLiveTradesChange: vi.fn(),
         };
 
         const first = render(
@@ -199,12 +200,8 @@ describe('ArenaReceiptsTape', () => {
             <ArenaReceiptsTape
                 payload={PAYLOAD}
                 frame={frame}
-                tapeMode="playhead"
                 selectedPortfolioId="p1"
-                showLiveTrades={false}
-                onTapeModeChange={vi.fn()}
                 onClearModelFilter={onClearModelFilter}
-                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -236,12 +233,8 @@ describe('ArenaReceiptsTape', () => {
             <ArenaReceiptsTape
                 payload={payload}
                 frame={frame}
-                tapeMode="playhead"
                 selectedPortfolioId={null}
-                showLiveTrades={false}
-                onTapeModeChange={vi.fn()}
                 onClearModelFilter={vi.fn()}
-                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -293,12 +286,8 @@ describe('ArenaReceiptsTape', () => {
             <ArenaReceiptsTape
                 payload={payload}
                 frame={frame}
-                tapeMode="playhead"
                 selectedPortfolioId={null}
-                showLiveTrades={false}
-                onTapeModeChange={vi.fn()}
                 onClearModelFilter={vi.fn()}
-                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -312,7 +301,7 @@ describe('ArenaReceiptsTape', () => {
         expect(screen.getByText('0 buys · 0 sells · 1 covers shown')).toBeInTheDocument();
     });
 
-    it('hides live fills by default and toggles them through a Show live trades button', () => {
+    it('hides live fills by default, omits the live toggle, and links to the live portfolios page', () => {
         const livePayload: ArenaPayload = {
             ...PAYLOAD,
             portfolios: {
@@ -352,47 +341,75 @@ describe('ArenaReceiptsTape', () => {
                 },
             ],
         };
-        const onShowLiveTradesChange = vi.fn();
-        const hiddenFrame = buildArenaFrame(livePayload, 1, 'playhead', null);
-        const { rerender } = render(
+        const frame = buildArenaFrame(livePayload, 1, 'playhead', null);
+        render(
             <ArenaReceiptsTape
                 payload={livePayload}
-                frame={hiddenFrame}
-                tapeMode="playhead"
+                frame={frame}
                 selectedPortfolioId={null}
-                showLiveTrades={false}
-                onTapeModeChange={vi.fn()}
                 onClearModelFilter={vi.fn()}
-                onShowLiveTradesChange={onShowLiveTradesChange}
             />,
         );
         expect(screen.getByText('SPY')).toBeInTheDocument();
         expect(screen.queryByText('BTC/USD')).not.toBeInTheDocument();
-        const showButton = screen.getByRole('button', { name: 'Show live trades' });
-        expect(showButton).toHaveAttribute('aria-pressed', 'false');
-        fireEvent.click(showButton);
-        expect(onShowLiveTradesChange).toHaveBeenCalledWith(true);
-
-        rerender(
-            <ArenaReceiptsTape
-                payload={livePayload}
-                frame={buildArenaFrame(livePayload, 1, 'playhead', null, true)}
-                tapeMode="playhead"
-                selectedPortfolioId={null}
-                showLiveTrades
-                onTapeModeChange={vi.fn()}
-                onClearModelFilter={vi.fn()}
-                onShowLiveTradesChange={onShowLiveTradesChange}
-            />,
-        );
-        expect(screen.getByText('BTC/USD')).toBeInTheDocument();
-        const hideButton = screen.getByRole('button', { name: 'Hide live trades' });
-        expect(hideButton).toHaveAttribute('aria-pressed', 'true');
-        fireEvent.click(hideButton);
-        expect(onShowLiveTradesChange).toHaveBeenCalledWith(false);
+        expect(screen.queryByRole('button', { name: /live trades/i })).not.toBeInTheDocument();
+        const liveLink = screen.getByRole('link', { name: /Live portfolios/ });
+        expect(liveLink).toHaveAttribute('href', '/live-trader');
     });
 
-    it('omits the live toggle when a live-trader portfolio is selected', () => {
+    it('labels a quiet last session with latest fills instead of claiming exact-session fills', () => {
+        const quietPayload: ArenaPayload = {
+            ...PAYLOAD,
+            trades: [
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-quiet-older',
+                    executed_at: '2026-10-01T15:58:04-04:00',
+                },
+            ],
+        };
+        const frame = buildArenaFrame(quietPayload, 1, 'latest', null);
+        render(
+            <ArenaReceiptsTape
+                payload={quietPayload}
+                frame={frame}
+                selectedPortfolioId={null}
+                onClearModelFilter={vi.fn()}
+            />,
+        );
+        expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('SPY');
+        const subtitle = screen.getByTestId('arena-tape-subtitle');
+        expect(subtitle).toHaveTextContent('Latest Top 5 fills up to 2026-10-02');
+        expect(subtitle).not.toHaveTextContent('Session 2');
+    });
+
+    it('dates latest-mode fallback from a post-session fill when no exact-session fill exists', () => {
+        const postPayload: ArenaPayload = {
+            ...PAYLOAD,
+            trades: [
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-post-session',
+                    executed_at: '2026-10-03T09:35:00-04:00',
+                },
+            ],
+        };
+        const frame = buildArenaFrame(postPayload, 1, 'latest', null);
+        render(
+            <ArenaReceiptsTape
+                payload={postPayload}
+                frame={frame}
+                selectedPortfolioId={null}
+                onClearModelFilter={vi.fn()}
+            />,
+        );
+        expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('SPY');
+        expect(screen.getByTestId('arena-tape-subtitle')).toHaveTextContent(
+            'Latest Top 5 fills up to 2026-10-03',
+        );
+    });
+
+    it('shows live-trader fills when a live-trader portfolio is selected and keeps the live portfolios link', () => {
         const livePayload: ArenaPayload = {
             ...PAYLOAD,
             portfolios: {
@@ -431,15 +448,15 @@ describe('ArenaReceiptsTape', () => {
             <ArenaReceiptsTape
                 payload={livePayload}
                 frame={frame}
-                tapeMode="playhead"
                 selectedPortfolioId="p-live"
-                showLiveTrades={false}
-                onTapeModeChange={vi.fn()}
                 onClearModelFilter={vi.fn()}
-                onShowLiveTradesChange={vi.fn()}
             />,
         );
         expect(screen.getByText('BTC/USD')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /live trades/i })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Live portfolios/ })).toHaveAttribute(
+            'href',
+            '/live-trader',
+        );
     });
 });

@@ -23,7 +23,7 @@ Fix the 9 audited defects across `Button.tsx`, `app.css`, and the homepage leade
 ## Acceptance Criteria
 - WHEN viewing `/`, `180D All Portfolios vs SPY` and `Trade Receipts` headings render `type-headline-md` (400 Instrument Serif, never faux-bold 14px).
 - WHEN rendering the 180D chart, `PAD_LEFT = 54` keeps `+10.5%` / `-10.5%` Y-axis labels inside `x >= 0`.
-- WHEN interacting with `SideFilterToggle`, `Playhead`/`Latest`, and `All`/`LLMs`/`System`, each uses `SegmentedControl` (`role="tablist"`).
+- WHEN interacting with `SideFilterToggle` and `All`/`LLMs`/`System`, each uses `SegmentedControl` (`role="tablist"`); the Trade Receipts `Playhead`/`Latest` control is removed because the tape follows the chart playhead.
 - WHEN pressing `Button`, `transform` is included in `transition-[...]` at `150ms` `ease-out` (`motion-reduce:active:scale-100`).
 - WHEN nesting `.paper-slot` inside `.paper-card` and `Button size="sm"` inside `.paper-slot`, radii step down concentrically (`8px` card -> `6px` slot -> `4px` small button).
 - WHEN hydrating `CohortDistributionPlot`, skeleton height matches `PLOT_HEIGHT` (`140px`); toggling `Replay 180D`/`Pause` keeps stable button and readout widths.

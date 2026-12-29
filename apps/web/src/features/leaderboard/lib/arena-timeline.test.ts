@@ -213,6 +213,7 @@ describe('arena-timeline', () => {
 
         const latestFrame = buildArenaFrame(BASE_PAYLOAD, 1, 'latest', null);
         expect(latestFrame.visibleTrades.map((t) => t.id)).toEqual(['t-future', 't-day1-p1']);
+        expect(latestFrame.hasExactSessionFills).toBe(false);
     });
 
     it('filters visible trades when a specific model is selected', () => {
@@ -547,7 +548,7 @@ describe('arena-timeline', () => {
         });
     });
 
-    it('hides live-trader fills by default, reveals them on demand, and favors live selection', () => {
+    it('hides live-trader fills by default and shows them for a selected live portfolio', () => {
         const livePortfolio = {
             portfolio_id: 'p-live',
             owner_id: 'live-btc-trader',
@@ -595,10 +596,6 @@ describe('arena-timeline', () => {
 
         const hiddenFrame = buildArenaFrame(payload, 0, 'playhead', null);
         expect(hiddenFrame.visibleTrades.map((t) => t.id)).toEqual(['t-non-live']);
-
-        const shownFrame = buildArenaFrame(payload, 0, 'playhead', null, true);
-        expect(shownFrame.visibleTrades).toHaveLength(12);
-        expect(shownFrame.visibleTrades[0]?.id).toBe('t-live-0');
 
         const selectedFrame = buildArenaFrame(payload, 0, 'playhead', 'p-live');
         expect(selectedFrame.visibleTrades).toHaveLength(12);

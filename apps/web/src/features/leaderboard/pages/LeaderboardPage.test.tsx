@@ -317,8 +317,17 @@ describe('LeaderboardPage live Top-5 arena', () => {
             'Session 2 / 2 · 2026-12-12',
         );
         expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('SPY');
+        expect(screen.getByRole('button', { name: 'Replay 180D' })).toBeInTheDocument();
+        expect(screen.getByTestId('arena-tape-subtitle')).toHaveTextContent(
+            'Session 2 · 2026-12-12',
+        );
+        expect(
+            screen.queryByRole('tablist', { name: 'Trade receipts mode' }),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Playhead' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Latest' })).not.toBeInTheDocument();
 
-        // Scrubbing back to Session 1 switches Top 5 to p2 and swaps the synced trade tape to MSFT.
+        // Scrubbing back to Session 1 switches Top 5 to p2 and the synced tape to playhead mode (MSFT).
         fireEvent.change(screen.getByLabelText('Scrub 180-day trading session'), {
             target: { value: '0' },
         });
@@ -327,10 +336,20 @@ describe('LeaderboardPage live Top-5 arena', () => {
         );
         expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('MSFT');
         expect(screen.getByTestId('arena-receipts-list')).not.toHaveTextContent('SPY');
+        expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+        expect(screen.getByTestId('arena-tape-subtitle')).toHaveTextContent(
+            'Session 1 · 2026-12-11',
+        );
 
-        // Switching tape mode to Latest pins back to newest Top 5 fills while playhead stays at Session 1.
-        fireEvent.click(screen.getByRole('tab', { name: 'Latest' }));
+        // Returning to the last session (button says Replay) restores newest/live fills.
+        fireEvent.change(screen.getByLabelText('Scrub 180-day trading session'), {
+            target: { value: '1' },
+        });
+        expect(screen.getByRole('button', { name: 'Replay 180D' })).toBeInTheDocument();
         expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('SPY');
+        expect(screen.getByTestId('arena-tape-subtitle')).toHaveTextContent(
+            'Session 2 · 2026-12-12',
+        );
 
         // Footer keeps the Cedar Ridge stage with Base + BTC seal and methodology link.
         expect(screen.getByText(/Base \+ BTC #890,123/)).toBeInTheDocument();
@@ -340,7 +359,7 @@ describe('LeaderboardPage live Top-5 arena', () => {
         );
     });
 
-    it('hides live-trader fills on the trade tape by default and reveals them from the Show live trades button', () => {
+    it('hides live-trader fills on the trade tape by default and links to the live portfolios page', () => {
         const liveRow = {
             session_date: '2026-12-12',
             portfolio_id: 'p-live',
@@ -399,10 +418,42 @@ describe('LeaderboardPage live Top-5 arena', () => {
         const list = screen.getByTestId('arena-receipts-list');
         expect(list).toHaveTextContent('SPY');
         expect(list).not.toHaveTextContent('BTC/USD');
+        expect(screen.queryByRole('button', { name: 'Show live trades' })).not.toBeInTheDocument();
+        const liveLink = screen.getByRole('link', { name: /Live portfolios/ });
+        expect(liveLink).toHaveAttribute('href', '/live-trader');
+    });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Show live trades' }));
-        expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('BTC/USD');
-        expect(screen.getByRole('button', { name: 'Hide live trades' })).toBeInTheDocument();
+    it('derives latest tape fills from the last session, including fills after the session date', () => {
+        const payload: ArenaPayload = {
+            ...ARENA_PAYLOAD,
+            trades: [
+                ...ARENA_PAYLOAD.trades,
+                {
+                    ...ARENA_PAYLOAD.trades[0],
+                    id: 'tr-post-session',
+                    ticker: 'NVDA',
+                    executed_at: '2026-12-13T09:35:00-05:00',
+                    reasoning_excerpt: 'Overnight live fill after the last recorded session.',
+                },
+            ],
+        };
+        render(
+            <LeaderboardPage
+                initialTrustAudits={{ p1: makeTrustAudit({ portfolio_id: 'p1' }) }}
+                initialLatestSeal={SEAL}
+                initialArenaPayload={payload}
+            />,
+        );
+        expect(screen.getByRole('button', { name: 'Replay 180D' })).toBeInTheDocument();
+        expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('NVDA');
+
+        fireEvent.change(screen.getByLabelText('Scrub 180-day trading session'), {
+            target: { value: '0' },
+        });
+        const scrubbedList = screen.getByTestId('arena-receipts-list');
+        expect(scrubbedList).not.toHaveTextContent('NVDA');
+        expect(scrubbedList).toHaveTextContent('MSFT');
+        expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     });
 });
 

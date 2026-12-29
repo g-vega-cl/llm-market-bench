@@ -9,13 +9,9 @@ import { type ArenaFrame, assignArenaColors } from '../lib/arena-timeline';
 interface ArenaReceiptsTapeProps {
     payload: ArenaPayload;
     frame: ArenaFrame;
-    tapeMode: 'playhead' | 'latest';
     selectedPortfolioId: string | null;
-    showLiveTrades: boolean;
     latestSeal?: DailyLedgerSeal | null;
-    onTapeModeChange: (mode: 'playhead' | 'latest') => void;
     onClearModelFilter: () => void;
-    onShowLiveTradesChange: (show: boolean) => void;
 }
 
 function alpacaStatusColor(status: string | null): 'success' | 'warning' | 'danger' | 'neutral' {
@@ -30,6 +26,9 @@ function shortOrderId(orderId: string | null): string | null {
     if (!orderId) return null;
     return orderId.length > 10 ? `#${orderId.slice(0, 8)}` : `#${orderId}`;
 }
+
+const TAPE_FOOTER_LINK_CLASS =
+    "pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3.5 pointer-coarse:before:content-[''] font-mono text-xs font-normal text-accent hover:underline whitespace-nowrap";
 
 function BaseProofLink({
     txHash,
@@ -160,29 +159,24 @@ const SIDE_FILTER_OPTIONS = [
 
 type SideFilter = (typeof SIDE_FILTER_OPTIONS)[number]['value'];
 
-const TAPE_MODE_OPTIONS = [
-    { value: 'playhead', label: 'Playhead' },
-    { value: 'latest', label: 'Latest' },
-] as const;
-
-function tapeSubtitleText(tapeMode: 'playhead' | 'latest', frame: ArenaFrame): string {
-    if (tapeMode === 'latest') return 'Pinned to newest Top 5 fills';
+function tapeSubtitleText(frame: ArenaFrame): string {
     if (!frame.currentDate) return 'Awaiting fills';
-    return frame.hasExactSessionFills
-        ? `Session ${frame.sessionIndex + 1} · ${frame.currentDate}`
-        : `Latest Top 5 fills up to ${frame.currentDate}`;
+    if (frame.hasExactSessionFills) {
+        return `Session ${frame.sessionIndex + 1} · ${frame.currentDate}`;
+    }
+    const cutoffDate = frame.visibleTrades.reduce((newest, trade) => {
+        const tradeDate = trade.executed_at.slice(0, 10);
+        return tradeDate > newest ? tradeDate : newest;
+    }, frame.currentDate);
+    return `Latest Top 5 fills up to ${cutoffDate}`;
 }
 
 export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     payload,
     frame,
-    tapeMode,
     selectedPortfolioId,
-    showLiveTrades,
     latestSeal = null,
-    onTapeModeChange,
     onClearModelFilter,
-    onShowLiveTradesChange,
 }: ArenaReceiptsTapeProps) {
     const [sideFilter, setSideFilter] = React.useState<SideFilter>('ALL');
     const colors = assignArenaColors(payload);
@@ -190,7 +184,6 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
         ? (payload.portfolios[selectedPortfolioId]?.owner_id ?? null)
         : null;
     const selectedIsLive = isLiveTraderOwner(selectedOwnerId);
-    const effectiveShowLive = showLiveTrades || selectedIsLive;
     const filteredTrades = React.useMemo(
         () =>
             sideFilter === 'ALL'
@@ -205,7 +198,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
         ? (payload.portfolios[selectedPortfolioId]?.name ?? selectedPortfolioId)
         : null;
 
-    const subtitle = tapeSubtitleText(tapeMode, frame);
+    const subtitle = tapeSubtitleText(frame);
     let buyCount = 0;
     let sellCount = 0;
     let coverCount = 0;
@@ -249,33 +242,12 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-5 min-w-0">
-                    <SegmentedControl
-                        ariaLabel="Filter fills by side"
-                        options={SIDE_FILTER_OPTIONS}
-                        value={sideFilter}
-                        onValueChange={setSideFilter}
-                    />
-                    <SegmentedControl
-                        ariaLabel="Trade receipts mode"
-                        options={TAPE_MODE_OPTIONS}
-                        value={tapeMode}
-                        onValueChange={onTapeModeChange}
-                    />
-                    {selectedIsLive ? null : (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={showLiveTrades ? 'solid' : 'outline'}
-                            colorScheme="accent"
-                            aria-pressed={showLiveTrades}
-                            className="pointer-coarse:min-h-11"
-                            onClick={() => onShowLiveTradesChange(!showLiveTrades)}
-                        >
-                            {showLiveTrades ? 'Hide live trades' : 'Show live trades'}
-                        </Button>
-                    )}
-                </div>
+                <SegmentedControl
+                    ariaLabel="Filter fills by side"
+                    options={SIDE_FILTER_OPTIONS}
+                    value={sideFilter}
+                    onValueChange={setSideFilter}
+                />
             </div>
 
             {filteredTrades.length === 0 ? (
@@ -283,7 +255,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     {sideFilter === 'ALL'
                         ? `No executed fills recorded for this Top 5 selection up to ${frame.currentDate || 'this session'}.`
                         : `No ${sideFilter} fills recorded for this Top 5 selection up to ${frame.currentDate || 'this session'}.`}
-                    {effectiveShowLive ? '' : ' Live trader fills are hidden.'}
+                    {selectedIsLive ? '' : ' Live trader fills are hidden.'}
                 </div>
             ) : (
                 <ul
@@ -310,12 +282,14 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     {buyCount} buys · {sellCount} sells
                     {coverCount > 0 ? ` · ${coverCount} covers` : ''} shown
                 </span>
-                <Link
-                    to="/audits"
-                    className="pointer-coarse:relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-3.5 pointer-coarse:before:content-[''] font-mono text-xs font-normal text-accent hover:underline whitespace-nowrap"
-                >
-                    Full audit log ›
-                </Link>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0 ml-auto">
+                    <Link to="/live-trader" className={TAPE_FOOTER_LINK_CLASS}>
+                        Live portfolios ›
+                    </Link>
+                    <Link to="/audits" className={TAPE_FOOTER_LINK_CLASS}>
+                        Full audit log ›
+                    </Link>
+                </div>
             </div>
         </section>
     );

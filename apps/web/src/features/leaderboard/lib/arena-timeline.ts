@@ -360,12 +360,11 @@ function selectVisibleTrades(
     tapeMode: 'playhead' | 'latest',
     currentDate: string,
     selectedPortfolioId: string | null,
-    showLiveTrades: boolean,
 ): ArenaTradeReceipt[] {
     const selectedOwnerId = selectedPortfolioId
         ? (payload.portfolios[selectedPortfolioId]?.owner_id ?? null)
         : null;
-    const includeLive = showLiveTrades || isLiveTraderOwner(selectedOwnerId);
+    const includeLive = isLiveTraderOwner(selectedOwnerId);
     return payload.trades
         .filter((tr) => {
             if (!scopeIds.has(tr.portfolio_id)) return false;
@@ -382,7 +381,6 @@ export function buildArenaFrame(
     rawSessionIndex: number,
     tapeMode: 'playhead' | 'latest',
     selectedPortfolioId: string | null,
-    showLiveTrades = false,
 ): ArenaFrame {
     const totalSessions = payload.sessions.length;
     if (totalSessions === 0) {
@@ -450,12 +448,10 @@ export function buildArenaFrame(
         tapeMode,
         currentDate,
         selectedPortfolioId,
-        showLiveTrades,
     );
-    const hasExactSessionFills =
-        tapeMode === 'latest'
-            ? visibleTrades.length > 0
-            : visibleTrades.some((tr) => tr.executed_at.slice(0, 10) === currentDate);
+    const hasExactSessionFills = visibleTrades.some(
+        (tr) => tr.executed_at.slice(0, 10) === currentDate,
+    );
     const { yMin, yMax } = computeWindowYBounds(payload);
 
     return {

@@ -106,3 +106,70 @@ def test_fmp_provider_init_db_error_handling(caplog):
     with patch("sqlite3.connect", side_effect=sqlite3.OperationalError("permission denied")):
         _ = FMPProvider()
         assert "Failed to initialize SQLite hourly price cache database" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_fmp_provider_get_ticker_data_normalizes_crypto_symbol():
+    """FMP /stable/quote requires compact BTCUSD, while results stay keyed by BTC/USD."""
+    provider = FMPProvider()
+    provider.api_key = "test_api_key"
+
+    def _fake_get(_url, params=None):
+        sym = (params or {}).get("symbol")
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = MagicMock()
+        if sym == "BTCUSD":
+            resp.json.return_value = [
+                {
+                    "symbol": "BTCUSD",
+                    "price": 49144.01,
+                    "marketCap": 988993254118.0,
+                    "currency": "USD",
+                    "exchange": "CRYPTO",
+                    "previousClose": 48965.51,
+                    "open": 48965.51,
+                    "change": 178.5,
+                    "changePercentage": 0.36454,
+                    "volume": 1152883062,
+                }
+            ]
+        elif sym == "SPY":
+            resp.json.return_value = [{"symbol": "SPY", "price": 738.54, "marketCap": 784e9}]
+        else:
+            resp.json.return_value = []
+        return resp
+
+    with patch("httpx.AsyncClient.get", new_callable=AsyncMock, side_effect=_fake_get) as mock_get:
+        data = await provider.get_ticker_data("BTC/USD")
+        batch = await provider.get_ticker_data_batch(["BTC/USD", "SPY"])
+
+    assert data is not None
+    assert data.ticker == "BTC/USD"
+    assert data.price == 49144.01
+    assert data.market_cap == 988993254118.0
+    assert data.exchange == "CRYPTO"
+    assert set(batch.keys()) == {"BTC/USD", "SPY"}
+    assert batch["BTC/USD"].ticker == "BTC/USD"
+    assert batch["BTC/USD"].price == 49144.01
+    requested_symbols = [call.kwargs["params"]["symbol"] for call in mock_get.call_args_list]
+    assert requested_symbols == ["BTCUSD", "BTCUSD", "SPY"]
+
+
+@pytest.mark.asyncio
+async def test_fmp_provider_get_history_normalizes_crypto_symbol():
+    """FMP /stable/historical-price-eod/full receives compact BTCUSD for BTC/USD."""
+    provider = FMPProvider()
+    provider.api_key = "test_api_key"
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {"historical": [{"date": "2026-12-28", "close": 49144.01, "volume": 100}]}
+    mock_resp.raise_for_status = MagicMock()
+
+    with patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=mock_resp) as mock_get:
+        history = await provider.get_history("BTC/USD", days=7)
+
+    assert len(history) == 1
+    assert history[0]["price"] == 49144.01
+    assert mock_get.call_args.kwargs["params"]["symbol"] == "BTCUSD"

@@ -15,6 +15,11 @@ from .base import FinancialProvider, HistoryData, HourlyBar, TickerData
 FMP_TIMEOUT = httpx.Timeout(10.0)
 
 
+def _fmp_symbol(ticker: str) -> str:
+    """Normalize slash crypto pairs (e.g. BTC/USD) to FMP's compact symbol (BTCUSD)."""
+    return ticker.strip().upper().replace("/", "")
+
+
 class FMPProvider(FinancialProvider):
     """Provider for Financial Modeling Prep API."""
 
@@ -69,13 +74,14 @@ class FMPProvider(FinancialProvider):
 
         # Update last call time just before the request
         FMPProvider._last_call_time = time.time()
+        query_symbol = _fmp_symbol(ticker)
 
         for attempt in range(1, MARKET_DATA_RETRIES + 1):
             try:
                 async with httpx.AsyncClient(timeout=FMP_TIMEOUT) as client:
                     # 1. Get Consolidated Quote (Price + Market Cap)
                     quote_resp = await client.get(
-                        f"{self.BASE_URL}/quote", params={"symbol": ticker, "apikey": self.api_key}
+                        f"{self.BASE_URL}/quote", params={"symbol": query_symbol, "apikey": self.api_key}
                     )
                     quote_resp.raise_for_status()
                     quote_data = quote_resp.json()
@@ -87,7 +93,7 @@ class FMPProvider(FinancialProvider):
                     # Verify ticker match to handle potential FMP list shifting/search-like behavior
                     q = None
                     for candidate in quote_data:
-                        if str(candidate.get("symbol")).upper() == ticker.upper():
+                        if str(candidate.get("symbol")).upper() == query_symbol:
                             q = candidate
                             break
 
@@ -174,13 +180,14 @@ class FMPProvider(FinancialProvider):
 
         from_str = start_date.strftime("%Y-%m-%d")
         to_str = end_date.strftime("%Y-%m-%d")
+        query_symbol = _fmp_symbol(ticker)
 
         for attempt in range(1, MARKET_DATA_RETRIES + 1):
             try:
                 async with httpx.AsyncClient(timeout=FMP_TIMEOUT) as client:
                     resp = await client.get(
                         f"{self.BASE_URL}/historical-price-eod/full",
-                        params={"symbol": ticker, "from": from_str, "to": to_str, "apikey": self.api_key},
+                        params={"symbol": query_symbol, "from": from_str, "to": to_str, "apikey": self.api_key},
                     )
                     resp.raise_for_status()
                     data = resp.json()

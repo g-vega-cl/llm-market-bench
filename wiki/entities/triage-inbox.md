@@ -175,6 +175,7 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] [UNVERIFIED] `wiki/entities/intraday-news.md` - does not yet document the treg X catalyst lane added by `feat/treg-lane` (noticed 2026-12-28 during `feat/treg-lane`; docs follow-up, not reproduced).
 - [ ] [UNVERIFIED] `specs/treg-lane/SPEC.md`:15 - lane `treg` has no seeded row in `monid_lane_state`; the halt row relies on lazy upsert because the spec forbids a migration (noticed 2026-12-28 during `feat/treg-lane`; design note, not reproduced).
 - [ ] [UNVERIFIED] `specs/treg-lane/SPEC.md`:22 - treg lane has no dead-lane zero-yield breaker or daily free-quota accounting in v1, so an exhausted daily quota retries every 1800s cycle (noticed 2026-12-28 during `feat/treg-lane`; explicit v1 non-goal, not reproduced).
+- [ ] [UNVERIFIED] `wiki/concepts/external-order-attestation.md`:64 - says "every lane attests" and the in-session sweep converts each `NO_MIRROR` leg, but swarm Phase 2 books execute with `skip_alpaca_mirror=True` and `drain_unattested_trades` excludes `cohort='swarm'`, while the coverage view maps their legs to `not_sent` (noticed 2026-12-28 during `feat/close-watch-noise`; read from `apps/engine/swarm/live_runner.py`, `apps/engine/swarm/predictor_execution.py`, and `apps/engine/swarm/test_isolation_guards.py`, not reproduced).
 
 ## Related
 

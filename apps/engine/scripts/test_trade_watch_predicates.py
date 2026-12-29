@@ -361,3 +361,96 @@ def test_a_claim_that_never_became_an_order_is_a_fault():
     assert ("kind", "eq.trade") in params
     assert ("refreshed_at", "lt.2026-12-10T14:30:00+00:00") in params
     assert any(k.startswith("gte.") for _, k in params), "an unbounded count re-alerts on old rows"
+
+
+# --- NO_MIRROR legs that are the design, not a missed mirror ----------------------
+
+
+def test_swarm_and_crypto_short_no_mirror_legs_are_not_gaps():
+    """Swarm books never mirror; Alpaca paper cannot short spot crypto either."""
+    owners = {
+        "pf-swarm": ("swarm-live-btc-momentum", "swarm"),
+        "pf-swarm-owner": ("swarm-exp-momentum", "benchmark"),
+        "pf-btc": ("live-btc-trader", "benchmark"),
+        "pf-picks": ("sys-picks-consensus", "benchmark"),
+    }
+    cases = [
+        ({"portfolio_id": "pf-swarm", "ticker": "SPY", "signal": "BUY", "reasoning_source": "swarm"}, True),
+        ({"portfolio_id": "pf-swarm-owner", "ticker": "SPY", "signal": "BUY"}, True),
+        ({"portfolio_id": "pf-btc", "ticker": "BTC/USD", "signal": "SHORT", "reasoning_source": "swarm"}, True),
+        ({"portfolio_id": "pf-btc", "ticker": "BTC/USD", "signal": "COVER"}, True),
+        ({"portfolio_id": "pf-picks", "ticker": "SPY", "signal": "SELL"}, False),
+        ({"portfolio_id": "pf-btc", "ticker": "BTC/USD", "signal": "BUY"}, False),
+        ({"portfolio_id": "pf-unknown", "ticker": "SPY", "signal": "SELL"}, False),
+    ]
+    for trade, expected in cases:
+        assert tw.is_intentional_no_mirror(trade, owners) is expected, trade
+
+
+def test_the_no_mirror_gap_count_excludes_designed_no_mirror_legs(monkeypatch):
+    monkeypatch.setattr(tw, "trading_day_start_utc_iso", lambda *a, **k: "2026-12-28T05:00:00+00:00")
+    now = datetime(2026, 12, 28, 21, 16, tzinfo=UTC)
+
+    def fake_q(path, **params):
+        if path == "trades":
+            return [
+                {
+                    "id": "swarm",
+                    "portfolio_id": "pf-swarm",
+                    "ticker": "BTC/USD",
+                    "signal": "SHORT",
+                    "reasoning_source": "swarm",
+                    "executed_at": "2026-12-28T15:00:00+00:00",
+                },
+                {
+                    "id": "btc-short",
+                    "portfolio_id": "pf-btc",
+                    "ticker": "BTC/USD",
+                    "signal": "SHORT",
+                    "reasoning_source": "live_intraday",
+                    "executed_at": "2026-12-28T15:00:00+00:00",
+                },
+                {
+                    "id": "real-gap",
+                    "portfolio_id": "pf-picks",
+                    "ticker": "SPY",
+                    "signal": "SELL",
+                    "reasoning_source": "llm",
+                    "executed_at": "2026-12-28T15:00:00+00:00",
+                },
+                {
+                    "id": "still-in-grace",
+                    "portfolio_id": "pf-picks",
+                    "ticker": "SPY",
+                    "signal": "SELL",
+                    "executed_at": "2026-12-28T21:10:00+00:00",
+                },
+            ]
+        if path == "portfolios":
+            return [
+                {"id": "pf-swarm", "owner_id": "swarm-live-btc-momentum", "cohort": "swarm"},
+                {"id": "pf-btc", "owner_id": "live-btc-trader", "cohort": "benchmark"},
+                {"id": "pf-picks", "owner_id": "sys-picks-consensus", "cohort": "benchmark"},
+            ]
+        return []
+
+    monkeypatch.setattr(tw, "q", fake_q)
+
+    assert tw.unexpected_no_mirror_count(now) == 1
+
+
+def test_an_unreadable_no_mirror_gap_count_stays_unknown(monkeypatch):
+    monkeypatch.setattr(tw, "q", lambda *a, **k: None)
+
+    assert tw.unexpected_no_mirror_count(_now()) is None
+
+
+def test_crypto_venue_positions_are_not_equity_flatten_residuals():
+    """The close flatten excludes spot crypto on purpose, so its receipt share is not a miss."""
+    primary = [
+        {"symbol": "BTCUSD", "qty": "0.000492792", "asset_class": "crypto"},
+        {"symbol": "XBI", "qty": "2"},
+    ]
+
+    assert tw.residual_positions(primary, [], {"XBI": 2}) == {}
+    assert tw.residual_positions([], [{"symbol": "BTC/USD", "qty": "0.0004"}], {}) == {}

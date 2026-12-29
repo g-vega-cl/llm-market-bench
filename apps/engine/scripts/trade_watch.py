@@ -18,6 +18,12 @@ Two rules were rewritten after the 2026-12-10 09:40 open check cried wolf on a h
 * A worker-log exception is a fault only when it is not egress weather, and a chained
   traceback counts once per root cause per timestamp-second: one DNS blip printed three root
   lines and was reported as three exceptions beside the one caught startup ``TypeError``.
+* A ``NO_MIRROR`` status is a gap only for lanes that are meant to mirror. Swarm books
+  (cohort/owner/source ``swarm``) run with ``skip_alpaca_mirror=True`` and Alpaca paper cannot
+  short spot crypto, so spot-crypto SHORT/COVER legs are stamped ``NO_MIRROR`` by design. The
+  close flatten excludes spot crypto too, so its leftover receipt share is not an open equity
+  position (2026-12-28: swarm Phase 2 + 24/7 BTC shorts made the raw counts alert on 199
+  by-design legs and one BTC receipt share).
 """
 
 from __future__ import annotations
@@ -290,6 +296,17 @@ def _total_positions(primary: object, secondary: object = None) -> int | str:
     return len(primary) + len(secondary)
 
 
+def _is_crypto_ticker(ticker: str) -> bool:
+    """Spot crypto symbols the equity close flatten must never touch (mirrors execution/flatten.py)."""
+    return "/" in ticker or ticker in {"BTCUSD", "BTC-USD"}
+
+
+def _is_crypto_position_row(row: dict) -> bool:
+    if "crypto" in str(row.get("asset_class") or "").lower():
+        return True
+    return _is_crypto_ticker(str(row.get("symbol") or "").strip().upper())
+
+
 def residual_positions(primary: object, secondary: object, keep: dict[str, int] | None) -> dict[str, float] | str:
     """Venue shares the close flatten was not meant to keep, or ``"?"`` when unreadable.
 
@@ -310,6 +327,10 @@ def residual_positions(primary: object, secondary: object, keep: dict[str, int] 
             if not isinstance(row, dict) or not str(row.get("symbol") or "").strip():
                 return "?"
             ticker = str(row["symbol"]).upper()
+            # The equity DAY flatten excludes spot crypto on purpose (2026-12-25), so a crypto
+            # receipt share left on either account is not an unflattened equity position.
+            if _is_crypto_position_row(row):
+                continue
             try:
                 qty = float(row.get("qty"))
             except (TypeError, ValueError):
@@ -354,6 +375,66 @@ def status_gap_params(status: str, now_utc: datetime) -> list[tuple[str, str]]:
     """PostgREST filters for `status` within today, older than the grace."""
     oldest, newest = status_window(now_utc)
     return [("alpaca_status", status), ("executed_at", f"gte.{oldest}"), ("executed_at", f"lte.{newest}")]
+
+
+def _parse_iso_ts(value: object) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return parsed.astimezone(UTC) if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def is_intentional_no_mirror(trade: dict, owners: dict[str, tuple[str, str]]) -> bool:
+    """True when a NO_MIRROR stamp is the lane's design, not a missed mirror.
+
+    Swarm books (cohort='swarm', swarm-* owner, reasoning_source='swarm') execute with
+    skip_alpaca_mirror=True; Alpaca paper cannot short spot crypto, so spot-crypto
+    SHORT/COVER legs are stamped NO_MIRROR at the writer. Everything else is a gap.
+    """
+    if str(trade.get("reasoning_source") or "").strip().lower() == "swarm":
+        return True
+    owner, cohort = owners.get(str(trade.get("portfolio_id") or ""), ("", ""))
+    if cohort.strip().lower() == "swarm" or owner.strip().lower().startswith("swarm-"):
+        return True
+    ticker = str(trade.get("ticker") or "").strip().upper()
+    signal = str(trade.get("signal") or "").strip().upper()
+    return _is_crypto_ticker(ticker) and signal in {"SHORT", "COVER"}
+
+
+def unexpected_no_mirror_count(now_utc: datetime) -> int | None:
+    """Today's NO_MIRROR legs past the grace that should have carried a venue receipt.
+
+    Bounded to today's rows so history stays out of the alert; an unreadable query stays
+    None so the caller alerts instead of reporting zero gaps.
+    """
+    oldest, _ = status_window(now_utc)
+    rows = q(
+        "trades",
+        select="id,portfolio_id,ticker,signal,reasoning_source,executed_at",
+        alpaca_status="eq.NO_MIRROR",
+        executed_at=f"gte.{oldest}",
+        order="executed_at.asc",
+        limit=1000,
+    )
+    if rows is None:
+        return None
+    cutoff = _parse_iso_ts(status_window(now_utc)[1])
+    aged = []
+    for row in rows:
+        stamp = _parse_iso_ts(row.get("executed_at"))
+        if cutoff is not None and stamp is not None and stamp > cutoff:
+            continue
+        aged.append(row)
+    if not aged:
+        return 0
+    portfolios = q("portfolios", select="id,owner_id,cohort", limit=1000)
+    if portfolios is None:
+        return None
+    owners = {
+        str(p.get("id")): (str(p.get("owner_id") or ""), str(p.get("cohort") or "")) for p in portfolios if p.get("id")
+    }
+    return sum(1 for row in aged if not is_intentional_no_mirror(row, owners))
 
 
 def sh(cmd: str, timeout: int = 30) -> tuple[int, str]:
@@ -480,11 +561,8 @@ def main() -> None:  # noqa: C901 - a linear report of independent checks, not n
     # were this morning's failures. A count that cannot be read alerts: a 400 on the filter
     # must not read as "zero bad rows".
     gaps = [
-        (count("trades", status_gap_params(status, now)), label)
-        for status, label in (
-            ("in.(NO_MIRROR)", "leg(s) written NO_MIRROR today and still unattested"),
-            ("is.null", "trade(s) with no broker status today"),
-        )
+        (unexpected_no_mirror_count(now), "leg(s) written NO_MIRROR today and still unattested"),
+        (count("trades", status_gap_params("is.null", now)), "trade(s) with no broker status today"),
     ]
     for gap, label in gaps:
         if gap:

@@ -277,12 +277,12 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                 </ul>
             )}
 
-            <div className="mt-auto pt-2 border-t border-rule flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="mt-auto pt-2 border-t border-rule flex flex-col items-start gap-1.5 min-w-0">
                 <span className="font-mono text-xs font-normal text-muted tabular-nums whitespace-nowrap">
                     {buyCount} buys · {sellCount} sells
                     {coverCount > 0 ? ` · ${coverCount} covers` : ''} shown
                 </span>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0 ml-auto">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0">
                     <Link to="/live-trader" className={TAPE_FOOTER_LINK_CLASS}>
                         Live portfolios ›
                     </Link>

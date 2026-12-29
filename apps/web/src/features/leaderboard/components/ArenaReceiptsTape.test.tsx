@@ -459,4 +459,22 @@ describe('ArenaReceiptsTape', () => {
             '/live-trader',
         );
     });
+
+    it('left-aligns the ledger footer links', () => {
+        const frame = buildArenaFrame(PAYLOAD, 1, 'playhead', null);
+        render(
+            <ArenaReceiptsTape
+                payload={PAYLOAD}
+                frame={frame}
+                selectedPortfolioId={null}
+                onClearModelFilter={vi.fn()}
+            />,
+        );
+
+        const links = screen.getByRole('link', { name: /Live portfolios/ }).parentElement;
+        const footer = links?.parentElement;
+        expect(links?.className).not.toContain('ml-auto');
+        expect(footer?.className).toContain('items-start');
+        expect(footer?.className).not.toContain('justify-between');
+    });
 });

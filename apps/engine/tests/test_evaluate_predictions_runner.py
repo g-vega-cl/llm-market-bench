@@ -222,6 +222,127 @@ async def test_run_evaluation_weekend_does_not_evaluate_future_monday_target():
     mock_chain.update.assert_not_called()
 
 
+def _mock_eval_chain(row, history_by_ticker):
+    mock_client = MagicMock()
+    mock_chain = MagicMock()
+    select_execute = MagicMock()
+    select_execute.data = [row]
+    update_execute = MagicMock()
+    update_execute.data = [{"id": row["id"]}]
+
+    mock_chain.select.return_value = mock_chain
+    mock_chain.eq.return_value = mock_chain
+    mock_chain.or_.return_value = mock_chain
+    mock_chain.lte.return_value = mock_chain
+    mock_chain.update.return_value = mock_chain
+
+    def mock_execute_side_effect():
+        if mock_chain.update.called:
+            return update_execute
+        return select_execute
+
+    mock_chain.execute = mock_execute_side_effect
+    mock_client.table.return_value = mock_chain
+
+    mock_provider = AsyncMock()
+
+    async def mock_get_history(ticker, days=14):
+        return history_by_ticker.get(ticker, [])
+
+    mock_provider.get_history = mock_get_history
+    return mock_client, mock_chain, mock_provider
+
+
+def _pending_weekend_prediction():
+    return {
+        "id": "mock-uuid-weekend-1",
+        "prediction_date": "2026-12-20",
+        "target_date": "2026-12-27",
+        "timeframe": "7d",
+        "model_name": "weekend-model",
+        "prompt_tag": "weekend-tag",
+        "predicted_sector": "XLK",
+        "predicted_pair": ["XLK", "XLU"],
+        "reasoning": "Weekend target test.",
+        "status": "pending",
+    }
+
+
+def _sector_history(bar_dates, xlk_end=110.0, xlu_end=105.0):
+    sectors = ["XLK", "SMH", "XLE", "XLF", "XLV", "XLY", "XLI", "XLB", "XLU", "XLRE", "XLC", "XOP", "XME", "XBI"]
+    history = {}
+    for ticker in [*sectors, "SPY"]:
+        bars = []
+        for bar_date in bar_dates:
+            price = 100.0
+            if bar_date == bar_dates[-1]:
+                price = {"XLK": xlk_end, "XLU": xlu_end}.get(ticker, 100.0)
+            bars.append({"price": price, "fetched_at": bar_date})
+        history[ticker] = bars
+    return history
+
+
+@pytest.mark.asyncio
+async def test_run_evaluation_scores_weekend_target_with_last_close_before_target():
+    """A Sunday run must score a Sunday target with the last close before it (Friday/Thursday)."""
+    from datetime import date
+
+    row = _pending_weekend_prediction()
+    history = _sector_history(["2026-12-18", "2026-12-24"])
+    mock_client, mock_chain, mock_provider = _mock_eval_chain(row, history)
+
+    with (
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
+    ):
+        await run_evaluation(date_anchor=date(2026, 12, 27))
+
+    mock_chain.update.assert_called_once()
+    update_args = mock_chain.update.call_args[0][0]
+    assert update_args["status"] == "evaluated"
+    audit = update_args["evaluation_audit_data"]
+    assert audit["sector"]["end_price"] == 110.0
+    assert audit["sector"]["start_price"] == 100.0
+
+
+@pytest.mark.asyncio
+async def test_run_evaluation_prefers_forward_close_when_market_data_reached_target():
+    """Once data exists on/after target, forward-only pricing still wins over prior close."""
+    from datetime import date
+
+    row = _pending_weekend_prediction()
+    history = _sector_history(["2026-12-18", "2026-12-24", "2026-12-28"], xlk_end=120.0)
+    mock_client, mock_chain, mock_provider = _mock_eval_chain(row, history)
+
+    with (
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
+    ):
+        await run_evaluation(date_anchor=date(2027, 1, 3))
+
+    mock_chain.update.assert_called_once()
+    audit = mock_chain.update.call_args[0][0]["evaluation_audit_data"]
+    assert audit["sector"]["end_price"] == 120.0
+
+
+@pytest.mark.asyncio
+async def test_run_evaluation_leaves_row_pending_when_market_data_is_stale():
+    """A target far beyond the newest bar must not be scored with stale prices."""
+    from datetime import date
+
+    row = _pending_weekend_prediction()
+    history = _sector_history(["2026-12-14"])
+    mock_client, mock_chain, mock_provider = _mock_eval_chain(row, history)
+
+    with (
+        patch("tasks.evaluate_predictions.get_db_client", return_value=mock_client),
+        patch("tasks.evaluate_predictions.get_financial_provider", return_value=mock_provider),
+    ):
+        await run_evaluation(date_anchor=date(2026, 12, 27))
+
+    mock_chain.update.assert_not_called()
+
+
 def test_get_price_for_date_edge_cases():
     """Verify get_price_for_date handles empty lists, malformed dates, exact hits, and closest fallbacks."""
     from datetime import date

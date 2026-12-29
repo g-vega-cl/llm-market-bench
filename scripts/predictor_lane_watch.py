@@ -169,9 +169,10 @@ def overdue_cutoff(now: datetime | None = None) -> str:
     """First target_date the latest sector evaluation should already have scored.
 
     `tasks/evaluate_predictions.py` runs only in the weekly Sunday sector lane and
-    on a Sunday scores pending rows with ``target_date <= today + 1`` (Monday), so
-    a target that falls midweek legitimately stays pending until the next slot.
-    Only rows older than that covered window can be stuck.
+    on a Sunday scores pending rows with ``target_date <= today`` (Sunday), settling
+    weekend/holiday targets on the last close before target while the next trading
+    bar does not exist yet. A midweek target legitimately stays pending until the
+    next slot; only rows older than that covered window can be stuck.
     """
     slot = last_completed_slot("sector", now)
     covered_through = slot.date() + timedelta(days=1)

@@ -15,6 +15,10 @@ from execution.providers.factory import get_financial_provider
 # Standard universe of major sector ETFs used for benchmarking
 SECTOR_TICKERS = ["XLK", "SMH", "XLE", "XLF", "XLV", "XLY", "XLI", "XLB", "XLU", "XLRE", "XLC", "XOP", "XME", "XBI"]
 
+# Longest allowed gap between the newest market bar and a weekend/holiday target
+# date when settling on the last close before target (holiday weekend = 4 days).
+MAX_PRICE_LAG_DAYS = 4
+
 
 def calculate_percentile_score(target_ticker: str, sector_returns: dict[str, float]) -> float:
     """
@@ -212,6 +216,20 @@ def get_price_for_date(
     return closest_price
 
 
+def _latest_price_date(prices_history: dict[str, list]) -> date | None:
+    """Newest valid market-data date across all fetched ticker histories."""
+    latest = None
+    for history in prices_history.values():
+        for entry in history:
+            try:
+                dt = datetime.strptime(entry["fetched_at"][:10], "%Y-%m-%d").date()
+            except Exception:
+                continue
+            if latest is None or dt > latest:
+                latest = dt
+    return latest
+
+
 def _fetch_run_tickers_by_date(client, prediction_dates: set[str]) -> dict[str, list[str]]:
     run_tickers_by_date: dict[str, list[str]] = {}
     for pred_date in prediction_dates:
@@ -281,12 +299,19 @@ def _evaluate_single_sector_prediction(
     predicted_pair = [t.upper() for t in (p.get("predicted_pair") or []) if t]
     ref_tickers_upper.update(predicted_pair)
 
+    latest_price_date = _latest_price_date(prices_history)
     sector_returns = {}
     ticker_prices = {}
     for ticker in ref_tickers_upper:
         history = prices_history.get(ticker, [])
         p_start = get_price_for_date(history, pred_date)
         p_end = get_price_for_date(history, target_date, on_or_after=True)
+        if p_end is None and latest_price_date is not None:
+            lag_days = (target_date - latest_price_date).days
+            if 0 < lag_days <= MAX_PRICE_LAG_DAYS:
+                # Target is a weekend/holiday the market hasn't reached yet at run time;
+                # settle on the last close before target instead of skipping the row.
+                p_end = get_price_for_date(history, target_date)
         if p_start is not None and p_end is not None and p_start > 0:
             ret = ((p_end / p_start) - 1.0) * 100.0
             sector_returns[ticker] = ret

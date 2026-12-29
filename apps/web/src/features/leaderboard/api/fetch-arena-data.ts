@@ -12,7 +12,7 @@ import {
     isContinuousBookOwner,
     isLiveTraderOwner,
 } from '~/features/portfolios/lib/config';
-import { getDbServerClient } from '~/lib/db';
+import { type DbClient, getDbServerClient } from '~/lib/db';
 import {
     ARENA_WINDOW_CALENDAR_DAYS,
     buildExcessReturnSeries,
@@ -24,7 +24,8 @@ import { getArenaPortfolioMeta } from '../lib/model-helper';
 
 const MAX_REASONING_CHARS = 200;
 const ARENA_HISTORY_QUERY_LIMIT = 4000;
-const ARENA_TRADES_QUERY_LIMIT = 1200;
+const ARENA_TRADES_PAGE_SIZE = 1000;
+const ARENA_TRADES_MAX_PAGES = 100;
 const ARENA_LIVE_TRADES_QUERY_LIMIT = 400;
 const IN_FILTER_CHUNK_SIZE = 100;
 
@@ -234,6 +235,32 @@ function toArenaTradeReceipt(
     };
 }
 
+async function fetchArenaTradePage(
+    db: DbClient,
+    ids: string[],
+    sinceDate: string,
+    from: number,
+    to: number,
+): Promise<RawTradeRow[] | null> {
+    let tradesQuery = db
+        .from('trades')
+        .select(
+            'id, portfolio_id, ticker, signal, quantity, price, executed_at, alpaca_status, alpaca_order_id, decision_id, reasoning',
+        )
+        .in('portfolio_id', ids);
+
+    if (sinceDate) {
+        tradesQuery = tradesQuery.gte('executed_at', `${sinceDate}T00:00:00Z`);
+    }
+
+    const { data, error } = await tradesQuery
+        .order('executed_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to);
+    if (error || !Array.isArray(data)) return null;
+    return data as unknown as RawTradeRow[];
+}
+
 async function fetchArenaTradeReceipts(
     portfolioIds: string[],
     sinceDate: string,
@@ -242,24 +269,31 @@ async function fetchArenaTradeReceipts(
     if (portfolioIds.length === 0) return [];
     try {
         const db = getDbServerClient();
-        const queryTrades = async (ids: string[], limit: number): Promise<RawTradeRow[]> => {
+        const queryTrades = async (
+            ids: string[],
+            maxRows: number | null,
+        ): Promise<RawTradeRow[]> => {
             if (ids.length === 0) return [];
-            let tradesQuery = db
-                .from('trades')
-                .select(
-                    'id, portfolio_id, ticker, signal, quantity, price, executed_at, alpaca_status, alpaca_order_id, decision_id, reasoning',
-                )
-                .in('portfolio_id', ids);
-
-            if (sinceDate) {
-                tradesQuery = tradesQuery.gte('executed_at', `${sinceDate}T00:00:00Z`);
+            const rows: RawTradeRow[] = [];
+            const target = maxRows ?? Number.POSITIVE_INFINITY;
+            for (
+                let pageIdx = 0;
+                pageIdx < ARENA_TRADES_MAX_PAGES && rows.length < target;
+                pageIdx++
+            ) {
+                const pageSize = Math.min(ARENA_TRADES_PAGE_SIZE, target - rows.length);
+                const page = await fetchArenaTradePage(
+                    db,
+                    ids,
+                    sinceDate,
+                    rows.length,
+                    rows.length + pageSize - 1,
+                );
+                if (page === null) return [];
+                rows.push(...page);
+                if (page.length < pageSize) break;
             }
-
-            const { data, error } = await tradesQuery
-                .order('executed_at', { ascending: false })
-                .limit(limit);
-            if (error || !Array.isArray(data)) return [];
-            return data as unknown as RawTradeRow[];
+            return rows;
         };
 
         // High-frequency live-trader fills would otherwise consume the whole
@@ -271,7 +305,7 @@ async function fetchArenaTradeReceipts(
             else nonLiveIds.push(id);
         }
         const [nonLiveTrades, liveTrades] = await Promise.all([
-            queryTrades(nonLiveIds, ARENA_TRADES_QUERY_LIMIT),
+            queryTrades(nonLiveIds, null),
             queryTrades(liveIds, ARENA_LIVE_TRADES_QUERY_LIMIT),
         ]);
         const trades = [...nonLiveTrades, ...liveTrades];

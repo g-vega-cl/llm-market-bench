@@ -17,6 +17,7 @@ function makeQueryChain(resolved: { data: unknown; error: unknown }) {
         in: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         limit: vi.fn().mockReturnThis(),
+        range: vi.fn().mockReturnThis(),
         // biome-ignore lint/suspicious/noThenProperty: Supabase query builders are thenables
         then: (onFulfilled: (v: unknown) => unknown) => Promise.resolve(resolved).then(onFulfilled),
     };
@@ -644,9 +645,9 @@ describe('fetchArenaPayload', () => {
         expect(payload.trades[0]?.reasoning_excerpt).toBe('Snapshot written at fill time.');
     });
 
-    it('queries live and non-live portfolios separately with independent caps and merges receipts', async () => {
+    it('queries live and non-live portfolios separately with independent limits and merges receipts', async () => {
         const tradeFilters: string[][] = [];
-        const tradeLimits: number[] = [];
+        const tradeRanges: Array<{ ids: string[]; from: number; to: number }> = [];
         const tradeRows = [
             {
                 id: 'tr-llm',
@@ -718,6 +719,8 @@ describe('fetchArenaPayload', () => {
             }
             if (table === 'trades') {
                 let filterIds: string[] = [];
+                let rangeFrom = 0;
+                let rangeTo = Number.POSITIVE_INFINITY;
                 const chain = makeQueryChain({ data: [], error: null });
                 chain.select = vi.fn(() => chain);
                 chain.in = vi.fn((_col: string, ids: string[]) => {
@@ -727,14 +730,18 @@ describe('fetchArenaPayload', () => {
                 });
                 chain.gte = vi.fn(() => chain);
                 chain.order = vi.fn(() => chain);
-                chain.limit = vi.fn((n: number) => {
-                    tradeLimits.push(n);
+                chain.range = vi.fn((from: number, to: number) => {
+                    rangeFrom = from;
+                    rangeTo = to;
+                    tradeRanges.push({ ids: filterIds, from, to });
                     return chain;
                 });
                 // biome-ignore lint/suspicious/noThenProperty: Supabase query builders are thenables
                 chain.then = (onFulfilled: (v: unknown) => unknown) =>
                     Promise.resolve({
-                        data: tradeRows.filter((row) => filterIds.includes(row.portfolio_id)),
+                        data: tradeRows
+                            .filter((row) => filterIds.includes(row.portfolio_id))
+                            .slice(rangeFrom, rangeTo + 1),
                         error: null,
                     }).then(onFulfilled);
                 return chain;
@@ -765,7 +772,8 @@ describe('fetchArenaPayload', () => {
 
         expect(tradeFilters).toContainEqual(['p-llm']);
         expect(tradeFilters).toContainEqual(['p-live']);
-        expect(tradeLimits.sort((a, b) => a - b)).toEqual([400, 1200]);
+        expect(tradeRanges).toContainEqual({ ids: ['p-llm'], from: 0, to: 999 });
+        expect(tradeRanges).toContainEqual({ ids: ['p-live'], from: 0, to: 399 });
         expect(payload.trades.map((t) => t.id).sort()).toEqual(['tr-live', 'tr-llm']);
     });
 });

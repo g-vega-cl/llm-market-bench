@@ -18,6 +18,7 @@ function makeQueryChain(resolved: { data: unknown; error: unknown }) {
         in: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         limit: vi.fn().mockReturnThis(),
+        range: vi.fn().mockReturnThis(),
         // biome-ignore lint/suspicious/noThenProperty: Supabase query builders are thenables
         then: (onFulfilled: (v: unknown) => unknown) => Promise.resolve(resolved).then(onFulfilled),
     };

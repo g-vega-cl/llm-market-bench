@@ -17,13 +17,13 @@ The Arena chart, receipts tape, and trust table share one cohort gate defined in
 - `auditor_passed !== false`
 - `verdict` not in `['COLLECTING DATA', 'DECAYING']`
 
-Archived portfolios are stripped via `isArchivedPortfolio` (`apps/web/src/features/portfolios/lib/config.ts`) and `fetchAllPortfolioOwners` (`apps/web/src/features/leaderboard/api/fetch-arena-data.ts`). The two 24/7 BTC live books (`live-btc-trader` shown as `Live BTC Auto-Go`, `live-btc-jev` as `Live BTC Jev`) align equity marks to SPY sessions in `buildExcessReturnSeries` when `isContinuousBookOwner` is true, matching the engine's forward-filled continuous-return methodology so weekend P&L counts.
+Archived portfolios are stripped via `isArchivedPortfolio` (`apps/web/src/features/portfolios/lib/config.ts`) and `fetchAllPortfolioOwners` (`apps/web/src/features/leaderboard/api/fetch-arena-data.ts`). The two 24/7 BTC live books (`live-btc-trader` shown as `Live BTC Auto-Go`, `live-btc-jev` as `Live BTC Jev`) align equity marks to SPY sessions in `buildExcessReturnSeries` when `isContinuousBookOwner` is true, matching the engine's forward-filled continuous-return methodology so weekend P&L counts. The receipts tape hides live-trader fills (`isLiveTraderOwner`, covering `live-spy-trader`, `live-btc-trader`, and `live-btc-jev`) by default behind a `Show live trades` / `Hide live trades` toggle; live fills always show when a live-trader portfolio is selected.
 
 | Surface | Component | Role |
 |---|---|---|
 | Header bar | `apps/web/src/features/leaderboard/components/HomepageHeaderBar.tsx` | Static Best / Avg / Median excess-vs-SPY metric-rows table headed `vs SPY` across `1D` / `7D` / `30D` / `90D` / `All` for the active non-archived traded cohort (34 books incl. the two 24/7 BTC books; same cohort as the cohort dot plot; no Arena gate). No toggle, no refetch. |
 | Arena chart | `apps/web/src/features/leaderboard/components/ArenaChartPanel.tsx` | `180D Top 5 Trustworthy vs SPY` curves ranked with `compareTrustMetrics` and gated by `filterArenaEligibleAudits`. |
-| Receipts tape | `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx` | Verified fills aligned to playhead or latest session, with Base anchor links and Alpaca receipt badges. |
+| Receipts tape | `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx` | Verified fills aligned to playhead or latest session, with Base anchor links and Alpaca receipt badges. Hides live-trader fills by default behind a `Show live trades` / `Hide live trades` toggle (omitted when a live book is selected). |
 | Trust table | `apps/web/src/features/leaderboard/components/PortfolioTrustAuditsTable.tsx` | Full ranked trust audit ledger with category and gate filters. Labels rows without owner metadata as `System` instead of slicing raw IDs. |
 
 ## 2. CSS-Pixel Chart Sizing (`useChartFrameSize`)

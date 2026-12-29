@@ -643,4 +643,129 @@ describe('fetchArenaPayload', () => {
         expect(tradesSelect).toContain('reasoning');
         expect(payload.trades[0]?.reasoning_excerpt).toBe('Snapshot written at fill time.');
     });
+
+    it('queries live and non-live portfolios separately with independent caps and merges receipts', async () => {
+        const tradeFilters: string[][] = [];
+        const tradeLimits: number[] = [];
+        const tradeRows = [
+            {
+                id: 'tr-llm',
+                portfolio_id: 'p-llm',
+                ticker: 'SPY',
+                signal: 'BUY',
+                quantity: 2,
+                price: 500,
+                executed_at: '2026-10-02T15:00:00-04:00',
+                alpaca_status: 'FILLED',
+                alpaca_order_id: 'alp-llm',
+                decision_id: null,
+            },
+            {
+                id: 'tr-live',
+                portfolio_id: 'p-live',
+                ticker: 'BTC/USD',
+                signal: 'BUY',
+                quantity: 0.05,
+                price: 48000,
+                executed_at: '2026-10-02T15:01:00-04:00',
+                alpaca_status: 'FILLED',
+                alpaca_order_id: 'alp-live',
+                decision_id: null,
+            },
+        ];
+        mockFrom.mockImplementation((table: string) => {
+            if (table === 'portfolio_trust_audit_history') {
+                return makeQueryChain({
+                    data: [
+                        {
+                            session_date: '2026-10-02',
+                            portfolio_id: 'p-llm',
+                            trust_rank: 1,
+                            verdict: 'COLLECTING DATA',
+                            live_days: 22,
+                            days_needed: 160,
+                            total_trades: 12,
+                            excess_return_pct: 5.5,
+                            p_seq: 0.72,
+                            q_bh: 0.61,
+                            alpaca_match_pct: 100,
+                        },
+                        {
+                            session_date: '2026-10-02',
+                            portfolio_id: 'p-live',
+                            trust_rank: 2,
+                            verdict: 'COLLECTING DATA',
+                            live_days: 22,
+                            days_needed: 160,
+                            total_trades: 900,
+                            excess_return_pct: 4.5,
+                            p_seq: 0.72,
+                            q_bh: 0.61,
+                            alpaca_match_pct: 100,
+                        },
+                    ],
+                    error: null,
+                });
+            }
+            if (table === 'portfolios') {
+                return makeQueryChain({
+                    data: [
+                        { id: 'p-llm', owner_id: 'google/gemini-flash-lite' },
+                        { id: 'p-live', owner_id: 'live-btc-trader' },
+                    ],
+                    error: null,
+                });
+            }
+            if (table === 'trades') {
+                let filterIds: string[] = [];
+                const chain = makeQueryChain({ data: [], error: null });
+                chain.select = vi.fn(() => chain);
+                chain.in = vi.fn((_col: string, ids: string[]) => {
+                    filterIds = ids;
+                    tradeFilters.push(ids);
+                    return chain;
+                });
+                chain.gte = vi.fn(() => chain);
+                chain.order = vi.fn(() => chain);
+                chain.limit = vi.fn((n: number) => {
+                    tradeLimits.push(n);
+                    return chain;
+                });
+                // biome-ignore lint/suspicious/noThenProperty: Supabase query builders are thenables
+                chain.then = (onFulfilled: (v: unknown) => unknown) =>
+                    Promise.resolve({
+                        data: tradeRows.filter((row) => filterIds.includes(row.portfolio_id)),
+                        error: null,
+                    }).then(onFulfilled);
+                return chain;
+            }
+            return makeQueryChain({ data: [], error: null });
+        });
+
+        const payload = await fetchArenaPayload({
+            comparison: {
+                portfolios: [
+                    {
+                        portfolioId: 'p-llm',
+                        ownerId: 'google/gemini-flash-lite',
+                        performance: [{ date: '2026-10-02', value: 0, totalEquity: 10000 }],
+                    },
+                    {
+                        portfolioId: 'p-live',
+                        ownerId: 'live-btc-trader',
+                        performance: [{ date: '2026-10-02', value: 1, totalEquity: 10100 }],
+                    },
+                ],
+                startDate: '2026-10-02',
+                endDate: '2026-10-02',
+                benchmarkData: { SPY: [{ date: '2026-10-02', price: 500 }] },
+            },
+            trustAudits: {},
+        });
+
+        expect(tradeFilters).toContainEqual(['p-llm']);
+        expect(tradeFilters).toContainEqual(['p-live']);
+        expect(tradeLimits.sort((a, b) => a - b)).toEqual([400, 1200]);
+        expect(payload.trades.map((t) => t.id).sort()).toEqual(['tr-live', 'tr-llm']);
+    });
 });

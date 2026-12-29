@@ -546,4 +546,62 @@ describe('arena-timeline', () => {
             DECAYING: 'DECAYING',
         });
     });
+
+    it('hides live-trader fills by default, reveals them on demand, and favors live selection', () => {
+        const livePortfolio = {
+            portfolio_id: 'p-live',
+            owner_id: 'live-btc-trader',
+            name: 'Live BTC Auto-Go',
+            entity_type: 'system' as const,
+            category_label: 'System' as const,
+        };
+        const liveTrades = Array.from({ length: 12 }, (_, idx) => ({
+            ...BASE_PAYLOAD.trades[0],
+            id: `t-live-${idx}`,
+            portfolio_id: 'p-live',
+            ticker: 'BTC/USD',
+            executed_at: `2026-10-01T15:${String(50 - idx).padStart(2, '0')}:00-04:00`,
+        }));
+        const nonLiveTrade = {
+            ...BASE_PAYLOAD.trades[1],
+            id: 't-non-live',
+            portfolio_id: 'p1',
+            executed_at: '2026-10-01T14:00:00-04:00',
+        };
+        const payload: ArenaPayload = {
+            ...BASE_PAYLOAD,
+            sessions: ['2026-10-01'],
+            dailyTop5: {
+                '2026-10-01': [
+                    {
+                        ...BASE_PAYLOAD.dailyTop5['2026-10-01'][0],
+                        portfolio_id: 'p1',
+                        trust_rank: 1,
+                    },
+                    {
+                        ...BASE_PAYLOAD.dailyTop5['2026-10-01'][0],
+                        portfolio_id: 'p-live',
+                        trust_rank: 2,
+                    },
+                ],
+            },
+            excessSeries: {
+                p1: [{ date: '2026-10-01', excessPct: 1 }],
+                'p-live': [{ date: '2026-10-01', excessPct: 2 }],
+            },
+            trades: [...liveTrades, nonLiveTrade],
+            portfolios: { ...BASE_PAYLOAD.portfolios, 'p-live': livePortfolio },
+        };
+
+        const hiddenFrame = buildArenaFrame(payload, 0, 'playhead', null);
+        expect(hiddenFrame.visibleTrades.map((t) => t.id)).toEqual(['t-non-live']);
+
+        const shownFrame = buildArenaFrame(payload, 0, 'playhead', null, true);
+        expect(shownFrame.visibleTrades).toHaveLength(12);
+        expect(shownFrame.visibleTrades[0]?.id).toBe('t-live-0');
+
+        const selectedFrame = buildArenaFrame(payload, 0, 'playhead', 'p-live');
+        expect(selectedFrame.visibleTrades).toHaveLength(12);
+        expect(selectedFrame.visibleTrades.every((t) => t.portfolio_id === 'p-live')).toBe(true);
+    });
 });

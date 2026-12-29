@@ -339,6 +339,71 @@ describe('LeaderboardPage live Top-5 arena', () => {
             '/how-it-works',
         );
     });
+
+    it('hides live-trader fills on the trade tape by default and reveals them from the Show live trades button', () => {
+        const liveRow = {
+            session_date: '2026-12-12',
+            portfolio_id: 'p-live',
+            trust_rank: 2,
+            verdict: 'COLLECTING DATA' as const,
+            live_days: 42,
+            days_needed: 163,
+            total_trades: 28,
+            excess_return_pct: 5,
+            p_seq: 0.7,
+            q_bh: 0.6,
+            alpaca_match_pct: 100,
+        };
+        const payload: ArenaPayload = {
+            ...ARENA_PAYLOAD,
+            dailyTop5: {
+                ...ARENA_PAYLOAD.dailyTop5,
+                '2026-12-12': [...ARENA_PAYLOAD.dailyTop5['2026-12-12'], liveRow],
+            },
+            excessSeries: {
+                ...ARENA_PAYLOAD.excessSeries,
+                'p-live': [
+                    { date: '2026-12-11', excessPct: 0 },
+                    { date: '2026-12-12', excessPct: 5 },
+                ],
+            },
+            trades: [
+                ...ARENA_PAYLOAD.trades,
+                {
+                    ...ARENA_PAYLOAD.trades[0],
+                    id: 'tr-live',
+                    portfolio_id: 'p-live',
+                    ticker: 'BTC/USD',
+                    executed_at: '2026-12-12T16:00:00-05:00',
+                    reasoning_excerpt: 'Live BTC swing re-entry.',
+                },
+            ],
+            portfolios: {
+                ...ARENA_PAYLOAD.portfolios,
+                'p-live': {
+                    portfolio_id: 'p-live',
+                    owner_id: 'live-btc-trader',
+                    name: 'Live BTC Auto-Go',
+                    entity_type: 'system',
+                    category_label: 'System',
+                },
+            },
+        };
+        render(
+            <LeaderboardPage
+                initialTrustAudits={{ p1: makeTrustAudit({ portfolio_id: 'p1' }) }}
+                initialLatestSeal={SEAL}
+                initialArenaPayload={payload}
+            />,
+        );
+        const list = screen.getByTestId('arena-receipts-list');
+        expect(list).toHaveTextContent('SPY');
+        expect(list).not.toHaveTextContent('BTC/USD');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Show live trades' }));
+        expect(screen.getByTestId('arena-receipts-list')).toHaveTextContent('BTC/USD');
+        expect(screen.getByRole('button', { name: 'Hide live trades' })).toBeInTheDocument();
+    });
 });
 
 function buildMultiSessionPayload(count: number): ArenaPayload {

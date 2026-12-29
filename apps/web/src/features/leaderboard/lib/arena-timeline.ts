@@ -10,7 +10,11 @@ import type {
     BenchmarkDataPoint,
     ComparisonPayload,
 } from '~/features/portfolios/api/fetch-portfolios';
-import { isArchivedPortfolio, isContinuousBookOwner } from '~/features/portfolios/lib/config';
+import {
+    isArchivedPortfolio,
+    isContinuousBookOwner,
+    isLiveTraderOwner,
+} from '~/features/portfolios/lib/config';
 import { getArenaPortfolioMeta } from './model-helper';
 
 export interface ArenaSeriesColor {
@@ -346,17 +350,27 @@ function buildCurveItem(
     };
 }
 
+function isLiveTrade(payload: ArenaPayload, trade: ArenaTradeReceipt): boolean {
+    return isLiveTraderOwner(payload.portfolios[trade.portfolio_id]?.owner_id ?? null);
+}
+
 function selectVisibleTrades(
-    trades: ArenaTradeReceipt[],
+    payload: ArenaPayload,
     scopeIds: Set<string>,
     tapeMode: 'playhead' | 'latest',
     currentDate: string,
     selectedPortfolioId: string | null,
+    showLiveTrades: boolean,
 ): ArenaTradeReceipt[] {
-    return trades
+    const selectedOwnerId = selectedPortfolioId
+        ? (payload.portfolios[selectedPortfolioId]?.owner_id ?? null)
+        : null;
+    const includeLive = showLiveTrades || isLiveTraderOwner(selectedOwnerId);
+    return payload.trades
         .filter((tr) => {
             if (!scopeIds.has(tr.portfolio_id)) return false;
             if (selectedPortfolioId && tr.portfolio_id !== selectedPortfolioId) return false;
+            if (!includeLive && isLiveTrade(payload, tr)) return false;
             return tapeMode === 'latest' || tr.executed_at.slice(0, 10) <= currentDate;
         })
         .sort((a, b) => b.executed_at.localeCompare(a.executed_at))
@@ -368,6 +382,7 @@ export function buildArenaFrame(
     rawSessionIndex: number,
     tapeMode: 'playhead' | 'latest',
     selectedPortfolioId: string | null,
+    showLiveTrades = false,
 ): ArenaFrame {
     const totalSessions = payload.sessions.length;
     if (totalSessions === 0) {
@@ -430,11 +445,12 @@ export function buildArenaFrame(
             ? new Set(latestTop5.map((r) => r.portfolio_id))
             : new Set(activeTop5.map((r) => r.portfolio_id));
     const visibleTrades = selectVisibleTrades(
-        payload.trades,
+        payload,
         scopeIds,
         tapeMode,
         currentDate,
         selectedPortfolioId,
+        showLiveTrades,
     );
     const hasExactSessionFills =
         tapeMode === 'latest'

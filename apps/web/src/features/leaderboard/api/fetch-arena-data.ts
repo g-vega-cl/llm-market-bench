@@ -7,7 +7,11 @@ import type {
 } from '@llm-market-bench/database';
 import { modelForPortfolioSlot } from '~/config/models';
 import type { ComparisonPayload } from '~/features/portfolios/api/fetch-portfolios';
-import { isArchivedPortfolio, isContinuousBookOwner } from '~/features/portfolios/lib/config';
+import {
+    isArchivedPortfolio,
+    isContinuousBookOwner,
+    isLiveTraderOwner,
+} from '~/features/portfolios/lib/config';
 import { getDbServerClient } from '~/lib/db';
 import {
     ARENA_WINDOW_CALENDAR_DAYS,
@@ -21,6 +25,7 @@ import { getArenaPortfolioMeta } from '../lib/model-helper';
 const MAX_REASONING_CHARS = 200;
 const ARENA_HISTORY_QUERY_LIMIT = 4000;
 const ARENA_TRADES_QUERY_LIMIT = 1200;
+const ARENA_LIVE_TRADES_QUERY_LIMIT = 400;
 const IN_FILTER_CHUNK_SIZE = 100;
 
 async function fetchInChunks<T>(
@@ -237,25 +242,42 @@ async function fetchArenaTradeReceipts(
     if (portfolioIds.length === 0) return [];
     try {
         const db = getDbServerClient();
-        let tradesQuery = db
-            .from('trades')
-            .select(
-                'id, portfolio_id, ticker, signal, quantity, price, executed_at, alpaca_status, alpaca_order_id, decision_id, reasoning',
-            )
-            .in('portfolio_id', portfolioIds);
+        const queryTrades = async (ids: string[], limit: number): Promise<RawTradeRow[]> => {
+            if (ids.length === 0) return [];
+            let tradesQuery = db
+                .from('trades')
+                .select(
+                    'id, portfolio_id, ticker, signal, quantity, price, executed_at, alpaca_status, alpaca_order_id, decision_id, reasoning',
+                )
+                .in('portfolio_id', ids);
 
-        if (sinceDate) {
-            tradesQuery = tradesQuery.gte('executed_at', `${sinceDate}T00:00:00Z`);
+            if (sinceDate) {
+                tradesQuery = tradesQuery.gte('executed_at', `${sinceDate}T00:00:00Z`);
+            }
+
+            const { data, error } = await tradesQuery
+                .order('executed_at', { ascending: false })
+                .limit(limit);
+            if (error || !Array.isArray(data)) return [];
+            return data as unknown as RawTradeRow[];
+        };
+
+        // High-frequency live-trader fills would otherwise consume the whole
+        // row cap and starve the LLM/system trades in the default tape.
+        const liveIds: string[] = [];
+        const nonLiveIds: string[] = [];
+        for (const id of portfolioIds) {
+            if (isLiveTraderOwner(portfolios[id]?.owner_id ?? null)) liveIds.push(id);
+            else nonLiveIds.push(id);
         }
-
-        const { data: rawTrades, error: tradesErr } = await tradesQuery
-            .order('executed_at', { ascending: false })
-            .limit(ARENA_TRADES_QUERY_LIMIT);
-        if (tradesErr || !Array.isArray(rawTrades) || rawTrades.length === 0) {
+        const [nonLiveTrades, liveTrades] = await Promise.all([
+            queryTrades(nonLiveIds, ARENA_TRADES_QUERY_LIMIT),
+            queryTrades(liveIds, ARENA_LIVE_TRADES_QUERY_LIMIT),
+        ]);
+        const trades = [...nonLiveTrades, ...liveTrades];
+        if (trades.length === 0) {
             return [];
         }
-
-        const trades = rawTrades as unknown as RawTradeRow[];
         const tradeIds = trades.map((t) => t.id);
         const tickers = Array.from(new Set(trades.map((t) => t.ticker).filter(Boolean)));
         const decisionIds = Array.from(

@@ -105,8 +105,10 @@ describe('ArenaReceiptsTape', () => {
                 frame={frame}
                 tapeMode="playhead"
                 selectedPortfolioId={null}
+                showLiveTrades={false}
                 onTapeModeChange={onTapeModeChange}
                 onClearModelFilter={onClearModelFilter}
+                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -157,8 +159,10 @@ describe('ArenaReceiptsTape', () => {
             payload,
             tapeMode: 'playhead' as const,
             selectedPortfolioId: null,
+            showLiveTrades: false,
             onTapeModeChange: vi.fn(),
             onClearModelFilter: vi.fn(),
+            onShowLiveTradesChange: vi.fn(),
         };
 
         const first = render(
@@ -197,8 +201,10 @@ describe('ArenaReceiptsTape', () => {
                 frame={frame}
                 tapeMode="playhead"
                 selectedPortfolioId="p1"
+                showLiveTrades={false}
                 onTapeModeChange={vi.fn()}
                 onClearModelFilter={onClearModelFilter}
+                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -232,8 +238,10 @@ describe('ArenaReceiptsTape', () => {
                 frame={frame}
                 tapeMode="playhead"
                 selectedPortfolioId={null}
+                showLiveTrades={false}
                 onTapeModeChange={vi.fn()}
                 onClearModelFilter={vi.fn()}
+                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -287,8 +295,10 @@ describe('ArenaReceiptsTape', () => {
                 frame={frame}
                 tapeMode="playhead"
                 selectedPortfolioId={null}
+                showLiveTrades={false}
                 onTapeModeChange={vi.fn()}
                 onClearModelFilter={vi.fn()}
+                onShowLiveTradesChange={vi.fn()}
             />,
         );
 
@@ -300,5 +310,136 @@ describe('ArenaReceiptsTape', () => {
         expect(screen.getByText('UUP')).toBeInTheDocument();
         expect(screen.queryByText('GLD')).not.toBeInTheDocument();
         expect(screen.getByText('0 buys · 0 sells · 1 covers shown')).toBeInTheDocument();
+    });
+
+    it('hides live fills by default and toggles them through a Show live trades button', () => {
+        const livePayload: ArenaPayload = {
+            ...PAYLOAD,
+            portfolios: {
+                ...PAYLOAD.portfolios,
+                'p-live': {
+                    portfolio_id: 'p-live',
+                    owner_id: 'live-btc-trader',
+                    name: 'Live BTC Auto-Go',
+                    entity_type: 'system',
+                    category_label: 'System',
+                },
+            },
+            dailyTop5: {
+                ...PAYLOAD.dailyTop5,
+                '2026-10-02': [
+                    ...(PAYLOAD.dailyTop5['2026-10-02'] ?? []),
+                    {
+                        ...PAYLOAD.dailyTop5['2026-10-02'][0],
+                        portfolio_id: 'p-live',
+                        trust_rank: 2,
+                    },
+                ],
+            },
+            trades: [
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-live',
+                    portfolio_id: 'p-live',
+                    ticker: 'BTC/USD',
+                    reasoning_excerpt: 'Live BTC swing.',
+                },
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-llm',
+                    ticker: 'SPY',
+                    executed_at: '2026-10-02T15:57:00-04:00',
+                },
+            ],
+        };
+        const onShowLiveTradesChange = vi.fn();
+        const hiddenFrame = buildArenaFrame(livePayload, 1, 'playhead', null);
+        const { rerender } = render(
+            <ArenaReceiptsTape
+                payload={livePayload}
+                frame={hiddenFrame}
+                tapeMode="playhead"
+                selectedPortfolioId={null}
+                showLiveTrades={false}
+                onTapeModeChange={vi.fn()}
+                onClearModelFilter={vi.fn()}
+                onShowLiveTradesChange={onShowLiveTradesChange}
+            />,
+        );
+        expect(screen.getByText('SPY')).toBeInTheDocument();
+        expect(screen.queryByText('BTC/USD')).not.toBeInTheDocument();
+        const showButton = screen.getByRole('button', { name: 'Show live trades' });
+        expect(showButton).toHaveAttribute('aria-pressed', 'false');
+        fireEvent.click(showButton);
+        expect(onShowLiveTradesChange).toHaveBeenCalledWith(true);
+
+        rerender(
+            <ArenaReceiptsTape
+                payload={livePayload}
+                frame={buildArenaFrame(livePayload, 1, 'playhead', null, true)}
+                tapeMode="playhead"
+                selectedPortfolioId={null}
+                showLiveTrades
+                onTapeModeChange={vi.fn()}
+                onClearModelFilter={vi.fn()}
+                onShowLiveTradesChange={onShowLiveTradesChange}
+            />,
+        );
+        expect(screen.getByText('BTC/USD')).toBeInTheDocument();
+        const hideButton = screen.getByRole('button', { name: 'Hide live trades' });
+        expect(hideButton).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(hideButton);
+        expect(onShowLiveTradesChange).toHaveBeenCalledWith(false);
+    });
+
+    it('omits the live toggle when a live-trader portfolio is selected', () => {
+        const livePayload: ArenaPayload = {
+            ...PAYLOAD,
+            portfolios: {
+                ...PAYLOAD.portfolios,
+                'p-live': {
+                    portfolio_id: 'p-live',
+                    owner_id: 'live-btc-trader',
+                    name: 'Live BTC Auto-Go',
+                    entity_type: 'system',
+                    category_label: 'System',
+                },
+            },
+            dailyTop5: {
+                ...PAYLOAD.dailyTop5,
+                '2026-10-02': [
+                    ...(PAYLOAD.dailyTop5['2026-10-02'] ?? []),
+                    {
+                        ...PAYLOAD.dailyTop5['2026-10-02'][0],
+                        portfolio_id: 'p-live',
+                        trust_rank: 2,
+                    },
+                ],
+            },
+            trades: [
+                {
+                    ...PAYLOAD.trades[0],
+                    id: 'tr-live',
+                    portfolio_id: 'p-live',
+                    ticker: 'BTC/USD',
+                    reasoning_excerpt: 'Live BTC swing.',
+                },
+            ],
+        };
+        const frame = buildArenaFrame(livePayload, 1, 'playhead', 'p-live');
+        render(
+            <ArenaReceiptsTape
+                payload={livePayload}
+                frame={frame}
+                tapeMode="playhead"
+                selectedPortfolioId="p-live"
+                showLiveTrades={false}
+                onTapeModeChange={vi.fn()}
+                onClearModelFilter={vi.fn()}
+                onShowLiveTradesChange={vi.fn()}
+            />,
+        );
+        expect(screen.getByText('BTC/USD')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /live trades/i })).not.toBeInTheDocument();
     });
 });

@@ -200,6 +200,7 @@ export function LeaderboardPage({
     const [isSwapDwelling, setIsSwapDwelling] = React.useState<boolean>(false);
     const [tapeMode, setTapeMode] = React.useState<'playhead' | 'latest'>('playhead');
     const [selectedPortfolioId, setSelectedPortfolioId] = React.useState<string | null>(null);
+    const [showLiveTrades, setShowLiveTrades] = React.useState<boolean>(false);
     const [selectedAuditPortfolioId, setSelectedAuditPortfolioId] = React.useState<string | null>(
         null,
     );
@@ -274,8 +275,15 @@ export function LeaderboardPage({
     }, [isPlaying, finalIndex, totalSessions]);
 
     const frame = React.useMemo(
-        () => buildArenaFrame(arenaPayload, sessionIndex, tapeMode, selectedPortfolioId),
-        [arenaPayload, sessionIndex, tapeMode, selectedPortfolioId],
+        () =>
+            buildArenaFrame(
+                arenaPayload,
+                sessionIndex,
+                tapeMode,
+                selectedPortfolioId,
+                showLiveTrades,
+            ),
+        [arenaPayload, sessionIndex, tapeMode, selectedPortfolioId, showLiveTrades],
     );
 
     const stopPlayback = React.useCallback(() => {
@@ -365,9 +373,11 @@ export function LeaderboardPage({
                             frame={frame}
                             tapeMode={tapeMode}
                             selectedPortfolioId={selectedPortfolioId}
+                            showLiveTrades={showLiveTrades}
                             latestSeal={initialLatestSeal}
                             onTapeModeChange={setTapeMode}
                             onClearModelFilter={handleClearModelFilter}
+                            onShowLiveTradesChange={setShowLiveTrades}
                         />
                     </div>
                 </div>

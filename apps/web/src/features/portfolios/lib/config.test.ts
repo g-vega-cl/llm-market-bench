@@ -334,3 +334,28 @@ describe('Archived portfolio ids', () => {
         );
     });
 });
+
+describe('Live trader owner ids', () => {
+    let configModule: typeof import('./config');
+
+    beforeEach(async () => {
+        vi.resetModules();
+        vi.doMock('@repo/config/models.json', () => ({
+            default: {
+                LIVE_TRADER_OWNER_ID: 'live-spy-trader',
+                LIVE_BTC_TRADER_OWNER_ID: 'live-btc-trader',
+                LIVE_BTC_JEV_OWNER_ID: 'live-btc-jev',
+            },
+        }));
+        configModule = await import('./config');
+    });
+
+    it('matches only the three configured live trader owner ids', () => {
+        expect(configModule.isLiveTraderOwner('live-spy-trader')).toBe(true);
+        expect(configModule.isLiveTraderOwner('LIVE_BTC_TRADER')).toBe(true);
+        expect(configModule.isLiveTraderOwner('live-btc-jev')).toBe(true);
+        expect(configModule.isLiveTraderOwner('sys-factor-core')).toBe(false);
+        expect(configModule.isLiveTraderOwner('google/gemini-flash-lite')).toBe(false);
+        expect(configModule.isLiveTraderOwner(null)).toBe(false);
+    });
+});

@@ -2,6 +2,7 @@ import type { ArenaPayload, ArenaTradeReceipt, DailyLedgerSeal } from '@llm-mark
 import { Badge, Button, SegmentedControl } from '@llm-market-bench/ui-design-system';
 import { Link } from '@tanstack/react-router';
 import * as React from 'react';
+import { isLiveTraderOwner } from '~/features/portfolios/lib/config';
 import { formatEasternExactTime, formatEasternShortDateWithYear } from '~/utils/date';
 import { type ArenaFrame, assignArenaColors } from '../lib/arena-timeline';
 
@@ -10,9 +11,11 @@ interface ArenaReceiptsTapeProps {
     frame: ArenaFrame;
     tapeMode: 'playhead' | 'latest';
     selectedPortfolioId: string | null;
+    showLiveTrades: boolean;
     latestSeal?: DailyLedgerSeal | null;
     onTapeModeChange: (mode: 'playhead' | 'latest') => void;
     onClearModelFilter: () => void;
+    onShowLiveTradesChange: (show: boolean) => void;
 }
 
 function alpacaStatusColor(status: string | null): 'success' | 'warning' | 'danger' | 'neutral' {
@@ -175,12 +178,19 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
     frame,
     tapeMode,
     selectedPortfolioId,
+    showLiveTrades,
     latestSeal = null,
     onTapeModeChange,
     onClearModelFilter,
+    onShowLiveTradesChange,
 }: ArenaReceiptsTapeProps) {
     const [sideFilter, setSideFilter] = React.useState<SideFilter>('ALL');
     const colors = assignArenaColors(payload);
+    const selectedOwnerId = selectedPortfolioId
+        ? (payload.portfolios[selectedPortfolioId]?.owner_id ?? null)
+        : null;
+    const selectedIsLive = isLiveTraderOwner(selectedOwnerId);
+    const effectiveShowLive = showLiveTrades || selectedIsLive;
     const filteredTrades = React.useMemo(
         () =>
             sideFilter === 'ALL'
@@ -252,6 +262,19 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                         value={tapeMode}
                         onValueChange={onTapeModeChange}
                     />
+                    {selectedIsLive ? null : (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={showLiveTrades ? 'solid' : 'outline'}
+                            colorScheme="accent"
+                            aria-pressed={showLiveTrades}
+                            className="pointer-coarse:min-h-11"
+                            onClick={() => onShowLiveTradesChange(!showLiveTrades)}
+                        >
+                            {showLiveTrades ? 'Hide live trades' : 'Show live trades'}
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -260,6 +283,7 @@ export const ArenaReceiptsTape = React.memo(function ArenaReceiptsTape({
                     {sideFilter === 'ALL'
                         ? `No executed fills recorded for this Top 5 selection up to ${frame.currentDate || 'this session'}.`
                         : `No ${sideFilter} fills recorded for this Top 5 selection up to ${frame.currentDate || 'this session'}.`}
+                    {effectiveShowLive ? '' : ' Live trader fills are hidden.'}
                 </div>
             ) : (
                 <ul

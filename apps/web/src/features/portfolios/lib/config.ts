@@ -30,6 +30,19 @@ export function isContinuousBookOwner(ownerId: string | null): boolean {
     });
 }
 
+const LIVE_TRADER_OWNER_KEYS = ['LIVE_TRADER_OWNER_ID', ...CONTINUOUS_BOOK_OWNER_KEYS] as const;
+
+/** True for any live-trader book: the SPY live trader plus both 24/7 BTC books. */
+export function isLiveTraderOwner(ownerId: string | null): boolean {
+    if (!ownerId) return false;
+    const normalized = normalizeOwnerId(ownerId);
+    const configObj = modelsConfig as Record<string, unknown>;
+    return LIVE_TRADER_OWNER_KEYS.some((key) => {
+        const value = configObj[key];
+        return typeof value === 'string' && normalizeOwnerId(value) === normalized;
+    });
+}
+
 /**
  * Returns the list of active owner IDs from the models.json config.
  * These are the owner_ids that should be considered "active" portfolios.

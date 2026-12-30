@@ -20,8 +20,10 @@ export interface AliasAuditCounts {
 }
 
 export interface LlmAliasAudit {
-    /** Number of log rows actually inspected (the current page). */
+    /** Number of log rows actually inspected (the current page, optionally narrowed to a window). */
     checked: number;
+    /** Rolling audit window in minutes; null means the whole current page. */
+    windowMinutes: number | null;
     total: number;
     auto: number;
     autoGo: number;
@@ -31,10 +33,30 @@ export interface LlmAliasAudit {
     violations: LlmLogEntry[];
 }
 
-export function buildAliasAudit(logs: readonly LlmLogEntry[]): LlmAliasAudit {
+export interface AliasAuditOptions {
+    windowMinutes?: number;
+    now?: Date;
+}
+
+function isInWindow(entry: LlmLogEntry, cutoff: number | null): boolean {
+    if (cutoff === null) return true;
+    const timestamp = Date.parse(entry.timestamp);
+    return Number.isFinite(timestamp) && timestamp >= cutoff;
+}
+
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: window filter plus three-way alias buckets
+export function buildAliasAudit(
+    logs: readonly LlmLogEntry[],
+    options: AliasAuditOptions = {},
+): LlmAliasAudit {
+    const { windowMinutes, now = new Date() } = options;
+    const cutoff = windowMinutes === undefined ? null : now.getTime() - windowMinutes * 60_000;
+    const windowLogs = cutoff === null ? logs : logs.filter((entry) => isInWindow(entry, cutoff));
+
     const audit: LlmAliasAudit = {
-        checked: logs.length,
-        total: logs.length,
+        checked: windowLogs.length,
+        windowMinutes: windowMinutes ?? null,
+        total: windowLogs.length,
         auto: 0,
         autoGo: 0,
         other: 0,
@@ -42,7 +64,7 @@ export function buildAliasAudit(logs: readonly LlmLogEntry[]): LlmAliasAudit {
         violations: [],
     };
 
-    for (const entry of logs) {
+    for (const entry of windowLogs) {
         if (entry.requested_model === 'auto') audit.auto += 1;
         else if (entry.requested_model === 'auto-go') audit.autoGo += 1;
         else audit.other += 1;

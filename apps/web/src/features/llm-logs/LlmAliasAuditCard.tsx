@@ -5,13 +5,16 @@ import { formatNumber, formatTimestamp } from './llm-logs-utils';
 export function LlmAliasAuditCard({ audit }: { audit: LlmAliasAudit }) {
     const showAlert = audit.violations.length > 0;
     const otherAliases = audit.liveSwarm.other > 0;
+    const windowLabel = audit.windowMinutes
+        ? `last ${audit.windowMinutes} minutes`
+        : 'current page';
 
     return (
         <Card className="p-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <SectionHeading>Live / Swarm Alias Audit</SectionHeading>
                 <span className="text-xs font-normal text-muted font-mono tabular-nums">
-                    Current page: {audit.checked} calls
+                    {windowLabel}: {audit.checked} calls
                 </span>
             </div>
 
@@ -49,8 +52,8 @@ export function LlmAliasAuditCard({ audit }: { audit: LlmAliasAudit }) {
             ) : (
                 <p className="text-xs text-muted">
                     {audit.liveSwarm.total === 0
-                        ? 'No live/swarm calls on the current page; utility auto-go calls are not counted.'
-                        : 'All live/swarm calls on the current page are using auto.'}
+                        ? `No live/swarm calls in the ${windowLabel}; utility auto-go calls are not counted.`
+                        : `All live/swarm calls in the ${windowLabel} are using auto.`}
                 </p>
             )}
         </Card>

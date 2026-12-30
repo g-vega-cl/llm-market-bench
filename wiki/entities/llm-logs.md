@@ -70,12 +70,12 @@ Each row is followed by an optional `LogRowDetail` row — an in-flow recessed `
 
 ## Live / Swarm Alias Audit
 
-`/llm-logs` includes a **Live / Swarm Alias Audit** card so the live trader daemons and live swarm lanes can be checked separately from the utility flows that legitimately use `auto-go`. It counts the rows on the current page/filter (default 200) by requested model and purpose:
+`/llm-logs` includes a **Live / Swarm Alias Audit** card so the live trader daemons and live swarm lanes can be checked separately from the utility flows that legitimately use `auto-go`. It counts live/swarm rows in a rolling **15-minute** window (the page loads up to 200 rows; the audit narrows to the newest rows in that window) by requested model and purpose:
 
 - **Live/swarm scopes** are purposes starting with `live-` or `swarm-live-` (`live-spy-trader`, `live-btc-trader`, `swarm-live-spy`, `swarm-live-btc`, and similar). Utility purposes (`auto-wiki`, `wiki-lint-llm`, newsletter filters, etc.) are deliberately excluded.
 - The card shows live/swarm totals plus `auto`, `auto-go`, and other-alias counts.
-- Any live/swarm row whose requested model is not `auto` raises an **ALERT** with the newest up-to-five violations (`timestamp · requested model · purpose`). A page with only utility `auto-go` traffic shows “No live/swarm calls on the current page…” rather than an alert.
-- The audit is a view of the current page, not a server-side aggregate; change rows-per-page or filters to widen/narrow the sample. The default is 200 rows so recent traffic is covered without paging.
+- Any live/swarm row whose requested model is not `auto` raises an **ALERT** with the newest up-to-five violations (`timestamp · requested model · purpose`). A page with only utility `auto-go` traffic shows “No live/swarm calls in the last 15 minutes…” rather than an alert.
+- The audit is a 15-minute rolling window over the current page, not a server-side aggregate. If the page holds fewer than 200 rows in that window, all of them are inspected; the default page size is 200 so recent traffic is covered without paging.
 
 The page keeps the existing status/provider/billing filters and call stream; the audit card sits above it and does not change the query.
 

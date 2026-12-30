@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { buildAliasAudit, isLiveSwarmPurpose } from './llm-logs-alias-audit';
 import type { LlmLogEntry } from './llm-logs-types';
 
-function entry(id: string, purpose: string | null, requestedModel = 'auto'): LlmLogEntry {
+function entry(
+    id: string,
+    purpose: string | null,
+    requestedModel = 'auto',
+    timestamp = '2026-12-30T23:00:00+00:00',
+): LlmLogEntry {
     return {
         id,
-        timestamp: '2026-12-30T23:00:00+00:00',
+        timestamp,
         requested_model: requestedModel,
         routed_provider: 'free-proxy',
         routed_model: 'auto',
@@ -50,6 +55,22 @@ describe('buildAliasAudit', () => {
             autoGo: 0,
             other: 0,
         });
+        expect(audit.violations).toEqual([]);
+    });
+
+    it('narrows to the rolling window and excludes stale auto-go', () => {
+        const now = new Date('2026-12-30T23:10:00Z');
+        const audit = buildAliasAudit(
+            [
+                entry('old-go', 'live-spy-trader', 'auto-go', '2026-12-30T22:50:00+00:00'),
+                entry('fresh-auto', 'live-spy-trader', 'auto', '2026-12-30T23:05:00+00:00'),
+            ],
+            { windowMinutes: 15, now },
+        );
+
+        expect(audit.windowMinutes).toBe(15);
+        expect(audit.checked).toBe(1);
+        expect(audit.liveSwarm).toEqual({ total: 1, auto: 1, autoGo: 0, other: 0 });
         expect(audit.violations).toEqual([]);
     });
 

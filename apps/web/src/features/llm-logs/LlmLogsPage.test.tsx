@@ -77,7 +77,7 @@ describe('LlmLogsPage', () => {
         const liveViolation = {
             ...sampleData.logs[0],
             id: 'call_live_go',
-            timestamp: '2026-12-30T23:00:00+00:00',
+            timestamp: new Date().toISOString(),
             requested_model: 'auto-go',
             purpose: 'live-spy-trader',
         };

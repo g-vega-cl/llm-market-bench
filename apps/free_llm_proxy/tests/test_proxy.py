@@ -571,158 +571,16 @@ def test_caller_attribution_and_purpose_logging(client, monkeypatch):
     assert len(latest_call["prompt_preview"]) <= 63  # 60 chars + "..."
 
 
-def test_strata_auto_candidate_chain_and_resolution():
-    """Verify strata-auto puts strata first, resolves model, and normal free-auto excludes strata."""
-    router = Router()
-    assert "strata" in router.get_active_providers()
-
-    # 1. free-auto must NOT include strata
-    free_auto_chain = [p[0] for p in router.get_candidate_chain("free-auto")]
-    assert "strata" not in free_auto_chain
-
-    # 2. strata-auto must put strata FIRST
-    strata_auto_chain = [p[0] for p in router.get_candidate_chain("strata-auto")]
-    assert len(strata_auto_chain) > 1
-    assert strata_auto_chain[0] == "strata"
-
-    # 3. auto-strata must include strata in the candidate rotation
-    auto_strata_chain = [p[0] for p in router.get_candidate_chain("auto-strata")]
-    assert "strata" in auto_strata_chain
-
-    # 4. Model resolution on strata uses whatever model is running, or falls back to 'strata'
-    assert (
-        router.resolve_model_for_provider("strata", "strata-auto", ["live-loaded-qwen"])
-        == "live-loaded-qwen"
-    )
-    assert router.resolve_model_for_provider("strata", "strata-auto", None) == "strata"
-
-
-def test_strata_strict_no_fallback(client, monkeypatch):
-    """Verify bare model 'strata' strictly targets Strata and NEVER falls back to free pool."""
+def test_strata_aliases_removed_and_auto_excludes_strata():
+    """Verify strata-auto/auto-strata/strata are gone and auto pools never include Strata."""
     router = Router()
 
-    # 1. Candidate chain for strict 'strata' must ONLY contain strata
-    strata_strict_chain = [p[0] for p in router.get_candidate_chain("strata")]
-    assert strata_strict_chain == ["strata"]
+    for alias in ("strata-auto", "auto-strata", "strata", "free-auto-strata"):
+        assert alias not in router.virtual_aliases
 
-    # 2. Candidate chain for 'strata/custom-model' must ONLY contain strata
-    strata_prefix_chain = [
-        p[0] for p in router.get_candidate_chain("strata/custom-qwen")
-    ]
-    assert strata_prefix_chain == ["strata"]
-
-    # 3. Chat completion with 'strata' must fail when Strata is offline, without calling fallback
-    attempted_providers = []
-
-    async def mock_execute(provider_cfg, payload, stream=False, client=None):
-        p_name = provider_cfg.get("name")
-        attempted_providers.append(p_name)
-        return (
-            503,
-            {
-                "error": {
-                    "message": "Strata connection error",
-                    "type": "connection_error",
-                }
-            },
-            {},
-        )
-
-    monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
-
-    headers = {"Authorization": "Bearer sk-test-master-key"}
-    resp = client.post(
-        "/v1/chat/completions",
-        headers=headers,
-        json={"model": "strata", "messages": [{"role": "user", "content": "hello"}]},
-    )
-    assert resp.status_code == 502
-    assert len(attempted_providers) == 1
-    assert "Strata" in attempted_providers[0]
-
-
-def test_strata_auto_chat_completion_with_fallback(client, monkeypatch):
-    """Verify strata-auto attempts strata first, then cleanly fails over to auto on downtime."""
-    attempted_providers = []
-
-    async def mock_execute(provider_cfg, payload, stream=False, client=None):
-        p_id = provider_cfg.get("name")
-        attempted_providers.append(p_id)
-        if "Strata" in p_id:
-            # Simulate Strata being offline / connection failure
-            return (
-                503,
-                {
-                    "error": {
-                        "message": "Connection refused",
-                        "type": "connection_error",
-                    }
-                },
-                {},
-            )
-        # Fallback provider succeeds
-        return (
-            200,
-            {
-                "id": "chatcmpl-fallback",
-                "object": "chat.completion",
-                "created": 1700000000,
-                "model": payload.get("model"),
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {
-                            "role": "assistant",
-                            "content": "Handled by fallback provider!",
-                        },
-                        "finish_reason": "stop",
-                    }
-                ],
-                "usage": {
-                    "prompt_tokens": 5,
-                    "completion_tokens": 5,
-                    "total_tokens": 10,
-                },
-            },
-            {},
-        )
-
-    monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
-
-    headers = {"Authorization": "Bearer sk-test-master-key"}
-    resp = client.post(
-        "/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "strata-auto",
-            "messages": [{"role": "user", "content": "ping"}],
-        },
-    )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["choices"][0]["message"]["content"] == "Handled by fallback provider!"
-    assert len(attempted_providers) >= 2
-    assert "Strata (Local)" in attempted_providers[0]
-
-
-def test_strata_auto_bypasses_strata_when_cooling():
-    """Verify that when Strata is in cooldown, strata-auto skips Strata immediately."""
-    cb = CircuitBreaker(default_cooldown_seconds=60)
-    router = Router(circuit_breaker=cb)
-
-    # Initial state: Strata is healthy and at front of chain
-    chain_healthy = [p[0] for p in router.get_candidate_chain("strata-auto")]
-    assert chain_healthy[0] == "strata"
-
-    # Trip Strata into cooldown
-    cb.record_failure("strata", status_code=503)
-    cb.record_failure("strata", status_code=503)
-    assert not cb.is_healthy("strata")
-
-    # While cooling, strata-auto must skip Strata and route directly to healthy auto providers
-    chain_cooling = [p[0] for p in router.get_candidate_chain("strata-auto")]
-    assert "strata" not in chain_cooling
-    assert len(chain_cooling) > 0
+    for model in ("free-auto", "auto-go", "default", "auto", ""):
+        chain = [p[0] for p in router.get_candidate_chain(model)]
+        assert "strata" not in chain, f"{model} leaked Strata into its candidate chain"
 
 
 @pytest.mark.asyncio
@@ -1012,23 +870,21 @@ async def test_kilo_free_model_isolation_and_resolution():
     assert not any(p in resolved for p in ("super-120b", "claude-3-opus"))
 
 
-def test_default_model_is_auto_strata_and_includes_strata_in_tier1():
-    """Verify that ChatCompletionRequest and Router defaults to auto-strata with Strata in Tier 1."""
+def test_default_model_is_auto_go_and_excludes_strata():
+    """Verify that ChatCompletionRequest and Router default to auto-go without Strata."""
     from apps.free_llm_proxy.models import ChatCompletionRequest
 
     # Schema default
     req = ChatCompletionRequest(messages=[{"role": "user", "content": "hi"}])
-    assert req.model == "auto-strata"
+    assert req.model == "auto-go"
 
     # Router candidate chain for default/empty/auto
     cb = CircuitBreaker()
     router = Router(circuit_breaker=cb)
 
-    for empty_val in ("", "auto", "default", "auto-strata"):
+    for empty_val in ("", "auto", "default", "auto-go"):
         chain = [p[0] for p in router.get_candidate_chain(empty_val)]
-        assert "strata" in chain
-        # Strata must be in the Tier 1 group (healthy candidates before Tier 2)
-        assert chain.index("strata") < len(chain)
+        assert "strata" not in chain, f"default {empty_val!r} leaked Strata"
 
 
 def test_openrouter_in_provider_cascade_on_503(client, monkeypatch):
@@ -1126,10 +982,15 @@ def test_strata_auto_go_alias_is_retired(monkeypatch):
 
     assert "strata-auto-go" not in router.virtual_aliases
     assert "auto-strata-go" not in router.virtual_aliases
+    assert "strata-auto" not in router.virtual_aliases
+    assert "auto-strata" not in router.virtual_aliases
+    assert "strata" not in router.virtual_aliases
     for p_cfg in router.providers.values():
         aliases = p_cfg.get("auto_aliases", [])
         assert "strata-auto-go" not in aliases
         assert "auto-strata-go" not in aliases
+        assert "strata-auto" not in aliases
+        assert "auto-strata" not in aliases
     assert router.providers["opencode-go"]["auto_aliases"] == ["auto-go"]
 
 
@@ -1142,8 +1003,6 @@ def test_free_aliases_never_include_opencode_go(monkeypatch):
         "free-auto",
         "free-fast",
         "free-reasoning",
-        "auto-strata",
-        "strata-auto",
         "auto",
         "default",
         "",
@@ -1504,17 +1363,17 @@ def test_paid_provider_without_alias_allowlist_never_enters_auto(monkeypatch):
     for alias in (
         "free-auto",
         "auto-go",
-        "auto-strata-go",
-        "strata-auto-go",
         "free-fast",
         "free-reasoning",
-        "auto-strata",
         "auto",
         "default",
         "",
     ):
         chain = [p[0] for p in router.get_candidate_chain(alias)]
         assert "opencode-go" not in chain, f"{alias!r} leaked paid route"
+
+    for retired in ("auto-strata", "strata-auto", "strata"):
+        assert retired not in router.virtual_aliases
 
 
 def test_invalid_tier_value_does_not_crash_router(monkeypatch):
@@ -1852,7 +1711,7 @@ def test_nous_in_rotation_paid_coercion_and_reasoning_translation(client, monkey
     monkeypatch.setenv("NOUS_RESEARCH_KEY", "nous_test_key")
     from apps.free_llm_proxy.server import router as server_router
 
-    for alias in ("free-auto", "auto-strata", "auto-go"):
+    for alias in ("free-auto", "auto-go"):
         chain = [p[0] for p in server_router.get_candidate_chain(alias)]
         assert "nous" in chain
 

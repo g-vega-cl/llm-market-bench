@@ -165,7 +165,7 @@ async def run_news_synthesis_worker_loop_impl(
     synthesize_fn: Callable[..., Awaitable[str | None]],
     sleep_fn: Callable[[float], Awaitable[Any]] = asyncio.sleep,
 ) -> None:
-    """Run the 30-minute background worker synthesizing recent breaking news using auto-strata."""
+    """Run the 30-minute background worker synthesizing recent breaking news using the free LLM proxy's auto-go alias."""
     logger.info(f"Starting 30-minute AI News Synthesis worker loop (interval={interval_seconds}s)")
     async with httpx.AsyncClient(timeout=90.0) as http_client:
         while True:

@@ -111,7 +111,7 @@ All utility and 24/7 intraday daemon LLM calls route through `apps/free_llm_prox
 - **`auto-go`**: Free Tier 1 and Tier 2 pools first (120s whole-pass deadline, 45s per-attempt cap), falling back to Tier 3 (`opencode-go`, trying plan-included `*free*` models before a single metered `deepseek-v4.1-flash` model under a 45s budget) only when all free candidates fail or exhaust cooldowns.
 - **Session-sticky hashing & circuit breaking**: Multi-turn sessions use session-sticky hashing to preserve upstream prompt caches, while HTTP 429s, deterministic 4xxs, repeated 5xxs, and two-strike truncated SSE streams trip per-provider cooldowns. Streaming responses normalize `[DONE]` and inject a synthetic `length` finish chunk if upstream dies mid-stream so strict OpenAI clients never crash on bare EOF.
 
-*(Note: Local `strata` on port 8080 is deprecated and excluded from default auto rotation via `enabled_in_auto: false`.)*
+*(Note: Local `strata` on port 8080 is deprecated and no longer exposed by any virtual alias; the default is `auto-go`. Direct `strata/<model>` targeting remains only while the provider is enabled.)*
 
 ### Daily ingestion, analysis, and execution pipeline
 

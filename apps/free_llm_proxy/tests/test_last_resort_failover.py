@@ -130,17 +130,6 @@ def test_auto_go_reaches_paid_after_free_timeout(client, monkeypatch):
     assert resp.status_code == 200
 
 
-def test_strata_auto_go_reaches_paid_after_timeout(client, monkeypatch):
-    """The other *-go aliases share auto-go's paid last resort."""
-    _install(monkeypatch)
-    dispatched = _dispatch(monkeypatch, _free_times_out)
-
-    resp = post(client, "strata-auto-go")
-
-    assert [name for name, _ in dispatched][-1] == "OpenCode Go"
-    assert resp.status_code == 200
-
-
 def test_free_aliases_never_get_a_paid_candidate(monkeypatch):
     """The paid tier is unreachable for a free alias at the routing layer.
 
@@ -152,13 +141,16 @@ def test_free_aliases_never_get_a_paid_candidate(monkeypatch):
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "oc_sk_test")
     router = Router()
 
-    for alias in ("free-auto", "free-fast", "auto-strata", "strata-auto"):
+    for alias in ("free-auto", "free-fast", "auto", "default", ""):
         paid = [
             p_id
             for p_id, p_cfg in router.get_candidate_chain(alias)
             if p_cfg.get("billing") == "paid"
         ]
         assert paid == [], f"{alias} admitted a paid provider: {paid}"
+
+    for retired in ("auto-strata", "strata-auto", "strata"):
+        assert retired not in router.virtual_aliases
 
     chain = [p_id for p_id, _ in router.get_candidate_chain("auto-go")]
     assert "opencode-go" in chain

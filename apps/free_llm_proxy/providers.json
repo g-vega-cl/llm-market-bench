@@ -183,10 +183,7 @@
   },
   "virtual_aliases": {
     "free-auto": ["*120b*", "*70b*", "*flash*", "*27b*", "*"],
-    "strata-auto": ["*120b*", "*70b*", "*flash*", "*27b*", "*"],
-    "auto-strata": ["*120b*", "*70b*", "*flash*", "*27b*", "*"],
     "auto-go": ["*120b*", "*70b*", "*flash*", "*27b*", "*"],
-    "strata": ["*"],
     "free-fast": ["*-20b*", "*:20b*", "*8b*", "*flash-lite*", "*7b*", "*"],
     "free-reasoning": ["*r1*", "*reasoning*", "*flint*", "*beam*", "*"]
   },

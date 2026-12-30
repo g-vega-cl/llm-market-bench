@@ -23,7 +23,7 @@ The proxy binds by default to `http://0.0.0.0:8086` and accepts standard `POST /
                   ▼
        ┌─────────────────────────────────────────────────────────────┐
        │    Model Resolver    │ (free-auto, free-fast, free-reasoning,
-       │  (discovery.py)      │  strata-auto, auto-strata, strata, or dynamic provider models)
+       │  (discovery.py)      │  auto-go, or dynamic provider models)
        └──────────┬─────────────────────────────────────────────────┘
                   │
                   ▼
@@ -77,7 +77,7 @@ Reacts to HTTP 429 rate limits or repeated 5xx errors by placing the failed prov
 
 ### Tiered Router (`apps/free_llm_proxy/router.py`)
 
-Distributes traffic across Tier 1 providers using session-sticky hashing for multi-turn agent chats (`resolve_routing_session_id` in `apps/free_llm_proxy/session.py`, preserving upstream prompt caches across turns while failing over cleanly on 429/5xx) and round-robin counters for stateless single-turn utility calls to balance free-tier request limits. Healthy providers are tried before cooling-down ones; for free-only aliases, cooling providers are used only as a last resort when no healthy candidate remains. Routing is split into free and paid cost segments: for `*-go` aliases the order is free healthy ➔ free cooling ➔ paid healthy ➔ paid cooling, so a rate-limit storm can never promote the paid provider ahead of a still-usable free one. An explicit `provider/model` prefix moves that provider to the front of its segment. Providers declaring `enabled_in_auto: false` (such as local Strata) are excluded from the standard auto rotation unless explicitly targeted or opted in: `strata-auto` moves Strata to the front of the free segment, while `auto-strata` adds it to the Tier 1 rotation; the former strata-auto-go and auto-strata-go aliases are retired and map to `auto-go` in the engine. Paid providers declare `billing: "paid"` and an `auto_aliases` allowlist; eligibility is fail-closed, so a missing or edited `enabled_in_auto` flag cannot leak paid spend into a free alias. Tier buckets are created dynamically from each provider's normalized integer `tier` value (malformed values fall back to the default rather than crashing), and the paid OpenCode Go pool sits at Tier 3.
+Distributes traffic across Tier 1 providers using session-sticky hashing for multi-turn agent chats (`resolve_routing_session_id` in `apps/free_llm_proxy/session.py`, preserving upstream prompt caches across turns while failing over cleanly on 429/5xx) and round-robin counters for stateless single-turn utility calls to balance free-tier request limits. Healthy providers are tried before cooling-down ones; for free-only aliases, cooling providers are used only as a last resort when no healthy candidate remains. Routing is split into free and paid cost segments: for `*-go` aliases the order is free healthy ➔ free cooling ➔ paid healthy ➔ paid cooling, so a rate-limit storm can never promote the paid provider ahead of a still-usable free one. An explicit `provider/model` prefix moves that provider to the front of its segment. Providers declaring `enabled_in_auto: false` (such as local Strata) are excluded from the standard auto rotation and from every virtual alias; direct `strata/<model>` targeting remains only while the provider is enabled. The former `strata-auto` / `auto-strata` / `strata` / `strata-auto-go` / `auto-strata-go` aliases are retired and no longer recognized; requests for them fall through to the free default and never reach Strata or Go. Paid providers declare `billing: "paid"` and an `auto_aliases` allowlist; eligibility is fail-closed, so a missing or edited `enabled_in_auto` flag cannot leak paid spend into a free alias. Tier buckets are created dynamically from each provider's normalized integer `tier` value (malformed values fall back to the default rather than crashing), and the paid OpenCode Go pool sits at Tier 3.
 
 `alias_providers` (also in `providers.json`) exists because an alias name alone does not scope routing: every provider with `enabled_in_auto` is eligible for every alias, so a provider-scoped alias would have served a free model whenever one looked healthy. An empty list is a tombstone: the alias is not advertised in `virtual_aliases` (hence not in `/v1/models`) but direct calls still fail closed. On `main` `auto-grok`/`auto-go-grok` are tombstoned; `grok-plan` tombstoning and the bare paid-provider bypass fix in `_resolve_explicit_provider` (`apps/free_llm_proxy/router.py`) are landing on `fix/ops-security-proxy-and-watchdogs`. When the requested name matches a key there, the active set is filtered to the listed providers before any tiering, and an unavailable entry yields an empty chain — the request fails closed instead of silently falling back to a different cost class.
 
@@ -173,7 +173,7 @@ Keeps a rolling in-memory window of 401 attempts and emits one structured `secur
 
 ### Connection Error Resilience (`apps/free_llm_proxy/client.py`)
 
-`execute_completion` wraps both the non-streaming `POST` and the streaming `build_request`/`send` probe in `try/except httpx.RequestError`. A connection refusal, DNS failure, or connect timeout is converted into a structured `503` response (`{"error": {"message": "Provider connection error: ...", "type": "connection_error"}}`) rather than propagating an unhandled exception. This lets the router cleanly fail over to the next candidate provider (e.g. `strata-auto` falling back to the auto pool when local Strata is offline). The default client uses `httpx.Timeout(60.0, connect=3.0)` so an unreachable provider is detected within 3 seconds.
+`execute_completion` wraps both the non-streaming `POST` and the streaming `build_request`/`send` probe in `try/except httpx.RequestError`. A connection refusal, DNS failure, or connect timeout is converted into a structured `503` response (`{"error": {"message": "Provider connection error: ...", "type": "connection_error"}}`) rather than propagating an unhandled exception. This lets the router cleanly fail over to the next candidate provider (e.g. a cooling free provider falling through to the next free model, or to OpenCode Go on `auto-go`). The default client uses `httpx.Timeout(60.0, connect=3.0)` so an unreachable provider is detected within 3 seconds.
 
 ## Cloud Wall-Clock Request Timeout
 
@@ -215,7 +215,7 @@ A foundational architectural principle of Free LLM Proxy is **zero hardcoded mod
 2. **Dynamic Provider Catalog Ingestion (`discovery.py`)**: The proxy queries each active provider's live `/models` endpoint at runtime and caches the catalog. New models released by providers are immediately discovered and become available to the router without requiring code commits or proxy restarts.
 3. **Official Provider Dynamic Aliases**: Wherever an upstream provider supports an official moving pointer (such as Google's official `gemini-flash-latest` or OpenRouter's `openrouter/free`), the proxy targets the alias as the primary pattern. This ensures downstream callers automatically receive newly promoted versions without intervention.
 4. **Resilient In-Provider Fallback**: If an upstream bleeding-edge model experiences high-demand spikes (e.g. Google HTTP 503 on `gemini-flash-latest`), the proxy cascades down through adjacent active generation variants (e.g. `gemini-3.6-flash`, `gemini-3.5-flash`) before tripping circuit breakers. Providers that declare `cascade_statuses` get the same behavior built from their live catalog rather than a hardcoded list.
-5. **Virtual Alias Abstraction**: Callers (such as the Pi agent or background prediction routines) consume generic virtual aliases (`free-auto`, `strata-auto`, `free-fast`, `free-reasoning`). Clients never specify brittle upstream IDs, allowing the routing engine to swap, balance, and heal underlying model targets transparently.
+5. **Virtual Alias Abstraction**: Callers (such as the Pi agent or background prediction routines) consume generic virtual aliases (`free-auto`, `free-fast`, `free-reasoning`, `auto-go`). Clients never specify brittle upstream IDs, allowing the routing engine to swap, balance, and heal underlying model targets transparently.
 
 ## Model Resolution & Provider Targeting
 
@@ -248,12 +248,7 @@ This guarantees zero compute cost while preventing breaking changes when Google 
 
 ### Local Strata Targeting
 
-Local Strata (`strata` provider, `base_url` from `STRATA_BASE_URL`, default `http://localhost:8080/v1`) is a Tier 1 provider with `requires_auth: false` and `enabled_in_auto: false`, so it is excluded from the standard `free-auto` rotation. Three aliases control how it participates:
-- **`strata-auto`** — Strata is placed first in the candidate chain; if Strata is offline or cooling down, the request fails over cleanly to the normal auto pool.
-- **`auto-strata`** — Strata is added into the standard Tier 1 round-robin rotation alongside the cloud providers.
-- **`strata`** (and `strata/<model>`) — strict targeting: the candidate chain contains **only** Strata. If Strata is offline the request fails (HTTP 502) with zero silent cloud fallback.
-
-When Strata is in circuit-breaker cooldown, `strata-auto` skips it immediately and routes to healthy auto providers.
+Local Strata (`strata` provider, `base_url` from `STRATA_BASE_URL`, default `http://localhost:8080/v1`) is a Tier 1 provider with `requires_auth: false` and `enabled_in_auto: false`, so it is excluded from the standard `free-auto` rotation. It is no longer exposed by any virtual alias; direct `strata/<model>` targeting works only while the provider is enabled. When Strata is in circuit-breaker cooldown, direct calls skip it and route to healthy auto providers via normal failover.
 
 In the dual-connector edge topology (MiniPC edge gateway and primary Fedora workstation), the MiniPC proxy container routes Strata requests over Tailscale to `http://primary-workstation:3001/strata/v1`. The primary workstation's Nginx reverse proxy forwards `/strata/` to `http://172.17.0.1:8080/` with `Host: localhost` to satisfy Strata's DNS rebinding protection while bypassing host firewall restrictions. On the primary workstation, the local Docker proxy reaches Strata via `http://host.docker.internal:8080/v1`.
 
@@ -284,12 +279,12 @@ Tier 1 provider at `https://inference-api.nousresearch.com/v1`, activated by `NO
 - **Output ceiling** — `max_output_tokens: 65536`.
 - **Catalog-driven cascade** — `cascade_statuses: [400, 429, 503]` enables in-provider cascades built from the live catalog. A `400` on one `:free` model (e.g. a missing-tags rejection) retries the next allowed `:free` model instead of cooling the whole provider.
 - **Fail-closed** — with no `dynamic_fallback_model`, an empty or paid-only catalog is refused (`nous (catalog unavailable; free-only dispatch refused)`) rather than dispatching an ungrounded model name.
-- **Rotation** — `nous` participates in the Tier 1 rotation for `free-auto`, `auto-strata`, and `auto-go` whenever `NOUS_RESEARCH_KEY` is set; without the key it disappears from `get_active_providers()`.
+- **Rotation** — `nous` participates in the Tier 1 rotation for `free-auto` and `auto-go` whenever `NOUS_RESEARCH_KEY` is set; without the key it disappears from `get_active_providers()`.
 
 ### OpenCode Go Paid-Tier Isolation
 
 OpenCode Go (`opencode-go`) is a paid `$10/month` subscription, not a free-tier provider, so it is isolated from every zero-cost alias:
-- **Alias gating (`router.py`)**: `billing: "paid"` plus an `auto_aliases` allowlist makes eligibility fail-closed. Go is only added to the candidate chain for `auto-go` (or when explicitly targeted). `free-auto`, `auto-strata`, `free-fast`, `free-reasoning`, `strata-auto`, `auto`, and `default` never include it, even if an `enabled_in_auto` flag is edited away.
+- **Alias gating (`router.py`)**: `billing: "paid"` plus an `auto_aliases` allowlist makes eligibility fail-closed. Go is only added to the candidate chain for `auto-go` (or when explicitly targeted). `free-auto`, `free-fast`, `free-reasoning`, `auto`, and `default` never include it, even if an `enabled_in_auto` flag is edited away.
 - **Last-resort placement (`tier: 3`)**: The router builds separate free and paid cost segments and appends Go after both the healthy and cooling free candidates, so the free pool is exhausted before any paid request is made — including during a 429 cooldown storm.
 - **Key-gated activation**: The provider has `requires_auth: true` and `env_key: OPENCODE_GO_API_KEY`. With no key configured, it disappears from `get_active_providers()` and the `*-go` aliases degrade transparently to the free pool.
 - **Fail-closed dispatch**: If Go's live `/models` catalog cannot be read, the proxy refuses to dispatch a paid request rather than sending an ungrounded model name.
@@ -337,16 +332,13 @@ Behavioral rules:
 
 | Alias | Description | Target Family |
 | :--- | :--- | :--- |
-| `auto-strata` (default) | Adds Strata into the standard Tier 1 round-robin auto rotation pool | Local Strata + Tier 1 providers |
-| `auto-go` | Free auto pool with OpenCode Go as a paid last-resort tier; Strata excluded | Tier 1+2 free providers ➔ OpenCode Go |
+| `auto-go` (default) | Free auto pool with OpenCode Go as a paid last-resort tier; Strata excluded | Tier 1+2 free providers ➔ OpenCode Go |
 | `free-auto` | Best overall model across the healthy cloud pool (Strata excluded) | 120B / 70B / Flash / 27B |
-| `strata-auto` | Prioritizes local Strata (localhost:8080); fails over cleanly to auto pool when offline | Local live model / Strata ➔ Auto fallback |
-| `strata` | Strictly targets local Strata; fails fast with error if offline (zero silent cloud fallback) | Whichever model is live on localhost:8080 |
 | `free-fast` | Sub-second ultra-low latency models | 20B / 8B / Flash-Lite / 7B |
 | `free-reasoning` | Deep reasoning / thinking models | R1, reasoning, Flint, Beam |
 | Any custom name | Pass-through if present on the provider, otherwise falls back to `free-auto` patterns | — |
 | `provider/model` | Explicitly targets a provider first, with normal failover behind it | — |
-| `provider` (bare) | Bare active provider ID (e.g. `openrouter`) targets that provider first (`strata` is strict with no fallback) | — |
+| `provider` (bare) | Bare active provider ID (e.g. `openrouter`) targets that provider first | — |
 | `openrouter/free` | Passed through verbatim to OpenRouter; never stripped to `free` | — |
 
 ## Endpoints
@@ -421,9 +413,9 @@ docker compose -f apps/free_llm_proxy/docker-compose.yml logs -f
 ./apps/engine/.venv/bin/python3 -m pytest apps/free_llm_proxy/tests/test_proxy.py -v
 ```
 
-The test suite covers master-key auth rejection, the unauthenticated health probe, circuit-breaker tripping on 429, alias resolution against live catalogs, automatic failover when the primary returns 429, SSE streaming pass-through, metrics/models endpoints, and SQLite audit logging. It also verifies `openrouter/free` resolution (never stripped to `free` when the catalog is empty, prioritized as the first OpenRouter preferred pattern, and routed to OpenRouter as the first candidate) and end-to-end chat completion routing for `model: "openrouter/free"`. Additional coverage validates OpenRouter zero-cost isolation (paid models filtered from discovery, coerced to `openrouter/free` at resolution and dispatch), the Strata alias chains (`strata-auto` first, `auto-strata` in rotation, strict `strata` with no fallback), Strata cooldown bypass, `ENABLE_STRATA=false` provider removal, graceful `503` handling of `httpx.RequestError` connection failures, cloud output-token clamping (`test_max_tokens_unclamped_for_strata_and_clamped_for_cloud` — including `reasoning_budget_tokens` preservation on Strata and stripping on cloud routes), unauthorized 401 audit logging (`test_unauthorized_call_is_logged_in_audit_db`), Gemini Pro→Flash coercion (`test_gemini_pro_model_is_coerced_to_free_flash`), and the `GEMINI_API_KEY_FREE` provider key (`test_gemini_uses_gemini_api_key_free`). OpenCode Go coverage verifies that `auto-go` places `opencode-go` last and excludes Strata, `auto-strata-go` includes both Strata and Go, `strata-auto-go` puts Strata first and Go last, every free alias stays Go-free even with a key configured, the provider disappears without `OPENCODE_GO_API_KEY`, alias/prefix resolution works against a discovered catalog, and an end-to-end `auto-go` request exhausts free providers before calling Go exactly once (`test_auto_go_end_to_end_falls_back_to_go`), including forwarding the client `x-opencode-session` and preserving the Go `User-Agent`. An end-to-end `strata-auto-go` request proves the full `Strata ➔ free pool ➔ Go` failover path (`test_strata_auto_go_end_to_end_fails_over_strata_then_free_then_go`). Additional regressions prove that a full free-pool cooldown still tries cooling free candidates before paid Go, paid routing fails closed if its `auto_aliases` allowlist disappears, malformed `tier` values do not crash the router, and paid dispatch is refused when the live catalog is unavailable. Cloud wall-clock timeout coverage lives in `test_cloud_provider_timeout_triggers_504_failover` (a slow cloud candidate yields `504` and the request still succeeds via the next provider) and `test_strata_provider_exempt_from_cloud_wall_clock_timeout` (Strata is never cancelled by the cap). Session affinity derivation (client-header passthrough, sanitization of control characters and oversized IDs, stable multi-turn fallback, multimodal text extraction, caller-identity fallback) is covered by `apps/free_llm_proxy/tests/test_session.py`, and an autouse fixture resets the shared circuit breaker between tests. Stream telemetry in `apps/free_llm_proxy/tests/test_streaming.py`, `apps/free_llm_proxy/tests/test_streaming_integration.py`, and `apps/free_llm_proxy/tests/test_db_telemetry.py` verifies byte-for-byte SSE pass-through, usage parsing across chunk boundaries, malformed/oversized-frame resilience, callback failures, mid-stream errors, end-to-end Strata and cloud usage logging, the absence of any injected `stream_options`, legacy schema migration, and token-coverage metrics. Log-only 401 spike detection and connector-scoped metrics are covered by `apps/free_llm_proxy/tests/test_security.py`. `apps/free_llm_proxy/tests/test_stream_truncation.py` pins the terminal-chunk contract: byte-identical pass-through for complete streams, synthesized `finish_reason: length` + `[DONE]` for `only, clean-EOF and mid-stream-error cases, pre-token failover with the `(stream ended before first token)` chain entry, `502` when every candidate dies before its first token, truncation recorded as `incomplete_streams` and struck against the breaker, and the retired-provider catalog check. `apps/free_llm_proxy/tests/test_audit_billing.py` pins billing provenance: `log_call(..., billing=...)` persists the value and `get_metrics()` counts `paid_calls_total` / `paid_calls_24h` / `paid_tokens_24h`, an omitted `billing` defaults to `free`, and a paid row backdated 40 hours is excluded from the 24-hour window (guarding the ISO `T`-separator vs SQLite `datetime()` comparison). `apps/free_llm_proxy/tests/test_logs_endpoint.py` pins the `/v1/logs` contract: `401` without a master key, newest-first ordering, `provider` / `status_code` / `billing` filters, and `limit`/`offset` pagination reporting the unfiltered `total`. `apps/free_llm_proxy/tests/test_output_ceiling.py` pins the clamp semantics: a 64k request is lowered to a 32k provider ceiling, left alone on a 64k provider, never raised from a smaller request, clamped on both `max_tokens` and `max_completion_tokens`, falls back to `CLOUD_MAX_OUTPUT_TOKENS` for a provider that declares nothing, and ignores boolean/junk values. A `conftest.py` socket guard raises on any non-loopback connection, keeping the suite hermetic per [[concepts/test-coverage]].
+The test suite covers master-key auth rejection, the unauthenticated health probe, circuit-breaker tripping on 429, alias resolution against live catalogs, automatic failover when the primary returns 429, SSE streaming pass-through, metrics/models endpoints, and SQLite audit logging. It also verifies `openrouter/free` resolution (never stripped to `free` when the catalog is empty, prioritized as the first OpenRouter preferred pattern, and routed to OpenRouter as the first candidate) and end-to-end chat completion routing for `model: "openrouter/free"`. Additional coverage validates OpenRouter zero-cost isolation (paid models filtered from discovery, coerced to `openrouter/free` at resolution and dispatch), the removal of the `strata-auto` / `auto-strata` / `strata` aliases and the guarantee that every free alias excludes Strata, `ENABLE_STRATA=false` provider removal, graceful `503` handling of `httpx.RequestError` connection failures, cloud output-token clamping (`test_max_tokens_unclamped_for_strata_and_clamped_for_cloud` — including `reasoning_budget_tokens` preservation on Strata and stripping on cloud routes), unauthorized 401 audit logging (`test_unauthorized_call_is_logged_in_audit_db`), Gemini Pro→Flash coercion (`test_gemini_pro_model_is_coerced_to_free_flash`), and the `GEMINI_API_KEY_FREE` provider key (`test_gemini_uses_gemini_api_key_free`). OpenCode Go coverage verifies that `auto-go` places `opencode-go` last and excludes Strata, the retired `strata-auto-go` / `auto-strata-go` aliases are absent, every free alias stays Go-free even with a key configured, the provider disappears without `OPENCODE_GO_API_KEY`, alias/prefix resolution works against a discovered catalog, and an end-to-end `auto-go` request exhausts free providers before calling Go exactly once (`test_auto_go_end_to_end_falls_back_to_go`), including forwarding the client `x-opencode-session` and preserving the Go `User-Agent`. Additional regressions prove that a full free-pool cooldown still tries cooling free candidates before paid Go, paid routing fails closed if its `auto_aliases` allowlist disappears, malformed `tier` values do not crash the router, and paid dispatch is refused when the live catalog is unavailable. Cloud wall-clock timeout coverage lives in `test_cloud_provider_timeout_triggers_504_failover` (a slow cloud candidate yields `504` and the request still succeeds via the next provider) and `test_strata_provider_exempt_from_cloud_wall_clock_timeout` (Strata is never cancelled by the cap). Session affinity derivation (client-header passthrough, sanitization of control characters and oversized IDs, stable multi-turn fallback, multimodal text extraction, caller-identity fallback) is covered by `apps/free_llm_proxy/tests/test_session.py`, and an autouse fixture resets the shared circuit breaker between tests. Stream telemetry in `apps/free_llm_proxy/tests/test_streaming.py`, `apps/free_llm_proxy/tests/test_streaming_integration.py`, and `apps/free_llm_proxy/tests/test_db_telemetry.py` verifies byte-for-byte SSE pass-through, usage parsing across chunk boundaries, malformed/oversized-frame resilience, callback failures, mid-stream errors, end-to-end Strata and cloud usage logging, the absence of any injected `stream_options`, legacy schema migration, and token-coverage metrics. Log-only 401 spike detection and connector-scoped metrics are covered by `apps/free_llm_proxy/tests/test_security.py`. `apps/free_llm_proxy/tests/test_stream_truncation.py` pins the terminal-chunk contract: byte-identical pass-through for complete streams, synthesized `finish_reason: length` + `[DONE]` for `only, clean-EOF and mid-stream-error cases, pre-token failover with the `(stream ended before first token)` chain entry, `502` when every candidate dies before its first token, truncation recorded as `incomplete_streams` and struck against the breaker, and the retired-provider catalog check. `apps/free_llm_proxy/tests/test_audit_billing.py` pins billing provenance: `log_call(..., billing=...)` persists the value and `get_metrics()` counts `paid_calls_total` / `paid_calls_24h` / `paid_tokens_24h`, an omitted `billing` defaults to `free`, and a paid row backdated 40 hours is excluded from the 24-hour window (guarding the ISO `T`-separator vs SQLite `datetime()` comparison). `apps/free_llm_proxy/tests/test_logs_endpoint.py` pins the `/v1/logs` contract: `401` without a master key, newest-first ordering, `provider` / `status_code` / `billing` filters, and `limit`/`offset` pagination reporting the unfiltered `total`. `apps/free_llm_proxy/tests/test_output_ceiling.py` pins the clamp semantics: a 64k request is lowered to a 32k provider ceiling, left alone on a 64k provider, never raised from a smaller request, clamped on both `max_tokens` and `max_completion_tokens`, falls back to `CLOUD_MAX_OUTPUT_TOKENS` for a provider that declares nothing, and ignores boolean/junk values. A `conftest.py` socket guard raises on any non-loopback connection, keeping the suite hermetic per [[concepts/test-coverage]].
 
-Nous Research and the generic allowlist/cascade machinery are covered by `test_discovery_filters_nous_to_free_models_only` (discovery strips non-`:free` models), `test_nous_never_resolves_to_paid_model` (paid coercion, case-insensitive/whitespace prefix handling, wildcard rejection, empty-allowlist fail-closed, and ungrounded-catalog fail-closed), `test_nous_fail_closed_when_catalog_empty` (no dispatch when the catalog has no `:free` models), `test_nous_in_rotation_paid_coercion_and_reasoning_translation` (`nous` in the `free-auto`/`auto-strata`/`auto-go` chains, paid model coerced, `reasoning_effort` translated to `{"effort": "medium"}`), `test_nous_in_provider_cascade_on_400` (catalog-driven cascade across `:free` models), `test_cascade_preserves_429_when_fallback_returns_404`, and `test_multihop_cascade_503_then_429_then_404_preserves_429` (failure-priority preservation keeps the breaker tripped on the 429 and records one `rate_limit_hits`).
+Nous Research and the generic allowlist/cascade machinery are covered by `test_discovery_filters_nous_to_free_models_only` (discovery strips non-`:free` models), `test_nous_never_resolves_to_paid_model` (paid coercion, case-insensitive/whitespace prefix handling, wildcard rejection, empty-allowlist fail-closed, and ungrounded-catalog fail-closed), `test_nous_fail_closed_when_catalog_empty` (no dispatch when the catalog has no `:free` models), `test_nous_in_rotation_paid_coercion_and_reasoning_translation` (`nous` in the `free-auto`/`auto-go` chains, paid model coerced, `reasoning_effort` translated to `{"effort": "medium"}`), `test_nous_in_provider_cascade_on_400` (catalog-driven cascade across `:free` models), `test_cascade_preserves_429_when_fallback_returns_404`, and `test_multihop_cascade_503_then_429_then_404_preserves_429` (failure-priority preservation keeps the breaker tripped on the 429 and records one `rate_limit_hits`).
 
 ## Pi Assistant Integration
 
@@ -450,51 +442,11 @@ Pi (`/home/cv/.local/bin/pi`) integrates directly with Free LLM Proxy by configu
           "type": "chat"
         },
         {
-          "id": "strata-auto",
-          "name": "Free LLM: Strata Primary (Auto Fallback)",
-          "input": ["text"],
-          "contextWindow": 262144,
-          "maxTokens": 131072,
-          "type": "chat"
-        },
-        {
-          "id": "auto-strata",
-          "name": "Free LLM: Auto with Strata Rotated",
-          "input": ["text"],
-          "contextWindow": 262144,
-          "maxTokens": 131072,
-          "type": "chat"
-        },
-        {
           "id": "auto-go",
           "name": "Free LLM: Auto + OpenCode Go (Paid Last Resort)",
           "input": ["text"],
           "contextWindow": 262144,
           "maxTokens": 16384,
-          "type": "chat"
-        },
-        {
-          "id": "auto-strata-go",
-          "name": "Free LLM: Auto + Strata + OpenCode Go",
-          "input": ["text"],
-          "contextWindow": 262144,
-          "maxTokens": 16384,
-          "type": "chat"
-        },
-        {
-          "id": "strata-auto-go",
-          "name": "Free LLM: Strata Primary + OpenCode Go",
-          "input": ["text"],
-          "contextWindow": 262144,
-          "maxTokens": 16384,
-          "type": "chat"
-        },
-        {
-          "id": "strata",
-          "name": "Free LLM: Strata (Strict / No Fallback)",
-          "input": ["text"],
-          "contextWindow": 262144,
-          "maxTokens": 131072,
           "type": "chat"
         },
         {
@@ -520,13 +472,13 @@ Pi (`/home/cv/.local/bin/pi`) integrates directly with Free LLM Proxy by configu
 ```
 
 ### Usage in Pi
-- **Interactive Cycle**: Press `Ctrl+P` in the Pi TUI to cycle between local quantized models (`strata`, `orcarouter`) and the free models (`free-auto`, `free-fast`, `free-reasoning`).
+- **Interactive Cycle**: Press `Ctrl+P` in the Pi TUI to cycle between local quantized models (`orcarouter`) and the free models (`auto-go`, `free-auto`, `free-fast`, `free-reasoning`).
 - **Direct CLI Invocation**:
   ```bash
   pi --provider free-llm --model free-auto "Help refactor this function"
   ```
 - **Tool Calling Support**: `free-auto` prioritizes tool-capable models (e.g. Groq Llama 3.3 70B, Google Gemini Flash) so Pi's built-in coding tools (`read`, `bash`, `edit`, `write`) function seamlessly. Structured array message formats (`content: [{"type": "text", ...}]`) are natively parsed in `apps/free_llm_proxy/models.py`.
-- **Strata Token Budgets**: The Strata aliases declare `maxTokens: 131072` so Pi can request deep reasoning budgets; the proxy preserves them on the Strata route and clamps them to `CLOUD_MAX_OUTPUT_TOKENS` if the request fails over to a cloud provider.
+- **Strata Token Budgets**: Direct `strata/<model>` requests can request up to 131,072 output tokens; the proxy preserves them on the Strata route and clamps to `CLOUD_MAX_OUTPUT_TOKENS` if the request fails over to a cloud provider.
 
 ## Related
 - [[concepts/tool-first-agency]]

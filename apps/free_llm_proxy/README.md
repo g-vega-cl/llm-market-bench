@@ -11,7 +11,7 @@ A high-performance, model-agnostic OpenAI-compatible proxy that unifies free LLM
 - **Smart Tiered Failover**:
   - **Tier 1 (High Performance)**: Groq (ultra-fast 120B/27B), Gemini (Flash Latest / 3.x Flash), Kilo Code (no key needed), Nous Research (`:free` models), FreeAI (`auto/*:free` routes).
   - **Tier 2 (Fallback Pool)**: OpenRouter (17 `:free` models), NVIDIA NIM.
-- **Zero Hardcoded Model IDs**: Relies on dynamic runtime `/models` discovery, official dynamic provider aliases (`gemini-flash-latest`, `openrouter/free`), and virtual model aliases (`free-auto`, `strata-auto`) to insulate clients from model obsolescence.
+- **Zero Hardcoded Model IDs**: Relies on dynamic runtime `/models` discovery, official dynamic provider aliases (`gemini-flash-latest`, `openrouter/free`), and virtual model aliases (`free-auto`, `auto-go`) to insulate clients from model obsolescence.
 - **Circuit Breaker**: On HTTP 429 (rate limit), 5xx downtime, or two consecutive truncated streams, automatically cools down the provider and retries next candidate seamlessly.
 - **Streaming & SSE**: Full pass-through token streaming (`stream: true`) with pre-flight failover protection. Bytes are forwarded unchanged, but every response is guaranteed to end with a chunk carrying a non-null `finish_reason` plus `data: [DONE]`, so a provider that dies early cannot leave a strict client staring at a bare EOF. The final `usage` chunk is parsed for telemetry after the stream completes.
 - **Reasoning Token Preservation**: Preserves `reasoning` and thinking blocks for thinking models (`gpt-oss-120b`, `flint`, `beam`).
@@ -37,7 +37,7 @@ FREEAI_API_KEY=your-freeai-key
 OPENCODE_GO_API_KEY=oc_sk_...
 ```
 
-*Note: The proxy automatically activates whichever providers have keys configured in `.env`. Kilo Code works out of the box with zero keys! OpenCode Go is a paid subscription and is only reachable through the `auto-go` / `auto-strata-go` aliases or explicit `opencode-go/<model>` targeting; it never participates in the free aliases.*
+*Note: The proxy automatically activates whichever providers have keys configured in `.env`. Kilo Code works out of the box with zero keys! OpenCode Go is a paid subscription and is only reachable through the `auto-go` alias or explicit `opencode-go/<model>` targeting; it never participates in the free aliases.*
 
 ### 2. Start the Server (Docker or Local)
 
@@ -109,11 +109,8 @@ print(response.choices[0].message.content)
 
 | Alias | Description | Target Family |
 | :--- | :--- | :--- |
-| **`free-auto`** (Default) | Best overall model available across healthy active pool (Strata excluded) | 120B / 70B / Flash models |
-| **`strata-auto`** | Prioritizes local Strata (localhost:8080); fails over cleanly to auto pool when offline | Local live model / Orcarouter ➔ Auto pool fallback |
-| **`auto-strata`** | Adds Strata into the standard Tier 1 round-robin auto rotation pool | Local Strata + Tier 1 providers |
-| **`auto-go`** | Free auto pool with OpenCode Go as a last-resort paid fallback (Strata excluded) | Tier 1+2 free providers ➔ OpenCode Go |
-| **`strata`** | Strictly targets local Strata; fails fast with error if offline (zero silent cloud fallback) | Whichever model is live on localhost:8080 |
+| **`auto-go`** (Default) | Free auto pool with OpenCode Go as a last-resort paid fallback (Strata excluded) | Tier 1+2 free providers ➔ OpenCode Go |
+| **`free-auto`** | Best overall model available across healthy active pool (Strata excluded) | 120B / 70B / Flash models |
 | **`free-fast`** | Sub-second ultra-low latency models | 20B / 8B / Flash-Lite models |
 | **`free-reasoning`** | Deep reasoning / thinking models | DeepSeek-R1, Flint, Beam, QwQ |
 | **Any Custom Name** | Pass-through or fallback (e.g. `deepseek-chat`, `gpt-4o`) | Automatically routes via `free-auto` |
@@ -121,7 +118,7 @@ print(response.choices[0].message.content)
 
 ### OpenCode Go (Paid Tier)
 
-`opencode-go` discovers its catalog from `https://opencode.ai/zen/go/v1/models` — there is no model list to maintain. Set `OPENCODE_GO_API_KEY` to activate it. It is **never** part of `free-auto`, `auto-strata`, `free-fast`, or `free-reasoning`; only `auto-go`, `auto-strata-go`, `strata-auto-go`, and explicit `opencode-go/<model>` requests can reach it. Within the `*-go` aliases it sits after both the healthy and cooling free candidates, so a 429 cooldown storm still tries free providers first. If its catalog cannot be read, the proxy fails closed instead of sending a paid request with an ungrounded model name.
+`opencode-go` discovers its catalog from `https://opencode.ai/zen/go/v1/models` — there is no model list to maintain. Set `OPENCODE_GO_API_KEY` to activate it. It is **never** part of `free-auto`, `free-fast`, or `free-reasoning`; only `auto-go` and explicit `opencode-go/<model>` requests can reach it. Within `auto-go` it sits after both the healthy and cooling free candidates, so a 429 cooldown storm still tries free providers first. If its catalog cannot be read, the proxy fails closed instead of sending a paid request with an ungrounded model name.
 
 Inside Go the order is **plan-included models first, then one metered model**:
 

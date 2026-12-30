@@ -88,15 +88,10 @@ def _normalize_tier(raw: object, default: int = 2) -> int:
     return tier if tier >= 1 else default
 
 
-def _is_strict_strata_target(model_lower: str) -> bool:
-    return model_lower == "strata" or model_lower.startswith("strata/")
-
-
 def _resolve_explicit_provider(
     requested_model: str,
     model_lower: str,
     active: dict[str, dict],
-    is_strata_primary: bool,
 ) -> str | None:
     if "/" in requested_model:
         prefix = requested_model.split("/", 1)[0].lower()
@@ -105,8 +100,6 @@ def _resolve_explicit_provider(
         if active[model_lower].get("billing") == PAID_BILLING:
             return None
         return model_lower
-    if is_strata_primary and "strata" in active:
-        return "strata"
     return None
 
 
@@ -115,7 +108,6 @@ def _tier_for_provider(
     p_cfg: dict,
     model_lower: str,
     explicit_provider: str | None,
-    include_strata_in_auto: bool,
 ) -> int | None:
     """Returns the provider's tier for this request, or None when ineligible.
 
@@ -134,8 +126,6 @@ def _tier_for_provider(
 
     if p_cfg.get("enabled_in_auto", True):
         return _normalize_tier(p_cfg.get("tier"), default=2)
-    if p_id == "strata" and include_strata_in_auto:
-        return 1
     if p_id == explicit_provider:
         return 1
     return None
@@ -334,7 +324,7 @@ class Router:
         if model_lower in self.virtual_aliases:
             patterns = self.virtual_aliases[model_lower]
         elif model_lower in {"default", "auto", ""}:
-            patterns = self.virtual_aliases.get("auto-strata", preferred_patterns)
+            patterns = self.virtual_aliases.get("auto-go", preferred_patterns)
         elif available_models and requested_model in available_models:
             return self._finalize_resolved_model(
                 provider_id,
@@ -394,26 +384,9 @@ class Router:
         if not active:
             return []
 
-        # Strict local Strata targeting (never falls back to free pool)
-        if _is_strict_strata_target(model_lower):
-            if "strata" in active and (
-                not vision_only or active["strata"].get("vision")
-            ):
-                return [("strata", active["strata"])]
-            return []
-
-        include_strata_in_auto = model_lower in {
-            "auto-strata",
-            "free-auto-strata",
-            "default",
-            "auto",
-            "",
-        }
-        is_strata_primary = model_lower in {"strata-auto"}
-
         # If client explicitly specified a provider (e.g. 'groq/qwen...' or 'openrouter')
         explicit_provider = _resolve_explicit_provider(
-            requested_model, model_lower, active, is_strata_primary
+            requested_model, model_lower, active
         )
 
         free_buckets: dict[int, list[tuple[str, dict]]] = {}
@@ -427,9 +400,7 @@ class Router:
             # round trip on every oversized request.
             if _over_context_limit(p_cfg, prompt_tokens):
                 continue
-            tier = _tier_for_provider(
-                p_id, p_cfg, model_lower, explicit_provider, include_strata_in_auto
-            )
+            tier = _tier_for_provider(p_id, p_cfg, model_lower, explicit_provider)
             if tier is None:
                 continue
             buckets = (

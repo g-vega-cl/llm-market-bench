@@ -102,8 +102,12 @@ provider here, so the output ceiling is the thinking ceiling.
   `503 connection_error`, which the paid guard could not see.
 * Thinking params are forwarded only to providers that declare them in
   `providers.json` → `thinking_params` (`gemini`/`groq`: `reasoning_effort`;
-  `openrouter`: `reasoning`). Everything else has them stripped, because an
+  `freeai`: `reasoning_effort` and `reasoning`; `openrouter`: `reasoning`).
+  Everything else has them stripped, because an
   unknown field there returns 400 and cools a healthy provider for 60s.
+* FreeAI's `auto/reasoning:free` defaults to `reasoning_effort: high` when the
+  caller sends no reasoning control; an explicit effort, reasoning object, or
+  budget wins.
 * `AUTO_GO_DEFAULT_REASONING_EFFORT` is empty by default, so the provider default
   governs (Gemini 3 = dynamic/high). Set `low`/`medium`/`high` only if you want a
   forced floor on `*-go` aliases.

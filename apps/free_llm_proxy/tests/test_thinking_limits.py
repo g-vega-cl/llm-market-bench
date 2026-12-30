@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from apps.free_llm_proxy import config
 from apps.free_llm_proxy.config import load_providers_config
 from apps.free_llm_proxy.server import app
+from apps.free_llm_proxy.request_helpers import apply_thinking_params
 from apps.free_llm_proxy.tests.limit_helpers import (
     capture,
     install_catalog,
@@ -172,6 +173,81 @@ def test_reasoning_effort_reaches_gemini(client, monkeypatch):
 
     assert resp.status_code == 200
     assert dispatched[0][1]["reasoning_effort"] == "high"
+
+
+def test_freeai_reasoning_defaults_to_high(client, monkeypatch):
+    """FreeAI's reasoning route gets the maximum effort when no control is sent."""
+    cfg = provider_cfg("freeai")
+    assert cfg.get("default_reasoning_effort") == "high", cfg
+    assert cfg.get("default_reasoning_models") == ["auto/reasoning:free"], cfg
+    install_chain(monkeypatch, [("freeai", cfg)])
+    install_catalog(monkeypatch, {"freeai": ["auto/reasoning:free"]})
+    dispatched = capture(monkeypatch)
+
+    resp = post(client, "freeai/auto/reasoning:free")
+
+    assert resp.status_code == 200
+    payload = dispatched[0][1]
+    assert payload.get("reasoning_effort") == "high", payload
+    assert "reasoning" not in payload
+    assert "reasoning_budget_tokens" not in payload
+
+
+def test_freeai_explicit_low_beats_default(client, monkeypatch):
+    """An explicit effort is never overridden by the provider default."""
+    install_chain(monkeypatch, [("freeai", provider_cfg("freeai"))])
+    install_catalog(monkeypatch, {"freeai": ["auto/reasoning:free"]})
+    dispatched = capture(monkeypatch)
+
+    resp = post(client, "freeai/auto/reasoning:free", reasoning_effort="low")
+
+    assert resp.status_code == 200
+    assert dispatched[0][1]["reasoning_effort"] == "low"
+
+
+def test_freeai_explicit_reasoning_object_beats_default(client, monkeypatch):
+    """A reasoning object is forwarded instead of layering high on top of it."""
+    install_chain(monkeypatch, [("freeai", provider_cfg("freeai"))])
+    install_catalog(monkeypatch, {"freeai": ["auto/reasoning:free"]})
+    dispatched = capture(monkeypatch)
+
+    resp = post(
+        client,
+        "freeai/auto/reasoning:free",
+        reasoning={"max_tokens": 1000},
+    )
+
+    assert resp.status_code == 200
+    payload = dispatched[0][1]
+    assert payload["reasoning"] == {"max_tokens": 1000}
+    assert "reasoning_effort" not in payload
+
+
+def test_freeai_non_reasoning_model_not_defaulted(client, monkeypatch):
+    """The high floor applies to the reasoning route only."""
+    install_chain(monkeypatch, [("freeai", provider_cfg("freeai"))])
+    install_catalog(monkeypatch, {"freeai": ["auto/chat:free"]})
+    dispatched = capture(monkeypatch)
+
+    resp = post(client, "freeai/auto/chat:free")
+
+    assert resp.status_code == 200
+    payload = dispatched[0][1]
+    assert "reasoning_effort" not in payload
+    assert "reasoning" not in payload
+
+
+def test_freeai_default_applies_to_prefixed_model():
+    """Provider defaults match bare routes even when the request is provider-prefixed."""
+    cfg = provider_cfg("freeai")
+    payload = {
+        "model": "auto/reasoning:free",
+        "messages": [{"role": "user", "content": "x"}],
+    }
+
+    apply_thinking_params(payload, cfg, "freeai/auto/reasoning:free")
+
+    assert payload.get("reasoning_effort") == "high"
 
 
 def test_reasoning_effort_stripped_for_undeclared_provider(client, monkeypatch):

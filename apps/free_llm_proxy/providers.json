@@ -131,6 +131,9 @@
       "requires_auth": true,
       "models_endpoint": "/models",
       "max_output_tokens": 16384,
+      "thinking_params": ["reasoning_effort", "reasoning"],
+      "default_reasoning_effort": "high",
+      "default_reasoning_models": ["auto/reasoning:free"],
       "allowed_model_patterns": ["*"],
       "preferred_patterns": [
         "auto/coding:free",

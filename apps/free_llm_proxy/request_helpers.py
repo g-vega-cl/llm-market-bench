@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 from typing import Any
 
 from fastapi import Request
@@ -104,6 +105,11 @@ def apply_thinking_params(
     requested_effort = payload.get("reasoning_effort")
     requested_reasoning = payload.get("reasoning")
     budget = payload.get("reasoning_budget_tokens")
+    has_thinking_control = (
+        bool(requested_effort)
+        or (isinstance(requested_reasoning, dict) and bool(requested_reasoning))
+        or budget is not None
+    )
     for key in THINKING_KEYS:
         payload.pop(key, None)
 
@@ -118,6 +124,28 @@ def apply_thinking_params(
         and model.lower().endswith("-go")
     ):
         effort = config.AUTO_GO_DEFAULT_REASONING_EFFORT
+
+    default_models = p_cfg.get("default_reasoning_models") or []
+    default_effort = p_cfg.get("default_reasoning_effort")
+    # Requests arrive provider-prefixed (freeai/auto/reasoning:free) while
+    # default_reasoning_models holds bare routes (auto/reasoning:free); also
+    # match the suffix so provider defaults are not skipped for prefixed IDs.
+    match_models = [model.lower()]
+    if "/" in model:
+        match_models.append(model.split("/", 1)[1].lower())
+    if (
+        not effort
+        and not has_thinking_control
+        and isinstance(default_effort, str)
+        and default_effort.strip().lower() in {"low", "medium", "high"}
+        and isinstance(default_models, list)
+        and any(
+            isinstance(pattern, str) and fnmatch.fnmatch(candidate, pattern.lower())
+            for candidate in match_models
+            for pattern in default_models
+        )
+    ):
+        effort = default_effort.strip().lower()
 
     declared = set(p_cfg.get("thinking_params") or [])
     applied_effort: str | None = None

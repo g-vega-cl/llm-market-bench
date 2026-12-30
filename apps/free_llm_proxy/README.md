@@ -154,6 +154,9 @@ Thinking controls are **only forwarded to providers that declare support** in
 `providers.json` via `thinking_params`:
 
 - `gemini`, `groq` → `reasoning_effort` (`low`/`medium`/`high`)
+- `freeai` → `reasoning_effort` (`low`/`medium`/`high`) and `reasoning` objects;
+  `auto/reasoning:free` defaults to `high` when the caller sends no reasoning
+  control, and an explicit effort/object/budget always wins
 - `openrouter`, `nous` → `reasoning` object; a caller's `reasoning_effort` is normalized into `{"effort": "..."}`
 - `nvidia`, `kilo`, `opencode-go` → nothing (these gateways 400 on unknown fields, and a 400 cools a healthy provider for 60s)
 - Strata keeps its native `reasoning_budget_tokens`

@@ -63,12 +63,36 @@ describe('LlmLogsPage', () => {
         );
 
         expect(screen.getByText('Free LLM Proxy Logs')).toBeInTheDocument();
+        expect(screen.getByText('Live / Swarm Alias Audit')).toBeInTheDocument();
         expect(screen.getByText('98.3%')).toBeInTheDocument();
         expect(screen.getByText('45,200')).toBeInTheDocument();
-        expect(screen.getByText('auto-go')).toBeInTheDocument();
+        expect(screen.getAllByText('auto-go').length).toBeGreaterThan(0);
+        expect(screen.queryByText(/ALERT:/)).not.toBeInTheDocument();
         expect(screen.getByText('purpose: recipe-builder')).toBeInTheDocument();
         expect(screen.getByText('Build a momentum bot for NVDA')).toBeInTheDocument();
         expect(screen.getByText('failover: cerebras (HTTP 429)')).toBeInTheDocument();
+    });
+
+    it('alerts when a live/swarm call used auto-go', () => {
+        const liveViolation = {
+            ...sampleData.logs[0],
+            id: 'call_live_go',
+            timestamp: '2026-12-30T23:00:00+00:00',
+            requested_model: 'auto-go',
+            purpose: 'live-spy-trader',
+        };
+
+        render(
+            <LlmLogsPage
+                data={{ ...sampleData, logs: [liveViolation] }}
+                filter={{ limit: 50 }}
+                onFilterChange={vi.fn()}
+                onRefresh={vi.fn()}
+            />,
+        );
+
+        expect(screen.getByText(/ALERT/)).toBeInTheDocument();
+        expect(screen.getByText(/live\/swarm call\(s\) on auto-go/)).toBeInTheDocument();
     });
 
     it('offers pagination driven by filter.offset and total rows', () => {

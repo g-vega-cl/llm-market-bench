@@ -15,8 +15,11 @@ import {
     TableHeader,
     TableRow,
 } from '@llm-market-bench/ui-design-system';
-import { Fragment } from 'react';
+import { Fragment, useMemo } from 'react';
+import { LlmAliasAuditCard } from './LlmAliasAuditCard';
+import { buildAliasAudit } from './llm-logs-alias-audit';
 import type { LlmLogEntry, LlmLogsFilter, LlmLogsResponse } from './llm-logs-types';
+import { formatNumber, formatTimestamp } from './llm-logs-utils';
 
 interface LlmLogsPageProps {
     data: LlmLogsResponse | null;
@@ -33,17 +36,6 @@ function statusBadgeColor(statusCode: number): 'success' | 'warning' | 'danger' 
     if (statusCode === 429) return 'warning';
     if (statusCode >= 400) return 'danger';
     return 'neutral';
-}
-
-function formatTimestamp(iso: string): string {
-    if (!iso) return '-';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso;
-    return d.toISOString().replace('T', ' ').slice(0, 19);
-}
-
-function formatNumber(n: number): string {
-    return new Intl.NumberFormat('en-US').format(Math.round(n));
 }
 
 function LogRowDetail({ entry }: { entry: LlmLogEntry }) {
@@ -229,6 +221,7 @@ function LlmLogsHeader({
     );
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: pagination/filter state flow
 export function LlmLogsPage({
     data,
     loadedOffset,
@@ -241,6 +234,7 @@ export function LlmLogsPage({
     const metrics = data?.metrics;
     const pageSize = filter.limit ?? 50;
     const pageOffset = loadedOffset ?? filter.offset ?? 0;
+    const aliasAudit = useMemo(() => buildAliasAudit(data?.logs ?? []), [data?.logs]);
     const rangeStart = data && data.logs.length > 0 ? pageOffset + 1 : 0;
     const rangeEnd = data && data.logs.length > 0 ? pageOffset + data.logs.length : 0;
     const hasPreviousPage = pageOffset > 0;
@@ -283,6 +277,10 @@ export function LlmLogsPage({
                     />
                 </div>
             )}
+
+            {/* Live / Swarm alias audit: auto is the expected alias for the
+                trading daemons and swarm lanes; utility auto-go traffic is excluded. */}
+            {data && <LlmAliasAuditCard audit={aliasAudit} />}
 
             {/* Block 3: Call Logs Table */}
             <Card className="p-4 flex flex-col gap-4">

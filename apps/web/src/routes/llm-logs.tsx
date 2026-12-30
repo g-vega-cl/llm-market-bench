@@ -33,7 +33,7 @@ function LlmLogsRouteComponent() {
     const [access, setAccess] = useState<'checking' | 'allowed' | 'denied'>('checking');
     const isAuthorized = access === 'allowed';
 
-    const [filter, setFilter] = useState<LlmLogsFilter>({ limit: 50, offset: 0 });
+    const [filter, setFilter] = useState<LlmLogsFilter>({ limit: 200, offset: 0 });
     const [data, setData] = useState<LlmLogsResponse | null>(null);
     const [loadedOffset, setLoadedOffset] = useState<number>(0);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -41,6 +41,7 @@ function LlmLogsRouteComponent() {
     const requestSeqRef = useRef(0);
 
     const loadLogs = useCallback(
+        // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: stale-response guards and status/error handling
         async (activeFilter: LlmLogsFilter) => {
             if (!isAuthorized) return;
             const requestSeq = ++requestSeqRef.current;

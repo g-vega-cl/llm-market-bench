@@ -24,12 +24,6 @@ const VALID_STATES = new Set([
     'SHIPPED',
 ]);
 const EDIT_TOOLS = new Set(['write', 'edit']);
-const COMM_PROMPT_ADDENDUM = [
-    '',
-    '## Communication & Goal Framing (.agents/rules/communication.md)',
-    'Action or answer on line 1; target <= 10 lines by default (cap lists at 5; suppress tangents; "explain" overrides).',
-    'On vague requests, reply with a 3-line Goal Card (`Goal:` / `Done when:` / `Not doing:`) and wait for "go" or a tweak.',
-].join('\n');
 const FOOTER_PROMPT_ADDENDUM = [
     '',
     '## Turn Status Footer (MANDATORY)',
@@ -262,17 +256,8 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
             pendingMutateCalls.clear();
         }
         const currentPrompt = typeof event.systemPrompt === 'string' ? event.systemPrompt : '';
-        if (currentPrompt) {
-            const parts: string[] = [];
-            if (!currentPrompt.includes('.agents/rules/communication.md')) {
-                parts.push(COMM_PROMPT_ADDENDUM);
-            }
-            if (!currentPrompt.includes('READY_TO_SHIP')) {
-                parts.push(FOOTER_PROMPT_ADDENDUM);
-            }
-            if (parts.length > 0) {
-                return { systemPrompt: `${currentPrompt}\n${parts.join('\n')}` };
-            }
+        if (currentPrompt && !currentPrompt.includes('READY_TO_SHIP')) {
+            return { systemPrompt: `${currentPrompt}\n${FOOTER_PROMPT_ADDENDUM}` };
         }
         return undefined;
     });

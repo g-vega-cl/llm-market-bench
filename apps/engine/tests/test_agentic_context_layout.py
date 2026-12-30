@@ -6,7 +6,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_root_agents_md_is_canonical_and_compact():
-    """Root AGENTS.md must be canonical, <= 125 lines, < 6KB, with GEMINI.md symlinked to it."""
+    """Root AGENTS.md must be canonical, <= 60 lines, <= 2.5KB, with GEMINI.md symlinked to it."""
     agents_md = REPO_ROOT / "AGENTS.md"
     gemini_md = REPO_ROOT / "GEMINI.md"
 
@@ -17,22 +17,12 @@ def test_root_agents_md_is_canonical_and_compact():
     text = agents_md.read_text()
     line_count = len(text.splitlines())
     byte_count = agents_md.stat().st_size
-    assert line_count <= 125, f"AGENTS.md must stay <= 125 lines (got {line_count})"
-    assert byte_count <= 5_000, f"AGENTS.md must stay <= 5.0KB as a lean Layer 1 map (got {byte_count} bytes)"
+    assert line_count <= 60, f"AGENTS.md must stay <= 60 lines (got {line_count})"
+    assert byte_count <= 2_500, f"AGENTS.md must stay <= 2.5KB as a minimal root map (got {byte_count} bytes)"
 
     for required in (
-        "Plan-Gated",
-        "worktree",
-        "Minimal-Code Ladder",
+        ".worktrees/",
         "### QMD Search",
-        "Core Web Vitals",
-        "LCP",
-        "INP",
-        "CLS",
-        "2.5",
-        "200",
-        "0.1",
-        "[[concepts/core-web-vitals]]",
         "--cov-config=.coveragerc",
         "apps/engine/AGENTS.md",
         "apps/web/AGENTS.md",
@@ -41,15 +31,8 @@ def test_root_agents_md_is_canonical_and_compact():
         "State:",
         "Next:",
         "READY_TO_SHIP",
-        "Layer 1",
-        "Layer 2",
-        "Layer 3",
-        "Layer 4",
-        "PROGRESS.md",
-        "agent_trace_eval.py",
         "apps/engine/",
         "apps/web/",
-        "packages/",
     ):
         assert required in text, f"AGENTS.md missing required token: {required}"
 
@@ -92,9 +75,13 @@ def test_scoped_domain_rules_and_product_md_exist():
     web_agents = REPO_ROOT / "apps" / "web" / "AGENTS.md"
     product_md = REPO_ROOT / "PRODUCT.md"
 
-    for path in (engine_agents, web_agents, product_md):
-        assert path.is_file(), f"Expected scoped context file: {path.relative_to(REPO_ROOT)}"
-        assert path.stat().st_size < 8_000, f"{path.relative_to(REPO_ROOT)} exceeds 8KB scoped budget"
+    assert engine_agents.stat().st_size <= 2_500, (
+        f"apps/engine/AGENTS.md exceeds 2.5KB budget ({engine_agents.stat().st_size} bytes)"
+    )
+    assert web_agents.stat().st_size <= 1_500, (
+        f"apps/web/AGENTS.md exceeds 1.5KB budget ({web_agents.stat().st_size} bytes)"
+    )
+    assert product_md.stat().st_size < 8_000, f"PRODUCT.md exceeds 8KB budget ({product_md.stat().st_size} bytes)"
 
     assert "receipts" in product_md.read_text().lower(), "PRODUCT.md must preserve the 'show the receipts' positioning"
     assert "PGRST205" in engine_agents.read_text(), "apps/engine/AGENTS.md must document PostgREST replica reload"
@@ -119,26 +106,22 @@ def test_post_merge_hook_dispatches_non_blocking_background_sync():
 
 
 def test_design_spec_stays_compact_and_preserves_section_anchors():
-    """Ensure .agents/rules/design-spec.md stays <= 11KB while preserving editorial sections and tokens."""
+    """Ensure .agents/rules/design-spec.md stays <= 4.5KB, UI-scoped, and preserves editorial tokens."""
     design_spec = REPO_ROOT / ".agents" / "rules" / "design-spec.md"
     assert design_spec.is_file()
     byte_count = design_spec.stat().st_size
-    assert byte_count <= 11_000, f"design-spec.md must stay <= 11KB (got {byte_count} bytes)"
+    assert byte_count <= 4_500, f"design-spec.md must stay <= 4.5KB (got {byte_count} bytes)"
 
     text = design_spec.read_text()
     for required in (
         "trigger: glob",
-        'globs: "**/*.tsx, **/*.ts, **/*.css"',
+        "apps/web/**/*.tsx",
+        "packages/ui-design-system/**/*.tsx",
         "## 1.",
         "## 2.",
         "## 3.",
         "## 4.",
-        "### 4a.",
         "## 5.",
-        "## 6.",
-        "## 7.",
-        "## 8.",
-        "## 9.",
         "withPadding={false}",
         "LCP <= 2.5s",
         "INP <= 200ms",
@@ -160,35 +143,18 @@ def test_design_spec_stays_compact_and_preserves_section_anchors():
         assert required in text, f"design-spec.md missing required section/token: {required}"
 
 
-def test_communication_rule_and_cross_harness_wiring():
-    """Ensure .agents/rules/communication.md is always-on, compact, and wired across AGENTS.md and Pi finish-gate."""
-    comm_rule = REPO_ROOT / ".agents" / "rules" / "communication.md"
-    assert comm_rule.is_file(), "Expected always-on rule: .agents/rules/communication.md"
-    byte_count = comm_rule.stat().st_size
-    assert byte_count <= 4_000, f"communication.md must stay <= 4KB (got {byte_count} bytes)"
-
-    rule_text = comm_rule.read_text()
-    for required in (
-        "trigger: always_on",
-        "Goal:",
-        "Done when:",
-        "Not doing:",
-        "<= 10",
-        "5 items",
-        "explain",
-        "unslop",
-        "State:",
-        "Next:",
-    ):
-        assert required in rule_text, f"communication.md missing required contract token: {required}"
+def test_redundant_rule_files_removed_and_concise_style_in_root():
+    """Redundant communication.md and python-execution.md stay removed; root AGENTS.md holds concise style rules."""
+    for removed in (".agents/rules/communication.md", ".agents/rules/python-execution.md"):
+        assert not (REPO_ROOT / removed).exists(), f"Redundant rule file should stay removed: {removed}"
 
     agents_text = (REPO_ROOT / "AGENTS.md").read_text()
-    assert ".agents/rules/communication.md" in agents_text, "AGENTS.md must point to .agents/rules/communication.md"
-    assert "Goal:" in agents_text and "Done when:" in agents_text and "Not doing:" in agents_text
+    for required in ("<= 10", "5", "explain", "State:", "Next:"):
+        assert required in agents_text, f"AGENTS.md missing concise style token: {required}"
 
     finish_gate_text = (REPO_ROOT / ".pi" / "extensions" / "finish-gate.ts").read_text()
-    assert "communication.md" in finish_gate_text, "Pi finish-gate.ts must reference .agents/rules/communication.md"
-    assert "Goal:" in finish_gate_text and "Done when:" in finish_gate_text
+    assert "READY_TO_SHIP" in finish_gate_text
+    assert "communication.md" not in finish_gate_text, "Pi finish-gate.ts should not inject Goal Card ceremony"
 
 
 def test_reviewer_nit_cap_and_plain_agents_instructions():

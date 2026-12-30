@@ -1,1 +1,0 @@
-../../.agents/rules/python-execution.md

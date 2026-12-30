@@ -576,9 +576,9 @@ def test_redline_ssot_agents_reset_verify_testo_and_pins():
         "db/migrations/001.sql",
     ]
 
-    agents_md = (REPO_ROOT / "AGENTS.md").read_text()
-    assert "RESEARCH.md" in agents_md
-    assert "fresh session" in agents_md.lower()
+    implement_skill = (REPO_ROOT / ".agents" / "skills" / "implement" / "SKILL.md").read_text()
+    assert "RESEARCH.md" in implement_skill
+    assert "PROGRESS.md" in implement_skill
 
     verify_skill = (REPO_ROOT / ".agents" / "skills" / "verify" / "SKILL.md").read_text()
     assert "adversarial" in verify_skill.lower() and ".scratch/" in verify_skill

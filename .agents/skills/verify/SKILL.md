@@ -56,7 +56,7 @@ cd apps/web && pnpm test --maxWorkers=4 --coverage
 
 ### Tier 2. Build, types, and CI parity
 1. **TypeScript & build**: `cd apps/web && pnpm run typecheck` and `pnpm run build` pass with zero `any` escapes on external payloads (Vitest and Biome strip types without checking them).
-2. **File-based scripts**: Never run multiline `python3 -c`; use `.scratch/<name>.py` (`.agents/rules/python-execution.md`).
+2. **File-based scripts**: Never run multiline `python3 -c`; use `.scratch/<name>.py` (enforced by `apps/engine/agent_pre_tool_gate.py`).
 3. **Workflow secrets**: New env vars in `apps/engine/core/config.py` must have matching `env:` keys in `.github/workflows/*.yml`.
 
 ### Tier 3. Hermetic testing and coverage

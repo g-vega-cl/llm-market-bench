@@ -22,8 +22,8 @@ The proxy binds by default to `http://0.0.0.0:8086` and accepts standard `POST /
                   │
                   ▼
        ┌─────────────────────────────────────────────────────────────┐
-       │    Model Resolver    │ (free-auto, free-fast, free-reasoning,
-       │  (discovery.py)      │  auto-go, or dynamic provider models)
+       │    Model Resolver    │ (auto, free-auto, free-fast,
+       │  (discovery.py)      │  free-reasoning, auto-go, or dynamic)
        └──────────┬─────────────────────────────────────────────────┘
                   │
                   ▼
@@ -82,6 +82,19 @@ Distributes traffic across Tier 1 providers using session-sticky hashing for mul
 `alias_providers` (also in `providers.json`) exists because an alias name alone does not scope routing: every provider with `enabled_in_auto` is eligible for every alias, so a provider-scoped alias would have served a free model whenever one looked healthy. An empty list is a tombstone: the alias is not advertised in `virtual_aliases` (hence not in `/v1/models`) but direct calls still fail closed. On `main` `auto-grok`/`auto-go-grok` are tombstoned; `grok-plan` tombstoning and the bare paid-provider bypass fix in `_resolve_explicit_provider` (`apps/free_llm_proxy/router.py`) are landing on `fix/ops-security-proxy-and-watchdogs`. When the requested name matches a key there, the active set is filtered to the listed providers before any tiering, and an unavailable entry yields an empty chain — the request fails closed instead of silently falling back to a different cost class.
 
 Model resolution is allowlist-driven and provider-agnostic. `_filter_provider_candidates` narrows both the live catalog and the provider's `preferred_patterns` through the allowlist (falling back to `dynamic_fallback_model` when the pattern list empties), and the resolution helpers `_fallback_model`, `_resolve_prefixed_model`, and `_finalize_resolved_model` re-validate every candidate — including an explicitly prefixed `provider/model` request — against the allowlist before dispatch. Gemini keeps its dedicated `_is_modern_gemini_flash` guard (Flash-only, legacy 1.5/2.0/2.5 excluded) layered on top of the generic allowlist path.
+
+### Selective Auto Allowlist (`auto_models.json`)
+
+`auto` is a data-driven alias rather than a hardcoded model list. It reads
+`apps/free_llm_proxy/auto_models.json`, enables only rows with `enabled: true`
+and a usable 128k+ context window, recomputes each row's effective reasoning
+budget from its output ceiling, and excludes rows carrying warning flags or
+review-only status. The chain is free-first; if no free candidate serves the
+request, OpenCode Go is the paid fallback. `auto` preserves the existing
+`auto-go` free-first behavior, adds OpenCode Go as the paid last resort, and
+forces max reasoning only where the provider declares thinking parameters.
+Empty, malformed, or defaultless allowlists fail closed rather than falling
+through to an unguarded model.
 
 ### Provider Output Ceilings & Thinking Passthrough (`apps/free_llm_proxy/server.py`, `providers.json`)
 
@@ -215,7 +228,7 @@ A foundational architectural principle of Free LLM Proxy is **zero hardcoded mod
 2. **Dynamic Provider Catalog Ingestion (`discovery.py`)**: The proxy queries each active provider's live `/models` endpoint at runtime and caches the catalog. New models released by providers are immediately discovered and become available to the router without requiring code commits or proxy restarts.
 3. **Official Provider Dynamic Aliases**: Wherever an upstream provider supports an official moving pointer (such as Google's official `gemini-flash-latest` or OpenRouter's `openrouter/free`), the proxy targets the alias as the primary pattern. This ensures downstream callers automatically receive newly promoted versions without intervention.
 4. **Resilient In-Provider Fallback**: If an upstream bleeding-edge model experiences high-demand spikes (e.g. Google HTTP 503 on `gemini-flash-latest`), the proxy cascades down through adjacent active generation variants (e.g. `gemini-3.6-flash`, `gemini-3.5-flash`) before tripping circuit breakers. Providers that declare `cascade_statuses` get the same behavior built from their live catalog rather than a hardcoded list.
-5. **Virtual Alias Abstraction**: Callers (such as the Pi agent or background prediction routines) consume generic virtual aliases (`free-auto`, `free-fast`, `free-reasoning`, `auto-go`). Clients never specify brittle upstream IDs, allowing the routing engine to swap, balance, and heal underlying model targets transparently.
+5. **Virtual Alias Abstraction**: Callers (such as the Pi agent or background prediction routines) consume generic virtual aliases (`auto`, `free-auto`, `free-fast`, `free-reasoning`, `auto-go`). Clients never specify brittle upstream IDs, allowing the routing engine to swap, balance, and heal underlying model targets transparently.
 
 ## Model Resolution & Provider Targeting
 
@@ -332,6 +345,7 @@ Behavioral rules:
 
 | Alias | Description | Target Family |
 | :--- | :--- | :--- |
+| `auto` | Data-driven free-first selection from `auto_models.json`; review/warning rows excluded; max reasoning forced where declared | Enabled free providers → OpenCode Go fallback |
 | `auto-go` (default) | Free auto pool with OpenCode Go as a paid last-resort tier; Strata excluded | Tier 1+2 free providers ➔ OpenCode Go |
 | `free-auto` | Best overall model across the healthy cloud pool (Strata excluded) | 120B / 70B / Flash / 27B |
 | `free-fast` | Sub-second ultra-low latency models | 20B / 8B / Flash-Lite / 7B |
@@ -433,8 +447,16 @@ Pi (`/home/cv/.local/bin/pi`) integrates directly with Free LLM Proxy by configu
         "supportsReasoningEffort": false
       },
       "models": [
-        {
-          "id": "free-auto",
+      {
+        "id": "auto",
+        "name": "Free LLM: Auto (Data-Driven, Free-First)",
+        "input": ["text"],
+        "contextWindow": 128000,
+        "maxTokens": 16384,
+        "type": "chat"
+      },
+      {
+        "id": "free-auto",
           "name": "Free LLM: Auto (Best Available)",
           "input": ["text"],
           "contextWindow": 128000,

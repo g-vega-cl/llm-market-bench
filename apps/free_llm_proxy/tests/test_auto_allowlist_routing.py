@@ -121,6 +121,20 @@ def test_auto_picks_allowlisted_gemini_entry_when_first_gemini_is_not_available(
     assert resolved == "gemini-3.8-flash"
 
 
+def test_auto_picks_modern_gemini_in_mixed_catalog():
+    router = Router()
+    resolved = router.resolve_model_for_provider(
+        "gemini",
+        "auto",
+        [
+            "gemini/gemini-2.5-computer-use-preview-10-2025",
+            "gemini/gemini-3.8-flash",
+        ],
+        prompt_tokens=1000,
+    )
+    assert resolved == "gemini-3.8-flash"
+
+
 def test_auto_does_not_fallback_to_non_allowlisted_gemini_for_large_prompt():
     router = Router()
     resolved = router.resolve_model_for_provider(
@@ -146,6 +160,11 @@ def test_resolve_candidate_model_uses_prompt_tokens_for_auto():
         ):
             captured["prompt_tokens"] = prompt_tokens
             return "kilo/particle-ai/particle-1:free"
+
+        def auto_entry_for(self, provider_id, model_id, requested_model):
+            if requested_model.strip().lower() == "auto":
+                return {"provider": provider_id, "model": model_id}
+            return None
 
     cfg = {"allowed_model_patterns": None, "dynamic_fallback_model": None}
     target, skip, err = resolve_candidate_model(

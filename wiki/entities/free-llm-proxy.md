@@ -81,7 +81,7 @@ Distributes traffic across Tier 1 providers using session-sticky hashing for mul
 
 `alias_providers` (also in `providers.json`) exists because an alias name alone does not scope routing: every provider with `enabled_in_auto` is eligible for every alias, so a provider-scoped alias would have served a free model whenever one looked healthy. An empty list is a tombstone: the alias is not advertised in `virtual_aliases` (hence not in `/v1/models`) but direct calls still fail closed. On `main` `auto-grok`/`auto-go-grok` are tombstoned; `grok-plan` tombstoning and the bare paid-provider bypass fix in `_resolve_explicit_provider` (`apps/free_llm_proxy/router.py`) are landing on `fix/ops-security-proxy-and-watchdogs`. When the requested name matches a key there, the active set is filtered to the listed providers before any tiering, and an unavailable entry yields an empty chain — the request fails closed instead of silently falling back to a different cost class.
 
-Model resolution is allowlist-driven and provider-agnostic. `_filter_provider_candidates` narrows both the live catalog and the provider's `preferred_patterns` through the allowlist (falling back to `dynamic_fallback_model` when the pattern list empties), and the resolution helpers `_fallback_model`, `_resolve_prefixed_model`, and `_finalize_resolved_model` re-validate every candidate — including an explicitly prefixed `provider/model` request — against the allowlist before dispatch. Gemini keeps its dedicated `_is_modern_gemini_flash` guard (Flash-only, legacy 1.5/2.0/2.5 excluded) layered on top of the generic allowlist path.
+Model resolution is allowlist-driven and provider-agnostic. `_filter_provider_candidates` narrows both the live catalog and the provider's `preferred_patterns` through the allowlist (falling back to `dynamic_fallback_model` when the pattern list empties), and the resolution helpers `_fallback_model`, `_resolve_prefixed_model`, and `_finalize_resolved_model` re-validate every candidate — including an explicitly prefixed `provider/model` request — against the allowlist before dispatch. For non-auto requests the dynamic fallback remains available. `auto` selects directly from the provider's allowlist with `_auto_entry_for_available`, skipping the provider when no allowlisted entry is available or fits. Gemini prefers modern models over legacy 1.5/2.0/2.5 entries when both are allowlisted; the dedicated `_is_modern_gemini_flash` guard remains for the Flash-only path.
 
 ### Selective Auto Allowlist (`auto_models.json`)
 
@@ -97,7 +97,11 @@ the first row for that provider. The chain is free-first; if no free candidate
 serves the request, OpenCode Go is the paid fallback. `auto` preserves the
 existing `auto-go` free-first behavior, adds OpenCode Go as the paid last
 resort, and forces max reasoning only where the provider declares thinking
-parameters. Empty, malformed, or defaultless allowlists fail closed rather
+parameters. `auto` never uses `dynamic_fallback_model`: if no allowlisted
+entry fits or is available the provider is skipped, and in-provider cascades
+stay inside the allowlist. Gemini prefers modern non-legacy entries over
+legacy 1.5/2.0/2.5 rows when both are available. Empty, malformed, or
+defaultless allowlists fail closed rather
 than falling through to an unguarded model.
 
 ### Provider Output Ceilings & Thinking Passthrough (`apps/free_llm_proxy/server.py`, `providers.json`)

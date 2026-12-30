@@ -654,3 +654,22 @@ def test_auto_cascade_stays_within_allowlist_after_503(client, monkeypatch):
     assert all(
         payload["model"] != "some-other-nous-model:free" for _, payload in dispatched
     )
+
+
+@pytest.mark.parametrize("provider", ["kilo", "openrouter", "nvidia", "gemini"])
+def test_auto_skips_provider_when_no_allowlisted_entry_available(
+    client, monkeypatch, provider
+):
+    """An empty allowlist resolution must not dispatch a dynamic fallback."""
+    _install(
+        monkeypatch,
+        catalog={provider: [f"{provider}/not-allowlisted"]},
+        chain=[(provider, provider)],
+    )
+    dispatched = _dispatch(monkeypatch, lambda cfg, payload: None)
+
+    resp = post(client, "auto")
+    assert resp.status_code != 200
+    assert all(
+        payload["model"] != f"{provider}/not-allowlisted" for _, payload in dispatched
+    )

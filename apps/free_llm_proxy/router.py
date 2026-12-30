@@ -40,6 +40,11 @@ def _resolve_strata_model(
     return "strata"
 
 
+def _is_legacy_gemini(model: str) -> bool:
+    """Legacy Gemini families that auto prefers to skip when a modern exists."""
+    return model.startswith(("gemini-1.5", "gemini-2.0", "gemini-2.5"))
+
+
 def _filter_provider_candidates(
     provider_id: str, p_cfg: dict, available_models: list[str] | None
 ) -> tuple[list[str] | None, list[str]]:
@@ -221,8 +226,9 @@ class Router:
 
         Auto must never fall back to a non-allowlisted model, so this selects
         directly from the provider's allowlist entries after filtering by
-        context, vision, and the live catalog. When no entry qualifies it
-        returns ``""`` and the caller skips the provider.
+        context and the live catalog. Vision-only requests are filtered at the
+        candidate-chain provider level. When no entry qualifies it returns
+        ``""`` and the caller skips the provider.
         """
         entries = self._auto_entries_by_provider.get(provider_id, [])
         if prompt_tokens is not None:
@@ -244,6 +250,12 @@ class Router:
                 ):
                     matched.append(entry)
             entries = matched
+        if provider_id == "gemini":
+            modern = [
+                entry for entry in entries if not _is_legacy_gemini(entry["model"])
+            ]
+            if modern:
+                entries = modern
         if not entries:
             return ""
         return entries[0]["model"]

@@ -64,16 +64,35 @@ def resolve_candidate_model(
             },
         )
 
+    requested_is_auto = requested_model.strip().lower() == "auto"
     target_model = router.resolve_model_for_provider(
         p_id,
         requested_model,
         available_models,
         prompt_tokens=prompt_tokens,
     )
+    if requested_is_auto and (
+        not target_model
+        or router.auto_entry_for(p_id, target_model, requested_model) is None
+    ):
+        return (
+            None,
+            f"{p_id} (auto resolved no allowlisted model)",
+            {
+                "error": {
+                    "message": f"{p_id} resolved no allowlisted model for auto",
+                    "type": "provider_unavailable",
+                }
+            },
+        )
     if allowed_patterns is not None and not is_allowed_model(
         target_model, allowed_patterns
     ):
-        if dynamic_fallback and is_allowed_model(dynamic_fallback, allowed_patterns):
+        if (
+            not requested_is_auto
+            and dynamic_fallback
+            and is_allowed_model(dynamic_fallback, allowed_patterns)
+        ):
             return dynamic_fallback, None, None
         return (
             None,

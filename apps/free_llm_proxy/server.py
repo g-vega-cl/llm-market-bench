@@ -803,7 +803,13 @@ async def _chat_completions_impl(
             p_id, p_cfg["base_url"], headers
         )
         target_model, skip_reason, skip_err = resolve_candidate_model(
-            router, p_id, p_cfg, req.model, available_models, is_paid=is_paid
+            router,
+            p_id,
+            p_cfg,
+            req.model,
+            available_models,
+            is_paid=is_paid,
+            prompt_tokens=prompt_tokens,
         )
         if target_model is None:
             if skip_reason:

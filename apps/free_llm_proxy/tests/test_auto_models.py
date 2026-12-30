@@ -178,7 +178,7 @@ def test_loader_orders_free_before_paid():
     assert all(e["billing"] == "paid" for e in entries[first_paid:])
 
 
-def test_entry_fits_context_uses_full_reasoning_budget():
+def test_entry_fits_context_uses_full_output_budget():
     data = load_auto_allowlist()
     entry = enabled_entries(data)[0]
     assert entry_fits_context(entry, 1000, data)
@@ -186,15 +186,54 @@ def test_entry_fits_context_uses_full_reasoning_budget():
     assert entry_fits_context(entry, None, data)
 
 
-def test_entry_fits_context_boundary():
+def test_entry_fits_context_uses_max_output_not_effective_reasoning():
     data = load_auto_allowlist()
     entry = enabled_entries(data)[0]
+    expanded = {
+        **entry,
+        "max_output_tokens": 131_072,
+        "effective_max_reasoning_tokens": 65_536,
+        "context_window": 1_048_576,
+    }
     reserve = data["defaults"]["answer_reserve_tokens"]
-    max_prompt = (
-        entry["context_window"] - entry["effective_max_reasoning_tokens"] - reserve
+    max_prompt = 1_048_576 - 131_072 - reserve
+    assert not entry_fits_context(expanded, 950_000, data)
+    assert entry_fits_context(expanded, max_prompt, data)
+    assert not entry_fits_context(expanded, max_prompt + 1, data)
+
+
+def test_entry_fits_context_boundary():
+    data = load_auto_allowlist()
+    entry = next(
+        e
+        for e in enabled_entries(data)
+        if e["max_output_tokens"] > e["effective_max_reasoning_tokens"]
     )
+    reserve = data["defaults"]["answer_reserve_tokens"]
+    max_prompt = entry["context_window"] - entry["max_output_tokens"] - reserve
     assert entry_fits_context(entry, max_prompt, data)
     assert not entry_fits_context(entry, max_prompt + 1, data)
+
+
+def test_entry_fits_context_rejects_unknown_max_output():
+    entry = enabled_entries(DATA)[0]
+    entry["max_output_tokens"] = None
+    assert not entry_fits_context(entry, 1000, DATA)
+
+
+def test_enabled_entries_rejects_unknown_max_output():
+    data = json.loads(json.dumps(DATA))
+    entry = next(m for m in data["models"] if m["enabled"])
+    entry["max_output_tokens"] = None
+    entry["output_known"] = False
+    entry["warnings"] = []
+    enabled = enabled_entries(data)
+    assert all(e["id"] != entry["id"] for e in enabled)
+
+
+def test_enabled_entries_empty_dict_does_not_reload():
+    with pytest.raises(KeyError):
+        enabled_entries({})
 
 
 def test_enabled_entries_recompute_stale_reasoning_budget():

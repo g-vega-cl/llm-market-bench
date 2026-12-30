@@ -37,7 +37,8 @@ def enabled_entries(
     Enabled entries with warnings, weak context, no explicit max-reasoning
     level, or an effective reasoning budget below the floor are excluded.
     """
-    data = data or load_auto_allowlist(path)
+    if data is None:
+        data = load_auto_allowlist(path)
     defaults = data["defaults"]
     floor = defaults["min_reasoning_floor"]
     reserve = defaults["answer_reserve_tokens"]
@@ -51,6 +52,11 @@ def enabled_entries(
             continue
         level = model.get("max_reasoning_level")
         if level not in MAX_REASONING_LEVELS:
+            continue
+        output = model.get("max_output_tokens")
+        if not isinstance(output, int) or isinstance(output, bool):
+            continue
+        if model.get("output_known") is False:
             continue
         effective = model.get("effective_max_reasoning_tokens")
         if not isinstance(effective, int) or effective < floor:
@@ -85,5 +91,8 @@ def entry_fits_context(
     data = data or {}
     defaults = data.get("defaults") or {}
     reserve = defaults.get("answer_reserve_tokens", 1024)
-    needed = prompt_tokens + entry["effective_max_reasoning_tokens"] + reserve
+    max_output = entry.get("max_output_tokens")
+    if not isinstance(max_output, int) or isinstance(max_output, bool):
+        return False
+    needed = prompt_tokens + max_output + reserve
     return entry["context_window"] >= needed

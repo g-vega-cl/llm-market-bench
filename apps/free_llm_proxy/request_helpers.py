@@ -34,6 +34,7 @@ def resolve_candidate_model(
     available_models: list[str],
     *,
     is_paid: bool,
+    prompt_tokens: int | None = None,
 ) -> tuple[str | None, str | None, dict[str, Any] | None]:
     """Resolves target model or returns ``(None, skip_reason, error_body)``."""
     allowed_patterns = p_cfg.get("allowed_model_patterns")
@@ -64,7 +65,10 @@ def resolve_candidate_model(
         )
 
     target_model = router.resolve_model_for_provider(
-        p_id, requested_model, available_models
+        p_id,
+        requested_model,
+        available_models,
+        prompt_tokens=prompt_tokens,
     )
     if allowed_patterns is not None and not is_allowed_model(
         target_model, allowed_patterns
@@ -155,10 +159,11 @@ def apply_thinking_params(
     if allowlist_entry is not None:
         level = allowlist_entry.get("max_reasoning_level")
         if level in {"max", "xhigh", "thinking"}:
+            normalized = "max" if level == "thinking" else level
             if "reasoning_effort" in declared:
-                forced_effort = "high"
+                forced_effort = normalized
             elif "reasoning" in declared:
-                forced_effort = "max" if level == "thinking" else level
+                forced_effort = normalized
         elif level in {"low", "medium", "high"}:
             forced_effort = level
     if forced_effort is not None:

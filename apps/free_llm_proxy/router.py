@@ -179,9 +179,15 @@ class Router:
         # startup. Disabled or warning-flagged entries never enter a chain.
         self._auto_data = load_auto_allowlist()
         self._auto_entries = enabled_entries(self._auto_data)
-        self._auto_by_provider: dict[str, dict] = {}
+        self._auto_entries_by_provider: dict[str, list[dict]] = {}
         for entry in self._auto_entries:
-            self._auto_by_provider.setdefault(entry["provider"], entry)
+            self._auto_entries_by_provider.setdefault(entry["provider"], []).append(
+                entry
+            )
+        self._auto_by_provider: dict[str, dict] = {
+            provider: entries[0]
+            for provider, entries in self._auto_entries_by_provider.items()
+        }
 
         # Round-robin iterators for load balancing within tiers (created lazily)
         self._tier_counters: dict[int, itertools.count] = {}
@@ -342,6 +348,7 @@ class Router:
         provider_id: str,
         requested_model: str,
         available_models: list[str] | None = None,
+        prompt_tokens: int | None = None,
     ) -> str:
         """Resolves requested model or alias to a safe model ID on the provider."""
         if provider_id == "strata":
@@ -354,9 +361,16 @@ class Router:
 
         model_lower = requested_model.strip().lower()
         if model_lower == "auto":
-            entry = self._auto_by_provider.get(provider_id)
-            if entry is None:
+            entries = self._auto_entries_by_provider.get(provider_id, [])
+            if prompt_tokens is not None:
+                entries = [
+                    entry
+                    for entry in entries
+                    if entry_fits_context(entry, prompt_tokens, self._auto_data)
+                ]
+            if not entries:
                 return ""
+            entry = entries[0]
             return self._finalize_resolved_model(
                 provider_id,
                 p_cfg,
@@ -411,10 +425,10 @@ class Router:
     ) -> list[tuple[str, dict]]:
         """Build the `auto` chain from the usable allowlist, free-first.
 
-        Providers are ordered by their first allowlisted entry; paid providers
-        are appended after free providers. A provider is included once, using
-        its first allowlisted model. Warning-flagged or undersized entries are
-        already filtered by `enabled_entries`.
+        Providers are ordered by their first usable allowlisted entry; paid
+        providers are appended after free providers. A provider is included
+        once, using its first allowlisted entry that fits the prompt; a later
+        entry may be selected by ``resolve_model_for_provider``.
         """
         entries = self._auto_entries
         entries = [
@@ -425,10 +439,10 @@ class Router:
             # model; only an explicit false is treated as incompatible.
             entries = [e for e in entries if e.get("vision") is not False]
 
-        by_provider: dict[str, dict] = {}
+        by_provider: dict[str, list[dict]] = {}
         for entry in entries:
             if entry["provider"] in active:
-                by_provider.setdefault(entry["provider"], entry)
+                by_provider.setdefault(entry["provider"], []).append(entry)
 
         def split(
             candidates: list[tuple[str, dict]],

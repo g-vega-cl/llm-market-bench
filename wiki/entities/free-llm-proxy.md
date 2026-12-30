@@ -89,12 +89,16 @@ Model resolution is allowlist-driven and provider-agnostic. `_filter_provider_ca
 `apps/free_llm_proxy/auto_models.json`, enables only rows with `enabled: true`
 and a usable 128k+ context window, recomputes each row's effective reasoning
 budget from its output ceiling, and excludes rows carrying warning flags or
-review-only status. The chain is free-first; if no free candidate serves the
-request, OpenCode Go is the paid fallback. `auto` preserves the existing
-`auto-go` free-first behavior, adds OpenCode Go as the paid last resort, and
-forces max reasoning only where the provider declares thinking parameters.
-Empty, malformed, or defaultless allowlists fail closed rather than falling
-through to an unguarded model.
+review-only status. Context fit uses the model's declared `max_output_tokens`
+plus the answer reserve, not its reasoning sub-budget, so a row with a larger
+output ceiling is not under-counted. The chain considers every allowlisted
+entry per provider and resolves the first entry that fits, rather than pinning
+the first row for that provider. The chain is free-first; if no free candidate
+serves the request, OpenCode Go is the paid fallback. `auto` preserves the
+existing `auto-go` free-first behavior, adds OpenCode Go as the paid last
+resort, and forces max reasoning only where the provider declares thinking
+parameters. Empty, malformed, or defaultless allowlists fail closed rather
+than falling through to an unguarded model.
 
 ### Provider Output Ceilings & Thinking Passthrough (`apps/free_llm_proxy/server.py`, `providers.json`)
 

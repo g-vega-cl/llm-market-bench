@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
 
-from apps.free_llm_proxy.request_helpers import apply_thinking_params
+from apps.free_llm_proxy.request_helpers import (
+    apply_thinking_params,
+    resolve_candidate_model,
+)
 from apps.free_llm_proxy.router import Router
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,13 +51,68 @@ def test_auto_drops_entries_that_cannot_fit_prompt_plus_budget():
     assert router.get_candidate_chain("auto", prompt_tokens=1_048_576) == []
 
 
-def test_auto_uses_first_allowlisted_model_per_provider():
+def test_auto_uses_later_allowlisted_model_per_provider_when_first_does_not_fit():
     router = Router()
-    entry = next(e for e in router._auto_entries if e["provider"] == "kilo")
-    resolved = router.resolve_model_for_provider(
-        "kilo", "auto", [entry["model"], "unlisted:free"]
+    prompt = 300_000
+    chain = router.get_candidate_chain("auto", prompt_tokens=prompt)
+    providers = {p_id for p_id, _ in chain}
+    assert "kilo" in providers
+    assert "nvidia" in providers
+    first_kilo = next(e for e in router._auto_entries if e["provider"] == "kilo")
+    first_nvidia = next(e for e in router._auto_entries if e["provider"] == "nvidia")
+    assert (
+        router.resolve_model_for_provider("kilo", "auto", None, prompt_tokens=prompt)
+        != first_kilo["model"]
     )
-    assert resolved == entry["model"]
+    assert (
+        router.resolve_model_for_provider("nvidia", "auto", None, prompt_tokens=prompt)
+        != first_nvidia["model"]
+    )
+
+
+def test_auto_drops_provider_when_no_later_entry_fits():
+    router = Router()
+    prompt = 950_000
+    chain = router.get_candidate_chain("auto", prompt_tokens=prompt)
+    providers = {p_id for p_id, _ in chain}
+    assert "kilo" not in providers
+    assert (
+        router.resolve_model_for_provider("kilo", "auto", None, prompt_tokens=prompt)
+        == ""
+    )
+    assert (
+        router.resolve_model_for_provider("nvidia", "auto", None, prompt_tokens=prompt)
+        != ""
+    )
+
+
+def test_resolve_candidate_model_uses_prompt_tokens_for_auto():
+    captured = {}
+
+    class FakeRouter:
+        def resolve_model_for_provider(
+            self,
+            provider_id,
+            requested_model,
+            available_models=None,
+            prompt_tokens=None,
+        ):
+            captured["prompt_tokens"] = prompt_tokens
+            return "kilo/particle-ai/particle-1:free"
+
+    cfg = {"allowed_model_patterns": None, "dynamic_fallback_model": None}
+    target, skip, err = resolve_candidate_model(
+        FakeRouter(),
+        "kilo",
+        cfg,
+        "auto",
+        [],
+        is_paid=False,
+        prompt_tokens=123,
+    )
+    assert target == "kilo/particle-ai/particle-1:free"
+    assert skip is None and err is None
+    assert captured["prompt_tokens"] == 123
 
 
 def test_auto_entry_for_is_null_for_non_auto_requests():
@@ -82,8 +140,8 @@ def test_auto_forces_max_reasoning_on_effort_providers():
         "some-model",
         allowlist_entry={"max_reasoning_level": "max"},
     )
-    assert applied == "high"
-    assert payload["reasoning_effort"] == "high"
+    assert applied == "max"
+    assert payload["reasoning_effort"] == "max"
 
 
 def test_auto_forces_max_reasoning_on_reasoning_providers():
@@ -97,6 +155,20 @@ def test_auto_forces_max_reasoning_on_reasoning_providers():
     )
     assert applied == "xhigh"
     assert payload["reasoning"] == {"effort": "xhigh"}
+
+
+def test_auto_forced_reasoning_uses_level_for_reasoning_effort():
+    cfg = {"thinking_params": ["reasoning_effort"]}
+    for level in ("max", "xhigh"):
+        payload = {}
+        applied = apply_thinking_params(
+            payload,
+            cfg,
+            "some-model",
+            allowlist_entry={"max_reasoning_level": level},
+        )
+        assert applied == level
+        assert payload["reasoning_effort"] == level
 
 
 def test_auto_forced_reasoning_overrides_caller_reasoning_object():
@@ -145,8 +217,8 @@ def test_auto_uses_real_gemini_thinking_config_for_allowlisted_entry():
     assert cfg["thinking_params"] == ["reasoning_effort"]
     payload: dict = {}
     applied = apply_thinking_params(payload, cfg, entry["model"], allowlist_entry=entry)
-    assert applied == "high"
-    assert payload["reasoning_effort"] == "high"
+    assert applied == "max"
+    assert payload["reasoning_effort"] == "max"
 
 
 def test_auto_adds_no_thinking_to_kilo_config():

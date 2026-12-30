@@ -689,7 +689,7 @@ def test_auto_forces_gemini_reasoning_on_server_path(client, monkeypatch):
         e["model"] for e in router._auto_entries if e["provider"] == "gemini"
     }
     assert captured["payload"]["model"] in gemini_models
-    assert captured["payload"]["reasoning_effort"] == "high"
+    assert captured["payload"]["reasoning_effort"] == "max"
 
 
 def test_max_tokens_unclamped_for_strata_and_clamped_for_cloud(client, monkeypatch):

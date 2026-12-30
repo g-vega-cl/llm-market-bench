@@ -9,7 +9,16 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VERIFY_SCRIPT = REPO_ROOT / ".agents" / "skills" / "verify" / "scripts" / "verify.sh"
 VERIFY_SKILL_MD = REPO_ROOT / ".agents" / "skills" / "verify" / "SKILL.md"
+VERIFY_TIERS_MD = REPO_ROOT / ".agents" / "skills" / "verify" / "references" / "tiers-checklist.md"
 VERIFY_ENTITY_MD = REPO_ROOT / "wiki" / "entities" / "verify-skill.md"
+
+
+def _verify_skill_bundle() -> str:
+    """Return SKILL.md plus progressive-disclosure references/tiers-checklist.md."""
+    parts = [VERIFY_SKILL_MD.read_text()]
+    if VERIFY_TIERS_MD.is_file():
+        parts.append(VERIFY_TIERS_MD.read_text())
+    return "\n".join(parts)
 
 
 def test_verify_script_updates_wiki():
@@ -32,7 +41,7 @@ def test_verify_script_updates_wiki():
 
 def test_verify_skill_md_mandates_wiki_updates():
     assert VERIFY_SKILL_MD.exists(), "SKILL.md must exist"
-    content = VERIFY_SKILL_MD.read_text()
+    content = _verify_skill_bundle()
 
     # Must mandate updating wiki when code/calculations change
     assert "Wiki and documentation synchronization" in content or "Wiki and documentation integrity" in content
@@ -78,9 +87,9 @@ def test_verify_script_checks_migration_integrity():
 
 
 def test_verify_skill_mandates_tier_8_wiki_docs():
-    """Verify SKILL.md and wiki entity mandate 8 tiers (Tier 7 Principal/Distinguished/Fellow, Tier 8 Wiki)."""
+    """Verify SKILL.md + tiers-checklist.md and wiki entity mandate 8 tiers (Tier 7 Principal/Distinguished/Fellow, Tier 8 Wiki)."""
     assert VERIFY_SKILL_MD.exists(), "SKILL.md must exist"
-    skill_content = VERIFY_SKILL_MD.read_text()
+    skill_content = _verify_skill_bundle()
     assert "Tier 7" in skill_content, "SKILL.md must have a dedicated Tier 7"
     assert "Tier 8" in skill_content, "SKILL.md must have a dedicated Tier 8"
     assert "eight tiers" in skill_content.lower() or "8 tiers" in skill_content.lower()
@@ -132,9 +141,9 @@ def test_verify_script_checks_strict_wiki_lint():
 
 
 def test_verify_skill_mandates_config_parity_and_preservation():
-    """Verify that SKILL.md and wiki entity explicitly mandate config-parity and tool preservation."""
+    """Verify that SKILL.md + references and wiki entity explicitly mandate config-parity and tool preservation."""
     assert VERIFY_SKILL_MD.exists(), "SKILL.md must exist"
-    skill_content = VERIFY_SKILL_MD.read_text()
+    skill_content = _verify_skill_bundle()
     assert "config parity" in skill_content.lower()
     assert "tools.json" in skill_content
     assert "auto_wiki" in skill_content or "preservation" in skill_content.lower()
@@ -169,9 +178,9 @@ def test_verify_script_caps_workers_and_supports_sequential():
 
 
 def test_verify_skill_mandates_adversarial_subagent_and_critique_format():
-    """Verify that SKILL.md and wiki entity mandate an isolated subagent and 3-class Finish Gate format."""
+    """Verify that SKILL.md + references and wiki entity mandate an isolated subagent and 3-class Finish Gate format."""
     assert VERIFY_SKILL_MD.exists(), "SKILL.md must exist"
-    skill_content = VERIFY_SKILL_MD.read_text()
+    skill_content = _verify_skill_bundle()
 
     # Must mandate spawning an isolated research subagent for cold Tier 7 review
     assert "invoke_subagent" in skill_content or "subagent" in skill_content.lower()
@@ -212,9 +221,9 @@ def test_verify_script_checks_exception_swallowing_and_shotgun_surgery():
 
 
 def test_verify_skill_mandates_system_design_interview_framework():
-    """Verify that SKILL.md, wiki entity, and staff-engineer concept mandate the System Design Interview rubric."""
+    """Verify that SKILL.md + references, wiki entity, and staff-engineer concept mandate the System Design Interview rubric."""
     assert VERIFY_SKILL_MD.exists(), "SKILL.md must exist"
-    skill_content = VERIFY_SKILL_MD.read_text().lower()
+    skill_content = _verify_skill_bundle().lower()
 
     # Must explicitly bake the system design interview rubric into Tier 7
     assert "system design" in skill_content
@@ -235,9 +244,9 @@ def test_verify_skill_mandates_system_design_interview_framework():
 
 
 def test_verify_skill_mandates_state_space_minimization_and_debugging_protocol():
-    """Verify that SKILL.md, staff-engineer-verification concept, and state-machines concept enforce state minimization."""
+    """Verify that SKILL.md + references, staff-engineer-verification concept, and state-machines concept enforce state minimization."""
     assert VERIFY_SKILL_MD.exists(), "SKILL.md must exist"
-    skill_content = VERIFY_SKILL_MD.read_text().lower()
+    skill_content = _verify_skill_bundle().lower()
     assert "state-space minimization" in skill_content or "state space" in skill_content
     assert "make illegal states unrepresentable" in skill_content
     assert "state-machines" in skill_content
@@ -288,12 +297,12 @@ def test_verify_skill_mandates_state_space_minimization_and_debugging_protocol()
 
 
 def test_verify_skill_stays_compact_and_free_of_retired_principle_numbers():
-    """SKILL.md must stay <= 14KB and must not cite retired mega-GEMINI '(Principle N)' numbers."""
+    """SKILL.md must stay <= 5KB (detailed checklists live in references/) and cite zero retired Principle numbers."""
     import re
 
     assert VERIFY_SKILL_MD.is_file()
     size = VERIFY_SKILL_MD.stat().st_size
-    assert size <= 14_000, f".agents/skills/verify/SKILL.md must stay <= 14KB (got {size} bytes)"
+    assert size <= 5_000, f".agents/skills/verify/SKILL.md must stay <= 5KB (got {size} bytes)"
 
     text = VERIFY_SKILL_MD.read_text()
     stale_refs = re.findall(r"\bPrinciple\s+\d+\b", text)

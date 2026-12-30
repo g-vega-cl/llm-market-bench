@@ -17,8 +17,8 @@ def test_root_agents_md_is_canonical_and_compact():
     text = agents_md.read_text()
     line_count = len(text.splitlines())
     byte_count = agents_md.stat().st_size
-    assert line_count <= 60, f"AGENTS.md must stay <= 60 lines (got {line_count})"
-    assert byte_count <= 2_500, f"AGENTS.md must stay <= 2.5KB as a minimal root map (got {byte_count} bytes)"
+    assert line_count <= 40, f"AGENTS.md must stay <= 40 lines (got {line_count})"
+    assert byte_count <= 2_000, f"AGENTS.md must stay <= 2.0KB as a minimal root map (got {byte_count} bytes)"
 
     for required in (
         ".worktrees/",
@@ -75,11 +75,11 @@ def test_scoped_domain_rules_and_product_md_exist():
     web_agents = REPO_ROOT / "apps" / "web" / "AGENTS.md"
     product_md = REPO_ROOT / "PRODUCT.md"
 
-    assert engine_agents.stat().st_size <= 2_500, (
-        f"apps/engine/AGENTS.md exceeds 2.5KB budget ({engine_agents.stat().st_size} bytes)"
+    assert engine_agents.stat().st_size <= 1_600, (
+        f"apps/engine/AGENTS.md exceeds 1.6KB budget ({engine_agents.stat().st_size} bytes)"
     )
-    assert web_agents.stat().st_size <= 1_500, (
-        f"apps/web/AGENTS.md exceeds 1.5KB budget ({web_agents.stat().st_size} bytes)"
+    assert web_agents.stat().st_size <= 900, (
+        f"apps/web/AGENTS.md exceeds 0.9KB budget ({web_agents.stat().st_size} bytes)"
     )
     assert product_md.stat().st_size < 8_000, f"PRODUCT.md exceeds 8KB budget ({product_md.stat().st_size} bytes)"
 
@@ -110,7 +110,7 @@ def test_design_spec_stays_compact_and_preserves_section_anchors():
     design_spec = REPO_ROOT / ".agents" / "rules" / "design-spec.md"
     assert design_spec.is_file()
     byte_count = design_spec.stat().st_size
-    assert byte_count <= 4_500, f"design-spec.md must stay <= 4.5KB (got {byte_count} bytes)"
+    assert byte_count <= 3_000, f"design-spec.md must stay <= 3.0KB (got {byte_count} bytes)"
 
     text = design_spec.read_text()
     for required in (

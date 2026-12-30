@@ -37,7 +37,8 @@ def test_new_tables_have_grants():
         )
         if tables and "GRANT " not in content.upper():
             raise AssertionError(
-                f"Migration {filename} creates table(s) {tables} but is missing explicit GRANTs (required after {cutoff_date_str})."
+                f"Migration {filename} creates table(s) {tables} without explicit GRANTs (required after {cutoff_date_str}). "
+                "REMEDIATION: Add `ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;` and PostgREST `GRANT` statements."
             )
 
 
@@ -79,7 +80,7 @@ def test_all_active_tables_have_rls():
 
     assert not missing_rls, (
         f"Active public tables missing Row-Level Security (RLS): {sorted(missing_rls)}. "
-        "Supabase requires all public schema tables to have RLS enabled to prevent unauthorized Data API access."
+        "REMEDIATION: Add `ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;` plus policies and PostgREST GRANTs."
     )
 
 

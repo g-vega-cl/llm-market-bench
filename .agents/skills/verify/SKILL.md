@@ -3,116 +3,54 @@ name: verify
 description: Run an exhaustive verification protocol after coding to guarantee zero regressions, passing builds, hermetic test isolation, domain financial sanity, and strict architectural compliance.
 ---
 
-# Code verification protocol
+# Code Verification Protocol
 
-Audit changes through all eight tiers below after every coding round or when invoking `/verify`.
+Run deterministic gates by blast radius, then finish with Tier 7 (Red-lane diffs) and `wiki_lint.py`. Full tier checklists live in `references/tiers-checklist.md` and `references/run-environment.md`.
 
-## 1. Scope decision matrix & quick commands
+## 1. Scope & commands
 
-Match your diff to the row below, then finish with Tier 7 and Tier 8 (`wiki_lint.py`). Small edits (`<= 2` non-risky prod files/docs) run targeted tests once + scoped `verify.sh`; skip benchmarking, re-runs, and the 3-worker swarm unless asked.
+Run `./apps/engine/.venv/bin/python3 scripts/ship_preflight.py` or match your diff below. Small non-risky edits (`<= 2` prod files/docs) run targeted tests + scoped `verify.sh` (skip swarm unless asked).
 
-| What changed | Required commands |
+| Scope | Required commands |
 | :--- | :--- |
-| Docs, skills, hooks, config only | `./.agents/skills/verify/scripts/verify.sh --fast` (+ reviewer if Red-Line) |
-| `apps/engine/**` (`<= 2` non-risky prod files) | Targeted pytest + `./.agents/skills/verify/scripts/verify.sh --engine` (no swarm) |
-| `apps/engine/**` (`> 2` prod or `execution/`, `trading/`, `autoresearch/`, Red-Line) | `./.agents/skills/verify/scripts/verify.sh --engine` + 3-worker swarm |
-| `apps/web/**` or `packages/ui-design-system/**` | `./.agents/skills/verify/scripts/verify.sh --web` + `/qa` (+ swarm if `> 2` prod or `routes/`) |
-| Full-stack or `db/migrations/**` | `./.agents/skills/verify/scripts/verify.sh` + MiniPC replica check + 3-worker swarm |
+| Docs, skills, hooks, config | `./.agents/skills/verify/scripts/verify.sh --fast` (+ reviewer if Red-Line) |
+| `apps/engine/**` (`<= 2` non-risky prod) | Targeted pytest + `./.agents/skills/verify/scripts/verify.sh --engine` |
+| `apps/engine/**` (Red-lane / `> 2` prod / Red-Line) | `./.agents/skills/verify/scripts/verify.sh --engine` + cold reviewer |
+| `apps/web/**` or `packages/ui-design-system/**` | `./.agents/skills/verify/scripts/verify.sh --web` + `/qa` (`.scratch/qa/` at `360x800`, `1280x900`) |
+| Full-stack or `db/migrations/**` | `./.agents/skills/verify/scripts/verify.sh` + cold reviewer + MiniPC parity on `/ship` |
 
 ```bash
-# Bundled runner (cap workers at 4 locally to protect host memory; never run pytest -n auto)
-./.agents/skills/verify/scripts/verify.sh              # Full parallel suite (4 workers)
+./.agents/skills/verify/scripts/verify.sh              # Full suite (-n 4 / --maxWorkers=4)
 ./.agents/skills/verify/scripts/verify.sh --sequential # Strictly 1 worker (low RAM)
-./.agents/skills/verify/scripts/verify.sh --fast       # Lint, format, types, read-only wiki
+./.agents/skills/verify/scripts/verify.sh --fast       # Lint, format, types, wiki_lint
 ./.agents/skills/verify/scripts/verify.sh --engine     # Engine lint, tests, coverage
 ./.agents/skills/verify/scripts/verify.sh --web        # Web lint, typecheck, build, tests
-./.agents/skills/verify/scripts/verify.sh --hotspots   # Hotspot forensics & wiki write
-
-# Direct commands (read-only on wiki/ by default; use --write-wiki / --fix only for explicit wiki maintenance)
-./apps/engine/.venv/bin/ruff check apps/engine/ && ./apps/engine/.venv/bin/ruff format --check apps/engine/
-pnpm biome check && cd apps/web && pnpm run typecheck && pnpm run build
-cd apps/engine && ./.venv/bin/python3 -m pytest -n 4 --cov=. --cov-config=.coveragerc
-cd apps/web && pnpm test --maxWorkers=4 --coverage
-./apps/engine/.venv/bin/python3 apps/engine/hotspots.py --since "60 days ago" --top 15
 ./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py
-./apps/engine/.venv/bin/python3 apps/engine/agent_trace_eval.py --latest 5  # Layer 4 behavioral trace check
+./apps/engine/.venv/bin/python3 apps/engine/agent_trace_eval.py --latest 5
 ```
 
-`verify.sh` stops at the first failing stage; see `references/run-environment.md`. It reads the changed set (red-line scan, diff footprint) from `git diff BASE_REF`, so `git add` the task paths — new files included — before running it: an untracked new migration is invisible to the gate until staged. If the staged diff touches a Red-Line path (`.github/workflows/`, `db/migrations/`, protected scripts) and the user has explicitly signed off on that edit, re-run with `ALLOW_REDLINE_EDIT=1` prefixed to the command; without it the red-line stage aborts before lint and tests run. Never set the variable to self-approve an unapproved Red-Line edit.
+Stage task files (including new files) before running `verify.sh` so red-line scan and diff footprint see them. Only prefix `ALLOW_REDLINE_EDIT=1` after explicit user sign-off on a Red-Line path.
 
----
+## 2. Cold review & adversarial probe (Red-lane diffs)
 
-## 2. Eight verification tiers
+1. Run `./apps/engine/.venv/bin/python3 scripts/swarm_orchestrator.py review --goal "<goal>" --workers 3` (or native cold subagent via `.agents/reviewer-profiles.json` and `.pi/agents/reviewer.md`) on risky diffs (`> 2` prod files, `execution/`, `trading/`, `autoresearch/`, `db/migrations/`, `apps/web/src/routes/`, Red-Line).
+2. Verify every `BLOCKING` item at `file:line` or repro before fixing; cap at 2 rounds (Round 1 fixes `BLOCKING` only; escalate if Round 2 fails).
+3. On trading, risk, API, migration, or safety-gate diffs, run a throwaway adversarial probe in `.scratch/` and delete it before commit.
+4. Update affected `wiki/` pages when schemas, tools, models, or state enums change, then run `apps/engine/wiki_lint.py` (PostgREST schema parity and eight-tier details in `references/tiers-checklist.md`).
 
-### Tier 1. Static hygiene, size ceilings, and hotspots
-1. **Lint & format**: Zero errors/warnings from Ruff (`E`, `F`, `I`, `UP`, `B`, `SIM`, `C901`, `DTZ`, `S110`, `S112`, `S307`, `S602`, `S605`) and `pnpm biome check`.
-2. **LOC & colocation**: Soft `< 400` LOC, hard `<= 800` LOC (`test_architecture_fitness.py`, `agentic-fitness.test.ts`); colocate tests (`foo.py` + `test_foo.py`, `Foo.tsx` + `Foo.test.tsx`). **Plan splits early**: if a module nears the ceiling, extract cohesive slices into sibling modules and sibling `test_<topic>.py` files. For never-completing `asyncio.wait_for` fixtures, await `asyncio.Event().wait()` (zero-sleep guard bans `asyncio.sleep`). Run `ruff format` before `verify.sh --engine`; check `git show <base>:<path>` so pre-existing drift does not bloat diffs.
+## 3. Finish Gate
 
-3. **Non-linted paths drift silently**: `specs/**.py` sits outside Ruff, Biome, pre-commit, and `tests/test_no_local_supabase_drift.py`. After engine-wide renames (env vars, `core.config` symbols, tables), grep `specs/` manually. Import resolved values from `core.config` (`sys.path.insert(0, str(ENGINE))`, `ENGINE = Path(__file__).resolve().parents[2] / "apps" / "engine"`) and raise a one-line `SystemExit` if absent instead of `KeyError`; test both happy and no-credentials paths.
-4. **Skill and rule docs are path-linted**: `wiki_lint.py` and `test_wiki_graph_and_fast_hooks.py` validate every backticked repo path in `wiki/` and `.agents/` from the repo root. Place runnable helpers in `scripts/` (beside `worktree-new.sh`), not inside skill dirs. Never cite paths that exist only in the main checkout (e.g. gitignored husky shims): lint skips `.env`/`.venv`, but missing gitignored paths fail in worktrees. Run `wiki_lint.py` after doc edits.
-
-5. **Hotspots & coupling**: Run `hotspots.py`. Keep diffs narrow on `CRITICAL`/`HIGH` fix-ratio files (`> 25%`) and keep coupled companions synced (`daily_predictor.py`, `DailyPredictionsPage.tsx`, `market_data.py`, and the 4-way tool parity set).
-6. **Engine import root**: Import relative to `apps/engine` (`from core.`, `from execution.`), never `from apps.engine.`, and include `__init__.py` in every package.
-
-### Tier 2. Build, types, and CI parity
-1. **TypeScript & build**: `cd apps/web && pnpm run typecheck` and `pnpm run build` pass with zero `any` escapes on external payloads (Vitest and Biome strip types without checking them).
-2. **File-based scripts**: Never run multiline `python3 -c`; use `.scratch/<name>.py` (enforced by `apps/engine/agent_pre_tool_gate.py`).
-3. **Workflow secrets**: New env vars in `apps/engine/core/config.py` must have matching `env:` keys in `.github/workflows/*.yml`.
-
-### Tier 3. Hermetic testing and coverage
-1. **Speed & isolation**: Tests run `< 100ms` with zero live sockets/DNS (`conftest.py`), zero unmocked sleep (`[[concepts/test-latency-guards]]`), and zero reliance on ambient secrets. Mock external I/O boundaries only.
-2. **Coverage & TDD**: Engine `>= 70%`, Web `>= 40%`. Include a test that fails without the fix and passes from `apps/engine` cwd, asserting through the real call site and every sizing/execution branch. For high-stakes security, lock, or financial-gate changes, also run the mutation checks in `.agents/skills/verify/references/mutation-harness.md`.
-3. **Main-test seams**: update monkeypatched stand-ins and pin `datetime.now` for clock-gated I/O (`references/run-environment.md`).
-
-### Tier 4. Domain, API, and database invariants (`apps/engine/AGENTS.md`)
-1. **Financial & calendar bounds**: Non-negative IV, positive spot prices, valid option deltas, non-zero Put/Call ratios, spot VIX separate from VIX futures ETFs, HTTP `400`/`401`/`403`/`429` + holiday handling, and `America/New_York` localization (never naive `datetime.now()`).
-2. **Order safety**: Idempotent ledger writes, FIFO lot matching, and short-sale prevention on exit `SELL`.
-3. **Migrations & MiniPC parity**: New tables require `ENABLE ROW LEVEL SECURITY` and explicit `GRANT`s (`tests/test_migration_grants.py`, `[[concepts/supabase-grant-convention]]`, `[[concepts/rls-enforcement-standard]]`). After any migration, run `./docker/archive/deploy_secondary.sh cv-minipc@minipc` on `/ship`, verify `200 OK` on `https://benchify-archive-db.clvg.uk`, run `scripts/check_types_drift.sh --write`, and run `pnpm --filter web typecheck` (see `ship` skill).
-4. **Tool parity**: Keep `packages/config/tools.json`, `apps/engine/core/llm/tools.py`, `apps/engine/autoresearch/program.md`, and `apps/engine/tests/test_tools_consistency.py` in sync.
-
-### Tier 5. Architecture, UI/UX, and design system (`apps/web/AGENTS.md`, `.agents/rules/design-spec.md`)
-1. **Zero frontend compute**: Materialize joins/aggregations in engine pipelines or SQL views; strip `embedding` columns (`[[concepts/vector-egress-stripping]]`).
-2. **Editorial design system & CWV**: Use `@llm-market-bench/ui-design-system` primitives in the single light warm newsprint theme (`ground`, `stone`, `surface`, `ink`, `muted`, `rule`), zero `voxel-*`/`dark:`/gradients/shadows/`backdrop-blur`, fluid CSS layout (no `dvh` or JS resize math), in-flow `bg-stone border border-rule rounded` slots (no floating tooltips/modals/accordions), and p75 `LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1` (`[[concepts/core-web-vitals]]`). Visual UI diffs require `/qa` multimodal screenshot inspection (`.scratch/qa/` at `360x800` and `1280x900`).
-3. **Tool-first LLM prompts**: Expose callable tools in `tools.json` instead of data dumps or hardcoded trading heuristics.
-
-### Tier 6. Observability
-Log tracebacks with `logger.exception("Context")` in `except` blocks; never swallow exceptions with bare `except:` or silent `pass` / `contextlib.suppress(Exception)`.
-
-### Tier 7. Principal / Distinguished Engineer / Technical Fellow critical review
-Audit the diff and its direct callers/callees (`[[concepts/staff-engineer-verification]]`): *"Can diff code be deleted or configured instead?"*, *"What breaks on crash or 10x?"*
-
-1. **Risk-tiered cold review panel**: Run `./apps/engine/.venv/bin/python3 scripts/swarm_orchestrator.py review --goal "<goal>" --workers 3` from the worktree root on risky diffs (`> 2` prod files, `execution/`, `trading/`, `autoresearch/`, `db/migrations/`, `apps/web/src/routes/`, Red-Line); skip on small non-risky edits unless asked (logs to `$XDG_DATA_HOME/llm-market-bench/swarm-audit/runs.jsonl`; `0/N` fails closed, retry notes in `references/run-environment.md`). Native subagent fallback: `.agents/reviewer-profiles.json`. Format per `.pi/agents/reviewer.md`: `VERDICT`, `BLOCKING` (`Repro:`), `NON-BLOCKING` (max 5), `OUT-OF-SCOPE` (max 3), `UNVERIFIED`, `SIMPLER DESIGN`.
-2. **2-round cap & proof-based pushback**: Check every `BLOCKING` item at `file:line` or repro before fixing; push back only with concrete evidence. Round 1 fixes `BLOCKING` only; Round 2 checks Round 1 fixes (escalate if still `FAIL`). Sanity-check `OUT-OF-SCOPE` items (max 3) against `file:line`/QMD; `/ship` logs survivors to `wiki/entities/triage-inbox.md`.
-3. **SOLID, System Design & State-Space Minimization**: Keep domain logic pure (`C901 <= 10`, `15` hard ceiling in `apps/engine/ruff.toml`), enforce CP fail-closed writes vs AP cached reads, and bound external calls with timeouts + `asyncio.Semaphore`. Check the System Design rubric: append-only financial mutability, index alignment + `.limit()`/date bounds, write -> PostgREST -> TanStack Query invalidation, single points of failure (SPOFs) + graceful degradation on `429`/`500`, and 10x scale limits. Follow "Make Illegal States Unrepresentable" (`StrEnum`/discriminated unions over multi-boolean flags; `[[concepts/state-machines]]`).
-4. **10/10 Agentic Debugging Protocol**: 1. Locate & Reproduce (pinpoint file/line + hermetic failing test) -> 2. Formulate Hypotheses (rank 2-3 root causes) -> 3. Gather Evidence (trace via `.scratch/`) -> 4. Isolate State/Invariant (`why`, not just `what`) -> 5. Minimal Fix & Proof.
-5. **Throwaway Adversarial Probe (`Testo` pattern)**: When changes touch trading, risk, API, migration, or safety-gate files, write and run a temporary edge-case/fault-injection probe in `.scratch/` using only `SPEC.md` and `git diff`, report any `BLOCKING` findings, and delete the probe before commit.
-
-### Tier 8. Wiki and documentation synchronization
-1. Update affected `wiki/concepts/`, `wiki/entities/`, and `wiki/concepts/state-machines.md` (`[[concepts/state-machines]]`) when formulas, tools, models, schemas, UI islands, or lifecycle enums change.
-2. Run strict `wiki_lint.py` and `wiki_lint.py --affected-by <files>` (`auto_wiki` config parity across `packages/config/models.json` and `tools.json`; read-only by default, `--write-wiki`/`--fix` only for wiki maintenance, `qmd update && qmd embed` outside sandbox).
-3. In new `specs/<slug>/SPEC.md`, use `cd apps/engine && ./.venv/bin/python3 wiki_lint.py` (never legacy `scripts/`).
-
----
-
-## 3. Interactive decision triage (Grill-Me)
-
-Skip straight to Section 4 when `BLOCKING` is 0 and no product-behavior ambiguity remains. Only pause for a decision when a `BLOCKING` fix changes product semantics or Round 2 hits `FAIL` (ask one question at a time with `(Recommended)` first, obeying `.agents/rules/design-spec.md`).
-
----
-
-## 4. Finish Gate (verification report format)
-
-Self-check (`python3 apps/engine/agent_finish_status.py --status`): acceptance checks green, `verify.sh` passing, and `BLOCKING: 0` is `READY_TO_SHIP` (even uncommitted; no commits without asking). End with this 6-line block + 2-line footer (add `Unverified:` if non-empty):
+Verify real git status (`python3 apps/engine/agent_finish_status.py --status`) and end with:
 
 ```text
-Changed:        <short file/scope summary> (prod +X/-Y (net ±Z, N files) | tests +T/-U (M files))
-Checks:         <verify.sh target> PASS | Acceptance checks: <N/N> PASS | Tier 7: <PASS|WARN|FAIL> ([reviewer](conversation://<id>))
-BLOCKING:       0 (or numbered list if >0)
-NON-BLOCKING:   <count; max 5 one-liners in this diff, not auto-fixed, or None>
-OUT-OF-SCOPE:   <count; sanity-checked, max 3 one-liners queued for wiki/entities/triage-inbox.md on /ship, or None>
-Ready to /ship: YES (stop here; reply `/ship` to land, or name any NON-BLOCKING item to fix first) | NO (<blocker or Round 2 escalation>)
+Changed:        <short file/scope summary> (prod +X/-Y | tests +T/-U)
+Checks:         <verify.sh target> PASS | Acceptance: <N/N> PASS | Tier 7: <PASS|WARN|FAIL|N/A>
+BLOCKING:       0 (or numbered list)
+NON-BLOCKING:   <count; max 5, or None>
+OUT-OF-SCOPE:   <count; max 3 for wiki/entities/triage-inbox.md, or None>
+Ready to /ship: YES | NO (<blocker>)
 State: READY_TO_SHIP | BLOCKED | CODING
 Next:  <Reply /ship to land, or the single next action>
 ```
 
-Include a 1-2 line advisory `SIMPLER DESIGN:` line below only when the reviewer returned one; never loop automatically on it.
+Include an advisory `SIMPLER DESIGN:` line below only when returned by the reviewer.

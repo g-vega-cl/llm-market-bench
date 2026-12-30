@@ -552,3 +552,49 @@ console.log('OK');
     )
     res = subprocess.run(["node", str(harness)], capture_output=True, text=True, check=False, env=_clean_git_env())
     assert res.returncode == 0, f"STDOUT: {res.stdout}\nSTDERR: {res.stderr}"
+
+
+def test_pi_finish_gate_yields_when_forma_act_first_is_active(tmp_path):
+    """When Forma Act-First owns turn-end receipts, finish-gate skips prompt injection and nudging."""
+    import shutil
+
+    assert shutil.which("node")
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    _init_git_repo(repo_dir, branch="feat/forma-yield")
+    harness = tmp_path / "run_forma_yield.mjs"
+    harness.write_text(
+        f"""
+import assert from 'node:assert/strict';
+import registerFinishGate from {json.dumps(PI_EXT_PATH.as_uri())};
+
+globalThis.__formaPiActFirstMode = true;
+const handlers = new Map();
+const pi = {{
+    on(event, fn) {{
+        const list = handlers.get(event) ?? [];
+        list.push(fn);
+        handlers.set(event, list);
+    }},
+}};
+registerFinishGate(pi);
+const statuses = [];
+const ctx = {{ cwd: {json.dumps(str(repo_dir))}, ui: {{ setStatus: (_k, v) => statuses.push(v) }} }};
+const [beforeStart] = handlers.get('before_agent_start');
+const [toolEnd] = handlers.get('tool_execution_end');
+const [beforeSettle] = handlers.get('agent_before_settle');
+
+assert.equal(beforeStart({{ messageType: 'user', systemPrompt: 'Base prompt' }}, ctx), undefined);
+toolEnd({{ toolName: 'edit', toolCallId: 'e1', isError: false }}, ctx);
+const settled = beforeSettle({{
+    outcome: 'completed',
+    context: {{ contextMessages: [{{ role: 'assistant', content: 'Fixed bug.\\npytest 5/5 pass' }}] }},
+}}, ctx);
+assert.equal(settled, undefined, 'must yield settle nudge when Forma Act-First is active');
+assert.ok(statuses.length > 0, 'must still keep status bar updated');
+console.log('OK');
+""",
+    )
+    res = subprocess.run(["node", str(harness)], capture_output=True, text=True, check=False, env=_clean_git_env())
+    assert res.returncode == 0, f"STDOUT: {res.stdout}\nSTDERR: {res.stderr}"
+    assert "OK" in res.stdout

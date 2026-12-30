@@ -178,7 +178,10 @@ def apply_thinking_params(
         applied_effort = effort
     elif "reasoning" in declared and effort:
         reasoning = dict(payload.get("reasoning") or {})
-        reasoning.setdefault("effort", effort)
+        if forced_effort is not None:
+            reasoning["effort"] = effort
+        else:
+            reasoning.setdefault("effort", effort)
         payload["reasoning"] = reasoning
         applied_effort = effort
     return applied_effort

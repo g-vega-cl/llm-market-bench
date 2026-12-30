@@ -99,6 +99,20 @@ def test_auto_forces_max_reasoning_on_reasoning_providers():
     assert payload["reasoning"] == {"effort": "xhigh"}
 
 
+def test_auto_forced_reasoning_overrides_caller_reasoning_object():
+    payload = {"reasoning": {"effort": "low", "summary": "auto"}}
+    cfg = {"thinking_params": ["reasoning"]}
+    applied = apply_thinking_params(
+        payload,
+        cfg,
+        "some-model",
+        allowlist_entry={"max_reasoning_level": "xhigh"},
+    )
+    assert applied == "xhigh"
+    assert payload["reasoning"]["effort"] == "xhigh"
+    assert payload["reasoning"]["summary"] == "auto"
+
+
 def test_auto_thinking_level_maps_to_max_for_reasoning_providers():
     payload: dict = {}
     cfg = {"thinking_params": ["reasoning"]}

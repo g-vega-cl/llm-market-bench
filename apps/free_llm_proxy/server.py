@@ -834,10 +834,7 @@ async def _chat_completions_impl(
             is_paid=is_paid,
             prompt_tokens=prompt_tokens,
         )
-        if not target_model or (
-            req.model.strip().lower() == "auto"
-            and router.auto_entry_for(p_id, target_model, req.model) is None
-        ):
+        if not target_model:
             if skip_reason:
                 failover_log.append(skip_reason)
             last_error = last_error if last_error is not None else skip_err

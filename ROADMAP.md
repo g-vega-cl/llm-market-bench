@@ -136,6 +136,7 @@ Full detail and commands in [[entities/open-operations-followups]].
 - [ ] - Other: build my own job applier/aggregator.
 - [ ] - General: Make a "my style" coder that is AI-detection proof.
   - same with text
+  - When writing, use an AI text detector as an evaluator and loop until the text passes as non-AI — generate, score, revise, repeat. Start with Pangram 4.2 (model card: https://www.pangram.com/research/model-card/pangram-4-2), which scores per segment as Human / AI-Assisted / AI-Generated and flags humanizer use, so the loop has a signal to target rather than a single pass/fail.
 - [ ] - Benchify : fun idea. Every morning do some kind of praying to the market God's funny tiktok video showing your prediction and kind of begging to the gambling gods allow you to win some money.
 - [ ] - Random: Toronto rank councilors and what they do and categorize them
 - [ ] - Benchify: research pivot? Maybe stock prediction is way over my head. But maybe I can mix my other loves - policy, economics, socials in real life, supplements, games/strategy,  chemical engineering, anti nepotism, writing/cinema/art/books, history, gym, AI, etc...

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from datetime import datetime
 from typing import Any
 
@@ -216,7 +215,7 @@ async def run_btc_agent_loop(
                                 if result.get("action") == "SELL"
                                 else "NEUTRAL"
                             ),
-                            "modelUsed": os.getenv("FREE_PROXY_MODEL", AUTO_MODEL),
+                            "modelUsed": AUTO_MODEL,
                             "technicals": result.get("technicals"),
                             "portfolio": result.get("portfolio"),
                             "jevStance": result.get("jev_stance"),
@@ -316,7 +315,7 @@ async def synthesize_recent_news(
         cheap_proxy_url=cheap_proxy_url,
         limit=limit,
         get_db_fn=get_db_client,
-        query_llm_fn=query_multi_tier_llm,
+        query_llm_fn=lambda **kwargs: query_multi_tier_llm(model=AUTO_MODEL, **kwargs),
         set_synthesis_fn=set_latest_news_synthesis,
     )
 
@@ -447,7 +446,7 @@ async def run_loop(
     logger.info(
         f"Starting Live SPY Trader Daemon (ticker={ticker}, interval={interval_seconds}s, tape_interval={tape_interval_seconds}s, 24/7={continuous_24_7})"
     )
-    logger.info(f"LLM Inference: {cheap_proxy_url} (model={os.getenv('FREE_PROXY_MODEL', AUTO_MODEL)})")
+    logger.info(f"LLM Inference: {cheap_proxy_url} (model={AUTO_MODEL})")
 
     data_client, broker, sb_client = _create_clients()
     crypto_data_client = _create_crypto_data_client()

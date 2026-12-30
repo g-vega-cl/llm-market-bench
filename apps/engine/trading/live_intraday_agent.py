@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from typing import Any
 
@@ -334,7 +333,7 @@ async def execute_intraday_agent_step(
             "primary_concern": f"RSI: {technicals['rsi_14']} | Trend: {technicals['trend']}",
             "secondary_concern": f"VWAP: ${technicals['vwap']:.2f}",
             "trades_summary": trades_payload,
-            "model_used": os.getenv("FREE_PROXY_MODEL", AUTO_MODEL),
+            "model_used": AUTO_MODEL,
         }
         effective_summary = news_summary or get_latest_news_synthesis()
         if effective_summary:

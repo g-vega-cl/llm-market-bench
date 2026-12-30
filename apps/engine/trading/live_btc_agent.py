@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -463,7 +462,7 @@ async def execute_live_btc_step(
                 "primary_concern": f"RSI: {technicals['rsi_14']} | Trend: {technicals['trend']}",
                 "secondary_concern": f"VWAP: ${technicals['vwap']:,.2f}",
                 "trades_summary": auto_payload,
-                "model_used": os.getenv("FREE_PROXY_MODEL", AUTO_MODEL),
+                "model_used": AUTO_MODEL,
             }
         ).execute()
         sb.table("market_feeling").insert(

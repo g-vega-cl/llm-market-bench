@@ -312,7 +312,8 @@ def test_truncate_reasoning_trace_caps_and_tolerates_none():
 
 
 @pytest.mark.asyncio
-async def test_execute_intraday_agent_step_persists_reasoning_trace():
+async def test_execute_intraday_agent_step_persists_reasoning_trace(monkeypatch):
+    monkeypatch.delenv("FREE_PROXY_MODEL", raising=False)
     mock_alpaca_data = MagicMock()
     mock_bar = MagicMock()
     mock_bar.timestamp = MagicMock()
@@ -382,6 +383,7 @@ async def test_execute_intraday_agent_step_persists_reasoning_trace():
     assert rpc_params["p_reason"] == "Scaling in long."
 
     assert feeling_payloads, "expected the turn to be written to market_feeling"
+    assert mock_http.post.call_args_list[0][1]["json"]["model"] == "auto"
     assert feeling_payloads[0]["model_used"] == "auto"
     summary = feeling_payloads[0]["trades_summary"]
     assert summary["reasoning_trace"] == trace

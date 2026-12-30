@@ -19,6 +19,7 @@ The free-proxy endpoint and credential are engine config, not per-call literals:
 | Setting | Source | Default |
 | :--- | :--- | :--- |
 | `AUTO_GO_MODEL` | `apps/engine/core/config.py` | `"auto-go"` |
+| `AUTO_MODEL` | `apps/engine/core/config.py` | `"auto"` |
 | `FREE_LLM_PROXY_URL` | env (`FREE_LLM_PROXY_URL`) | `https://llm.clvg.uk/v1` |
 | `FREE_PROXY_MASTER_KEY` | env (`FREE_PROXY_MASTER_KEY`) | empty |
 
@@ -86,7 +87,7 @@ The auto-go migration remains scoped to utility flows. The live trader and swarm
 
 Legacy `strata_url`, `reasoning_budget_tokens`, and `strata_timeout` parameters remain in the signature for caller compatibility and are explicitly ignored. The `market_feeling.model_used` field records the resolved `FREE_PROXY_MODEL` instead of the old `"Strata / Cheap-LLM-Cascade"` label; `docker/archive/docker-compose.secondary.yml` now defaults `FREE_PROXY_MODEL` to `auto` instead of `auto-go`. The audience explainer and deterministic utilities explicitly pass `AUTO_GO_MODEL`; see [[entities/live-agent-trader]] and [[entities/secondary-minipc-edge]].
 
-Reasoning tokens are billed inside `max_tokens`, so the auto-go budget is the thinking budget. `query_multi_tier_llm` now defaults to `max_tokens=32768` (the trading turn and the conversational explainer both use it) because the previous `16384` sat exactly on the proxy's global clamp and truncated chain-of-thought-heavy answers before the visible decision was emitted. Utility flows keep deliberately terse budgets — the news synthesizer still passes `4096` — because they want short answers, not deep thinking. On the proxy side the clamp is now per-provider (`max_output_tokens` in `providers.json`), so a raised caller budget is no longer silently rewritten to a single global ceiling. See [[entities/free-llm-proxy]].
+Reasoning tokens are billed inside `max_tokens`, so the `auto` budget is the thinking budget. `query_multi_tier_llm` now defaults to `max_tokens=32768` (the trading turn and the conversational explainer both use it) because the previous `16384` sat exactly on the proxy's global clamp and truncated chain-of-thought-heavy answers before the visible decision was emitted. Utility flows keep deliberately terse budgets — the news synthesizer still passes `4096` — because they want short answers, not deep thinking. On the proxy side the clamp is now per-provider (`max_output_tokens` in `providers.json`), so a raised caller budget is no longer silently rewritten to a single global ceiling. See [[entities/free-llm-proxy]].
 
 ## Never-Unanswered Failover
 
@@ -113,7 +114,7 @@ Migrated flows keep their pre-existing failure semantics. De-advertisement still
 `apps/engine/tests/conftest.py` seeds `FREE_PROXY_MASTER_KEY="mock-free-proxy-key"` alongside the other dummy credentials so the suite never depends on ambient env.
 
 ## Related
-- [[entities/free-llm-proxy]] — the proxy whose `auto-go` alias backs every call described here
+- [[entities/free-llm-proxy]] — the proxy whose `auto-go` alias backs the migrated utility calls described here, while live traders and swarms use `auto`
 - [[concepts/thinking-agents]] — the provider-specific contracts that trading agents still use
 - [[concepts/agents]] — the specialized multi-agent roles, including the Manager and Cause & Effect agents migrated here
 - [[concepts/ad-stripping-audit]] — the de-advertisement cleaner now running on auto-go
@@ -121,4 +122,4 @@ Migrated flows keep their pre-existing failure semantics. De-advertisement still
 - [[concepts/memory-feedback]] — post-mortem and sleep-cycle consolidation flows
 - [[concepts/weekly-audit]] — the weekly log audit that consumes the migrated analyzer
 - [[concepts/observability-standard]] — traceback hardening applied across the migrated handlers
-- [[entities/live-agent-trader]] — the daemon whose inference path is now single-tier auto-go
+- [[entities/live-agent-trader]] — the live daemon whose inference path is now single-tier `auto`

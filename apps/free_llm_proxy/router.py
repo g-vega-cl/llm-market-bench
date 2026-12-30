@@ -5,6 +5,11 @@ import itertools
 from typing import Any
 
 from apps.free_llm_proxy import config
+from apps.free_llm_proxy.auto_allowlist import (
+    enabled_entries,
+    entry_fits_context,
+    load_auto_allowlist,
+)
 from apps.free_llm_proxy.circuit_breaker import CircuitBreaker
 from apps.free_llm_proxy.discovery import (
     ModelDiscovery,
@@ -170,8 +175,35 @@ class Router:
             )
         self.discovery.configure_allowed_patterns(self.providers)
 
+        # The selective `auto` allowlist is data; load and filter it once at
+        # startup. Disabled or warning-flagged entries never enter a chain.
+        self._auto_data = load_auto_allowlist()
+        self._auto_entries = enabled_entries(self._auto_data)
+        self._auto_by_provider: dict[str, dict] = {}
+        for entry in self._auto_entries:
+            self._auto_by_provider.setdefault(entry["provider"], entry)
+
         # Round-robin iterators for load balancing within tiers (created lazily)
         self._tier_counters: dict[int, itertools.count] = {}
+
+    @property
+    def auto_model_ids(self) -> set[str]:
+        """Full IDs that `auto` may select, for /v1/models advertising."""
+        return {entry["id"] for entry in self._auto_entries}
+
+    def auto_entry_for(
+        self,
+        provider_id: str,
+        model_id: str,
+        requested_model: str,
+    ) -> dict | None:
+        """Return the allowlist entry for an auto-routed provider/model pair."""
+        if requested_model.strip().lower() != "auto":
+            return None
+        for entry in self._auto_entries:
+            if entry["provider"] == provider_id and entry["model"] == model_id:
+                return entry
+        return None
 
     def get_active_providers(self) -> dict[str, dict]:
         """Filters providers to only those with valid credentials or no auth required."""
@@ -321,6 +353,17 @@ class Router:
         )
 
         model_lower = requested_model.strip().lower()
+        if model_lower == "auto":
+            entry = self._auto_by_provider.get(provider_id)
+            if entry is None:
+                return ""
+            return self._finalize_resolved_model(
+                provider_id,
+                p_cfg,
+                entry["model"],
+                available_models,
+                preferred_patterns,
+            )
         if model_lower in self.virtual_aliases:
             patterns = self.virtual_aliases[model_lower]
         elif model_lower in {"default", "auto", ""}:
@@ -360,6 +403,56 @@ class Router:
             provider_id, p_cfg, resolved, available_models, preferred_patterns
         )
 
+    def _allowlist_candidate_chain(
+        self,
+        active: dict[str, dict],
+        prompt_tokens: int | None,
+        vision_only: bool,
+    ) -> list[tuple[str, dict]]:
+        """Build the `auto` chain from the usable allowlist, free-first.
+
+        Providers are ordered by their first allowlisted entry; paid providers
+        are appended after free providers. A provider is included once, using
+        its first allowlisted model. Warning-flagged or undersized entries are
+        already filtered by `enabled_entries`.
+        """
+        entries = self._auto_entries
+        entries = [
+            e for e in entries if entry_fits_context(e, prompt_tokens, self._auto_data)
+        ]
+        if vision_only:
+            # Unknown vision support is not a reason to exclude an allowlisted
+            # model; only an explicit false is treated as incompatible.
+            entries = [e for e in entries if e.get("vision") is not False]
+
+        by_provider: dict[str, dict] = {}
+        for entry in entries:
+            if entry["provider"] in active:
+                by_provider.setdefault(entry["provider"], entry)
+
+        def split(
+            candidates: list[tuple[str, dict]],
+        ) -> tuple[list[tuple[str, dict]], list[tuple[str, dict]]]:
+            healthy = [c for c in candidates if self.circuit_breaker.is_healthy(c[0])]
+            cooling = [
+                c for c in candidates if not self.circuit_breaker.is_healthy(c[0])
+            ]
+            return healthy, cooling
+
+        free_candidates = [
+            (p_id, active[p_id])
+            for p_id in by_provider
+            if active[p_id].get("billing") != PAID_BILLING
+        ]
+        paid_candidates = [
+            (p_id, active[p_id])
+            for p_id in by_provider
+            if active[p_id].get("billing") == PAID_BILLING
+        ]
+        free_healthy, free_cooling = split(free_candidates)
+        paid_healthy, paid_cooling = split(paid_candidates)
+        return free_healthy + free_cooling + paid_healthy + paid_cooling
+
     def get_candidate_chain(
         self,
         requested_model: str,
@@ -383,6 +476,9 @@ class Router:
         active = self._apply_alias_restriction(model_lower, self.get_active_providers())
         if not active:
             return []
+
+        if model_lower == "auto":
+            return self._allowlist_candidate_chain(active, prompt_tokens, vision_only)
 
         # If client explicitly specified a provider (e.g. 'groq/qwen...' or 'openrouter')
         explicit_provider = _resolve_explicit_provider(

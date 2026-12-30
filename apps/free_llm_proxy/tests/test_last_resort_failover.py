@@ -141,7 +141,7 @@ def test_free_aliases_never_get_a_paid_candidate(monkeypatch):
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "oc_sk_test")
     router = Router()
 
-    for alias in ("free-auto", "free-fast", "auto", "default", ""):
+    for alias in ("free-auto", "free-fast", "default", ""):
         paid = [
             p_id
             for p_id, p_cfg in router.get_candidate_chain(alias)
@@ -154,6 +154,21 @@ def test_free_aliases_never_get_a_paid_candidate(monkeypatch):
 
     chain = [p_id for p_id, _ in router.get_candidate_chain("auto-go")]
     assert "opencode-go" in chain
+
+
+def test_auto_allows_paid_fallback_after_free(monkeypatch):
+    """`auto` is free-first, then the paid allowlist; paid never leads."""
+    from apps.free_llm_proxy.router import Router
+
+    monkeypatch.setenv("OPENCODE_GO_API_KEY", "oc_sk_test")
+    router = Router()
+    chain = router.get_candidate_chain("auto")
+    paid_indexes = [
+        i for i, (_, p_cfg) in enumerate(chain) if p_cfg.get("billing") == "paid"
+    ]
+    assert paid_indexes
+    assert paid_indexes == list(range(paid_indexes[0], len(chain)))
+    assert chain[-1][0] == "opencode-go"
 
 
 # --------------------------------------------------------------------------- #

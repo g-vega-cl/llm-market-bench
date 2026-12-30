@@ -32,7 +32,7 @@ def test_freeai_in_auto_go_and_free_aliases(monkeypatch) -> None:
     monkeypatch.setenv("FREEAI_API_KEY", "fai_test_key")
     router = Router()
 
-    for alias in ("auto-go", "free-auto", "auto"):
+    for alias in ("auto-go", "free-auto", "free-fast"):
         chain = [p[0] for p in router.get_candidate_chain(alias)]
         assert "freeai" in chain, alias
 

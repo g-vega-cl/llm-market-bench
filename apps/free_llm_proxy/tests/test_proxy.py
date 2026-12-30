@@ -184,7 +184,29 @@ def test_models_endpoint(client, monkeypatch):
     model_ids = [m["id"] for m in data["data"]]
     assert "free-auto" in model_ids
     assert "free-fast" in model_ids
+    assert "auto" in model_ids
     assert any("groq/" in m for m in model_ids)
+
+
+def test_models_endpoint_hides_auto_when_allowlist_empty(client, monkeypatch):
+    from apps.free_llm_proxy import config
+    from apps.free_llm_proxy.server import router
+
+    headers = {"Authorization": f"Bearer {config.MASTER_KEY}"}
+    monkeypatch.setattr(router, "_auto_entries", [])
+
+    async def mock_fetch(provider_id, base_url, headers):
+        return ["model-v1"]
+
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models",
+        mock_fetch,
+    )
+
+    resp = client.get("/v1/models", headers=headers)
+    assert resp.status_code == 200
+    model_ids = [m["id"] for m in resp.json()["data"]]
+    assert "auto" not in model_ids
 
 
 def test_audit_db_logging():
@@ -624,6 +646,52 @@ def test_strata_env_disable(monkeypatch):
     assert "strata" not in cfg_data["providers"]
 
 
+def test_auto_forces_gemini_reasoning_on_server_path(client, monkeypatch):
+    """Server path: auto resolves an allowlisted Gemini model and forces max effort."""
+    from apps.free_llm_proxy import config
+    from apps.free_llm_proxy.server import router
+
+    headers = {"Authorization": f"Bearer {config.MASTER_KEY}"}
+
+    gemini_cfg = router.providers["gemini"] | {"api_key": "test_gemini_key"}
+    monkeypatch.setattr(
+        router, "get_candidate_chain", lambda *a, **kw: [("gemini", gemini_cfg)]
+    )
+    captured = {}
+
+    async def mock_fetch(provider_id, base_url, headers, client=None, **kwargs):
+        return ["gemini-3.1-pro-preview"]
+
+    async def mock_execute(provider_cfg, payload, stream=False, client=None):
+        captured["payload"] = dict(payload)
+        return (
+            200,
+            {
+                "choices": [{"message": {"role": "assistant", "content": "ok"}}],
+                "usage": {},
+            },
+            {},
+        )
+
+    monkeypatch.setattr(
+        "apps.free_llm_proxy.server.discovery.fetch_live_models",
+        mock_fetch,
+    )
+    monkeypatch.setattr("apps.free_llm_proxy.server.execute_completion", mock_execute)
+
+    resp = client.post(
+        "/v1/chat/completions",
+        headers=headers,
+        json={"model": "auto", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    assert resp.status_code == 200
+    gemini_models = {
+        e["model"] for e in router._auto_entries if e["provider"] == "gemini"
+    }
+    assert captured["payload"]["model"] in gemini_models
+    assert captured["payload"]["reasoning_effort"] == "high"
+
+
 def test_max_tokens_unclamped_for_strata_and_clamped_for_cloud(client, monkeypatch):
     """Strata keeps a 128k budget; cloud providers clamp to their own ceiling.
 
@@ -1003,7 +1071,6 @@ def test_free_aliases_never_include_opencode_go(monkeypatch):
         "free-auto",
         "free-fast",
         "free-reasoning",
-        "auto",
         "default",
         "",
     ):
@@ -1365,7 +1432,6 @@ def test_paid_provider_without_alias_allowlist_never_enters_auto(monkeypatch):
         "auto-go",
         "free-fast",
         "free-reasoning",
-        "auto",
         "default",
         "",
     ):

@@ -51,7 +51,7 @@ You do **not** need to register or configure keys for these; they are active in 
 * **Env Variable**: Set `FREEAI_API_KEY=...` in `apps/free_llm_proxy/.env`.
 * **Catalog**: The free catalog returned by `/models` — `auto/coding:free`, `auto/chat:free`, `auto/reasoning:free` (128k context), `cheaperinference/*`, and any other free listings; the API is free-only.
 * **Limits**: No per-minute or daily request limits; free routes default to a 16,000 output-token budget including reasoning. Availability varies with demand.
-* **Routing**: Tier 1 free provider; included in `free-auto`, `auto-go`, and the other free aliases.
+* **Routing**: Tier 1 free provider; included in `free-auto` and `auto-go` and the other free aliases. It is not in the selective `auto` allowlist because its max-reasoning metadata is absent.
 
 ---
 
@@ -80,6 +80,24 @@ You do **not** need to register or configure keys for these; they are active in 
 * **Money control is routing**: the `auto_aliases` allowlist in `providers.json` is what keeps this tier out of every free alias. A free alias never gets a paid candidate, so no timeout-keyed flag is involved and none can be misconfigured into spend. Explicit `opencode-go/<model>` requests are deliberate charges and are always served.
 * **Time bound**: a non-streaming pass is capped at `FREE_PASS_DEADLINE_SECONDS` (120s) plus `PAID_PASS_DEADLINE_SECONDS` (45s), re-checked before every dispatch including cascade retries, and only one metered model may be dispatched per request.
 * **Model order inside Go**: plan-included models first (`free_model_patterns`, default `["*free*"]` — `beam-free`, `longcat-2.5-free`, `hy4-flash-free`, `iceman-contributor-free` today), then the single metered `last_resort_model` (`deepseek-v4.1-flash`), then the catalog-resolved model. A retired pin degrades to the catalog-resolved model with a warning rather than a 502.
+
+---
+
+## 5. Selective `auto` allowlist
+
+`auto` is data-driven from `apps/free_llm_proxy/auto_models.json` and
+`AUTO_ALLOWLIST.md`. It is free-first: usable free entries come first, then
+paid OpenCode Go entries only as fallback. An entry must have at least 128k
+context, an explicit max-reasoning level, an effective reasoning budget above
+the 2,048 floor, and no verification warning. Warning-flagged or undersized
+models stay disabled and never enter a chain.
+
+`auto` forces the allowlisted max-reasoning level when the provider declares a
+thinking parameter. Providers without declared thinking support get no injected
+field, so a gateway cannot reject the request on an unknown key. `free-auto`,
+`free-fast`, and `free-reasoning` remain strictly free and are untouched.
+`auto-go` remains the legacy free-first/paid-last provider catalog; it is not
+the selective allowlist.
 
 ---
 

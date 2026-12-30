@@ -403,6 +403,19 @@ async def list_models(
             }
         )
 
+    # The selective auto allowlist advertises its alias only when it has at
+    # least one usable entry; an empty allowlist must fail closed rather
+    # than advertise an alias that will 503 every request.
+    if router.auto_model_ids:
+        model_entries.append(
+            {
+                "id": "auto",
+                "object": "model",
+                "owned_by": "free-llm-proxy",
+                "permission": [],
+            }
+        )
+
     # Include discovered models from active providers
     for p_id, p_cfg in active.items():
         base_url = p_cfg["base_url"]
@@ -802,9 +815,12 @@ async def _chat_completions_impl(
             p_id, p_cfg, raw_body, client_ip, user_agent, request
         )
         payload = {**raw_body, "model": target_model}
+        allowlist_entry = router.auto_entry_for(p_id, target_model, req.model)
         applied_effort = None
         if p_id != "strata":
-            applied_effort = apply_thinking_params(payload, p_cfg, req.model)
+            applied_effort = apply_thinking_params(
+                payload, p_cfg, req.model, allowlist_entry=allowlist_entry
+            )
             apply_output_ceiling(payload, p_cfg)
             apply_request_tags(payload, p_cfg)
 

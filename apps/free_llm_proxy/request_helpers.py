@@ -93,7 +93,10 @@ def _effort_from_reasoning_budget(budget: float) -> str:
 
 
 def apply_thinking_params(
-    payload: dict[str, Any], p_cfg: dict[str, Any], model: str
+    payload: dict[str, Any],
+    p_cfg: dict[str, Any],
+    model: str,
+    allowlist_entry: dict[str, Any] | None = None,
 ) -> str | None:
     """Forwards thinking controls only to providers that declare support for them.
 
@@ -148,6 +151,21 @@ def apply_thinking_params(
         effort = default_effort.strip().lower()
 
     declared = set(p_cfg.get("thinking_params") or [])
+    forced_effort: str | None = None
+    if allowlist_entry is not None:
+        level = allowlist_entry.get("max_reasoning_level")
+        if level in {"max", "xhigh", "thinking"}:
+            if "reasoning_effort" in declared:
+                forced_effort = "high"
+            elif "reasoning" in declared:
+                forced_effort = "max" if level == "thinking" else level
+        elif level in {"low", "medium", "high"}:
+            forced_effort = level
+    if forced_effort is not None:
+        # Auto is max-reasoning by policy: a caller's lower effort must not
+        # downgrade the routed model.
+        effort = forced_effort
+
     applied_effort: str | None = None
     if (
         "reasoning" in declared

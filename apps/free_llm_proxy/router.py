@@ -211,6 +211,43 @@ class Router:
                 return entry
         return None
 
+    def _auto_entry_for_available(
+        self,
+        provider_id: str,
+        available_models: list[str] | None,
+        prompt_tokens: int | None,
+    ) -> str:
+        """Return the first allowlisted entry available for a provider.
+
+        Auto must never fall back to a non-allowlisted model, so this selects
+        directly from the provider's allowlist entries after filtering by
+        context, vision, and the live catalog. When no entry qualifies it
+        returns ``""`` and the caller skips the provider.
+        """
+        entries = self._auto_entries_by_provider.get(provider_id, [])
+        if prompt_tokens is not None:
+            entries = [
+                entry
+                for entry in entries
+                if entry_fits_context(entry, prompt_tokens, self._auto_data)
+            ]
+        if available_models is not None:
+            available = set(available_models)
+            matched = []
+            for entry in entries:
+                model = entry["model"]
+                if model in available or any(
+                    candidate == model
+                    or candidate == f"{provider_id}/{model}"
+                    or candidate.endswith("/" + model)
+                    for candidate in available
+                ):
+                    matched.append(entry)
+            entries = matched
+        if not entries:
+            return ""
+        return entries[0]["model"]
+
     def get_active_providers(self) -> dict[str, dict]:
         """Filters providers to only those with valid credentials or no auth required."""
         active = {}
@@ -355,28 +392,17 @@ class Router:
             return _resolve_strata_model(requested_model, available_models)
 
         p_cfg = self.providers.get(provider_id, {})
+        original_available_models = available_models
         available_models, preferred_patterns = _filter_provider_candidates(
             provider_id, p_cfg, available_models
         )
 
         model_lower = requested_model.strip().lower()
         if model_lower == "auto":
-            entries = self._auto_entries_by_provider.get(provider_id, [])
-            if prompt_tokens is not None:
-                entries = [
-                    entry
-                    for entry in entries
-                    if entry_fits_context(entry, prompt_tokens, self._auto_data)
-                ]
-            if not entries:
-                return ""
-            entry = entries[0]
-            return self._finalize_resolved_model(
+            return self._auto_entry_for_available(
                 provider_id,
-                p_cfg,
-                entry["model"],
-                available_models,
-                preferred_patterns,
+                original_available_models,
+                prompt_tokens,
             )
         if model_lower in self.virtual_aliases:
             patterns = self.virtual_aliases[model_lower]

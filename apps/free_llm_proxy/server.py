@@ -11,6 +11,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from apps.free_llm_proxy import config
+from apps.free_llm_proxy.auto_allowlist import entry_fits_context
 from apps.free_llm_proxy.circuit_breaker import CircuitBreaker
 from apps.free_llm_proxy.client import execute_completion
 from apps.free_llm_proxy.db import AuditDB
@@ -229,6 +230,10 @@ async def _cascade_in_provider(
     result: tuple[int, Any, dict[str, str]],
     *,
     available_models: list[str] | None = None,
+    auto_entries: list[dict] | None = None,
+    prompt_tokens: int | None = None,
+    auto_data: dict | None = None,
+    vision_only: bool = False,
     stream: bool,
     remaining_fn: Callable[[], float],
 ) -> tuple[int, Any, dict[str, str], str, bool]:
@@ -249,7 +254,25 @@ async def _cascade_in_provider(
     best_failure = result
     paid_used = False
     allowed = provider_cfg.get("allowed_model_patterns")
+    auto_models = (
+        {entry["model"] for entry in auto_entries} if auto_entries is not None else None
+    )
     for fallback_model in fallbacks:
+        if auto_models is not None:
+            entry = next(
+                (item for item in auto_entries if item["model"] == fallback_model),
+                None,
+            )
+            if entry is None:
+                continue
+            if (
+                prompt_tokens is not None
+                and auto_data is not None
+                and not entry_fits_context(entry, prompt_tokens, auto_data)
+            ):
+                continue
+            if vision_only and entry.get("vision") is False:
+                continue
         if allowed is not None and not is_allowed_model(fallback_model, allowed):
             continue
         if is_futile_rate_limit(status_code, body_or_gen):
@@ -874,6 +897,14 @@ async def _chat_completions_impl(
             target_model,
             (status_code, body_or_gen, resp_headers),
             available_models=available_models,
+            auto_entries=(
+                router._auto_entries_by_provider.get(p_id, [])
+                if req.model.strip().lower() == "auto"
+                else None
+            ),
+            prompt_tokens=prompt_tokens,
+            auto_data=router._auto_data,
+            vision_only=vision_only,
             stream=req.stream,
             remaining_fn=lambda is_paid=is_paid: _segment_remaining(is_paid),
         )

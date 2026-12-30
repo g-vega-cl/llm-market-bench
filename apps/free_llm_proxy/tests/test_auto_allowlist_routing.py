@@ -86,6 +86,53 @@ def test_auto_drops_provider_when_no_later_entry_fits():
     )
 
 
+def test_auto_returns_empty_when_no_allowlisted_entry_available():
+    router = Router()
+    assert (
+        router.resolve_model_for_provider(
+            "kilo", "auto", ["kilo/not-allowlisted"], prompt_tokens=1000
+        )
+        == ""
+    )
+
+
+def test_auto_uses_allowlisted_model_that_is_in_live_catalog():
+    router = Router()
+    resolved = router.resolve_model_for_provider(
+        "kilo",
+        "auto",
+        ["kilo/upstage/solar-mini-4-5-free"],
+        prompt_tokens=1000,
+    )
+    expected = next(
+        entry
+        for entry in router._auto_entries
+        if entry["provider"] == "kilo"
+        and entry["model"] == "upstage/solar-mini-4-5-free"
+    )
+    assert resolved == expected["model"]
+
+
+def test_auto_picks_allowlisted_gemini_entry_when_first_gemini_is_not_available():
+    router = Router()
+    resolved = router.resolve_model_for_provider(
+        "gemini", "auto", ["gemini/gemini-3.8-flash"], prompt_tokens=1000
+    )
+    assert resolved == "gemini-3.8-flash"
+
+
+def test_auto_does_not_fallback_to_non_allowlisted_gemini_for_large_prompt():
+    router = Router()
+    resolved = router.resolve_model_for_provider(
+        "gemini",
+        "auto",
+        ["gemini/gemini-4-argon"],
+        prompt_tokens=990_000,
+    )
+    assert resolved == "gemini-4-argon"
+    assert resolved != "gemini-flash-latest"
+
+
 def test_resolve_candidate_model_uses_prompt_tokens_for_auto():
     captured = {}
 

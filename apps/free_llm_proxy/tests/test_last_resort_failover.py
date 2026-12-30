@@ -626,3 +626,31 @@ def test_extract_prompt_preview_ignores_non_string_multimodal_text_parts():
         )
         is None
     )
+
+
+def test_auto_cascade_stays_within_allowlist_after_503(client, monkeypatch):
+    """A failed allowlisted model must not fall back to a non-allowlisted one."""
+    _install(
+        monkeypatch,
+        catalog={
+            "nous": [
+                "upstage/solar-mini-4-5:free",
+                "some-other-nous-model:free",
+            ]
+        },
+        chain=[("nous", "nous")],
+    )
+    dispatched = _dispatch(
+        monkeypatch,
+        lambda cfg, payload: (
+            (503, {"error": {"message": "allowlisted model unavailable"}}, {})
+            if payload["model"] == "upstage/solar-mini-4-5:free"
+            else None
+        ),
+    )
+
+    resp = post(client, "auto")
+    assert resp.status_code >= 500
+    assert all(
+        payload["model"] != "some-other-nous-model:free" for _, payload in dispatched
+    )

@@ -660,7 +660,7 @@ def test_auto_forces_gemini_reasoning_on_server_path(client, monkeypatch):
     captured = {}
 
     async def mock_fetch(provider_id, base_url, headers, client=None, **kwargs):
-        return ["gemini-3.1-pro-preview"]
+        return ["gemini-3.8-flash"]
 
     async def mock_execute(provider_cfg, payload, stream=False, client=None):
         captured["payload"] = dict(payload)

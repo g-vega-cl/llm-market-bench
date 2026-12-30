@@ -123,6 +123,22 @@
         "*llama-3.2-90b-vision*"
       ]
     },
+    "freeai": {
+      "name": "FreeAI",
+      "base_url": "https://www.freeai.com/api/v1",
+      "env_key": "FREEAI_API_KEY",
+      "tier": 1,
+      "requires_auth": true,
+      "models_endpoint": "/models",
+      "max_output_tokens": 16384,
+      "allowed_model_patterns": ["*"],
+      "preferred_patterns": [
+        "auto/coding:free",
+        "auto/chat:free",
+        "auto/reasoning:free",
+        "*"
+      ]
+    },
     "strata": {
       "name": "Strata (Local)",
       "base_url": "http://localhost:8080/v1",

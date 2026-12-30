@@ -9,7 +9,7 @@ A high-performance, model-agnostic OpenAI-compatible proxy that unifies free LLM
 - **Single Universal Endpoint**: Connect any OpenAI-compatible chat app, IDE, agent, or script to `http://localhost:8086/v1`.
 - **Dynamic Model-Agnostic Discovery**: Queries live provider `/v1/models` catalogs. No broken model strings when providers release or retire checkpoints.
 - **Smart Tiered Failover**:
-  - **Tier 1 (High Performance)**: Groq (ultra-fast 120B/27B), Gemini (Flash Latest / 3.x Flash), Kilo Code (no key needed), Nous Research (`:free` models).
+  - **Tier 1 (High Performance)**: Groq (ultra-fast 120B/27B), Gemini (Flash Latest / 3.x Flash), Kilo Code (no key needed), Nous Research (`:free` models), FreeAI (`auto/*:free` routes).
   - **Tier 2 (Fallback Pool)**: OpenRouter (17 `:free` models), NVIDIA NIM.
 - **Zero Hardcoded Model IDs**: Relies on dynamic runtime `/models` discovery, official dynamic provider aliases (`gemini-flash-latest`, `openrouter/free`), and virtual model aliases (`free-auto`, `strata-auto`) to insulate clients from model obsolescence.
 - **Circuit Breaker**: On HTTP 429 (rate limit), 5xx downtime, or two consecutive truncated streams, automatically cools down the provider and retries next candidate seamlessly.
@@ -33,6 +33,7 @@ GROQ_API_KEY=gsk_...
 GEMINI_API_KEY_FREE=...
 OPENROUTER_API_KEY=...
 NOUS_RESEARCH_KEY=...
+FREEAI_API_KEY=your-freeai-key
 OPENCODE_GO_API_KEY=oc_sk_...
 ```
 
@@ -140,7 +141,7 @@ proxy therefore clamps to a per-provider ceiling instead of a single global numb
 
 | Knob | Default | Effect |
 | :--- | :--- | :--- |
-| `providers.json` → `max_output_tokens` | gemini/nous/kilo/openrouter/nvidia/opencode-go `65536`, groq `32768`, strata `65536` | Provider's own output/thinking ceiling. The clamp is `min(requested, ceiling)` and only ever lowers a caller's budget. 64k is verified per provider: groq rejects 65536 with HTTP 400, the rest accept it. |
+| `providers.json` → `max_output_tokens` | gemini/nous/kilo/openrouter/nvidia/opencode-go `65536`, groq `32768`, freeai `16384`, strata `65536` | Provider's own output/thinking ceiling. The clamp is `min(requested, ceiling)` and only ever lowers a caller's budget. 64k is verified per provider: groq rejects 65536 with HTTP 400; freeai's 16384 is its free-route budget. |
 | `CLOUD_MAX_OUTPUT_TOKENS` | `65536` | Fallback ceiling for providers that declare none. |
 | `CLOUD_REQUEST_TIMEOUT_SECONDS` | `90.0` | Wall-clock cap per non-Strata attempt; also the httpx read window (`client.build_timeout`), so there is no second hidden cap. Non-streaming only — a streaming response returns its generator as soon as headers arrive. |
 | `FREE_ATTEMPT_TIMEOUT_SECONDS` | `45.0` | Tighter per-attempt cap for free candidates (non-streaming), clamped further by what is left of the free budget. |

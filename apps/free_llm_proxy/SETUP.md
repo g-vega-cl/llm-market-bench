@@ -45,6 +45,14 @@ You do **not** need to register or configure keys for these; they are active in 
 * **Catalog**: Strictly filtered to `:free` models (`qwen/qwen4-max:free`, `tencent/hy4-flash:free`, `meituan/longcat-2.5:free`, `stepfun/step-3.7-flash:free`, `upstage/solar-mini4:free`).
 * **Limits**: ~50 RPM, 2,100 requests/hour.
 
+### FreeAI 🚀
+* **Signup URL**: [freeai.com/settings/api](https://www.freeai.com/settings/api) (sign in through Cheaper Inference; no card).
+* **Generate**: Settings → API → Create token; copy it while it's shown once.
+* **Env Variable**: Set `FREEAI_API_KEY=...` in `apps/free_llm_proxy/.env`.
+* **Catalog**: The free catalog returned by `/models` — `auto/coding:free`, `auto/chat:free`, `auto/reasoning:free` (128k context), `cheaperinference/*`, and any other free listings; the API is free-only.
+* **Limits**: No per-minute or daily request limits; free routes default to a 16,000 output-token budget including reasoning. Availability varies with demand.
+* **Routing**: Tier 1 free provider; included in `free-auto`, `auto-go`, and the other free aliases.
+
 ---
 
 ## 3. Optional Additional Providers to Expand
@@ -81,9 +89,10 @@ Reasoning tokens count against `max_tokens` / `max_completion_tokens` on every
 provider here, so the output ceiling is the thinking ceiling.
 
 * Per-provider ceilings live in `providers.json` → `max_output_tokens`
-  (`gemini` 65536, every other cloud provider 32768 — groq is held at 32768 because
-  its smaller models cap below 65k). `CLOUD_MAX_OUTPUT_TOKENS` (default 32768) is only the fallback for a
-  provider that declares none; Strata is exempt.
+  (`gemini` 65536, `freeai` 16384, every other cloud provider 32768 — groq is held at
+  32768 because its smaller models cap below 65k). `CLOUD_MAX_OUTPUT_TOKENS`
+  (default 32768) is only the fallback for a provider that declares none;
+  Strata is exempt.
 * The clamp is `min(requested, ceiling)` — it never inflates a caller's budget.
 * `CLOUD_REQUEST_TIMEOUT_SECONDS` (default 90) bounds each non-Strata attempt and
   is also the httpx read window (`client.build_timeout`), so there is no second,

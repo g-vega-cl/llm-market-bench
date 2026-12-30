@@ -137,15 +137,10 @@ def test_validate_agent_rules_budget_flags_oversized(tmp_path):
 
 
 def test_core_web_vitals_documented():
-    """Ensure Core Web Vitals (web.dev/articles/vitals) and 3-tier JS loading are codified in rules and wiki."""
-    gemini_text = (REPO_ROOT / "GEMINI.md").read_text()
-    for token in ("Core Web Vitals", "LCP", "INP", "CLS", "2.5", "200", "0.1", "[[concepts/core-web-vitals]]"):
-        assert token in gemini_text, f"GEMINI.md must document Core Web Vitals token: {token}"
-
+    """Ensure Core Web Vitals (web.dev/articles/vitals) and 3-tier JS loading are codified in UI rules and wiki."""
     design_spec_text = (REPO_ROOT / ".agents" / "rules" / "design-spec.md").read_text()
-    assert "[[concepts/core-web-vitals]]" in design_spec_text, (
-        ".agents/rules/design-spec.md must cross-reference [[concepts/core-web-vitals]]"
-    )
+    for token in ("Core Web Vitals", "LCP", "INP", "CLS", "2.5", "200", "0.1", "[[concepts/core-web-vitals]]"):
+        assert token in design_spec_text, f".agents/rules/design-spec.md must document Core Web Vitals token: {token}"
 
     cwv_page = WIKI_DIR / "concepts" / "core-web-vitals.md"
     assert cwv_page.is_file(), "wiki/concepts/core-web-vitals.md must exist"

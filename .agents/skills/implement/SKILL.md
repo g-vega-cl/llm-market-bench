@@ -10,7 +10,7 @@ Use this skill after receiving explicit user approval on an inline chat plan or 
 ## 1. Pre-flight contract check
 
 1. **Ground in QMD first** (`AGENTS.md` Search First): before drafting or approving the plan, query the compiled wiki with `lex` (BM25) over `wiki`, `git-history`, `knowledge-db` via `mcp__qmd__query`, then read the full pages with `mcp__qmd__get`. If the MCP tools are not surfaced, use the Node 24 CLI fallback (`qmd search "..." -c wiki -n 10`). Cite the pages that constrain the work in the plan or `SPEC.md`; a plan citing no prior art is a Red flag, not a shortcut.
-2. **Pre-Plan Alignment Gate (mandatory before `SPEC.md` or code on every feature / ambiguous behavior change)**: Every feature must lock a concrete `Goal`, `Metric`, and `Invariants` before writing `SPEC.md` or touching code. If any of those three is missing or unmeasurable, grill the user with up to **4 numbered text questions** (`(Recommended)` defaults first) and STOP until all three are locked. Present the 4-line Goal Card (`.agents/rules/communication.md`):
+2. **Pre-Plan Alignment Gate (mandatory before `SPEC.md` or code on every feature / ambiguous behavior change)**: Every feature must lock a concrete `Goal`, `Metric`, and `Invariants` before writing `SPEC.md` or touching code. If any of those three is missing or unmeasurable, grill the user with up to **4 numbered text questions** (`(Recommended)` defaults first) and STOP until all three are locked. Present the 4-line Goal Card:
    ```text
    Goal: <one concrete outcome>
    Done when: <checkable metric, score, or test command>

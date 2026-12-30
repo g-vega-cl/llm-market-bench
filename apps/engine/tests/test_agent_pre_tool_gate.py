@@ -84,9 +84,7 @@ def test_grok_loads_shared_rules_and_gate():
     """Grok discovers .grok/rules and runs the shared gate on its own tool names."""
     rules = REPO_ROOT / ".grok" / "rules"
     assert (rules / "design-spec.md").resolve() == (REPO_ROOT / ".agents" / "rules" / "design-spec.md").resolve()
-    assert (rules / "python-execution.md").resolve() == (
-        REPO_ROOT / ".agents" / "rules" / "python-execution.md"
-    ).resolve()
+    assert not (rules / "python-execution.md").exists()
 
     config = json.loads(GROK_HOOK.read_text())
     group = config["hooks"]["PreToolUse"][0]

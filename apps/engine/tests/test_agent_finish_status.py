@@ -383,14 +383,10 @@ const [beforeSettle] = handlers.get('agent_before_settle');
 
 const augmented = beforeStart({{ messageType: 'user', systemPrompt: 'Base prompt' }}, ctx);
 assert.ok(augmented.systemPrompt.includes('READY_TO_SHIP'));
-assert.ok(augmented.systemPrompt.includes('.agents/rules/communication.md'));
-
-const commOnly = beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP' }}, ctx);
-assert.ok(commOnly.systemPrompt.includes('.agents/rules/communication.md'));
-assert.equal((commOnly.systemPrompt.match(/READY_TO_SHIP/g) ?? []).length, 1, 'must not duplicate footer');
+assert.ok(!augmented.systemPrompt.includes('communication.md'));
 
 assert.equal(
-    beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP and .agents/rules/communication.md' }}, ctx),
+    beforeStart({{ messageType: 'user', systemPrompt: 'Has READY_TO_SHIP already' }}, ctx),
     undefined,
 );
 

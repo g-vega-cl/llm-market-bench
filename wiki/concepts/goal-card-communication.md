@@ -5,7 +5,7 @@ category: concept
 
 # Goal Card & Scannable Communication
 
-Agent replies follow `.agents/rules/communication.md` so the user can scan, decide, and approve in seconds. This concept pairs with [[concepts/unslop-editing]] (plain word choice) and [[concepts/agentic-worktree-spine]] (4-layer execution loop).
+Agent replies follow the concise output rules in `AGENTS.md` (answer on line 1, `<= 10` lines default, cap lists at 5), while Goal Cards apply on explicit planning flows (`.agents/skills/implement/SKILL.md`, `/grill-me`). This concept pairs with [[concepts/unslop-editing]] (plain word choice) and [[concepts/agentic-worktree-spine]] (4-layer execution loop).
 
 ## 1. Three-Line Goal Card
 

@@ -140,7 +140,8 @@ ssh "${TARGET_HOST}" "chmod +x ${REMOTE_DIR}/docker/archive/*.sh && for f in ${R
 # Workstation-only sidecar URLs must not land on the edge: strip FIRECRAWL_BASE_URL
 # after the sync so a dead local service cannot look configured to the MiniPC.
 ssh "${TARGET_HOST}" "python3 - <<'PY'
-p = '${REMOTE_DIR}/apps/engine/.env'
+import os
+p = os.path.expanduser('${REMOTE_DIR}/apps/engine/.env')
 lines = open(p).read().splitlines(keepends=True)
 kept = [line for line in lines if not line.startswith('FIRECRAWL_BASE_URL=')]
 print('stripped FIRECRAWL_BASE_URL', len(lines) - len(kept))

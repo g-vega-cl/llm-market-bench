@@ -107,7 +107,7 @@ const shipLoc = {json.dumps(str(SHIP_SKILL_PATH))};
 const shipBase = {json.dumps(str(SHIP_SKILL_PATH.parent))};
 
 // Verify exact Pi <skill> expansion, stripped frontmatter, and optional trailing args.
-assert.ok(prompts[0].startsWith(`<skill name="verify" location="${{verifyLoc}}">\\nReferences are relative to ${{verifyBase}}.\\n\\n# Code verification protocol`));
+assert.ok(prompts[0].startsWith(`<skill name="verify" location="${{verifyLoc}}">\\nReferences are relative to ${{verifyBase}}.\\n\\n# Code Verification Protocol`));
 assert.ok(prompts[0].endsWith('\\n</skill>'));
 assert.ok(!prompts[0].includes('description: Run an exhaustive'), 'frontmatter must be stripped');
 

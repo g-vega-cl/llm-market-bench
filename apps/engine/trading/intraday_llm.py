@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from core.config import logger
+from core.config import AUTO_MODEL, logger
 
 DEFAULT_STRATA_URL = os.getenv("STRATA_BASE_URL", "http://localhost:8080/v1")
 DEFAULT_CHEAP_PROXY_URL = os.getenv("FREE_LLM_PROXY_URL", "https://llm.clvg.uk/v1")
@@ -147,19 +147,20 @@ def truncate_reasoning_trace(trace: str | None, limit: int = MAX_REASONING_TRACE
 
 async def query_multi_tier_llm_raw(
     messages: list[dict[str, str]],
-    strata_url: str = DEFAULT_STRATA_URL,  # Kept for signature compatibility; bypassed for auto-go
+    strata_url: str = DEFAULT_STRATA_URL,  # Kept for signature compatibility; bypassed for auto
     cheap_proxy_url: str = DEFAULT_CHEAP_PROXY_URL,
     fallback_api_key: str | None = None,
     http_client: httpx.AsyncClient | None = None,
     max_tokens: int = 32768,
-    reasoning_budget_tokens: int | None = 12288,  # Unused for auto-go; kept for caller compatibility
+    reasoning_budget_tokens: int | None = 12288,  # Unused for auto; kept for caller compatibility
     strata_timeout: float = 45.0,
     # Must exceed the proxy's per-candidate wall clock (CLOUD_REQUEST_TIMEOUT_SECONDS,
     # default 90s) with room for one failover, or the caller hangs up mid-chain.
     fallback_timeout: float = 200.0,
     purpose: str | None = None,
+    model: str | None = None,
 ) -> dict[str, Any]:
-    """Query free-llm-proxy directly using auto-go and keep the whole message."""
+    """Query free-llm-proxy directly using the auto routing alias and keep the whole message."""
     _ = (strata_url, reasoning_budget_tokens, strata_timeout)
     should_close = False
     if http_client is None:
@@ -170,7 +171,7 @@ async def query_multi_tier_llm_raw(
         try:
             url_proxy = f"{cheap_proxy_url.rstrip('/')}/chat/completions"
             payload: dict[str, Any] = {
-                "model": os.getenv("FREE_PROXY_MODEL", "auto-go"),
+                "model": model if model is not None else os.getenv("FREE_PROXY_MODEL", AUTO_MODEL),
                 "messages": messages,
                 "temperature": 0.3,
                 "max_tokens": max_tokens,
@@ -191,9 +192,11 @@ async def query_multi_tier_llm_raw(
                     "reasoning": str(reasoning),
                     "reasoning_tokens": _extract_reasoning_tokens(data),
                 }
-            logger.warning(f"auto-go proxy returned status {resp.status_code}: {resp.text[:120]}")
+            logger.warning(
+                f"auto routing alias returned status {resp.status_code}: {resp.text[:120]} (purpose={purpose})"
+            )
         except Exception as e:
-            logger.warning("auto-go proxy call failed: %r", e)
+            logger.warning("auto routing alias proxy call failed: %r", e)
 
         return {
             "content": json.dumps(
@@ -224,8 +227,9 @@ async def query_multi_tier_llm(
     strata_timeout: float = 45.0,
     fallback_timeout: float = 200.0,
     purpose: str | None = None,
+    model: str | None = None,
 ) -> str:
-    """Query free-llm-proxy directly using auto-go and return only the content string."""
+    """Query free-llm-proxy directly using the auto routing alias and return only the content string."""
     message = await query_multi_tier_llm_raw(
         messages=messages,
         strata_url=strata_url,
@@ -237,5 +241,6 @@ async def query_multi_tier_llm(
         strata_timeout=strata_timeout,
         fallback_timeout=fallback_timeout,
         purpose=purpose,
+        model=model,
     )
     return str(message.get("content") or "")

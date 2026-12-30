@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from audit.strategy_trust import _fetch_spy_closes, compute_max_drawdown_pct
 from autoresearch.prompt_blocks import AVAILABLE_PROMPT_BLOCKS
 from autoresearch.prompt_store import get_active_variant
-from core.config import AUTO_GO_MODEL
+from core.config import AUTO_MODEL
 from core.db import get_db_client
 from core.llm.clients import close_client, get_auto_go_client
 from core.time_utils import EASTERN_TZ
@@ -80,7 +80,7 @@ class MonthlyCandidate:
 
 
 class SwarmPromptMutation(BaseModel):
-    """Structured prompt mutation returned by the auto-go swarm meta-researcher."""
+    """Structured prompt mutation returned by the auto swarm meta-researcher."""
 
     new_strategy: str = Field(..., min_length=40, description="Updated strategy rules inside the frozen charter.")
     selected_prompt_blocks: list[str] = Field(default_factory=list, description="Up to 3 valid modular block keys.")
@@ -212,7 +212,7 @@ async def _generate_swarm_mutation(
     turns_summary: str,
     respawn: bool,
 ) -> SwarmPromptMutation:
-    """Invoke `auto-go` (`X-Purpose: swarm-autoresearch`) to mutate or respawn a slot's strategy."""
+    """Invoke `auto` (`X-Purpose: swarm-autoresearch`) to mutate or respawn a slot's strategy."""
     valid_blocks = ", ".join(sorted(AVAILABLE_PROMPT_BLOCKS.keys()))
     mode_note = (
         "RESPAWN MODE: This slot was culled after weak performance. Write a fresh strategy from scratch "
@@ -237,7 +237,7 @@ async def _generate_swarm_mutation(
     try:
         client = get_auto_go_client(purpose=SWARM_AUTORESEARCH_PURPOSE)
         resp = await client.chat.completions.create(
-            model=AUTO_GO_MODEL,
+            model=AUTO_MODEL,
             response_model=SwarmPromptMutation,
             messages=[
                 {

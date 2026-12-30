@@ -1,10 +1,11 @@
-"""Hermetic tests for the Phase 1 swarm daily runner (isolation, auto-go purpose, no Alpaca mirror)."""
+"""Hermetic tests for the Phase 1 swarm daily runner (isolation, auto model, no Alpaca mirror)."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from core.config import AUTO_MODEL
 from swarm.roster import PHASE_1_ROSTER, SWARM_COHORT
 from swarm.runner import SWARM_DAILY_PURPOSE, run_swarm_daily
 
@@ -86,7 +87,7 @@ class _RecordingDB:
 
 
 @pytest.mark.asyncio
-async def test_run_swarm_daily_uses_auto_go_skips_alpaca_and_writes_only_swarm_turns():
+async def test_run_swarm_daily_uses_auto_skips_alpaca_and_writes_only_swarm_turns():
     db = _RecordingDB()
     fake_decision = SimpleNamespace(
         signal="BUY",
@@ -138,9 +139,10 @@ async def test_run_swarm_daily_uses_auto_go_skips_alpaca_and_writes_only_swarm_t
     assert results[0]["status"] == "ok"
     assert results[0]["trades_executed"] == 1
 
-    # Verify auto-go provider, X-Purpose header, and skip_reasoning_log=True.
+    # Verify auto model, auto-go provider, X-Purpose header, and skip_reasoning_log=True.
     call_kwargs = analyze_mock.await_args.kwargs
     assert call_kwargs["provider"] == "auto_go"
+    assert call_kwargs["model_name"] == AUTO_MODEL
     assert call_kwargs["purpose"] == SWARM_DAILY_PURPOSE
     assert call_kwargs["owner_id"] == "swarm-exp-momentum"
     assert call_kwargs["skip_reasoning_log"] is True

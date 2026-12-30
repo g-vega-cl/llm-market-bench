@@ -1,7 +1,7 @@
 """Daily execution runner for the Auto-Go Research Swarm (Phase 1: 18 daily portfolios).
 
 Reads today's already-ingested newsletters, consensus memories, macro context, and
-live quotes READ-ONLY, runs each swarm slot through `auto-go` (`X-Purpose: swarm-portfolio`),
+live quotes READ-ONLY, runs each swarm slot through `auto` (`X-Purpose: swarm-portfolio`),
 executes cash-only paper trades with `skip_alpaca_mirror=True`, and records per-slot
 telemetry exclusively in `public.swarm_turns`.
 """
@@ -14,7 +14,7 @@ from typing import Any
 
 from autoresearch.prompt_blocks import render_prompt_blocks
 from autoresearch.prompt_store import get_active_variant
-from core.config import AUTO_GO_MODEL, logger
+from core.config import AUTO_MODEL, logger
 from core.db import get_db_client
 from core.llm.analysis import analyze_with_provider
 from core.llm.prompts import (
@@ -277,7 +277,7 @@ async def _run_single_slot(
         system_prompt, variant_tag = await resolve_slot_prompt(slot, dry_run=dry_run)
         resp = await analyze_with_provider(
             provider="auto_go",
-            model_name=AUTO_GO_MODEL,
+            model_name=AUTO_MODEL,
             chunks=chunks,
             context=rag_context,
             portfolio_context=_format_portfolio_context(portfolio, price_map),
@@ -358,7 +358,7 @@ async def run_swarm_daily(
     owner_filter: str | None = None,
     max_concurrency: int = DEFAULT_MAX_CONCURRENCY,
 ) -> list[dict[str, Any]]:
-    """Run Phase 1 daily multi-stock swarm portfolios on `auto-go`."""
+    """Run Phase 1 daily multi-stock swarm portfolios on `auto`."""
     sb_client = get_db_client()
     slots = [s for s in PHASE_1_ROSTER if not owner_filter or s.owner_id == owner_filter]
     if not slots:

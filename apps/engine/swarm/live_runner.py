@@ -6,7 +6,7 @@ Completely isolated from the public `live-spy-trader` and `live-btc-trader` daem
   if fresh tape is still unavailable.
 - Reads recent `MARKET_MOVING` catalysts from `public.intraday_market_news` read-only.
 - Runs `swarm-live-spy-vwap` during regular US equity hours (9:30 to 16:00 ET Mon-Fri)
-  and `swarm-live-btc-momentum` 24/7 via `auto-go` (`X-Purpose: swarm-live-spy|btc`).
+  and `swarm-live-btc-momentum` 24/7 via `auto` (`X-Purpose: swarm-live-spy|btc`).
 - Executes cash/virtual-short paper legs via `execute_intraday_portfolio_turn(...,
   alpaca_broker=None, reasoning_source="swarm", skip_alpaca_mirror=True)`.
 - Writes telemetry exclusively to `public.swarm_turns` (never touches `market_feeling`).
@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 
-from core.config import ALPACA_API_KEY, ALPACA_SECRET_KEY, logger
+from core.config import ALPACA_API_KEY, ALPACA_SECRET_KEY, AUTO_MODEL, logger
 from core.db import get_db_client
 from core.time_utils import EASTERN_TZ
 from swarm.prompt_store import (
@@ -296,6 +296,7 @@ async def run_swarm_live_step(
                 http_client=http_client,
                 cheap_proxy_url=cheap_proxy_url,
                 purpose=purpose_for_live_lane(slot.lane),
+                model=AUTO_MODEL,
             ),
             timeout=TRADER_LLM_TIMEOUT_SECONDS,
         )

@@ -1,4 +1,4 @@
-"""Hermetic unit tests for 24/7 dual BTC live trader (auto-go + Jev) and BTC SSE channel."""
+"""Hermetic unit tests for 24/7 dual BTC live trader (auto + Jev) and BTC SSE channel."""
 
 from __future__ import annotations
 
@@ -158,7 +158,7 @@ async def test_execute_live_btc_step_runs_auto_go_and_jev_dual_portfolios():
                 "reasoning": "Tape rising cleanly.",
                 "reasoning_tokens": 42,
             },
-        ),
+        ) as llm_mock,
         patch(
             "trading.live_btc_agent.classify_btc_with_jev",
             new_callable=AsyncMock,
@@ -185,6 +185,10 @@ async def test_execute_live_btc_step_runs_auto_go_and_jev_dual_portfolios():
     assert len(feeling_inserts) == 2
     assert {row["owner_id"] for row in feeling_inserts} == {"live-btc-trader", "live-btc-jev"}
     assert all(row["ticker"] == BTC_TICKER for row in feeling_inserts)
+    llm_mock.assert_awaited_once()
+    assert llm_mock.await_args.kwargs["model"] == "auto"
+    auto_feeling = next(row for row in feeling_inserts if row["owner_id"] == "live-btc-trader")
+    assert auto_feeling["model_used"] == "auto"
 
 
 @pytest.mark.asyncio

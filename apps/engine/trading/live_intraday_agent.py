@@ -11,6 +11,7 @@ import httpx
 
 from analysis.intraday_news_aggregator import aggregate_intraday_news
 from core.config import (
+    AUTO_MODEL,
     FMP_API_KEY,
     MASSIVE_API_KEY,
     logger,
@@ -251,6 +252,7 @@ async def execute_intraday_agent_step(
                 cheap_proxy_url=cheap_proxy_url,
                 http_client=http_client,
                 purpose="live-spy-trader",
+                model=AUTO_MODEL,
             ),
             timeout=llm_timeout_seconds,
         )
@@ -332,7 +334,7 @@ async def execute_intraday_agent_step(
             "primary_concern": f"RSI: {technicals['rsi_14']} | Trend: {technicals['trend']}",
             "secondary_concern": f"VWAP: ${technicals['vwap']:.2f}",
             "trades_summary": trades_payload,
-            "model_used": os.getenv("FREE_PROXY_MODEL", "auto-go"),
+            "model_used": os.getenv("FREE_PROXY_MODEL", AUTO_MODEL),
         }
         effective_summary = news_summary or get_latest_news_synthesis()
         if effective_summary:

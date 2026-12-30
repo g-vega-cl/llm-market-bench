@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from core.config import logger
+from core.config import AUTO_MODEL, logger
 from trading.live_intraday_agent import calculate_technical_snapshot
 
 DEFAULT_STREAM_TICKER = "SPY"
@@ -263,7 +263,7 @@ async def seed_broadcaster_from_db(
                 "thought": row.get("why_explanation") or summary.get("thought") or "",
                 "marketDirection": row.get("market_direction") or "NEUTRAL",
                 "sentimentLabel": row.get("sentiment_label") or "Active Surveillance",
-                "modelUsed": row.get("model_used") or "auto-go",
+                "modelUsed": row.get("model_used") or AUTO_MODEL,
                 "lastUpdated": row.get("created_at"),
                 "technicals": summary.get("technicals")
                 or broadcaster._ensure_channel(norm_ticker)["latest_technicals"],

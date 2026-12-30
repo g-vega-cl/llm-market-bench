@@ -17,7 +17,7 @@ Loaded progressively when working inside `apps/engine/` or backend workflows.
   3. `apps/engine/autoresearch/program.md`
   4. `apps/engine/tests/test_tools_consistency.py`
 - **Autoresearch Owns Prompt Evolution**: Keep prompt mutations inside the Autoresearcher loop (`PromptResearchResult`) and `apps/engine/autoresearch/prompt_blocks.py` so benchmark baselines stay reproducible. Deterministic editorial utilities (`cleaner.py`, `newsletter_generator.py`) may use direct prompts via `auto-go` (`[[concepts/auto-go-utility-llm]]`).
-- **Hermetic Local Autoresearch (Strata deprecated)**: Strata is deprecated; active inference runs on `auto-go` / free proxy. `apps/engine/autoresearch/evaluator.py` and `apps/engine/local_autoresearch/single_prompt_ratchet.py` are Red-Line files: leave them unchanged during routine tasks without explicit user approval because they guard benchmark scoring.
+- **Hermetic Local Autoresearch (Strata deprecated)**: Strata is deprecated; active inference runs on `auto` / free proxy. `apps/engine/autoresearch/evaluator.py` and `apps/engine/local_autoresearch/single_prompt_ratchet.py` are Red-Line files: leave them unchanged during routine tasks without explicit user approval because they guard benchmark scoring.
 
 ## Financial, Timezone & API Invariants
 

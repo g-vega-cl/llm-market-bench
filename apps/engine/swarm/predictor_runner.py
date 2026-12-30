@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from core.config import AUTO_GO_MODEL, logger
+from core.config import AUTO_MODEL, logger
 from core.db import get_db_client
 from core.llm.clients import close_client, get_auto_go_client
 from core.macro_tracker import get_global_macro_context
@@ -162,7 +162,7 @@ async def _call_predictor_llm(
     try:
         client = get_auto_go_client(purpose=SWARM_PREDICTOR_PURPOSE)
         return await client.chat.completions.create(
-            model=AUTO_GO_MODEL,
+            model=AUTO_MODEL,
             response_model=response_model,
             messages=[
                 {"role": "system", "content": system_prompt},
@@ -347,7 +347,7 @@ async def run_swarm_predictions(
     force: bool = False,
     max_concurrency: int = 4,
 ) -> list[dict[str, Any]]:
-    """Run pre-market `auto-go` predictions for all active Phase 2 predictor slots."""
+    """Run pre-market `auto` predictions for all active Phase 2 predictor slots."""
     sb = get_db_client()
     t_date = target_date or datetime.now(EASTERN_TZ).date()
     if not force and not _is_trading_day(t_date):

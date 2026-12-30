@@ -14,6 +14,7 @@ from core.config import (
     ALPACA_API_KEY,
     ALPACA_ENABLED,
     ALPACA_SECRET_KEY,
+    AUTO_MODEL,
     logger,
 )
 from core.db import get_db_client
@@ -215,7 +216,7 @@ async def run_btc_agent_loop(
                                 if result.get("action") == "SELL"
                                 else "NEUTRAL"
                             ),
-                            "modelUsed": os.getenv("FREE_PROXY_MODEL", "auto-go"),
+                            "modelUsed": os.getenv("FREE_PROXY_MODEL", AUTO_MODEL),
                             "technicals": result.get("technicals"),
                             "portfolio": result.get("portfolio"),
                             "jevStance": result.get("jev_stance"),
@@ -446,7 +447,7 @@ async def run_loop(
     logger.info(
         f"Starting Live SPY Trader Daemon (ticker={ticker}, interval={interval_seconds}s, tape_interval={tape_interval_seconds}s, 24/7={continuous_24_7})"
     )
-    logger.info(f"LLM Inference: {cheap_proxy_url} (model={os.getenv('FREE_PROXY_MODEL', 'auto-go')})")
+    logger.info(f"LLM Inference: {cheap_proxy_url} (model={os.getenv('FREE_PROXY_MODEL', AUTO_MODEL)})")
 
     data_client, broker, sb_client = _create_clients()
     crypto_data_client = _create_crypto_data_client()

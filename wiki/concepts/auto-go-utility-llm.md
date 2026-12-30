@@ -74,17 +74,17 @@ Every migrated call site closes its client in a `finally` block via `close_clien
 
 ## What Stays on Direct Provider Clients
 
-The auto-go migration is deliberately scoped to utility flows. Unchanged:
+The auto-go migration remains scoped to utility flows. The live trader and swarm now use the `auto` routing alias; only audience QA and deterministic utilities stay on auto-go. Unchanged:
 
 - **Trading analysis agents, verifier, and predictors** — DeepSeek, Anthropic, Gemini, OpenAI Luna, and MiniMax keep their dedicated clients, thinking-mode contracts, and tool loops (see [[concepts/thinking-agents]] and [[concepts/agents]]).
 - **`apps/engine/core/llm/policy_lookup.py`** — stays on the Google GenAI SDK because it depends on Gemini's built-in Google Search grounding tool, which the proxy cannot provide.
 - **Vector embeddings** — Gemini embedding calls are unrelated to chat completions.
 
-## Live Trader: Single-Tier Auto-Go Routing
+## Live Trader: Single-Tier Auto Routing
 
-`query_multi_tier_llm` in `apps/engine/trading/live_intraday_agent.py` no longer cascades through local Strata first. It posts directly to `{FREE_LLM_PROXY_URL}/chat/completions` with `model = FREE_PROXY_MODEL` (default `auto-go`), a `purpose` argument threaded into the `X-Purpose` header (`live-spy-trader`, `homepage-audience-qa`, `homepage-news-synthesis`), and an optional `Authorization: Bearer <master key>`. This removes GPU contention between the 24/7 daemon and local autoresearch runs.
+`query_multi_tier_llm` in `apps/engine/trading/live_intraday_agent.py` no longer cascades through local Strata first. It posts directly to `{FREE_LLM_PROXY_URL}/chat/completions` with `model = AUTO_MODEL` (the proxy's `auto` alias), a `purpose` argument threaded into the `X-Purpose` header (`live-spy-trader`, `homepage-audience-qa`, `homepage-news-synthesis`), and an optional `Authorization: Bearer <master key>`. This removes GPU contention between the 24/7 daemon and local autoresearch runs.
 
-Legacy `strata_url`, `reasoning_budget_tokens`, and `strata_timeout` parameters remain in the signature for caller compatibility and are explicitly ignored. The `market_feeling.model_used` field now records the resolved `FREE_PROXY_MODEL` instead of the old `"Strata / Cheap-LLM-Cascade"` label. `docker/archive/docker-compose.secondary.yml` likewise defaults `FREE_PROXY_MODEL` to `auto-go` instead of `auto-strata`. See [[entities/live-agent-trader]] and [[entities/secondary-minipc-edge]].
+Legacy `strata_url`, `reasoning_budget_tokens`, and `strata_timeout` parameters remain in the signature for caller compatibility and are explicitly ignored. The `market_feeling.model_used` field records the resolved `FREE_PROXY_MODEL` instead of the old `"Strata / Cheap-LLM-Cascade"` label; `docker/archive/docker-compose.secondary.yml` now defaults `FREE_PROXY_MODEL` to `auto` instead of `auto-go`. The audience explainer and deterministic utilities explicitly pass `AUTO_GO_MODEL`; see [[entities/live-agent-trader]] and [[entities/secondary-minipc-edge]].
 
 Reasoning tokens are billed inside `max_tokens`, so the auto-go budget is the thinking budget. `query_multi_tier_llm` now defaults to `max_tokens=32768` (the trading turn and the conversational explainer both use it) because the previous `16384` sat exactly on the proxy's global clamp and truncated chain-of-thought-heavy answers before the visible decision was emitted. Utility flows keep deliberately terse budgets — the news synthesizer still passes `4096` — because they want short answers, not deep thinking. On the proxy side the clamp is now per-provider (`max_output_tokens` in `providers.json`), so a raised caller budget is no longer silently rewritten to a single global ceiling. See [[entities/free-llm-proxy]].
 

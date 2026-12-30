@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from core.config import logger
+from core.config import AUTO_GO_MODEL, logger
 from trading.intraday_portfolio import LIVE_TRADER_OWNER_ID
 from trading.live_intraday_agent import (
     DEFAULT_CHEAP_PROXY_URL,
@@ -536,6 +536,7 @@ async def answer_audience_question(
         max_tokens=EXPLAINER_MAX_TOKENS,
         reasoning_budget_tokens=EXPLAINER_REASONING_BUDGET,
         purpose="homepage-audience-qa",
+        model=AUTO_GO_MODEL,
     )
     trimmed = response.strip() if response else ""
     if is_llm_outage_fallback(trimmed):

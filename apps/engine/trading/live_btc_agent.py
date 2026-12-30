@@ -1,4 +1,4 @@
-"""24/7 live intraday Bitcoin trader running dual auto-go + Jev portfolios."""
+"""24/7 live intraday Bitcoin trader running dual auto + Jev portfolios."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import httpx
 
 from analysis.intraday_news_aggregator import aggregate_crypto_news
 from core.config import (
+    AUTO_MODEL,
     FMP_API_KEY,
     JEV_MODEL,
     MASSIVE_API_KEY,
@@ -256,7 +257,7 @@ async def execute_live_btc_step(
     news_stage_timeout_seconds: float = NEWS_STAGE_TIMEOUT_SECONDS,
     llm_timeout_seconds: float = TRADER_LLM_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
-    """Execute one 5-minute 24/7 BTC/USD turn for both live-btc-trader (auto-go) and live-btc-jev (Jev)."""
+    """Execute one 5-minute 24/7 BTC/USD turn for both live-btc-trader (auto) and live-btc-jev (Jev)."""
     sb = sb_client or get_db_client()
     stage_timings_ms: dict[str, int] = {}
     turn_started = time.monotonic()
@@ -334,7 +335,7 @@ async def execute_live_btc_step(
         "headlines": [sanitize_prompt_field(n.get("headline")) for n in news_items[:5]],
     }
 
-    async def _run_auto_go() -> dict[str, Any]:
+    async def _run_auto() -> dict[str, Any]:
         try:
             return await asyncio.wait_for(
                 query_multi_tier_llm_raw(
@@ -346,16 +347,17 @@ async def execute_live_btc_step(
                     cheap_proxy_url=cheap_proxy_url,
                     http_client=http_client,
                     purpose="live-btc-trader",
+                    model=AUTO_MODEL,
                 ),
                 timeout=llm_timeout_seconds,
             )
         except TimeoutError:
-            logger.warning("BTC auto-go LLM call exceeded %.0fs; defaulting to HOLD", llm_timeout_seconds)
+            logger.warning("BTC auto routing alias LLM call exceeded %.0fs; defaulting to HOLD", llm_timeout_seconds)
             return {}
 
     started = time.monotonic()
     llm_message, jev_decision = await asyncio.gather(
-        _run_auto_go(),
+        _run_auto(),
         classify_btc_with_jev(jev_state, http_client=http_client, criteria=jev_criteria),
     )
     _mark("llm_ms", started)
@@ -461,7 +463,7 @@ async def execute_live_btc_step(
                 "primary_concern": f"RSI: {technicals['rsi_14']} | Trend: {technicals['trend']}",
                 "secondary_concern": f"VWAP: ${technicals['vwap']:,.2f}",
                 "trades_summary": auto_payload,
-                "model_used": os.getenv("FREE_PROXY_MODEL", "auto-go"),
+                "model_used": os.getenv("FREE_PROXY_MODEL", AUTO_MODEL),
             }
         ).execute()
         sb.table("market_feeling").insert(

@@ -62,7 +62,7 @@ def test_calculate_technical_snapshot():
 
 
 @pytest.mark.asyncio
-async def test_query_multi_tier_llm_calls_auto_go_directly_without_strata():
+async def test_query_multi_tier_llm_calls_auto_directly_without_strata():
     mock_http = AsyncMock()
     mock_resp = MagicMock()
     mock_resp.status_code = 200
@@ -99,20 +99,20 @@ async def test_query_multi_tier_llm_calls_auto_go_directly_without_strata():
     data = json.loads(result)
     assert data["action"] == "BUY"
     assert data["conviction"] == 85
-    # Must bypass Strata completely and hit free-llm-proxy directly with auto-go
+    # Must bypass Strata completely and hit free-llm-proxy directly with auto
     assert len(mock_http.post.call_args_list) == 1
     call_url = mock_http.post.call_args_list[0][0][0]
     call_kwargs = mock_http.post.call_args_list[0][1]
     assert "llm.clvg.uk" in call_url
     assert "localhost:8080" not in call_url
-    assert call_kwargs["json"]["model"] == "auto-go"
+    assert call_kwargs["json"]["model"] == "auto"
     assert "reasoning_budget_tokens" not in call_kwargs["json"]
     assert call_kwargs["headers"]["Authorization"] == "Bearer test-explicit-key"
     assert call_kwargs["headers"]["X-Purpose"] == "live-spy-trader"
 
 
 @pytest.mark.asyncio
-async def test_query_multi_tier_llm_returns_neutral_hold_when_auto_go_fails():
+async def test_query_multi_tier_llm_returns_neutral_hold_when_auto_fails():
     mock_http = AsyncMock()
     resp = MagicMock()
     resp.status_code = 503
@@ -137,7 +137,7 @@ async def test_query_multi_tier_llm_returns_neutral_hold_when_auto_go_fails():
 
 @pytest.mark.asyncio
 async def test_query_multi_tier_llm_without_master_key_hermetic():
-    """Verify auto-go executes cleanly when no master key is configured (e.g. Clean CI runner)."""
+    """Verify auto executes cleanly when no master key is configured (e.g. Clean CI runner)."""
     mock_http = AsyncMock()
     resp = MagicMock()
     resp.status_code = 200
@@ -175,7 +175,7 @@ async def test_query_multi_tier_llm_without_master_key_hermetic():
     proxy_call = mock_http.post.call_args_list[0]
     headers = proxy_call.kwargs.get("headers", {})
     assert "Authorization" not in headers
-    assert proxy_call.kwargs["json"]["model"] == "auto-go"
+    assert proxy_call.kwargs["json"]["model"] == "auto"
 
 
 @pytest.mark.asyncio
@@ -382,6 +382,7 @@ async def test_execute_intraday_agent_step_persists_reasoning_trace():
     assert rpc_params["p_reason"] == "Scaling in long."
 
     assert feeling_payloads, "expected the turn to be written to market_feeling"
+    assert feeling_payloads[0]["model_used"] == "auto"
     summary = feeling_payloads[0]["trades_summary"]
     assert summary["reasoning_trace"] == trace
     assert summary["reasoning_tokens"] == 412

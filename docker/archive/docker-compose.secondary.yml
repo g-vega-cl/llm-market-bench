@@ -122,7 +122,7 @@ services:
     environment:
       STRATA_BASE_URL: ${STRATA_BASE_URL:-http://primary-workstation:3001/strata/v1}
       FREE_LLM_PROXY_URL: https://llm.clvg.uk/v1
-      FREE_PROXY_MODEL: ${FREE_PROXY_MODEL:-auto-go}
+      FREE_PROXY_MODEL: ${FREE_PROXY_MODEL:-auto}
       # Code default is the host XDG dir, absent in the image; the volume is mounted here.
       SQLITE_DB_PATH: /app/apps/free_llm_proxy/data/free_llm_proxy.db
     # Shared SQLite call log: the engine writes the same call_logs table the proxy owns,

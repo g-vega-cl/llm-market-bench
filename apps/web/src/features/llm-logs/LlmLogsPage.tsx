@@ -235,7 +235,7 @@ export function LlmLogsPage({
     const pageSize = filter.limit ?? 50;
     const pageOffset = loadedOffset ?? filter.offset ?? 0;
     const aliasAudit = useMemo(
-        () => buildAliasAudit(data?.logs ?? [], { windowMinutes: 15 }),
+        () => buildAliasAudit(data?.logs ?? [], { windowMinutes: 5 }),
         [data?.logs],
     );
     const rangeStart = data && data.logs.length > 0 ? pageOffset + 1 : 0;

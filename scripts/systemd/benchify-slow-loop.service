@@ -1,0 +1,9 @@
+[Unit]
+Description=Benchify Nightly Slow Loop (1 Green-lane hygiene worktree)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Code/llm-market-bench
+ExecStart=%h/Documents/Code/llm-market-bench/apps/engine/.venv/bin/python3 %h/Documents/Code/llm-market-bench/scripts/nightly_slow_loop.py --limit 1 --run
+Nice=10

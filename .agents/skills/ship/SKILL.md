@@ -6,105 +6,36 @@ disable-model-invocation: true
 
 # Ship (Verified Release & Edge Deploy Gate)
 
-This skill is manual-only (`disable-model-invocation: true`). Run it only when the user explicitly invokes `/ship` to land a verified worktree branch.
+Manual-only (`disable-model-invocation: true`). Run only when the user invokes `/ship`.
 
-## 0. Precondition: inspect the worktree before landing
+## 1. Preflight (deterministic router)
 
-Read and quote four facts before touching the gate:
+Run `scripts/ship_preflight.py` first instead of manually parsing git/deploy rules:
 
 ```bash
-git -C .worktrees/<slug> log --oneline main..HEAD
-git -C .worktrees/<slug> rev-list --left-right --count origin/main...HEAD
-git -C .worktrees/<slug> status --short
-ls specs/<slug>/ 2>/dev/null; git worktree list
+git fetch origin main
+./apps/engine/.venv/bin/python3 scripts/ship_preflight.py --cwd <worktree-or-repo>
 ```
 
-- Verified uncommitted changes in a task worktree with an approved spec or chat plan are normal (`AGENTS.md` forbids committing before `/ship`): stage only task-owned paths, run the commit-time gates, and commit cleanly before pushing.
-- If a worktree has dirty edits with no spec, no verification run, and no reviewer verdict (or belongs to another active session), do not commit blindly. Report the paths and ask which changes to land.
-- A directory under `.worktrees/` with no `.git` file that is absent from `git worktree list` is stale leftover debris, not a ship target.
+The script reports branch divergence, staged vs. unstaged paths, Green/Red blast-radius lane, Red-Line paths, required `verify.sh` target, MiniPC deploy/PostgREST `PGRST205` flags, and any dirty rsync collisions.
 
-## 1. Pre-ship verification gate
+## 2. Pre-ship gates, quarantine & compound
 
-1. Confirm `./.agents/skills/verify/scripts/verify.sh` (or targeted `--engine`/`--web` suites plus strict `wiki_lint.py`) is green on the final diff and the Tier 7 cold-context reviewer (1 default, max 2 for high-stakes diffs per `.agents/skills/verify/SKILL.md`) has finished with **0 open `BLOCKING` findings** (`WARN` with only `NON-BLOCKING` or `OUT-OF-SCOPE` items is shippable). Never commit or push while a cold reviewer is still running.
-   - **Docs/wiki-only diff**: when every changed path is under `wiki/` (or is a `.md` outside `apps/`), the gate is strict `wiki_lint.py` plus the commit hooks — engine/web suites measure nothing here, and step 3's MiniPC deploy is skipped. Name the skipped gates in the report instead of leaving them unexplained.
-   - `verify.sh --fast` runs wiki_lint, ruff and biome only — it skips pytest completely. Use `--engine` for the engine plus `apps/free_llm_proxy` suites; a proxy-only change signed off with `--fast` is unverified.
-   - Format before gating: run the engine venv's `ruff format` over every Python file the diff touches. `verify.sh` runs `ruff format --check` as well as `ruff check`, so line-length churn left by a patch fails the gate *after* the tests pass, and the failure names files rather than the rule.
-   - Ask the cold reviewer to leave its reproduction probes (e.g. under `.scratch/`) and re-run them after the fixes; they are the acceptance evidence for each `BLOCKING` finding, and a hand-rolled probe catches what the repo suite does not assert.
-   - Hand cold reviewers the live working tree or fresh `git diff` (including untracked files), never a stale exported patch file. When task files are staged, `git diff HEAD > .scratch/review.diff` covers added files in one command; a failed Round 1 is fixed (BLOCKING only) and Round 2 continues the same reviewer subagent(s) on the updated diff path (see verify skill).
-   - Stage the task paths — new files included — before running the gate: `verify.sh` derives its red-line scan and diff footprint from `git diff BASE_REF`, and an untracked new migration or component is invisible to both until `git add`ed.
-   - A fresh task worktree has no `node_modules`: run `pnpm install --frozen-lockfile` inside it before `vitest`, `tsc`, or `biome`; editor "Cannot find module" diagnostics in a new worktree are just that missing install.
-   - When a cold reviewer returns PASS with only NON-BLOCKING findings and you fix them, the reviewed diff is now stale: amend the single feature commit, then re-run `verify.sh` and quote that final run — never the pre-fix green.
-   - Red-Line paths (`gate_policies.py`, `db/migrations/*.sql`, `.github/workflows/*`) abort the gate and pre-commit hook: use `ALLOW_REDLINE_EDIT=1` on both only after explicit user sign-off, and disclose it (`references/commit-and-hook-gates.md`).
-   - Pre-existing failures on untouched `main` are baseline debt, not regressions; reproduce and isolate them (or land a small prerequisite `fix(...)` commit if the hook blocks) per `references/commit-and-hook-gates.md`.
-   - Never symlink or copy `.env` into a worktree (blocked by the secret-protection gate). Use `scripts/run_spec_in_worktree.py` when an acceptance script needs main-checkout credentials in-process.
-   - Before cutting a final diff or landing, check `git fetch origin main && git log --oneline main..origin/main`. If `main` moved, rebase onto `origin/main` and re-verify before pushing.
-2. **Quarantine `OUT-OF-SCOPE` items**: If the Finish Gate reported sanity-checked `OUT-OF-SCOPE` items (max 3), append each as one `[UNVERIFIED]` bullet to `wiki/entities/triage-inbox.md` (`- [ ] [UNVERIFIED] path:line - <1-sentence claim> (noticed <YYYY-MM-DD> during <branch>; not yet reproduced)`). Keep `ROADMAP.md` product-focused.
-3. **Compound**: When this branch uncovered an agent blind spot, update the relevant skill or hook and lock in a regression test (or Layer 4 check in `apps/engine/agent_trace_eval.py`) instead of bloating `AGENTS.md` (which has a hard 5,000-byte cap in `tests/test_agentic_context_layout.py`). Fold durable architectural lessons, invariants, or negative-knowledge findings from `specs/<slug>/PROGRESS.md` into `wiki/`, update any broken code references caused by deletions (`grep -rln '<deleted/path>' wiki/`), and run `apps/engine/wiki_lint.py`. A deletion note must not backtick the removed path: `wiki_lint.py` reports `[broken-code-ref] <path> does not exist on disk`, so name the deleted module in plain prose and keep backticks only for paths that still exist. Keep every `SKILL.md` under 16,000 bytes; move detailed checklists into `references/*.md`.
-4. Remove ephemeral `specs/<slug>/PROGRESS.md` and `.scratch/qa/` artifacts after compounding, stage only task files (`specs/<slug>/SPEC.md` stays committed with the branch), and create atomic Conventional Commits (`feat`/`fix`/`perf`/`refactor` require a body `>= 15` chars per `apps/engine/commit_msg_lint.py`). Write commit messages to a branch-scoped temp file (`mktemp /tmp/ship-msg-XXXXXX.txt`) rather than a shared fixed path, then verify `git status --short` is clean and `git log --oneline -1` shows your subject. When `git rm` staged deletions and a doc edit made afterwards stayed unstaged, `git diff --stat` looks right but a plain `git commit` lands only the deletions — check the staged/unstaged column and stage the doc file first.
-5. Inspect `git log main..HEAD --oneline` and `git diff --stat main...HEAD` to confirm only intended files changed. See `references/commit-and-hook-gates.md` for commit-time hook nuances.
+1. Confirm the recommended `verify.sh` target (plus strict `apps/engine/wiki_lint.py`) passed on the final staged diff, and any Red-lane cold reviewer finished with **0 open `BLOCKING` findings**. Never commit or push while a cold reviewer is running.
+2. **Quarantine `OUT-OF-SCOPE`**: Append sanity-checked `OUT-OF-SCOPE` items (max 3) to `wiki/entities/triage-inbox.md` as `[UNVERIFIED]` bullets.
+3. **Compound**: Fold durable lessons from `specs/<slug>/PROGRESS.md` into skills, regression tests, or `wiki/` (not `AGENTS.md`), fix broken code refs (`apps/engine/wiki_lint.py`), and delete ephemeral `PROGRESS.md` and `.scratch/qa/`.
+4. Stage only task files (`git add -- <paths>`, keeping `specs/<slug>/SPEC.md` committed with the branch), write an atomic Conventional Commit message (`feat`/`fix`/`perf`/`refactor` require a body `>= 15` chars) to a temp file (`mktemp /tmp/ship-msg-XXXXXX.txt`), and commit (`ALLOW_REDLINE_EDIT=1` only with explicit user sign-off; disclose it).
 
-## 2. Land onto `main` or open a PR
+## 3. Land & deploy
 
-- **Standard solo fast-forward (default unless user asked for a PR)**:
-  ```bash
-  git fetch origin main
-  git rebase origin/main
-  git push origin HEAD:main
-  ```
-  - Pushing web/package changes queues `docker/archive/watch_web_deploy.sh` via the user timer (`benchify-web-deploy.service`); wait for `~/.config/benchify/last-web-deploy` to flip `<sha> ok` after both primary and MiniPC builds finish, then verify `APP_COMMIT` and SSR HTML counts (`references/web-rollout-details.md`).
-  - **A turn opened by a background cold reviewer's result is unattended: `git push origin HEAD:main` is refused** (`BLOCKED: … started by a background delegation's result`). Commit in that turn, report `READY_TO_SHIP`, and push only in the next user-present turn — a bare "push" is approval enough; never raise `approvals.unattended_mode` to route around it.
-  - Fast-forward the main checkout (`git -C "$(git worktree list --porcelain | awk 'NR==1{print $2}')" pull --ff-only origin main`) when it is clean. Never reset, rebase, or stage unrelated edits or commits made by another session in the main checkout; report any divergence plainly. If the divergence is a concurrent session's uncommitted edits to paths your branch also changes (often the same skill or wiki docs), drop your duplicate doc hunks after saving them to `.scratch/`, commit only the disjoint paths, and fast-forward — the main checkout is what the host cron and deployer read, so a stale HEAD there means the fix is not live. See rule 19 in the `shared-worktree-concurrency` skill.
-  - **Buildx cache corruption recovery**: if the deploy build fails on `COPY --from=builder` with `failed to calculate checksum of ref … not found` after the builder stage succeeded, the Docker buildx cache is corrupt and watcher retries reuse it. Run one no-cache build from the deploy checkout (compose `up` rejects `--no-cache`; split `build --no-cache` + `up`), verify both hosts, and correct `last-web-deploy`. Recipe: `references/web-deploy-recovery.md`. Do not wait on `docker builder prune -af` as an in-session fix — it can block for many minutes.
-- **Pull request path (when requested or for Red-Line review)**:
-  ```bash
-  git push -u origin "$(git branch --show-current)"
-  gh pr create --fill
-  ```
+- **Solo fast-forward (default)**: `git rebase origin/main && git push origin HEAD:main`, then fast-forward the clean main checkout (`git pull --ff-only origin main`). If PR requested: `git push -u origin "$(git branch --show-current)" && gh pr create --fill`.
+- **MiniPC & PostgREST (`PGRST205` guard)**: Only if `ship_preflight.py` flags `MiniPC: REQUIRED`, verify SSH (`ssh -o BatchMode=yes cv-minipc@minipc true`), apply SQL migrations to `market-bench-archive-db` with `ON_ERROR_STOP=1`, run `./docker/archive/deploy_secondary.sh cv-minipc@minipc`, and probe `200 OK` (zero `PGRST205`) on `https://benchify-archive-db.clvg.uk`. Otherwise skip deploy and state why.
+- **Worktree cleanup**: Once pushed (`git log --oneline -1 origin/main`), prune with `git worktree remove --force .worktrees/<slug> && git worktree prune && git branch -d feat/<slug>`.
 
-## 3. MiniPC edge & PostgREST replica parity (`PGRST205` guard)
-
-Check `git diff --name-only origin/main~1 origin/main` (or the branch diff) for `db/migrations/`, `apps/free_llm_proxy/`, `apps/engine/trading/`, `apps/engine/execution/`, or `docker/archive/`. If none run on the MiniPC, skip the deploy and say so.
-
-Otherwise:
-1. Check where the changed code runs (`pipeline/` runs in GitHub Actions from `origin/main`; `core/llm/` runs there too but is also imported inside `market-bench-live-spy-trader` for sentiment, so a client change reaches the edge only at the next `deploy_secondary.sh` — name that lag when the fix is meant to affect live turns. MiniPC containers `market-bench-live-spy-trader`, `free-llm-proxy-secondary`, `market-bench-trade-broadcast`, and `archive-postgrest` run from rsynced `REPO_ROOT`). Avoid unnecessary restarts of `live-spy-trader` during the 14:30-21:00 UTC trading window when only config or already-applied DDL changed.
-2. Fast-forward the main checkout first so `deploy_secondary.sh` rsyncs the landed commit, then inspect `git status --short` before running it: the script copies `apps/engine`, `apps/free_llm_proxy`, `docker/archive`, and `packages/config` **from the working tree**, so ANY uncommitted file under those paths rides to the MiniPC even when it does not overlap the incoming commit. Dirty files under `.agents/`, `wiki/`, `specs/`, or `scripts/` are not rsynced. Do not stash/reset another session's edits and do not run the deployer from a dirty tree: attribute the dirty edit, offer hold/include/skip, and if dropped save `git diff -- <path>` to `.scratch/` and ask the user to revert. For a dirty main checkout, use narrow delivery from the clean task worktree; see `references/web-deploy-recovery.md`. For schema-only parity, restart the replica's PostgREST directly (`ssh cv-minipc@minipc 'cd ~/llm-market-bench/docker/archive && docker compose -f docker-compose.secondary.yml restart archive-postgrest'`) and probe the new table/column/RPC through the replica; report the edge repo lag plainly.
-3. Verify non-interactive Tailscale SSH:
-   ```bash
-   ssh -o BatchMode=yes cv-minipc@minipc true
-   ```
-   If Tailscale check-mode requests browser auth, pause and ask the user to run `ssh cv-minipc@minipc` interactively.
-4. If `db/migrations/*.sql` changed, apply DDL to the primary Postgres container (`market-bench-archive-db`) explicitly with `ON_ERROR_STOP=1` (backup existing function definitions first if modifying RPCs):
-   ```bash
-   docker exec -i market-bench-archive-db psql -U postgres -d market_bench_archive \
-     -v ON_ERROR_STOP=1 -f - < db/migrations/<file>.sql
-   ```
-   A **DML-only** migration (plain `DELETE`/`UPDATE`) changes no schema and no PostgREST shape: when no changed module runs on the MiniPC, skip `deploy_secondary.sh` and state that in the report. Prove replica parity directly with `HEAD https://benchify-archive-db.clvg.uk/rest/v1/<table>?select=<id>&limit=1` plus `Prefer: count=exact`; read the total from `Content-Range: 0-0/<total>` and compare it with the primary (HTTP 206 is the normal partial-response status for `limit=1`).
-5. Deploy affected MiniPC services and reload `archive-postgrest`:
-   ```bash
-   ./docker/archive/deploy_secondary.sh cv-minipc@minipc
-   ```
-   **Dirty shared checkout?** See `references/web-deploy-recovery.md` (narrow delivery).
-6. **Check env parity after the sync** (`references/commit-and-hook-gates.md`): strip workstation-only keys synced by step [3], and probe via `docker exec <container> printenv <KEY> | wc -c` instead of reading `.env`.
-7. Probe `https://benchify-archive-db.clvg.uk/rest/v1/<table_name>?limit=1` (or OpenAPI `/rest/v1/` for RPCs) and confirm HTTP `200 OK` with zero `PGRST205` schema-cache errors. Confirm updated container timestamps and startup logs rather than assuming restart equals healthy loop execution. Check container pins on lock/Dockerfile edits (`references/commit-and-hook-gates.md`).
+Edge-case runbooks: `references/ship-playbook.md`, `references/commit-and-hook-gates.md`, `references/web-rollout-details.md`, `references/web-deploy-recovery.md`.
 
 ## 4. Report shape
 
-Verdict first, plain text, no narration of routine tool calls. State what landed (commit SHAs), what was applied (migration, deploy), what remains unproven and why, and the single next action.
-
-End with exactly two lines: `State: <LABEL>` and `Next: <one concrete action>`.
-- `VERIFYING`: only while a check is actively running.
-- `BLOCKED`: waiting on user input, SSH auth, or an external dependency.
-- `READY_TO_SHIP`: gates are green and only explicit `/ship` approval remains (allowed with uncommitted verified worktree edits).
-- `SHIPPED`: landed and verified, with any unproven deploy step named explicitly.
-
-## 5. Worktree cleanup
-
-Once commits are safely on `origin/main` (or the PR is merged), remove the finished worktree and prune metadata:
-
-```bash
-git worktree remove --force .worktrees/<slug>
-git worktree prune
-git branch -d feat/<slug>
-```
-
-The untracked `.husky/_` symlink the worktree script creates makes plain `git worktree remove` refuse; `--force` is safe once the branch is pushed (verify with `git log --oneline -1 origin/main` first).
+Verdict first: commit SHA, gates run (and skipped), deploy/probe result, and any unproven step. End with:
+`State: <READY_TO_SHIP|BLOCKED|SHIPPED>`
+`Next:  <one concrete action>`

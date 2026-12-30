@@ -163,7 +163,11 @@ def test_tools_json_matches_engine_tool_definitions():
 
     for item in tools_data:
         tool_name = item["name"]
-        assert tool_name in registered_names, f"Tool '{tool_name}' in tools.json missing from core/llm/tools.py"
+        assert tool_name in registered_names, (
+            f"Tool '{tool_name}' in tools.json missing from core/llm/tools.py. "
+            "REMEDIATION: Sync every tool across packages/config/tools.json, apps/engine/core/llm/tools.py, "
+            "apps/engine/autoresearch/program.md, and apps/engine/tests/test_tools_consistency.py."
+        )
 
 
 def test_tools_json_matches_researcher_schema_description():
@@ -195,7 +199,9 @@ def test_tools_json_matches_program_md_spec():
     for item in tools_data:
         tool_name = item["name"]
         assert tool_name in program_text, (
-            f"Tool '{tool_name}' in tools.json missing from autoresearch/program.md toolbox documentation"
+            f"Tool '{tool_name}' in tools.json missing from autoresearch/program.md toolbox documentation. "
+            "REMEDIATION: Sync every tool across packages/config/tools.json, apps/engine/core/llm/tools.py, "
+            "apps/engine/autoresearch/program.md, and apps/engine/tests/test_tools_consistency.py."
         )
 
 

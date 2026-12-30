@@ -137,6 +137,16 @@ fi
 echo "=== [4/6] Setting permissions on remote helper scripts and env files ==="
 ssh "${TARGET_HOST}" "chmod +x ${REMOTE_DIR}/docker/archive/*.sh && for f in ${REMOTE_DIR}/docker/archive/.env ${REMOTE_DIR}/apps/engine/.env ${REMOTE_DIR}/apps/free_llm_proxy/.env; do if [ -f \"\$f\" ]; then chmod 600 \"\$f\"; fi; done"
 
+# Workstation-only sidecar URLs must not land on the edge: strip FIRECRAWL_BASE_URL
+# after the sync so a dead local service cannot look configured to the MiniPC.
+ssh "${TARGET_HOST}" "python3 - <<'PY'
+p = '${REMOTE_DIR}/apps/engine/.env'
+lines = open(p).read().splitlines(keepends=True)
+kept = [line for line in lines if not line.startswith('FIRECRAWL_BASE_URL=')]
+print('stripped FIRECRAWL_BASE_URL', len(lines) - len(kept))
+open(p, 'w').writelines(kept)
+PY"
+
 echo "=== [5/6] Rebuilding, launching Docker containers, and reloading PostgREST schema cache on ${TARGET_HOST} ==="
 BUILD_SERVICES="free-llm-proxy proxy-db-maintenance live-spy-trader trade-broadcast mtm-loop workflow-dispatcher"
 UP_SERVICES="archive-db-replica archive-postgrest archive-proxy free-llm-proxy proxy-db-maintenance live-spy-trader trade-broadcast mtm-loop workflow-dispatcher"

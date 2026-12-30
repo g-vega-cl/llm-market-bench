@@ -13,7 +13,7 @@ Jev does not receive a natural-language strategy prompt. Instead, its behavior i
 
 ## Architecture & Specs
 
-- **Model ID**: `typesafe/jev-1.13` (tracked by alias `~typesafe/jev-latest`).
+- **Model ID**: `~typesafe/jev-latest` — the moving alias that always redirects to the latest Jev.
 - **Context Length**: **32,000 tokens** across the `state` object and `questions`. Output decisions have zero token charge.
 - **Primitives**: Jev natively supports three question primitives: `Choice` (multi-option selection with probability distribution), `Noul` (binary probability of a condition holding true), and `Score` (ordered scale with probability-weighted expectation).
 - **Execution Surfaces**: Available via OpenRouter's Decisions API (`POST /api/alpha/decisions`) and System One API (`POST /api/v1/systemone`).

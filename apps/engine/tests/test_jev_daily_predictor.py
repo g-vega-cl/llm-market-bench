@@ -35,7 +35,7 @@ async def test_predict_daily_with_jev_success():
     mock_resp.status_code = 200
     mock_resp.json.return_value = {
         "id": "gen-dec-12345",
-        "model": "typesafe/jev-1.13-20260917",
+        "model": "~typesafe/jev-latest",
         "provider": "TypeSafe",
         "answers": {
             "direction": {

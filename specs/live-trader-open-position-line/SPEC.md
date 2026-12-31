@@ -20,11 +20,11 @@ Add an `openPositions` prop to `SPYCandlestickChart`, draw a dotted horizontal l
 - Changing marker colors/shapes or adding open-position fields to the ledger API.
 
 ## Acceptance Criteria
-- WHEN `SPYCandlestickChart` receives `openPositions=[{agent:'auto-go', price:581.25}]`, THE SYSTEM SHALL render a dotted `.open-position-line--auto-go` at that price and a legend reading `OPEN auto-go` and `$581.25`.
-- WHEN both BTC agents are open at different prices, THE SYSTEM SHALL render two dotted lines with distinct palette inks and labels `OPEN auto-go` and `OPEN Jev`.
+- WHEN `SPYCandlestickChart` receives `openPositions=[{agent:'auto', price:581.25}]`, THE SYSTEM SHALL render a dotted `.open-position-line--auto` at that price and a legend reading `OPEN auto` and `$581.25`.
+- WHEN both BTC agents are open at different prices, THE SYSTEM SHALL render two dotted lines with distinct palette inks and labels `OPEN auto` and `OPEN Jev`.
 - WHEN an open entry price is outside the visible candles' high/low, THE SYSTEM SHALL include it in the price scale so the line stays inside the plot.
 - WHEN `LiveAgentConsole` has a flat portfolio, THE SYSTEM SHALL render no open-position line or legend.
-- WHEN `LiveAgentConsole` receives open SPY/BTC portfolios, THE SYSTEM SHALL pass the matching auto-go/Jev positions to the chart.
+- WHEN `LiveAgentConsole` receives open SPY/BTC portfolios, THE SYSTEM SHALL pass the matching auto/Jev positions to the chart.
 
 ## Permitted Paths
 - `apps/web/src/features/home/components/SPYCandlestickChart.tsx`

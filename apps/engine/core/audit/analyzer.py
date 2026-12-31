@@ -1,7 +1,7 @@
 import json
 import logging
 
-from core.config import AUTO_GO_MODEL, FREE_PROXY_MASTER_KEY
+from core.config import AUTO_MODEL, FREE_PROXY_MASTER_KEY
 from core.llm.clients import get_auto_go_raw_client
 
 logger = logging.getLogger("engine")
@@ -47,13 +47,13 @@ Return a JSON array of findings with keys: title, severity, suggestion, run_id. 
         client = get_auto_go_raw_client(api_key=resolved_key, purpose="weekly-log-audit")
 
         response = await client.chat.completions.create(
-            model=AUTO_GO_MODEL, messages=[{"role": "user", "content": prompt}], temperature=0.1
+            model=AUTO_MODEL, messages=[{"role": "user", "content": prompt}], temperature=0.1
         )
 
         choices = getattr(response, "choices", None) or []
         raw_content = getattr(choices[0].message, "content", None) if choices else None
         if not raw_content:
-            logger.error("auto-go log analysis returned empty choices/content")
+            logger.error("auto log analysis returned empty choices/content")
             return None
         content = raw_content.strip()
 
@@ -81,4 +81,4 @@ Return a JSON array of findings with keys: title, severity, suggestion, run_id. 
             try:
                 await client.close()
             except Exception as close_err:
-                logger.warning("Failed to close auto-go client: %s", close_err)
+                logger.warning("Failed to close auto client: %s", close_err)

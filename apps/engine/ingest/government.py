@@ -11,7 +11,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from core.config import AUTO_GO_MODEL, logger
+from core.config import AUTO_MODEL, logger
 from core.db import get_db_client
 from core.llm import get_auto_go_client
 from core.llm.clients import close_client
@@ -214,7 +214,7 @@ class GovernmentPipeline:
         )
         try:
             create_call = self.client.chat.completions.create(
-                model=AUTO_GO_MODEL,
+                model=AUTO_MODEL,
                 response_model=DecisionsResponse,
                 messages=[
                     {

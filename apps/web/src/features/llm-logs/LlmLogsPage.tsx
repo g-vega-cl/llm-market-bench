@@ -282,7 +282,7 @@ export function LlmLogsPage({
             )}
 
             {/* Live / Swarm alias audit: auto is the expected alias for the
-                trading daemons and swarm lanes; utility auto-go traffic is excluded. */}
+                trading daemons and swarm lanes; utility non-auto traffic is excluded. */}
             {data && <LlmAliasAuditCard audit={aliasAudit} />}
 
             {/* Block 3: Call Logs Table */}

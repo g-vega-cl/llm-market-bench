@@ -32,7 +32,7 @@
    - Add `ticker TEXT NOT NULL DEFAULT 'SPY'` and `owner_id TEXT NOT NULL DEFAULT 'live-spy-trader'` with index `(ticker, owner_id, created_at DESC)`.
    - Existing rows backfill via column defaults (`SPY` / `live-spy-trader`); existing SPY readers filter `.eq("ticker", "SPY")` (or default `SPY`).
 3. **Portfolio Registration & Anchoring**:
-   - Register `live-btc-trader` (`auto-go`) and `live-btc-jev` (`~typesafe/jev-latest`) in `packages/config/models.json` and `ACTIVE_LLM_ANCHOR_OWNERS` (`apps/engine/anchoring/canonical.py`).
+   - Register `live-btc-trader` (`auto`) and `live-btc-jev` (`~typesafe/jev-latest`) in `packages/config/models.json` and `ACTIVE_LLM_ANCHOR_OWNERS` (`apps/engine/anchoring/canonical.py`).
    - `trades.reasoning_source` already allows `'live_intraday'`.
 
 ## Jev Intraday BTC Contract (`live-btc-jev`)

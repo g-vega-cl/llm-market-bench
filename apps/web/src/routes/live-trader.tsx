@@ -83,7 +83,7 @@ export function validateLiveTraderSearch(search: Record<string, unknown>): LiveT
     const page = normalizeLedgerPage(search.page);
     const rawFilter = typeof search.filter === 'string' ? search.filter.toLowerCase() : '';
     const filter: LiveTraderLedgerFilterParam | undefined =
-        rawFilter === 'auto-go' || rawFilter === 'jev' || rawFilter === 'exits'
+        rawFilter === 'auto' || rawFilter === 'jev' || rawFilter === 'exits'
             ? rawFilter
             : undefined;
     return {
@@ -171,7 +171,7 @@ export const Route = createFileRoute('/live-trader')({
             ...seo({
                 title: 'Live Trader Desk: SPY & 24/7 BTC agent tape | Benchify',
                 description:
-                    'Autonomous SPY and 24/7 BTC live traders (auto-go + Jev) with intraday tape, thought trace, and independent execution receipts.',
+                    'Autonomous SPY and 24/7 BTC live traders (auto + Jev) with intraday tape, thought trace, and independent execution receipts.',
             }),
         ],
     }),

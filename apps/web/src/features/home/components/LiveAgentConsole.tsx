@@ -51,7 +51,7 @@ export interface LiveAgentConsoleProps {
     isNavigating?: boolean;
 }
 
-type ActiveAgentTab = 'auto-go' | 'Jev';
+type ActiveAgentTab = 'auto' | 'Jev';
 
 export const LIVE_TRADER_EVALUATION_INTERVAL_MS = 5 * 60 * 1000;
 const COUNTDOWN_REFRESH_RETRY_MS = 15_000;
@@ -217,13 +217,11 @@ function ActiveAgentStanceCard({
                         <SegmentedControl
                             ariaLabel="Active agent stance"
                             options={[
-                                { value: 'auto-go', label: 'auto-go' },
+                                { value: 'auto', label: 'auto' },
                                 { value: 'Jev', label: 'Jev' },
                             ]}
                             value={activeAgent}
-                            onValueChange={(next) =>
-                                onSelectAgent(next === 'Jev' ? 'Jev' : 'auto-go')
-                            }
+                            onValueChange={(next) => onSelectAgent(next === 'Jev' ? 'Jev' : 'auto')}
                         />
                     ) : null}
                 </div>
@@ -298,7 +296,7 @@ function ThoughtTraceCard({
 }
 
 function toOpenPosition(
-    agent: 'auto-go' | 'Jev',
+    agent: 'auto' | 'Jev',
     portfolio?: LiveTraderPortfolioSummary,
 ): ChartOpenPosition | null {
     if (!portfolio || portfolio.position_shares === 0 || portfolio.position_cost_basis <= 0) {
@@ -338,7 +336,7 @@ export function LiveAgentConsole({
     const currentAgentState = streamedAgentState ?? agentState;
     const openPositions = React.useMemo<ChartOpenPosition[]>(() => {
         const positions: ChartOpenPosition[] = [];
-        const autoPos = toOpenPosition('auto-go', currentAgentState.portfolio);
+        const autoPos = toOpenPosition('auto', currentAgentState.portfolio);
         if (autoPos) positions.push(autoPos);
         if (ticker === 'BTC/USD') {
             const jevPos = toOpenPosition('Jev', currentAgentState.jevStance?.portfolio);
@@ -355,13 +353,13 @@ export function LiveAgentConsole({
     const [countdownSeconds, setCountdownSeconds] = React.useState<number | null>(null);
     const lastRefreshAtRef = React.useRef(0);
     const nextEvaluationAtMs = getNextEvaluationAtMs(currentAgentState);
-    const [selectedAgent, setSelectedAgent] = React.useState<ActiveAgentTab>('auto-go');
+    const [selectedAgent, setSelectedAgent] = React.useState<ActiveAgentTab>('auto');
     const hasJevStance = ticker === 'BTC/USD' && Boolean(currentAgentState.jevStance);
-    const activeAgent: ActiveAgentTab = hasJevStance && selectedAgent === 'Jev' ? 'Jev' : 'auto-go';
+    const activeAgent: ActiveAgentTab = hasJevStance && selectedAgent === 'Jev' ? 'Jev' : 'auto';
 
     const handleTickerChange = React.useCallback(
         (next: LiveTraderAsset) => {
-            setSelectedAgent('auto-go');
+            setSelectedAgent('auto');
             onTickerChange?.(next);
         },
         [onTickerChange],

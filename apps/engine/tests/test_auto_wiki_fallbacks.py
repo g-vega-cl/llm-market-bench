@@ -59,10 +59,10 @@ def test_call_free_proxy_posts_openai_compatible_payload(monkeypatch):
 
     monkeypatch.setattr(aw.requests, "post", fake_post)
 
-    result = aw.call_free_proxy("prompt text", "auto-go")
+    result = aw.call_free_proxy("prompt text", "auto")
 
     assert captured["url"] == "https://proxy.test/v1/chat/completions"
-    assert captured["payload"]["model"] == "auto-go"
+    assert captured["payload"]["model"] == "auto"
     assert captured["headers"]["Authorization"] == "Bearer master-key"
     assert result == {"should_update": False}
 
@@ -82,7 +82,7 @@ def test_call_free_proxy_defaults_to_auto_go_model(monkeypatch):
     monkeypatch.setattr(aw.requests, "post", fake_post)
     aw.call_free_proxy("prompt text")
 
-    assert captured["payload"]["model"] == "auto-go"
+    assert captured["payload"]["model"] == "auto"
 
 
 def test_call_free_proxy_allows_loopback_without_master_key(monkeypatch):
@@ -154,7 +154,7 @@ def test_main_falls_back_to_free_proxy_when_openrouter_fails(monkeypatch, diff_f
         calls.append(f"openrouter:{model}")
         raise requests.RequestException("503 upstream")
 
-    def fake_proxy(prompt, model="auto-go"):
+    def fake_proxy(prompt, model="auto"):
         calls.append(f"proxy:{model}")
         return {"should_update": False}
 
@@ -167,7 +167,7 @@ def test_main_falls_back_to_free_proxy_when_openrouter_fails(monkeypatch, diff_f
         aw.main()
 
     assert exc.value.code == 0
-    assert calls[-1] == "proxy:auto-go", calls
+    assert calls[-1] == "proxy:auto", calls
     assert all(c.startswith("openrouter:") for c in calls[:-1]), calls
 
 
@@ -177,7 +177,7 @@ def test_main_blocks_commit_when_all_tiers_fail(monkeypatch, diff_file):
     def failing_openrouter(prompt, model, api_key):
         raise requests.RequestException("503 upstream")
 
-    def failing_proxy(prompt, model="auto-go"):
+    def failing_proxy(prompt, model="auto"):
         raise requests.RequestException("proxy down")
 
     monkeypatch.setattr(aw, "get_api_key", lambda: "or-key")

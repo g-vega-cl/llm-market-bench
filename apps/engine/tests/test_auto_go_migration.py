@@ -1,4 +1,4 @@
-"""Hermetic reproduction tests verifying migration of utility/homepage flows to auto-go."""
+"""Hermetic reproduction tests verifying migration of utility/homepage flows to auto."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ import pytest
 import yaml
 
 
-def test_config_exposes_auto_go_defaults():
+def test_config_exposes_auto_defaults():
     from core import config
 
-    assert config.AUTO_GO_MODEL == "auto-go"
+    assert config.AUTO_MODEL == "auto"
     assert hasattr(config, "FREE_LLM_PROXY_URL")
     assert hasattr(config, "FREE_PROXY_MASTER_KEY")
 
@@ -51,7 +51,7 @@ def test_get_auto_go_raw_client_requires_key_for_remote_proxy():
 
 
 @pytest.mark.asyncio
-async def test_cleaner_uses_auto_go():
+async def test_cleaner_uses_auto():
     from core.models import NewsletterCleaningResponse
     from ingest.cleaner import clean_newsletter_content
 
@@ -72,11 +72,11 @@ async def test_cleaner_uses_auto_go():
         res = await clean_newsletter_content("Fed holds rates steady. Sponsor promo.")
         assert res == "Fed holds rates steady."
         mock_factory.assert_called_once()
-        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto"
 
 
 @pytest.mark.asyncio
-async def test_pre_filter_uses_auto_go():
+async def test_pre_filter_uses_auto():
     from analysis.pre_filter import NewsletterTriageItem, NewsletterTriageResponse, summarize_newsletters
 
     mock_client = MagicMock()
@@ -95,11 +95,11 @@ async def test_pre_filter_uses_auto_go():
         )
         assert res == {"src-1": "NVDA earnings beat."}
         mock_factory.assert_called_once()
-        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto"
 
 
 @pytest.mark.asyncio
-async def test_calendar_pipeline_uses_auto_go():
+async def test_calendar_pipeline_uses_auto():
     from core.models import DecisionsResponse
     from ingest.calendar import CalendarPipeline
 
@@ -124,12 +124,12 @@ async def test_calendar_pipeline_uses_auto_go():
             ),
         ):
             await pipe.run()
-        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto"
         mock_close.assert_awaited_once_with(mock_client, "auto_go")
 
 
 @pytest.mark.asyncio
-async def test_government_pipeline_uses_auto_go():
+async def test_government_pipeline_uses_auto():
     from core.models import DecisionsResponse
     from ingest.government import GovernmentPipeline
 
@@ -145,12 +145,12 @@ async def test_government_pipeline_uses_auto_go():
         mock_factory.assert_called_once()
         with patch.object(pipe, "fetch_policy_grounding_context", new=AsyncMock(return_value="Verified FR text")):
             await pipe.extract_policy_memories()
-        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto"
         mock_close.assert_awaited_once_with(mock_client, "auto_go")
 
 
 @pytest.mark.asyncio
-async def test_post_analysis_uses_auto_go():
+async def test_post_analysis_uses_auto():
     from analysis.post_analysis import PostAnalysisResult, perform_post_analysis
 
     mock_sb = MagicMock()
@@ -184,12 +184,12 @@ async def test_post_analysis_uses_auto_go():
     ):
         await perform_post_analysis(windows=[5])
         mock_factory.assert_called_once()
-        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_client.chat.completions.create.call_args.kwargs["model"] == "auto"
         mock_close.assert_awaited_once_with(mock_client, "auto_go")
 
 
 @pytest.mark.asyncio
-async def test_cause_and_effect_and_earnings_ticker_tool_use_auto_go():
+async def test_cause_and_effect_and_earnings_ticker_tool_use_auto():
     from analysis.cause_and_effect_analysis import extract_related_tickers, perform_cause_and_effect_analysis
     from core.models import CauseAndEffectResult, TickerSuggestion
     from tools.earnings import execute_search_related_tickers_tool
@@ -205,7 +205,7 @@ async def test_cause_and_effect_and_earnings_ticker_tool_use_auto_go():
     ):
         tickers = await extract_related_tickers("AI boom")
         assert tickers == ["NVDA"]
-        assert mock_ticker_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_ticker_client.chat.completions.create.call_args.kwargs["model"] == "auto"
 
     mock_sb = MagicMock()
     event = {
@@ -239,7 +239,7 @@ async def test_cause_and_effect_and_earnings_ticker_tool_use_auto_go():
         patch("analysis.cause_and_effect_analysis.close_client", new_callable=AsyncMock) as mock_close,
     ):
         await perform_cause_and_effect_analysis()
-        assert mock_ce_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_ce_client.chat.completions.create.call_args.kwargs["model"] == "auto"
         mock_close.assert_awaited_once_with(mock_ce_client, "auto_go")
 
     mock_tool_client = MagicMock()
@@ -250,11 +250,11 @@ async def test_cause_and_effect_and_earnings_ticker_tool_use_auto_go():
         out = await execute_search_related_tickers_tool("AI chips")
         assert "AMD" in out
         mock_factory.assert_called_once()
-        assert mock_tool_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_tool_client.chat.completions.create.call_args.kwargs["model"] == "auto"
 
 
 @pytest.mark.asyncio
-async def test_memory_consolidation_rank_memories_and_audit_analyzer_use_auto_go():
+async def test_memory_consolidation_rank_memories_and_audit_analyzer_use_auto():
     from core.audit.analyzer import analyze_log_blob, configure
     from memory.store import consolidate_overlapping_memories
     from scripts.rank_memories import ImportanceRanking, rank_existing_memories
@@ -290,7 +290,7 @@ async def test_memory_consolidation_rank_memories_and_audit_analyzer_use_auto_go
     ):
         await consolidate_overlapping_memories()
         mock_factory.assert_called_once()
-        assert mock_cons_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_cons_client.chat.completions.create.call_args.kwargs["model"] == "auto"
 
     # 2. rank_memories
     mock_rank_sb = MagicMock()
@@ -307,7 +307,7 @@ async def test_memory_consolidation_rank_memories_and_audit_analyzer_use_auto_go
     ):
         await rank_existing_memories()
         mock_rank_factory.assert_called_once()
-        assert mock_rank_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+        assert mock_rank_client.chat.completions.create.call_args.kwargs["model"] == "auto"
 
     # 3. Audit analyzer
     configure("proxy-key-123")
@@ -321,7 +321,7 @@ async def test_memory_consolidation_rank_memories_and_audit_analyzer_use_auto_go
             res = await analyze_log_blob("sample logs")
             assert res == "[]"
             mock_raw_factory.assert_called_once()
-            assert mock_raw_client.chat.completions.create.call_args.kwargs["model"] == "auto-go"
+            assert mock_raw_client.chat.completions.create.call_args.kwargs["model"] == "auto"
             mock_raw_client.close.assert_awaited_once()
     finally:
         configure(None)
@@ -349,7 +349,7 @@ async def test_policy_lookup_remains_on_gemini_with_google_search():
         assert res is not None
         assert res.policy_name == "CHIPS Act"
         call_kwargs = mock_genai_client.aio.models.generate_content.call_args.kwargs
-        assert call_kwargs["model"] != "auto-go"
+        assert call_kwargs["model"] != "auto"
         assert call_kwargs["config"].tools
 
 
@@ -457,7 +457,7 @@ async def test_live_trader_turn_posts_high_output_budget():
 
 
 def test_explainer_requests_reasoning_sized_output_budget():
-    """The homepage explainer shares the auto-go path and needs the same headroom."""
+    """The homepage explainer shares the auto path and needs the same headroom."""
     from trading import conversational_explainer
 
     assert conversational_explainer.EXPLAINER_MAX_TOKENS >= 32768

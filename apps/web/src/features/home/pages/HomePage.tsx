@@ -69,7 +69,7 @@ function buildDefaultBtcAgentState(data: HomePageData): LiveAgentState {
         thought: 'Awaiting first 24/7 BTC/USD intraday evaluation turn.',
         marketDirection: 'NEUTRAL',
         sentimentLabel: 'Live Surveillance',
-        modelUsed: 'auto-go',
+        modelUsed: 'auto',
     };
 }
 

@@ -1,7 +1,7 @@
-# Live 24/7 Bitcoin Trader (auto-go + Jev)
+# Live 24/7 Bitcoin Trader (auto + Jev)
 
 ## Objective
-Run 24/7 intraday paper trading on spot `BTC/USD` via `live-btc-trader` (`auto-go`) and `live-btc-jev` (Jev classifier), backed by Alpaca 1m crypto candles, Jev-vetted BTC news, fractional `NUMERIC` ledger execution, and a `SPY | BTC` switcher on `/live-trader`.
+Run 24/7 intraday paper trading on spot `BTC/USD` via `live-btc-trader` (`auto`) and `live-btc-jev` (Jev classifier), backed by Alpaca 1m crypto candles, Jev-vetted BTC news, fractional `NUMERIC` ledger execution, and a `SPY | BTC` switcher on `/live-trader`.
 
 ## Metric
 Hermetic engine + web unit suites pass, DDL migration applies cleanly preserving `position_pnl` and integer SPY hashes, MiniPC edge deploy + `/api/tape/health` returns `200 OK` with live BTC tape/agent lanes healthy, and `/live-trader` renders both SPY and BTC at 360px and desktop with zero console errors.
@@ -21,9 +21,9 @@ Extend the existing `live-spy-trader` MiniPC daemon with a 24/7 BTC tape poller 
 ## Acceptance Criteria
 - WHEN `execute_portfolio_trade` runs with fractional `p_quantity` (e.g. `0.0404`), THE SYSTEM SHALL persist exact `NUMERIC(18,8)` quantities in `trades`, `portfolio_positions`, and `trade_broadcast_outbox` while keeping integer SPY trades identical.
 - WHEN the BTC tape loop ticks (24/7, including weekends/holidays), THE SYSTEM SHALL fetch 60x 1m `BTC/USD` bars from Alpaca Crypto and stream them over `/api/tape/stream?ticker=BTC/USD` without gating on NYSE hours.
-- WHEN the 5m BTC agent loop ticks, THE SYSTEM SHALL run both `live-btc-trader` (`auto-go`) and `live-btc-jev` (`~typesafe/jev-latest` `BUY`/`SELL`/`HOLD` classifier), mirror fills to Alpaca with `TimeInForce.GTC`, and persist ticker/owner-scoped `market_feeling` rows.
+- WHEN the 5m BTC agent loop ticks, THE SYSTEM SHALL run both `live-btc-trader` (`auto`) and `live-btc-jev` (`~typesafe/jev-latest` `BUY`/`SELL`/`HOLD` classifier), mirror fills to Alpaca with `TimeInForce.GTC`, and persist ticker/owner-scoped `market_feeling` rows.
 - WHEN BTC news aggregates, THE SYSTEM SHALL fetch FMP `/stable/news/crypto`, Polygon `ticker=BTC`, and BTC Monid/Firecrawl queries, dedupe, and vet through Jev into `intraday_market_news`.
-- WHEN a visitor switches `/live-trader` between `SPY` and `BTC`, THE SYSTEM SHALL display that asset's 1m candlestick chart, fractional/integer holdings, trade markers, and live `auto-go` + Jev stances.
+- WHEN a visitor switches `/live-trader` between `SPY` and `BTC`, THE SYSTEM SHALL display that asset's 1m candlestick chart, fractional/integer holdings, trade markers, and live `auto` + Jev stances.
 
 ## Permitted Paths
 - `db/migrations/20261226000000_fractional_crypto_and_market_feeling_ticker.sql` (explicit DDL gate)

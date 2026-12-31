@@ -8,8 +8,8 @@ import pytest
 
 @pytest.mark.asyncio
 async def test_calendar_ingestion_uses_flash():
-    """Verify that CalendarPipeline uses auto-go."""
-    from core.config import AUTO_GO_MODEL
+    """Verify that CalendarPipeline uses auto."""
+    from core.config import AUTO_MODEL
     from core.models import DecisionsResponse
     from ingest.calendar import CalendarPipeline
 
@@ -45,14 +45,14 @@ async def test_calendar_ingestion_uses_flash():
             await pipeline.run()
 
         assert mock_completions.create.call_args is not None
-        assert mock_completions.create.call_args.kwargs.get("model") == AUTO_GO_MODEL
+        assert mock_completions.create.call_args.kwargs.get("model") == AUTO_MODEL
 
 
 @pytest.mark.asyncio
 async def test_audit_analyzer_uses_flash():
-    """Verify that analyze_log_blob uses auto-go."""
+    """Verify that analyze_log_blob uses auto."""
     from core.audit.analyzer import analyze_log_blob, configure
-    from core.config import AUTO_GO_MODEL
+    from core.config import AUTO_MODEL
 
     configure("test-proxy-key")
 
@@ -66,13 +66,13 @@ async def test_audit_analyzer_uses_flash():
         await analyze_log_blob("Sample test log output")
 
         assert mock_instance.chat.completions.create.call_args is not None
-        assert mock_instance.chat.completions.create.call_args.kwargs.get("model") == AUTO_GO_MODEL
+        assert mock_instance.chat.completions.create.call_args.kwargs.get("model") == AUTO_MODEL
 
 
 @pytest.mark.asyncio
 async def test_memory_consolidation_uses_flash():
-    """Verify that consolidate_overlapping_memories uses auto-go."""
-    from core.config import AUTO_GO_MODEL
+    """Verify that consolidate_overlapping_memories uses auto."""
+    from core.config import AUTO_MODEL
     from memory.store import consolidate_overlapping_memories
 
     mock_memories = [
@@ -116,7 +116,7 @@ async def test_memory_consolidation_uses_flash():
         await consolidate_overlapping_memories()
 
         assert mock_ds_client.chat.completions.create.call_args is not None
-        assert mock_ds_client.chat.completions.create.call_args.kwargs.get("model") == AUTO_GO_MODEL
+        assert mock_ds_client.chat.completions.create.call_args.kwargs.get("model") == AUTO_MODEL
 
 
 def test_autoresearch_track_models_flash():

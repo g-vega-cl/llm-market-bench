@@ -84,7 +84,7 @@ The codebase is a `pnpm` monorepo combining Python, TypeScript, and PostgreSQL m
 
 - `apps/engine/`: Python 3.10+ trading engine, ingestion pipelines, statistical auditors, CLI (`main.py` -> `cli/router.py` with 35 subcommands), 24/7 daemon (`trading/runner.py`), autoresearch loops, and Telegram/Discord notification relay (`notifications/relay.py`).
 - `apps/web/`: TanStack Start (React + TypeScript + Vite) SSR web application organized into vertical feature slices (`apps/web/src/features/*`) and file routes (`apps/web/src/routes/*`).
-- `apps/free_llm_proxy/`: Model-agnostic FastAPI OpenAI-compatible proxy pooling free-tier providers with dynamic `/v1/models` catalog discovery, circuit breakers, SQLite call telemetry, and opt-in `auto-go` paid fallback.
+- `apps/free_llm_proxy/`: Model-agnostic FastAPI OpenAI-compatible proxy pooling free-tier providers with dynamic `/v1/models` catalog discovery, circuit breakers, SQLite call telemetry, and opt-in `auto` paid fallback.
 - `packages/config/`: Canonical cross-language configuration: `models.json` (active model versions, version-free portfolio slot map `PORTFOLIO_MODELS`, autoresearch tracks, archived portfolio IDs), `tools.json` (agent tool schemas), and `prompt-catalog.json`.
 - `packages/database/`: Generated TypeScript types verified against SQL migrations in CI.
 - `packages/ui-design-system/`: Shared Matcha & Cedar Voxel design system (`SceneStage`, `PageLayout`, `Card`, `Button`, `Table`, `Badge`, `Skeleton`).
@@ -108,10 +108,10 @@ Canonical model IDs live once in `packages/config/models.json` and are imported 
 
 All utility and 24/7 intraday daemon LLM calls route through `apps/free_llm_proxy` (`https://llm.clvg.uk/v1`, port `8086`), which exposes virtual aliases:
 - **Free-only aliases (`free-auto`, `free-fast`, `free-reasoning`)**: Tier 1 providers (`groq`, `gemini`, `kilo`, `nous`) followed by Tier 2 (`openrouter`, `nvidia`). Paid providers are excluded at the router level via `billing: "paid"` and `auto_aliases`.
-- **`auto-go`**: Free Tier 1 and Tier 2 pools first (120s whole-pass deadline, 45s per-attempt cap), falling back to Tier 3 (`opencode-go`, trying plan-included `*free*` models before a single metered `deepseek-v4.1-flash` model under a 45s budget) only when all free candidates fail or exhaust cooldowns.
+- **`auto`**: Free Tier 1 and Tier 2 pools first (120s whole-pass deadline, 45s per-attempt cap), falling back to Tier 3 (`opencode-go`, trying plan-included `*free*` models before a single metered `deepseek-v4.1-flash` model under a 45s budget) only when all free candidates fail or exhaust cooldowns.
 - **Session-sticky hashing & circuit breaking**: Multi-turn sessions use session-sticky hashing to preserve upstream prompt caches, while HTTP 429s, deterministic 4xxs, repeated 5xxs, and two-strike truncated SSE streams trip per-provider cooldowns. Streaming responses normalize `[DONE]` and inject a synthetic `length` finish chunk if upstream dies mid-stream so strict OpenAI clients never crash on bare EOF.
 
-*(Note: Local `strata` on port 8080 is deprecated and no longer exposed by any virtual alias; the default is `auto-go`. Direct `strata/<model>` targeting remains only while the provider is enabled.)*
+*(Note: Local `strata` on port 8080 is deprecated and no longer exposed by any virtual alias; the default is `auto`. Direct `strata/<model>` targeting remains only while the provider is enabled.)*
 
 ### Daily ingestion, analysis, and execution pipeline
 
@@ -149,7 +149,7 @@ GitHub Actions handles batch ingestion, newsletters, research dossiers, and week
 | :--- | :--- | :--- |
 | `run_tape_poller_loop` | 10s (market hours) | Polls Alpaca IEX 1m `SPY` bars, publishes SSE `bar` deltas on port 8090, persists trailing bars to `market_feeling` |
 | `run_daily_spy_session_loop` | 30s | Executes `SPY_LANE` and `TLT_LANE` (`daily_session_orders.py`): entries in `[open+1m, open+6m)`, exits at `close - 10m` (`-close-` / `TLT`) or `close - 3m` (`sys-daily-spy-*`) |
-| `_run_agent_loop` | 5m (24/7) | Runs `live-spy-trader` on `auto-go` with 120m tape technicals (VWAP, RSI-14, EMA-20), Jev-vetted news, and 20% `SPY` equity cap (orders gated strictly to regular session) |
+| `_run_agent_loop` | 5m (24/7) | Runs `live-spy-trader` on `auto` with 120m tape technicals (VWAP, RSI-14, EMA-20), Jev-vetted news, and 20% `SPY` equity cap (orders gated strictly to regular session) |
 | `run_qa_worker_loop` | 5m | Decoupled `conversational_explainer.py` answering `agent_chat_queue` visitor questions with zero injection path into the trading agent |
 | `run_news_synthesis_worker_loop` | 30m | Runs Monid news ingestion + summarizes latest `MARKET_MOVING` headlines into `market_feeling.news_summary` |
 | `run_systematic_hooks_loop` | 5m (session + 5m tail) | Single owner of `sys-max-pain`, `sys-pead-drift`, `sys-sentiment-fader`, `sys-picks-*` (`09:31-10:00` entry / `15:57-16:00` close), and Friday/horizon sector exits |
@@ -190,7 +190,7 @@ Benchify runs Karpathy-style weekly prompt mutation loops (Sunday 22:00 UTC) acr
 
 ### Agentic development harness
 
-The repository is operated hands-off across **Antigravity CLI**, **Pi** (Telegram remote control via `auto-go`), and **Hermes** (Telegram + scheduled cron watchdogs) under a shared 4-layer spine (`AGENTS.md`, symlinked by `GEMINI.md`):
+The repository is operated hands-off across **Antigravity CLI**, **Pi** (Telegram remote control via `auto`), and **Hermes** (Telegram + scheduled cron watchdogs) under a shared 4-layer spine (`AGENTS.md`, symlinked by `GEMINI.md`):
 
 1. **Learn**: Lean `< 5 KB` root `AGENTS.md` + scoped `apps/*/AGENTS.md` + QMD semantic/lexical search across `wiki/` (324 pages), `specs/` (48 spec directories), `git-history/` (13 changelogs), and `knowledge-db/` (1,318 external engineering articles).
 2. **Guard**: Pre-Plan Alignment before edits, isolated `.worktrees/<slug>` branches, deterministic `PreToolUse` gates (`agent_pre_tool_gate.py`, `.pi/extensions/bench-gate.ts`) blocking blanket `git add`, `--no-verify`, force pushes, raw `.env` dumps, and inline `python3 -c`, plus `sql_state_scan.py` / `state_audit.py` for implicit state machines and `wiki_lint.py` / `secret_scanner.py`.

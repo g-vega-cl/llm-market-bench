@@ -1,4 +1,4 @@
-"""Pure audit ledger, verdict parsing, deduplication, and reporting for auto-go swarms."""
+"""Pure audit ledger, verdict parsing, deduplication, and reporting for auto swarms."""
 
 from __future__ import annotations
 

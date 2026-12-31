@@ -938,13 +938,13 @@ async def test_kilo_free_model_isolation_and_resolution():
     assert not any(p in resolved for p in ("super-120b", "claude-3-opus"))
 
 
-def test_default_model_is_auto_go_and_excludes_strata():
-    """Verify that ChatCompletionRequest and Router default to auto-go without Strata."""
+def test_default_model_is_auto_and_excludes_strata():
+    """Verify that ChatCompletionRequest and Router default to auto without Strata."""
     from apps.free_llm_proxy.models import ChatCompletionRequest
 
     # Schema default
     req = ChatCompletionRequest(messages=[{"role": "user", "content": "hi"}])
-    assert req.model == "auto-go"
+    assert req.model == "auto"
 
     # Router candidate chain for default/empty/auto
     cb = CircuitBreaker()

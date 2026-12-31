@@ -19,7 +19,7 @@ from swarm_audit import WorkerResult, WorkerStatus
 logger = logging.getLogger(__name__)
 
 PI_BIN = "pi"
-DEFAULT_MODEL = "auto-go"
+DEFAULT_MODEL = "auto"
 
 
 def build_pi_command(

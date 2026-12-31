@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from core.config import AUTO_GO_MODEL, logger, model_for_portfolio
+from core.config import AUTO_MODEL, logger, model_for_portfolio
 from core.db import get_db_client
 from core.llm import get_auto_go_client
 from core.llm.clients import close_client
@@ -80,7 +80,7 @@ async def perform_post_analysis(windows: list[int] = None):
     sb_client = get_db_client()
     mdm = MarketDataManager()
 
-    # Route post-analysis evaluation through free-llm-proxy (auto-go)
+    # Route post-analysis evaluation through free-llm-proxy (auto)
     client = get_auto_go_client(purpose="post-trade-analysis")
 
     try:
@@ -162,7 +162,7 @@ async def perform_post_analysis(windows: list[int] = None):
                             msg["content"] = f"[WINDOW: {days_back} DAYS] " + msg["content"]
 
                     resp_awaitable = client.chat.completions.create(
-                        model=AUTO_GO_MODEL, response_model=PostAnalysisResult, messages=messages
+                        model=AUTO_MODEL, response_model=PostAnalysisResult, messages=messages
                     )
 
                     if hasattr(resp_awaitable, "__await__") or asyncio.iscoroutine(resp_awaitable):

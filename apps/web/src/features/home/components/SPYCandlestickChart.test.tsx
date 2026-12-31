@@ -61,10 +61,10 @@ describe('SPYCandlestickChart', () => {
         // Trade markers
         const markers = container.querySelectorAll('.trade-marker');
         expect(markers.length).toBe(1);
-        expect(container.querySelector('.trade-marker--auto-go')).not.toBeNull();
+        expect(container.querySelector('.trade-marker--auto')).not.toBeNull();
     });
 
-    it('renders auto-go triangles and Jev diamonds with legend, fill-price labels, and agent telemetry', () => {
+    it('renders auto triangles and Jev diamonds with legend, fill-price labels, and agent telemetry', () => {
         const mixedTrades = [
             {
                 id: 'auto-1',
@@ -72,7 +72,7 @@ describe('SPYCandlestickChart', () => {
                 action: 'BUY' as const,
                 price: 582.5,
                 shares: 15,
-                agent: 'auto-go' as const,
+                agent: 'auto' as const,
             },
             {
                 id: 'jev-1',
@@ -87,11 +87,11 @@ describe('SPYCandlestickChart', () => {
             <SPYCandlestickChart ticker="BTC/USD" bars={mockBars} trades={mixedTrades} />,
         );
 
-        const autoMarker = container.querySelector('.trade-marker--auto-go');
+        const autoMarker = container.querySelector('.trade-marker--auto');
         const jevMarker = container.querySelector('.trade-marker--jev');
         expect(autoMarker).not.toBeNull();
         expect(jevMarker).not.toBeNull();
-        expect(autoMarker?.getAttribute('data-agent')).toBe('auto-go');
+        expect(autoMarker?.getAttribute('data-agent')).toBe('auto');
         expect(jevMarker?.getAttribute('data-agent')).toBe('Jev');
 
         const autoPath = autoMarker?.querySelector('path')?.getAttribute('d') ?? '';
@@ -100,7 +100,7 @@ describe('SPYCandlestickChart', () => {
         expect(jevPath).toContain('L 6,0');
 
         const legend = screen.getByTestId('trade-marker-legend');
-        expect(legend).toHaveTextContent('auto-go');
+        expect(legend).toHaveTextContent('auto');
         expect(legend).toHaveTextContent('Jev');
 
         const priceLabels = [...container.querySelectorAll('.trade-marker-price')].map(
@@ -121,7 +121,7 @@ describe('SPYCandlestickChart', () => {
                 action: 'BUY' as const,
                 price: 582.1,
                 shares: 10,
-                agent: 'auto-go' as const,
+                agent: 'auto' as const,
             },
             {
                 id: 'same-b',
@@ -351,7 +351,7 @@ describe('SPYCandlestickChart', () => {
 
     it('renders dotted open-position lines and labels for open positions', () => {
         const openPositions = [
-            { agent: 'auto-go' as const, price: 581.25 },
+            { agent: 'auto' as const, price: 581.25 },
             { agent: 'Jev' as const, price: 580.5 },
         ];
         const { container } = render(
@@ -360,7 +360,7 @@ describe('SPYCandlestickChart', () => {
 
         const lines = [...container.querySelectorAll('.open-position-line')];
         expect(lines).toHaveLength(2);
-        expect(container.querySelector('.open-position-line--auto-go')).not.toBeNull();
+        expect(container.querySelector('.open-position-line--auto')).not.toBeNull();
         expect(container.querySelector('.open-position-line--jev')).not.toBeNull();
         for (const line of lines) {
             expect(line.getAttribute('stroke-dasharray')).toBeTruthy();
@@ -368,7 +368,7 @@ describe('SPYCandlestickChart', () => {
         }
 
         const legend = screen.getByTestId('open-position-legend');
-        expect(legend).toHaveTextContent('ENTRY auto-go');
+        expect(legend).toHaveTextContent('ENTRY auto');
         expect(legend).toHaveTextContent('$581.25');
         expect(legend).toHaveTextContent('ENTRY Jev');
         expect(legend).toHaveTextContent('$580.50');
@@ -379,7 +379,7 @@ describe('SPYCandlestickChart', () => {
         const { container } = render(
             <SPYCandlestickChart
                 bars={mockBars}
-                openPositions={[{ agent: 'auto-go' as const, price: 900 }]}
+                openPositions={[{ agent: 'auto' as const, price: 900 }]}
             />,
         );
 
@@ -400,7 +400,7 @@ describe('SPYCandlestickChart', () => {
                 action: 'SHORT' as const,
                 price: 581.0,
                 shares: 4,
-                agent: 'auto-go' as const,
+                agent: 'auto' as const,
             },
             {
                 id: 'cv-1',
@@ -408,14 +408,14 @@ describe('SPYCandlestickChart', () => {
                 action: 'COVER' as const,
                 price: 579.5,
                 shares: 4,
-                agent: 'auto-go' as const,
+                agent: 'auto' as const,
             },
         ];
         const { container } = render(
             <SPYCandlestickChart
                 bars={mockBars}
                 trades={shortCoverTrades}
-                openPositions={[{ agent: 'auto-go' as const, price: 581.0, side: 'SHORT' }]}
+                openPositions={[{ agent: 'auto' as const, price: 581.0, side: 'SHORT' }]}
             />,
         );
 
@@ -423,6 +423,6 @@ describe('SPYCandlestickChart', () => {
         expect(markers).toHaveLength(2);
         expect(markers[0].getAttribute('aria-label')).toMatch(/SHORT trade at \$581\.00/);
         expect(markers[1].getAttribute('aria-label')).toMatch(/COVER trade at \$579\.50/);
-        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('SHORT auto-go');
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('SHORT auto');
     });
 });

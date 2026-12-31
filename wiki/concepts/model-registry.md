@@ -19,7 +19,7 @@ category: concept
 | `MINIMAX_MODEL` | `MiniMax-M3.1-Flash` | `api.minimax.io/anthropic` | $0.15 / $0.60 |
 | `JEV_MODEL` | `~typesafe/jev-latest` | free-llm-proxy → OpenRouter Decisions | — |
 
-Utility flows route through the free-llm-proxy `auto-go` alias instead of a paid slot; see [[concepts/auto-go-utility-llm]] and [[entities/free-llm-proxy]].
+Utility flows route through the free-llm-proxy `auto` alias instead of a paid slot; see [[concepts/auto-go-utility-llm]] and [[entities/free-llm-proxy]].
 
 ## Continuous Model Portfolios (version-free slots)
 

@@ -215,20 +215,20 @@ index 123..456 100644
 
 
 # ---------------------------------------------------------------------------
-# Tier chain: free-llm-proxy (auto-go) is tier 1, OpenRouter is the fallback
+# Tier chain: free-llm-proxy (auto) is tier 1, OpenRouter is the fallback
 # ---------------------------------------------------------------------------
 
 
 def _tier_args(**overrides):
     import types
 
-    base = {"model": "or-primary", "free_model": "or-free", "proxy_model": "auto-go"}
+    base = {"model": "or-primary", "free_model": "or-free", "proxy_model": "auto"}
     base.update(overrides)
     return types.SimpleNamespace(**base)
 
 
 def test_auto_wiki_calls_the_proxy_first(monkeypatch):
-    """The in-repo proxy must be tier 1: auto-go walks free providers before the
+    """The in-repo proxy must be tier 1: auto walks free providers before the
     paid tail, so it is the cheap path and OpenRouter is the backup."""
     import apps.engine.auto_wiki as aw
 
@@ -247,7 +247,7 @@ def test_auto_wiki_calls_the_proxy_first(monkeypatch):
 
     result = aw.generate_with_fallback("prompt", _tier_args(), "or-key")
 
-    assert calls == [("proxy", "auto-go")]
+    assert calls == [("proxy", "auto")]
     assert result == {"should_update": False}
 
 
@@ -271,7 +271,7 @@ def test_auto_wiki_falls_back_to_openrouter_when_the_proxy_fails(monkeypatch):
 
     result = aw.generate_with_fallback("prompt", _tier_args(), "or-key")
 
-    assert calls == [("proxy", "auto-go"), ("openrouter", "or-primary")]
+    assert calls == [("proxy", "auto"), ("openrouter", "or-primary")]
     assert result == {"should_update": True}
 
 

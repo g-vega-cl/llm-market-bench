@@ -11,7 +11,7 @@ This document records the empirical audit of the newsletter de-advertisement sys
 
 ## Context: The De-Advertisement Pass
 
-The newsletter ingestion pipeline runs raw newsletter bodies through an `auto-go` LLM pass (`get_auto_go_client` -> `free-llm-proxy`) using `instructor` (`Mode.MD_JSON`) before downstream analysis agents consume the text. The goal is to strip commercial fluff, sponsored blurbs, and referral links while preserving substantive market data, company earnings reports, and financial analysis.
+The newsletter ingestion pipeline runs raw newsletter bodies through an `auto` LLM pass (`get_auto_go_client` -> `free-llm-proxy`) using `instructor` (`Mode.MD_JSON`) before downstream analysis agents consume the text. The goal is to strip commercial fluff, sponsored blurbs, and referral links while preserving substantive market data, company earnings reports, and financial analysis.
 
 ---
 
@@ -74,7 +74,7 @@ The 5 historical zero-length spam rows in Supabase were purged, bringing empty s
 
 ### 7. Client Initialization Failure Fallback
 In `apps/engine/ingest/cleaner.py`:
-- The `auto-go` client is constructed **inside** the `try` block (`client = None` is assigned first), so a factory-level failure — most commonly `ValueError("FREE_PROXY_MASTER_KEY must be configured for remote free-llm-proxy calls.")` when the proxy URL is remote and the master key is absent — is caught by the same handler that guards the LLM call.
+- The `auto` client is constructed **inside** the `try` block (`client = None` is assigned first), so a factory-level failure — most commonly `ValueError("FREE_PROXY_MASTER_KEY must be configured for remote free-llm-proxy calls.")` when the proxy URL is remote and the master key is absent — is caught by the same handler that guards the LLM call.
 - The newsletter is returned unchanged as a `CleanedNewsletterText` with `is_pure_ad=False`, `ads_removed_count=0`, and an empty `ads_summary`, so a misconfigured proxy degrades ingestion to raw text instead of aborting the pipeline.
 - The `finally` block only calls `clients.close_client(client, "auto_go")` when `client is not None`, so the cleanup path cannot raise a second exception. See [[concepts/auto-go-utility-llm]].
 
@@ -95,4 +95,4 @@ In `apps/engine/ingest/cleaner.py`:
 - [[concepts/weekly-audit]] — automated log and SQL checks monitoring empty snapshots
 - [[concepts/hallucination-audit]] — empirical verification of numerical accuracy
 - [[concepts/observability-standard]] — traceback logging requirements
-- [[concepts/auto-go-utility-llm]] — the auto-go client factory and its failure semantics
+- [[concepts/auto-go-utility-llm]] — the auto client factory and its failure semantics

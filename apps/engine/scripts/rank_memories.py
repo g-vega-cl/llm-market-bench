@@ -53,7 +53,7 @@ async def rank_existing_memories():
             """
 
                 resp_call = llm_client.chat.completions.create(
-                    model=config.AUTO_GO_MODEL,
+                    model=config.AUTO_MODEL,
                     response_model=ImportanceRanking,
                     messages=[
                         {"role": "system", "content": "You are a senior financial analyst."},

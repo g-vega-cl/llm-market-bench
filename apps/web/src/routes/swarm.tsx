@@ -64,7 +64,7 @@ export const Route = createFileRoute('/swarm')({
             ...seo({
                 title: 'Auto-Go Research Swarm | Benchify Lab',
                 description:
-                    'Isolated auto-go shadow portfolios, 5-minute live intraday traders, and predictors with staggered 30-day prompt evolution.',
+                    'Isolated auto shadow portfolios, 5-minute live intraday traders, and predictors with staggered 30-day prompt evolution.',
             }),
         ],
     }),

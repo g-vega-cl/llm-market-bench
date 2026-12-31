@@ -1,13 +1,13 @@
 # Auto-Go Research Swarm (Phase 1: 18 Daily Portfolios + /swarm Lab)
 
 ## Objective
-Run 18 isolated `auto-go` daily multi-stock portfolios (6 public-track mirror controls + 12 archetype-chartered exploratory books) with staggered 30-day autoresearch, weekly safety checks, an isolated shadow-trust cohort, and a public `/swarm` Lab page to discover SPY-beating prompts without touching the 32-portfolio benchmark.
+Run 18 isolated `auto` daily multi-stock portfolios (6 public-track mirror controls + 12 archetype-chartered exploratory books) with staggered 30-day autoresearch, weekly safety checks, an isolated shadow-trust cohort, and a public `/swarm` Lab page to discover SPY-beating prompts without touching the 32-portfolio benchmark.
 
 ## Metric
-Hermetic pytest, SQL RPC tests, and Vitest prove: all 18 swarm books execute via `auto-go` (`X-Purpose: swarm-portfolio`), zero swarm rows leak into the 32-portfolio benchmark/Alpaca/broadcast/on-chain/main-trust surfaces, staggered 30-day survivor/mutate/cull + weekly safety rules work, and `/swarm` renders from `/lab` with 0 regressions in `verify.sh`.
+Hermetic pytest, SQL RPC tests, and Vitest prove: all 18 swarm books execute via `auto` (`X-Purpose: swarm-portfolio`), zero swarm rows leak into the 32-portfolio benchmark/Alpaca/broadcast/on-chain/main-trust surfaces, staggered 30-day survivor/mutate/cull + weekly safety rules work, and `/swarm` renders from `/lab` with 0 regressions in `verify.sh`.
 
 ## Prior Art (QMD)
-- `wiki/concepts/auto-go-utility-llm.md`, `wiki/entities/free-llm-proxy.md` (`auto-go` failover, `X-Purpose`)
+- `wiki/concepts/auto-go-utility-llm.md`, `wiki/entities/free-llm-proxy.md` (`auto` failover, `X-Purpose`)
 - `wiki/entities/autoresearch.md`, `wiki/concepts/multi-track-autoresearch.md` (`prompt_experiments`, Z-score)
 - `wiki/entities/strategy-trust.md`, `wiki/entities/leaderboard.md` (32-portfolio cohort, Holm/BH trust)
 
@@ -22,19 +22,19 @@ Add one migration (`portfolios.cohort = 'benchmark' | 'swarm'`, `swarm_slots`, `
 
 ## Non-goals
 - Phase 2's 12 predictor/hourly-intraday swarm slots (separate follow-up spec after Phase 1 lands).
-- Hard weekly `auto-go` call caps (revisit after week 1 `/llm-logs` telemetry).
+- Hard weekly `auto` call caps (revisit after week 1 `/llm-logs` telemetry).
 - Auto-promoting `GRADUATE CANDIDATE` strategies into the Alpaca-mirrored main benchmark.
 - GitHub Actions scheduled workflows (runs on local systemd timers).
 
 ## Acceptance Criteria
 - WHEN `cohort = 'swarm'` portfolios trade (`skip_alpaca_mirror=True`), THE SYSTEM SHALL exclude them from `get_homepage_header_stats`, `get_llm_leaderboard_metrics`, `trade_broadcast_outbox`, `is_anchored_benchmark_owner`, Alpaca audits, and main `portfolio_trust_audits` while continuing `mtm_loop` marks.
-- WHEN `main.py swarm-daily` runs after daily ingest, THE SYSTEM SHALL run all 18 `auto-go` books (`X-Purpose: swarm-portfolio`), record decisions/tool telemetry to `swarm_turns` only, and execute cash-only paper trades in each book.
+- WHEN `main.py swarm-daily` runs after daily ingest, THE SYSTEM SHALL run all 18 `auto` books (`X-Purpose: swarm-portfolio`), record decisions/tool telemetry to `swarm_turns` only, and execute cash-only paper trades in each book.
 - WHEN `main.py swarm-autoresearch` runs Sunday, THE SYSTEM SHALL run the weekly safety check across all 18 slots (repair/revert only if `< 2` turns, `> 40%` tool failures, or `> 8%` weekly drawdown) and run the 30-day review on the active stagger batch (freeze top ~25% positive-excess survivors, mutate middle ~50% inside each frozen charter, cull/reset bottom ~25% or 2-cycle negative-alpha books).
 - WHEN `main.py swarm-trust` runs post-close, THE SYSTEM SHALL compute an isolated Holm/BH trust cohort (`swarm_trust_audits`, no Alpaca bar) flagging `60+` live days, `>= 10` trades, positive CAPM alpha, and `p_seq/q_bh <= 0.05` as `GRADUATE CANDIDATE`.
 - WHEN a visitor opens `/lab` or `/swarm`, THE SYSTEM SHALL render public swarm books grouped by Mirrors vs Exploratory with archetype charter, stagger countdown, returns vs SPY, and shadow trust verdict without leaking into `/`.
 
 ## Permitted Paths
-- `specs/auto-go-research-swarm/SPEC.md`, `specs/auto-go-research-swarm/RESEARCH.md`
+- `specs/auto-research-swarm/SPEC.md`, `specs/auto-research-swarm/RESEARCH.md`
 - `db/migrations/*_auto_go_research_swarm.sql`, `db/tests/010_leaderboard_stub_schema.sql`, `db/tests/*_swarm_isolation_test.sql`, `scripts/test_leaderboard_rpc.sh`
 - `apps/engine/core/llm/analysis.py`, `apps/engine/core/llm/prompt_factory.py`, `apps/engine/core/llm/analysis_pipeline/prompt_assembly.py`, `apps/engine/core/llm/handlers/auto_go.py`, `apps/engine/core/llm/handlers/test_auto_go.py`
 - `apps/engine/swarm/*`, `apps/engine/cli/swarm.py`, `apps/engine/cli/parser.py`, `apps/engine/cli/router.py`, `apps/engine/core/config.py`

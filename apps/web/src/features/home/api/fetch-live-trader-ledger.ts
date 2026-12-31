@@ -15,7 +15,7 @@ export {
 } from './ledger-page';
 
 export type LiveTraderLedgerAsset = 'spy' | 'btc';
-export type LiveTraderLedgerAgent = 'auto-go' | 'Jev';
+export type LiveTraderLedgerAgent = 'auto' | 'Jev';
 
 export const LIVE_TRADER_LEDGER_PAGE_SIZE = 10;
 const RANGE_NOT_SATISFIABLE = 'PGRST103';
@@ -28,9 +28,9 @@ interface LedgerOwnerConfig {
 }
 
 const LEDGER_OWNERS: Record<LiveTraderLedgerAsset, readonly LedgerOwnerConfig[]> = {
-    spy: [{ ownerId: 'live-spy-trader', agent: 'auto-go' }],
+    spy: [{ ownerId: 'live-spy-trader', agent: 'auto' }],
     btc: [
-        { ownerId: 'live-btc-trader', agent: 'auto-go' },
+        { ownerId: 'live-btc-trader', agent: 'auto' },
         { ownerId: 'live-btc-jev', agent: 'Jev' },
     ],
 };
@@ -275,7 +275,7 @@ function portfolioIdsForFilter(
     agentByPortfolioId: Map<string, LiveTraderLedgerAgent>,
     filter: LiveTraderLedgerFilter,
 ): string[] {
-    if (filter === 'auto-go' || filter === 'Jev') {
+    if (filter === 'auto' || filter === 'Jev') {
         return [...agentByPortfolioId.entries()]
             .filter(([, agent]) => agent === filter)
             .map(([portfolioId]) => portfolioId);

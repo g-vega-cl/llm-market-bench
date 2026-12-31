@@ -46,7 +46,7 @@ async def clean_newsletter_content(content: str) -> str:
 
     logger.debug("Starting advertisement removal pass...")
 
-    # Route de-advertisement pass through free-llm-proxy (auto-go).
+    # Route de-advertisement pass through free-llm-proxy (auto).
     client = None
 
     try:
@@ -54,7 +54,7 @@ async def clean_newsletter_content(content: str) -> str:
         messages = PromptFactory.build_de_advertisement_messages(provider="openai", content=content)
 
         resp_awaitable = client.chat.completions.create(
-            model=config.AUTO_GO_MODEL, response_model=NewsletterCleaningResponse, messages=messages, max_retries=2
+            model=config.AUTO_MODEL, response_model=NewsletterCleaningResponse, messages=messages, max_retries=2
         )
 
         if hasattr(resp_awaitable, "__await__") or asyncio.iscoroutine(resp_awaitable):

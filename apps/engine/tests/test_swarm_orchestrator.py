@@ -151,12 +151,12 @@ def test_aggregate_reviews_partial_failure_returns_survivors_and_lift() -> None:
 def test_build_pi_command_enforces_auto_go_and_tool_allowlist() -> None:
     cmd = swarm_workers.build_pi_command(
         "Review this diff",
-        model="auto-go",
+        model="auto",
         tools="read,bash",
         system_prompt_file=Path(".pi/agents/reviewer.md"),
     )
     assert cmd[:6] == ["pi", "-p", "--mode", "json", "--no-session", "--model"]
-    assert "auto-go" in cmd
+    assert "auto" in cmd
     assert "--tools" in cmd
     assert "read,bash" in cmd
     assert "--append-system-prompt" in cmd

@@ -21,7 +21,7 @@ export function LlmAliasAuditCard({ audit }: { audit: LlmAliasAudit }) {
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4 items-stretch">
                 <MetricTile label="Live/Swarm Calls" value={formatNumber(audit.liveSwarm.total)} />
                 <MetricTile label="auto" value={formatNumber(audit.liveSwarm.auto)} />
-                <MetricTile label="auto-go" value={formatNumber(audit.liveSwarm.autoGo)} />
+                <MetricTile label="non-auto" value={formatNumber(audit.liveSwarm.autoGo)} />
                 <MetricTile label="Other aliases" value={formatNumber(audit.liveSwarm.other)} />
             </div>
 
@@ -31,7 +31,7 @@ export function LlmAliasAuditCard({ audit }: { audit: LlmAliasAudit }) {
                         <Badge variant="soft" colorScheme="danger">
                             ALERT
                         </Badge>{' '}
-                        {audit.liveSwarm.autoGo} live/swarm call(s) on auto-go
+                        {audit.liveSwarm.autoGo} live/swarm call(s) on non-auto
                         {otherAliases ? `; ${audit.liveSwarm.other} on another alias` : ''}.
                     </p>
                     <ul className="flex flex-col gap-1 font-mono">
@@ -52,7 +52,7 @@ export function LlmAliasAuditCard({ audit }: { audit: LlmAliasAudit }) {
             ) : (
                 <p className="text-xs text-muted">
                     {audit.liveSwarm.total === 0
-                        ? `No live/swarm calls in the ${windowLabel}; utility auto-go calls are not counted.`
+                        ? `No live/swarm calls in the ${windowLabel}; utility non-auto calls are not counted.`
                         : `All live/swarm calls in the ${windowLabel} are using auto.`}
                 </p>
             )}

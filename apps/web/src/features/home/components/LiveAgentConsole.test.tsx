@@ -281,12 +281,12 @@ describe('LiveAgentConsole', () => {
         expect(within(stance).getByText('$10,200.00')).toBeInTheDocument();
         expect(within(stance).getByText('Model: Strata Orca')).toBeInTheDocument();
         expect(within(stance).getByText('BUY')).toBeInTheDocument();
-        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('ENTRY auto-go');
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('ENTRY auto');
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$510.00');
-        expect(container.querySelectorAll('.open-position-line--auto-go')).toHaveLength(1);
+        expect(container.querySelectorAll('.open-position-line--auto')).toHaveLength(1);
     });
 
-    it('renders both auto-go and Jev open-position lines on the BTC chart', () => {
+    it('renders both auto and Jev open-position lines on the BTC chart', () => {
         const stateWithOpenPositions = {
             ...mockAgentState,
             portfolio: {
@@ -309,11 +309,11 @@ describe('LiveAgentConsole', () => {
             />,
         );
         const legend = screen.getByTestId('open-position-legend');
-        expect(legend).toHaveTextContent('ENTRY auto-go');
+        expect(legend).toHaveTextContent('ENTRY auto');
         expect(legend).toHaveTextContent('$49,382.20');
         expect(legend).toHaveTextContent('ENTRY Jev');
         expect(legend).toHaveTextContent('$49,500.50');
-        expect(container.querySelectorAll('.open-position-line--auto-go')).toHaveLength(1);
+        expect(container.querySelectorAll('.open-position-line--auto')).toHaveLength(1);
         expect(container.querySelectorAll('.open-position-line--jev')).toHaveLength(1);
     });
 
@@ -337,7 +337,7 @@ describe('LiveAgentConsole', () => {
         expect(screen.queryByTestId('open-position-legend')).not.toBeInTheDocument();
     });
 
-    it('renders BTC 24/7 mode with asset switcher and auto-go/Jev stance tabs', () => {
+    it('renders BTC 24/7 mode with asset switcher and auto/Jev stance tabs', () => {
         const onTickerChange = vi.fn();
         render(
             <LiveAgentConsole
@@ -373,7 +373,7 @@ describe('LiveAgentConsole', () => {
         expect(meta).toHaveTextContent('~typesafe/jev-latest');
         expect(meta).toHaveTextContent('HOLD DECISION');
 
-        fireEvent.click(screen.getByRole('tab', { name: 'auto-go' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'auto' }));
         expect(screen.getByTestId('thought-trace')).toHaveTextContent(
             /BTC holding above VWAP on steady inflows/,
         );
@@ -383,7 +383,7 @@ describe('LiveAgentConsole', () => {
         expect(onTickerChange).toHaveBeenCalledWith('SPY');
     });
 
-    it('shows only auto-go on SPY even when a Jev stance snapshot is present', () => {
+    it('shows only auto on SPY even when a Jev stance snapshot is present', () => {
         render(
             <LiveAgentConsole
                 ticker="SPY"
@@ -647,7 +647,7 @@ describe('LiveAgentConsole', () => {
         const stance = screen.getByTestId('active-agent-stance');
         expect(within(stance).getByText('SHORT')).toBeInTheDocument();
         expect(within(stance).getByText('SHORT 4 SPY (-22.8% alloc)')).toBeInTheDocument();
-        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('SHORT auto-go');
+        expect(screen.getByTestId('open-position-legend')).toHaveTextContent('SHORT auto');
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$582.50');
     });
 });

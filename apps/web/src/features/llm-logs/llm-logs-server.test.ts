@@ -73,7 +73,7 @@ describe('llm-logs server handler (fetchLlmLogsData)', () => {
                 {
                     id: 'call_abc123',
                     timestamp: '2026-11-21T18:00:00+00:00',
-                    requested_model: 'auto-go',
+                    requested_model: 'auto',
                     routed_provider: 'groq',
                     routed_model: 'llama-3.3-70b',
                     prompt_tokens: 100,
@@ -139,7 +139,7 @@ describe('llm-logs server handler (fetchLlmLogsData)', () => {
                 {
                     id: 'call_fallback',
                     timestamp: '2026-11-21T18:00:00+00:00',
-                    requested_model: 'auto-go',
+                    requested_model: 'auto',
                     routed_provider: 'cerebras',
                     routed_model: 'llama3.1-8b',
                     prompt_tokens: 300,

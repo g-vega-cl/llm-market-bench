@@ -109,7 +109,8 @@ print(response.choices[0].message.content)
 
 | Alias | Description | Target Family |
 | :--- | :--- | :--- |
-| **`auto-go`** (Default) | Free auto pool with OpenCode Go as a last-resort paid fallback (Strata excluded) | Tier 1+2 free providers ➔ OpenCode Go |
+| **`auto`** (Default) | Selective allowlist: free entries first, then paid OpenCode Go (Strata excluded) | Verified allowlist entries ➔ OpenCode Go |
+| **`auto-go`** (Legacy) | Free auto pool with OpenCode Go as a last-resort paid fallback (Strata excluded) | Tier 1+2 free providers ➔ OpenCode Go |
 | **`free-auto`** | Best overall model available across healthy active pool (Strata excluded) | 120B / 70B / Flash models |
 | **`free-fast`** | Sub-second ultra-low latency models | 20B / 8B / Flash-Lite models |
 | **`free-reasoning`** | Deep reasoning / thinking models | DeepSeek-R1, Flint, Beam, QwQ |

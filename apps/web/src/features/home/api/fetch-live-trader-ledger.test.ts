@@ -123,7 +123,7 @@ describe('normalizeLedgerPage', () => {
 
 describe('normalizeLedgerFilter', () => {
     it('maps URL values onto ledger filters and defaults invalid values to all', () => {
-        expect(normalizeLedgerFilter('auto-go')).toBe('auto-go');
+        expect(normalizeLedgerFilter('auto')).toBe('auto');
         expect(normalizeLedgerFilter('Jev')).toBe('Jev');
         expect(normalizeLedgerFilter('jev')).toBe('Jev');
         expect(normalizeLedgerFilter('EXITS')).toBe('exits');
@@ -174,7 +174,7 @@ describe('fetchLiveTraderLedgerPage', () => {
                     id: 'trade-1',
                     executedAt: '2026-12-22T20:48:54.373705+00:00',
                     side: 'SELL',
-                    agent: 'auto-go',
+                    agent: 'auto',
                     quantity: 2,
                     price: 727.09,
                     realizedPnl: 1.78,
@@ -185,7 +185,7 @@ describe('fetchLiveTraderLedgerPage', () => {
                     id: 'trade-2',
                     executedAt: '2026-12-22T19:48:54+00:00',
                     side: 'BUY',
-                    agent: 'auto-go',
+                    agent: 'auto',
                     quantity: 2,
                     price: 726.23,
                     realizedPnl: null,
@@ -262,7 +262,7 @@ describe('fetchLiveTraderLedgerPage', () => {
         expect(result.trades).toHaveLength(2);
         expect(result.trades[0]).toMatchObject({
             id: 'btc-auto',
-            agent: 'auto-go',
+            agent: 'auto',
             quantity: 0.04080432,
             price: 49350.525,
             rationale: '',
@@ -318,11 +318,11 @@ describe('fetchLiveTraderLedgerPage', () => {
         });
         vi.mocked(getDbServerClient).mockReturnValue(db as never);
 
-        const result = await fetchLiveTraderLedgerPage('btc', 1, 'auto-go');
+        const result = await fetchLiveTraderLedgerPage('btc', 1, 'auto');
 
         expect(result).toMatchObject({
             asset: 'btc',
-            filter: 'auto-go',
+            filter: 'auto',
             totalTrades: 9,
             totalPages: 1,
             allTrades: 28,
@@ -520,11 +520,11 @@ describe('fetchLiveTraderLedgerPage', () => {
         });
         vi.mocked(getDbServerClient).mockReturnValue(db as never);
 
-        const result = await fetchLiveTraderLedgerPage('btc', 1, 'auto-go');
+        const result = await fetchLiveTraderLedgerPage('btc', 1, 'auto');
 
         expect(result).toMatchObject({
             asset: 'btc',
-            filter: 'auto-go',
+            filter: 'auto',
             totalTrades: 9,
             totalPages: 1,
             allTrades: 9,

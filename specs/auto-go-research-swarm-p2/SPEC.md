@@ -9,7 +9,7 @@ Hermetic pytest, Postgres 16 SQL contract tests (`./scripts/test_leaderboard_rpc
 ## Prior Art (QMD)
 - `wiki/entities/live-agent-trader.md` (`live_trader_bars`, 5m SPY/BTC `auto` loop, `intraday_portfolio.py`)
 - `wiki/concepts/system-portfolios.md` (open-to-close SPY/TLT/picks/sector execution, virtual `SHORT`/`COVER`)
-- `wiki/entities/autoresearch.md`, `specs/auto-go-research-swarm/SPEC.md` (Phase 1 cohort/prompt isolation)
+- `wiki/entities/autoresearch.md`, `specs/auto-research-swarm/SPEC.md` (Phase 1 cohort/prompt isolation)
 
 ## Invariants
 - All 30 slots use `cohort='swarm'`, `skip_alpaca_mirror=True`, and `reasoning_source='swarm'`.
@@ -22,7 +22,7 @@ Add one isolated table (`public.swarm_predictions`), extend `apps/engine/swarm/`
 
 ## Non-goals
 - Auto-promoting `GRADUATE CANDIDATE` swarm slots to the 32-portfolio Alpaca benchmark.
-- Hard weekly `auto-go` call caps or modifying Red-Line evaluator/ratchet files.
+- Hard weekly `auto` call caps or modifying Red-Line evaluator/ratchet files.
 - GitHub Actions schedules (Phase 2 runs via local Fedora systemd user units).
 
 ## Acceptance Criteria
@@ -33,7 +33,7 @@ Add one isolated table (`public.swarm_predictions`), extend `apps/engine/swarm/`
 - WHEN a visitor opens `/swarm`, THE SYSTEM SHALL provide URL-synced lane tabs (`All`, `Daily Portfolios`, `Live 5m`, `Predictors`) and an inline inspector showing full active prompt text, `prompt_experiments` mutation lineage/Z-scores, and predictor accuracy/Brier rows.
 
 ## Permitted Paths
-- `specs/auto-go-research-swarm-p2/*`
+- `specs/auto-research-swarm-p2/*`
 - `db/migrations/20261228120000_auto_go_swarm_phase2.sql`, `db/tests/016_swarm_isolation_test.sql`, `scripts/test_leaderboard_rpc.sh`
 - `apps/engine/swarm/*`, `apps/engine/cli/swarm.py`, `apps/engine/cli/parser.py`, `apps/engine/cli/router.py`, `apps/engine/cli/test_cli.py`
 - `apps/engine/trading/intraday_portfolio.py`, `apps/engine/trading/intraday_portfolio_legs.py`, `apps/engine/trading/test_intraday_portfolio.py`

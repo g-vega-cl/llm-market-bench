@@ -14,7 +14,7 @@ Fix all 27 verified factual contradictions across core `wiki/entities/` and `wik
 - WHEN `./apps/engine/.venv/bin/python3 apps/engine/wiki_lint.py` runs, THE SYSTEM SHALL exit 0 with zero broken wikilinks, zero broken code refs, and zero oversized rule files.
 - WHEN `wiki/index.md` is searched for `Auto-indexed page`, THE SYSTEM SHALL return 0 matches.
 - WHEN `wiki/entities/triage-inbox.md` is inspected, THE SYSTEM SHALL have `## Related` at the bottom and zero already-resolved bullets from the audit list.
-- WHEN the 27 drifted pages and 7 new/expanded concept pages are read, THE SYSTEM SHALL match the live code (10 daemon loops, 10 MiniPC services, 36 CLI commands with `daily-recap`, read-only auditor, `15:57-16:00` picks exit, `ledger_note`/`reasoning_source`, `auto-go` `high`, 2-item topbar, text-based `/grill-me`, shared `.agents/skills/`).
+- WHEN the 27 drifted pages and 7 new/expanded concept pages are read, THE SYSTEM SHALL match the live code (10 daemon loops, 10 MiniPC services, 36 CLI commands with `daily-recap`, read-only auditor, `15:57-16:00` picks exit, `ledger_note`/`reasoning_source`, `auto` `high`, 2-item topbar, text-based `/grill-me`, shared `.agents/skills/`).
 
 ## Permitted Paths
 - `specs/wiki-semantic-sync-dec20/SPEC.md`

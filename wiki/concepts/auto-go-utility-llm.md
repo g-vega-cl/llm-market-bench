@@ -1,16 +1,16 @@
 ---
-tags: [llm, free-llm-proxy, auto-go, architecture, cost-optimization, utility-flows]
+tags: [llm, free-llm-proxy, auto, architecture, cost-optimization, utility-flows]
 category: concept
 ---
-# Auto-Go Utility LLM Consolidation
+# Auto Utility LLM Consolidation
 
-The engine routes nearly every non-trading "utility" LLM call — newsletter de-advertisement, economic-calendar relevance filtering, government policy extraction, memory consolidation, post-trade post-mortems, cause & effect analysis, weekly log auditing, newsletter pre-filter summarization, memory importance ranking, and related-ticker discovery — through a single client factory pointed at the **free-llm-proxy** virtual alias **`auto-go`**. Only the competitive trading agents, verifier, and predictors keep their own dedicated provider clients.
+The engine routes nearly every non-trading "utility" LLM call — newsletter de-advertisement, economic-calendar relevance filtering, government policy extraction, memory consolidation, post-trade post-mortems, cause & effect analysis, weekly log auditing, newsletter pre-filter summarization, memory importance ranking, and related-ticker discovery — through a single client factory pointed at the **free-llm-proxy** virtual alias **`auto`**. Only the competitive trading agents, verifier, and predictors keep their own dedicated provider clients.
 
 ## Why It Exists
 
 Utility flows are high-volume, low-stakes, and structurally similar: they take a chunk of text, ask a model for a structured Pydantic object, and persist the result. Giving each one its own hardcoded provider and model (`GEMINI_MODEL`, `DEEPSEEK_FLASH_MODEL`, …) coupled the engine to whichever vendor happened to be cheap that quarter, and duplicated per-provider SDK quirks (forced tool_choice, empty content, thinking-block preservation) across a dozen call sites.
 
-`auto-go` — the free-llm-proxy alias that exhausts the free provider pool before ever falling back to the paid OpenCode Go tier (see [[entities/free-llm-proxy]]) — collapses all of that into one HTTP endpoint. Provider churn (Groq, Gemini, OpenRouter, NVIDIA NIM, local Strata) is absorbed by the proxy's dynamic catalog discovery and circuit breaker, so the engine no longer needs a code change when a free-tier checkpoint is retired.
+`auto` — the free-llm-proxy alias that exhausts the free provider pool before ever falling back to the paid OpenCode Go tier (see [[entities/free-llm-proxy]]) — collapses all of that into one HTTP endpoint. Provider churn (Groq, Gemini, OpenRouter, NVIDIA NIM, local Strata) is absorbed by the proxy's dynamic catalog discovery and circuit breaker, so the engine no longer needs a code change when a free-tier checkpoint is retired.
 
 ## Configuration
 
@@ -18,7 +18,6 @@ The free-proxy endpoint and credential are engine config, not per-call literals:
 
 | Setting | Source | Default |
 | :--- | :--- | :--- |
-| `AUTO_GO_MODEL` | `apps/engine/core/config.py` | `"auto-go"` |
 | `AUTO_MODEL` | `apps/engine/core/config.py` | `"auto"` |
 | `FREE_LLM_PROXY_URL` | env (`FREE_LLM_PROXY_URL`) | `https://llm.clvg.uk/v1` |
 | `FREE_PROXY_MASTER_KEY` | env (`FREE_PROXY_MASTER_KEY`) | empty |
@@ -75,7 +74,7 @@ Every migrated call site closes its client in a `finally` block via `close_clien
 
 ## What Stays on Direct Provider Clients
 
-The auto-go migration remains scoped to utility flows. The live trader and swarm now use the `auto` routing alias; only audience QA and deterministic utilities stay on auto-go. Unchanged:
+The auto migration covers utility flows and the live trader/swarm; only explicit legacy `auto-go` requests or direct provider clients bypass it. Unchanged:
 
 - **Trading analysis agents, verifier, and predictors** — DeepSeek, Anthropic, Gemini, OpenAI Luna, and MiniMax keep their dedicated clients, thinking-mode contracts, and tool loops (see [[concepts/thinking-agents]] and [[concepts/agents]]).
 - **`apps/engine/core/llm/policy_lookup.py`** — stays on the Google GenAI SDK because it depends on Gemini's built-in Google Search grounding tool, which the proxy cannot provide.
@@ -85,17 +84,17 @@ The auto-go migration remains scoped to utility flows. The live trader and swarm
 
 `query_multi_tier_llm` in `apps/engine/trading/live_intraday_agent.py` no longer cascades through local Strata first. It posts directly to `{FREE_LLM_PROXY_URL}/chat/completions` with `model = AUTO_MODEL` (the proxy's `auto` alias), a `purpose` argument threaded into the `X-Purpose` header (`live-spy-trader`, `homepage-audience-qa`, `homepage-news-synthesis`), and an optional `Authorization: Bearer <master key>`. This removes GPU contention between the 24/7 daemon and local autoresearch runs.
 
-Legacy `strata_url`, `reasoning_budget_tokens`, and `strata_timeout` parameters remain in the signature for caller compatibility and are explicitly ignored. The `market_feeling.model_used` field records the resolved `FREE_PROXY_MODEL` instead of the old `"Strata / Cheap-LLM-Cascade"` label; `docker/archive/docker-compose.secondary.yml` now defaults `FREE_PROXY_MODEL` to `auto` instead of `auto-go`. The audience explainer and deterministic utilities explicitly pass `AUTO_GO_MODEL`; see [[entities/live-agent-trader]] and [[entities/secondary-minipc-edge]].
+Legacy `strata_url`, `reasoning_budget_tokens`, and `strata_timeout` parameters remain in the signature for caller compatibility and are explicitly ignored. The `market_feeling.model_used` field records the resolved `FREE_PROXY_MODEL` instead of the old `"Strata / Cheap-LLM-Cascade"` label; `docker/archive/docker-compose.secondary.yml` now defaults `FREE_PROXY_MODEL` to `auto` instead of `auto`. The audience explainer and deterministic utilities explicitly pass `AUTO_MODEL`; see [[entities/live-agent-trader]] and [[entities/secondary-minipc-edge]].
 
 Reasoning tokens are billed inside `max_tokens`, so the `auto` budget is the thinking budget. `query_multi_tier_llm` now defaults to `max_tokens=32768` (the trading turn and the conversational explainer both use it) because the previous `16384` sat exactly on the proxy's global clamp and truncated chain-of-thought-heavy answers before the visible decision was emitted. Utility flows keep deliberately terse budgets — the news synthesizer still passes `4096` — because they want short answers, not deep thinking. On the proxy side the clamp is now per-provider (`max_output_tokens` in `providers.json`), so a raised caller budget is no longer silently rewritten to a single global ceiling. See [[entities/free-llm-proxy]].
 
 ## Never-Unanswered Failover
 
-`auto-go` is defined as "free pool, then OpenCode Go", and the proxy now enforces that definition end to end. Before this contract, 24 of 7,681 audited calls returned a terminal `502`; every one of them had attempted 5-7 distinct providers (no chain ever repeated a provider), and 10 of them ended with `opencode-go (skipped: paid guard after free timeout)` — the one tier that answers was refused because a free provider was slow. The wasted effort was compounded by the callers: `get_auto_go_client` is wrapped by instructor call sites that pass `max_retries=2` (`apps/engine/ingest/cleaner.py`, `apps/engine/analysis/pre_filter.py`, `apps/engine/tasks/newsletter_generator.py`), so the visible "three retries" is three attempts at the same alias, each one a full multi-provider pass, and each pass took 272-721s against a 180s caller timeout (`TIMEOUT` in `apps/engine/core/llm/clients.py`).
+`auto` is defined as "free pool, then OpenCode Go", and the proxy now enforces that definition end to end. Before this contract, 24 of 7,681 audited calls returned a terminal `502`; every one of them had attempted 5-7 distinct providers (no chain ever repeated a provider), and 10 of them ended with `opencode-go (skipped: paid guard after free timeout)` — the one tier that answers was refused because a free provider was slow. The wasted effort was compounded by the callers: `get_auto_go_client` is wrapped by instructor call sites that pass `max_retries=2` (`apps/engine/ingest/cleaner.py`, `apps/engine/analysis/pre_filter.py`, `apps/engine/tasks/newsletter_generator.py`), so the visible "three retries" is three attempts at the same alias, each one a full multi-provider pass, and each pass took 272-721s against a 180s caller timeout (`TIMEOUT` in `apps/engine/core/llm/clients.py`).
 
 Three changes make the alias keep its promise:
 
-1. **Routing is the money control** — the paid provider's `auto_aliases` allowlist admits OpenCode Go to `auto-go` only, so a free alias never receives a paid candidate. The `strata-auto-go` / `auto-strata-go` / `strata-auto` / `auto-strata` / `strata` aliases are retired with the Strata-first lane and are no longer recognized; requests for them fall through to the free default and never reach Strata or Go. The old timeout-keyed `PAID_TIMEOUT_GUARD` branch was unreachable once that allowlist did the work, and was deleted rather than left as a knob that could not change anything.
+1. **Routing is the money control** — the paid provider's `auto_aliases` allowlist admits OpenCode Go to `auto` only, so a free alias never receives a paid candidate. The `strata-auto` / `auto-strata-go` / `strata-auto` / `auto-strata` / `strata` aliases are retired with the Strata-first lane and are no longer recognized; requests for them fall through to the free default and never reach Strata or Go. The old timeout-keyed `PAID_TIMEOUT_GUARD` branch was unreachable once that allowlist did the work, and was deleted rather than left as a knob that could not change anything.
 2. **Free-plan models first inside Go** — `free_model_patterns` (`["*free*"]`) is matched against Go's live catalog before the single metered `last_resort_model` (`deepseek-v4.1-flash`), so a subscription call does not buy tokens while a plan-included model is available. At most one metered model is dispatched per request.
 3. **Bounded pass** — `FREE_ATTEMPT_TIMEOUT_SECONDS` (45s), `FREE_PASS_DEADLINE_SECONDS` (120s), `PAID_ATTEMPT_TIMEOUT_SECONDS` (45s) and `PAID_PASS_DEADLINE_SECONDS` (45s) bound a non-streaming pass to roughly 165s, inside the caller's 180s window. The remaining budget is re-checked before every dispatch, including each in-provider cascade retry, so a four-model cascade cannot spend it four times over; a per-day/quota `429` ends the cascade instead of spending four attempts on a wall that cannot clear.
 
@@ -103,22 +102,22 @@ See [[entities/free-llm-proxy]] for the knobs and the terminal `failover_chain` 
 
 ## Failure Behavior
 
-Migrated flows keep their pre-existing failure semantics. De-advertisement still falls back to the original newsletter text, the calendar pipeline returns `0` events, government extraction returns `0` memories, and post-analysis simply logs and skips the trade. The log analyzer returns `None` on a missing key, empty `choices`, or an exception — and now distinguishes the empty-response case explicitly with `logger.error("auto-go log analysis returned empty choices/content")` rather than crashing on `choices[0]`. All exception handlers were upgraded to `logger.exception(...)` per [[concepts/observability-standard]].
+Migrated flows keep their pre-existing failure semantics. De-advertisement still falls back to the original newsletter text, the calendar pipeline returns `0` events, government extraction returns `0` memories, and post-analysis simply logs and skips the trade. The log analyzer returns `None` on a missing key, empty `choices`, or an exception — and now distinguishes the empty-response case explicitly with `logger.error("auto log analysis returned empty choices/content")` rather than crashing on `choices[0]`. All exception handlers were upgraded to `logger.exception(...)` per [[concepts/observability-standard]].
 
-`clean_newsletter_content` in `apps/engine/ingest/cleaner.py` constructs its auto-go client **inside** the `try` block, so a factory-level failure (for example a missing `FREE_PROXY_MASTER_KEY` while `FREE_LLM_PROXY_URL` points at a remote proxy) is caught by the same handler that guards the LLM call. The newsletter is returned unchanged as a `CleanedNewsletterText` with `is_pure_ad=False`, `ads_removed_count=0`, and an empty `ads_summary`, and the `finally` block only calls `close_client` when a client was actually created. A misconfigured proxy therefore degrades ingestion to raw text instead of aborting the pipeline.
+`clean_newsletter_content` in `apps/engine/ingest/cleaner.py` constructs its auto client **inside** the `try` block, so a factory-level failure (for example a missing `FREE_PROXY_MASTER_KEY` while `FREE_LLM_PROXY_URL` points at a remote proxy) is caught by the same handler that guards the LLM call. The newsletter is returned unchanged as a `CleanedNewsletterText` with `is_pure_ad=False`, `ads_removed_count=0`, and an empty `ads_summary`, and the `finally` block only calls `close_client` when a client was actually created. A misconfigured proxy therefore degrades ingestion to raw text instead of aborting the pipeline.
 
 ## Verification
 
-`apps/engine/tests/test_auto_go_migration.py` is a hermetic reproduction suite covering: config defaults, factory kwargs (`api_key`, `base_url`, `max_retries=0`, `X-Purpose` header), the remote-key `ValueError`, MD_JSON wrapping, every migrated call site asserting `model="auto-go"` plus the paired `close_client(..., "auto_go")`, the policy-lookup exception that keeps Gemini + Google Search, and a YAML assertion that all 15 guarded steps across the 12 workflows listed above inject both free-proxy secrets. It also asserts that `synthesize_recent_news` requests at least 2,048 completion tokens (see [[entities/live-agent-trader]]) and that `clean_newsletter_content` returns the original text when `get_auto_go_client` raises. Existing suites (`test_cleaner.py`, `test_calendar.py`, `test_post_analysis.py`, `test_government_pipeline.py`, `test_memory_consolidation.py`, `test_audit_analyzer.py`, `test_deepseek_flash_migration.py`, `test_cause_and_effect_dedupe.py`, `test_newsletter_menu_flow.py`, `test_log_reduction.py`) were repointed from the old provider patches to `get_auto_go_client` / `get_auto_go_raw_client`.
+`apps/engine/tests/test_auto_go_migration.py` is a hermetic reproduction suite covering: config defaults, factory kwargs (`api_key`, `base_url`, `max_retries=0`, `X-Purpose` header), the remote-key `ValueError`, MD_JSON wrapping, every migrated call site asserting `model="auto"` plus the paired `close_client(..., "auto_go")`, the policy-lookup exception that keeps Gemini + Google Search, and a YAML assertion that all 15 guarded steps across the 12 workflows listed above inject both free-proxy secrets. It also asserts that `synthesize_recent_news` requests at least 2,048 completion tokens (see [[entities/live-agent-trader]]) and that `clean_newsletter_content` returns the original text when `get_auto_go_client` raises. Existing suites (`test_cleaner.py`, `test_calendar.py`, `test_post_analysis.py`, `test_government_pipeline.py`, `test_memory_consolidation.py`, `test_audit_analyzer.py`, `test_deepseek_flash_migration.py`, `test_cause_and_effect_dedupe.py`, `test_newsletter_menu_flow.py`, `test_log_reduction.py`) were repointed from the old provider patches to `get_auto_go_client` / `get_auto_go_raw_client`.
 
 `apps/engine/tests/conftest.py` seeds `FREE_PROXY_MASTER_KEY="mock-free-proxy-key"` alongside the other dummy credentials so the suite never depends on ambient env.
 
 ## Related
-- [[entities/free-llm-proxy]] — the proxy whose `auto-go` alias backs the migrated utility calls described here, while live traders and swarms use `auto`
+- [[entities/free-llm-proxy]] — the proxy whose `auto` alias backs the migrated utility calls described here, while live traders and swarms use `auto`
 - [[concepts/thinking-agents]] — the provider-specific contracts that trading agents still use
 - [[concepts/agents]] — the specialized multi-agent roles, including the Manager and Cause & Effect agents migrated here
-- [[concepts/ad-stripping-audit]] — the de-advertisement cleaner now running on auto-go
-- [[entities/government-ingestion]] — the policy extraction stage now running on auto-go
+- [[concepts/ad-stripping-audit]] — the de-advertisement cleaner now running on auto
+- [[entities/government-ingestion]] — the policy extraction stage now running on auto
 - [[concepts/memory-feedback]] — post-mortem and sleep-cycle consolidation flows
 - [[concepts/weekly-audit]] — the weekly log audit that consumes the migrated analyzer
 - [[concepts/observability-standard]] — traceback hardening applied across the migrated handlers

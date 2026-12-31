@@ -284,7 +284,7 @@ describe('fetchLiveTraderChartTrades', () => {
         getDbServerClientMock.mockReset();
     });
 
-    it('merges auto-go and Jev BTC trades chronologically with agent tags', async () => {
+    it('merges auto and Jev BTC trades chronologically with agent tags', async () => {
         const calls: QueryCall[] = [];
         getDbServerClientMock.mockReturnValue(
             createRoutingDb({
@@ -325,7 +325,7 @@ describe('fetchLiveTraderChartTrades', () => {
         expect(calls).toContainEqual(['portfolios.eq', 'owner_id', 'live-btc-trader']);
         expect(calls).toContainEqual(['portfolios.eq', 'owner_id', 'live-btc-jev']);
         expect(trades.map((trade) => trade.id)).toEqual(['t-jev', 't-auto']);
-        expect(trades.map((trade) => trade.agent)).toEqual(['Jev', 'auto-go']);
+        expect(trades.map((trade) => trade.agent)).toEqual(['Jev', 'auto']);
     });
 
     it('queries only live-spy-trader for SPY', async () => {
@@ -355,6 +355,6 @@ describe('fetchLiveTraderChartTrades', () => {
             .map((call) => call[2]);
         expect(ownerFilters).toEqual(['live-spy-trader']);
         expect(trades).toHaveLength(1);
-        expect(trades[0].agent).toBe('auto-go');
+        expect(trades[0].agent).toBe('auto');
     });
 });

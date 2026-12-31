@@ -70,11 +70,11 @@ Each row is followed by an optional `LogRowDetail` row — an in-flow recessed `
 
 ## Live / Swarm Alias Audit
 
-`/llm-logs` includes a **Live / Swarm Alias Audit** card so the live trader daemons and live swarm lanes can be checked separately from the utility flows that legitimately use `auto-go`. It counts live/swarm rows in a rolling **5-minute** window (the page loads up to 200 rows; the audit narrows to the newest rows in that window) by requested model and purpose:
+`/llm-logs` includes a **Live / Swarm Alias Audit** card so the live trader daemons and live swarm lanes can be checked separately from the utility flows that legitimately use `auto`. It counts live/swarm rows in a rolling **5-minute** window (the page loads up to 200 rows; the audit narrows to the newest rows in that window) by requested model and purpose:
 
 - **Live/swarm scopes** are purposes starting with `live-` or `swarm-live-` (`live-spy-trader`, `live-btc-trader`, `swarm-live-spy`, `swarm-live-btc`, and similar). Utility purposes (`auto-wiki`, `wiki-lint-llm`, newsletter filters, etc.) are deliberately excluded.
-- The card shows live/swarm totals plus `auto`, `auto-go`, and other-alias counts.
-- Any live/swarm row whose requested model is not `auto` raises an **ALERT** with the newest up-to-five violations (`timestamp · requested model · purpose`). A page with only utility `auto-go` traffic shows “No live/swarm calls in the last 5 minutes…” rather than an alert.
+- The card shows live/swarm totals plus `auto`, `auto`, and other-alias counts.
+- Any live/swarm row whose requested model is not `auto` raises an **ALERT** with the newest up-to-five violations (`timestamp · requested model · purpose`). A page with only utility `auto` traffic shows “No live/swarm calls in the last 5 minutes…” rather than an alert.
 - The audit is a 5-minute rolling window over the current page, not a server-side aggregate. If the page holds fewer than 200 rows in that window, all of them are inspected; the default page size is 200 so recent traffic is covered without paging.
 
 The page keeps the existing status/provider/billing filters and call stream; the audit card sits above it and does not change the query.
@@ -85,8 +85,8 @@ The page keeps the existing status/provider/billing filters and call stream; the
 - `apps/web/src/features/llm-logs/llm-logs-server.test.ts` — an unauthenticated caller and a non-allowlisted authenticated caller both throw without calling `fetch`; an allowlisted caller issues exactly two Bearer-authenticated requests to `/metrics` and `/logs?limit=50&offset=0&provider=groq`; a `404` on `/logs` falls back to `metrics.recent_calls` with `isFallbackRecentOnly: true` and a parsed `failover_chain`; and when both `FREE_PROXY_MASTER_KEY` and `STRATA_API_KEY` are unset the handler throws `Proxy authentication is not configured on the server` without leaking either env var name in the message.
 - `apps/web/src/features/llm-logs/LlmLogsPage.test.tsx` — renders the title, success rate, formatted token total, a log row, and the in-flow trough detail (`purpose:`, prompt preview, `failover:` chain).
 - `apps/web/src/routes/-llm-logs.test.tsx` — drives the real `Route.options.beforeLoad` with a stubbed auth client: an unauthenticated context throws a redirect with `status: 307`, `to: '/login'`, and `search: { redirect: '/llm-logs' }`; an authenticated context resolves without throwing, leaving the email allowlist to the component and the server function.
-- `apps/web/src/features/llm-logs/llm-logs-alias-audit.test.ts` — `buildAliasAudit` separates live/swarm traffic from utility auto-go traffic, counts non-auto live/swarm rows as violations, and `isLiveSwarmPurpose` matches the live/swarm prefixes.
-- `apps/web/src/features/llm-logs/LlmLogsPage.test.tsx` — renders the audit card, stays silent for utility-only auto-go, and alerts when a live/swarm row requested auto-go.
+- `apps/web/src/features/llm-logs/llm-logs-alias-audit.test.ts` — `buildAliasAudit` separates live/swarm traffic from utility auto traffic, counts non-auto live/swarm rows as violations, and `isLiveSwarmPurpose` matches the live/swarm prefixes.
+- `apps/web/src/features/llm-logs/LlmLogsPage.test.tsx` — renders the audit card, stays silent for utility-only auto, and alerts when a live/swarm row requested auto.
 
 ## Related
 

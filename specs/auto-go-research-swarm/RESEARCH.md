@@ -1,6 +1,6 @@
 # Auto-Go Research Swarm — Phase 1 Roster, Leak Audit, and Phase 2 Roadmap
 
-## 1. Phase 1 Roster (18 Daily Multi-Stock `auto-go` Portfolios)
+## 1. Phase 1 Roster (18 Daily Multi-Stock `auto` Portfolios)
 
 All swarm portfolios use `owner_id` prefix `swarm-` and `portfolios.cohort = 'swarm'` with `skip_alpaca_mirror = True`.
 

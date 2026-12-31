@@ -139,7 +139,7 @@ async def test_run_swarm_daily_uses_auto_skips_alpaca_and_writes_only_swarm_turn
     assert results[0]["status"] == "ok"
     assert results[0]["trades_executed"] == 1
 
-    # Verify auto model, auto-go provider, X-Purpose header, and skip_reasoning_log=True.
+    # Verify auto model, auto provider, X-Purpose header, and skip_reasoning_log=True.
     call_kwargs = analyze_mock.await_args.kwargs
     assert call_kwargs["provider"] == "auto_go"
     assert call_kwargs["model_name"] == AUTO_MODEL

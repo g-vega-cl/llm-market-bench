@@ -1,7 +1,7 @@
 # Homepage 24/7 BTC Live Books
 
 ## Objective
-Include the two live 24/7 BTC portfolios on `/` (cohort dot plot, Portfolio Trust Audits table, 180D arena): `live-btc-trader` (auto-go) and `live-btc-jev` (Jev). Score them against SPY on the SPY session grid by using each book's latest equity mark at/before each SPY close, so weekend/holiday P&L counts from inception.
+Include the two live 24/7 BTC portfolios on `/` (cohort dot plot, Portfolio Trust Audits table, 180D arena): `live-btc-trader` (auto) and `live-btc-jev` (Jev). Score them against SPY on the SPY session grid by using each book's latest equity mark at/before each SPY close, so weekend/holiday P&L counts from inception.
 
 ## Metric
 Hermetic engine + web unit suites pass; after the next SPY-session trust audit `/` has 34 books with both BTC books showing live sessions, excess vs SPY and trades; typecheck, biome, build green.
@@ -12,7 +12,7 @@ Hermetic engine + web unit suites pass; after the next SPY-session trust audit `
 - Existing 32 book rows/curves keep their numbers; only the two BTC books are added.
 
 ## Not doing
-- `auto-go` research swarm books, a separate BTC benchmark section, `/live-trader` changes.
+- `auto` research swarm books, a separate BTC benchmark section, `/live-trader` changes.
 
 ## Slices
 1. Engine: flag portfolios whose trades include a `/USD` ticker as continuous (`_load_trust_inputs`); add `compute_continuous_active_returns` (first mark base, latest SPY close on/before it, latest mark at/before each later SPY close); use it in `_evaluate_single_raw` when flagged.

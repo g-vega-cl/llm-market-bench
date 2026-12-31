@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Auto-document staged code changes into the wiki.
 
-Reads git diff --cached, sends it to an LLM (free-llm-proxy `auto-go` → OpenRouter
+Reads git diff --cached, sends it to an LLM (free-llm-proxy `auto` → OpenRouter
 fallback), and writes new wiki pages, log entries, and index updates.
 
 Usage:
@@ -12,7 +12,7 @@ Env / keychain:
                                 (default: https://llm.clvg.uk/v1)
     FREE_PROXY_MASTER_KEY     — bearer key for a remote proxy; when absent and the
                                 URL is remote, this tier is skipped
-    WIKI_DOC_PROXY_MODEL      — proxy model (default: auto-go)
+    WIKI_DOC_PROXY_MODEL      — proxy model (default: auto)
     OPENROUTER_API_KEY        — paid fallback tier
     macOS keychain item
       "openrouter-api-key"    — fallback (security find-generic-password)
@@ -49,13 +49,13 @@ LOCAL_PROXY_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 DEFAULT_MODEL = "~deepseek/deepseek-flash-latest"
 DEFAULT_FREE_BACKUP_MODEL = "openrouter/free"
-DEFAULT_PROXY_MODEL = "auto-go"
+DEFAULT_PROXY_MODEL = "auto"
 # Output budget for every tier. The proxy clamps it down per provider (groq stays
 # at 32k), so asking for 64k only raises what the larger providers may return.
 MAX_OUTPUT_TOKENS = 65536
 # Wall clock for the proxy tier. Must exceed free-llm-proxy's internal
 # FREE_PASS_DEADLINE_SECONDS (120s) + PAID_PASS_DEADLINE_SECONDS (45s) = 165s
-# so auto-go finishes its full free-to-paid cascade instead of aborting early.
+# so auto finishes its full free-to-paid cascade instead of aborting early.
 PROXY_TIMEOUT_SECONDS = int(os.getenv("WIKI_DOC_PROXY_TIMEOUT_SECONDS", "180"))
 # Wall clock per OpenRouter fallback call (also caps slow/trickling streams).
 OPENROUTER_TIMEOUT_SECONDS = int(os.getenv("WIKI_DOC_OPENROUTER_TIMEOUT_SECONDS", "90"))
@@ -762,14 +762,14 @@ def _proxy_available() -> bool:
 def generate_with_fallback(prompt: str, args, api_key: str | None) -> dict:
     """Run the tier chain and return the first usable result.
 
-    Order: free-llm-proxy (`auto-go`) → OpenRouter primary → OpenRouter free.
+    Order: free-llm-proxy (`auto`) → OpenRouter primary → OpenRouter free.
     The proxy leads because its alias walks free providers before the paid
     `opencode-go` tail; a missing proxy key skips that tier instead of aborting,
     so a fresh clone with only an OpenRouter key still documents.
     """
     result = None
 
-    # Tier 1: in-repo free-llm-proxy (auto-go)
+    # Tier 1: in-repo free-llm-proxy (auto)
     if _proxy_available():
         print(f"  [auto-wiki] using free-llm-proxy model: {args.proxy_model}", file=sys.stderr)
         try:

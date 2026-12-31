@@ -11,7 +11,7 @@ const TRADE_LABEL_LINE_HEIGHT = 16;
 const TRADE_LABEL_HEIGHT = 14;
 
 function markerAgent(trade: ChartTradeMarker): ChartTradeAgent {
-    return trade.agent === 'Jev' ? 'Jev' : 'auto-go';
+    return trade.agent === 'Jev' ? 'Jev' : 'auto';
 }
 
 function isBuySideAction(action: ChartTradeMarker['action']): boolean {
@@ -158,7 +158,7 @@ export function drawOpenPositionLines(
 ) {
     for (const position of openPositions) {
         if (!Number.isFinite(position.price) || position.price <= 0) continue;
-        const agentClass = position.agent === 'Jev' ? 'jev' : 'auto-go';
+        const agentClass = position.agent === 'Jev' ? 'jev' : 'auto';
         g.append('line')
             .attr('class', `open-position-line open-position-line--${agentClass}`)
             .attr('data-agent', position.agent)
@@ -298,7 +298,7 @@ function renderMarker(
 ) {
     const isBuy = isBuySideAction(trade.action);
     const agent = markerAgent(trade);
-    const agentClass = agent === 'Jev' ? 'jev' : 'auto-go';
+    const agentClass = agent === 'Jev' ? 'jev' : 'auto';
     const markerGroup = g
         .append('g')
         .datum(trade)

@@ -1,13 +1,13 @@
 # Live Trader Jev Chart Markers
 
 ## Objective
-Show both auto-go and Jev BTC fills on the `/live-trader` chart, visually distinct, each with a fill-price label and agent telemetry.
+Show both auto and Jev BTC fills on the `/live-trader` chart, visually distinct, each with a fill-price label and agent telemetry.
 
 ## Metric
 Targeted vitest chart + trade fetch tests pass; `pnpm biome check` and `pnpm --filter web typecheck` pass.
 
 ## Invariants
-- SPY chart remains auto-go only.
+- SPY chart remains auto only.
 - Marker click/keyboard selection, scroll, and follow-latest behavior unchanged.
 - No engine or database changes; palette-only styling.
 
@@ -20,7 +20,7 @@ Fetch `live-btc-jev` trades alongside `live-btc-trader` for BTC, tag markers wit
 - Floating tooltips/popovers.
 
 ## Acceptance Criteria
-- WHEN BTC trades include both owners, THE SYSTEM SHALL render auto-go triangles and Jev diamonds with agent classes and a legend.
+- WHEN BTC trades include both owners, THE SYSTEM SHALL render auto triangles and Jev diamonds with agent classes and a legend.
 - WHEN any marker renders, THE SYSTEM SHALL show its exact fill price in a small SVG text label.
 - WHEN a marker is selected, THE SYSTEM SHALL display its agent in the trade detail slot.
 - WHEN the BTC tape refreshes, THE SYSTEM SHALL merge live-btc-trader and live-btc-jev trades chronologically.

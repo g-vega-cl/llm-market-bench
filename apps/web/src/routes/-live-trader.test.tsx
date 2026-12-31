@@ -35,7 +35,7 @@ vi.mock('~/features/home/pages/HomePage', () => ({
         data: { activeTicker?: string };
         onTickerChange?: (asset: 'SPY' | 'BTC/USD') => void;
         onLedgerPageChange?: (page: number) => void;
-        onLedgerFilterChange?: (filter: 'all' | 'auto-go' | 'Jev' | 'exits') => void;
+        onLedgerFilterChange?: (filter: 'all' | 'auto' | 'Jev' | 'exits') => void;
     }) => (
         <div data-testid="home-page">
             <span data-testid="active-ticker">{data.activeTicker}</span>
@@ -96,7 +96,7 @@ describe('Live Trader route', () => {
             search: {
                 asset?: 'spy' | 'btc';
                 page?: number;
-                filter?: 'auto-go' | 'jev' | 'exits';
+                filter?: 'auto' | 'jev' | 'exits';
             };
         }) => { asset?: string; page: number; filter?: string };
 
@@ -221,9 +221,9 @@ describe('validateLiveTraderSearch', () => {
         expect(validateLiveTraderSearch({ asset: 'eth', page: 'nope' })).toEqual({});
         expect(validateLiveTraderSearch({ page: 3 })).toEqual({ page: 3 });
         expect(validateLiveTraderSearch({ filter: 'JEV' })).toEqual({ filter: 'jev' });
-        expect(validateLiveTraderSearch({ asset: 'spy', filter: 'auto-go', page: '1' })).toEqual({
+        expect(validateLiveTraderSearch({ asset: 'spy', filter: 'auto', page: '1' })).toEqual({
             asset: 'spy',
-            filter: 'auto-go',
+            filter: 'auto',
         });
         expect(validateLiveTraderSearch({ filter: 'exits' })).toEqual({ filter: 'exits' });
         expect(validateLiveTraderSearch({ filter: 'all' })).toEqual({});

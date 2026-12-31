@@ -4,7 +4,7 @@ import logging
 
 from pydantic import BaseModel, Field
 
-from core.config import AUTO_GO_MODEL
+from core.config import AUTO_MODEL
 from core.llm import clients
 
 logger = logging.getLogger("engine")
@@ -43,7 +43,7 @@ async def summarize_newsletters(chunks: list[dict], *, max_batch_chars: int = MA
         return {}
 
     area_batches = list(_split_batches(chunks, max_batch_chars=max_batch_chars))
-    logger.info(f"Pre-filtering {len(chunks)} newsletters using {AUTO_GO_MODEL} in {len(area_batches)} batch(es)...")
+    logger.info(f"Pre-filtering {len(chunks)} newsletters using {AUTO_MODEL} in {len(area_batches)} batch(es)...")
 
     system_prompt = (
         "You are an expert financial research assistant. Your task is to review a batch of raw ingested financial newsletters "
@@ -62,7 +62,7 @@ async def summarize_newsletters(chunks: list[dict], *, max_batch_chars: int = MA
             try:
                 user_prompt = PREFILTER_PROMPT_PREFIX + _format_batch(batch, max_chars=batch_limit)
                 resp = await client.chat.completions.create(
-                    model=AUTO_GO_MODEL,
+                    model=AUTO_MODEL,
                     response_model=NewsletterTriageResponse,
                     messages=[
                         {"role": "system", "content": system_prompt},

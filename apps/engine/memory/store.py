@@ -810,7 +810,7 @@ async def _synthesize_memory_cluster(comp: list[str], memory_map: dict[str, Any]
 
     from pydantic import BaseModel, Field
 
-    from core.config import AUTO_GO_MODEL
+    from core.config import AUTO_MODEL
     from core.llm.prompt_factory import PromptFactory
 
     class ConsolidationResponse(BaseModel):
@@ -833,7 +833,7 @@ async def _synthesize_memory_cluster(comp: list[str], memory_map: dict[str, Any]
         provider="openai", overlapping_memories=overlapping_text
     )
     resp_awaitable = llm_client.chat.completions.create(
-        model=AUTO_GO_MODEL, response_model=ConsolidationResponse, messages=messages
+        model=AUTO_MODEL, response_model=ConsolidationResponse, messages=messages
     )
 
     if hasattr(resp_awaitable, "__await__") or asyncio.iscoroutine(resp_awaitable):

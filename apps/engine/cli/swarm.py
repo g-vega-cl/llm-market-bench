@@ -39,7 +39,7 @@ def register_swarm_args(parser: argparse.ArgumentParser) -> None:
         "--swarm-concurrency",
         type=int,
         default=4,
-        help="Max concurrent auto-go slots for swarm-daily / swarm-predict (default: 4)",
+        help="Max concurrent auto slots for swarm-daily / swarm-predict (default: 4)",
     )
     parser.add_argument(
         "--swarm-lane",
@@ -77,7 +77,7 @@ def register_swarm_args(parser: argparse.ArgumentParser) -> None:
 
 
 def handle_swarm_daily(args: argparse.Namespace) -> None:
-    """Execute Phase 1 daily multi-stock swarm portfolios on auto-go."""
+    """Execute Phase 1 daily multi-stock swarm portfolios on auto."""
     results = asyncio.run(
         run_swarm_daily(
             dry_run=bool(args.dry_run),

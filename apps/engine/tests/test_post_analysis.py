@@ -255,12 +255,12 @@ def test_resolve_trade_context_prefers_trace_and_caps_it():
         "reasoning": "short thought",
         "reasoning_trace": trace,
         "portfolios": {"owner_id": "live-spy-trader"},
-        "decisions": [{"reasoning": "decision text", "model_name": "auto-go", "metadata": {}}],
+        "decisions": [{"reasoning": "decision text", "model_name": "auto", "metadata": {}}],
     }
 
     model_name, reasoning, _strategy = _resolve_trade_context(trade)
 
-    assert model_name == "auto-go"
+    assert model_name == "auto"
     assert reasoning == "T" * 4000
     assert len(reasoning) == 4000
 
@@ -274,7 +274,7 @@ def test_resolve_trade_context_falls_back_when_trace_is_missing_or_blank():
     with_decision = {
         **base,
         "reasoning": "short thought",
-        "decisions": [{"reasoning": "decision text", "model_name": "auto-go", "metadata": {}}],
+        "decisions": [{"reasoning": "decision text", "model_name": "auto", "metadata": {}}],
     }
     assert _resolve_trade_context(with_decision)[1] == "decision text"
 

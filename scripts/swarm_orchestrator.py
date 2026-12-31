@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable auto-go swarm orchestrator for Antigravity, Pi, and Hermes."""
+"""Portable auto swarm orchestrator for Antigravity, Pi, and Hermes."""
 
 from __future__ import annotations
 

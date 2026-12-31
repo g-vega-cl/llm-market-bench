@@ -208,7 +208,7 @@ const SAMPLE_PAYLOAD: SwarmDashboardPayload = {
                 mirrored_target: 'gpt-luna',
                 mirrored_track_id: 'track_openai',
                 archetype: 'mirror_control',
-                charter: 'Control mirror running the active track_openai prompt via auto-go.',
+                charter: 'Control mirror running the active track_openai prompt via auto.',
                 stagger_batch: 0,
                 lifecycle_state: 'active',
                 epoch_number: 1,

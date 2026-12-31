@@ -55,9 +55,9 @@ export const LIVE_TRADER_AGENTS: Record<
     LiveTraderAsset,
     readonly { ownerId: string; agent: ChartTradeAgent }[]
 > = {
-    SPY: [{ ownerId: 'live-spy-trader', agent: 'auto-go' }],
+    SPY: [{ ownerId: 'live-spy-trader', agent: 'auto' }],
     'BTC/USD': [
-        { ownerId: 'live-btc-trader', agent: 'auto-go' },
+        { ownerId: 'live-btc-trader', agent: 'auto' },
         { ownerId: 'live-btc-jev', agent: 'Jev' },
     ],
 };
@@ -456,7 +456,7 @@ export async function fetchTodayLiveTraderTrades(
         if (error || !tradesData) return [];
 
         const resolvedAgent: ChartTradeAgent =
-            agent ?? (ownerId === 'live-btc-jev' ? 'Jev' : 'auto-go');
+            agent ?? (ownerId === 'live-btc-jev' ? 'Jev' : 'auto');
 
         return tradesData.map((t) => {
             const rawSig = t.signal?.toUpperCase();

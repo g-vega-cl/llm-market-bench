@@ -200,7 +200,7 @@ export function SwarmLabView({
                         <h1 className="type-display text-ink">Auto-Go Research Swarm</h1>
                         <p className="type-body-sm text-muted">
                             Isolated shadow portfolios, 5-minute live intraday traders, and
-                            predictors running on auto-go. Excluded from the 32-portfolio homepage
+                            predictors running on auto. Excluded from the 32-portfolio homepage
                             cohort, Alpaca mirroring, and trade broadcasts.
                         </p>
                     </div>

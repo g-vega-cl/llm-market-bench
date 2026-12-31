@@ -17,7 +17,7 @@ def mock_db():
 
 @pytest.fixture
 def mock_deepseek():
-    # Mock auto-go client
+    # Mock auto client
     with patch("core.llm.get_auto_go_client") as mock:
         client = MagicMock()
         mock.return_value = client

@@ -70,7 +70,7 @@ describe('Chat Server Handler (handleChatMessage)', () => {
         expect(requireSignedInCaller(user)).toBe(user);
     });
 
-    it('should route chat completions through the free-llm proxy auto-go alias', async () => {
+    it('should route chat completions through the free-llm proxy auto alias', async () => {
         (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
             ok: true,
             json: async () => ({
@@ -78,7 +78,7 @@ describe('Chat Server Handler (handleChatMessage)', () => {
                     {
                         message: {
                             role: 'assistant',
-                            content: 'Routed via auto-go.',
+                            content: 'Routed via auto.',
                         },
                     },
                 ],
@@ -96,7 +96,7 @@ describe('Chat Server Handler (handleChatMessage)', () => {
         expect(fetchInit.headers['x-purpose']).toBe('chat');
 
         const body = JSON.parse(fetchInit.body);
-        expect(body.model).toBe('auto-go');
+        expect(body.model).toBe('auto');
     });
 
     it('routes guest chat through free-fast and meters guest_daily_usage', async () => {

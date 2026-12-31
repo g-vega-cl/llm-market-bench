@@ -160,7 +160,7 @@ produced it (`trades.model_version` + `portfolio_model_epochs`). Lands after Spe
   `TRACK_MODELS` stay model-id keyed); no `decisions.model_name` backfill/rewrite.
 - No new UI surface for the version stamp (queryable in DB; badge is a later Open item).
 - No Jev slot map entry (`~typesafe/jev-latest` stays an identity mapping for its sys books);
-  no change to `live-spy-trader` (model is `auto-go`, no versioned slot — its trades may stay
+  no change to `live-spy-trader` (model is `auto`, no versioned slot — its trades may stay
   NULL).
 - No changes to `ARCHIVED_PORTFOLIO_OWNER_IDS` or Spec 1's population/table behaviour.
 

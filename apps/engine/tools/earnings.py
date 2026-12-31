@@ -137,7 +137,7 @@ async def execute_search_related_tickers_tool(theme: str) -> str:
     """Uses LLM to search for tickers related to a theme."""
     import asyncio
 
-    from core.config import AUTO_GO_MODEL
+    from core.config import AUTO_MODEL
     from core.llm.clients import close_client, get_auto_go_client
     from core.llm.prompt_factory import PromptFactory
     from core.models import TickerSuggestion
@@ -146,7 +146,7 @@ async def execute_search_related_tickers_tool(theme: str) -> str:
     try:
         messages = PromptFactory.build_ticker_suggestion_messages(provider="openai", event_summary=theme)
 
-        resp = client.chat.completions.create(model=AUTO_GO_MODEL, response_model=TickerSuggestion, messages=messages)
+        resp = client.chat.completions.create(model=AUTO_MODEL, response_model=TickerSuggestion, messages=messages)
         if asyncio.iscoroutine(resp):
             resp = await resp
 

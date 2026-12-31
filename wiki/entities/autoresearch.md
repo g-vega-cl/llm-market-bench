@@ -109,7 +109,7 @@ Early August 2026 variants (`v20260809-221804` in `track_default` and `v20260816
 
 ## Auto-Go Research Swarm (Phase 1 + Phase 2)
 
-`apps/engine/swarm/` runs 30 isolated shadow slots (`cohort = 'swarm'`, `owner_id` prefix `swarm-`, `skip_alpaca_mirror=True`, `reasoning_source='swarm'`) via `auto-go`:
+`apps/engine/swarm/` runs 30 isolated shadow slots (`cohort = 'swarm'`, `owner_id` prefix `swarm-`, `skip_alpaca_mirror=True`, `reasoning_source='swarm'`) via `auto`:
 - **Daily portfolios (18 slots)**: 6 public-track mirror controls (never culled) and 12 exploratory archetypes across 4 staggered Sunday review batches (`stagger_batch` `0..3`), running via `main.py swarm-daily` (`X-Purpose: swarm-portfolio`) under `SWARM_CORE_ANALYSIS_SYSTEM_PROMPT`.
 - **Live 5-minute intraday traders (2 slots)**: `swarm-live-spy-vwap` (regular hours) and `swarm-live-btc-momentum` (24/7) via `main.py swarm-live` (`apps/engine/swarm/live_runner.py`, `X-Purpose: swarm-live-spy|btc`, `SWARM_LIVE_INTRADAY_PROMPT`), reading `live_trader_bars` first and never writing to `market_feeling`.
 - **Predictors (10 slots)**: 4 daily SPY, 2 daily TLT, 2 daily 3-up/3-down stock pickers, and 2 weekly sector pairs via `main.py swarm-predict`, `swarm-predict-entry`, and `swarm-predict-exit` (`apps/engine/swarm/predictor_runner.py`, `apps/engine/swarm/predictor_execution.py`, `SWARM_PREDICTOR_PROMPT`), logging calls and Brier scores to `swarm_predictions`.

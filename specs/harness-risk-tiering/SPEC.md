@@ -6,7 +6,7 @@ Reduce unnecessary multi-turn review and choreography overhead on localized low-
 ## Simplest Acceptable Version
 1. Exempt localized low-risk edits (`<= 2` non-high-risk production files, no stale prior review) from `cold_reviewer_before_ready` failure in `apps/engine/agent_trace_eval.py` (`N/A` instead of `FAIL`).
 2. Trim procedural micro-choreography from `.agents/skills/implement/SKILL.md` and `.agents/skills/verify/SKILL.md` so heavy drills apply to high-stakes diffs.
-3. Align `.agents/reviewer-profiles.json` to keep `auto-go` / peer-frontier models first and document localized exemptions, then sync `wiki/`.
+3. Align `.agents/reviewer-profiles.json` to keep `auto` / peer-frontier models first and document localized exemptions, then sync `wiki/`.
 
 ## Non-goals
 - Weakening `agent_pre_tool_gate.py`, `agent_finish_status.py`, `.pi/extensions/finish-gate.ts`, or `verify.sh`.

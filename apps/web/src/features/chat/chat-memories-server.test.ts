@@ -73,7 +73,7 @@ describe('Chat Memories Server Handlers', () => {
             expect(JSON.parse(fetchInit.body).model).toBe('free-fast');
         });
 
-        it('should call the free-llm proxy auto-go alias with distillation prompt and return structured thesis', async () => {
+        it('should call the free-llm proxy auto alias with distillation prompt and return structured thesis', async () => {
             const mockDistilledPayload = {
                 ticker: 'NVO',
                 thesis: 'NVO revenue growth in obesity remains solid, but margin expansion is stalling due to manufacturing capex and intense LLY competition.',
@@ -106,7 +106,7 @@ describe('Chat Memories Server Handlers', () => {
             expect(String(fetchUrl)).toBe('https://llm.clvg.uk/v1/chat/completions');
             expect(fetchInit.headers.Authorization).toBe('Bearer test-master-key');
             const body = JSON.parse(fetchInit.body);
-            expect(body.model).toBe('auto-go');
+            expect(body.model).toBe('auto');
             expect(result).toEqual(mockDistilledPayload);
         });
 

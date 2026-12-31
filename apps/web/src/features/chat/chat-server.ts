@@ -43,7 +43,7 @@ const CHAT_TURN_TTL_MS = 5 * 60_000;
 const CHAT_TURN_MAX_ENTRIES = 200;
 
 const DEFAULT_PROXY_URL = 'https://llm.clvg.uk/v1';
-const CHAT_PROXY_MODEL = 'auto-go';
+const CHAT_PROXY_MODEL = 'auto';
 const CHAT_GUEST_PROXY_MODEL = 'free-fast';
 export const GUEST_CHAT_DAILY_LIMIT = 15;
 

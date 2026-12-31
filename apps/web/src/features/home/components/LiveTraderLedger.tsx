@@ -15,7 +15,6 @@ import {
 } from '~/utils/date';
 import {
     LIVE_TRADER_LEDGER_PAGE_SIZE,
-    type LiveTraderLedgerAgent,
     type LiveTraderLedgerFilter,
     type LiveTraderLedgerPageResult,
     type LiveTraderLedgerTrade,
@@ -139,7 +138,7 @@ function LedgerEntries({
                         <div className={LEDGER_GRID_COLUMNS}>
                             <div className="flex min-w-0 flex-col gap-0">
                                 <span className="text-xs font-bold text-ink whitespace-nowrap">
-                                    {displayAgent(trade.agent)}
+                                    {trade.agent}
                                 </span>
                                 <span className="font-mono text-xs text-muted whitespace-nowrap">
                                     {formatEasternShortDate(trade.executedAt)}
@@ -181,7 +180,7 @@ function TradeRationale({
                 className={`flex scroll-my-4 flex-col gap-1.5 rounded border border-rule p-3 ${embedded ? 'bg-surface' : 'bg-stone'}`}
             >
                 <h3 className="text-sm font-bold text-ink">
-                    {displayAgent(trade.agent)} · {trade.side} @ {formatPrice(trade.price)}
+                    {trade.agent} · {trade.side} @ {formatPrice(trade.price)}
                 </h3>
                 <div className="flex flex-col gap-0.5 font-mono text-xs text-muted">
                     <span>Quantity {formatQuantity(trade.quantity)}</span>
@@ -252,10 +251,6 @@ function LedgerPagination({
     );
 }
 
-function displayAgent(agent: LiveTraderLedgerAgent): string {
-    return agent === 'auto-go' ? 'auto' : agent;
-}
-
 function formatLedgerMeta(
     assetLabel: string,
     agentLabel: string,
@@ -264,8 +259,7 @@ function formatLedgerMeta(
     filter: LiveTraderLedgerFilter,
 ): string {
     if (!hasData) return `${assetLabel} · ${agentLabel}`;
-    const shownAgents =
-        filter === 'auto-go' || filter === 'Jev' ? displayAgent(filter) : agentLabel;
+    const shownAgents = filter === 'auto' || filter === 'Jev' ? filter : agentLabel;
     return `${assetLabel} · ${shownAgents} · ${totalTrades} ${totalTrades === 1 ? 'trade' : 'trades'}`;
 }
 
@@ -324,7 +318,7 @@ function buildFilterOptions(
 ): SegmentedControlOption<LiveTraderLedgerFilter>[] {
     return [
         { value: 'all', label: `All (${allTrades})` },
-        { value: 'auto-go', label: 'auto' },
+        { value: 'auto', label: 'auto' },
         ...(isBtc ? [{ value: 'Jev' as const, label: 'Jev' }] : []),
         { value: 'exits', label: 'Exits only' },
     ];

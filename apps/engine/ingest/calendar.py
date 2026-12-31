@@ -10,7 +10,7 @@ from datetime import datetime
 
 from bs4 import BeautifulSoup
 
-from core.config import AUTO_GO_MODEL, logger
+from core.config import AUTO_MODEL, logger
 from core.db import get_db_client
 from core.llm.clients import close_client, get_auto_go_client
 from core.models import DecisionsResponse
@@ -172,9 +172,9 @@ class CalendarPipeline:
             logger.warning("No critical economy events parsed from calendar.")
             return 0
 
-        logger.info(f"Parsed {len(events)} critical events. Sending to auto-go for relevance analysis...")
+        logger.info(f"Parsed {len(events)} critical events. Sending to auto for relevance analysis...")
 
-        # auto-go to identify high-importance events
+        # auto to identify high-importance events
         events_text = "\n".join(
             [
                 f"- [#{idx}] [{e.get('date', '')} {e.get('time', '')}] {e.get('country', 'Global')}: {e.get('event', '')} "
@@ -211,7 +211,7 @@ class CalendarPipeline:
 
         try:
             res = await self.client.chat.completions.create(
-                model=AUTO_GO_MODEL,
+                model=AUTO_MODEL,
                 response_model=DecisionsResponse,
                 messages=[
                     {

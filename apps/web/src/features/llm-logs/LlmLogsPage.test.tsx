@@ -28,7 +28,7 @@ describe('LlmLogsPage', () => {
             {
                 id: 'call_1',
                 timestamp: '2026-11-21T18:10:00+00:00',
-                requested_model: 'auto-go',
+                requested_model: 'auto',
                 routed_provider: 'groq',
                 routed_model: 'llama-3.3-70b',
                 prompt_tokens: 100,
@@ -66,7 +66,7 @@ describe('LlmLogsPage', () => {
         expect(screen.getByText('Live / Swarm Alias Audit')).toBeInTheDocument();
         expect(screen.getByText('98.3%')).toBeInTheDocument();
         expect(screen.getByText('45,200')).toBeInTheDocument();
-        expect(screen.getAllByText('auto-go').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('auto').length).toBeGreaterThan(0);
         expect(screen.queryByText(/ALERT:/)).not.toBeInTheDocument();
         expect(screen.getByText('purpose: recipe-builder')).toBeInTheDocument();
         expect(screen.getByText('Build a momentum bot for NVDA')).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe('LlmLogsPage', () => {
         );
 
         expect(screen.getByText(/ALERT/)).toBeInTheDocument();
-        expect(screen.getByText(/live\/swarm call\(s\) on auto-go/)).toBeInTheDocument();
+        expect(screen.getByText(/live\/swarm call\(s\) on non-auto/)).toBeInTheDocument();
     });
 
     it('offers pagination driven by filter.offset and total rows', () => {

@@ -87,7 +87,7 @@ const ledger: LiveTraderLedgerPageResult = {
             id: 'trade-1',
             executedAt: '2026-12-22T20:48:54.373705+00:00',
             side: 'SELL',
-            agent: 'auto-go',
+            agent: 'auto',
             quantity: 2,
             price: 727.09,
             realizedPnl: 1.78,

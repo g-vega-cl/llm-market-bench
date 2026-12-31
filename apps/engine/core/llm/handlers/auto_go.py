@@ -1,4 +1,4 @@
-"""OpenAI-compatible tool loop handler for free-llm-proxy (auto-go) swarm agents."""
+"""OpenAI-compatible tool loop handler for free-llm-proxy (auto) swarm agents."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ logger = logging.getLogger("engine")
 
 
 def _build_auto_go_tool_list(enable_web_search: bool = False, override_tools: list | None = None) -> list:
-    """Build function-calling tool list compatible with heterogeneous auto-go providers."""
+    """Build function-calling tool list compatible with heterogeneous auto providers."""
     if override_tools is not None:
         tool_list = list(override_tools)
         if enable_web_search and tools.WEB_SEARCH_TOOL not in tool_list:
@@ -69,10 +69,10 @@ async def run_tool_loop(
     owner_id: str | None = None,
     tool_stats: dict[str, int] | None = None,
 ) -> dict[str, int]:
-    """Run an OpenAI-compatible function-calling loop through free-llm-proxy (auto-go).
+    """Run an OpenAI-compatible function-calling loop through free-llm-proxy (auto).
 
     Routes portfolio tool lookups (`calculate_buy_quantity`, `get_position_pnl`, etc.)
-    to `owner_id` so multiple swarm portfolios sharing `model_name="auto-go"` never
+    to `owner_id` so multiple swarm portfolios sharing `model_name="auto"` never
     collide on portfolio lookup.
     """
     stats = tool_stats if tool_stats is not None else {"tool_calls": 0, "tool_failures": 0}
@@ -98,7 +98,7 @@ async def run_tool_loop(
 
         choices = getattr(resp, "choices", None) or []
         if not choices:
-            logger.warning("Empty choices returned in auto-go tool loop for owner=%s", tool_owner)
+            logger.warning("Empty choices returned in auto tool loop for owner=%s", tool_owner)
             break
 
         msg = choices[0].message

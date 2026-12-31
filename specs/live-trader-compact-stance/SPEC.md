@@ -6,7 +6,7 @@ Remove the `/live-trader` desk header copy and duplicate price strip, then move 
 ## Metric
 - HomePage no longer renders the "Live Trader Desk" header block.
 - LiveAgentConsole no longer renders the `live-price-header` card (Last / change / ET time / OHLC).
-- Active Agent Stance sits above `live-trader-layout` (and therefore above the chart) with the same auto-go/Jev tabs, action, conviction, probabilities, and portfolio metrics in a tighter horizontal layout.
+- Active Agent Stance sits above `live-trader-layout` (and therefore above the chart) with the same auto/Jev tabs, action, conviction, probabilities, and portfolio metrics in a tighter horizontal layout.
 - Thought Trace remains in the right rail beside the chart.
 
 ## Invariants

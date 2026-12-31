@@ -108,7 +108,7 @@ def get_minimax_client(api_key: str | None = None):
 
 
 def get_auto_go_raw_client(api_key: str | None = None, purpose: str | None = None) -> AsyncOpenAI:
-    """Creates a raw async OpenAI-compatible client pointed at free-llm-proxy (auto-go)."""
+    """Creates a raw async OpenAI-compatible client pointed at free-llm-proxy (auto)."""
     key = ((api_key if api_key is not None else config.FREE_PROXY_MASTER_KEY) or "").strip()
     base_url = (config.FREE_LLM_PROXY_URL or "https://llm.clvg.uk/v1").strip()
     is_local_proxy = any(host in base_url for host in ("127.0.0.1", "localhost", "::1"))
@@ -123,7 +123,7 @@ def get_auto_go_raw_client(api_key: str | None = None, purpose: str | None = Non
 
 
 def get_auto_go_client(api_key: str | None = None, purpose: str | None = None):
-    """Creates an async free-llm-proxy (auto-go) client wrapped with Instructor in Mode.MD_JSON."""
+    """Creates an async free-llm-proxy (auto) client wrapped with Instructor in Mode.MD_JSON."""
     return instructor.from_openai(
         get_auto_go_raw_client(api_key=api_key, purpose=purpose),
         mode=instructor.Mode.MD_JSON,

@@ -42,7 +42,7 @@ Users can promote assistant answers into structured private theses instead of sa
 
 ### Authorization
 - `/chat` is gated at the route (`beforeLoad` redirects an unauthenticated visitor to `/login` with the return path); inside the terminal there is no per-email allowlist and no in-page beta gate.
-- Server functions enforce `requireSignedInCaller` (`apps/web/src/features/chat/chat-server.ts`) so guests fail closed with an error rather than falling through to a free tier. Signed-in callers route through Free LLM Proxy `auto-go` ([[entities/free-llm-proxy]]), and off-topic strikes are tracked per `ownerKey` ([[entities/chat-tools]]).
+- Server functions enforce `requireSignedInCaller` (`apps/web/src/features/chat/chat-server.ts`) so guests fail closed with an error rather than falling through to a free tier. Signed-in callers route through Free LLM Proxy `auto` ([[entities/free-llm-proxy]]), and off-topic strikes are tracked per `ownerKey` ([[entities/chat-tools]]).
 
 ### Conversation History & Next Best Questions
 - Messages are persisted to `localStorage` under key `benchify_chat_messages_v2`; an empty list removes the key.
@@ -53,14 +53,14 @@ Users can promote assistant answers into structured private theses instead of sa
 ## Tool Execution Flow
 
 1. **System prompt** instructs the LLM to use tools, format responses with Markdown, and end responses with structured `<suggested_questions>` blocks.
-2. **executeSingleStep**: Sends messages to the Free LLM Proxy `auto-go` endpoint (not direct DeepSeek) with tool definitions.
+2. **executeSingleStep**: Sends messages to the Free LLM Proxy `auto` endpoint (not direct DeepSeek) with tool definitions.
 3. **processToolCalls**: For each tool call, executes the appropriate backend function, accumulates a `ToolTrace` with tool name and summary.
 4. **MAX_TOOL_STEPS = 4**: Up to 4 back-and-forth rounds of tool calls allowed.
 5. **ToolTraces and Suggested Questions** are extracted and returned with the final assistant message for interactive UI display.
 
 ### Dropped connections, turn deduplication, and the LLM timeout
 
-A chat turn is one long POST (2–4 sequential `auto-go` completions, 15–30 s) and mobile browsers can sever the connection mid-flight (nginx logs 499, cloudflared `context canceled`). The turn is therefore idempotent:
+A chat turn is one long POST (2–4 sequential `auto` completions, 15–30 s) and mobile browsers can sever the connection mid-flight (nginx logs 499, cloudflared `context canceled`). The turn is therefore idempotent:
 
 - **`requestId` per turn**: `ChatInterface` generates `turn-<base36 time>-<n>-<random>` and sends it with `messages`. `sendChatTurnOnce` keys an in-memory registry by `ownerKey:requestId` (ids are capped at 128 chars), so a retry with the same id attaches to the job already running — or collects an answer that finished after the socket died — without paying for a second tool loop. Settled turns stay recoverable for 5 minutes; rejected turns are dropped so the next attempt starts fresh.
 - **Client retry**: a `TypeError` matching `Failed to fetch` / `NetworkError` / `Load failed` is retried after 700 ms, 1.5 s and 3 s while the status row reads "Connection dropped — reconnecting to Benchify AI...". After the budget is spent the alert shows `CHAT_NETWORK_LOST_MESSAGE` (never the raw browser string), the question returns to the composer, and the next manual Send reuses that turn's `requestId`.

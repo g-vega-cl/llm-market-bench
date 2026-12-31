@@ -1,13 +1,13 @@
 export const MAX_LEDGER_PAGE = 10_000;
 
-export type LiveTraderLedgerFilter = 'all' | 'auto-go' | 'Jev' | 'exits';
-export type LiveTraderLedgerFilterParam = 'auto-go' | 'jev' | 'exits';
+export type LiveTraderLedgerFilter = 'all' | 'auto' | 'Jev' | 'exits';
+export type LiveTraderLedgerFilterParam = 'auto' | 'jev' | 'exits';
 
 export function normalizeLedgerFilter(raw: unknown): LiveTraderLedgerFilter {
     if (typeof raw !== 'string') return 'all';
     switch (raw.trim().toLowerCase()) {
-        case 'auto-go':
-            return 'auto-go';
+        case 'auto':
+            return 'auto';
         case 'jev':
             return 'Jev';
         case 'exits':
@@ -20,7 +20,7 @@ export function normalizeLedgerFilter(raw: unknown): LiveTraderLedgerFilter {
 export function ledgerFilterToParam(
     filter: LiveTraderLedgerFilter,
 ): LiveTraderLedgerFilterParam | undefined {
-    if (filter === 'auto-go') return 'auto-go';
+    if (filter === 'auto') return 'auto';
     if (filter === 'Jev') return 'jev';
     if (filter === 'exits') return 'exits';
     return undefined;

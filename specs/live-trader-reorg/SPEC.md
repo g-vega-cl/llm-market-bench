@@ -10,7 +10,7 @@ Restructure `/live-trader` around the desk mockup hierarchy while keeping the ho
 
 ## Invariants
 - SPY stays the default asset; `?asset=btc` still selects BTC/USD; ledger pagination stays in the URL.
-- Both auto-go and Jev remain; auto-go tab is always shown, Jev tab appears on BTC/USD when `jevStance` exists; Thought Trace follows the selected tab.
+- Both auto and Jev remain; auto tab is always shown, Jev tab appears on BTC/USD when `jevStance` exists; Thought Trace follows the selected tab.
 - Existing chart behavior is unchanged: candles, trade markers, open-position dotted lines/legend, marker click/keyboard selection, scroll/follow-latest.
 - No DB migrations, RPC changes, engine changes, or queue backend/table deletions.
 - Existing `/chat` route and `ChatInterface` stay intact.
@@ -30,7 +30,7 @@ Restructure `/live-trader` around the desk mockup hierarchy while keeping the ho
 
 ## Acceptance
 - Live-trader DOM has no `Audience Interactive Queue`, `Active Agent Portfolios`, or `S&P 500 Benchmark`.
-- BTC shows auto-go/Jev stance tabs and switching updates stance + thought trace; SPY shows auto-go only.
+- BTC shows auto/Jev stance tabs and switching updates stance + thought trace; SPY shows auto only.
 - Price header shows newest bar OHLC and change only when a prior bar exists.
 - Ledger renders below the console at full width and forwards page changes.
 - Homepage shows `S&P 500 Benchmark` Today/Week below `HomepageHeaderBar`; route loader test covers quote/pass-through.

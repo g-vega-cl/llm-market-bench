@@ -419,7 +419,7 @@ class Router:
         if model_lower in self.virtual_aliases:
             patterns = self.virtual_aliases[model_lower]
         elif model_lower in {"default", "auto", ""}:
-            patterns = self.virtual_aliases.get("auto-go", preferred_patterns)
+            patterns = self.virtual_aliases.get("auto", preferred_patterns)
         elif available_models and requested_model in available_models:
             return self._finalize_resolved_model(
                 provider_id,

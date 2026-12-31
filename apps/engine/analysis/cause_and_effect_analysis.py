@@ -7,7 +7,7 @@ on the market, creating a historical library of cause-and-effect relationships.
 import re
 from datetime import UTC, datetime, timedelta
 
-from core.config import AUTO_GO_MODEL, logger
+from core.config import AUTO_MODEL, logger
 from core.db import get_db_client
 from core.llm import get_auto_go_client
 from core.llm.clients import close_client
@@ -22,7 +22,7 @@ async def extract_related_tickers(event_summary: str) -> list[str]:
     client = get_auto_go_client(purpose="cause-and-effect-tickers")
     try:
         messages = PromptFactory.build_ticker_suggestion_messages(provider="openai", event_summary=event_summary)
-        resp = client.chat.completions.create(model=AUTO_GO_MODEL, response_model=TickerSuggestion, messages=messages)
+        resp = client.chat.completions.create(model=AUTO_MODEL, response_model=TickerSuggestion, messages=messages)
         # Handle instructor's potential sync/async return
         import asyncio
 
@@ -171,7 +171,7 @@ async def perform_cause_and_effect_analysis():
 
             try:
                 create_call = client.chat.completions.create(
-                    model=AUTO_GO_MODEL, response_model=CauseAndEffectResult, messages=messages
+                    model=AUTO_MODEL, response_model=CauseAndEffectResult, messages=messages
                 )
 
                 import asyncio

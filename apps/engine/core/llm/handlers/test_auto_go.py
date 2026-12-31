@@ -1,4 +1,4 @@
-"""Hermetic tests for the auto-go OpenAI-compatible tool loop handler."""
+"""Hermetic tests for the auto OpenAI-compatible tool loop handler."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -64,7 +64,7 @@ async def test_auto_go_tool_loop_routes_portfolio_owner_id_and_tracks_stats():
     with patch("core.llm.handlers.base.execute_tool", new=AsyncMock(return_value="Buy 10 shares")) as mock_exec:
         out = await auto_go.run_tool_loop(
             raw_client,
-            model_name="auto-go",
+            model_name="auto",
             messages=messages,
             owner_id="swarm-exp-momentum",
             tool_stats=stats,
@@ -94,7 +94,7 @@ async def test_auto_go_tool_loop_handles_invalid_json_without_crashing():
         )
     )
     messages = [{"role": "user", "content": "hi"}]
-    stats = await auto_go.run_tool_loop(raw_client, "auto-go", messages, owner_id="swarm-exp-momentum")
+    stats = await auto_go.run_tool_loop(raw_client, "auto", messages, owner_id="swarm-exp-momentum")
 
     assert stats["tool_calls"] == 1
     assert stats["tool_failures"] == 1
@@ -107,7 +107,7 @@ async def test_auto_go_tool_loop_counts_request_error_and_stops():
         chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=RuntimeError("502 upstream"))))
     )
     messages = [{"role": "user", "content": "hi"}]
-    stats = await auto_go.run_tool_loop(raw_client, "auto-go", messages, owner_id="swarm-exp-momentum")
+    stats = await auto_go.run_tool_loop(raw_client, "auto", messages, owner_id="swarm-exp-momentum")
 
     assert stats == {"tool_calls": 0, "tool_failures": 1}
 
@@ -132,7 +132,7 @@ def test_prepare_messages_for_provider_flattens_tool_calls_for_auto_go():
         {"role": "tool", "tool_call_id": "tc_1", "content": "Buy 10 shares"},
     ]
 
-    prepared = prepare_messages_for_provider(messages, provider="auto_go", model_name="auto-go")
+    prepared = prepare_messages_for_provider(messages, provider="auto_go", model_name="auto")
     assert all(m.get("role") != "tool" for m in prepared)
     assert all("tool_calls" not in m for m in prepared)
     assert all("reasoning_content" not in m for m in prepared)

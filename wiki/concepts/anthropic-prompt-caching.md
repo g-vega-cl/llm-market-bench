@@ -82,6 +82,7 @@ cache hit rates are auditable. See [[concepts/auditability]].
 
 ## Related
 
+- [[concepts/agentic-loop-cost-optimization]]
 - [[entities/engine]]
 - [[concepts/thinking-agents]]
 - [[concepts/minimax-portfolio]]

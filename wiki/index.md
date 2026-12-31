@@ -115,6 +115,7 @@
 ## Concepts
 
 - [[concepts/agentic-worktree-spine]] — 4-layer progressive `AGENTS.md` context, shared `.agents/skills/` spine, isolated git worktrees, and Rendezvous-Hashed proxy sessions across Antigravity CLI, Pi, and Hermes
+- [[concepts/agentic-loop-cost-optimization]] — cache-write economics, fresh-session scheduled loops with a ≤10-line state handoff, compaction/TTL pitfalls, and Benchify application to the nightly slow loop and autoresearch
 - [[concepts/goal-card-communication]] — 3-line Goal Card, 10-line scannable replies, numbered text `/grill-me` rounds, live-product probing, and phase-scoped approvals
 - [[concepts/homepage-live-arena]] — `/` live arena eligibility parity, CSS-px `useChartFrameSize`, settled-first 180D playback, 16s replay, `MOTION.md`, and `render-audit.mjs`
 - [[concepts/retired-experiment-guards]] — source-tree guard that keeps retired PostHog flags and deleted WebGL components from returning

@@ -18,18 +18,21 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from swarm_audit import (
+from swarm_audit import (  # noqa: E402
     RunMode,
     WorkerResult,
     WorkerStatus,
     aggregate_reviews,
     append_run,
+    apply_skeptic_results,
+    baseline_blocking_keys,
     build_report,
     fetch_proxy_models,
     format_report,
     load_runs,
+    parse_skeptic_verdict,
 )
-from swarm_workers import (
+from swarm_workers import (  # noqa: E402
     DEFAULT_MODEL,
     ephemeral_worktree,
     run_parallel,
@@ -58,7 +61,16 @@ def _git_diff(repo_root: Path, base_ref: str = "HEAD") -> str:
 def _recent_fix_commits(repo_root: Path, limit: int) -> list[tuple[str, str]]:
     clamped = max(1, min(limit, 10))
     proc = subprocess.run(
-        ["git", "-C", str(repo_root), "log", "--grep=^fix", "-n", str(clamped), "--format=%H\t%s"],
+        [
+            "git",
+            "-C",
+            str(repo_root),
+            "log",
+            "--grep=^fix",
+            "-n",
+            str(clamped),
+            "--format=%H\t%s",
+        ],
         capture_output=True,
         text=True,
         timeout=20,
@@ -127,9 +139,9 @@ def _review_prompt(
     orig_chars: int = 0,
 ) -> str:
     focus = (
-        "Focus on correctness, edge cases, and regressions."
+        "Default to PASS. Check correctness, regressions, and real caller contracts."
         if worker_id == 1
-        else "Be adversarial: hunt for state-space bugs, missing failure handling, and broken invariants."
+        else "Default to PASS. Check state transitions, failure paths, and data invariants."
     )
     trunc_note = (
         f"\n[DIFF TRUNCATED at {len(diff_text)}/{orig_chars} chars on a line boundary; "
@@ -140,11 +152,63 @@ def _review_prompt(
     return (
         f"Goal: {goal}\n"
         f"{focus}\n"
+        "Returning VERDICT: PASS with BLOCKING: None is the expected outcome when the diff is sound. "
+        "Never invent hypothetical bugs. Report BLOCKING only with an exact file:line in this workspace "
+        "and a concrete Repro: trace reachable from real callers.\n"
         "Inspect 100% of modified production files referenced in the diff below. "
         "Follow the exact output format (VERDICT, BLOCKING, NON-BLOCKING, OUT-OF-SCOPE, UNVERIFIED, SIMPLER DESIGN).\n"
         f"{trunc_note}\n"
         f"```diff\n{diff_text}\n```"
     )
+
+
+def _skeptic_prompt(goal: str, diff_text: str, candidates: list[str]) -> str:
+    numbered = "\n".join(f"{idx}. {item}" for idx, item in enumerate(candidates, start=1))
+    return (
+        f"Goal: {goal}\n"
+        "You are a Cold Skeptic auditing uncorroborated single-worker BLOCKING review findings.\n"
+        "Your job is to DISPROVE each finding by reading the real code and callers in the workspace.\n"
+        "For every numbered finding below, output exactly one line:\n"
+        "  KEEP <n>: <1-sentence proof the bug is real and reachable from actual callers>\n"
+        "  DISPROVED <n>: <1-sentence proof it relies on impossible inputs, misread code, dead path, or style nit>\n"
+        "Only output KEEP when the failure is real in this codebase.\n\n"
+        f"Candidate BLOCKING findings:\n{numbered}\n\n"
+        f"```diff\n{diff_text}\n```"
+    )
+
+
+def _run_skeptic_pass(
+    goal: str,
+    diff_text: str,
+    summary: dict[str, object],
+    results: list[WorkerResult],
+    *,
+    cwd: Path,
+    timeout_s: float,
+) -> dict[str, object]:
+    candidates = [str(item) for item in summary.get("single_worker_blocking", [])]  # type: ignore[union-attr]
+    if not candidates:
+        return summary
+
+    skeptic_res = run_pi_worker(
+        0,
+        _skeptic_prompt(goal, diff_text, candidates),
+        cwd=cwd,
+        timeout_s=min(timeout_s, 90.0),
+        model=DEFAULT_MODEL,
+        tools="read,bash",
+    )
+    updated = dict(summary)
+    updated["input_tokens"] = int(updated.get("input_tokens", 0)) + skeptic_res.input_tokens  # type: ignore[arg-type]
+    updated["output_tokens"] = int(updated.get("output_tokens", 0)) + skeptic_res.output_tokens  # type: ignore[arg-type]
+    updated["total_tokens"] = int(updated.get("total_tokens", 0)) + skeptic_res.input_tokens + skeptic_res.output_tokens  # type: ignore[arg-type]
+    updated["skeptic_status"] = skeptic_res.status.value
+    if skeptic_res.status != WorkerStatus.OK:
+        return updated
+
+    decisions = parse_skeptic_verdict(skeptic_res.raw_text, len(candidates))
+    base_keys = baseline_blocking_keys(results, repo_root=cwd)
+    return apply_skeptic_results(updated, candidates, decisions, baseline_keys=base_keys)
 
 
 def _cmd_review(args: argparse.Namespace) -> int:
@@ -161,7 +225,13 @@ def _cmd_review(args: argparse.Namespace) -> int:
     def _run_one(wid: int) -> WorkerResult:
         return run_pi_worker(
             wid,
-            _review_prompt(args.goal, sliced_diff, wid, truncated=was_truncated, orig_chars=orig_chars),
+            _review_prompt(
+                args.goal,
+                sliced_diff,
+                wid,
+                truncated=was_truncated,
+                orig_chars=orig_chars,
+            ),
             cwd=REPO_ROOT,
             timeout_s=args.timeout,
             model=DEFAULT_MODEL,
@@ -169,18 +239,44 @@ def _cmd_review(args: argparse.Namespace) -> int:
             system_prompt_file=REVIEWER_PROMPT_PATH if REVIEWER_PROMPT_PATH.exists() else None,
         )
 
-    results = run_parallel([lambda w=wid: _run_one(w) for wid in range(1, args.workers + 1)], max_workers=args.workers)
-    summary = aggregate_reviews(results)
+    results = run_parallel(
+        [lambda w=wid: _run_one(w) for wid in range(1, args.workers + 1)],
+        max_workers=args.workers,
+    )
+    summary = aggregate_reviews(results, repo_root=REPO_ROOT)
+    if not args.no_skeptic and summary["exit_code"] == 0:
+        summary = _run_skeptic_pass(
+            args.goal,
+            sliced_diff,
+            summary,
+            results,
+            cwd=REPO_ROOT,
+            timeout_s=args.timeout,
+        )
     if was_truncated:
         summary["diff_truncated"] = True
         summary["unverified"].append(f"diff truncated at {len(sliced_diff)}/{orig_chars} chars")
     summary["providers"] = _enrich_providers(results, since_iso) or summary["providers"]
     wall_s = round(time.monotonic() - start, 2)
     ledger_path = Path(args.ledger) if args.ledger else None
-    append_run({"mode": RunMode.REVIEW.value, "goal": args.goal, "wall_clock_s": wall_s, **summary}, path=ledger_path)
+    append_run(
+        {
+            "mode": RunMode.REVIEW.value,
+            "goal": args.goal,
+            "wall_clock_s": wall_s,
+            **summary,
+        },
+        path=ledger_path,
+    )
 
+    filter_note = ""
+    dropped = int(summary.get("dropped_blocking_count", 0))
+    disproved = int(summary.get("skeptic_disproved_count", 0))
+    if dropped or disproved:
+        filter_note = f" | filtered={dropped} unproven, {disproved} disproved"
     print(
-        f"VERDICT: {summary['verdict']} | succeeded={summary['succeeded']}/{args.workers} | tokens={summary['total_tokens']}"
+        f"VERDICT: {summary['verdict']} | succeeded={summary['succeeded']}/{args.workers} "
+        f"| tokens={summary['total_tokens']}{filter_note}"
     )
     for key in ("blocking", "non_blocking", "out_of_scope", "unverified"):
         values = summary[key]
@@ -201,7 +297,14 @@ def _cmd_probe(args: argparse.Namespace) -> int:
             ok, out = run_referee(copy_dir / "apps" / "engine", test_cmd, timeout_s=args.timeout)
             if not ok:
                 return WorkerResult(
-                    wid, wid == 1, WorkerStatus.ERROR, 0.0, 0, 0, "", error=f"baseline failed: {out[:200]}"
+                    wid,
+                    wid == 1,
+                    WorkerStatus.ERROR,
+                    0.0,
+                    0,
+                    0,
+                    "",
+                    error=f"baseline failed: {out[:200]}",
                 )
             prompt = (
                 f"Goal: {args.goal}\n"
@@ -210,7 +313,10 @@ def _cmd_probe(args: argparse.Namespace) -> int:
             )
             return run_pi_worker(wid, prompt, cwd=copy_dir, timeout_s=args.timeout, model=DEFAULT_MODEL)
 
-    results = run_parallel([lambda w=wid: _run_one(w) for wid in range(1, args.workers + 1)], max_workers=args.workers)
+    results = run_parallel(
+        [lambda w=wid: _run_one(w) for wid in range(1, args.workers + 1)],
+        max_workers=args.workers,
+    )
     ok_results = [r for r in results if r.status == WorkerStatus.OK]
     wall_s = round(time.monotonic() - start, 2)
     total_tokens = sum(r.input_tokens + r.output_tokens for r in results)
@@ -263,7 +369,10 @@ def _cmd_race(args: argparse.Namespace) -> int:
             )
             return res
 
-    results = run_parallel([lambda w=wid: _run_one(w) for wid in range(1, args.workers + 1)], max_workers=args.workers)
+    results = run_parallel(
+        [lambda w=wid: _run_one(w) for wid in range(1, args.workers + 1)],
+        max_workers=args.workers,
+    )
     passing = sorted((c for c in candidates if c["passed"]), key=lambda c: int(c["diff_lines"]))
     wall_s = round(time.monotonic() - start, 2)
     total_tokens = sum(r.input_tokens + r.output_tokens for r in results)
@@ -322,7 +431,16 @@ def _cmd_replay_audit(args: argparse.Namespace) -> int:
                 ],
                 max_workers=args.workers,
             )
-            summary = aggregate_reviews(results)
+            summary = aggregate_reviews(results, repo_root=None)
+            if not args.no_skeptic and summary["exit_code"] == 0:
+                summary = _run_skeptic_pass(
+                    subject,
+                    sliced_diff,
+                    summary,
+                    results,
+                    cwd=wt_dir,
+                    timeout_s=args.timeout,
+                )
             if was_truncated:
                 summary["diff_truncated"] = True
                 summary["unverified"].append(f"diff truncated at {len(sliced_diff)}/{orig_chars} chars")
@@ -361,6 +479,11 @@ def build_parser() -> argparse.ArgumentParser:
     rev.add_argument("--workers", type=int, default=3)
     rev.add_argument("--timeout", type=float, default=180.0)
     rev.add_argument("--max-diff-chars", type=int, default=DEFAULT_MAX_DIFF_CHARS)
+    rev.add_argument(
+        "--no-skeptic",
+        action="store_true",
+        help="Skip cold skeptic pass on single-worker BLOCKING items",
+    )
     rev.add_argument("--ledger", default="")
     rev.set_defaults(func=_cmd_review)
 
@@ -385,6 +508,11 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--workers", type=int, default=3)
     rep.add_argument("--timeout", type=float, default=240.0)
     rep.add_argument("--max-diff-chars", type=int, default=DEFAULT_MAX_DIFF_CHARS)
+    rep.add_argument(
+        "--no-skeptic",
+        action="store_true",
+        help="Skip cold skeptic pass on single-worker BLOCKING items",
+    )
     rep.add_argument("--ledger", default="")
     rep.set_defaults(func=_cmd_replay_audit)
 

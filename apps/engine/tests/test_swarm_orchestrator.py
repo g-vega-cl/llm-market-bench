@@ -245,6 +245,9 @@ def test_ledger_append_load_and_report(tmp_path: Path) -> None:
 
 
 def test_orchestrator_review_cli_runs_with_mocked_workers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "apps" / "engine" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("\n".join(f"line_{i} = {i}" for i in range(1, 12)) + "\n", encoding="utf-8")
     ledger = tmp_path / "runs.jsonl"
     mock_run = MagicMock(
         side_effect=[
@@ -255,8 +258,79 @@ def test_orchestrator_review_cli_runs_with_mocked_workers(tmp_path: Path, monkey
                 provider="opencode-go",
             ),
             _make_worker_result(3, raw_text="VERDICT: PASS\nBLOCKING: None"),
+            _make_worker_result(0, raw_text="KEEP 1: verified bad math at line 5 with caller passing 1"),
         ]
     )
+    monkeypatch.setattr(swarm_orchestrator, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(swarm_orchestrator, "run_pi_worker", mock_run)
+    monkeypatch.setattr(swarm_orchestrator, "fetch_proxy_models", lambda *_a, **_kw: [])
+    monkeypatch.setattr(swarm_orchestrator, "_git_diff", lambda *_a, **_kw: "diff --git a/x b/x\n+print(1)\n")
+
+    rc = swarm_orchestrator.main(["review", "--goal", "check math", "--workers", "3", "--ledger", str(ledger)])
+    assert rc == 0
+    assert mock_run.call_count == 4
+    runs = swarm_audit.load_runs(path=ledger)
+    assert len(runs) == 1
+    assert runs[0]["verdict"] == "FAIL"
+    assert runs[0]["swarm_unique_blocking_count"] == 1
+    assert runs[0]["skeptic_status"] == "OK"
+
+
+def test_orchestrator_skeptic_disproves_single_worker_hallucination(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "apps" / "engine" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("\n".join(f"line_{i} = {i}" for i in range(1, 12)) + "\n", encoding="utf-8")
+    ledger = tmp_path / "runs.jsonl"
+    mock_run = MagicMock(
+        side_effect=[
+            _make_worker_result(1, raw_text="VERDICT: PASS\nBLOCKING: None"),
+            _make_worker_result(
+                2,
+                raw_text="VERDICT: FAIL\nBLOCKING:\n- apps/engine/a.py:5 fake null bug. Repro: pass None.",
+                provider="opencode-go",
+            ),
+            _make_worker_result(3, raw_text="VERDICT: PASS\nBLOCKING: None"),
+            _make_worker_result(
+                0,
+                raw_text="DISPROVED 1: caller validates non-null before line 5",
+                input_tokens=50,
+                output_tokens=20,
+            ),
+        ]
+    )
+    monkeypatch.setattr(swarm_orchestrator, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(swarm_orchestrator, "run_pi_worker", mock_run)
+    monkeypatch.setattr(swarm_orchestrator, "fetch_proxy_models", lambda *_a, **_kw: [])
+    monkeypatch.setattr(swarm_orchestrator, "_git_diff", lambda *_a, **_kw: "diff --git a/x b/x\n+print(1)\n")
+
+    rc = swarm_orchestrator.main(["review", "--goal", "check math", "--workers", "3", "--ledger", str(ledger)])
+    assert rc == 0
+    runs = swarm_audit.load_runs(path=ledger)
+    assert runs[0]["verdict"] == "PASS"
+    assert runs[0]["blocking"] == []
+    assert runs[0]["skeptic_disproved_count"] == 1
+    assert runs[0]["swarm_unique_blocking_count"] == 0
+    assert runs[0]["total_tokens"] == 520
+
+
+def test_orchestrator_skips_skeptic_when_two_workers_corroborate_bug(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "apps" / "engine" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("\n".join(f"line_{i} = {i}" for i in range(1, 12)) + "\n", encoding="utf-8")
+    ledger = tmp_path / "runs.jsonl"
+    finding = "VERDICT: FAIL\nBLOCKING:\n- apps/engine/a.py:5 real bug. Repro: pass negative qty."
+    mock_run = MagicMock(
+        side_effect=[
+            _make_worker_result(1, raw_text=finding),
+            _make_worker_result(2, raw_text=finding),
+            _make_worker_result(3, raw_text="VERDICT: PASS\nBLOCKING: None"),
+        ]
+    )
+    monkeypatch.setattr(swarm_orchestrator, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(swarm_orchestrator, "run_pi_worker", mock_run)
     monkeypatch.setattr(swarm_orchestrator, "fetch_proxy_models", lambda *_a, **_kw: [])
     monkeypatch.setattr(swarm_orchestrator, "_git_diff", lambda *_a, **_kw: "diff --git a/x b/x\n+print(1)\n")
@@ -265,8 +339,69 @@ def test_orchestrator_review_cli_runs_with_mocked_workers(tmp_path: Path, monkey
     assert rc == 0
     assert mock_run.call_count == 3
     runs = swarm_audit.load_runs(path=ledger)
-    assert len(runs) == 1
-    assert runs[0]["swarm_unique_blocking_count"] == 1
+    assert runs[0]["verdict"] == "FAIL"
+    assert len(runs[0]["blocking"]) == 1
+    assert runs[0]["single_worker_blocking"] == []
+
+
+def test_orchestrator_skeptic_timeout_fails_safe_and_keeps_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "apps" / "engine" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("\n".join(f"line_{i} = {i}" for i in range(1, 12)) + "\n", encoding="utf-8")
+    ledger = tmp_path / "runs.jsonl"
+    mock_run = MagicMock(
+        side_effect=[
+            _make_worker_result(1, raw_text="VERDICT: PASS\nBLOCKING: None"),
+            _make_worker_result(
+                2,
+                raw_text="VERDICT: FAIL\nBLOCKING:\n- apps/engine/a.py:5 real bug. Repro: pass negative qty.",
+            ),
+            _make_worker_result(0, status=swarm_audit.WorkerStatus.TIMEOUT, error="timeout"),
+        ]
+    )
+    monkeypatch.setattr(swarm_orchestrator, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(swarm_orchestrator, "run_pi_worker", mock_run)
+    monkeypatch.setattr(swarm_orchestrator, "fetch_proxy_models", lambda *_a, **_kw: [])
+    monkeypatch.setattr(swarm_orchestrator, "_git_diff", lambda *_a, **_kw: "diff --git a/x b/x\n+print(1)\n")
+
+    rc = swarm_orchestrator.main(["review", "--goal", "check math", "--workers", "2", "--ledger", str(ledger)])
+    assert rc == 0
+    runs = swarm_audit.load_runs(path=ledger)
+    assert runs[0]["verdict"] == "FAIL"
+    assert len(runs[0]["blocking"]) == 1
+    assert runs[0]["skeptic_status"] == "TIMEOUT"
+
+
+def test_has_proof_of_bug_and_aggregate_drop_unproven_blocking(tmp_path: Path) -> None:
+    real_file = tmp_path / "apps" / "engine" / "ok.py"
+    real_file.parent.mkdir(parents=True)
+    real_file.write_text("x = 1\ny = 2\nz = 3\n", encoding="utf-8")
+
+    assert swarm_audit.has_proof_of_bug("missing path Repro: pass 1")[0] is False
+    assert swarm_audit.has_proof_of_bug("apps/engine/ok.py:2 no repro here")[0] is False
+    assert swarm_audit.has_proof_of_bug("apps/engine/ok.py:2 bad. Repro: None")[0] is False
+    assert swarm_audit.has_proof_of_bug("apps/engine/ghost.py:2 bad. Repro: pass 0", repo_root=tmp_path)[0] is False
+    assert swarm_audit.has_proof_of_bug("apps/engine/ok.py:99 bad. Repro: pass 0", repo_root=tmp_path)[0] is False
+    assert swarm_audit.has_proof_of_bug("apps/engine/ok.py:2 bad. Repro: pass 0", repo_root=tmp_path) == (True, "")
+
+    results = [
+        _make_worker_result(
+            1,
+            raw_text=(
+                "VERDICT: FAIL\n"
+                "BLOCKING:\n"
+                "- apps/engine/ok.py:2 hypothetical race condition if called from threads.\n"
+                "- apps/engine/ghost.py:5 hallucinated path. Repro: pass None.\n"
+                "NON-BLOCKING: None\nOUT-OF-SCOPE: None\nUNVERIFIED: None"
+            ),
+        )
+    ]
+    summary = swarm_audit.aggregate_reviews(results, repo_root=tmp_path)
+    assert summary["verdict"] == "PASS"
+    assert summary["blocking"] == []
+    assert summary["dropped_blocking_count"] == 2
 
 
 def test_orchestrator_review_cli_fails_closed_on_zero_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -348,6 +483,11 @@ def test_review_prompt_includes_truncation_notice() -> None:
     prompt = swarm_orchestrator._review_prompt("goal", "line1", worker_id=1, truncated=True, orig_chars=99999)
     assert "DIFF TRUNCATED" in prompt
     assert "99999" in prompt
+    assert "Default to PASS" in prompt
+    prompt_w2 = swarm_orchestrator._review_prompt("goal", "line1", worker_id=2)
+    assert "Default to PASS" in prompt_w2
+    assert "Be adversarial" not in prompt_w2
+    assert "hunt for" not in prompt_w2
 
 
 def test_load_env_key_prefers_environ_and_reads_file_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

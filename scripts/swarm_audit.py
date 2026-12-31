@@ -18,8 +18,18 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 VERDICT_RANK = {"PASS": 0, "WARN": 1, "FAIL": 2, "UNVERIFIED": 3}
-FILE_LINE_RE = re.compile(r"([A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+)")
-SECTION_NAMES = ("VERDICT", "BLOCKING", "NON-BLOCKING", "OUT-OF-SCOPE", "UNVERIFIED", "SIMPLER DESIGN")
+FILE_LINE_RE = re.compile(r"([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):(\d+)")
+REPRO_EVIDENCE_RE = re.compile(r"\bRepro\s*:\s*(.+)", re.IGNORECASE)
+SKEPTIC_DECISION_RE = re.compile(r"^\s*(?:[-*]\s*)?(KEEP|DISPROVED)\s+#?(\d+)\s*:\s*(.+?)\s*$", re.IGNORECASE)
+NON_EVIDENCE_REPRO = frozenset({"none", "none.", "n/a", "na", "tbd", "unknown", "?", "-"})
+SECTION_NAMES = (
+    "VERDICT",
+    "BLOCKING",
+    "NON-BLOCKING",
+    "OUT-OF-SCOPE",
+    "UNVERIFIED",
+    "SIMPLER DESIGN",
+)
 INLINE_HEADER_RE = re.compile(
     r"(VERDICT|BLOCKING|NON-BLOCKING|OUT-OF-SCOPE|UNVERIFIED|SIMPLER DESIGN):\s*(.*?)(?=\s*\|\s*(?:"
     + "|".join(SECTION_NAMES)
@@ -148,8 +158,127 @@ def _finding_key(item: str) -> str:
     match = FILE_LINE_RE.search(normalized)
     if match:
         rest = re.sub(r"[^a-z0-9 ]+", "", normalized)
-        return f"{match.group(1)}|{rest[:60]}"
+        return f"{match.group(1)}:{match.group(2)}|{rest[:60]}"
     return re.sub(r"[^a-z0-9]+", " ", normalized).strip()[:80]
+
+
+def has_proof_of_bug(item: str, *, repo_root: Path | None = None) -> tuple[bool, str]:
+    """Deterministically verify that a BLOCKING finding cites a real file:line and Repro: evidence."""
+    file_match = FILE_LINE_RE.search(item)
+    if not file_match:
+        return False, "missing file:line"
+
+    repro_match = REPRO_EVIDENCE_RE.search(item)
+    if not repro_match:
+        return False, "missing Repro: evidence"
+    repro_val = repro_match.group(1).strip()
+    if len(repro_val) < 5 or repro_val.lower() in NON_EVIDENCE_REPRO:
+        return False, "empty Repro: evidence"
+
+    if repo_root is not None:
+        rel_path = file_match.group(1).lstrip("./")
+        line_no = int(file_match.group(2))
+        root_resolved = repo_root.resolve()
+        target = (root_resolved / rel_path).resolve()
+        if not target.is_relative_to(root_resolved) or not target.is_file():
+            return False, f"ungrounded file {rel_path}"
+        line_count = len(target.read_text(encoding="utf-8", errors="replace").splitlines())
+        if line_no < 1 or line_no > line_count:
+            return (
+                False,
+                f"line {line_no} out of range (1..{line_count}) for {rel_path}",
+            )
+
+    return True, ""
+
+
+def filter_blocking_findings(
+    findings: Iterable[str],
+    *,
+    repo_root: Path | None = None,
+) -> tuple[list[str], list[str]]:
+    """Split deduplicated BLOCKING findings into (proven, dropped_unproven)."""
+    proven: list[str] = []
+    dropped: list[str] = []
+    for item in dedupe_findings(findings):
+        ok, reason = has_proof_of_bug(item, repo_root=repo_root)
+        if ok:
+            proven.append(item)
+        else:
+            dropped.append(f"{item} [dropped: {reason}]")
+    return proven, dropped
+
+
+def _recompute_verdict(
+    blocking: list[str],
+    non_blocking: list[str],
+    out_of_scope: list[str],
+    had_warn: bool,
+) -> str:
+    if blocking:
+        return "FAIL"
+    if non_blocking or out_of_scope or had_warn:
+        return "WARN"
+    return "PASS"
+
+
+def parse_skeptic_verdict(text: str, total_items: int) -> dict[int, tuple[str, str]]:
+    """Parse numbered KEEP/DISPROVED lines from a cold skeptic pass (1-indexed)."""
+    decisions: dict[int, tuple[str, str]] = {}
+    for raw_line in text.splitlines():
+        match = SKEPTIC_DECISION_RE.match(raw_line)
+        if not match:
+            continue
+        idx = int(match.group(2))
+        if 1 <= idx <= total_items:
+            decisions[idx] = (match.group(1).upper(), match.group(3).strip())
+    return decisions
+
+
+def apply_skeptic_results(
+    summary: dict[str, Any],
+    candidates: list[str],
+    decisions: dict[int, tuple[str, str]],
+    *,
+    baseline_keys: set[str] | None = None,
+) -> dict[str, Any]:
+    """Remove skeptic-disproved single-worker findings and recompute verdict (fail-safe: unparsed = KEEP)."""
+    disproved_keys: set[str] = set()
+    disproved_notes: list[str] = list(summary.get("skeptic_disproved", []))
+    for idx, item in enumerate(candidates, start=1):
+        verdict_pair = decisions.get(idx)
+        if verdict_pair and verdict_pair[0] == "DISPROVED":
+            disproved_keys.add(_finding_key(item))
+            disproved_notes.append(f"{item} [skeptic: {verdict_pair[1]}]")
+
+    if not disproved_keys:
+        return summary
+
+    surviving = [item for item in summary["blocking"] if _finding_key(item) not in disproved_keys]
+    single_surviving = [
+        item for item in summary.get("single_worker_blocking", []) if _finding_key(item) not in disproved_keys
+    ]
+    updated = dict(summary)
+    updated["blocking"] = surviving
+    updated["single_worker_blocking"] = single_surviving
+    updated["skeptic_disproved"] = dedupe_findings(disproved_notes)
+    updated["skeptic_disproved_count"] = len(updated["skeptic_disproved"])
+    updated["verdict"] = _recompute_verdict(
+        surviving,
+        updated.get("non_blocking", []),
+        updated.get("out_of_scope", []),
+        had_warn=False,
+    )
+    if baseline_keys is not None:
+        surviving_keys = {_finding_key(item) for item in surviving}
+        updated["baseline_blocking_count"] = len(surviving_keys & baseline_keys)
+        updated["swarm_unique_blocking_count"] = (
+            len(surviving_keys - baseline_keys) if updated.get("baseline_succeeded", False) else 0
+        )
+    else:
+        updated["baseline_blocking_count"] = min(int(updated.get("baseline_blocking_count", 0)), len(surviving))
+        updated["swarm_unique_blocking_count"] = min(int(updated.get("swarm_unique_blocking_count", 0)), len(surviving))
+    return updated
 
 
 def dedupe_findings(findings: Iterable[str]) -> list[str]:
@@ -173,16 +302,58 @@ def _count_tokens(results: list[WorkerResult]) -> tuple[int, int, int]:
     return inp, out, inp + out
 
 
-def aggregate_reviews(results: list[WorkerResult]) -> dict[str, Any]:
-    """Aggregate parallel reviewer WorkerResults; fail closed on 0/N successes."""
-    total = len(results)
-    parsed: list[tuple[WorkerResult, ReviewVerdict]] = []
+def baseline_blocking_keys(results: list[WorkerResult], *, repo_root: Path | None = None) -> set[str]:
+    """Return normalized finding keys for proven BLOCKING findings reported by baseline worker(s)."""
+    raw: list[str] = []
     for res in results:
-        if res.status == WorkerStatus.OK:
+        if res.is_baseline and res.status == WorkerStatus.OK:
             verdict = parse_review_verdict(res.raw_text)
             if verdict.verdict != "UNVERIFIED":
-                parsed.append((res, verdict))
+                raw.extend(verdict.blocking)
+    proven, _ = filter_blocking_findings(raw, repo_root=repo_root)
+    return {_finding_key(item) for item in proven}
 
+
+def _collect_parsed_sections(
+    parsed: list[tuple[WorkerResult, ReviewVerdict]],
+) -> tuple[list[str], list[str], list[str], list[str], list[str], dict[str, int], bool]:
+    baseline_blocking: list[str] = []
+    extra_blocking: list[str] = []
+    all_non_blocking: list[str] = []
+    all_out_of_scope: list[str] = []
+    all_unverified: list[str] = []
+    support_counts: dict[str, int] = {}
+    had_warn = False
+
+    for res, v in parsed:
+        had_warn = had_warn or v.verdict == "WARN"
+        for key in {_finding_key(item) for item in dedupe_findings(v.blocking)}:
+            support_counts[key] = support_counts.get(key, 0) + 1
+        target = baseline_blocking if res.is_baseline else extra_blocking
+        target.extend(v.blocking)
+        all_non_blocking.extend(v.non_blocking)
+        all_out_of_scope.extend(v.out_of_scope)
+        all_unverified.extend(v.unverified)
+
+    return (
+        baseline_blocking,
+        extra_blocking,
+        all_non_blocking,
+        all_out_of_scope,
+        all_unverified,
+        support_counts,
+        had_warn,
+    )
+
+
+def aggregate_reviews(results: list[WorkerResult], *, repo_root: Path | None = None) -> dict[str, Any]:
+    """Aggregate parallel reviewer WorkerResults with deterministic proof-of-bug filtering."""
+    total = len(results)
+    parsed = [
+        (res, verdict)
+        for res in results
+        if res.status == WorkerStatus.OK and (verdict := parse_review_verdict(res.raw_text)).verdict != "UNVERIFIED"
+    ]
     failed = total - len(parsed)
     inp, out, total_tokens = _count_tokens(results)
     providers = sorted({r.provider for r in results if r.provider})
@@ -195,6 +366,11 @@ def aggregate_reviews(results: list[WorkerResult]) -> dict[str, Any]:
             "succeeded": 0,
             "failed": failed,
             "blocking": [],
+            "dropped_blocking": [],
+            "dropped_blocking_count": 0,
+            "single_worker_blocking": [],
+            "skeptic_disproved": [],
+            "skeptic_disproved_count": 0,
             "non_blocking": [],
             "out_of_scope": [],
             "unverified": [f"0/{total} workers succeeded"],
@@ -208,45 +384,43 @@ def aggregate_reviews(results: list[WorkerResult]) -> dict[str, Any]:
             "models": models,
         }
 
-    baseline_blocking: list[str] = []
-    extra_blocking: list[str] = []
-    all_non_blocking: list[str] = []
-    all_out_of_scope: list[str] = []
-    all_unverified: list[str] = []
-    worst = "PASS"
-
-    for res, v in parsed:
-        if VERDICT_RANK.get(v.verdict, 0) > VERDICT_RANK.get(worst, 0):
-            worst = v.verdict
-        if res.is_baseline:
-            baseline_blocking.extend(v.blocking)
-        else:
-            extra_blocking.extend(v.blocking)
-        all_non_blocking.extend(v.non_blocking)
-        all_out_of_scope.extend(v.out_of_scope)
-        all_unverified.extend(v.unverified)
-
+    (
+        baseline_blocking,
+        extra_blocking,
+        all_non_blocking,
+        all_out_of_scope,
+        all_unverified,
+        support_counts,
+        had_warn,
+    ) = _collect_parsed_sections(parsed)
     if failed > 0:
         all_unverified.append(f"UNVERIFIED: {failed}/{total} workers failed")
 
     baseline_ok = any(res.is_baseline for res, _ in parsed)
-    deduped_baseline = dedupe_findings(baseline_blocking)
+    deduped_baseline, dropped_baseline = filter_blocking_findings(baseline_blocking, repo_root=repo_root)
+    deduped_extra, dropped_extra = filter_blocking_findings(extra_blocking, repo_root=repo_root)
     baseline_keys = {_finding_key(item) for item in deduped_baseline}
-    unique_extra = (
-        [item for item in dedupe_findings(extra_blocking) if _finding_key(item) not in baseline_keys]
-        if baseline_ok
-        else []
-    )
-    all_blocking = dedupe_findings([*deduped_baseline, *extra_blocking])
+    unique_extra = [item for item in deduped_extra if _finding_key(item) not in baseline_keys] if baseline_ok else []
+    all_blocking = dedupe_findings([*deduped_baseline, *deduped_extra])
+    dropped_blocking = dedupe_findings([*dropped_baseline, *dropped_extra])
+    single_worker_blocking = [item for item in all_blocking if support_counts.get(_finding_key(item), 1) <= 1]
+    non_blocking = dedupe_findings(all_non_blocking)[:5]
+    out_of_scope = dedupe_findings(all_out_of_scope)[:3]
+    verdict_label = _recompute_verdict(all_blocking, non_blocking, out_of_scope, had_warn)
 
     return {
-        "verdict": worst,
+        "verdict": verdict_label,
         "exit_code": 0,
         "succeeded": len(parsed),
         "failed": failed,
         "blocking": all_blocking,
-        "non_blocking": dedupe_findings(all_non_blocking)[:5],
-        "out_of_scope": dedupe_findings(all_out_of_scope)[:3],
+        "dropped_blocking": dropped_blocking,
+        "dropped_blocking_count": len(dropped_blocking),
+        "single_worker_blocking": single_worker_blocking,
+        "skeptic_disproved": [],
+        "skeptic_disproved_count": 0,
+        "non_blocking": non_blocking,
+        "out_of_scope": out_of_scope,
         "unverified": dedupe_findings(all_unverified),
         "baseline_succeeded": baseline_ok,
         "baseline_blocking_count": len(deduped_baseline),
@@ -319,7 +493,13 @@ def fetch_proxy_models(
         provider = str(entry.get("routed_provider") or "")
         model = str(entry.get("routed_model") or "")
         if provider or model:
-            rows.append({"provider": provider, "model": model, "billing": str(entry.get("billing") or "free")})
+            rows.append(
+                {
+                    "provider": provider,
+                    "model": model,
+                    "billing": str(entry.get("billing") or "free"),
+                }
+            )
     return rows
 
 

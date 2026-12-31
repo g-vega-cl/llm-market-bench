@@ -317,4 +317,21 @@ then
 fi
 echo "workflow-dispatcher on ${TARGET_HOST} is healthy and running."
 
+# The live swarm loop is a user-level systemd service on this workstation, not a container.
+# Restart it after the image/code sync so a process started before the alias fix can't keep
+# sending auto-go. Skip silently when this host doesn't run the service.
+if command -v systemctl >/dev/null 2>&1 && systemctl --user cat llm-bench-swarm-live.service >/dev/null 2>&1; then
+    systemctl --user restart llm-bench-swarm-live.service
+    for _ in $(seq 1 20); do
+        systemctl --user is-active --quiet llm-bench-swarm-live.service && break
+        sleep 1
+    done
+    if ! systemctl --user is-active --quiet llm-bench-swarm-live.service; then
+        echo "ERROR: llm-bench-swarm-live.service is not active after restart." >&2
+        systemctl --user status llm-bench-swarm-live.service --no-pager --lines=20 >&2
+        exit 1
+    fi
+    echo "llm-bench-swarm-live on this workstation is active."
+fi
+
 echo "=== Deployment to ${TARGET_HOST} complete and services started! ==="

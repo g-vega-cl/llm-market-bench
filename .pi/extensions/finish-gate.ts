@@ -14,6 +14,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REGISTRY_KEY = '__piFinishGateRegistered';
+const FORMA_ACT_FIRST_KEY = '__formaPiActFirstMode';
 const VALID_STATES = new Set([
     'ALIGNING',
     'PLAN_READY',
@@ -247,6 +248,8 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
         refreshStatus(ctx);
     });
 
+    const isFormaOwningTurnEnd = (): boolean => Boolean(globalRegistry[FORMA_ACT_FIRST_KEY]);
+
     pi.on('before_agent_start', (event) => {
         if (event.messageType === 'user') {
             editedThisTurn = false;
@@ -254,6 +257,9 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
             nudgesThisTurn = 0;
             pendingVerifyCalls.clear();
             pendingMutateCalls.clear();
+        }
+        if (isFormaOwningTurnEnd()) {
+            return undefined;
         }
         const currentPrompt = typeof event.systemPrompt === 'string' ? event.systemPrompt : '';
         if (currentPrompt && !currentPrompt.includes('READY_TO_SHIP')) {
@@ -299,6 +305,9 @@ export default function registerFinishGate(pi: PiExtensionAPI): void {
         const result = runFinishCheck(cwd, lastText, editedThisTurn, verifyPassedThisTurn);
         if (result.status_line && result.status_line !== 'non-git') {
             ctx?.ui?.setStatus?.('finish-gate', result.status_line);
+        }
+        if (isFormaOwningTurnEnd()) {
+            return undefined;
         }
         if (!result.ok && result.nudge_reason) {
             nudgesThisTurn += 1;

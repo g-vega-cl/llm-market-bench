@@ -1,6 +1,6 @@
 ---
 name: autoresearch-loop-audit
-description: Use when a model stops trading, autoresearch stalls, or tracks sit on crashed/discarded status.
+description: Diagnose stalled autoresearch loops, crashed tracks, or halted models.
 ---
 
 # Autoresearch Loop Audit

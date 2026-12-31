@@ -1,6 +1,6 @@
 ---
 name: frontend-change
-description: Use when changing web frontend code, routes, components, styles, or design-system primitives under apps/web.
+description: Frontend workflow for routes, components, styles, and design primitives in apps/web.
 ---
 
 # Frontend Change

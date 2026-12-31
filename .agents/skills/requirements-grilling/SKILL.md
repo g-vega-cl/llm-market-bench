@@ -1,6 +1,6 @@
 ---
 name: requirements-grilling
-description: Use when aligning on a multi-decision task, ambiguous feature, or running-product discrepancy before coding.
+description: Fact-first alignment on multi-decision tasks or live-product discrepancies.
 ---
 
 # Requirements Grilling

@@ -1,6 +1,6 @@
 ---
 name: sync-ledger
-description: Export sealed Base + Bitcoin OpenTimestamps proofs from the archive DB and push them to the orphan `ledger` branch without touching `main`. Invoke explicitly with /sync-ledger.
+description: Export Base + OpenTimestamps proofs to orphan `ledger` branch. Invoke with /sync-ledger.
 disable-model-invocation: true
 version: 1.1.0
 author: Hermes Agent

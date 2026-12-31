@@ -1,6 +1,6 @@
 ---
 name: creative-ideation
-description: Generates open-ended creative solutions by exhausting the 3 obvious baseline approaches first, then forcing 10 distinct non-obvious alternatives.
+description: Exhaust 3 obvious ideas first, then force 10 non-obvious alternatives.
 ---
 
 # Creative Ideation

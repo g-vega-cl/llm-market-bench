@@ -1,6 +1,6 @@
 ---
 name: last30days
-description: Research fast-moving SDKs, LLM model releases, APIs, security advisories, or market catalysts from the last 30 days instead of relying on model training cutoffs.
+description: Research fast-moving SDKs, models, APIs, or catalysts from the last 30 days.
 ---
 
 # Last 30 Days Recency Research

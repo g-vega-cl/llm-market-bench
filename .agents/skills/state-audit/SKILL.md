@@ -1,6 +1,6 @@
 ---
 name: state-audit
-description: Discover, rank, and systematically collapse implicit state machines across Python, TypeScript/React, and SQL migrations using hotspot-weighted static scanning and cold semantic verification.
+description: Find and collapse implicit state machines in Python, TS/React, and SQL.
 ---
 
 # Implicit State Machine Audit

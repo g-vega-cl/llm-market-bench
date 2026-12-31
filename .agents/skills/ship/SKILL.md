@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Land a verified worktree branch via merge or PR, deploy affected MiniPC edge services with live PostgREST parity probes, and prune the worktree. Invoke explicitly with /ship.
+description: Land verified worktree, deploy MiniPC edge services, and prune. Invoke with /ship.
 disable-model-invocation: true
 ---
 

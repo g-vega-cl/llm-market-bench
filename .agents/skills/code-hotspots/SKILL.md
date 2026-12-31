@@ -1,6 +1,6 @@
 ---
 name: code-hotspots
-description: Analyze git churn, bug hotspots, and temporal coupling to detect high-risk files and implicit architectural dependencies.
+description: Rank git churn, bug hotspots, and temporal coupling across files.
 ---
 
 # Code Hotspots & Churn Forensics

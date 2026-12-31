@@ -1,6 +1,6 @@
 ---
 name: ci-parity-triage
-description: Use when CI fails in GitHub Actions while the same tests or linters pass locally.
+description: Triage GitHub Actions CI failures that pass locally.
 ---
 
 # CI Parity Triage

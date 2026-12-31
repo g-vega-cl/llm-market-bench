@@ -1,6 +1,6 @@
 ---
 name: system-portfolio-execution
-description: Use when building, auditing, repairing, or reviewing mechanical sys-* portfolio execution lanes, exits, or settlement.
+description: Build, audit, or fix mechanical sys-* portfolio execution lanes and exits.
 ---
 
 # System Portfolio Execution (`sys-*`)

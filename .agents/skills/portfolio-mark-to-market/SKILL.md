@@ -1,6 +1,6 @@
 ---
 name: portfolio-mark-to-market
-description: Use when writing, reviewing, or auditing portfolio mark-to-market writers, intraday P&L, or homepage header 1D/7D/30D numbers.
+description: Audit or write portfolio mark-to-market, intraday P&L, and 1D/7D/30D metrics.
 ---
 
 # Portfolio Mark-to-Market Writers

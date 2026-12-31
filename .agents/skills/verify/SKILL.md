@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run an exhaustive verification protocol after coding to guarantee zero regressions, passing builds, hermetic test isolation, domain financial sanity, and strict architectural compliance.
+description: Run scoped verification, builds, tests, and cold review after coding.
 ---
 
 # Code Verification Protocol

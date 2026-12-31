@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Execute an approved plan or SPEC.md end-to-end inside an isolated git worktree using strict Red-Green-Refactor TDD and Ponytail minimal-code discipline.
+description: Implement an approved SPEC.md in a worktree using Red-Green-Refactor TDD.
 ---
 
 # Implement (Worktree TDD Execution)

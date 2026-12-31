@@ -13,5 +13,15 @@
         ]
       }
     ]
+  },
+  "auto-review-stop": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ../scripts/agy_auto_review_hook.py",
+        "timeout": 240
+      }
+    ]
   }
 }

@@ -7,7 +7,7 @@ Expand the Auto-Go Research Swarm from 18 to 30 isolated `cohort='swarm'` slots 
 Hermetic pytest, Postgres 16 SQL contract tests (`./scripts/test_leaderboard_rpc.sh`), Vitest, Biome, TypeScript, Vite build, 360px/1280px visual QA, and independent cold reviewer pass with 0 `BLOCKING` findings and 0 leakage into benchmark/Alpaca/broadcast/on-chain/`/autoresearch` surfaces.
 
 ## Prior Art (QMD)
-- `wiki/entities/live-agent-trader.md` (`live_trader_bars`, 5m SPY/BTC `auto-go` loop, `intraday_portfolio.py`)
+- `wiki/entities/live-agent-trader.md` (`live_trader_bars`, 5m SPY/BTC `auto` loop, `intraday_portfolio.py`)
 - `wiki/concepts/system-portfolios.md` (open-to-close SPY/TLT/picks/sector execution, virtual `SHORT`/`COVER`)
 - `wiki/entities/autoresearch.md`, `specs/auto-go-research-swarm/SPEC.md` (Phase 1 cohort/prompt isolation)
 
@@ -27,8 +27,8 @@ Add one isolated table (`public.swarm_predictions`), extend `apps/engine/swarm/`
 
 ## Acceptance Criteria
 - WHEN `db/migrations/20261228120000_auto_go_swarm_phase2.sql` is applied, THE SYSTEM SHALL create `public.swarm_predictions` with RLS, public `SELECT` grants, and valid lane/direction/status checks with zero benchmark RPC leakage.
-- WHEN `main.py swarm-live` runs (`--once` or `--loop` at 300s), THE SYSTEM SHALL execute `swarm-live-spy-vwap` during regular market hours and `swarm-live-btc-momentum` 24/7 via `auto-go`, reading `live_trader_bars` first and writing only to `cohort='swarm'` portfolios and `swarm_turns`.
-- WHEN `main.py swarm-predict`, `swarm-predict-entry`, and `swarm-predict-exit` run, THE SYSTEM SHALL generate isolated `auto-go` calls for all 10 predictor slots in `swarm_predictions`, enter open cash/virtual-short paper trades with zero Alpaca mirror, and settle close P&L, hit flags, and Brier scores.
+- WHEN `main.py swarm-live` runs (`--once` or `--loop` at 300s), THE SYSTEM SHALL execute `swarm-live-spy-vwap` during regular market hours and `swarm-live-btc-momentum` 24/7 via `auto`, reading `live_trader_bars` first and writing only to `cohort='swarm'` portfolios and `swarm_turns`.
+- WHEN `main.py swarm-predict`, `swarm-predict-entry`, and `swarm-predict-exit` run, THE SYSTEM SHALL generate isolated `auto` calls for all 10 predictor slots in `swarm_predictions`, enter open cash/virtual-short paper trades with zero Alpaca mirror, and settle close P&L, hit flags, and Brier scores.
 - WHEN `main.py swarm-autoresearch` runs, THE SYSTEM SHALL manage all 30 slots under lane-scoped `SWARM_*` prompt names and skip weekly safety reverts on slots younger than 7 days.
 - WHEN a visitor opens `/swarm`, THE SYSTEM SHALL provide URL-synced lane tabs (`All`, `Daily Portfolios`, `Live 5m`, `Predictors`) and an inline inspector showing full active prompt text, `prompt_experiments` mutation lineage/Z-scores, and predictor accuracy/Brier rows.
 

@@ -143,7 +143,7 @@ describe('HomePage trade ledger', () => {
             />,
         );
 
-        expect(screen.getByText('BTC/USD · auto-go + Jev · 12 trades')).toBeInTheDocument();
+        expect(screen.getByText('BTC/USD · auto + Jev · 12 trades')).toBeInTheDocument();
         expect(screen.getByText('Agent / Time')).toBeInTheDocument();
     });
 
@@ -193,7 +193,7 @@ describe('HomePage trade ledger', () => {
                 }}
             />,
         );
-        expect(screen.getByText('SPY · auto-go · 93 trades')).toBeInTheDocument();
+        expect(screen.getByText('SPY · auto · 93 trades')).toBeInTheDocument();
     });
 
     it('shows loading states on the console and ledger while navigating', async () => {

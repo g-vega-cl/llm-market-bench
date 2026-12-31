@@ -47,7 +47,7 @@ describe('LiveTraderLedger', () => {
         render(<LiveTraderLedger asset="SPY" ledger={page()} />);
 
         expect(screen.getByRole('heading', { name: 'Trade Ledger' })).toBeInTheDocument();
-        expect(screen.getByText('SPY · auto-go · 2 trades')).toBeInTheDocument();
+        expect(screen.getByText('SPY · auto · 2 trades')).toBeInTheDocument();
         expect(screen.getByRole('list', { name: 'SPY trade ledger' })).toBeInTheDocument();
         expect(screen.getByTestId('trade-ledger-columns')).toHaveTextContent('Agent / Time');
         expect(screen.getByTestId('trade-ledger-columns')).toHaveTextContent('Side');
@@ -58,12 +58,12 @@ describe('LiveTraderLedger', () => {
             'aria-selected',
             'true',
         );
-        expect(screen.getByRole('tab', { name: 'auto-go' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'auto' })).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'Exits only' })).toBeInTheDocument();
         expect(screen.queryByRole('tab', { name: 'Jev' })).toBeNull();
 
         const spyList = screen.getByRole('list', { name: 'SPY trade ledger' });
-        expect(within(spyList).getAllByText('auto-go')).toHaveLength(2);
+        expect(within(spyList).getAllByText('auto')).toHaveLength(2);
         const headerGrid = screen.getByTestId('trade-ledger-columns').querySelector('.grid');
         const rowGrid = spyList.querySelector('li .grid');
         expect(headerGrid?.className).toBe(rowGrid?.className);
@@ -86,7 +86,7 @@ describe('LiveTraderLedger', () => {
         expect(screen.getByText('$727.09')).toBeInTheDocument();
 
         const rationale = screen.getByTestId('trade-rationale');
-        expect(rationale).toHaveTextContent('auto-go · SELL @ $727.09');
+        expect(rationale).toHaveTextContent('auto · SELL @ $727.09');
         expect(rationale).toHaveTextContent('Quantity 2');
         expect(rationale).toHaveTextContent('Dec 22, 2026');
         expect(rationale).toHaveTextContent('Below VWAP; liquidate into weakness.');
@@ -107,7 +107,7 @@ describe('LiveTraderLedger', () => {
 
         expect(rows[0]).not.toHaveAttribute('aria-pressed');
         expect(rows[1]).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByTestId('trade-rationale')).toHaveTextContent('auto-go · BUY @ $726.23');
+        expect(screen.getByTestId('trade-rationale')).toHaveTextContent('auto · BUY @ $726.23');
         expect(screen.getByTestId('trade-rationale')).toHaveTextContent(
             'Opening under the 20% cap.',
         );
@@ -176,14 +176,14 @@ describe('LiveTraderLedger', () => {
             />,
         );
 
-        expect(screen.getByText('BTC/USD · auto-go + Jev · 2 trades')).toBeInTheDocument();
+        expect(screen.getByText('BTC/USD · auto + Jev · 2 trades')).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'All (2)' })).toBeInTheDocument();
-        expect(screen.getByRole('tab', { name: 'auto-go' })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'auto' })).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'Jev' })).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'Exits only' })).toBeInTheDocument();
 
         const list = screen.getByRole('list', { name: 'BTC/USD trade ledger' });
-        expect(within(list).getAllByText('auto-go')).toHaveLength(1);
+        expect(within(list).getAllByText('auto')).toHaveLength(1);
         expect(within(list).getByText('Jev')).toBeInTheDocument();
         expect(within(list).getByText('$49,350.53')).toBeInTheDocument();
         expect(within(list).getByText('-$0.70')).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe('LiveTraderLedger', () => {
             'aria-selected',
             'true',
         );
-        expect(screen.getByText('SPY · auto-go · 1 trade')).toBeInTheDocument();
+        expect(screen.getByText('SPY · auto · 1 trade')).toBeInTheDocument();
     });
 
     it('shows a filter-specific empty state while keeping the filter chips available', () => {
@@ -378,7 +378,7 @@ describe('LiveTraderLedger', () => {
             />,
         );
         expect(screen.getByText('Trade ledger is unavailable right now.')).toBeInTheDocument();
-        expect(screen.getByText('SPY · auto-go')).toBeInTheDocument();
+        expect(screen.getByText('SPY · auto')).toBeInTheDocument();
         expect(screen.queryByText(/0 trades/)).toBeNull();
         expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
         expect(screen.queryByRole('tab', { name: /All/ })).toBeNull();

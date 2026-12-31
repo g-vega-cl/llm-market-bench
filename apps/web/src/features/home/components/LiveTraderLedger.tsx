@@ -15,6 +15,7 @@ import {
 } from '~/utils/date';
 import {
     LIVE_TRADER_LEDGER_PAGE_SIZE,
+    type LiveTraderLedgerAgent,
     type LiveTraderLedgerFilter,
     type LiveTraderLedgerPageResult,
     type LiveTraderLedgerTrade,
@@ -138,7 +139,7 @@ function LedgerEntries({
                         <div className={LEDGER_GRID_COLUMNS}>
                             <div className="flex min-w-0 flex-col gap-0">
                                 <span className="text-xs font-bold text-ink whitespace-nowrap">
-                                    {trade.agent}
+                                    {displayAgent(trade.agent)}
                                 </span>
                                 <span className="font-mono text-xs text-muted whitespace-nowrap">
                                     {formatEasternShortDate(trade.executedAt)}
@@ -180,7 +181,7 @@ function TradeRationale({
                 className={`flex scroll-my-4 flex-col gap-1.5 rounded border border-rule p-3 ${embedded ? 'bg-surface' : 'bg-stone'}`}
             >
                 <h3 className="text-sm font-bold text-ink">
-                    {trade.agent} · {trade.side} @ {formatPrice(trade.price)}
+                    {displayAgent(trade.agent)} · {trade.side} @ {formatPrice(trade.price)}
                 </h3>
                 <div className="flex flex-col gap-0.5 font-mono text-xs text-muted">
                     <span>Quantity {formatQuantity(trade.quantity)}</span>
@@ -251,6 +252,10 @@ function LedgerPagination({
     );
 }
 
+function displayAgent(agent: LiveTraderLedgerAgent): string {
+    return agent === 'auto-go' ? 'auto' : agent;
+}
+
 function formatLedgerMeta(
     assetLabel: string,
     agentLabel: string,
@@ -259,7 +264,8 @@ function formatLedgerMeta(
     filter: LiveTraderLedgerFilter,
 ): string {
     if (!hasData) return `${assetLabel} · ${agentLabel}`;
-    const shownAgents = filter === 'auto-go' || filter === 'Jev' ? filter : agentLabel;
+    const shownAgents =
+        filter === 'auto-go' || filter === 'Jev' ? displayAgent(filter) : agentLabel;
     return `${assetLabel} · ${shownAgents} · ${totalTrades} ${totalTrades === 1 ? 'trade' : 'trades'}`;
 }
 
@@ -269,14 +275,14 @@ function getLedgerAssetMeta(asset: 'SPY' | 'BTC/USD') {
             isBtc: true,
             assetKey: 'btc' as const,
             assetLabel: 'BTC/USD',
-            agentLabel: 'auto-go + Jev',
+            agentLabel: 'auto + Jev',
         };
     }
     return {
         isBtc: false,
         assetKey: 'spy' as const,
         assetLabel: 'SPY',
-        agentLabel: 'auto-go',
+        agentLabel: 'auto',
     };
 }
 
@@ -318,7 +324,7 @@ function buildFilterOptions(
 ): SegmentedControlOption<LiveTraderLedgerFilter>[] {
     return [
         { value: 'all', label: `All (${allTrades})` },
-        { value: 'auto-go', label: 'auto-go' },
+        { value: 'auto-go', label: 'auto' },
         ...(isBtc ? [{ value: 'Jev' as const, label: 'Jev' }] : []),
         { value: 'exits', label: 'Exits only' },
     ];

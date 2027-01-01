@@ -22,9 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SOURCE_EXTS = frozenset({".py", ".ts", ".tsx", ".js", ".jsx", ".rs"})
-EDIT_TOOL_NAMES = frozenset({"edit_file", "write_file", "multi_edit", "write", "edit", "patch"})
-HIGH_RISK_MARKERS = (
+_DEFAULT_HIGH_RISK_MARKERS: tuple[str, ...] = (
     "db/migrations/",
     "/execution/",
     "/trading/",
@@ -35,10 +33,42 @@ HIGH_RISK_MARKERS = (
     ".husky/",
     ".pi/extensions/",
     ".agents/hooks.json",
+    ".agents/harness-policy.json",
+    "harness_policy.py",
     "gate_policies.py",
     "agent_pre_tool_gate.py",
 )
+_POLICY_JSON = Path(__file__).resolve().parent.parent / ".agents" / "harness-policy.json"
+
+
+def _load_policy_settings() -> tuple[tuple[str, ...], int]:
+    try:
+        raw = json.loads(_POLICY_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return _DEFAULT_HIGH_RISK_MARKERS, 2
+    markers_raw = raw.get("high_risk_hook_markers") if isinstance(raw, dict) else None
+    markers = (
+        tuple(markers_raw)
+        if isinstance(markers_raw, list) and markers_raw and all(isinstance(x, str) for x in markers_raw)
+        else _DEFAULT_HIGH_RISK_MARKERS
+    )
+    max_raw = raw.get("max_low_risk_prod_files") if isinstance(raw, dict) else None
+    max_prod = max_raw if isinstance(max_raw, int) and max_raw >= 1 else 2
+    return markers, max_prod
+
+
+HIGH_RISK_MARKERS, MAX_LOW_RISK_PROD_FILES = _load_policy_settings()
+
+SOURCE_EXTS = frozenset({".py", ".ts", ".tsx", ".js", ".jsx", ".rs"})
+EDIT_TOOL_NAMES = frozenset({"edit_file", "write_file", "multi_edit", "write", "edit", "patch"})
 DEFAULT_FORMA_BIN = Path.home() / "Documents" / "Code" / "forma" / "target" / "release" / "forma"
+
+# Worst-case sequential budget (10 + 55 + 135 = 200s) stays strictly inside the 240s Stop hook cap.
+FORMA_GATE_TIMEOUT_S = 10
+FORMA_REVIEW_INNER_TIMEOUT_S = 45
+FORMA_REVIEW_SUBPROC_TIMEOUT_S = 55
+RED_LANE_SWARM_INNER_TIMEOUT_S = 95
+RED_LANE_SWARM_SUBPROC_TIMEOUT_S = 135
 
 
 def _is_source_path(rel: str) -> bool:
@@ -67,7 +97,7 @@ def classify_blast_radius(files: list[str]) -> str:
             return "red"
         if _is_source_path(rel) and not _is_test_path(rel):
             prod_count += 1
-    return "red" if prod_count > 2 else "green"
+    return "red" if prod_count > MAX_LOW_RISK_PROD_FILES else "green"
 
 
 def _extract_edited_paths_from_transcript(transcript_path: str | None) -> list[Path]:
@@ -212,6 +242,52 @@ def _save_state(path: Path | None, state: dict[str, str]) -> None:
         return
 
 
+def default_review_receipt_path() -> Path:
+    """Return shared path where swarm_orchestrator records PASS diff-hash receipts."""
+    override = os.environ.get("SWARM_REVIEW_RECEIPT_PATH")
+    if override and override.strip():
+        return Path(override.strip())
+    xdg_data = os.environ.get("XDG_DATA_HOME")
+    base = Path(xdg_data) if xdg_data and xdg_data.strip() else Path.home() / ".local" / "share"
+    return base / "llm-market-bench" / "swarm-audit" / "review_receipts.json"
+
+
+def _receipt_repo_key(repo_root: Path) -> str:
+    try:
+        return str(repo_root.resolve())
+    except OSError:
+        return str(repo_root)
+
+
+def record_pass_review_receipt(
+    repo_root: Path,
+    diff_hash: str,
+    *,
+    receipt_path: Path | None = None,
+) -> None:
+    """Record a PASS Red-lane swarm review for (repo_root, diff_hash) so Stop hook skips duplicates."""
+    if not diff_hash:
+        return
+    path = receipt_path or default_review_receipt_path()
+    state = _load_state(path)
+    state[_receipt_repo_key(repo_root)] = diff_hash
+    _save_state(path, state)
+
+
+def has_pass_review_receipt(
+    repo_root: Path,
+    diff_hash: str,
+    *,
+    receipt_path: Path | None = None,
+) -> bool:
+    """Return True if swarm_orchestrator already recorded a PASS review for (repo_root, diff_hash)."""
+    if not diff_hash:
+        return False
+    path = receipt_path or default_review_receipt_path()
+    state = _load_state(path)
+    return state.get(_receipt_repo_key(repo_root)) == diff_hash
+
+
 def _run_json_cmd(cmd: list[str], *, cwd: Path, timeout_s: float) -> dict[str, Any] | None:
     try:
         proc = subprocess.run(
@@ -267,11 +343,21 @@ def _run_red_lane_swarm(repo_root: Path, goal: str) -> list[str]:
     python_bin = str(venv_py) if venv_py.is_file() else "python3"
     try:
         proc = subprocess.run(
-            [python_bin, str(script), "review", "--goal", goal, "--workers", "3", "--timeout", "120"],
+            [
+                python_bin,
+                str(script),
+                "review",
+                "--goal",
+                goal,
+                "--workers",
+                "3",
+                "--timeout",
+                str(RED_LANE_SWARM_INNER_TIMEOUT_S),
+            ],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=RED_LANE_SWARM_SUBPROC_TIMEOUT_S,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -285,18 +371,34 @@ def _run_review_pipeline(
     goal: str,
     changed_files: list[str],
     binary: Path,
+    *,
+    diff_hash: str = "",
+    receipt_path: Path | None = None,
 ) -> dict[str, Any]:
     blast_radius = classify_blast_radius(changed_files)
 
     if binary.is_file():
-        gate = _run_json_cmd([str(binary), "gate", str(repo_root), "--json"], cwd=repo_root, timeout_s=10)
+        gate = _run_json_cmd(
+            [str(binary), "gate", str(repo_root), "--json"],
+            cwd=repo_root,
+            timeout_s=FORMA_GATE_TIMEOUT_S,
+        )
         if gate and gate.get("verdict") == "needs_refactor" and gate.get("refactor_instruction"):
             return {"decision": "continue", "reason": str(gate["refactor_instruction"])}
 
         review = _run_json_cmd(
-            [str(binary), "review", str(repo_root), "--timeout", "45", "--json", "--goal", goal],
+            [
+                str(binary),
+                "review",
+                str(repo_root),
+                "--timeout",
+                str(FORMA_REVIEW_INNER_TIMEOUT_S),
+                "--json",
+                "--goal",
+                goal,
+            ],
             cwd=repo_root,
-            timeout_s=80,
+            timeout_s=FORMA_REVIEW_SUBPROC_TIMEOUT_S,
         )
         if review:
             if review.get("blast_radius") in ("green", "red"):
@@ -305,6 +407,8 @@ def _run_review_pipeline(
                 return {"decision": "continue", "reason": str(review["refactor_instruction"])}
 
     if blast_radius == "red":
+        if has_pass_review_receipt(repo_root, diff_hash, receipt_path=receipt_path):
+            return {}
         blocking = _run_red_lane_swarm(repo_root, goal)
         if blocking:
             bullets = "\n".join(f"- {item}" for item in blocking)
@@ -319,7 +423,12 @@ def _run_review_pipeline(
     return {}
 
 
-def evaluate_stop_hook(payload: dict[str, Any], *, forma_bin: Path | None = None) -> dict[str, Any]:
+def evaluate_stop_hook(
+    payload: dict[str, Any],
+    *,
+    forma_bin: Path | None = None,
+    receipt_path: Path | None = None,
+) -> dict[str, Any]:
     """Evaluate an Antigravity Stop hook payload and return {} or continue instruction."""
     if os.environ.get("AGY_AUTO_REVIEW") == "0" or payload.get("continuationActive"):
         return {}
@@ -344,7 +453,14 @@ def evaluate_stop_hook(payload: dict[str, Any], *, forma_bin: Path | None = None
 
     goal = str(payload.get("lastUserInput") or "Verify diff correctness and invariants").strip()[:300]
     binary = forma_bin or Path(os.environ.get("FORMA_BIN", str(DEFAULT_FORMA_BIN)))
-    return _run_review_pipeline(repo_root, goal, changed_files, binary)
+    return _run_review_pipeline(
+        repo_root,
+        goal,
+        changed_files,
+        binary,
+        diff_hash=diff_hash,
+        receipt_path=receipt_path,
+    )
 
 
 def main() -> int:

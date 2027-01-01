@@ -499,3 +499,30 @@ def test_load_env_key_prefers_environ_and_reads_file_fallback(tmp_path: Path, mo
 
     monkeypatch.setenv("FREE_PROXY_MASTER_KEY", "secret-from-env")
     assert swarm_orchestrator._load_env_key("FREE_PROXY_MASTER_KEY", (env_file,)) == "secret-from-env"
+
+
+def test_orchestrator_review_records_pass_receipt_only_on_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import agy_auto_review_hook
+
+    target = tmp_path / "apps" / "engine" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x = 1\n", encoding="utf-8")
+    ledger = tmp_path / "runs.jsonl"
+    receipt_file = tmp_path / "review_receipts.json"
+
+    monkeypatch.setattr(swarm_orchestrator, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(swarm_orchestrator, "fetch_proxy_models", lambda *_a, **_kw: [])
+    monkeypatch.setattr(swarm_orchestrator, "_git_diff", lambda *_a, **_kw: "diff --git a/x b/x\n+x = 1\n")
+    monkeypatch.setattr(agy_auto_review_hook, "collect_changed_source_files", lambda _r: ["apps/engine/a.py"])
+    monkeypatch.setattr(agy_auto_review_hook, "compute_source_diff_hash", lambda _r, _f: "hash-pass-123")
+    monkeypatch.setattr(
+        swarm_orchestrator,
+        "run_pi_worker",
+        lambda wid, *_a, **_kw: _make_worker_result(wid, raw_text="VERDICT: PASS\nBLOCKING: None"),
+    )
+
+    rc = swarm_orchestrator.main(["review", "--goal", "check pass", "--workers", "2", "--ledger", str(ledger)])
+    assert rc == 0
+    assert receipt_file.is_file()
+    saved = json.loads(receipt_file.read_text(encoding="utf-8"))
+    assert saved[str(tmp_path.resolve())] == "hash-pass-123"

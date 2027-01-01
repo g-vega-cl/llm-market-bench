@@ -211,6 +211,27 @@ def _run_skeptic_pass(
     return apply_skeptic_results(updated, candidates, decisions, baseline_keys=base_keys)
 
 
+def _maybe_record_pass_receipt(
+    repo_root: Path,
+    summary: dict[str, object],
+    base_ref: str,
+    ledger_path: Path | None,
+) -> None:
+    if summary.get("verdict") != "PASS" or summary.get("exit_code") != 0 or base_ref != "HEAD":
+        return
+    from agy_auto_review_hook import (
+        collect_changed_source_files,
+        compute_source_diff_hash,
+        record_pass_review_receipt,
+    )
+
+    changed = collect_changed_source_files(repo_root)
+    if not changed:
+        return
+    receipt_file = ledger_path.with_name("review_receipts.json") if ledger_path is not None else None
+    record_pass_review_receipt(repo_root, compute_source_diff_hash(repo_root, changed), receipt_path=receipt_file)
+
+
 def _cmd_review(args: argparse.Namespace) -> int:
     start = time.monotonic()
     since_iso = datetime.now(UTC).isoformat()
@@ -268,6 +289,7 @@ def _cmd_review(args: argparse.Namespace) -> int:
         },
         path=ledger_path,
     )
+    _maybe_record_pass_receipt(REPO_ROOT, summary, args.base, ledger_path)
 
     filter_note = ""
     dropped = int(summary.get("dropped_blocking_count", 0))
@@ -470,7 +492,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Auto-go swarm quality orchestrator")
+    parser = argparse.ArgumentParser(description="Auto swarm quality orchestrator")
     sub = parser.add_subparsers(dest="command", required=True)
 
     rev = sub.add_parser("review", help="Run parallel cold-context reviewers on git diff")

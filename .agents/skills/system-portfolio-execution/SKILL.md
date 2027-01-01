@@ -1,6 +1,7 @@
 ---
 name: system-portfolio-execution
-description: Build, audit, or fix mechanical sys-* portfolio execution lanes and exits.
+description: Build, audit, or fix mechanical sys-* portfolio execution lanes and exits. Invoke with /system-portfolio-execution.
+disable-model-invocation: true
 ---
 
 # System Portfolio Execution (`sys-*`)
@@ -44,5 +45,5 @@ Invariants and procedure for mechanical `sys-*` portfolios (daily SPY/TLT, picks
 - `references/holding-exit-context.md` — holding days and peak/trough derivation.
 - `references/stranded-leg-settlement.md` — scoped dry-run settlement of stranded legs.
 - `references/venue-receipts.md` — one-share broker receipts and wash-trade handling.
-- `references/trade-broadcast.md` — outbox + relay design for trade feeds.
+- `wiki/concepts/trade-broadcast-feed.md` — outbox + relay design for trade feeds (canonical; supersedes old reference draft).
 - `references/weekly-lane-open-readiness.md` — weekly lane readiness checklist.

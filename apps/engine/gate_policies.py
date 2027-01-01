@@ -6,6 +6,15 @@ from collections.abc import Callable
 from pathlib import PurePosixPath
 from typing import Any, Literal
 
+from harness_policy import (
+    HIGH_RISK_PREFIXES as HIGH_RISK_PREFIXES,
+)
+from harness_policy import (
+    MAX_LOW_RISK_PROD_FILES as MAX_LOW_RISK_PROD_FILES,
+)
+from harness_policy import (
+    REDLINE_EXACT_SUFFIXES as REDLINE_EXACT_SUFFIXES,
+)
 from shell_scanner import ScanError
 
 Decision = Literal["allow", "deny", "ask"]
@@ -35,25 +44,6 @@ PATH_ARG_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file", "file
 V4A_SINGLE_FILE_RE = re.compile(r"^\*\*\*\s*(?:(?:Update|Add|Delete)\s+File|Move\s+to):\s*(.+?)\s*$")
 V4A_MOVE_FILE_RE = re.compile(r"^\*\*\*\s*Move\s+File:\s*(.+?)\s*->\s*(.+?)\s*$")
 DOTENV_EXEMPT_NAMES = {".env.example", ".env.sample", ".env.template"}
-REDLINE_EXACT_SUFFIXES = (
-    "apps/engine/autoresearch/evaluator.py",
-    "apps/engine/local_autoresearch/single_prompt_ratchet.py",
-    "apps/engine/agent_pre_tool_gate.py",
-    "apps/engine/agent_finish_status.py",
-    "apps/engine/agent_trace_eval.py",
-    "apps/engine/gate_policies.py",
-    "apps/engine/shell_scanner.py",
-    "apps/engine/secret_scanner.py",
-    "apps/engine/commit_msg_lint.py",
-    ".agents/hooks.json",
-    ".agents/skills/verify/scripts/verify.sh",
-    ".husky/pre-commit",
-    ".husky/commit-msg",
-    ".husky/post-commit",
-    ".husky/post-merge",
-    ".pi/extensions/bench-gate.ts",
-    ".pi/extensions/finish-gate.ts",
-)
 REDLINE_MIGRATION_RE = re.compile(r"(?:^|/)db/migrations/[^/]+\.sql$")
 REDLINE_WORKFLOW_RE = re.compile(r"(?:^|/)\.github/workflows/[^/]+\.ya?ml$")
 SHELL_BIN_RE = re.compile(r"^(?:(?:ba|da|z|k|mk|a)?sh|ksh93|fish)$")

@@ -37,7 +37,7 @@ Follow these rules on every change under `apps/web/` or `packages/ui-design-syst
 
 - `references/verification-sequence.md` — ordered web verification, authenticated geometry probes, 390px stack probe.
 - `references/component-gates.md` — DS primitive gates and layout constraints.
-- `references/page-surface-conventions.md` — page openings, vertical rhythm, stat-bar basis labels, and guard tests.
+- `wiki/concepts/page-surface-conventions.md` — page openings, vertical rhythm, pagers, stat-bar basis labels, and guard tests.
 - `references/ds-primitive-overrides.md` — compiled CSS specificity traps and `tone` props.
 - `references/interactive-controls.md` — non-flashing fetches, editorial controls, status surfaces.
 - `references/data-backed-public-pages.md` — SQL read models, SSR loaders, SVG charts, fold measurements.

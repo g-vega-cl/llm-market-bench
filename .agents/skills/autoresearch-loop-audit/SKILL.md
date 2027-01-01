@@ -1,6 +1,7 @@
 ---
 name: autoresearch-loop-audit
-description: Diagnose stalled autoresearch loops, crashed tracks, or halted models.
+description: Diagnose stalled autoresearch loops, crashed tracks, or halted models. Invoke with /autoresearch-loop-audit.
+disable-model-invocation: true
 ---
 
 # Autoresearch Loop Audit

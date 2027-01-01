@@ -138,3 +138,59 @@ def test_parse_swarm_blocking_and_classify_blast_radius() -> None:
         agy_auto_review_hook.classify_blast_radius(["apps/engine/a.py", "apps/engine/b.py", "apps/engine/c.py"])
         == "red"
     )
+
+
+def test_stop_hook_timeout_budget_fits_hooks_json_cap() -> None:
+    config = json.loads((REPO_ROOT / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+    hook_timeout = int(config["auto-review-stop"]["Stop"][0]["timeout"])
+    worst_case_s = (
+        agy_auto_review_hook.FORMA_GATE_TIMEOUT_S
+        + agy_auto_review_hook.FORMA_REVIEW_SUBPROC_TIMEOUT_S
+        + agy_auto_review_hook.RED_LANE_SWARM_SUBPROC_TIMEOUT_S
+    )
+    assert worst_case_s < hook_timeout, f"Sequential budget {worst_case_s}s must stay below {hook_timeout}s hook cap"
+
+
+def test_stop_hook_skips_red_lane_swarm_when_pass_receipt_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_bin = tmp_path / "forma"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    receipt_file = tmp_path / "review_receipts.json"
+    agy_auto_review_hook.record_pass_review_receipt(tmp_path, "hash-red-pass", receipt_path=receipt_file)
+
+    monkeypatch.setattr(agy_auto_review_hook, "resolve_target_repo", lambda _p: tmp_path)
+    monkeypatch.setattr(
+        agy_auto_review_hook,
+        "collect_changed_source_files",
+        lambda _r: ["apps/engine/trading/runner.py"],
+    )
+    monkeypatch.setattr(agy_auto_review_hook, "compute_source_diff_hash", lambda _r, _f: "hash-red-pass")
+    monkeypatch.setattr(
+        agy_auto_review_hook,
+        "_run_json_cmd",
+        lambda cmd, **_kw: {"verdict": "clean"} if cmd[1] == "gate" else {"verdict": "pass", "blast_radius": "red"},
+    )
+    swarm_called: list[str] = []
+    monkeypatch.setattr(
+        agy_auto_review_hook,
+        "_run_red_lane_swarm",
+        lambda _r, goal: swarm_called.append(goal) or ["should not run"],
+    )
+
+    payload = {
+        "conversationId": "conv-receipt",
+        "artifactDirectoryPath": str(tmp_path / "artifacts"),
+        "lastUserInput": "update runner",
+        "terminationReason": "NO_TOOL_CALL",
+        "continuationActive": False,
+    }
+    res = agy_auto_review_hook.evaluate_stop_hook(payload, forma_bin=fake_bin, receipt_path=receipt_file)
+    assert res == {}
+    assert swarm_called == []
+
+    # Editing code changes the diff hash, so Red-lane swarm must run again.
+    monkeypatch.setattr(agy_auto_review_hook, "compute_source_diff_hash", lambda _r, _f: "hash-red-new")
+    res2 = agy_auto_review_hook.evaluate_stop_hook(payload, forma_bin=fake_bin, receipt_path=receipt_file)
+    assert res2["decision"] == "continue"
+    assert len(swarm_called) == 1

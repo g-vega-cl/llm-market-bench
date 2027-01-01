@@ -23,20 +23,14 @@ from agent_finish_status import TurnState, parse_footer
 from agent_pre_tool_gate import SHELL_TOOL_NAMES, _leading_command_index, evaluate_command
 from agent_trace_shell import is_read_only_shell_cmd
 from gate_policies import FILE_TOOL_NAMES, evaluate_file_edit, evaluate_file_read, extract_file_targets
+from harness_audit import render_cli_output
+from harness_policy import HIGH_RISK_PREFIXES as HIGH_RISK_REVIEW_PREFIXES
+from harness_policy import MAX_LOW_RISK_PROD_FILES, REPO_ROOT
 from shell_scanner import ScanError, scan_shell_inputs, split_shell_words
 
 logger = logging.getLogger(__name__)
 
 NON_PROD_PREFIXES = ("specs/", "wiki/", ".scratch/")
-HIGH_RISK_REVIEW_PREFIXES = (
-    "db/migrations/",
-    ".github/workflows/",
-    "apps/engine/execution/",
-    "apps/engine/trading/",
-    "apps/engine/autoresearch/",
-    "apps/web/src/routes/",
-)
-MAX_LOW_RISK_PROD_FILES = 2
 NON_REPO_SCRATCH_FRAGMENTS = ("/.gemini/antigravity-cli/brain/", "/.hermes/cache/scratch/", "/tmp/")
 NON_CODE_TRACKED_PATHS = frozenset({"wiki/entities/triage-inbox.md"})
 SUBAGENT_PROMPT_MARKERS = (
@@ -748,6 +742,15 @@ def load_hermes_sqlite_traces(
         conn.close()
 
 
+def _read_harness_files(root: Path) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for g in ("AGENTS.md", "apps/*/AGENTS.md", ".agents/rules/*.md", ".agents/skills/*/SKILL.md"):
+        files.update(
+            {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8") for p in sorted(root.glob(g)) if p.is_file()}
+        )
+    return files
+
+
 def _format_scorecard(card: TraceScorecard) -> str:
     verdict = "PASS" if card.passed else "FAIL"
     head = f"[{verdict}] {card.source} ({card.format}) {card.passed_count}/{card.applicable_count} passed, {card.failed_count} failed"
@@ -759,11 +762,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="*", help="Explicit JSONL trace files to score.")
     parser.add_argument("--latest", type=int, default=0, help="Score the N most recent traces under --trace-root.")
     parser.add_argument("--trace-root", type=Path, default=Path.home() / ".gemini" / "antigravity-cli" / "brain")
-    parser.add_argument(
-        "--hermes-db", type=Path, default=None, help="Score recent sessions from a Hermes SQLite state.db."
-    )
+    parser.add_argument("--hermes-db", type=Path, default=None, help="Score recent sessions from Hermes state.db.")
     parser.add_argument("--hermes-source", default=None, help="Optional Hermes sessions.source filter (e.g. telegram).")
     parser.add_argument("--include-subagents", action="store_true", help="Include subagent transcripts in --latest.")
+    parser.add_argument("--harness-audit", action="store_true", help="Include rule-pruning and startup-context audit.")
+    parser.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="Repository root for --harness-audit.")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output.")
     parser.add_argument("--strict", action="store_true", help="Exit 1 if any trace fails a behavioral check.")
     args = parser.parse_args(argv)
@@ -771,16 +774,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.latest > 0 and args.hermes_db is None:
         targets.extend(discover_latest_traces(args.trace_root, args.latest, include_subagents=args.include_subagents))
     cards: list[TraceScorecard] = []
+    raw_traces: list[tuple[str, list[TraceEvent]]] = []
     if args.hermes_db is not None:
         if not args.hermes_db.is_file():
             logger.error("Hermes SQLite DB not found: %s", args.hermes_db)
             return 2
-        hermes_limit = args.latest if args.latest > 0 else 5
-        cards.extend(
-            evaluate_trace(ev, source=s, fmt=f)
-            for s, f, ev in load_hermes_sqlite_traces(args.hermes_db, hermes_limit, source=args.hermes_source)
-        )
-    if not targets and not cards:
+        for s, f, ev in load_hermes_sqlite_traces(args.hermes_db, args.latest or 5, source=args.hermes_source):
+            cards.append(evaluate_trace(ev, source=s, fmt=f))
+            raw_traces.append((s, ev))
+    if not targets and not cards and not args.harness_audit:
         parser.error("Provide at least one trace path, --latest N, or --hermes-db PATH.")
     for target in targets:
         if not target.is_file():
@@ -788,11 +790,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         fmt, events = parse_jsonl_trace(target)
         cards.append(evaluate_trace(events, source=str(target), fmt=fmt))
-    print(
-        json.dumps([c.to_dict() for c in cards], indent=2)
-        if args.as_json
-        else "\n".join(_format_scorecard(c) for c in cards)
-    )
+        raw_traces.append((str(target), events))
+    h_files = _read_harness_files(args.repo_root) if args.harness_audit else None
+    print(render_cli_output(cards, raw_traces, args, _format_scorecard, harness_files=h_files))
     return 1 if args.strict and any(not c.passed for c in cards) else 0
 
 

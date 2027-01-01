@@ -1,6 +1,7 @@
 ---
 name: ci-parity-triage
-description: Triage GitHub Actions CI failures that pass locally.
+description: Triage GitHub Actions CI failures that pass locally. Invoke with /ci-parity-triage.
+disable-model-invocation: true
 ---
 
 # CI Parity Triage

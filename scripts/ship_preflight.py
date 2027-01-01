@@ -15,17 +15,8 @@ ENGINE_DIR = REPO_ROOT / "apps" / "engine"
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
-from gate_policies import evaluate_file_edit  # noqa: E402
+from gate_policies import HIGH_RISK_PREFIXES, MAX_LOW_RISK_PROD_FILES, evaluate_file_edit  # noqa: E402
 
-HIGH_RISK_PREFIXES = (
-    "db/migrations/",
-    "apps/engine/execution/",
-    "apps/engine/trading/",
-    "apps/engine/autoresearch/",
-    "packages/config/",
-    "apps/web/src/routes/",
-    ".github/workflows/",
-)
 MINIPC_DEPLOY_PREFIXES = (
     "db/migrations/",
     "apps/free_llm_proxy/",
@@ -57,9 +48,7 @@ def _is_test_or_doc_path(path: str) -> bool:
     )
 
 
-def classify_blast_radius(
-    paths: list[str], redline_paths: list[str]
-) -> tuple[str, list[str]]:
+def classify_blast_radius(paths: list[str], redline_paths: list[str]) -> tuple[str, list[str]]:
     """Classify changed paths into 'green' (low blast radius) or 'red' (mandatory human review)."""
     reasons: list[str] = []
     if redline_paths:
@@ -71,8 +60,8 @@ def classify_blast_radius(
         reasons.append(f"high-risk areas ({', '.join(prefixes)})")
 
     prod_files = [p for p in paths if not _is_test_or_doc_path(p)]
-    if len(prod_files) > 2:
-        reasons.append(f"{len(prod_files)} production files (>2)")
+    if len(prod_files) > MAX_LOW_RISK_PROD_FILES:
+        reasons.append(f"{len(prod_files)} production files (>{MAX_LOW_RISK_PROD_FILES})")
 
     if reasons:
         return "red", reasons
@@ -100,16 +89,9 @@ def recommend_verify_command(paths: list[str]) -> str:
     if not paths:
         return "./.agents/skills/verify/scripts/verify.sh --fast"
     has_migration = any(p.startswith("db/migrations/") for p in paths)
-    has_engine = any(
-        p.startswith(("apps/engine/", "apps/free_llm_proxy/", "packages/config/"))
-        for p in paths
-    )
-    has_web = any(
-        p.startswith(("apps/web/", "packages/ui-design-system/")) for p in paths
-    )
-    only_docs = all(
-        p.endswith(".md") or p.startswith(DOCS_ONLY_PREFIXES) for p in paths
-    )
+    has_engine = any(p.startswith(("apps/engine/", "apps/free_llm_proxy/", "packages/config/")) for p in paths)
+    has_web = any(p.startswith(("apps/web/", "packages/ui-design-system/")) for p in paths)
+    only_docs = all(p.endswith(".md") or p.startswith(DOCS_ONLY_PREFIXES) for p in paths)
     if only_docs:
         return "./.agents/skills/verify/scripts/verify.sh --fast"
     if has_migration or (has_engine and has_web):
@@ -149,9 +131,7 @@ def _parse_porcelain(porcelain: str) -> tuple[list[str], list[str]]:
 def inspect_repo(cwd: Path, base_ref: str = "origin/main") -> dict[str, Any]:
     """Collect deterministic /ship preflight facts for a checkout or worktree."""
     _, branch = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-    ok_div, div_raw = _git(
-        cwd, "rev-list", "--left-right", "--count", f"{base_ref}...HEAD"
-    )
+    ok_div, div_raw = _git(cwd, "rev-list", "--left-right", "--count", f"{base_ref}...HEAD")
     behind, ahead = (0, 0)
     if ok_div and len(div_raw.split()) == 2:
         behind, ahead = (int(tok) for tok in div_raw.split())
@@ -160,11 +140,7 @@ def inspect_repo(cwd: Path, base_ref: str = "origin/main") -> dict[str, Any]:
     staged, unstaged = _parse_porcelain(porcelain)
 
     ok_committed, committed_raw = _git(cwd, "diff", "--name-only", f"{base_ref}...HEAD")
-    committed = (
-        [line.strip() for line in committed_raw.splitlines() if line.strip()]
-        if ok_committed
-        else []
-    )
+    committed = [line.strip() for line in committed_raw.splitlines() if line.strip()] if ok_committed else []
 
     ship_paths = sorted(set(committed) | set(staged))
     if not ship_paths:
@@ -199,14 +175,10 @@ def inspect_repo(cwd: Path, base_ref: str = "origin/main") -> dict[str, Any]:
 
 def format_report(info: dict[str, Any]) -> str:
     """Format a compact multi-line human summary for /ship."""
-    lane_label = (
-        f"{info['blast_radius'].upper()} ({'; '.join(info['blast_radius_reasons'])})"
-    )
+    lane_label = f"{info['blast_radius'].upper()} ({'; '.join(info['blast_radius_reasons'])})"
     redline_str = ", ".join(info["redline_paths"]) if info["redline_paths"] else "none"
     minipc_str = (
-        f"REQUIRED ({len(info['minipc_triggers'])} path(s))"
-        if info["needs_minipc_deploy"]
-        else "skip (not affected)"
+        f"REQUIRED ({len(info['minipc_triggers'])} path(s))" if info["needs_minipc_deploy"] else "skip (not affected)"
     )
     lines = [
         f"Branch:   {info['branch']} (behind {info['base_ref']}: {info['behind_base']}, ahead: {info['ahead_base']})",
@@ -217,22 +189,14 @@ def format_report(info: dict[str, Any]) -> str:
         f"MiniPC:   {minipc_str} | PostgREST probe: {'yes' if info['needs_postgrest_probe'] else 'no'}",
     ]
     if info["dirty_rsync_collisions"]:
-        lines.append(
-            f"WARN:     Dirty rsync paths on checkout: {', '.join(info['dirty_rsync_collisions'])}"
-        )
+        lines.append(f"WARN:     Dirty rsync paths on checkout: {', '.join(info['dirty_rsync_collisions'])}")
     return "\n".join(lines)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Deterministic /ship preflight and blast-radius classifier."
-    )
-    parser.add_argument(
-        "--cwd", type=Path, default=Path.cwd(), help="Repository or worktree directory"
-    )
-    parser.add_argument(
-        "--base", default="origin/main", help="Base ref to compare against"
-    )
+    parser = argparse.ArgumentParser(description="Deterministic /ship preflight and blast-radius classifier.")
+    parser.add_argument("--cwd", type=Path, default=Path.cwd(), help="Repository or worktree directory")
+    parser.add_argument("--base", default="origin/main", help="Base ref to compare against")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args()
 

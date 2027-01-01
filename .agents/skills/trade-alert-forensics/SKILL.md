@@ -1,6 +1,7 @@
 ---
 name: trade-alert-forensics
-description: Diagnose wrong trade alerts, window/open/close audits, and broker fill mismatches.
+description: Diagnose wrong trade alerts, window/open/close audits, and broker fill mismatches. Invoke with /trade-alert-forensics.
+disable-model-invocation: true
 ---
 
 # Trade Alert Forensics

@@ -1,6 +1,7 @@
 ---
 name: portfolio-mark-to-market
-description: Audit or write portfolio mark-to-market, intraday P&L, and 1D/7D/30D metrics.
+description: Audit or write portfolio mark-to-market, intraday P&L, and 1D/7D/30D metrics. Invoke with /portfolio-mark-to-market.
+disable-model-invocation: true
 ---
 
 # Portfolio Mark-to-Market Writers

@@ -33,7 +33,7 @@ Stage task files (including new files) before running `verify.sh` so red-line sc
 
 ## 2. Cold review & adversarial probe (Red-lane diffs)
 
-1. Run `./apps/engine/.venv/bin/python3 scripts/swarm_orchestrator.py review --goal "<goal>" --workers 3` (or native cold subagent via `.agents/reviewer-profiles.json` and `.pi/agents/reviewer.md`) on risky diffs (`> 2` prod files, `execution/`, `trading/`, `autoresearch/`, `db/migrations/`, `apps/web/src/routes/`, Red-Line).
+1. Run `./apps/engine/.venv/bin/python3 scripts/swarm_orchestrator.py review --goal "<goal>" --workers 3` (or native cold subagent via `.agents/reviewer-profiles.json` and `.pi/agents/reviewer.md`) on risky diffs defined in `.agents/harness-policy.json` (`> 2` prod files, `execution/`, `trading/`, `autoresearch/`, `db/migrations/`, `apps/web/src/routes/`, Red-Line).
 2. Verify every `BLOCKING` item at `file:line` or repro before fixing; cap at 2 rounds (Round 1 fixes `BLOCKING` only; escalate if Round 2 fails).
 3. On trading, risk, API, migration, or safety-gate diffs, run a throwaway adversarial probe in `.scratch/` and delete it before commit.
 4. Update affected `wiki/` pages when schemas, tools, models, or state enums change, then run `apps/engine/wiki_lint.py` (PostgREST schema parity and eight-tier details in `references/tiers-checklist.md`).

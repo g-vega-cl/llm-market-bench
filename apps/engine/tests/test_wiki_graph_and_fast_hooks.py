@@ -55,7 +55,7 @@ def test_pi_reviewer_profile_and_models_stay_in_sync():
     assert reviewer_md.exists(), ".pi/agents/reviewer.md must exist for Pi Tier 7 reviews"
     md_text = reviewer_md.read_text()
     assert "tools: read, bash" in md_text
-    assert "\nmodel:" not in md_text, "Pi reviewer must inherit session model (e.g. auto-go) unless overridden"
+    assert "\nmodel:" not in md_text, "Pi reviewer must inherit session model (e.g. auto) unless overridden"
     for token in ("BLOCKING", "NON-BLOCKING", "OUT-OF-SCOPE", "SIMPLER DESIGN"):
         assert token in md_text, f"reviewer.md must define {token}"
     assert "diff" in md_text.lower() and "call" in md_text.lower(), (
@@ -65,8 +65,9 @@ def test_pi_reviewer_profile_and_models_stay_in_sync():
     profiles = json.loads((REPO_ROOT / ".agents" / "reviewer-profiles.json").read_text())
     pi_models = profiles["harnesses"]["pi"]["recommendedModels"]
     hermes_models = profiles["harnesses"]["hermes"]["recommendedModels"]
-    assert pi_models[0] == "auto-go", "Pi reviewer recommendedModels must put auto-go first"
+    assert pi_models[0] == "auto", "Pi reviewer recommendedModels must put auto first"
     for stale in (
+        "auto-go",
         "opencode-go/deepseek-v4.1-flash",
         "gemini/gemini-flash-latest",
         "nous/qwen/qwen4-max:free",

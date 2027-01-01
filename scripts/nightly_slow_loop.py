@@ -23,21 +23,12 @@ ENGINE_DIR = REPO_ROOT / "apps" / "engine"
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
-from gate_policies import evaluate_file_edit  # noqa: E402
+from gate_policies import HIGH_RISK_PREFIXES, MAX_LOW_RISK_PROD_FILES, evaluate_file_edit  # noqa: E402
 
-HIGH_RISK_PREFIXES = (
-    "db/migrations/",
-    "apps/engine/execution/",
-    "apps/engine/trading/",
-    "apps/engine/autoresearch/",
-    "packages/config/",
-    "apps/web/src/routes/",
-    ".github/workflows/",
-)
 TRIAGE_ITEM_RE = re.compile(
     r"^\s*-\s*\[\s*\]\s*(?:\[UNVERIFIED\]\s*)?`?([A-Za-z0-9_./-]+\.(?:py|ts|tsx|rs))`?(?::(\d+))?`?\s*[-–—:]\s*(.+?)\s*$"
 )
-MAX_SLOW_LOOP_FILES = 2
+MAX_SLOW_LOOP_FILES = MAX_LOW_RISK_PROD_FILES
 MAX_SLOW_LOOP_NET_LOC = 100
 
 
@@ -95,22 +86,12 @@ def parse_triage_inbox(text: str, repo_root: Path) -> list[HygieneCandidate]:
     return candidates
 
 
-def load_forma_bug_candidates(
-    repo_root: Path, forma_bin: Path | None = None
-) -> list[HygieneCandidate]:
+def load_forma_bug_candidates(repo_root: Path, forma_bin: Path | None = None) -> list[HygieneCandidate]:
     """Load open HEAD-verified bugs from `forma bugs <repo> list --json` if installed."""
     binary = forma_bin or Path(
         os.environ.get(
             "FORMA_BIN",
-            str(
-                Path.home()
-                / "Documents"
-                / "Code"
-                / "forma"
-                / "target"
-                / "release"
-                / "forma"
-            ),
+            str(Path.home() / "Documents" / "Code" / "forma" / "target" / "release" / "forma"),
         )
     )
     if not binary.is_file():
@@ -133,10 +114,7 @@ def load_forma_bug_candidates(
         if not isinstance(item, dict) or item.get("status") not in (None, "open"):
             continue
         rel_path = str(item.get("file", "")).removeprefix("./")
-        if (
-            not is_safe_slow_loop_target(rel_path)
-            or not (repo_root / rel_path).is_file()
-        ):
+        if not is_safe_slow_loop_target(rel_path) or not (repo_root / rel_path).is_file():
             continue
         line_no = item.get("line") if isinstance(item.get("line"), int) else None
         summary = str(item.get("summary", "")).strip()
@@ -159,9 +137,7 @@ def select_candidates(repo_root: Path, limit: int = 1) -> list[HygieneCandidate]
     candidates = load_forma_bug_candidates(repo_root)
     inbox = repo_root / "wiki" / "entities" / "triage-inbox.md"
     if inbox.is_file():
-        candidates.extend(
-            parse_triage_inbox(inbox.read_text(encoding="utf-8"), repo_root)
-        )
+        candidates.extend(parse_triage_inbox(inbox.read_text(encoding="utf-8"), repo_root))
     deduped: list[HygieneCandidate] = []
     seen_paths: set[str] = set()
     for c in candidates:
@@ -257,9 +233,7 @@ def run_candidate(repo_root: Path, candidate: HygieneCandidate) -> tuple[bool, s
     verify_res = (
         subprocess.run(
             [
-                str(
-                    wt_path / ".agents" / "skills" / "verify" / "scripts" / "verify.sh"
-                ),
+                str(wt_path / ".agents" / "skills" / "verify" / "scripts" / "verify.sh"),
                 "--fast",
             ],
             cwd=str(wt_path),
@@ -271,12 +245,7 @@ def run_candidate(repo_root: Path, candidate: HygieneCandidate) -> tuple[bool, s
         else None
     )
 
-    if (
-        agent_res.returncode == 0
-        and ok_budget
-        and verify_res is not None
-        and verify_res.returncode == 0
-    ):
+    if agent_res.returncode == 0 and ok_budget and verify_res is not None and verify_res.returncode == 0:
         return True, f"READY in .worktrees/{candidate.slug} ({budget_msg})"
 
     # Fail closed: discard any unverified overnight worktree cleanly.
@@ -290,30 +259,20 @@ def run_candidate(repo_root: Path, candidate: HygieneCandidate) -> tuple[bool, s
         capture_output=True,
         check=False,
     )
-    reason = (
-        budget_msg
-        if agent_res.returncode == 0 and not ok_budget
-        else "verify/agent gate failed"
-    )
+    reason = budget_msg if agent_res.returncode == 0 and not ok_budget else "verify/agent gate failed"
     return False, f"discarded {candidate.slug} ({reason})"
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Opt-in Nightly Slow Loop hygiene runner."
-    )
+    parser = argparse.ArgumentParser(description="Opt-in Nightly Slow Loop hygiene runner.")
     parser.add_argument("--repo", type=Path, default=REPO_ROOT, help="Repository root")
-    parser.add_argument(
-        "--limit", type=int, default=1, help="Max candidates to select (default 1)"
-    )
+    parser.add_argument("--limit", type=int, default=1, help="Max candidates to select (default 1)")
     parser.add_argument(
         "--run",
         action="store_true",
         help="Execute inside isolated worktrees (default is dry-run)",
     )
-    parser.add_argument(
-        "--json", action="store_true", help="Emit JSON output (dry-run)"
-    )
+    parser.add_argument("--json", action="store_true", help="Emit JSON output (dry-run)")
     args = parser.parse_args()
 
     repo = args.repo.resolve()
@@ -330,9 +289,7 @@ def main() -> None:
             loc = f"{c.path}:{c.line}" if c.line else c.path
             print(f"[dry-run] {c.slug} ({c.source}) -> {loc}")
             print(f"  Summary: {c.summary}")
-            print(
-                f"  Limits:  Green lane | <= {MAX_SLOW_LOOP_FILES} files | <= +{MAX_SLOW_LOOP_NET_LOC} net LOC"
-            )
+            print(f"  Limits:  Green lane | <= {MAX_SLOW_LOOP_FILES} files | <= +{MAX_SLOW_LOOP_NET_LOC} net LOC")
         return
 
     for c in candidates:

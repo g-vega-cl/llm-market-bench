@@ -72,6 +72,11 @@ Because `packages/ui-design-system/src/lib/cn.ts` uses plain `clsx` (without `ta
 
 The source scan reads class strings from `className="..."`, `className={cn(...)}`, and template literals; unquoted identifiers (`styles.shell`) are invisible to it, so the spec forbids composing padding that way.
 
+## Variation selectors and header stat bars
+
+- **Paginate variable-length selectors instead of wrapping pill strips.** Never place an inline row label beside a variable-length flex-wrap control list. Render one item per page with DS `Button` (`variant="outline"`, `size="sm"`) flanking a single `role="status" aria-live="polite"` counter (`← Older` / `3 of 10` / `Newer →` for reverse-chronological lists), omit the pager when total items `<= 1`, and clamp the page index to `Math.min(page, total - 1)` on every render.
+- **Bind the metric basis to header stat bars.** Never place relative excess figures beside an absolute benchmark return without stating the basis on the metric group (e.g., `excess vs SPY`), and measure actual row width at 1280px and 360px after copy edits.
+
 ## Related
 
 - [[entities/design-system]] — `PageLayout`, `SectionHeading`, and the typography tiers

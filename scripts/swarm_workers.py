@@ -18,8 +18,22 @@ from swarm_audit import WorkerResult, WorkerStatus
 
 logger = logging.getLogger(__name__)
 
+_POLICY_JSON = Path(__file__).resolve().parent.parent / ".agents" / "harness-policy.json"
+
+
+def _load_default_reviewer_model() -> str:
+    try:
+        raw = json.loads(_POLICY_JSON.read_text(encoding="utf-8"))
+        model = raw.get("default_reviewer_model") if isinstance(raw, dict) else None
+        if isinstance(model, str) and model.strip():
+            return model.strip()
+    except (OSError, json.JSONDecodeError):
+        return "auto"
+    return "auto"
+
+
 PI_BIN = "pi"
-DEFAULT_MODEL = "auto"
+DEFAULT_MODEL = _load_default_reviewer_model()
 
 
 def build_pi_command(

@@ -39,12 +39,35 @@ function formatAnchorLag(seconds: number): string {
     return `+${mins}m`;
 }
 
+const TRADES_PAGE_SIZE = 25;
+
 interface TradesTableProps {
     trades: Trade[];
 }
 
 export function TradesTable({ trades }: TradesTableProps) {
     const [expandedId, setExpandedId] = useState<string | null>(null);
+    const [page, setPage] = useState(0);
+
+    const totalTrades = trades?.length ?? 0;
+    const totalPages = Math.max(1, Math.ceil(totalTrades / TRADES_PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages - 1);
+    const pageStart = currentPage * TRADES_PAGE_SIZE;
+    const pageTrades = trades?.slice(pageStart, pageStart + TRADES_PAGE_SIZE) ?? [];
+    const firstShown = totalTrades === 0 ? 0 : pageStart + 1;
+    const lastShown = Math.min(pageStart + TRADES_PAGE_SIZE, totalTrades);
+
+    // If the ledger shrinks (refresh, filtered view) never leave the user on an empty page.
+    React.useEffect(() => {
+        if (page > totalPages - 1) setPage(totalPages - 1);
+    }, [page, totalPages]);
+
+    const goToPage = (nextPage: number) => {
+        const clamped = Math.min(Math.max(nextPage, 0), totalPages - 1);
+        if (clamped === currentPage) return;
+        setExpandedId(null);
+        setPage(clamped);
+    };
 
     return (
         <Table className="min-w-[700px]">
@@ -61,7 +84,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {trades?.map((trade) => (
+                {pageTrades.map((trade) => (
                     <React.Fragment key={trade.id}>
                         <TableRow
                             className="cursor-pointer group"
@@ -422,7 +445,7 @@ export function TradesTable({ trades }: TradesTableProps) {
                         )}
                     </React.Fragment>
                 ))}
-                {(!trades || trades.length === 0) && (
+                {!(pageTrades.length > 0) && (
                     <TableRow isHoverable={false}>
                         <TableCell colSpan={8} align="center" tone="muted" className="py-12">
                             No recent trades found for this agent.
@@ -430,6 +453,51 @@ export function TradesTable({ trades }: TradesTableProps) {
                     </TableRow>
                 )}
             </TableBody>
+            {totalTrades > 0 && (
+                <tfoot>
+                    <tr>
+                        <td colSpan={8} className="border-t border-rule bg-surface px-4 py-3">
+                            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <p className="text-xs text-muted" role="status">
+                                    Showing{' '}
+                                    <span className="font-mono text-ink">
+                                        {firstShown}–{lastShown}
+                                    </span>{' '}
+                                    of <span className="font-mono text-ink">{totalTrades}</span>{' '}
+                                    trades
+                                </p>
+                                <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs text-muted">
+                                        Page {currentPage + 1} of {totalPages}
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        colorScheme="neutral"
+                                        size="sm"
+                                        disabled={currentPage === 0}
+                                        aria-label="Previous page of trades"
+                                        onClick={() => goToPage(currentPage - 1)}
+                                    >
+                                        Previous
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        colorScheme="neutral"
+                                        size="sm"
+                                        disabled={currentPage >= totalPages - 1}
+                                        aria-label="Next page of trades"
+                                        onClick={() => goToPage(currentPage + 1)}
+                                    >
+                                        Next
+                                    </Button>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                </tfoot>
+            )}
         </Table>
     );
 }

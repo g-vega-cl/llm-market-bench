@@ -255,3 +255,63 @@ describe('TradesTable audit annotations', () => {
         expect(screen.getByText('filled')).toHaveAttribute('data-color-scheme', 'success');
     });
 });
+
+describe('TradesTable pagination', () => {
+    const buildTrades = (count: number): Trade[] =>
+        Array.from({ length: count }, (_, index) => ({
+            ...mockTrades[0],
+            id: `t-${index + 1}`,
+            ticker: `TICK${String(index + 1).padStart(2, '0')}`,
+            executed_at: new Date(Date.UTC(2026, 0, 1, 12, 0, index)).toISOString(),
+            reasoning: `Reasoning ${index + 1}.`,
+        }));
+
+    it('shows the first page and reports the slice of the ledger', () => {
+        render(<TradesTable trades={buildTrades(30)} />);
+        expect(screen.getByText('TICK01')).toBeInTheDocument();
+        expect(screen.getByText('TICK25')).toBeInTheDocument();
+        expect(screen.queryByText('TICK26')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 1–25 of 30 trades');
+        expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+    });
+
+    it('pages to the next page and back', () => {
+        render(<TradesTable trades={buildTrades(30)} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+
+        expect(screen.getByText('TICK26')).toBeInTheDocument();
+        expect(screen.queryByText('TICK01')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 26–30 of 30 trades');
+        expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Previous page of trades' }));
+        expect(screen.getByText('TICK01')).toBeInTheDocument();
+        expect(screen.queryByText('TICK30')).not.toBeInTheDocument();
+    });
+
+    it('disables navigation at the ends of the ledger', () => {
+        render(<TradesTable trades={buildTrades(30)} />);
+        expect(screen.getByRole('button', { name: 'Previous page of trades' })).toBeDisabled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+        expect(screen.getByRole('button', { name: 'Next page of trades' })).toBeDisabled();
+    });
+
+    it('collapses an expanded row when leaving its page', () => {
+        render(<TradesTable trades={buildTrades(30)} />);
+        fireEvent.click(screen.getByText('TICK01').closest('tr') as HTMLElement);
+        expect(screen.getByText('Reasoning 1.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+        expect(screen.queryByText('Reasoning 1.')).not.toBeInTheDocument();
+    });
+
+    it('resets to the first page when the ledger shrinks below a page', () => {
+        const { rerender } = render(<TradesTable trades={buildTrades(30)} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+
+        rerender(<TradesTable trades={buildTrades(10)} />);
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 1–10 of 10 trades');
+        expect(screen.getByText('TICK01')).toBeInTheDocument();
+    });
+});

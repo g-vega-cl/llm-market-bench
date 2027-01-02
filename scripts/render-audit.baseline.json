@@ -5,6 +5,18 @@
       "metric": "gutterPx",
       "limit": 72,
       "reason": "Reserved right gutter for collision-avoided print-ink % endpoint pills"
+    },
+    {
+      "route": "/",
+      "metric": "transferKb",
+      "limit": 3000,
+      "reason": "SSR homepage payload with embedded comparison series JSON on local uncompressed preview (~2690KB measured baseline)"
+    },
+    {
+      "route": "/",
+      "metric": "jsTransferKb",
+      "limit": 650,
+      "reason": "Uncompressed local preview client JS bundle (~557KB measured baseline)"
     }
   ]
 }

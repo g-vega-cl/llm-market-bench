@@ -496,6 +496,34 @@ def main() -> int:
         action="store_true",
         help=f"Write output markdown to wiki page: {_display_path(WIKI_FILE)}",
     )
+    parser.add_argument(
+        "--retro",
+        action="store_true",
+        help="Emit weekly engineering + harness-audit + skill-pruning retrospective",
+    )
+    parser.add_argument(
+        "--latest",
+        type=int,
+        default=20,
+        help="Recent session traces to include with --retro (default: 20)",
+    )
+    parser.add_argument(
+        "--traces",
+        nargs="*",
+        default=[],
+        help="Explicit JSONL trace paths for --retro (overrides --latest)",
+    )
+    parser.add_argument(
+        "--trace-root",
+        type=Path,
+        default=Path.home() / ".gemini" / "antigravity-cli" / "brain",
+        help="Trace discovery directory for --retro",
+    )
+    parser.add_argument(
+        "--markdown",
+        action="store_true",
+        help="Format --retro output as Markdown",
+    )
 
     args = parser.parse_args()
 
@@ -507,24 +535,52 @@ def main() -> int:
         sys.stderr.write(f"Git command failed: {e}\n")
         return 1
 
-    # The wiki page always carries the team section so refreshes stay stable. Team
-    # analysis degrades to None rather than discarding the hotspot report.
-    if args.team or args.write_wiki:
-        try:
-            report.team = analyze_team_from_commits(
-                to_team_commits(report.commits),
-                since=args.since,
-                scopes=args.scope,
+    if args.retro:
+        import agent_trace_eval
+        import harness_audit
+
+        trace_paths = [Path(p) for p in args.traces]
+        if not trace_paths and args.latest > 0:
+            trace_paths = agent_trace_eval.discover_latest_traces(args.trace_root, args.latest)
+        traces = [(str(p), agent_trace_eval.parse_jsonl_trace(p)[1]) for p in trace_paths if p.is_file()]
+        triage_file = REPO_ROOT / "wiki" / "entities" / "triage-inbox.md"
+        triage_md = triage_file.read_text(encoding="utf-8") if triage_file.is_file() else ""
+        summary = harness_audit.build_weekly_retro(
+            window=report.since,
+            total_commits=report.total_commits,
+            fix_commits=sum(1 for c in report.commits if c.is_fix),
+            top_hotspots=[asdict(h) for h in report.hotspots[:5]],
+            top_couplings=[asdict(c) for c in report.couplings[:3]],
+            traces=traces,
+            harness_files=agent_trace_eval._read_harness_files(REPO_ROOT),
+            triage_markdown=triage_md,
+        )
+        output = (
+            json.dumps(summary, indent=2)
+            if args.json
+            else (
+                harness_audit.format_markdown_retro(summary)
+                if args.markdown
+                else harness_audit.format_terminal_retro(summary)
             )
-        except (subprocess.CalledProcessError, OSError, ValueError) as e:
-            sys.stderr.write(f"Team forensics skipped, git command failed: {e}\n")
-
-    if args.json:
-        print(report.to_json())
+        )
     else:
-        print(format_terminal_table(report))
+        # The wiki page always carries the team section so refreshes stay stable. Team
+        # analysis degrades to None rather than discarding the hotspot report.
+        if args.team or args.write_wiki:
+            try:
+                report.team = analyze_team_from_commits(
+                    to_team_commits(report.commits),
+                    since=args.since,
+                    scopes=args.scope,
+                )
+            except (subprocess.CalledProcessError, OSError, ValueError) as e:
+                sys.stderr.write(f"Team forensics skipped, git command failed: {e}\n")
+        output = report.to_json() if args.json else format_terminal_table(report)
 
-    if args.write_wiki:
+    print(output)
+
+    if args.write_wiki and not args.retro:
         wiki_content = format_markdown_report(report)
         WIKI_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(WIKI_FILE, "w", encoding="utf-8") as f:

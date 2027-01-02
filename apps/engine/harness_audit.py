@@ -193,3 +193,190 @@ def render_cli_output(
     if args.as_json:
         return json.dumps([c.to_dict() for c in cards], indent=2)
     return "\n".join(format_card_fn(c) for c in cards)
+
+
+TRIAGE_OPEN_RE = re.compile(r"^\s*-\s*\[\s*\]\s+(.*)$")
+
+
+def _skill_desc_bytes_map(files: dict[str, str]) -> dict[str, int]:
+    result: dict[str, int] = {}
+    for rel, text in files.items():
+        match = SKILL_PATH_RE.fullmatch(rel)
+        if not match:
+            continue
+        fm = _parse_frontmatter(text)
+        name = str(fm.get("name") or match.group(1))
+        desc = str(fm.get("description") or "")
+        result[name] = len(desc.encode("utf-8"))
+    return result
+
+
+def _count_triage_inbox(markdown: str) -> dict[str, int]:
+    open_items = 0
+    unverified_items = 0
+    for line in markdown.splitlines():
+        match = TRIAGE_OPEN_RE.match(line)
+        if not match:
+            continue
+        open_items += 1
+        if "[UNVERIFIED]" in match.group(1):
+            unverified_items += 1
+    return {"open_items": open_items, "unverified_items": unverified_items}
+
+
+def _is_test_path(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1].lower()
+    return (
+        "/tests/" in f"/{path}"
+        or "/test/" in f"/{path}"
+        or name.startswith("test_")
+        or ".test." in name
+        or ".spec." in name
+    )
+
+
+def _build_retro_recommendations(
+    delivery: dict[str, Any],
+    harness: dict[str, Any],
+    triage: dict[str, int],
+) -> list[str]:
+    recs: list[str] = []
+    if delivery["total_commits"] >= 5 and delivery["fix_ratio"] >= 0.35 and delivery["top_hotspots"]:
+        prod = [h for h in delivery["top_hotspots"] if not _is_test_path(h["path"])]
+        top = prod[0] if prod else delivery["top_hotspots"][0]
+        recs.append(
+            f"High fix ratio ({delivery['fix_ratio'] * 100:.0f}% across {delivery['total_commits']} commits): "
+            f"refactor or add regression coverage around `{top['path']}` ({top['bug_fixes']}/{top['churn']} fixes)."
+        )
+    if harness["traces_scanned"] >= 3 and harness["pruning_candidates"]:
+        top_unused = harness["pruning_candidates"][:3]
+        names = ", ".join(f"`{c['name']}` ({c['desc_bytes']}B)" for c in top_unused)
+        savings = sum(c["desc_bytes"] for c in harness["pruning_candidates"])
+        recs.append(
+            f"Skill pruning: {len(harness['pruning_candidates'])} model-invocable skill(s) unused in "
+            f"{harness['traces_scanned']} traces (top: {names}; {savings}B recoverable via `disable-model-invocation: true` or removal)."
+        )
+    if harness["gate_blocks"] >= 3:
+        recs.append(
+            f"Gate friction: {harness['gate_blocks']} PreToolUse blocks detected — inspect traces via `agent_trace_eval.py`."
+        )
+    if harness["stop_hook_continuations"] >= 3:
+        recs.append(
+            f"Stop-hook churn: {harness['stop_hook_continuations']} review/finish continuations — run `/verify` before concluding turns."
+        )
+    if triage["unverified_items"] >= 5:
+        recs.append(
+            f"Triage inbox debt: {triage['unverified_items']} unverified item(s) open in `wiki/entities/triage-inbox.md` — verify, promote, or delete stale entries."
+        )
+    return recs[:5]
+
+
+def build_weekly_retro(
+    *,
+    window: str,
+    total_commits: int,
+    fix_commits: int,
+    top_hotspots: list[dict[str, Any]],
+    top_couplings: list[dict[str, Any]],
+    traces: list[tuple[str, list[Any]]],
+    harness_files: dict[str, str],
+    triage_markdown: str = "",
+) -> dict[str, Any]:
+    """Pure weekly retro assembler combining delivery churn, harness efficiency, pruning candidates, and triage debt."""
+    fix_ratio = round(fix_commits / total_commits, 4) if total_commits > 0 else 0.0
+    delivery = {
+        "window": window,
+        "total_commits": total_commits,
+        "fix_commits": fix_commits,
+        "fix_ratio": fix_ratio,
+        "top_hotspots": top_hotspots[:5],
+        "top_couplings": top_couplings[:3],
+    }
+    audit = build_harness_audit(traces, harness_files)
+    desc_bytes = _skill_desc_bytes_map(harness_files)
+    pruning_candidates = sorted(
+        ({"name": name, "desc_bytes": desc_bytes.get(name, 0)} for name in audit["unused_model_invocable_skills"]),
+        key=lambda item: (-item["desc_bytes"], item["name"]),
+    )
+    harness = {
+        "traces_scanned": audit["traces_scanned"],
+        "total_always_on_bytes": audit["startup_context"]["total_always_on_bytes"],
+        "skills_model_invocable": len(audit["startup_context"]["skills_model_invocable"]),
+        "skills_manual_only": len(audit["startup_context"]["skills_manual_only"]),
+        "gate_blocks": audit["gate_blocks"],
+        "stop_hook_continuations": audit["stop_hook_continuations"],
+        "skill_invocations": audit["skill_invocations"],
+        "pruning_candidates": pruning_candidates,
+    }
+    triage = _count_triage_inbox(triage_markdown)
+    recommendations = _build_retro_recommendations(delivery, harness, triage)
+    return {
+        "delivery": delivery,
+        "harness": harness,
+        "triage": triage,
+        "recommendations": recommendations,
+    }
+
+
+def format_terminal_retro(summary: dict[str, Any]) -> str:
+    """Render compact terminal output for `/retro`."""
+    d, h, t = summary["delivery"], summary["harness"], summary["triage"]
+    lines = [
+        f"Weekly Retro (Window: {d['window']})",
+        "─" * 72,
+        f"Delivery: {d['total_commits']} commits | {d['fix_commits']} fixes ({d['fix_ratio'] * 100:.1f}%)",
+    ]
+    if d["top_hotspots"]:
+        lines.append("Top Hotspots:")
+        lines.extend(
+            f"  - {item['path']} (churn={item['churn']}, fixes={item['bug_fixes']}, risk={item['risk_level']})"
+            for item in d["top_hotspots"]
+        )
+    lines.append(
+        f"Harness ({h['traces_scanned']} traces): always-on={h['total_always_on_bytes']}B "
+        f"| skills={h['skills_model_invocable']} auto / {h['skills_manual_only']} manual "
+        f"| gate_blocks={h['gate_blocks']} | stop_continuations={h['stop_hook_continuations']}"
+    )
+    if h["pruning_candidates"]:
+        top_c = ", ".join(f"{c['name']} ({c['desc_bytes']}B)" for c in h["pruning_candidates"][:5])
+        lines.append(f"Pruning Candidates ({len(h['pruning_candidates'])}): {top_c}")
+    lines.append(f"Triage Inbox: {t['open_items']} open ({t['unverified_items']} unverified)")
+    if summary["recommendations"]:
+        lines.append("Recommendations:")
+        lines.extend(f"  {idx}. {rec}" for idx, rec in enumerate(summary["recommendations"], start=1))
+    else:
+        lines.append("Recommendations: none (clean window)")
+    return "\n".join(lines)
+
+
+def format_markdown_retro(summary: dict[str, Any]) -> str:
+    """Render Markdown output for `/retro --markdown`."""
+    d, h, t = summary["delivery"], summary["harness"], summary["triage"]
+    lines = [
+        "# Weekly Engineering & Harness Retro",
+        "",
+        f"- **Window**: `{d['window']}` ({d['total_commits']} commits, {d['fix_commits']} fixes, {d['fix_ratio'] * 100:.1f}% fix ratio)",
+        f"- **Harness**: {h['traces_scanned']} trace(s), `{h['total_always_on_bytes']}B` always-on context, `{h['gate_blocks']}` gate block(s), `{h['stop_hook_continuations']}` stop continuation(s)",
+        f"- **Triage Inbox**: {t['open_items']} open ({t['unverified_items']} `[UNVERIFIED]`)",
+        "",
+    ]
+    if d["top_hotspots"]:
+        lines.extend(["## Top Hotspots", ""])
+        lines.extend(
+            f"- `{item['path']}` — churn {item['churn']}, fixes {item['bug_fixes']} ({item['risk_level']})"
+            for item in d["top_hotspots"]
+        )
+        lines.append("")
+    if h["pruning_candidates"]:
+        lines.extend(["## Skill Pruning Candidates", ""])
+        lines.extend(
+            f"- `{cand['name']}` (`{cand['desc_bytes']}B` startup description)" for cand in h["pruning_candidates"][:10]
+        )
+        lines.append("")
+    lines.extend(["## Recommendations", ""])
+    lines.extend(
+        [f"- {rec}" for rec in summary["recommendations"]]
+        if summary["recommendations"]
+        else ["- None — delivery churn and harness friction look clean."]
+    )
+    return "\n".join(lines)

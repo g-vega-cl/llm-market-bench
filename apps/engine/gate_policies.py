@@ -1,9 +1,11 @@
 """File-edit and nested shell/pipeline policy helpers for agent_pre_tool_gate."""
 
+import json
+import os
 import posixpath
 import re
 from collections.abc import Callable
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
 from harness_policy import (
@@ -14,6 +16,9 @@ from harness_policy import (
 )
 from harness_policy import (
     REDLINE_EXACT_SUFFIXES as REDLINE_EXACT_SUFFIXES,
+)
+from harness_policy import (
+    REPO_ROOT as REPO_ROOT,
 )
 from shell_scanner import ScanError
 
@@ -131,11 +136,128 @@ def combine_decisions(*outcomes: tuple[Decision, str]) -> tuple[Decision, str]:
     return pending_ask if pending_ask is not None else ("allow", "")
 
 
+FREEZE_CONFIG_REL = ".scratch/freeze.json"
+FREEZE_ENV_PATHS = "BENCH_FREEZE_PATHS"
+FREEZE_ENV_FILE = "BENCH_FREEZE_FILE"
+
+
+def normalize_freeze_prefix(raw: str) -> str | None:
+    """Validate and normalize a repo-relative freeze prefix, returning None if unsafe or empty."""
+    cleaned = raw.strip().replace("\\", "/")
+    if not cleaned or cleaned.startswith("/"):
+        return None
+    norm = posixpath.normpath(cleaned).strip("/")
+    if not norm or norm == "." or norm == ".." or norm.startswith("../"):
+        return None
+    return norm
+
+
+def resolve_freeze_file() -> Path:
+    """Locate the active `.scratch/freeze.json` for the current checkout or worktree."""
+    override = os.environ.get(FREEZE_ENV_FILE, "").strip()
+    if override:
+        return Path(override)
+    cwd = Path.cwd().resolve()
+    for candidate in (cwd, *cwd.parents):
+        if (candidate / ".git").exists():
+            return candidate / FREEZE_CONFIG_REL
+    return REPO_ROOT / FREEZE_CONFIG_REL
+
+
+def _parse_freeze_prefixes(items: list[Any]) -> tuple[list[str] | None, str | None]:
+    if not items:
+        return None, "Edit Freeze Gate failed closed: freeze path list must be non-empty."
+    prefixes: list[str] = []
+    for item in items:
+        if not isinstance(item, str):
+            return None, "Edit Freeze Gate failed closed: freeze path entries must be strings."
+        norm = normalize_freeze_prefix(item)
+        if norm is None:
+            return None, f"Edit Freeze Gate failed closed: invalid freeze prefix `{item}`."
+        prefixes.append(norm)
+    return prefixes, None
+
+
+def _load_active_freeze(freeze_file: Path | None = None) -> tuple[list[str] | None, str | None, Path]:
+    resolved_file = freeze_file if freeze_file is not None else resolve_freeze_file()
+    env_raw = os.environ.get(FREEZE_ENV_PATHS, "").strip()
+    if env_raw and freeze_file is None:
+        raw_items = [tok for tok in re.split(r"[,:]", env_raw) if tok.strip()]
+        prefixes, err = _parse_freeze_prefixes(raw_items)
+        return prefixes, err, resolved_file
+    if not resolved_file.exists():
+        return None, None, resolved_file
+    try:
+        parsed = json.loads(resolved_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, f"Edit Freeze Gate failed closed: malformed `{FREEZE_CONFIG_REL}`.", resolved_file
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("paths"), list):
+        return None, f"Edit Freeze Gate failed closed: `{FREEZE_CONFIG_REL}` requires a `paths` list.", resolved_file
+    prefixes, err = _parse_freeze_prefixes(parsed["paths"])
+    return prefixes, err, resolved_file
+
+
+def _relativize_for_freeze(file_path: str, freeze_file: Path) -> str:
+    norm = posixpath.normpath(file_path.replace("\\", "/"))
+    roots = [Path.cwd().resolve(), REPO_ROOT.resolve()]
+    if freeze_file.parent.name == ".scratch":
+        roots.insert(0, freeze_file.parent.parent.resolve())
+    raw_path = Path(norm)
+    candidate = raw_path if raw_path.is_absolute() else roots[0] / raw_path
+    resolved = candidate.resolve(strict=False)
+    for root in roots:
+        try:
+            return resolved.relative_to(root).as_posix()
+        except ValueError:
+            continue
+    return resolved.as_posix()
+
+
+def evaluate_freeze_scope(file_path: str | None) -> tuple[Decision, str]:
+    """Enforce optional `/freeze` directory edit-lock (`BENCH_FREEZE_PATHS` or `.scratch/freeze.json`)."""
+    prefixes, err, freeze_file = _load_active_freeze()
+    if err is not None:
+        return "deny", err
+    if prefixes is None:
+        return "allow", ""
+    if not file_path or not file_path.strip():
+        return "deny", "Edit Freeze Gate failed closed: missing target path."
+    norm_raw = posixpath.normpath(file_path.replace("\\", "/"))
+    rel = _relativize_for_freeze(file_path, freeze_file)
+    resolved_freeze = freeze_file.resolve(strict=False).as_posix()
+    resolved_target = (
+        Path(norm_raw).resolve(strict=False).as_posix()
+        if norm_raw.startswith("/")
+        else (
+            (freeze_file.parent.parent.resolve() if freeze_file.parent.name == ".scratch" else Path.cwd().resolve())
+            / norm_raw
+        )
+        .resolve(strict=False)
+        .as_posix()
+    )
+    if rel == FREEZE_CONFIG_REL or resolved_target == resolved_freeze or norm_raw == FREEZE_CONFIG_REL:
+        return (
+            "ask",
+            f"Edit Freeze Gate: Explicit user approval is required to modify or clear `{FREEZE_CONFIG_REL}`.",
+        )
+    if any(rel == prefix or rel.startswith(prefix + "/") for prefix in prefixes):
+        return "allow", ""
+    allowed = ", ".join(f"`{p}`" for p in prefixes)
+    return (
+        "deny",
+        f"Edit Freeze Gate: `{file_path}` is outside active freeze scope ({allowed}). "
+        "Ask the user to expand or clear `/freeze` before editing outside this scope.",
+    )
+
+
 def evaluate_file_targets(targets: list[str]) -> tuple[Decision, str]:
     """Evaluate one or more target file paths; deny beats ask beats allow."""
     if not targets:
         return "deny", "Safety gate failed closed: missing target path in file-edit hook payload."
-    return combine_decisions(*(evaluate_file_edit(t) for t in targets))
+    return combine_decisions(
+        *(evaluate_file_edit(t) for t in targets),
+        *(evaluate_freeze_scope(t) for t in targets),
+    )
 
 
 def evaluate_file_read(targets: list[str]) -> tuple[Decision, str]:
@@ -280,6 +402,15 @@ def check_merge_or_deploy_cmd(cmd: str, args: list[str]) -> tuple[Decision, str]
         and any(PurePosixPath(tok).name == "deploy_secondary.sh" for tok in args if not tok.startswith("-"))
     ):
         return "ask", MERGE_DEPLOY_REASON
+    if cmd == "ln":
+        prefixes, err, _ = _load_active_freeze()
+        if err is not None:
+            return "deny", err
+        if prefixes is not None:
+            return (
+                "ask",
+                "Edit Freeze Gate: Explicit user approval is required before creating symlinks while frozen.",
+            )
     return "allow", ""
 
 
@@ -540,11 +671,62 @@ def check_piped_or_herestring_shell(
     return combine_decisions(*outcomes)
 
 
+def build_freeze_payload(raw_paths: list[str], reason: str = "") -> tuple[dict[str, Any] | None, str]:
+    """Validate repo-relative freeze prefixes and return a serializable config payload."""
+    normalized: list[str] = []
+    for raw in raw_paths:
+        norm = normalize_freeze_prefix(raw)
+        if norm is None:
+            return None, f"ERROR: invalid repo-relative freeze path: {raw!r}"
+        if norm not in normalized:
+            normalized.append(norm)
+    if not normalized:
+        return None, "ERROR: provide at least one repo-relative path to freeze."
+    return {"paths": normalized, "reason": reason.strip()}, ""
+
+
+def _extract_cli_opt(argv: list[str], flag: str) -> tuple[str | None, list[str]]:
+    if flag not in argv:
+        return None, argv
+    idx = argv.index(flag)
+    val = argv[idx + 1] if idx + 1 < len(argv) else ""
+    return val, argv[:idx] + argv[idx + 2 :]
+
+
+def _run_freeze_cli(argv: list[str]) -> tuple[int, str]:
+    override_str, rest = _extract_cli_opt(argv, "--freeze-file")
+    if override_str == "":
+        return 2, "ERROR: --freeze-file requires a path."
+    explicit_file = Path(override_str) if override_str is not None else None
+
+    if "--freeze-json" in rest:
+        reason, tail = _extract_cli_opt(rest[rest.index("--freeze-json") + 1 :], "--reason")
+        payload, err = build_freeze_payload(tail, reason or "")
+        if payload is None:
+            return 2, err
+        return 0, json.dumps(payload, indent=2)
+
+    prefixes, err, active_file = _load_active_freeze(explicit_file)
+    if err is not None:
+        return 1, err
+    if prefixes is None:
+        return 0, f"Freeze INACTIVE ({active_file} not present)"
+    return 0, f"Freeze ACTIVE ({active_file}): {', '.join(prefixes)}"
+
+
 if __name__ == "__main__":
     import sys
 
+    lines_out: list[str] = []
+    exit_code = 0
     if "--check-files" in sys.argv[1:]:
-        for raw_path in sys.stdin.read().splitlines():
-            path = raw_path.strip()
-            if path and evaluate_file_edit(path)[0] != "allow":
-                print(path)
+        lines_out = [
+            p for raw in sys.stdin.read().splitlines() if (p := raw.strip()) and evaluate_file_edit(p)[0] != "allow"
+        ]
+    elif any(flag in sys.argv[1:] for flag in ("--freeze-json", "--freeze-status")):
+        exit_code, msg = _run_freeze_cli(sys.argv[1:])
+        lines_out = [msg]
+    if lines_out:
+        print("\n".join(lines_out))
+    if exit_code:
+        raise SystemExit(exit_code)

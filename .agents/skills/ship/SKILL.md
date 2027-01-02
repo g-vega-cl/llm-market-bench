@@ -30,6 +30,7 @@ The script reports branch divergence, staged vs. unstaged paths, Green/Red blast
 
 - **Solo fast-forward (default)**: `git rebase origin/main && git push origin HEAD:main`, then fast-forward the clean main checkout (`git pull --ff-only origin main`). If PR requested: `git push -u origin "$(git branch --show-current)" && gh pr create --fill`.
 - **MiniPC & PostgREST (`PGRST205` guard)**: Only if `ship_preflight.py` flags `MiniPC: REQUIRED`, verify SSH (`ssh -o BatchMode=yes cv-minipc@minipc true`), apply SQL migrations to `market-bench-archive-db` with `ON_ERROR_STOP=1`, run `./docker/archive/deploy_secondary.sh cv-minipc@minipc`, and probe `200 OK` (zero `PGRST205`) on `https://benchify-archive-db.clvg.uk`. Otherwise skip deploy and state why.
+- **Post-deploy canary (`apps/web/` or `MiniPC: REQUIRED`)**: Run `node scripts/canary-check.mjs --url https://benchify.dev --archive-url https://benchify-archive-db.clvg.uk` (or `--http-only` if headless Chromium is unavailable) after rollout completes to confirm live routes return `200`, zero browser console/runtime/`4xx`/`5xx` errors, and zero `PGRST205`.
 - **Worktree cleanup**: Once pushed (`git log --oneline -1 origin/main`), prune with `git worktree remove --force .worktrees/<slug> && git worktree prune && git branch -d feat/<slug>`.
 
 Edge-case runbooks: `references/ship-playbook.md`, `references/commit-and-hook-gates.md`, `references/web-rollout-details.md`, `references/web-deploy-recovery.md`.

@@ -19,11 +19,12 @@
  * Thresholds and their per-route exceptions live in ./render-audit.baseline.json.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const DEFAULTS = {
+export const DEFAULTS = {
     routes: ['/'],
     widths: [320, 360, 390, 768, 1280],
     port: 3131,
@@ -33,11 +34,15 @@ const DEFAULTS = {
     // Space the chart reserves between its last plotted point and its own right
     // edge. The pre-fix chart kept 54px of it for a legend the chips printed.
     maxGutterPx: 24,
+    // Performance regression ceilings (override per route in render-audit.baseline.json).
+    maxLcpMs: 4000,
+    maxTransferKb: 1500,
+    maxJsTransferKb: 500,
     settleMs: 400,
 };
 
-function parseArgs(argv) {
-    const args = { ...DEFAULTS };
+export function parseArgs(argv) {
+    const args = { ...DEFAULTS, routes: [...DEFAULTS.routes], widths: [...DEFAULTS.widths] };
     for (let i = 0; i < argv.length; i++) {
         const flag = argv[i];
         const value = () => argv[++i];
@@ -49,6 +54,9 @@ function parseArgs(argv) {
         else if (flag === '--chrome') args.chrome = value();
         else if (flag === '--json') args.json = true;
         else if (flag === '--baseline') args.baseline = value();
+        else if (flag === '--max-lcp-ms') args.maxLcpMs = Number(value());
+        else if (flag === '--max-transfer-kb') args.maxTransferKb = Number(value());
+        else if (flag === '--max-js-kb') args.maxJsTransferKb = Number(value());
         else if (flag === '--help') args.help = true;
         else throw new Error(`unknown flag: ${flag}`);
     }
@@ -146,6 +154,7 @@ async function startServer(dir, port) {
 }
 
 async function openBrowser(executable) {
+    const userDataDir = mkdtempSync(join(tmpdir(), 'render-audit-'));
     const chrome = spawn(
         executable,
         [
@@ -154,7 +163,7 @@ async function openBrowser(executable) {
             '--disable-gpu',
             '--hide-scrollbars',
             '--window-size=1400,1000',
-            `--user-data-dir=${mkdtempSync(join(tmpdir(), 'render-audit-'))}`,
+            `--user-data-dir=${userDataDir}`,
             '--remote-debugging-port=0',
             'about:blank',
         ],
@@ -230,6 +239,15 @@ async function openBrowser(executable) {
         return reply.result?.result?.value;
     };
 
+    const cleanupProfile = () => {
+        try {
+            rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+        } catch {
+            /* best-effort temp profile cleanup */
+        }
+    };
+    chrome.once('exit', cleanupProfile);
+
     const close = () => {
         socket.close();
         chrome.kill();
@@ -238,18 +256,44 @@ async function openBrowser(executable) {
     return { send, evaluate, close };
 }
 
+const LCP_OBSERVER_INIT = `(() => {
+    window.__renderAuditLcpMs = null;
+    try {
+        const obs = new PerformanceObserver((list) => {
+            const entries = list.getEntries();
+            const last = entries[entries.length - 1];
+            if (last) window.__renderAuditLcpMs = Math.round(last.startTime);
+        });
+        obs.observe({ type: 'largest-contentful-paint', buffered: true });
+    } catch {
+        /* PerformanceObserver unsupported */
+    }
+})();`;
+
 /**
  * Runs in the page. Everything is measured from the live layout: the chart's
  * own box, the rendered font size of every SVG label (times the viewBox scale,
- * so the number is honest even if a viewBox comes back), and the gap between
- * the last plotted point and the card edge.
+ * so the number is honest even if a viewBox comes back), the gap between
+ * the last plotted point and the card edge, and page perf telemetry (LCP +
+ * compressed wire transfer sizes).
  */
 const MEASURE = `(() => {
     const doc = document.documentElement;
     const svg = document.querySelector('[data-testid="portfolio-comparison-svg"]');
+    const navEntries = performance.getEntriesByType('navigation');
+    const resEntries = performance.getEntriesByType('resource');
+    const allEntries = [...navEntries, ...resEntries];
+    const wireBytes = (entry) => (entry.transferSize > 0 ? entry.transferSize : entry.encodedBodySize || 0);
+    const totalBytes = allEntries.reduce((sum, entry) => sum + wireBytes(entry), 0);
+    const jsBytes = resEntries
+        .filter((entry) => entry.initiatorType === 'script' || /\\.m?js(?:\\?|$)/i.test(entry.name || ''))
+        .reduce((sum, entry) => sum + wireBytes(entry), 0);
     const result = {
         overflowX: doc.scrollWidth - doc.clientWidth,
         chartFound: Boolean(svg),
+        lcpMs: typeof window.__renderAuditLcpMs === 'number' ? window.__renderAuditLcpMs : null,
+        transferKb: Number((totalBytes / 1024).toFixed(1)),
+        jsTransferKb: Number((jsBytes / 1024).toFixed(1)),
     };
     if (!svg) return result;
 
@@ -277,7 +321,7 @@ const MEASURE = `(() => {
     return result;
 })()`;
 
-function loadBaseline(path) {
+export function loadBaseline(path) {
     const fallback = resolve(process.cwd(), 'scripts/render-audit.baseline.json');
     const file = path ? resolve(path) : fallback;
     if (!existsSync(file)) return { allow: [], file: null };
@@ -285,16 +329,8 @@ function loadBaseline(path) {
     return { allow: parsed.allow ?? [], file };
 }
 
-function violationsFor(row, args, allow) {
+export function violationsFor(row, args, allow) {
     const problems = [];
-
-    if (row.overflowX > 0) {
-        problems.push(`page scrolls horizontally by ${row.overflowX}px`);
-    }
-    if (!row.chartFound) {
-        problems.push('no comparison chart on the page (data or markup missing)');
-        return problems;
-    }
 
     const raise = (metric) =>
         Math.max(
@@ -303,6 +339,30 @@ function violationsFor(row, args, allow) {
                 .filter((a) => a.route === row.route && a.metric === metric)
                 .map((a) => a.limit),
         );
+
+    if (row.overflowX > 0) {
+        problems.push(`page scrolls horizontally by ${row.overflowX}px`);
+    }
+
+    const lcpLimit = Math.max(args.maxLcpMs, raise('lcpMs'));
+    if (typeof row.lcpMs === 'number' && row.lcpMs > lcpLimit) {
+        problems.push(`LCP ${row.lcpMs}ms exceeds budget (${lcpLimit}ms)`);
+    }
+
+    const transferLimit = Math.max(args.maxTransferKb, raise('transferKb'));
+    if (typeof row.transferKb === 'number' && row.transferKb > transferLimit) {
+        problems.push(`total transfer ${row.transferKb}KB exceeds budget (${transferLimit}KB)`);
+    }
+
+    const jsLimit = Math.max(args.maxJsTransferKb, raise('jsTransferKb'));
+    if (typeof row.jsTransferKb === 'number' && row.jsTransferKb > jsLimit) {
+        problems.push(`JS transfer ${row.jsTransferKb}KB exceeds budget (${jsLimit}KB)`);
+    }
+
+    if (!row.chartFound) {
+        problems.push('no comparison chart on the page (data or markup missing)');
+        return problems;
+    }
 
     const labelFloor = Math.max(args.minLabelPx, 0);
     if (row.minLabelPx !== null && row.minLabelPx < labelFloor) {
@@ -320,7 +380,7 @@ function violationsFor(row, args, allow) {
 }
 
 function printTable(rows) {
-    const head = ['route', 'width', 'frame', 'labels', 'min px', 'gutter', 'overflow'];
+    const head = ['route', 'width', 'frame', 'labels', 'min px', 'gutter', 'overflow', 'lcp', 'xfer', 'js'];
     const body = rows.map((r) => [
         r.route,
         String(r.width),
@@ -329,6 +389,9 @@ function printTable(rows) {
         r.minLabelPx === null || r.minLabelPx === undefined ? '—' : r.minLabelPx.toFixed(1),
         r.gutterPx === null || r.gutterPx === undefined ? '—' : `${r.gutterPx}px`,
         `${r.overflowX}px`,
+        typeof r.lcpMs === 'number' ? `${r.lcpMs}ms` : '—',
+        typeof r.transferKb === 'number' ? `${r.transferKb}KB` : '—',
+        typeof r.jsTransferKb === 'number' ? `${r.jsTransferKb}KB` : '—',
     ]);
     const widths = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
     const line = (cells) => cells.map((c, i) => c.padEnd(widths[i])).join('  ');
@@ -354,6 +417,10 @@ async function main() {
         const rows = [];
 
         try {
+            await browser.send('Page.enable');
+            await browser.send('Page.addScriptToEvaluateOnNewDocument', {
+                source: LCP_OBSERVER_INIT,
+            });
             for (const route of args.routes) {
                 for (const width of args.widths) {
                     await browser.send('Emulation.setDeviceMetricsOverride', {
@@ -412,8 +479,10 @@ async function main() {
     }
 }
 
-main().catch((error) => {
-    console.error(`render audit failed: ${error.message}`);
-    if (error.hint) console.error(error.hint);
-    process.exitCode = 2;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+    main().catch((error) => {
+        console.error(`render audit failed: ${error.message}`);
+        if (error.hint) console.error(error.hint);
+        process.exitCode = 2;
+    });
+}

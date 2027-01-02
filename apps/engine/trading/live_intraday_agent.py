@@ -16,7 +16,6 @@ from core.config import (
     logger,
 )
 from core.db import get_db_client
-from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from trading.community_signal import (
     recent_community_claims,
     render_community_block,
@@ -34,7 +33,11 @@ from trading.intraday_llm import (
     query_multi_tier_llm_raw,
     truncate_reasoning_trace,
 )
-from trading.intraday_news_store import persist_intraday_news
+from trading.intraday_news_store import (
+    format_vetted_news_bullets,
+    load_vetted_intraday_news,
+    persist_intraday_news,
+)
 from trading.intraday_portfolio import (
     LIVE_TRADER_OWNER_ID,
     execute_intraday_portfolio_turn,
@@ -145,7 +148,12 @@ async def execute_intraday_agent_step(
         )
         if items:
             await persist_intraday_news(items, sb_client=sb)
-        return items
+        return await load_vetted_intraday_news(
+            sb_client=sb,
+            ticker=ticker,
+            limit=5,
+            http_client=http_client,
+        )
 
     try:
         news_items = await asyncio.wait_for(_collect_and_persist_news(), timeout=news_stage_timeout_seconds)
@@ -213,13 +221,7 @@ async def execute_intraday_agent_step(
         portfolio_context = strategy_line
     _mark("portfolio_ms", started)
 
-    news_bullets = (
-        "\n".join(
-            f"- [{sanitize_prompt_source(n.get('source'))}] {sanitize_prompt_field(n.get('headline'))}"
-            for n in news_items[:5]
-        )
-        or "- No breaking news"
-    )
+    news_bullets = format_vetted_news_bullets(news_items[:5], empty_label="- No breaking news")
     community_block = render_community_block(claims)
 
     system_prompt, prompt_variant_tag = get_live_spy_system_prompt_with_tag(

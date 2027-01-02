@@ -20,7 +20,6 @@ from core.config import (
 )
 from core.db import get_db_client
 from core.llm.openrouter_calls import post_decisions
-from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
 from trading.community_signal import recent_community_claims, render_community_block
 from trading.intraday_llm import (
     DEFAULT_CHEAP_PROXY_URL,
@@ -31,7 +30,12 @@ from trading.intraday_llm import (
     query_multi_tier_llm_raw,
     truncate_reasoning_trace,
 )
-from trading.intraday_news_store import persist_intraday_news
+from trading.intraday_news_store import (
+    format_news_item_line,
+    format_vetted_news_bullets,
+    load_vetted_intraday_news,
+    persist_intraday_news,
+)
 from trading.intraday_portfolio import (
     LIVE_BTC_JEV_OWNER_ID,
     LIVE_BTC_TRADER_OWNER_ID,
@@ -281,7 +285,12 @@ async def execute_live_btc_step(
         )
         if items:
             await persist_intraday_news(items, sb_client=sb)
-        return items
+        return await load_vetted_intraday_news(
+            sb_client=sb,
+            ticker=ticker,
+            limit=5,
+            http_client=http_client,
+        )
 
     try:
         news_items = await asyncio.wait_for(_collect_and_persist_news(), timeout=news_stage_timeout_seconds)
@@ -300,13 +309,7 @@ async def execute_live_btc_step(
     auto_go_port_block, _ = _portfolio_prompt_block(sb, LIVE_BTC_TRADER_OWNER_ID, ticker, last_close)
     _, jev_port_metrics = _portfolio_prompt_block(sb, LIVE_BTC_JEV_OWNER_ID, ticker, last_close)
 
-    news_bullets = (
-        "\n".join(
-            f"- [{sanitize_prompt_source(n.get('source'))}] {sanitize_prompt_field(n.get('headline'))}"
-            for n in news_items[:5]
-        )
-        or "- No breaking crypto news"
-    )
+    news_bullets = format_vetted_news_bullets(news_items[:5], empty_label="- No breaking crypto news")
     community_block = render_community_block(claims)
 
     system_prompt, btc_variant_tag = get_live_btc_system_prompt_with_tag(sb_client=sb)
@@ -331,7 +334,7 @@ async def execute_live_btc_step(
         "rsi_14": technicals["rsi_14"],
         "trend": technicals["trend"],
         "portfolio": jev_port_metrics,
-        "headlines": [sanitize_prompt_field(n.get("headline")) for n in news_items[:5]],
+        "headlines": [line for n in news_items[:5] if (line := format_news_item_line(n))],
     }
 
     async def _run_auto() -> dict[str, Any]:

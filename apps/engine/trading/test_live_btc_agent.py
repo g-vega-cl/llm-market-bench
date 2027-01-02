@@ -388,3 +388,65 @@ async def test_execute_live_btc_step_stamps_prompt_variant_tags():
     assert by_owner["live-btc-trader"]["trades_summary"]["prompt_variant_tag"] == "btc-tag-e2e"
     assert by_owner["live-btc-trader"]["trades_summary"]["jev_stance"]["prompt_variant_tag"] == "jev-tag-e2e"
     assert by_owner["live-btc-jev"]["trades_summary"]["prompt_variant_tag"] == "jev-tag-e2e"
+
+
+@pytest.mark.asyncio
+async def test_execute_live_btc_step_passes_vetted_enriched_news_to_auto_and_jev():
+    bars = [
+        {
+            "time": f"2026-12-26T03:{m:02d}:00+00:00",
+            "open": 49400.0 + m,
+            "high": 49450.0 + m,
+            "low": 49390.0 + m,
+            "close": 49420.0 + m,
+            "volume": 0.5,
+        }
+        for m in range(20)
+    ]
+    mock_sb = MagicMock()
+    mock_sb.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": "1"}])
+    captured_user: list[str] = []
+    captured_jev_states: list[dict] = []
+
+    raw_items = [{"source": "Wire", "headline": "Unvetted BTC spam", "summary": "Should not appear"}]
+    vetted_items = [
+        {
+            "source": "Polygon",
+            "headline": "Spot BTC ETF sees $800M inflow",
+            "summary": "BlackRock led net creations on Thursday.",
+        }
+    ]
+
+    async def _capture_llm(messages, **_kwargs):
+        captured_user.append(messages[1]["content"])
+        return {"content": json.dumps({"action": "HOLD", "conviction": 55, "thought": "Checked news."})}
+
+    async def _capture_jev(state, **_kwargs):
+        captured_jev_states.append(state)
+        return {"action": "HOLD", "conviction": 60, "probabilities": {"HOLD": 0.6}, "thought": "Hold."}
+
+    with (
+        patch("trading.live_btc_agent.fetch_crypto_intraday_bars", new_callable=AsyncMock, return_value=bars),
+        patch("trading.live_btc_agent.aggregate_crypto_news", new_callable=AsyncMock, return_value=raw_items),
+        patch("trading.live_btc_agent.persist_intraday_news", new_callable=AsyncMock, return_value=1),
+        patch(
+            "trading.live_btc_agent.load_vetted_intraday_news", new=AsyncMock(return_value=vetted_items)
+        ) as mock_load,
+        patch("trading.live_btc_agent.recent_community_claims", new_callable=AsyncMock, return_value=[]),
+        patch("trading.live_btc_agent.retrieve_read_only_market_data", new_callable=AsyncMock, return_value={}),
+        patch("trading.live_btc_agent.query_multi_tier_llm_raw", side_effect=_capture_llm),
+        patch("trading.live_btc_agent.classify_btc_with_jev", side_effect=_capture_jev),
+        patch(
+            "trading.live_btc_agent.execute_intraday_portfolio_turn",
+            new_callable=AsyncMock,
+            return_value={"status": "NO_OP", "order_id": None, "alpaca_status": None},
+        ),
+    ):
+        await execute_live_btc_step(alpaca_crypto_client=MagicMock(), alpaca_broker=MagicMock(), sb_client=mock_sb)
+
+    mock_load.assert_awaited_once_with(sb_client=mock_sb, ticker=BTC_TICKER, limit=5, http_client=None)
+
+    expected_line = "[Polygon] Spot BTC ETF sees $800M inflow — BlackRock led net creations on Thursday."
+    assert "Unvetted BTC spam" not in captured_user[0]
+    assert f"- {expected_line}" in captured_user[0]
+    assert captured_jev_states[0]["headlines"] == [expected_line]

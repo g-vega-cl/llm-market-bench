@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from analysis.intraday_news import evaluate_news_with_jev
+from analysis.intraday_news import evaluate_news_with_jev, get_recent_vetted_news
 from analysis.intraday_news_aggregator import (
     deduplicate_news,
     generate_source_id_hash,
@@ -16,10 +17,17 @@ from analysis.intraday_news_aggregator import (
 )
 from core.config import logger
 from core.db import get_db_client
+from core.prompt_safety import sanitize_prompt_field, sanitize_prompt_source
+from ingest.firecrawl_bodies import EXCERPT_CHARS, fetch_body_excerpts
 
 RECENT_WINDOW_HOURS = 24
 RECENT_HEADLINE_LIMIT = 500
 EVAL_CONCURRENCY = 3
+NEWS_BULLET_SUMMARY_MAX_CHARS = 240
+NEWS_EXCERPT_LIMIT = 2
+NEWS_EXCERPT_TIMEOUT_SECONDS = 8.0
+_BTC_NEWS_TOKENS = frozenset({"BTC", "BTC/USD", "BTCUSD", "BTC-USD", "X:BTCUSD", "BITCOIN", "CRYPTO"})
+_BTC_HEADLINE_RE = re.compile(r"\b(?:btc|bitcoin|crypto|ethereum|eth)\b", re.IGNORECASE)
 
 Evaluator = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -175,3 +183,86 @@ def _upsert(sb: Any, rows: list[dict[str, Any]]) -> int:
     except Exception:
         logger.exception("Failed to upsert intraday news to database")
         return 0
+
+
+def _is_btc_relevant_news(item: dict[str, Any]) -> bool:
+    """True when a vetted news row is tagged with or mentions BTC/crypto."""
+    raw_tickers = item.get("tickers") or []
+    if isinstance(raw_tickers, (list, tuple, set)):
+        for t in raw_tickers:
+            if str(t).strip().upper() in _BTC_NEWS_TOKENS:
+                return True
+    return bool(_BTC_HEADLINE_RE.search(str(item.get("headline") or "")))
+
+
+async def load_vetted_intraday_news(
+    sb_client: Any = None,
+    *,
+    ticker: str = "SPY",
+    limit: int = 5,
+    fetch_excerpts: bool = True,
+    http_client: Any = None,
+) -> list[dict[str, Any]]:
+    """Return recent Jev-vetted MARKET_MOVING items enriched with Firecrawl body excerpts.
+
+    Strictly returns vetted ``MARKET_MOVING`` rows from ``intraday_market_news`` (never
+    falls back to un-vetted or ``NOISE`` headlines). For BTC/USD, crypto-matching items
+    rank ahead of general macro catalysts while preserving recency within each group.
+    """
+    if limit <= 0:
+        return []
+    sb = sb_client or get_db_client()
+    if not sb:
+        return []
+
+    raw_rows = await get_recent_vetted_news(limit=max(limit * 4, 20), sb_client=sb)
+    rows = [r for r in raw_rows if isinstance(r, dict) and r.get("headline")] if isinstance(raw_rows, list) else []
+    if not rows:
+        return []
+
+    if ticker.strip().upper() in _BTC_NEWS_TOKENS:
+        btc_rows = [r for r in rows if _is_btc_relevant_news(r)]
+        macro_rows = [r for r in rows if not _is_btc_relevant_news(r)]
+        selected = (btc_rows + macro_rows)[:limit]
+    else:
+        selected = rows[:limit]
+
+    excerpts: dict[str, str] = {}
+    if fetch_excerpts:
+        urls = [u for u in (str(r.get("url") or "").strip() for r in selected) if u]
+        if urls:
+            try:
+                excerpts = await fetch_body_excerpts(
+                    urls,
+                    http_client=http_client,
+                    limit=NEWS_EXCERPT_LIMIT,
+                    timeout_s=NEWS_EXCERPT_TIMEOUT_SECONDS,
+                )
+            except Exception as exc:
+                logger.warning("Firecrawl body excerpt fetch failed for live news: %s", exc)
+                excerpts = {}
+
+    enriched: list[dict[str, Any]] = []
+    for row in selected:
+        url = str(row.get("url") or "").strip()
+        excerpt = excerpts.get(url, "") if url else ""
+        enriched.append({**row, "body_excerpt": excerpt} if excerpt else dict(row))
+    return enriched
+
+
+def format_news_item_line(item: dict[str, Any]) -> str:
+    """Format one vetted news row as a sanitized ``[source] headline — detail`` line."""
+    headline = sanitize_prompt_field(item.get("headline"))
+    if not headline:
+        return ""
+    source = sanitize_prompt_source(item.get("source"))
+    excerpt = sanitize_prompt_field(item.get("body_excerpt") or "", limit=EXCERPT_CHARS)
+    detail = excerpt or sanitize_prompt_field(item.get("summary") or "", limit=NEWS_BULLET_SUMMARY_MAX_CHARS)
+    suffix = f" — {detail}" if detail else ""
+    return f"[{source}] {headline}{suffix}"
+
+
+def format_vetted_news_bullets(items: list[dict[str, Any]], *, empty_label: str = "- No breaking news") -> str:
+    """Format vetted news rows into sanitized markdown bullets."""
+    lines = [f"- {line}" for n in items if (line := format_news_item_line(n))]
+    return "\n".join(lines) or empty_label

@@ -63,6 +63,9 @@ Drop the `[UNVERIFIED]` tag once the claim has been reproduced or checked at the
 - [ ] `apps/engine/tasks/max_pain_task.py`:68 — direct FMP HTTP callers (also `apps/engine/tasks/pead_drift_task.py`:63, `apps/engine/tasks/future_forces_task.py`:40, `apps/engine/tasks/smid_compounder_task.py`:46, `apps/engine/local_autoresearch/historical_downloader.py`:184) do not normalize slash crypto pairs (verified 2027-01-01).
 - [ ] `apps/web/src/features/leaderboard/components/ArenaReceiptsTape.tsx`:258 — fixed `h-128` scroll viewport clips the third receipt card mid-line (verified 2027-01-01).
 - [ ] [UNVERIFIED] `apps/web/src/features/home/hooks/useLiveTapeStream.ts`:180 — pre-existing uncancelled async `requestTape()` on empty-bars mount can apply stale results if `ticker` changes while in flight (noticed 2027-01-01 during `feat/retro-best-practice-fixes`; cold review finding, not reproduced).
+- [ ] `apps/engine/core/prompt_safety.py`:44 — `sanitize_prompt_source` falls back to `"community"` when `source` is empty or starts with a disallowed char, which mislabels wire news sources (noticed 2027-01-01 during `feat/live-news-enrichment`; verified at `:44`).
+- [ ] `apps/engine/ingest/firecrawl_bodies.py`:130 — caches `""` for `EMPTY_CACHE_TTL_SECONDS` (30m) on transient Firecrawl failures/timeouts without backfilling from URL #3+ when #1-#2 are cached empty (noticed 2027-01-01 during `feat/live-news-enrichment`; verified at `:130-156`).
+- [ ] `apps/engine/analysis/intraday_news.py`:241 — `get_recent_vetted_news` performs synchronous Supabase `.execute()` inside `async def` and lacks an `if not sb:` guard (noticed 2027-01-01 during `feat/live-news-enrichment`; verified at `:241-258`).
 
 ## Parked (money, SQL migration, Red-Line, or architecture spec required)
 

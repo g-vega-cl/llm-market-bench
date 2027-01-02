@@ -1,3 +1,5 @@
+> **Status: SUPERSEDED** — historical contract. `HomepageHeaderBar` was later replaced by a static 5-column metric table without the `1D | 7D | 30D` toggle micro-bar.
+
 # Homepage header: stacked micro-bar
 
 ## Goal

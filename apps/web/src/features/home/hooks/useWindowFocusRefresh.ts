@@ -21,6 +21,10 @@ export interface UseWindowFocusRefreshOptions {
      * Whether focus refresh is enabled (default: true).
      */
     enabled?: boolean;
+    /**
+     * Route path reported in telemetry events (default: '/').
+     */
+    path?: string;
 }
 
 export function useWindowFocusRefresh({
@@ -28,6 +32,7 @@ export function useWindowFocusRefresh({
     throttleMs = 5000,
     posthog,
     enabled = true,
+    path = '/',
 }: UseWindowFocusRefreshOptions) {
     const lastRefreshRef = useRef<number>(Date.now());
     const onRefreshRef = useRef(onRefresh);
@@ -47,7 +52,7 @@ export function useWindowFocusRefresh({
 
             if (posthog) {
                 posthog.reloadFeatureFlags?.();
-                posthog.capture?.('window_focus_refreshed', { path: '/' });
+                posthog.capture?.('window_focus_refreshed', { path });
             }
         };
 
@@ -58,5 +63,5 @@ export function useWindowFocusRefresh({
             window.removeEventListener('focus', handleFocusOrVisible);
             document.removeEventListener('visibilitychange', handleFocusOrVisible);
         };
-    }, [enabled, throttleMs, posthog]);
+    }, [enabled, throttleMs, posthog, path]);
 }

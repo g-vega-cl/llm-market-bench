@@ -22,7 +22,7 @@ A pure `layoutCohortDots()` beeswarm packer and `CohortDistributionPlot` compone
 
 ## Non-goals
 - Retired/archived portfolio fetches or survivorship-bias query changes
-- 1D/7D/30D window syncing with `HomepageHeaderBar`
+- Window toggling inside `HomepageHeaderBar` (now a static 5-column metric table)
 - Cross-linking dots to `ArenaChartPanel` playback selection
 
 ## Acceptance Criteria

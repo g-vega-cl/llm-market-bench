@@ -74,7 +74,9 @@ CFG["stamp"] = _arg("--stamp", CFG["stamp"])
 
 
 if not ARCHIVE_DB_URL or not ARCHIVE_DB_SERVICE_ROLE_KEY:
-    raise SystemExit("ARCHIVE_DB_URL / ARCHIVE_DB_SERVICE_ROLE_KEY missing; set them in apps/engine/.env")
+    raise SystemExit(
+        "ARCHIVE_DB_URL / ARCHIVE_DB_SERVICE_ROLE_KEY missing; set them in apps/engine/.env"
+    )
 
 URL = ARCHIVE_DB_URL.rstrip("/")
 KEY = ARCHIVE_DB_SERVICE_ROLE_KEY

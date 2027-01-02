@@ -343,4 +343,69 @@ describe('useLiveTapeStream', () => {
             await Promise.resolve();
         });
     });
+
+    it('preserves newer streamed agentState when parent re-renders with stale initialAgentState', async () => {
+        const initialBars = [
+            {
+                time: '2026-12-27T04:20:00Z',
+                open: 100,
+                high: 101,
+                low: 99,
+                close: 100.5,
+                volume: 10,
+            },
+        ];
+        const initial = {
+            action: 'HOLD' as const,
+            conviction: 50,
+            thought: 'Initial SSR state',
+            marketDirection: 'NEUTRAL' as const,
+            timestamp: '2026-12-27T04:20:00.000Z',
+        };
+        const { result, rerender } = renderHook(
+            ({ agentState }) =>
+                useLiveTapeStream({
+                    initialBars,
+                    initialAgentState: agentState,
+                    isMarketOpen: true,
+                }),
+            { initialProps: { agentState: initial } },
+        );
+
+        const es = MockEventSource.instances[0];
+        await act(async () => {
+            es.emit('agent_turn', {
+                agent_state: {
+                    action: 'BUY',
+                    conviction: 80,
+                    thought: 'Newer streamed turn',
+                    marketDirection: 'BULLISH',
+                },
+                updated_at: '2026-12-27T04:25:00.000Z',
+            });
+        });
+        expect(result.current.agentState?.thought).toBe('Newer streamed turn');
+
+        rerender({ agentState: { ...initial } });
+        expect(result.current.agentState?.thought).toBe('Newer streamed turn');
+        expect(result.current.agentState?.timestamp).toBe('2026-12-27T04:25:00.000Z');
+    });
+
+    it('logs background refresh errors instead of swallowing them silently', async () => {
+        const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(fetchLiveIntradayTape).mockRejectedValueOnce(new Error('network blip'));
+        try {
+            renderHook(() => useLiveTapeStream({ initialBars: [], isMarketOpen: false }));
+            await act(async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+            expect(errSpy).toHaveBeenCalledWith(
+                '[useLiveTapeStream] Initial tape fetch failed:',
+                expect.any(Error),
+            );
+        } finally {
+            errSpy.mockRestore();
+        }
+    });
 });

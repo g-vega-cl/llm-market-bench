@@ -142,6 +142,29 @@ describe('useWindowFocusRefresh', () => {
         expect(mockCapture).toHaveBeenCalledWith('window_focus_refreshed', { path: '/' });
     });
 
+    it('captures the explicit route path instead of a hardcoded root path', () => {
+        const onRefresh = vi.fn();
+        const mockCapture = vi.fn();
+
+        renderHook(() =>
+            useWindowFocusRefresh({
+                onRefresh,
+                throttleMs: 5000,
+                posthog: { capture: mockCapture },
+                path: '/live-trader',
+            }),
+        );
+
+        vi.advanceTimersByTime(5001);
+        act(() => {
+            window.dispatchEvent(new Event('focus'));
+        });
+
+        expect(mockCapture).toHaveBeenCalledWith('window_focus_refreshed', {
+            path: '/live-trader',
+        });
+    });
+
     it('cleans up event listeners on unmount', () => {
         const onRefresh = vi.fn();
         const { unmount } = renderHook(() =>

@@ -253,3 +253,33 @@ def test_decision_object_rejects_non_numeric_and_rounded_out_of_range_percentage
             allocation_percentage=100.6,
         )
     assert "allocation_percentage" in str(exc_info.value)
+
+
+def test_secondary_models_coerce_fractional_scores_half_up():
+    from core.models import CauseAndEffectResult, MacroEvent, RankedAsset
+
+    macro = MacroEvent(
+        event_name="CPI print",
+        impact="BULLISH",
+        importance_score=7.5,
+        confidence=82.4,
+        reasoning="Cooler core CPI",
+    )
+    assert macro.importance_score == 8
+    assert macro.confidence == 82
+
+    causal = CauseAndEffectResult(
+        analysis="Rate cut odds rose",
+        market_outcome="QQQ rallied",
+        confidence="79.5%",
+    )
+    assert causal.confidence == 80
+
+    ranked = RankedAsset(
+        ticker="nvda",
+        name="NVIDIA",
+        relevance_score=91.5,
+        reason="Direct beneficiary",
+    )
+    assert ranked.ticker == "NVDA"
+    assert ranked.relevance_score == 92

@@ -233,7 +233,7 @@ guarantee — a Discord post may precede the Telegram post for the same trade.
 - `supabase/migrations/20261205120000_create_trade_broadcast_outbox.sql`
 - `supabase/migrations/20261205130000_trade_broadcast_delivery_fixes.sql`
 - `supabase/migrations/20261205140000_trade_broadcast_send_intent.sql`
-- `supabase/migrations/20261205150000_trade_broadcast_live_window.sql`
+- `supabase/migrations/20261205150000_trade_broadcast_live_window.sql` (enqueue guard later updated in `db/migrations/20261209190000_archive_three_superseded_agent_books.sql`, `20261219140000_trade_reasoning_snapshot.sql`, and `20261227120000_auto_go_research_swarm.sql`)
 - `apps/engine/notifications/{__init__,relay,message,transport}.py` + colocated `test_*.py`
 - `apps/engine/tests/test_trade_broadcast_scope.py`
 - `apps/engine/.env.example`, `apps/engine/scripts/check_trade_channels.py`,

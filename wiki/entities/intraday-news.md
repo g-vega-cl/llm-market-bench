@@ -101,6 +101,7 @@ The wire above answers "what happened"; the research lane answers "what the crow
 - **Dead-lane breaker.** `last_store_at` is read from `intraday_market_news` (not from the persist return value, which is also 0 for a hash/Jaccard duplicate), per lane: reddit rows are identified by their `Monid (r/` source prefix. Six hours without a store pauses the lane for an hour, doubling to 16 h while it stays dead; any store resets it. Reddit's threshold is 168 h and `papers` has none. `last_attempt_at` records the attempt, so a paused lane is distinguishable from a dead daemon.
 - **Health.** Reported under its own `news_monid` key, so a lane failure cannot mark the `news` synthesis healthy; a per-URL `bot_blocked` is data, not a loop failure. The entry reads `LanePaused:<lanes>`, `LaneHalted` (the spend guard firing — previously indistinguishable from green), `LaneProviderDown` (every query failed), or `ok`.
 - **Configuration.** One environment variable, `MONID_API_KEY` — the lane runs whenever it is non-empty. See [[concepts/env-vars-for-secrets-only]].
+- **Treg X Catalyst Lane (`apps/engine/ingest/treg_news.py`).** Pulls free-tier X/Twitter macro and market catalyst posts through Monid alongside the `news`/`reddit`/`papers` lanes, sanitizing and persisting Jev-vetted `MARKET_MOVING` items via `persist_intraday_news(..., only_choices=("MARKET_MOVING",))`.
 
 ## Workstation Firecrawl & Agent-Reach Lanes
 

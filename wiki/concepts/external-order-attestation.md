@@ -61,7 +61,7 @@ SUBMITTED    → FILLED | REJECTED | CANCELED | EXPIRED
 ERROR        → SUBMITTED | FILLED | CANCELED | EXPIRED | REJECTED
 ```
 
-`BACKFILLED` stays terminal. `NO_MIRROR` is no longer a dead end: every lane attests, and the worker's in-session sweep converts a leg written as `NO_MIRROR` into a receipt of its own (a short is a sell of one share, a cover a buy of one). `PENDING_OPEN` means the receipt exists but the order has not been sent — the drain submits it once the session opens, because a market order sent before the bell is treated as at-the-open and expires unfilled.
+`BACKFILLED` stays terminal. `NO_MIRROR` is no longer a dead end for benchmark books: every benchmark/production lane attests, and the worker's in-session sweep converts a benchmark leg written as `NO_MIRROR` into a receipt of its own (a short is a sell of one share, a cover a buy of one). Internal `cohort='swarm'` research books intentionally execute with `skip_alpaca_mirror=True` and are excluded by `drain_unattested_trades`. `PENDING_OPEN` means the receipt exists but the order has not been sent — the drain submits it once the session opens, because a market order sent before the bell is treated as at-the-open and expires unfilled.
 
 ## One order per trade: the receipt row is claimed before the order
 

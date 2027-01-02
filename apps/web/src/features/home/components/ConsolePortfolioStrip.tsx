@@ -35,8 +35,8 @@ interface ComputedMetrics {
 }
 
 function computeMetrics(portfolio: LiveTraderPortfolioSummary): ComputedMetrics {
-    const totalEquity = portfolio.total_equity || 10000;
-    const cash = portfolio.cash_balance || 10000;
+    const totalEquity = portfolio.total_equity ?? 10000;
+    const cash = portfolio.cash_balance ?? 10000;
     const shares = portfolio.position_shares || 0;
     const absShares = Math.abs(shares);
     const isShort = shares < 0 || portfolio.position_side === 'SHORT';

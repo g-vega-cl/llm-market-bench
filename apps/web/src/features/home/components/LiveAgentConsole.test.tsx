@@ -650,4 +650,32 @@ describe('LiveAgentConsole', () => {
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('SHORT auto');
         expect(screen.getByTestId('open-position-legend')).toHaveTextContent('$582.50');
     });
+
+    it('runs the 24/7 BTC evaluation countdown and refresh even when equity market is closed', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-27T04:26:00.000Z'));
+        const mockFetch = vi.mocked(fetchLiveIntradayTape);
+        mockFetch.mockClear();
+        try {
+            render(
+                <LiveAgentConsole
+                    ticker="BTC/USD"
+                    bars={mockBars}
+                    agentState={{ ...btcState, timestamp: '2026-12-27T04:24:04.000Z' }}
+                    isMarketOpen={false}
+                />,
+            );
+            expect(screen.getByText('LIVE 24/7')).toBeInTheDocument();
+            expect(screen.getByText('Next evaluation in 03:04')).toBeInTheDocument();
+
+            await act(async () => {
+                vi.advanceTimersByTime(184000);
+                await Promise.resolve();
+            });
+            expect(screen.getByText('Next evaluation in 00:00')).toBeInTheDocument();
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

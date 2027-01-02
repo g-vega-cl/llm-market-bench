@@ -318,6 +318,24 @@ def build_weekly_retro(
     }
 
 
+def filter_traces_for_workspace(
+    traces: list[tuple[str, list[Any]]],
+    workspace_name: str | None,
+) -> list[tuple[str, list[Any]]]:
+    """Keep only traces that reference `workspace_name` in tool args or text."""
+    if not workspace_name:
+        return traces
+    matched: list[tuple[str, list[Any]]] = []
+    for source, events in traces:
+        if any(
+            workspace_name in str(getattr(ev, "text", "") or "")
+            or any(workspace_name in str(val) for val in (getattr(ev, "tool_args", None) or {}).values())
+            for ev in events
+        ):
+            matched.append((source, events))
+    return matched
+
+
 def format_terminal_retro(summary: dict[str, Any]) -> str:
     """Render compact terminal output for `/retro`."""
     d, h, t = summary["delivery"], summary["harness"], summary["triage"]

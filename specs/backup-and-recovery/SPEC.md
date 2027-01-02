@@ -138,8 +138,8 @@ recipient equal to the expected key ID; size within 0.8–1.5× the trailing 7-d
 matches. *Weekly, Sunday 04:00, unattended:* decrypt the newest object, restore into a throwaway
 `pgvector` container pinned to **PG 15.4**, and assert:
 - `anon`, `authenticated`, `service_role` created first, and `pg_restore` finishing with zero `error:`
-  lines and no `errors ignored on restore`. A bare cluster loses **46 of 119 policies** and 197 grants
-  while every row count matches.
+  lines and no `errors ignored on restore`. A bare cluster loses **46 of 119 policies** (2026-12-06
+  measurement; 127 policies in the 2026-12-11 baseline below) and 197 grants while every row count matches.
 - object counts against the recorded baseline: 82 / 6 / 274 / 127 / 3 / 76 / 4 / 94 (measured 2026-12-11).
   A restore that falls below any class fails; a dump taken after a migration that added objects passes.
 - recency: `max(trades.executed_at)` and `max(price_history.fetched_at)` within 7 days of the dump's

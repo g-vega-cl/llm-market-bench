@@ -68,7 +68,9 @@ def test_skill_tax_and_duplicate_references_cleaned_up() -> None:
     manual_runbooks = {
         "autoresearch-loop-audit",
         "ci-parity-triage",
+        "code-hotspots",
         "portfolio-mark-to-market",
+        "state-audit",
         "system-portfolio-execution",
         "trade-alert-forensics",
     }
@@ -116,7 +118,7 @@ def test_harness_audit_counts_skills_and_friction_and_cli_json(tmp_path: Path, c
     assert audit["gate_blocks"] == 1
     assert audit["stop_hook_continuations"] == 1
     assert "verify" not in audit["unused_model_invocable_skills"]
-    assert "code-hotspots" in audit["unused_model_invocable_skills"]
+    assert "gemini-api-dev" in audit["unused_model_invocable_skills"]
 
     rendered = harness_audit.format_harness_audit(audit)
     assert "Harness Audit (1 trace(s))" in rendered

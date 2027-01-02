@@ -101,4 +101,24 @@ describe('ConsolePortfolioStrip', () => {
         expect(screen.getByText('SHORT 0.025 BTC (-24.4% alloc)')).toBeInTheDocument();
         expect(screen.getByText('+$50.00 (+2.00%)')).toBeInTheDocument();
     });
+
+    it('preserves genuine $0 cash and equity instead of substituting $10,000', () => {
+        render(
+            <ConsolePortfolioStrip
+                portfolio={{
+                    total_equity: 0,
+                    cash_balance: 0,
+                    position_shares: 0,
+                    position_cost_basis: 0,
+                    position_market_value: 0,
+                    unrealized_pnl: 0,
+                    realized_pnl: 0,
+                }}
+            />,
+        );
+
+        expect(screen.getByText('$0.00')).toBeInTheDocument();
+        expect(screen.getByText('$0.00 (100.0%)')).toBeInTheDocument();
+        expect(screen.queryByText('$10,000.00')).not.toBeInTheDocument();
+    });
 });

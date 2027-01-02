@@ -46,6 +46,12 @@ describe('SPYCandlestickChart', () => {
         expect(screen.getByText(/syncing market tape/i)).toBeInTheDocument();
     });
 
+    it('uses the BTC asset label in the empty fallback message for BTC/USD', () => {
+        render(<SPYCandlestickChart ticker="BTC/USD" bars={[]} />);
+        expect(screen.getByText(/awaiting live btc market tape/i)).toBeInTheDocument();
+        expect(screen.queryByText(/awaiting live spy market tape/i)).not.toBeInTheDocument();
+    });
+
     it('renders SVG chart with bars and trade marker', () => {
         const { container } = render(<SPYCandlestickChart bars={mockBars} trades={mockTrades} />);
         const svg = container.querySelector('svg');

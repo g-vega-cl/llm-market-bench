@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { logHomeApiError } from '../api/fetch-barometer';
 import {
     fetchLiveIntradayTape,
     LIVE_TRADER_HISTORY_LIMITS,
@@ -200,7 +201,9 @@ export function useLiveTapeStream({
                         setAgentState((prev) => mergeRefreshedAgentState(prev, agentState));
                     }
                 })
-                .catch(() => {});
+                .catch((err) => {
+                    logHomeApiError('[useLiveTapeStream] Initial tape fetch failed:', err);
+                });
         }
     }, [initialBars, ticker, requestTape]);
 
@@ -212,7 +215,7 @@ export function useLiveTapeStream({
 
     React.useEffect(() => {
         if (initialAgentState) {
-            setAgentState(initialAgentState);
+            setAgentState((prev) => mergeRefreshedAgentState(prev, initialAgentState));
         }
     }, [initialAgentState]);
 
@@ -232,8 +235,8 @@ export function useLiveTapeStream({
                 const { agentState } = snapshot;
                 setAgentState((prev) => mergeRefreshedAgentState(prev, agentState));
             }
-        } catch {
-            // Non-blocking background error
+        } catch (err) {
+            logHomeApiError('[useLiveTapeStream] Background tape refresh failed:', err);
         } finally {
             setIsRefreshing(false);
         }

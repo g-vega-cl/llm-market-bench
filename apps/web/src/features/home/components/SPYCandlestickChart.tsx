@@ -395,6 +395,8 @@ export function SPYCandlestickChart({
         selectedTradeRef.current = selectedTrade;
     }, [selectedTrade]);
 
+    const emptyAssetLabel = ticker === 'BTC/USD' ? 'BTC' : 'SPY';
+
     // Primary chart rendering effect (isolated from selection state to prevent canvas teardown)
     React.useEffect(() => {
         if (!svgRef.current || !axisRef.current) return;
@@ -427,7 +429,7 @@ export function SPYCandlestickChart({
                 .attr('fill', '#5c586e')
                 .attr('font-size', '12px')
                 .attr('font-family', 'ui-monospace, monospace')
-                .text('Awaiting live SPY market tape...');
+                .text(`Awaiting live ${emptyAssetLabel} market tape...`);
             return;
         }
 
@@ -485,7 +487,16 @@ export function SPYCandlestickChart({
                 }
             });
         }
-    }, [bars, trades, openPositions, plotWidth, height, handleToggleTrade, visibleRange]);
+    }, [
+        bars,
+        trades,
+        openPositions,
+        plotWidth,
+        height,
+        handleToggleTrade,
+        visibleRange,
+        emptyAssetLabel,
+    ]);
 
     // Fast selection-state toggle effect (preserves SVG DOM without redrawing grid/axes/candles)
     React.useEffect(() => {

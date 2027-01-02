@@ -1,6 +1,18 @@
 import type { MarketBarometer, MarketFeeling } from '@llm-market-bench/database';
 import { getDbServerClient } from '~/lib/db';
 
+export function logHomeApiError(message: string, err: unknown): void {
+    console.error(message, err);
+}
+
+export function logHomeApiWarn(message: string, err?: unknown): void {
+    if (err === undefined) {
+        console.warn(message);
+    } else {
+        console.warn(message, err);
+    }
+}
+
 let cachedLatestBarometer: MarketBarometer | null = null;
 
 /**
@@ -16,7 +28,7 @@ export async function fetchLatestMarketBarometer(): Promise<MarketBarometer | nu
             .limit(1);
 
         if (error) {
-            console.error('Error fetching latest market barometer:', error);
+            logHomeApiError('Error fetching latest market barometer:', error);
             return cachedLatestBarometer;
         }
 
@@ -26,7 +38,7 @@ export async function fetchLatestMarketBarometer(): Promise<MarketBarometer | nu
         }
         return barometer ?? cachedLatestBarometer;
     } catch (err) {
-        console.warn('Network or database timeout fetching latest market barometer:', err);
+        logHomeApiWarn('Network or database timeout fetching latest market barometer:', err);
         return cachedLatestBarometer;
     }
 }
@@ -43,13 +55,13 @@ export async function fetchMarketBarometerDates(): Promise<string[]> {
             .order('date', { ascending: false });
 
         if (error) {
-            console.error('Error fetching market barometer dates:', error);
+            logHomeApiError('Error fetching market barometer dates:', error);
             return [];
         }
 
         return (data || []).map((row) => row.date);
     } catch (err) {
-        console.warn('Network or database timeout fetching market barometer dates:', err);
+        logHomeApiWarn('Network or database timeout fetching market barometer dates:', err);
         return [];
     }
 }
@@ -67,13 +79,13 @@ export async function fetchMarketBarometerForDate(date: string): Promise<MarketB
             .maybeSingle();
 
         if (error) {
-            console.error(`Error fetching market barometer for date ${date}:`, error);
+            logHomeApiError(`Error fetching market barometer for date ${date}:`, error);
             return null;
         }
 
         return data as MarketBarometer | null;
     } catch (err) {
-        console.warn(
+        logHomeApiWarn(
             `Network or database timeout fetching market barometer for date ${date}:`,
             err,
         );
@@ -100,7 +112,7 @@ export async function fetchLatestMarketFeeling(
         const { data, error } = await query.order('created_at', { ascending: false }).limit(1);
 
         if (error) {
-            console.error(`Error fetching latest market feeling (${cacheKey}):`, error);
+            logHomeApiError(`Error fetching latest market feeling (${cacheKey}):`, error);
             return cachedMarketFeelings.get(cacheKey) ?? null;
         }
 
@@ -110,7 +122,7 @@ export async function fetchLatestMarketFeeling(
         }
         return feeling ?? cachedMarketFeelings.get(cacheKey) ?? null;
     } catch (err) {
-        console.warn(
+        logHomeApiWarn(
             `Network or database timeout fetching latest market feeling (${cacheKey}):`,
             err,
         );

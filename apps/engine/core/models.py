@@ -235,10 +235,10 @@ class MacroEvent(BaseModel):
     model_provider: str | None = Field(None)
     model_name: str | None = Field(None)
 
-    @field_validator("confidence", mode="before")
+    @field_validator("confidence", "importance_score", mode="before")
     @classmethod
     def coerce_confidence(cls, v: Any) -> Any:
-        """Accept a fractional confidence from a model (half-up)."""
+        """Accept fractional confidence or importance_score from a model (half-up)."""
         return _coerce_percent_int(v)
 
     @field_validator("impact", mode="before")
@@ -352,6 +352,12 @@ class CauseAndEffectResult(BaseModel):
     confidence: int = Field(..., ge=0, le=100, description="Confidence in the causal link")
     tags: list[str] = Field(default_factory=list, description="Relevant tags for classification")
 
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def coerce_confidence(cls, v: Any) -> Any:
+        """Accept a fractional confidence from a model (half-up)."""
+        return _coerce_percent_int(v)
+
 
 class TickerSuggestion(BaseModel):
     """Represents a list of suggested tickers for a market event.
@@ -378,6 +384,12 @@ class RankedAsset(BaseModel):
     name: str = Field(..., description="Company or ETF name")
     relevance_score: int = Field(..., ge=0, le=100, description="How well this asset matches the theme (0-100)")
     reason: str = Field(..., description="Specific reasoning for why this asset is a good play for this event")
+
+    @field_validator("relevance_score", mode="before")
+    @classmethod
+    def coerce_relevance_score(cls, v: Any) -> Any:
+        """Accept a fractional relevance_score from a model (half-up)."""
+        return _coerce_percent_int(v)
 
     @field_validator("ticker")
     @classmethod

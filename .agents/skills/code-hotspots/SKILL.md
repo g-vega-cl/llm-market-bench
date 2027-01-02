@@ -1,6 +1,7 @@
 ---
 name: code-hotspots
-description: Rank git churn, bug hotspots, and temporal coupling across files.
+description: Rank git churn, bug hotspots, and temporal coupling across files. Invoke with /code-hotspots.
+disable-model-invocation: true
 ---
 
 # Code Hotspots & Churn Forensics

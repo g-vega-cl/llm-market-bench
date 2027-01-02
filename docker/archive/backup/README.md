@@ -80,5 +80,5 @@ the dump is skipped and the restored database comes up unprotected while looking
 - **Read-back hash.** A drive that fails mid-write produces a file of the right name and the wrong
   bytes.
 - **Object counts in the drill, not row counts.** A restore into a cluster without the three roles
-  loses 46 of 119 policies while every row arrives.
+  loses 46 of 119 policies (2026-12-06 measurement; 127 in the 2026-12-11 baseline) while every row arrives.
 - **Recency from the data.** A dump of a frozen standby passes every structural check.

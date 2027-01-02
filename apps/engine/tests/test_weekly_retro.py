@@ -11,6 +11,7 @@ import pytest
 
 import harness_audit
 import hotspots
+from agent_trace_eval import TraceEvent
 
 
 def test_build_weekly_retro_ranks_pruning_candidates_and_targets_prod_hotspot() -> None:
@@ -122,3 +123,19 @@ def test_hotspots_retro_cli_json_and_markdown(
     )
     assert hotspots.main() == 0
     assert "# Weekly Engineering & Harness Retro" in capsys.readouterr().out
+
+
+def test_filter_traces_for_workspace_drops_unrelated_repo_sessions():
+    repo_events = [
+        TraceEvent(role="tool", tool_name="read_file", tool_args={"Path": "/home/cv/llm-market-bench/AGENTS.md"})
+    ]
+    other_events = [
+        TraceEvent(
+            role="tool", tool_name="read_file", tool_args={"Path": "/home/cv/other-repo/services/lipread/roi.py"}
+        )
+    ]
+    traces = [("repo.jsonl", repo_events), ("other.jsonl", other_events)]
+
+    filtered = harness_audit.filter_traces_for_workspace(traces, "llm-market-bench")
+    assert [src for src, _ in filtered] == ["repo.jsonl"]
+    assert harness_audit.filter_traces_for_workspace(traces, None) == traces

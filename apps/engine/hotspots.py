@@ -539,10 +539,16 @@ def main() -> int:
         import agent_trace_eval
         import harness_audit
 
+        default_trace_root = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+        repo_name = REPO_ROOT.parent.parent.name if REPO_ROOT.parent.name == ".worktrees" else REPO_ROOT.name
+        ws_filter = repo_name if not args.traces and args.trace_root == default_trace_root else None
         trace_paths = [Path(p) for p in args.traces]
         if not trace_paths and args.latest > 0:
-            trace_paths = agent_trace_eval.discover_latest_traces(args.trace_root, args.latest)
+            scan_limit = args.latest * 3 if ws_filter else args.latest
+            trace_paths = agent_trace_eval.discover_latest_traces(args.trace_root, scan_limit)
         traces = [(str(p), agent_trace_eval.parse_jsonl_trace(p)[1]) for p in trace_paths if p.is_file()]
+        if ws_filter:
+            traces = harness_audit.filter_traces_for_workspace(traces, ws_filter)[: args.latest]
         triage_file = REPO_ROOT / "wiki" / "entities" / "triage-inbox.md"
         triage_md = triage_file.read_text(encoding="utf-8") if triage_file.is_file() else ""
         summary = harness_audit.build_weekly_retro(

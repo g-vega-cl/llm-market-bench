@@ -61,7 +61,7 @@ def test_migrations_exist_and_sort_last():
         "20261209213000_sector_rpc_session_edges.sql",
     ]
     paths = [MIGRATIONS_DIR / name for name in expected]
-    assert MIGRATION.is_file() and all(path.is_file() for path in paths[1:])
+    assert MIGRATION.is_file() and all(path.is_file() for path in paths)
     migrations = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql"))
     start = migrations.index(expected[0])
     end = start + len(expected)

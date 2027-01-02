@@ -1,4 +1,5 @@
 import { getDbServerClient } from '~/lib/db';
+import { logHomeApiError, logHomeApiWarn } from './fetch-barometer';
 import {
     type LiveTraderLedgerFilter,
     normalizeLedgerFilter,
@@ -268,6 +269,15 @@ async function loadTradePage(
     const trades = rows
         .map((row) => mapTradeRow(row, agentByPortfolioId))
         .filter((trade): trade is LiveTraderLedgerTrade => trade !== null);
+    const droppedCount = rows.length - trades.length;
+    if (droppedCount > 0) {
+        logHomeApiWarn(
+            `[fetchLiveTraderLedgerPage] Dropped ${droppedCount} malformed trade row(s) on page ${activePage}`,
+        );
+        if (trades.length === 0 && totalTrades <= rows.length) {
+            totalTrades = 0;
+        }
+    }
     return { page: activePage, totalTrades, trades };
 }
 
@@ -334,7 +344,8 @@ export async function fetchLiveTraderLedgerPage(
             unavailable: false,
             trades: pageResult.trades,
         };
-    } catch {
+    } catch (err) {
+        logHomeApiError('[fetchLiveTraderLedgerPage] Failed to load trade ledger:', err);
         return emptyLedger(asset, true, filter, 0);
     }
 }

@@ -1,6 +1,7 @@
 ---
 name: state-audit
-description: Find and collapse implicit state machines in Python, TS/React, and SQL.
+description: Find and collapse implicit state machines in Python, TS/React, and SQL. Invoke with /state-audit.
+disable-model-invocation: true
 ---
 
 # Implicit State Machine Audit

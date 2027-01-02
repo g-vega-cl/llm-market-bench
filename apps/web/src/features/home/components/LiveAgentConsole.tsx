@@ -367,7 +367,7 @@ export function LiveAgentConsole({
 
     React.useEffect(() => {
         lastRefreshAtRef.current = 0;
-        if (!isMarketOpen || nextEvaluationAtMs === null) {
+        if (!effectiveMarketOpen || nextEvaluationAtMs === null) {
             setCountdownSeconds(null);
             return;
         }
@@ -383,7 +383,7 @@ export function LiveAgentConsole({
         updateCountdown();
         const timer = setInterval(updateCountdown, 1000);
         return () => clearInterval(timer);
-    }, [isMarketOpen, nextEvaluationAtMs, refreshTape]);
+    }, [effectiveMarketOpen, nextEvaluationAtMs, refreshTape]);
 
     return (
         <div data-testid="live-agent-console" className="flex flex-col gap-4 min-w-0 w-full">

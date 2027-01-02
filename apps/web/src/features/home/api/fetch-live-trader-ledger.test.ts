@@ -559,13 +559,51 @@ describe('fetchLiveTraderLedgerPage', () => {
         });
     });
 
-    it('fails soft when the database client cannot be created', async () => {
+    it('fails soft and logs when the database client cannot be created', async () => {
+        const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(getDbServerClient).mockImplementation(() => {
             throw new Error('missing credentials');
         });
-        const result = await fetchLiveTraderLedgerPage('btc', 3);
-        expect(result.unavailable).toBe(true);
-        expect(result.trades).toEqual([]);
-        expect(result.page).toBe(1);
+        try {
+            const result = await fetchLiveTraderLedgerPage('btc', 3);
+            expect(result.unavailable).toBe(true);
+            expect(result.trades).toEqual([]);
+            expect(result.page).toBe(1);
+            expect(errSpy).toHaveBeenCalledWith(
+                '[fetchLiveTraderLedgerPage] Failed to load trade ledger:',
+                expect.any(Error),
+            );
+        } finally {
+            errSpy.mockRestore();
+        }
+    });
+
+    it('clamps single-page totalTrades to zero and warns when every row is malformed', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { db } = createMockDb({
+            portfolios: { data: [spyPortfolio], error: null },
+            tradePages: [
+                {
+                    data: [
+                        tradeRow({ id: null as unknown as string, portfolio_id: 'p-spy' }),
+                        tradeRow({ id: 'bad-price', portfolio_id: 'p-spy', price: 'NaN' }),
+                    ],
+                    error: null,
+                    count: 2,
+                },
+            ],
+        });
+        vi.mocked(getDbServerClient).mockReturnValue(db as never);
+        try {
+            const result = await fetchLiveTraderLedgerPage('spy', 1);
+            expect(result.unavailable).toBe(false);
+            expect(result.trades).toEqual([]);
+            expect(result.totalTrades).toBe(0);
+            expect(warnSpy).toHaveBeenCalledWith(
+                '[fetchLiveTraderLedgerPage] Dropped 2 malformed trade row(s) on page 1',
+            );
+        } finally {
+            warnSpy.mockRestore();
+        }
     });
 });

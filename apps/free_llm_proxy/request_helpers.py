@@ -131,18 +131,21 @@ def apply_thinking_params(
     requested_effort = payload.get("reasoning_effort")
     requested_reasoning = payload.get("reasoning")
     budget = payload.get("reasoning_budget_tokens")
+    effort = (
+        requested_effort.strip().lower() if isinstance(requested_effort, str) else ""
+    )
+    has_numeric_budget = isinstance(budget, (int, float)) and not isinstance(
+        budget, bool
+    )
     has_thinking_control = (
-        bool(requested_effort)
+        bool(effort)
         or (isinstance(requested_reasoning, dict) and bool(requested_reasoning))
-        or budget is not None
+        or has_numeric_budget
     )
     for key in THINKING_KEYS:
         payload.pop(key, None)
 
-    effort = (
-        requested_effort.strip().lower() if isinstance(requested_effort, str) else ""
-    )
-    if not effort and isinstance(budget, (int, float)) and not isinstance(budget, bool):
+    if not effort and has_numeric_budget:
         effort = _effort_from_reasoning_budget(budget)
     if (
         not effort
@@ -177,12 +180,10 @@ def apply_thinking_params(
     forced_effort: str | None = None
     if allowlist_entry is not None:
         level = allowlist_entry.get("max_reasoning_level")
-        if level in {"max", "xhigh", "thinking"}:
-            normalized = "max" if level == "thinking" else level
-            if "reasoning_effort" in declared:
-                forced_effort = normalized
-            elif "reasoning" in declared:
-                forced_effort = normalized
+        if level in {"max", "xhigh", "thinking"} and (
+            "reasoning_effort" in declared or "reasoning" in declared
+        ):
+            forced_effort = "max" if level == "thinking" else level
         elif level in {"low", "medium", "high"}:
             forced_effort = level
     if forced_effort is not None:

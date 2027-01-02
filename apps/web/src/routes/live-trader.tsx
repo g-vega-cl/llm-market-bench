@@ -225,6 +225,7 @@ export function RouteComponent() {
             invalidateLiveTraderRoute(router);
         },
         posthog,
+        path: LIVE_TRADER_ROUTE_ID,
     });
 
     return (

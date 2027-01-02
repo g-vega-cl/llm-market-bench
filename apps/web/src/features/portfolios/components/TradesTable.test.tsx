@@ -269,23 +269,30 @@ describe('TradesTable pagination', () => {
     it('shows the first page and reports the slice of the ledger', () => {
         render(<TradesTable trades={buildTrades(30)} />);
         expect(screen.getByText('TICK01')).toBeInTheDocument();
-        expect(screen.getByText('TICK25')).toBeInTheDocument();
-        expect(screen.queryByText('TICK26')).not.toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent('Showing 1–25 of 30 trades');
-        expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+        expect(screen.getByText('TICK10')).toBeInTheDocument();
+        expect(screen.queryByText('TICK11')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 1–10 of 30 trades');
+        expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
     });
 
-    it('pages to the next page and back', () => {
+    it('pages to the next page, the last page, and back', () => {
         render(<TradesTable trades={buildTrades(30)} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
 
-        expect(screen.getByText('TICK26')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+        expect(screen.getByText('TICK11')).toBeInTheDocument();
         expect(screen.queryByText('TICK01')).not.toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent('Showing 26–30 of 30 trades');
-        expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+        expect(screen.queryByText('TICK21')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 11–20 of 30 trades');
+        expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+        expect(screen.getByText('TICK21')).toBeInTheDocument();
+        expect(screen.queryByText('TICK11')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 21–30 of 30 trades');
+        expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Previous page of trades' }));
-        expect(screen.getByText('TICK01')).toBeInTheDocument();
+        expect(screen.getByText('TICK11')).toBeInTheDocument();
         expect(screen.queryByText('TICK30')).not.toBeInTheDocument();
     });
 
@@ -293,6 +300,7 @@ describe('TradesTable pagination', () => {
         render(<TradesTable trades={buildTrades(30)} />);
         expect(screen.getByRole('button', { name: 'Previous page of trades' })).toBeDisabled();
 
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
         fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
         expect(screen.getByRole('button', { name: 'Next page of trades' })).toBeDisabled();
     });
@@ -313,5 +321,24 @@ describe('TradesTable pagination', () => {
         rerender(<TradesTable trades={buildTrades(10)} />);
         expect(screen.getByRole('status')).toHaveTextContent('Showing 1–10 of 10 trades');
         expect(screen.getByText('TICK01')).toBeInTheDocument();
+    });
+
+    it('pads a partial last page so the table keeps a full height', () => {
+        render(<TradesTable trades={buildTrades(25)} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Next page of trades' }));
+
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 21–25 of 25 trades');
+        expect(screen.getByText('TICK25')).toBeInTheDocument();
+        const fillerRows = screen.getAllByRole('row').filter((row) => {
+            const cells = row.querySelectorAll('td');
+            return (
+                cells.length === 1 &&
+                cells[0]?.getAttribute('colspan') === '8' &&
+                (cells[0]?.textContent ?? '').trim() === ''
+            );
+        });
+        expect(fillerRows).toHaveLength(5);
     });
 });

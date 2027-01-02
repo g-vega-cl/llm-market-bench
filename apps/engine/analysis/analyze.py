@@ -120,6 +120,29 @@ async def analyze_macro_events(chunks: list[dict]) -> list[MacroEvent]:
     return valid_events
 
 
+def _format_scenarios(scenarios) -> str:
+    """Renders scenario dicts (or a pre-formatted string) as compact prompt text."""
+    if isinstance(scenarios, str):
+        return scenarios
+    if isinstance(scenarios, dict):
+        scenarios = [scenarios]
+
+    parts = []
+    for scenario in scenarios or []:
+        if not isinstance(scenario, dict):
+            parts.append(str(scenario))
+            continue
+        header = scenario.get("cleanHeader") or scenario.get("header") or "Scenario"
+        percentage = scenario.get("percentage")
+        if percentage and "probability" not in str(percentage).lower():
+            percentage = f"{percentage} probability"
+        pct_str = f" ({percentage})" if percentage else ""
+        outcome = scenario.get("outcome") or ""
+        plan = scenario.get("tradingPlan") or scenario.get("trading_plan") or ""
+        parts.append(f"{header}{pct_str}: {outcome} -> Trading Plan: {plan}".strip(" :"))
+    return "; ".join(parts)
+
+
 def _format_consensus_events_context(consensus_events: list[dict]) -> str:
     """Formats consensus events into the prompt context string."""
     c_lines = ["=== SYNTHESIZED TODAY'S MACRO CONSENSUS EVENTS ==="]
@@ -131,12 +154,14 @@ def _format_consensus_events_context(consensus_events: list[dict]) -> str:
                 scenarios = getattr(event, "scenario_analysis", None)
             else:
                 name = event.get("event_name", "Unknown Event")
-                summary = event.get("summary", "No summary")
+                # process_consensus() stores the synthesized summary under "reasoning";
+                # keep "summary" as a fallback for older dict producers.
+                summary = event.get("summary") or event.get("reasoning") or "No summary"
                 scenarios = event.get("scenarios")
             c_lines.append(f"{idx + 1}. {name}")
             c_lines.append(f"   Summary: {summary}")
             if scenarios:
-                c_lines.append(f"   Scenarios & Trading Plans: {scenarios}")
+                c_lines.append(f"   Scenarios & Trading Plans: {_format_scenarios(scenarios)}")
     else:
         c_lines.append("No consensus events promoted for today's session.")
     return "\n".join(c_lines)
